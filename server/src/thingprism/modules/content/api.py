@@ -4,9 +4,8 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
-from sqlalchemy.orm import Session
 
-from thingprism.core.db import get_session
+from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.modules.workspace.schemas import Role
@@ -29,7 +28,6 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["content"], responses=ERROR_RESPONSES)
-DB = Annotated[Session, Depends(get_session)]
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
 

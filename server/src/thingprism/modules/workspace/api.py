@@ -1,10 +1,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
-from thingprism.core.db import get_session
+from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
@@ -13,7 +12,6 @@ from . import service
 from .schemas import Role, SetupIn, SetupStatus, WorkspaceOut
 
 router = APIRouter(prefix="/api", tags=["workspace"], responses=ERROR_RESPONSES)
-DB = Annotated[Session, Depends(get_session)]
 
 
 @router.get("/setup", operation_id="getSetupStatus")

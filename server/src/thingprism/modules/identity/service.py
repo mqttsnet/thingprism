@@ -9,7 +9,7 @@ from fastapi import Depends, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import get_session, utcnow
+from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import Conflict, Unauthorized
 from thingprism.core.security import (
     CSRF_COOKIE,
@@ -113,7 +113,7 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def current_user(request: Request, session: Annotated[Session, Depends(get_session)]) -> UserOut:
+def current_user(request: Request, session: DB) -> UserOut:
     """FastAPI dependency: the logged-in user, or 401."""
     token = request.cookies.get(SESSION_COOKIE)
     user = user_for_token(session, token) if token else None

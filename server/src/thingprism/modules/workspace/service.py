@@ -7,13 +7,11 @@ every query in other modules filters by ``ctx.workspace_id`` (rule R6).
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import get_session
+from thingprism.core.db import DB
 from thingprism.core.errors import Forbidden, NotFound
 from thingprism.core.security import tokens_match
 from thingprism.modules.identity import service as identity
@@ -70,7 +68,7 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
     def dependency(
         workspace_id: uuid.UUID,
         user: identity.CurrentUser,
-        session: Annotated[Session, Depends(get_session)],
+        session: DB,
     ) -> WorkspaceContext:
         role = session.scalar(
             select(Membership.role).where(

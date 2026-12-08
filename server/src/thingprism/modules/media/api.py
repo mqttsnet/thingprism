@@ -6,11 +6,10 @@ from typing import Annotated
 import anyio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from thingprism.core.config import Settings
-from thingprism.core.db import get_session
+from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, AppError, PayloadTooLarge, UnsupportedMediaType
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.modules.workspace.schemas import Role
@@ -20,7 +19,6 @@ from . import service
 from .schemas import AssetKind, AssetOut, AssetPage, AssetUpdate
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/assets", tags=["media"], responses=ERROR_RESPONSES)
-DB = Annotated[Session, Depends(get_session)]
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
 
