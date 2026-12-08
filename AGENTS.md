@@ -1,0 +1,36 @@
+# ThingPrism — notes for contributors and coding agents
+
+Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md).
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `apps/web/` | Vue 3 + TypeScript SPA. `src/app/` holds startup, router, auth and layout. `src/features/<name>/` holds one product area; its `routes.ts` is picked up automatically. `src/shared/` holds UI, the API client and helpers. |
+| `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `migrations/` (Alembic), `cli.py`, `app.py`. Later: `runner/`, `integrations/`, `legacy/`. |
+| `contracts/` | `openapi.json` generated from the server. Never edit it by hand: run `make openapi`. |
+| `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
+| `scripts/` | Version sync, image smoke test. |
+| `docs/` | Product, architecture, release, and handoff docs (Chinese). |
+
+## Rules that tests enforce
+
+- **Module boundaries** (`server/tests/test_architecture.py`): a module imports another module only through its `service` or `schemas`. `core/`, `integrations/` and `runner/` never import `modules/`.
+- **Models match migrations** (`test_models_match_migrations`): every model change ships with an Alembic migration in `server/src/thingprism/migrations/versions/`. Migrations are forward-only.
+- **Contract is current** (`make check-contracts`): after changing any route or schema, run `make openapi` and commit `contracts/openapi.json` together with `apps/web/src/shared/api/generated/schema.d.ts`.
+- **Version is in sync**: `VERSION` is the single source of truth. Run `make version-sync` after editing it.
+
+## Conventions
+
+- Every workspace-scoped table has a `workspace_id`. Every workspace-scoped route lives under `/api/workspaces/{workspace_id}/…` and depends on `require_role(Role.X)`.
+- IDs are UUIDv7 (`thingprism.core.ids.uuid7`). Timestamps are timezone-aware UTC (`thingprism.core.db.utcnow`).
+- Errors are raised as `AppError` subclasses and returned as `{"error": {"code", "message", "details"}}`. User-facing messages are in Chinese. Codes are snake_case English.
+- Cookie-authenticated, state-changing requests must send `X-CSRF-Token`. The web client adds it automatically.
+- Frontend: Naive UI components; server state goes through TanStack Vue Query or the session store. Use the generated types (`Schemas['…']`) and never hand-write API types.
+- Stay on TypeScript 5.9. vue-tsc 3.4 crashes on TypeScript 7, and typescript-eslint 8 supports only TS < 6.1.
+- Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
+- Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
+
+## Commands
+
+`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke`.

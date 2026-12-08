@@ -1,0 +1,2 @@
+import { t as QueryClient } from "./queryClient-WidNFLhH.js";
+export { QueryClient };

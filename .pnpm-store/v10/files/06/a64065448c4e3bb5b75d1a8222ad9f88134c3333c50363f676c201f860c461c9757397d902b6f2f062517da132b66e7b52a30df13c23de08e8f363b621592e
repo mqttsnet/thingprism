@@ -1,0 +1,71 @@
+Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+const require_useQueryClient = require("./useQueryClient.cjs");
+const require_utils = require("./utils.cjs");
+let _tanstack_query_core = require("@tanstack/query-core");
+let vue_demi = require("vue-demi");
+// src/usePrefetchInfiniteQuery.ts
+/**
+* Checks whether an option was passed as a getter function.
+* @param value - The option value.
+* @returns `true` if `value` is a function.
+*/
+function isGetter(value) {
+	return typeof value === "function";
+}
+/**
+* `usePrefetchInfiniteQuery` does not return anything — it fires a prefetch as a reactive side effect, useful
+* for kicking off a fetch ahead of the component that will actually render the data with `useInfiniteQuery`.
+* You can pass everything to `usePrefetchInfiniteQuery` that you can pass to `queryClient.infiniteQuery`,
+* though `queryKey`, `initialPageParam`, and `getNextPageParam` are always required, and `queryFn` is required
+* unless a default query function has been defined.
+*
+* `getNextPageParam` receives both the last page of the infinite list of data and the full array of all pages,
+* as well as pageParam information, and should return a single variable that will be passed to your query
+* function as `context.pageParam`. Return `undefined` or `null` to indicate there is no next page available.
+*
+* The prefetch is skipped if the query already has any cached state — including a `pending`/`error` state left
+* over from a previous attempt — so it won't refetch data that's already there or already in flight. It
+* re-runs whenever a reactive dependency in `options` (built with `infiniteQueryOptions`, for example) changes.
+*
+* Fire this during render, before a suspense boundary that wraps a component using `useInfiniteQuery`'s
+* `suspense()` — see the {@link https://tanstack.com/query/latest/docs/framework/vue/guides/suspense | Suspense guide}.
+* @param options - A `ref`, plain value, or reactive getter resolving to the
+* {@link UsePrefetchInfiniteQueryOptions} to use — everything you can pass to `queryClient.infiniteQuery`.
+* @param queryClient - Use this to use a custom `QueryClient`. Otherwise, the one provided by `VueQueryPlugin`
+* will be used.
+* @example
+* ```vue
+* <script setup lang="ts">
+* import { infiniteQueryOptions, usePrefetchInfiniteQuery } from '@tanstack/vue-query'
+* import Projects from './Projects.vue'
+*
+* const projectsOptions = infiniteQueryOptions({
+*   queryKey: ['projects'],
+*   queryFn: ({ pageParam }) => fetchProjects(pageParam),
+*   initialPageParam: 0,
+*   getNextPageParam: (lastPage) => lastPage.nextId,
+* })
+*
+* // Fire the prefetch as soon as this component runs, before `Projects` mounts and calls `useInfiniteQuery`.
+* usePrefetchInfiniteQuery(projectsOptions)
+* <\/script>
+*
+* <template>
+*   <Projects />
+* </template>
+* ```
+*/
+function usePrefetchInfiniteQuery(options, queryClient) {
+	if (process.env.NODE_ENV === "development") {
+		if (!(0, vue_demi.getCurrentScope)()) console.warn("vue-query composable like \"useQuery()\" should only be used inside a \"setup()\" function or a running effect scope. They might otherwise lead to memory leaks.");
+	}
+	const client = queryClient || require_useQueryClient.useQueryClient();
+	(0, vue_demi.watchEffect)(() => {
+		const resolvedOptions = isGetter(options) ? options() : (0, vue_demi.unref)(options);
+		const clonedOptions = require_utils.cloneDeepUnref(resolvedOptions);
+		if (!client.getQueryState(clonedOptions.queryKey)) client.infiniteQuery(clonedOptions).then(_tanstack_query_core.noop).catch(_tanstack_query_core.noop);
+	});
+}
+exports.usePrefetchInfiniteQuery = usePrefetchInfiniteQuery;
+
+//# sourceMappingURL=usePrefetchInfiniteQuery.cjs.map

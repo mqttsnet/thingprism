@@ -1,0 +1,94 @@
+Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+const require_devtools_devtools = require("./devtools/devtools.cjs");
+const require_queryClient = require("./queryClient.cjs");
+const require_utils = require("./utils.cjs");
+let _tanstack_query_core = require("@tanstack/query-core");
+let vue_demi = require("vue-demi");
+// src/vueQueryPlugin.ts
+/**
+* Installs a `QueryClient` on the Vue app, making it available to every descendant component through
+* `useQueryClient` — the Vue equivalent of React's `QueryClientProvider`, but wired up as an app-level plugin
+* instead of a wrapping component.
+* @example
+* ```ts
+* import { createApp } from 'vue'
+* import { VueQueryPlugin } from '@tanstack/vue-query'
+*
+* const app = createApp(App)
+* app.use(VueQueryPlugin)
+* ```
+* @example
+* Pass a `queryClient` you constructed yourself — useful for SSR, where you need a fresh `QueryClient` per
+* request, or when the same instance also needs to be used outside of Vue components:
+* ```ts
+* import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+*
+* const queryClient = new QueryClient()
+* app.use(VueQueryPlugin, { queryClient })
+* ```
+* @example
+* Or pass `queryClientConfig` to let the plugin construct the `QueryClient` for you, with your own defaults:
+* ```ts
+* app.use(VueQueryPlugin, {
+*   queryClientConfig: {
+*     defaultOptions: { queries: { staleTime: 5 * 1000 } },
+*   },
+* })
+* ```
+*/
+const VueQueryPlugin = { install: (app, options = {}) => {
+	const clientKey = require_utils.getClientKey(options.queryClientKey);
+	let client;
+	if ("queryClient" in options && options.queryClient) client = options.queryClient;
+	else {
+		const clientConfig = "queryClientConfig" in options ? options.queryClientConfig : void 0;
+		client = new require_queryClient.QueryClient(clientConfig);
+	}
+	if (!_tanstack_query_core.environmentManager.isServer()) client.mount();
+	let persisterUnmount = () => {};
+	if (options.clientPersister) {
+		if (client.isRestoring) client.isRestoring.value = true;
+		const [unmount, promise] = options.clientPersister(client);
+		persisterUnmount = unmount;
+		promise.then(() => {
+			if (client.isRestoring) client.isRestoring.value = false;
+			options.clientPersisterOnSuccess?.(client);
+		}, () => {
+			if (client.isRestoring) client.isRestoring.value = false;
+		});
+	}
+	const cleanup = () => {
+		client.unmount();
+		persisterUnmount();
+	};
+	if (app.onUnmount) app.onUnmount(cleanup);
+	else {
+		const originalUnmount = app.unmount;
+		app.unmount = function vueQueryUnmount() {
+			cleanup();
+			originalUnmount();
+		};
+	}
+	if (vue_demi.isVue2) app.mixin({ beforeCreate() {
+		if (!this._provided) {
+			const provideCache = {};
+			Object.defineProperty(this, "_provided", {
+				get: () => provideCache,
+				set: (v) => Object.assign(provideCache, v)
+			});
+		}
+		this._provided[clientKey] = client;
+		if (process.env.NODE_ENV === "development") {
+			if (this === this.$root && options.enableDevtoolsV6Plugin) require_devtools_devtools.setupDevtools(this, client);
+		}
+	} });
+	else {
+		app.provide(clientKey, client);
+		if (process.env.NODE_ENV === "development") {
+			if (options.enableDevtoolsV6Plugin) require_devtools_devtools.setupDevtools(app, client);
+		}
+	}
+} };
+exports.VueQueryPlugin = VueQueryPlugin;
+
+//# sourceMappingURL=vueQueryPlugin.cjs.map

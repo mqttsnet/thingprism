@@ -1,0 +1,35 @@
+Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+const require_utils = require("./utils.cjs");
+let vue_demi = require("vue-demi");
+// src/useQueryClient.ts
+/**
+* Retrieves the `QueryClient` installed by `VueQueryPlugin`, via Vue's `inject`. Must be called inside
+* `setup()` or another function that supports an injection context.
+* @param id - The `queryClientKey` passed to `VueQueryPlugin` — only needed when multiple `QueryClient`s are
+* installed in the same app.
+* @returns The installed `QueryClient`.
+* @throws {Error} If called outside an injection context, or if no `QueryClient` was installed via
+* `VueQueryPlugin`.
+* @example
+* ```vue
+* <script setup lang="ts">
+* import { useQueryClient } from '@tanstack/vue-query'
+*
+* const queryClient = useQueryClient()
+*
+* function invalidate() {
+*   queryClient.invalidateQueries({ queryKey: ['todos'] })
+* }
+* <\/script>
+* ```
+*/
+function useQueryClient(id = "") {
+	if (!(0, vue_demi.hasInjectionContext)()) throw new Error("vue-query hooks can only be used inside setup() function or functions that support injection context.");
+	const key = require_utils.getClientKey(id);
+	const queryClient = (0, vue_demi.inject)(key);
+	if (!queryClient) throw new Error("No 'queryClient' found in Vue context, use 'VueQueryPlugin' to properly initialize the library.");
+	return queryClient;
+}
+exports.useQueryClient = useQueryClient;
+
+//# sourceMappingURL=useQueryClient.cjs.map

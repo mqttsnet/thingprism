@@ -1,0 +1,2 @@
+import { c as UseBaseQueryReturnType, l as useBaseQuery } from "./infiniteQueryOptions-Hld7UMSK.cjs";
+export { UseBaseQueryReturnType, useBaseQuery };
