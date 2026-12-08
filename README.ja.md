@@ -18,6 +18,7 @@
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
 [![Database](https://img.shields.io/badge/DB-SQLite%20%7C%20PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)](docs/architecture.md)
+[![Docker Hub](https://img.shields.io/docker/v/mqttsnet/thingprism?sort=semver&style=flat-square&logo=docker&logoColor=white&label=Docker%20Hub)](https://hub.docker.com/r/mqttsnet/thingprism)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/mqttsnet/thingprism?style=flat-square)](https://github.com/mqttsnet/thingprism/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/mqttsnet/thingprism?style=flat-square)](https://github.com/mqttsnet/thingprism/network/members)
@@ -122,7 +123,7 @@ make up       # deploy/compose/compose.yaml を起動
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-<http://127.0.0.1:8736> を開き、セットアップトークンを使って最初の管理者を作成します。データは `thingprism-data` ボリュームに保存されます。ビルド済みイメージは最初のリリース時に `ghcr.io/mqttsnet/thingprism` で公開予定です。
+<http://127.0.0.1:8736> を開き、セットアップトークンを使って最初の管理者を作成します。データは `thingprism-data` ボリュームに保存されます。自分でビルドしない場合は `make image` を省いて `docker compose -f deploy/compose/compose.yaml up -d` を実行すると、Docker Hub からビルド済みイメージ [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)（linux/amd64・linux/arm64）を取得します。
 
 ### チームモード（Docker + PostgreSQL）
 

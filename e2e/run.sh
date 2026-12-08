@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Browser end-to-end verification in Docker.
+#
+# For each deployment mode (personal = SQLite, team = PostgreSQL):
+#   1. start the stack from deploy/compose with the image under test, on its own port and volumes
+#   2. read the generated setup token from the container and run the @fresh browser tests
+#   3. recreate the ThingPrism container on the same volumes and run the @persisted tests
+#   4. tear the stack down, volumes included
+#
+# Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE="${1:-thingprism:local}"
+[ "$#" -gt 0 ] && shift
+if [ "$#" -gt 0 ]; then MODES=("$@"); else MODES=(personal team); fi
+PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.2-noble}"
+
+compose_file() { [ "$1" = personal ] && echo "$ROOT/deploy/compose/compose.yaml" || echo "$ROOT/deploy/compose/compose.team.yaml"; }
+host_port() { [ "$1" = personal ] && echo 18741 || echo 18742; }
+database() { [ "$1" = personal ] && echo sqlite || echo postgresql; }
+
+wait_healthy() {
+  local port="$1"
+  for _ in $(seq 1 90); do
+    if curl -fsS "http://127.0.0.1:${port}/api/health" 2>/dev/null | grep -q '"status":"ok"'; then return 0; fi
+    sleep 1
+  done
+  echo "ThingPrism did not become healthy on port ${port}" >&2
+  return 1
+}
+
+run_tests() {
+  local project="$1" mode="$2" grep="$3" token="${4:-}"
+  docker run --rm --network "${project}_default" --ipc=host \
+    -v "$ROOT:/workspace" \
+    -v thingprism-e2e-root-modules:/workspace/node_modules \
+    -v thingprism-e2e-modules:/workspace/e2e/node_modules \
+    -v thingprism-e2e-pnpm-store:/root/.local/share/pnpm/store \
+    -e CI=1 -e npm_config_store_dir=/root/.local/share/pnpm/store \
+    -e E2E_BASE_URL=http://thingprism:8736 \
+    -e E2E_DATABASE="$(database "$mode")" \
+    -e E2E_SETUP_TOKEN="$token" \
+    -w /workspace "$PLAYWRIGHT_IMAGE" \
+    bash -c "npm install -g --silent --no-fund pnpm@\$(node -p \"require('./package.json').packageManager.split('@')[1]\") \
+      && pnpm install --frozen-lockfile --filter @thingprism/e2e >/dev/null \
+      && cd e2e && npx playwright test --grep '$grep'"
+}
+
+for mode in "${MODES[@]}"; do
+  project="thingprism-e2e-${mode}"
+  file="$(compose_file "$mode")"
+  port="$(host_port "$mode")"
+  export THINGPRISM_IMAGE="$IMAGE" THINGPRISM_PORT="$port" THINGPRISM_DB_PASSWORD="e2e-$$-db"
+  dc() { docker compose -p "$project" -f "$file" "$@"; }
+
+  echo "=== ${mode}: start (${IMAGE}, port ${port})"
+  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  trap 'dc logs --tail 80 thingprism || true; dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+  dc up -d --quiet-pull
+  wait_healthy "$port"
+  token="$(dc exec -T thingprism cat /data/setup-token | tr -d '\r\n')"
+
+  echo "=== ${mode}: @fresh"
+  run_tests "$project" "$mode" "@fresh" "$token"
+
+  echo "=== ${mode}: recreate container on the same volumes"
+  dc up -d --force-recreate --no-deps thingprism
+  wait_healthy "$port"
+  dc exec -T thingprism test ! -e /data/setup-token
+
+  echo "=== ${mode}: @persisted"
+  run_tests "$project" "$mode" "@persisted"
+
+  dc down -v --remove-orphans >/dev/null
+  trap - EXIT
+  echo "=== ${mode}: passed"
+done
+echo "e2e passed: ${MODES[*]}"

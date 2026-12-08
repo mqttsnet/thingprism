@@ -1,6 +1,6 @@
 {
   "name": "@thingprism/web",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,8 @@
     "gen:api": "openapi-typescript ../../contracts/openapi.json -o src/shared/api/generated/schema.d.ts"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@tabler/icons-vue": "^3.56.0",
     "@tanstack/vue-query": "^5.108.7",
     "naive-ui": "^2.45.3",
     "openapi-fetch": "^0.17.0",

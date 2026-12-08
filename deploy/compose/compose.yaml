@@ -10,10 +10,10 @@ name: thingprism
 
 services:
   thingprism:
-    image: ${THINGPRISM_IMAGE:-ghcr.io/mqttsnet/thingprism:latest}
+    image: ${THINGPRISM_IMAGE:-mqttsnet/thingprism:latest}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8736:8736"
+      - "${THINGPRISM_BIND:-127.0.0.1}:${THINGPRISM_PORT:-8736}:8736"
     environment:
       THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
     volumes:

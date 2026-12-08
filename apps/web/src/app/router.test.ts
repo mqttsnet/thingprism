@@ -3,11 +3,23 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
 import { useSession } from './auth/session'
-import { guard, navItems, router } from './router'
+import { IconLayoutDashboard } from '@tabler/icons-vue'
+
+import { guard, navGroups, navItems, router, type NavItem } from './router'
 
 describe('navItems', () => {
   it('lists workspace pages once, in order, including the empty-path home route', () => {
-    expect(navItems(router.getRoutes())).toEqual([{ key: 'home', label: '概览' }])
+    expect(navItems(router.getRoutes())).toEqual([
+      { key: 'home', label: '概览', group: '工作台', icon: IconLayoutDashboard },
+    ])
+  })
+
+  it('groups entries under their heading, keeping the order of first appearance', () => {
+    const item = (key: string, group: string): NavItem => ({ key, label: key, group })
+    expect(navGroups([item('a', '工作台'), item('b', '内容'), item('c', '工作台')])).toEqual([
+      { group: '工作台', items: [item('a', '工作台'), item('c', '工作台')] },
+      { group: '内容', items: [item('b', '内容')] },
+    ])
   })
 })
 

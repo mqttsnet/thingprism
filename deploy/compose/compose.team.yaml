@@ -1,0 +1,43 @@
+# ThingPrism — team mode: PostgreSQL + the ThingPrism service.
+#
+#   THINGPRISM_DB_PASSWORD=change-me docker compose -f deploy/compose/compose.team.yaml up -d
+#
+# The worker (scheduler) and runner (browser execution) join this file as separate services when
+# they land (M1 / M4); the image and data layout stay the same. Put an HTTPS reverse proxy in
+# front and set THINGPRISM_COOKIE_SECURE=true before exposing it beyond localhost.
+
+name: thingprism-team
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: thingprism
+      POSTGRES_PASSWORD: ${THINGPRISM_DB_PASSWORD:?set THINGPRISM_DB_PASSWORD}
+      POSTGRES_DB: thingprism
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thingprism"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  thingprism:
+    image: ${THINGPRISM_IMAGE:-mqttsnet/thingprism:latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${THINGPRISM_BIND:-127.0.0.1}:${THINGPRISM_PORT:-8736}:8736"
+    environment:
+      THINGPRISM_DATABASE_URL: postgresql+psycopg://thingprism:${THINGPRISM_DB_PASSWORD}@postgres:5432/thingprism
+      THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
+    volumes:
+      - thingprism-data:/data
+
+volumes:
+  postgres-data:
+  thingprism-data:

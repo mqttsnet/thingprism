@@ -4,14 +4,21 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 运行形态
 
-首版以 Docker 镜像交付，同一镜像支持两种部署：
+服务端以 Docker 镜像交付，同一镜像支持两种部署；同一套服务端和前端也打包成桌面应用：
 
 | 形态 | 进程 | 数据 | 适用场景 |
 | --- | --- | --- | --- |
 | **个人模式** | 一个容器，`thingprism all` 在同一进程中运行 API、调度和执行节点 | SQLite（WAL）+ `/data` 卷 | 个人创作者、本地开发 |
 | **团队模式** | `api`（可多副本）、`worker`（同时只有一个在调度）、`runner`（一个或多个，可在远端） | PostgreSQL + `/data` 卷（之后可选 S3） | 团队共享账号与环境 |
+| **桌面应用** | Tauri 2 壳 + sidecar：壳启动内置的 `thingprism all`，WebView 加载它提供的界面 | SQLite + 系统应用数据目录 | 不想装 Docker 的个人用户 |
 
-桌面应用（Tauri 2）在 1.0 之后提供：壳内运行个人模式，或只运行执行节点并连接团队服务端。
+**桌面应用的进程模型**（`apps/desktop/`）：
+
+- 服务端和构建好的前端用 PyInstaller 冻结成一个可执行文件（sidecar），随安装包分发。壳在 `127.0.0.1` 的空闲端口上启动它，数据目录取系统应用数据目录，日志写到系统日志目录的 `server.log`。
+- 壳先显示本地启动页，健康检查通过后再让 WebView 打开服务地址。首次运行时直接带上初始化令牌打开设置页，用户不用去找令牌文件。
+- sidecar 以 `--exit-on-stdin-close` 启动，壳持有它的标准输入。壳正常退出、崩溃或被强杀时管道关闭，服务端自行优雅退出，不会留下占用数据库的孤儿进程。单实例插件保证同一时间只有一个壳、一个服务端。
+- 远端页面（服务地址）不授予任何 Tauri 能力，界面与浏览器访问时完全一致。
+- M0 起提供 macOS（Apple silicon、Intel）、Windows、Linux 的**未签名**构建，CI 在三个系统上构建并冒烟测试。代码签名、公证和自动更新在首个桌面正式版之前补齐，见[更新与维护](release-maintenance.md)第二部分。之后可增加只运行执行节点、连接团队服务端的模式。
 
 ```text
             ┌──────────── 浏览器 / 桌面 WebView ────────────┐
@@ -73,7 +80,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、Naive UI 2.45 | 与 thinglinks-edge 一致 |
+| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、Naive UI 2.45、Tabler Icons、DM Sans（本地打包，不依赖 CDN） | 与 thinglinks-edge 一致；颜色和字体只在 `apps/web/src/app/theme.ts` 定义，支持浅色/深色 |
 | 编辑器 | Tiptap 3（`@tiptap/vue-3`） | 只用 MIT 扩展 |
 | 前端工程 | TypeScript **5.9**、vue-tsc 3、Vite 8、Vitest、ESLint 10（flat config）、pnpm 10、Node 22/24 LTS | `vue-tsc 3.4.1` 无法在 TypeScript 7.0.2 下运行（已实测），typescript-eslint 8 也只支持 TS < 6.1；工具链正式支持前不升级 |
 | API 类型 | openapi-typescript + openapi-fetch | 后端生成 `contracts/openapi.json`，前端生成类型，CI 检查差异 |
@@ -84,8 +91,8 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | 文档解析 | pypdf、python-docx | 避免 AGPL 依赖 |
 | 质量工具 | ruff、pyright、pytest；模块边界由 `server/tests/test_architecture.py` 检查 | |
 | AI | OpenAI 兼容 Chat Completions（流式） | 本地模型通过 Ollama、LM Studio 等兼容端点接入 |
-| 交付 | Docker 多阶段构建，GHCR，amd64 + arm64 | 非 root 运行，数据在 `/data` |
-| 桌面（之后） | Tauri 2 | |
+| 交付 | Docker 多阶段构建，Docker Hub（`mqttsnet/thingprism`），amd64 + arm64 | 非 root 运行，数据在 `/data` |
+| 桌面 | Tauri 2.13、PyInstaller 6.22（服务端 sidecar） | 壳只负责启动、单实例和窗口，业务都在服务端与前端 |
 
 ## 本地开发与验收
 
@@ -94,8 +101,9 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | `make dev` | 用 `deploy/compose/compose.dev.yaml` 启动 api（热重载）和 web（Vite，代理 `/api`） |
 | `make check` | 后端：ruff、pyright、pytest（含模块边界测试）；前端：eslint、vue-tsc、vitest；OpenAPI 差异检查；版本一致性 |
 | `make test-pg` | 后端测试切到 PostgreSQL 容器 |
-| `make e2e` | 构建正式镜像，起全套服务，跑端到端用例和模拟平台提交次数断言（M1 起） |
-| `make image` | 构建镜像，用 `deploy/compose/compose.yaml` 验证个人部署、重建和升级迁移 |
+| `make image` / `make smoke` | 构建正式镜像；在临时卷上启动并检查非 root、健康检查、SPA、首次初始化和重启 |
+| `make e2e` | 用正式镜像分别起个人模式（SQLite）和团队模式（PostgreSQL），在 Playwright 容器里跑浏览器用例，再用同一数据卷重建容器验证持久化；M4 起加入模拟平台提交次数断言 |
+| `make desktop-linux` | 在 Docker 中构建 Linux 桌面安装包（.deb、.rpm），装进干净的 Debian 容器，在 Xvfb 下冒烟测试并截图 |
 
 本机未安装 uv 时，后端命令自动在开发容器中执行。
 

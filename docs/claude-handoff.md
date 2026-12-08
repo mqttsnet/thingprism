@@ -19,7 +19,7 @@
 
 | 决策 | 结论 |
 | --- | --- |
-| 首版交付 | Docker 镜像（个人模式、团队模式），桌面应用在 1.0 之后 |
+| 首版交付 | Docker 镜像（个人模式、团队模式）；桌面应用从 M0 起提供 macOS、Windows、Linux 未签名构建，签名、公证和自动更新在首个桌面正式版前补齐 |
 | 团队化 | 数据模型从 M0 起带工作区和成员；邀请成员和角色在 M4 上线 |
 | 数据库 | SQLite 与 PostgreSQL 双目标 |
 | UI 库 | Naive UI，与 thinglinks-edge 一致 |
@@ -35,7 +35,9 @@
 
 建立 monorepo（`apps/web`、`server`、`contracts`、`deploy`）、开发用 compose、Makefile 和 CI。后端完成配置、数据库会话、Alembic 迁移、UUIDv7、统一错误格式、首个管理员初始化、登录会话与 CSRF、工作区上下文和健康检查。前端完成登录页、工作区外壳、导航和由 OpenAPI 生成的类型。
 
-**验收**：`make dev` 一条命令起全栈；`make check` 全绿；空的 SQLite 和 PostgreSQL 库都能迁移到最新；镜像以非 root 运行，数据写入 `/data`。
+另建 `apps/desktop`（Tauri 2 壳 + PyInstaller sidecar，见[架构](architecture.md#运行形态)）和 `e2e`（Playwright 浏览器用例，针对正式镜像）。
+
+**验收**：`make dev` 一条命令起全栈；`make check` 全绿；空的 SQLite 和 PostgreSQL 库都能迁移到最新；镜像以非 root 运行，数据写入 `/data`；`make e2e` 在个人模式和团队模式下完成初始化、登录、退出、CSRF 拒绝和容器重建后的数据保留；`make desktop-linux` 构建的安装包能启动内置服务并打开界面，强杀壳后服务端随之退出；Desktop 工作流在三个系统上构建并冒烟通过。
 
 ### M1 创作闭环
 

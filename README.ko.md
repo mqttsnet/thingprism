@@ -18,6 +18,7 @@
 [![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
 [![Database](https://img.shields.io/badge/DB-SQLite%20%7C%20PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)](docs/architecture.md)
+[![Docker Hub](https://img.shields.io/docker/v/mqttsnet/thingprism?sort=semver&style=flat-square&logo=docker&logoColor=white&label=Docker%20Hub)](https://hub.docker.com/r/mqttsnet/thingprism)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/mqttsnet/thingprism?style=flat-square)](https://github.com/mqttsnet/thingprism/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/mqttsnet/thingprism?style=flat-square)](https://github.com/mqttsnet/thingprism/network/members)
@@ -122,7 +123,7 @@ make up       # deploy/compose/compose.yaml 실행
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-<http://127.0.0.1:8736>에 접속해 설정 토큰으로 첫 번째 관리자를 만듭니다. 데이터는 `thingprism-data` 볼륨에 저장됩니다. 미리 빌드된 이미지는 첫 릴리스와 함께 `ghcr.io/mqttsnet/thingprism`에 게시될 예정입니다.
+<http://127.0.0.1:8736>에 접속해 설정 토큰으로 첫 번째 관리자를 만듭니다. 데이터는 `thingprism-data` 볼륨에 저장됩니다. 직접 빌드하지 않으려면 `make image`를 건너뛰고 `docker compose -f deploy/compose/compose.yaml up -d`를 실행하세요. Docker Hub에서 미리 빌드된 이미지 [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)(linux/amd64, linux/arm64)을 내려받습니다.
 
 ### 팀 모드(Docker + PostgreSQL)
 

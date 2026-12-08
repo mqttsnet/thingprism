@@ -2,7 +2,7 @@
 
 **产品名** ThingPrism · 可自托管的 AI 内容运营工作台  
 **仓库** [mqttsnet/thingprism](https://github.com/mqttsnet/thingprism) · Apache-2.0  
-**交付形态** 首版为 Docker 镜像（个人模式、团队模式两种部署）；桌面应用（Tauri）在 1.0 之后提供，复用同一套前端、后端和数据格式。
+**交付形态** Docker 镜像（个人模式、团队模式两种部署）和桌面应用（Tauri，macOS、Windows、Linux）。桌面应用内置同一套服务端和前端，数据格式相同；M0 起提供未签名构建，签名和自动更新在首个桌面正式版前补齐。
 
 本蓝图约定产品范围、领域对象和仓库目录。技术方案见[架构](architecture.md)，实施顺序见[开发交接](claude-handoff.md)，发版与升级见[更新与维护](release-maintenance.md)。各项取舍的依据见[方案评审](design-review.md)。旧「内容工作台」只作为行为、平台适配和数据导入的参考。
 
@@ -107,7 +107,7 @@ thingprism/
 │  │     │                          accounts insights team settings
 │  │     │                          （每个 feature：pages/ components/ composables/ api.ts store.ts routes.ts）
 │  │     └─ shared/                 ui/ api/（generated/）lib/ i18n/
-│  └─ desktop/                      Tauri 2（桌面阶段建立）
+│  └─ desktop/                      Tauri 2 壳；sidecar/ 服务端冻结配置；splash/ 启动页；linux/ Docker 构建
 ├─ server/                          Python（uv 项目，包名 thingprism）
 │  ├─ pyproject.toml  uv.lock
 │  ├─ src/thingprism/
@@ -170,7 +170,7 @@ thingprism/
 
 | 里程碑 | 内容 | 完成的依据 |
 | --- | --- | --- |
-| **M0 工程骨架** | monorepo、开发用 compose、CI、Alembic、OpenAPI 生成前端类型、首个管理员登录、工作区上下文 | `make dev` 一条命令起全栈；`make check` 全绿；空库能迁移到最新 |
+| **M0 工程骨架** | monorepo、开发用 compose、CI、Alembic、OpenAPI 生成前端类型、首个管理员登录、工作区上下文、浏览器端到端测试、三端桌面未签名构建 | `make dev` 一条命令起全栈；`make check` 全绿；空库能迁移到最新 |
 | **M1 创作闭环** | 作品库、图文编辑器、草稿头与修订、双窗口冲突、素材上传与引用保护、导出 | 带两张图的中文作品经历保存、关闭、重开、导出，顺序和图注一致；两个窗口改同一段能识别冲突；容器重建后数据完整 |
 | **M2 AI 与资料** | OpenAI 兼容模型配置、大纲与初稿、选区改写、建议侧栏、资料摘录、对话与附件问答 | 生成期间改了底稿时先对照再采纳；模型不可用时能继续手工编辑；采纳后产生可追溯的修订 |
 | **M3 平台稿** | 平台能力表、派生平台稿、AI 提议平台稿、封面裁切、按平台预览与导出 | 同一母稿出两份平台稿，只改其中一份；母稿更新后提示对照，不覆盖人工修改 |
@@ -179,7 +179,7 @@ thingprism/
 
 | 之后的方向 | 预留的扩展位置 | 何时值得做 |
 | --- | --- | --- |
-| 桌面应用 | Tauri 壳内嵌执行节点和个人模式 | 1.0 稳定后 |
+| 桌面正式发行 | 签名、公证、自动更新；桌面端只运行执行节点并连接团队服务端 | M4 执行节点协议稳定、准备公开发布桌面版时 |
 | 官方发布 API 通道 | publishing 的通道选择、integrations/platforms | 应用和账号取得官方授权后 |
 | 协同编辑 | Tiptap + Yjs，文稿与修订模型不变 | 出现多人同时编辑同一篇的需求后 |
 | 审批流 | Editor 提交、Operator 审批 | 团队规模需要后 |

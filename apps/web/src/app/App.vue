@@ -1,13 +1,29 @@
 <script setup lang="ts">
-import { darkTheme, dateZhCN, NConfigProvider, NGlobalStyle, NMessageProvider, useOsTheme, zhCN } from 'naive-ui'
-import { computed } from 'vue'
+import { darkTheme, dateZhCN, NConfigProvider, NGlobalStyle, NMessageProvider, zhCN } from 'naive-ui'
+import { computed, watchEffect } from 'vue'
 
-const osTheme = useOsTheme()
-const theme = computed(() => (osTheme.value === 'dark' ? darkTheme : null))
+import { useAppearance } from './appearance'
+import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
+
+const appearance = useAppearance()
+const palette = computed(() => (appearance.dark ? darkPalette : lightPalette))
+const overrides = computed(() => themeOverrides(palette.value))
+
+watchEffect(() => {
+  const root = document.documentElement
+  root.dataset.theme = appearance.dark ? 'dark' : 'light'
+  root.style.colorScheme = appearance.dark ? 'dark' : 'light'
+  for (const [name, value] of Object.entries(cssVariables(palette.value))) root.style.setProperty(name, value)
+})
 </script>
 
 <template>
-  <NConfigProvider :theme="theme" :locale="zhCN" :date-locale="dateZhCN">
+  <NConfigProvider
+    :theme="appearance.dark ? darkTheme : null"
+    :theme-overrides="overrides"
+    :locale="zhCN"
+    :date-locale="dateZhCN"
+  >
     <NGlobalStyle />
     <NMessageProvider>
       <RouterView />

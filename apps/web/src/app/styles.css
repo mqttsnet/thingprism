@@ -1,0 +1,36 @@
+/* Page-level styles. Colours come from the --tp-* variables that App.vue sets from theme.ts. */
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.n-card:not(.n-card--embedded) {
+  box-shadow: var(--tp-card-shadow);
+}
+
+.n-menu .n-menu-item-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tp-text-muted);
+}
+
+.n-menu .n-menu-item-content-header {
+  font-weight: 500;
+}
+
+/* Small round badge that carries an icon on dashboard cards. */
+.tp-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.tp-muted {
+  color: var(--tp-text-muted);
+}

@@ -2,6 +2,7 @@
 
 **状态** 已确认（2026-12-08，第 11 节五项决策全部按建议执行），已回写四份文档 · **日期** 2026-12-08
 **实施备注** M0 实现时，模块边界检查改用 `server/tests/test_architecture.py`（AST 扫描），没有引入 import-linter，因为后者不便表达「只能导入对方的 service/schemas」这条规则。
+**实施备注（2026-12-08，决策 1 调整）** 维护者要求提前支持桌面三端构建。M0 加入了 `apps/desktop`：Tauri 2 壳以 sidecar 方式运行 PyInstaller 冻结的 `thingprism all`，前端与 Docker 版完全相同，壳内没有业务代码。这样做的额外成本只有构建脚本和一个三系统 CI 工作流。原先担心的签名、公证、更新器和跨系统验收仍然延后到首个桌面正式版，所以「核心功能优先」的结论不变。
 **评审对象** 同目录下的 [产品蓝图](product-blueprint.md)、[架构](architecture.md)、[开发交接](claude-handoff.md)、[更新与维护](release-maintenance.md)（从旧工作区原样带入）
 **依据** 旧「内容工作台」源码（只读）、`mqttsnet/thinglinks-edge` 的工程约定、RoxyBrowser 公开产品页，以及 2026-12-08 在 npm/PyPI 上查到的版本
 
@@ -209,7 +210,7 @@ RoxyBrowser 把「profile（窗口）」作为隔离边界：每个 profile 有�
 | 文档解析 | pypdf、python-docx | — | 替代 macOS PDFKit。**避免 AGPL 的 PyMuPDF** |
 | 质量工具 | ruff、pyright（或 mypy）、pytest、**import-linter** | — | import-linter 约束模块边界（第 6 节） |
 | AI | OpenAI 兼容 Chat Completions（流式） | — | 本地模型通过 Ollama 等兼容端点接入，不随包分发 |
-| 交付 | Docker 多阶段构建、GHCR、amd64 + arm64 | — | 镜像以非 root 运行，数据放在 `/data` 卷 |
+| 交付 | Docker 多阶段构建、Docker Hub、amd64 + arm64 | — | 镜像以非 root 运行，数据放在 `/data` 卷 |
 | 桌面（之后） | Tauri 2 | 2.13 | 内嵌 Runner + 个人模式 |
 
 **数据库为什么双目标**：个人模式和以后的桌面版需要 SQLite 零配置，团队模式需要 PostgreSQL 的并发写和 `SKIP LOCKED`。SQLAlchemy 能屏蔽大部分差异，方言特有的代码只允许出现在队列领取这一处。如果更想省事，可以只支持 PostgreSQL，代价是个人部署也要多起一个数据库容器（见第 11 节决策 3）。
@@ -296,7 +297,7 @@ thingprism/
 **现在（服务端）**：
 
 - 单一版本源（`VERSION` 文件，脚本同步到 `package.json` 和 `pyproject.toml`），Git tag `vX.Y.Z`。
-- CI 构建多架构镜像推到 GHCR，发布说明列出镜像 digest、Python 与 Playwright 版本、Chromium 修订号和 schema 版本。
+- CI 构建多架构镜像推到 Docker Hub，发布说明列出镜像 digest、Python 与 Playwright 版本、Chromium 修订号和 schema 版本。
 - Alembic 只向前迁移，迁移前自动备份（SQLite 用备份 API，PostgreSQL 给出 `pg_dump` 指引）。`/healthz` 返回产品版本、schema 版本和 Runner 状态。
 - **保留维护模式**：暂停领取新任务，等待在途尝试结束，把结果未知的任务落为待核对，然后才允许迁移。成本低、价值高，直接沿用原方案。
 - 诊断导出排除 Cookie、Token、密钥和用户文案。
