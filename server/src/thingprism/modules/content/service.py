@@ -503,6 +503,18 @@ def export_revision(
     return ExportFile(f"{stem}.zip", "application/zip", buffer.getvalue())
 
 
+# ---------------------------------------------------------------- for other modules
+
+
+def normalize_fragment(nodes: list[Any]) -> list[dict[str, Any]]:
+    """Validate block nodes as document content (raises ``InvalidDocument``)."""
+    return docformat.normalize({"type": "doc", "content": nodes})["content"]
+
+
+def plain_text(body: dict[str, Any]) -> str:
+    return docformat.plain_text(body)
+
+
 def _safe_name(value: str, limit: int) -> str:
     return _UNSAFE_FILENAME.sub("_", " ".join(value.split())).strip(" ._")[:limit]
 

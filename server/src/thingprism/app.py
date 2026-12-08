@@ -2,6 +2,8 @@
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -12,14 +14,19 @@ from sqlalchemy.orm import Session, sessionmaker
 from thingprism import __version__
 from thingprism.core import health, migrate
 from thingprism.core.config import Settings
+from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
 from thingprism.integrations.storage import LocalBlobStore
+from thingprism.integrations.web import Outbound
+from thingprism.modules.ai import api as ai_api
+from thingprism.modules.ai.runner import Runner
 from thingprism.modules.content import api as content_api
 from thingprism.modules.identity import api as identity_api
 from thingprism.modules.identity import service as identity
 from thingprism.modules.media import api as media_api
+from thingprism.modules.research import api as research_api
 from thingprism.modules.workspace import api as workspace_api
 
 log = logging.getLogger("thingprism")
@@ -33,8 +40,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         migrate.upgrade(engine, backup_dir=settings.data_dir / "backups")
     session_factory = create_session_factory(engine)
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.ai_runner = Runner(session_factory)
+        try:
+            yield
+        finally:
+            app.state.ai_runner.shutdown()
+
     app = FastAPI(
-        title="ThingPrism", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json"
+        title="ThingPrism",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.state.engine = engine
@@ -42,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.setup_token = _setup_token(settings, session_factory)
     app.state.blob_store = LocalBlobStore(settings.data_dir / "blobs")
     app.state.blob_store.remove_stale_temp()
+    app.state.secret_box = SecretBox(settings.load_secret_key())
+    app.state.outbound = Outbound()
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
@@ -50,6 +71,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspace_api.router)
     app.include_router(media_api.router)
     app.include_router(content_api.router)
+    app.include_router(research_api.router)
+    app.include_router(ai_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

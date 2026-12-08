@@ -35,6 +35,12 @@ services:
     environment:
       THINGPRISM_DATABASE_URL: postgresql+psycopg://thingprism:${THINGPRISM_DB_PASSWORD}@postgres:5432/thingprism
       THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
+      # Encrypts the model and search API keys stored in the database. Unset, a key is generated
+      # into the data volume (/data/secret-key) — back it up with the volume. To keep it apart from
+      # the data, set THINGPRISM_SECRET_KEY (16+ characters) or mount a file and point
+      # THINGPRISM_SECRET_KEY_FILE at it. Changing it makes stored API keys unreadable.
+      THINGPRISM_SECRET_KEY: ${THINGPRISM_SECRET_KEY:-}
+      THINGPRISM_SECRET_KEY_FILE: ${THINGPRISM_SECRET_KEY_FILE:-}
     volumes:
       - thingprism-data:/data
 

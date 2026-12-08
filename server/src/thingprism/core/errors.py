@@ -51,6 +51,13 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class BadGateway(AppError):
+    """An outside service (model, search, web page) failed or answered with something unusable."""
+
+    status = 502
+    code = "upstream_error"
+
+
 class PayloadTooLarge(AppError):
     status = 413
     code = "payload_too_large"
@@ -82,5 +89,5 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
-    status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 413, 415, 422)
+    status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 413, 415, 422, 502)
 }

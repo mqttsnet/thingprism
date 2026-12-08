@@ -22,6 +22,10 @@ class RevisionReason(enum.StrEnum):
     """An older revision was restored."""
     CONFLICT = "conflict"
     """Content that lost an edit conflict, kept so it can be recovered."""
+    AI_BEFORE = "ai_before"
+    """The content just before an AI suggestion was accepted."""
+    AI_ACCEPT = "ai_accept"
+    """The content right after an AI suggestion was accepted."""
 
 
 class ExportFormat(enum.StrEnum):
@@ -118,7 +122,7 @@ class RevisionCreate(BaseModel):
     title: str = Field(max_length=200)
     body: Body
     cover_asset_id: uuid.UUID | None = None
-    reason: Literal["save", "close", "checkpoint", "conflict"] = "save"
+    reason: Literal["save", "close", "checkpoint", "conflict", "ai_before", "ai_accept"] = "save"
     draft_version: int | None = Field(
         default=None,
         ge=1,

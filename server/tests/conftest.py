@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import text
 
 from thingprism.app import create_app
@@ -24,6 +25,7 @@ from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
 
 SETUP_TOKEN = "test-setup-token"
+SECRET_KEY = "test-secret-key-for-sealing-0001"
 OWNER = {"email": "owner@example.com", "display_name": "Owner", "password": "correct horse battery"}
 MEMBER_PASSWORD = "member long password"
 
@@ -48,7 +50,12 @@ def database_url(data_dir: Path) -> str:
 
 @pytest.fixture(scope="session")
 def settings(data_dir: Path, database_url: str) -> Settings:
-    return Settings(data_dir=data_dir, database_url=database_url, setup_token=SETUP_TOKEN)
+    return Settings(
+        data_dir=data_dir,
+        database_url=database_url,
+        setup_token=SETUP_TOKEN,
+        secret_key=SecretStr(SECRET_KEY),
+    )
 
 
 @pytest.fixture(scope="session")
