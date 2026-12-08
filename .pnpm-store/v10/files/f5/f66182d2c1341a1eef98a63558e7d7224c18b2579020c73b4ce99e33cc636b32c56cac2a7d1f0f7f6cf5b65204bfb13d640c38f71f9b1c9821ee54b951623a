@@ -1,2 +1,0 @@
-import { c as UseBaseQueryReturnType, l as useBaseQuery } from "./infiniteQueryOptions-Cc3_3Qy_.js";
-export { UseBaseQueryReturnType, useBaseQuery };

@@ -1,2 +1,0 @@
-import { a as UseInfiniteQueryOptions, i as UseInfiniteQueryDefinedReturnType, o as UseInfiniteQueryReturnType, s as useInfiniteQuery } from "./infiniteQueryOptions-Cc3_3Qy_.js";
-export { UseInfiniteQueryDefinedReturnType, UseInfiniteQueryOptions, UseInfiniteQueryReturnType, useInfiniteQuery };
