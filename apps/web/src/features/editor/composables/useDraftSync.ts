@@ -213,7 +213,7 @@ export function useDraftSync(options: DraftSyncOptions) {
     const sentEdits = edits
     const snapshot = options.read()
     // A new, still empty work gets no revision just for being opened and closed.
-    if (reason !== 'save' && !headRevisionId.value && isBlank(snapshot)) {
+    if (reason !== 'save' && reason !== 'ai_before' && !headRevisionId.value && isBlank(snapshot)) {
       if (dirty.value) await flush()
       return 'unchanged'
     }

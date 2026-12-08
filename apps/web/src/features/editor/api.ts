@@ -3,7 +3,7 @@ import { docKey, type DocNode } from '@/shared/lib/doc'
 
 export type Draft = Schemas['DraftOut']
 export type RevisionResult = Schemas['RevisionResult']
-export type RevisionReason = 'save' | 'close' | 'checkpoint' | 'conflict'
+export type RevisionReason = NonNullable<Schemas['RevisionCreate']['reason']>
 
 /** What the editor holds: title, document and cover. */
 export interface Snapshot {

@@ -5,7 +5,7 @@ import { ADMIN, DATABASE, login, WORKSPACE } from './support'
 /**
  * `@fresh` runs against an empty data volume; `@persisted` runs after the container has been
  * recreated on the same volume (and database). e2e/run.sh drives both phases. Files run in name
- * order, so this one (first-run setup) comes before works.spec.ts.
+ * order, so this one (first-run setup) comes before works.spec.ts and writing-*.spec.ts.
  */
 
 async function expectWorkspaceHome(page: Page) {

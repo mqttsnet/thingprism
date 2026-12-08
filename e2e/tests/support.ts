@@ -29,6 +29,21 @@ export function draftSaved(page: Page, text: string): Promise<Response> {
   )
 }
 
+export const editorBody = (page: Page) => page.locator('.tp-editor')
+export const captions = (page: Page) => page.getByLabel('图注', { exact: true })
+
+/** Create a work from the 创作 page and wait for the editor. */
+export async function newWork(page: Page) {
+  await page.getByRole('menuitem', { name: '创作' }).click()
+  await page.getByRole('button', { name: '新建作品' }).click()
+  await expect(page).toHaveURL(/\/works\/[0-9a-f-]{36}\/edit$/)
+  await expect(editorBody(page)).toBeVisible()
+}
+
+export async function captionValues(page: Page): Promise<string[]> {
+  return captions(page).evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value))
+}
+
 // ---------------------------------------------------------------- images
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

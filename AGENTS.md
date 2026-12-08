@@ -21,6 +21,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - **Models match migrations** (`test_models_match_migrations`): every model change ships with an Alembic migration in `server/src/thingprism/migrations/versions/`. Migrations are forward-only.
 - **Contract is current** (`make check-contracts`): after changing any route or schema, run `make openapi` and commit `contracts/openapi.json` together with `apps/web/src/shared/api/generated/schema.d.ts`.
 - **Version is in sync**: `VERSION` is the single source of truth. Run `make version-sync` after editing it.
+- **Commit before responding** (`test_sessions_commit_before_the_response_is_sent`): routes take the database session as `thingprism.core.db.DB`, never `Depends(get_session)`. FastAPI's default dependency scope would commit after the response is sent.
 
 ## Conventions
 
@@ -32,6 +33,8 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Look and feel: colours, radius and fonts are defined once in `apps/web/src/app/theme.ts` (coral `#FB9678` for actions, cyan `#03C9D7` for the current location; light and dark). Components use Naive UI's theme or the `--tp-*` CSS variables, never hard-coded colours. Icons come from `@tabler/icons-vue`. Pages start with `shared/ui/PageHeader.vue`; a route joins the side navigation through `meta.nav`, `navGroup` and `navIcon`.
 - Stay on TypeScript 5.9. vue-tsc 3.4 crashes on TypeScript 7, and typescript-eslint 8 supports only TS < 6.1.
 - Documents are Tiptap JSON checked by `server/src/thingprism/modules/content/document.py`. A new node or mark type is added there, in `render.py` (exports), in `apps/web/src/shared/ui/DocView.ts` and in the editor extensions, in one change.
+- Outbound HTTP goes through `integrations/` (`llm`, `web`). Pages saved as sources are fetched with `integrations/web/fetch.py`, which only connects to public addresses; never fetch a user-supplied URL another way. Stored API keys are sealed with `core/crypto.py` (`SecretBox`) and shown only as a hint.
+- AI never edits a document directly: model output becomes a Suggestion, and accepting it records an `ai_before` and an `ai_accept` revision. Browser tests script the model through `e2e/tests/mock-services.ts`.
 - Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
 

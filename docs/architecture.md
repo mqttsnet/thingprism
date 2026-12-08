@@ -55,6 +55,10 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
   - 冲突时，用户选择保留哪一边，没选的一边记为 `conflict` 修订。`conflict` 修订只用于找回，不会成为当前修订。
   - 导出针对某个修订：HTML 网页包和 Markdown 是 zip（图片按文中顺序放在 `assets/NN-名称`），纯文本是 `.txt`。
 - **AI 协助。** 建议记录发起时的修订和选区。用户先看改动，再决定采纳或丢弃。采纳走与手工编辑相同的保存接口。等待回复期间可以继续编辑；底稿已变化时重新对照差异。
+  - 模型是管理员在「设置 → AI 模型」配置的 OpenAI 兼容 Chat Completions 端点（可以多个，一个默认）。没有可用模型时助手只显示原因，手动编辑不受影响。编辑及以上角色使用助手；对话只对发起人可见。
+  - 生成在服务端的后台线程池里进行（`modules/ai/runner.py`），前端在生成期间轮询对话。每个对话同时只生成一条回复，其他对话不受影响；请求带 `request_id`，网络重试不会重复生成。回复写库前检查状态，停止后的流不会覆盖结果；超过 150 秒没有进展的回复视为中断。
+  - 「润色、缩写、改写」针对选区，结果是替换建议；「提纲、初稿」是插入建议。编辑器用 ProseMirror 的位置映射追踪选区：采纳时选区文字与生成时不同（或找不到），先弹出三栏对照，再由用户决定。采纳前后各记一个修订（`ai_before`、`ai_accept`），「撤销采纳」恢复 `ai_before`，同样记为新修订。
+- **资料与检索。** 资料（`modules/research`）有三种：网页链接、上传文件（TXT、Markdown、HTML、PDF、DOCX，最多 20 万字）和笔记。可以摘录段落；有摘录时 AI 只读取摘录。网页读不到时保留搜索摘要或上次的内容，并显示原因。联网搜索可选 SearXNG 或 Brave Search，只发送搜索词，不做平台站内采集。发给模型的资料带编号，回复按编号标注出处。
 - **发布快照。** 入队时冻结标题、正文、图序、封面和账号覆盖字段，素材按 blob 哈希引用。执行、重试、人工核对和历史详情都读同一快照。之后的改稿和平台稿调整只影响新建的任务。
 
 ## 发布通道与回执
@@ -74,9 +78,10 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 - **数据库**：SQLAlchemy 2 + Alembic，SQLite 与 PostgreSQL 双目标，CI 两种都测。所有业务表带 `workspace_id`，写操作记录操作人。ID 使用 UUIDv7。
 - **文件**：素材按 sha256 存放在 `/data/blobs/ab/cd/<sha256>`，上传先写临时文件再原子改名，按文件头识别类型（不接受 SVG 和 HTML）。草稿和修订通过 `asset_references` 引用素材，被引用的素材不能删除，只能归档；没有素材再指向的文件在事务提交后清理。执行节点的浏览器资料在 `/data/environments/`。仓库只保存匿名样本。
-- **凭据**：模型 API Key、代理密码使用 `THINGPRISM_SECRET_KEY` 派生的密钥做 AES-GCM 加密后入库。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
+- **凭据**：模型和搜索服务的 API Key、代理密码用 `THINGPRISM_SECRET_KEY` 加密后入库（`core/crypto.py`：HKDF 派生包装密钥，每个值一个随机数据密钥，AES-GCM，附加数据绑定用途和所属记录，密文不能挪作他用）。服务密钥依次取 `THINGPRISM_SECRET_KEY`、`THINGPRISM_SECRET_KEY_FILE` 指向的文件，都没有时在 `/data/secret-key` 生成一次（权限 0600）。至少 16 个字符。更换服务密钥后旧值无法解密，界面提示管理员重新填写。API Key 保存后只显示末四位。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
+- **事务**：路由通过 `core.db.DB` 取得会话，它以 `scope="function"` 声明，在响应发出前提交。FastAPI 默认在响应发出后才运行依赖的收尾代码，那样客户端可能读到旧数据，或者收到成功而提交实际失败。`test_architecture.py` 检查每个路由。
 - **访问控制**：默认需要登录。会话 Cookie 设 `HttpOnly`、`SameSite=Lax`，修改类请求校验 CSRF Token。个人模式默认只监听 `127.0.0.1`。
-- **出站请求**：网页抓取、AI 读取链接等出站请求只允许公网地址，防止 SSRF。
+- **出站请求**：读取网页资料只允许公网地址，防止 SSRF（`integrations/web/fetch.py`）。先解析域名，所有地址都必须是公网地址（IPv4 映射地址按 IPv4 判断）；连接固定到检查过的地址，Host 和 SNI 仍用原域名，避免 DNS 重绑定。跳转最多 5 次，每次重新检查；正文最多 10 MB。模型和搜索服务的地址由管理员配置，可以在本机或局域网（Ollama、自建 SearXNG）；互联网上的地址必须用 HTTPS。
 
 ## 技术栈
 
@@ -88,7 +93,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | 编辑器 | Tiptap 3（`@tiptap/vue-3`） | 只用 MIT 扩展 |
 | 前端工程 | TypeScript **5.9**、vue-tsc 3、Vite 8、Vitest、ESLint 10（flat config）、pnpm 10、Node 22/24 LTS | `vue-tsc 3.4.1` 无法在 TypeScript 7.0.2 下运行（已实测），typescript-eslint 8 也只支持 TS < 6.1；工具链正式支持前不升级 |
 | API 类型 | openapi-typescript + openapi-fetch | 后端生成 `contracts/openapi.json`，前端生成类型，CI 检查差异 |
-| 后端 | Python 3.13、uv、FastAPI、Pydantic 2、Uvicorn | `src/` 布局 |
+| 后端 | Python 3.13、uv、FastAPI、Pydantic 2、Uvicorn、httpx2 | `src/` 布局；出站 HTTP（模型、搜索、网页资料）都用 httpx2 |
 | 数据访问 | SQLAlchemy 2.1、Alembic | SQLite + PostgreSQL 17+ |
 | 浏览器自动化 | Playwright Python 1.65 + Chromium | 驱动与浏览器成对锁定 |
 | 安全 | argon2-cffi、cryptography | |
@@ -114,7 +119,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 **每个里程碑都在 Docker 中验收以下场景**（按里程碑逐步启用）：
 
 1. **断网编辑图文**：服务可达、外网不可达时，插入两张本地图片，修改标题、图序和图注，关闭后重开。断开浏览器到服务的连接时，页面提示待同步；重连后核对内容。
-2. **建议与修订**：对同一段落生成 AI 建议，分别验证丢弃、采纳、生成期间底稿被修改。恢复采纳前的修订，核对文字、图序和素材引用。自动化验收使用可控的模型响应。
+2. **建议与修订**：对同一段落生成 AI 建议，分别验证丢弃、采纳、生成期间底稿被修改。恢复采纳前的修订，核对文字、图序和素材引用。自动化验收使用可控的模型响应：`e2e/tests/mock-services.ts` 在 Playwright 容器里提供脚本化的 OpenAI 兼容模型和 SearXNG 接口，ThingPrism 通过网络别名 `e2e-runner` 访问。
 3. **冻结投稿内容**：排期后修改原稿并替换图片，再向模拟平台执行发布。核对平台收到的内容、任务详情和历史都与入队时的修订一致。
 4. **容器重建**：用同一数据卷重建容器，核对作品、素材、环境、排期和回执。
 5. **升级**：从上一个版本的数据卷升级，迁移前自动备份；迁移中断时能恢复。

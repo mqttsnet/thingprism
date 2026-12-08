@@ -24,6 +24,8 @@ declare module 'vue-router' {
     navIcon?: Component
     /** Route name whose navigation entry stays highlighted on this (detail) page. */
     navParent?: string
+    /** List the entry only for workspace owners and admins. */
+    navAdminOnly?: boolean
   }
 }
 
@@ -34,6 +36,7 @@ export interface NavItem {
   label: string
   group: string
   icon?: Component
+  adminOnly?: boolean
 }
 
 const routes: RouteRecordRaw[] = [
@@ -66,6 +69,7 @@ export function navItems(records: RouteRecordNormalized[]): NavItem[] {
       label: r.meta.nav!,
       group: r.meta.navGroup ?? DEFAULT_NAV_GROUP,
       icon: r.meta.navIcon,
+      ...(r.meta.navAdminOnly ? { adminOnly: true } : {}),
     }))
 }
 

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { draftSaved, openWorkspace, png, unzip } from './support'
+import { captions, captionValues, draftSaved, editorBody, newWork, openWorkspace, png, unzip } from './support'
 
 /**
  * M1 acceptance (docs/claude-handoff.md): a Chinese work with two images goes through save,
@@ -17,20 +17,6 @@ const IMAGES = [
   { name: '樱花.png', mimeType: 'image/png', buffer: png([232, 121, 143]) },
   { name: '湖面.png', mimeType: 'image/png', buffer: png([58, 160, 200]) },
 ]
-
-const editorBody = (page: Page) => page.locator('.tp-editor')
-const captions = (page: Page) => page.getByLabel('图注', { exact: true })
-
-async function newWork(page: Page) {
-  await page.getByRole('menuitem', { name: '创作' }).click()
-  await page.getByRole('button', { name: '新建作品' }).click()
-  await expect(page).toHaveURL(/\/works\/[0-9a-f-]{36}\/edit$/)
-  await expect(editorBody(page)).toBeVisible()
-}
-
-async function captionValues(page: Page): Promise<string[]> {
-  return captions(page).evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value))
-}
 
 async function exportFile(page: Page, label: string): Promise<{ name: string; bytes: Buffer }> {
   await page.getByRole('button', { name: '导出' }).click()

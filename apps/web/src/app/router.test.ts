@@ -2,7 +2,15 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
-import { IconBooks, IconLayoutDashboard, IconPencilPlus, IconPhoto } from '@tabler/icons-vue'
+import {
+  IconBookmarks,
+  IconBooks,
+  IconLayoutDashboard,
+  IconPencilPlus,
+  IconPhoto,
+  IconSettings,
+  IconSparkles,
+} from '@tabler/icons-vue'
 
 import { useSession } from './auth/session'
 
@@ -15,6 +23,9 @@ describe('navItems', () => {
       { key: 'create', label: '创作', group: '内容', icon: IconPencilPlus },
       { key: 'works', label: '作品库', group: '内容', icon: IconBooks },
       { key: 'media', label: '素材', group: '内容', icon: IconPhoto },
+      { key: 'assistant', label: 'AI 助手', group: '内容', icon: IconSparkles },
+      { key: 'sources', label: '资料', group: '内容', icon: IconBookmarks },
+      { key: 'settings', label: '设置', group: '管理', icon: IconSettings, adminOnly: true },
     ])
   })
 

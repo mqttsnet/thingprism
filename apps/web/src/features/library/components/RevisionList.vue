@@ -8,6 +8,12 @@ import { REASON_LABELS, type RevisionSummary } from '../api'
 /** Revisions, newest first. Clicking one opens it. */
 defineProps<{ revisions: RevisionSummary[]; currentId?: string | null }>()
 const emit = defineEmits<{ open: [string] }>()
+
+const REASON_TYPES: Partial<Record<RevisionSummary['reason'], 'warning' | 'info' | 'primary'>> = {
+  conflict: 'warning',
+  restore: 'info',
+  ai_accept: 'primary',
+}
 </script>
 
 <template>
@@ -22,11 +28,7 @@ const emit = defineEmits<{ open: [string] }>()
             {{ formatTime(revision.created_at) }}<template v-if="revision.created_by_name"> · {{ revision.created_by_name }}</template>
           </span>
         </span>
-        <NTag
-          size="small"
-          :bordered="false"
-          :type="revision.reason === 'conflict' ? 'warning' : revision.reason === 'restore' ? 'info' : 'default'"
-        >
+        <NTag size="small" :bordered="false" :type="REASON_TYPES[revision.reason] ?? 'default'">
           {{ REASON_LABELS[revision.reason] }}
         </NTag>
         <NTag v-if="revision.id === currentId" size="small" :bordered="false" type="success">当前</NTag>

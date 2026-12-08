@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import { IconDeviceFloppy, IconDownload, IconHistory, IconPhoto, IconX } from '@tabler/icons-vue'
+import { IconDeviceFloppy, IconDownload, IconHistory, IconPhoto, IconSparkles, IconX } from '@tabler/icons-vue'
 import { Placeholder } from '@tiptap/extensions'
 import StarterKit from '@tiptap/starter-kit'
 import { Editor, EditorContent } from '@tiptap/vue-3'
@@ -8,6 +8,7 @@ import { NButton, NCard, NDropdown, NSpin, useDialog, useMessage } from 'naive-u
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
+import AssistantPanel from '@/features/ai/components/AssistantPanel.vue'
 import { EXPORT_FORMATS, exportUrl, restoreRevision, type ExportFormat, type RevisionOut } from '@/features/library/api'
 import { ACCEPT_IMAGES, assetUrl, type Asset } from '@/features/media/api'
 import AssetPicker from '@/features/media/components/AssetPicker.vue'
@@ -19,6 +20,7 @@ import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import type { Snapshot } from '../api'
+import { useAssistantBridge } from '../composables/useAssistantBridge'
 import { useDraftSync, type SyncStatus } from '../composables/useDraftSync'
 import { Figure, insertFigures } from '../extensions/figure'
 import ConflictDialog from './ConflictDialog.vue'
@@ -26,7 +28,14 @@ import EditorToolbar from './EditorToolbar.vue'
 import HistoryDrawer from './HistoryDrawer.vue'
 
 /** One open document: the editor, its autosave and everything around it. */
-const props = defineProps<{ workspaceId: string; workspaceName: string; workId: string; documentId: string }>()
+const props = defineProps<{
+  workspaceId: string
+  workspaceName: string
+  workId: string
+  documentId: string
+  /** The member may use the assistant (editors and above). */
+  canUseAssistant?: boolean
+}>()
 
 const message = useMessage()
 const dialog = useDialog()
@@ -43,6 +52,9 @@ const loadError = ref('')
 const characters = ref(0)
 const picker = ref<'figures' | 'cover' | null>(null)
 const historyOpen = ref(false)
+const ASSISTANT_KEY = 'thingprism.editor.assistant'
+const assistantOpen = ref(props.canUseAssistant && globalThis.localStorage?.getItem(ASSISTANT_KEY) === 'open')
+watch(assistantOpen, (open) => globalThis.localStorage?.setItem(ASSISTANT_KEY, open ? 'open' : 'closed'))
 const urlOf = (assetId: string) => assetUrl(props.workspaceId, assetId)
 
 const sync = useDraftSync({
@@ -62,6 +74,8 @@ const sync = useDraftSync({
   busy: () => editor.value?.view.composing ?? false,
   onRemote: () => message.info('已载入在其他窗口保存的最新内容'),
 })
+
+const assistant = useAssistantBridge(editor, sync, props.documentId)
 
 function countCharacters() {
   characters.value = (editor.value?.state.doc.textContent ?? '').replace(/\s/g, '').length
@@ -157,6 +171,7 @@ onMounted(async () => {
       sync.touch()
     },
   })
+  assistant.attach(editor.value)
   countCharacters()
   if (!initial.title && !initial.body.content?.some((n) => n.content?.length)) titleInput.value?.focus()
 })
@@ -306,6 +321,10 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
 <template>
   <PageHeader :title="title || '未命名作品'" :trail="[workspaceName, '作品库', '编辑']">
     <template #actions>
+      <NButton v-if="canUseAssistant" :type="assistantOpen ? 'info' : 'default'" secondary @click="assistantOpen = !assistantOpen">
+        <template #icon><IconSparkles :size="18" stroke="1.7" /></template>
+        AI 助手
+      </NButton>
       <NButton secondary @click="historyOpen = true">
         <template #icon><IconHistory :size="18" stroke="1.7" /></template>
         历史
@@ -323,48 +342,55 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
     </template>
   </PageHeader>
 
-  <NCard v-if="loadError" class="paper">
-    <p class="tp-muted">{{ loadError }}</p>
-  </NCard>
-  <NSpin v-else :show="!editor">
-    <NCard class="paper" content-style="padding: 0">
-      <div v-if="editor" class="toolbar-wrap">
-        <EditorToolbar ref="toolbar" :editor="editor" :uploading="uploading" @image="picker = 'figures'" />
-        <span class="status" :class="statusTone" data-testid="save-status" role="status">{{ statusText }}</span>
-      </div>
-      <div class="sheet">
-        <div class="cover-row">
-          <template v-if="cover">
-            <img class="cover-thumb" :src="urlOf(cover)" alt="封面" />
-            <NButton size="small" quaternary @click="picker = 'cover'">更换封面</NButton>
-            <NButton size="small" quaternary @click="setCover(null)">
-              <template #icon><IconX :size="16" /></template>
-              移除封面
-            </NButton>
-          </template>
-          <NButton v-else size="small" quaternary @click="picker = 'cover'">
-            <template #icon><IconPhoto :size="16" stroke="1.7" /></template>
-            添加封面
-          </NButton>
-          <span v-if="!cover" class="tp-muted hint">不设置时用正文里的第一张图片</span>
-        </div>
-        <textarea
-          ref="titleInput"
-          class="title-input"
-          :value="title"
-          rows="1"
-          maxlength="200"
-          placeholder="标题"
-          aria-label="标题"
-          @input="onTitleInput"
-          @compositionend="sync.touch()"
-          @keydown="onTitleKeydown"
-        />
-        <EditorContent v-if="editor" :editor="editor" class="body" />
-      </div>
-      <footer class="footer tp-muted">{{ characters }} 字</footer>
+  <div class="layout" :class="{ split: assistantOpen }">
+    <NCard v-if="loadError" class="paper">
+      <p class="tp-muted">{{ loadError }}</p>
     </NCard>
-  </NSpin>
+    <NSpin v-else :show="!editor" class="main">
+      <NCard class="paper" content-style="padding: 0">
+        <div v-if="editor" class="toolbar-wrap">
+          <EditorToolbar ref="toolbar" :editor="editor" :uploading="uploading" @image="picker = 'figures'" />
+          <span class="status" :class="statusTone" data-testid="save-status" role="status">{{ statusText }}</span>
+        </div>
+        <div class="sheet">
+          <div class="cover-row">
+            <template v-if="cover">
+              <img class="cover-thumb" :src="urlOf(cover)" alt="封面" />
+              <NButton size="small" quaternary @click="picker = 'cover'">更换封面</NButton>
+              <NButton size="small" quaternary @click="setCover(null)">
+                <template #icon><IconX :size="16" /></template>
+                移除封面
+              </NButton>
+            </template>
+            <NButton v-else size="small" quaternary @click="picker = 'cover'">
+              <template #icon><IconPhoto :size="16" stroke="1.7" /></template>
+              添加封面
+            </NButton>
+            <span v-if="!cover" class="tp-muted hint">不设置时用正文里的第一张图片</span>
+          </div>
+          <textarea
+            ref="titleInput"
+            class="title-input"
+            :value="title"
+            rows="1"
+            maxlength="200"
+            placeholder="标题"
+            aria-label="标题"
+            @input="onTitleInput"
+            @compositionend="sync.touch()"
+            @keydown="onTitleKeydown"
+          />
+          <EditorContent v-if="editor" :editor="editor" class="body" />
+        </div>
+        <footer class="footer tp-muted">{{ characters }} 字</footer>
+      </NCard>
+    </NSpin>
+    <aside v-if="assistantOpen && editor" class="assistant-pane" aria-label="AI 助手">
+      <NCard class="assistant-card" content-style="padding: 0; height: 100%">
+        <AssistantPanel :workspace-id="workspaceId" :work-id="workId" :bridge="assistant.bridge" />
+      </NCard>
+    </aside>
+  </div>
 
   <AssetPicker
     :show="picker !== null"
@@ -402,6 +428,42 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
 .paper {
   max-width: 920px;
   margin: 0 auto;
+}
+
+.layout.split {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.layout.split .main {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-pane {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 400px;
+  height: calc(100vh - 64px - 48px);
+}
+
+.assistant-card {
+  height: 100%;
+}
+
+@media (max-width: 1180px) {
+  .assistant-pane {
+    position: fixed;
+    top: 72px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 20;
+    width: min(420px, calc(100vw - 24px));
+    height: auto;
+    box-shadow: var(--tp-card-shadow);
+  }
 }
 
 .toolbar-wrap {

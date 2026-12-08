@@ -16,6 +16,8 @@ export const REASON_LABELS: Record<Schemas['RevisionReason'], string> = {
   checkpoint: '定时检查点',
   restore: '恢复旧版本',
   conflict: '冲突时保留',
+  ai_before: '采纳 AI 建议前',
+  ai_accept: '采纳 AI 建议',
 }
 
 export const EXPORT_FORMATS: { key: ExportFormat; label: string }[] = [

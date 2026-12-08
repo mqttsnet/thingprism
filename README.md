@@ -34,7 +34,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism is in early development. Milestone M0 is complete: deployment, first-run setup, sign-in, workspaces, and desktop builds. The authoring workflow arrives in M1. Do not use it for production data yet.
+> ThingPrism is in early development. Milestones M0–M2 are complete: deployment, sign-in and workspaces; the editor, revisions, assets and export; and AI assistance with sources. Platform variants arrive in M3. Do not use it for production data yet.
 
 ## About
 
@@ -134,6 +134,8 @@ THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.
 
 The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
 
+Model and search API keys are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
+
 ### Desktop app (macOS, Windows, Linux)
 
 ```bash
@@ -192,9 +194,9 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | Milestone | Scope | Status |
 |-----------|-------|--------|
 | M0 Project skeleton | Monorepo, CI, migrations, OpenAPI types, first administrator, workspaces, Docker and desktop builds | Done |
-| M1 Authoring | Work library, editor, drafts and revisions, assets, export | Next |
-| M2 AI and sources | Model settings, outlines and drafts, rewriting, suggestions, sources | Planned |
-| M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Planned |
+| M1 Authoring | Work library, editor, drafts and revisions, assets, export | Done |
+| M2 AI and sources | Model settings, outlines and drafts, rewriting, suggestions, sources | Done |
+| M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Next |
 | M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Planned |
 | M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Planned |
 

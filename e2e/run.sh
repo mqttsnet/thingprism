@@ -7,6 +7,10 @@
 #   3. recreate the ThingPrism container on the same volumes and run the @persisted tests
 #   4. tear the stack down, volumes included
 #
+# The Playwright container joins the stack's network as `e2e-runner`; the tests serve a scripted
+# model and search service there (e2e/tests/mock-services.ts). Personal mode lets ThingPrism
+# generate its secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
+#
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
 set -euo pipefail
 
@@ -32,7 +36,7 @@ wait_healthy() {
 
 run_tests() {
   local project="$1" mode="$2" grep="$3" token="${4:-}"
-  docker run --rm --network "${project}_default" --ipc=host \
+  docker run --rm --network "${project}_default" --network-alias e2e-runner --ipc=host \
     -v "$ROOT:/workspace" \
     -v thingprism-e2e-root-modules:/workspace/node_modules \
     -v thingprism-e2e-modules:/workspace/e2e/node_modules \
@@ -52,6 +56,7 @@ for mode in "${MODES[@]}"; do
   file="$(compose_file "$mode")"
   port="$(host_port "$mode")"
   export THINGPRISM_IMAGE="$IMAGE" THINGPRISM_PORT="$port" THINGPRISM_DB_PASSWORD="e2e-$$-db"
+  if [ "$mode" = team ]; then export THINGPRISM_SECRET_KEY="e2e-$$-synthetic-secret-key"; else unset THINGPRISM_SECRET_KEY; fi
   dc() { docker compose -p "$project" -f "$file" "$@"; }
 
   echo "=== ${mode}: start (${IMAGE}, port ${port})"

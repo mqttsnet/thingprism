@@ -30,6 +30,7 @@ const documentId = computed(() => work.data.value?.master_document_id)
     :workspace-name="workspace?.name ?? ''"
     :work-id="workId"
     :document-id="documentId"
+    :can-use-assistant="canEdit"
   />
   <NSpin v-else class="loading" />
 </template>
