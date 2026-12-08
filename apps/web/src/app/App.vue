@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { darkTheme, dateZhCN, NConfigProvider, NGlobalStyle, NMessageProvider, zhCN } from 'naive-ui'
+import { darkTheme, dateZhCN, NConfigProvider, NDialogProvider, NGlobalStyle, NMessageProvider, zhCN } from 'naive-ui'
 import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
@@ -26,7 +26,9 @@ watchEffect(() => {
   >
     <NGlobalStyle />
     <NMessageProvider>
-      <RouterView />
+      <NDialogProvider>
+        <RouterView />
+      </NDialogProvider>
     </NMessageProvider>
   </NConfigProvider>
 </template>

@@ -104,7 +104,7 @@ async function onAccount(key: string) {
       <NMenu
         class="nav"
         :class="{ collapsed }"
-        :value="String(route.name)"
+        :value="String(route.meta.navParent ?? route.name)"
         :options="menuOptions"
         :collapsed="collapsed"
         :collapsed-width="76"
@@ -115,8 +115,9 @@ async function onAccount(key: string) {
       />
     </NLayoutSider>
 
-    <NLayout>
-      <NLayoutHeader bordered class="header">
+    <!-- Header fixed, content scrolls in its own container (so pages can use position: sticky). -->
+    <NLayout class="main">
+      <NLayoutHeader bordered position="absolute" class="header">
         <div class="header-start">
           <NButton
             quaternary
@@ -163,7 +164,7 @@ async function onAccount(key: string) {
         </div>
       </NLayoutHeader>
 
-      <NLayoutContent>
+      <NLayoutContent position="absolute" class="content">
         <div class="page">
           <RouterView v-if="workspace" />
           <NResult v-else status="404" title="工作区不存在或无权访问" description="请从右上角切换到你所在的工作区。" />
@@ -198,15 +199,21 @@ async function onAccount(key: string) {
   display: none;
 }
 
+.main {
+  position: relative;
+}
+
 .header {
-  position: sticky;
-  top: 0;
   z-index: 10;
   height: 64px;
   padding: 0 24px 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.content {
+  top: 64px;
 }
 
 .header-start,

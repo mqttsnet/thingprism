@@ -1,19 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { ADMIN, DATABASE, login, WORKSPACE } from './support'
+
 /**
  * `@fresh` runs against an empty data volume; `@persisted` runs after the container has been
- * recreated on the same volume (and database). e2e/run.sh drives both phases.
+ * recreated on the same volume (and database). e2e/run.sh drives both phases. Files run in name
+ * order, so this one (first-run setup) comes before works.spec.ts.
  */
-
-const ADMIN = { email: 'admin@e2e.test', name: 'E2E Admin', password: 'e2e-password-123' }
-const WORKSPACE = 'E2E 工作区'
-const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
-
-async function login(page: Page, password = ADMIN.password) {
-  await page.locator('input[name=email]').fill(ADMIN.email)
-  await page.locator('input[name=password]').fill(password)
-  await page.getByRole('button', { name: '登录' }).click()
-}
 
 async function expectWorkspaceHome(page: Page) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)

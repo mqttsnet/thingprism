@@ -1,0 +1,94 @@
+import { deflateSync, inflateRawSync } from 'node:zlib'
+
+import { expect, type Page, type Response } from '@playwright/test'
+
+export const ADMIN = { email: 'admin@e2e.test', name: 'E2E Admin', password: 'e2e-password-123' }
+export const WORKSPACE = 'E2E 工作区'
+export const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
+
+export async function login(page: Page, password = ADMIN.password) {
+  await page.locator('input[name=email]').fill(ADMIN.email)
+  await page.locator('input[name=password]').fill(password)
+  await page.getByRole('button', { name: '登录' }).click()
+}
+
+/** Log in from the start page and return the workspace ID. */
+export async function openWorkspace(page: Page): Promise<string> {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login$/)
+  await login(page)
+  await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
+  return new URL(page.url()).pathname.split('/')[2]!
+}
+
+/** Resolves when the editor has saved a draft whose request contains ``text``. */
+export function draftSaved(page: Page, text: string): Promise<Response> {
+  return page.waitForResponse(
+    (r) =>
+      r.request().method() === 'PUT' && /\/draft$/.test(new URL(r.url()).pathname) && r.ok() && !!r.request().postData()?.includes(text),
+  )
+}
+
+// ---------------------------------------------------------------- images
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  return c >>> 0
+})
+
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff
+  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([length, body, crc])
+}
+
+/** A solid-colour PNG, so each test image has its own bytes. */
+export function png(rgb: [number, number, number], width = 64, height = 40): Buffer {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8) // 8-bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from(rgb))])
+  const pixels = Buffer.concat(Array.from({ length: height }, () => row))
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixels)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+// ---------------------------------------------------------------- zip
+
+/** Entries of a zip archive by name, in archive order (stored or deflated entries only). */
+export function unzip(archive: Buffer): Map<string, Buffer> {
+  const end = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+  expect(end, 'zip end of central directory').toBeGreaterThanOrEqual(0)
+  const count = archive.readUInt16LE(end + 10)
+  let offset = archive.readUInt32LE(end + 16)
+  const entries = new Map<string, Buffer>()
+  for (let i = 0; i < count; i++) {
+    const method = archive.readUInt16LE(offset + 10)
+    const size = archive.readUInt32LE(offset + 20)
+    const nameLength = archive.readUInt16LE(offset + 28)
+    const extraLength = archive.readUInt16LE(offset + 30)
+    const commentLength = archive.readUInt16LE(offset + 32)
+    const local = archive.readUInt32LE(offset + 42)
+    const name = archive.subarray(offset + 46, offset + 46 + nameLength).toString('utf8')
+    const start = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28)
+    const data = archive.subarray(start, start + size)
+    entries.set(name, method === 8 ? inflateRawSync(data) : Buffer.from(data))
+    offset += 46 + nameLength + extraLength + commentLength
+  }
+  return entries
+}

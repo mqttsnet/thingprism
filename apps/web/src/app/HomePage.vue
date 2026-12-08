@@ -42,7 +42,7 @@ const today = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' }).format(new
             <p class="eyebrow">欢迎回来</p>
             <h2>{{ session.user?.display_name }}</h2>
             <p class="tp-muted">
-              ThingPrism 以作品和修订为中心管理内容，再把选定的修订发布到各个平台。当前版本提供账号、工作区和运行环境；作品库、编辑器和发布会在后续里程碑陆续开放。
+              ThingPrism 以作品和修订为中心管理内容，再把选定的修订发布到各个平台。现在可以在「创作」里写图文作品、在「素材」里管理图片和视频，并把任何一个修订导出为网页包、Markdown 或纯文本；多平台发布会在后续里程碑开放。
             </p>
           </div>
           <div class="welcome-art" aria-hidden="true">

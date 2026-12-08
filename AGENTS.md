@@ -31,6 +31,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Frontend: Naive UI components; server state goes through TanStack Vue Query or the session store. Use the generated types (`Schemas['…']`) and never hand-write API types.
 - Look and feel: colours, radius and fonts are defined once in `apps/web/src/app/theme.ts` (coral `#FB9678` for actions, cyan `#03C9D7` for the current location; light and dark). Components use Naive UI's theme or the `--tp-*` CSS variables, never hard-coded colours. Icons come from `@tabler/icons-vue`. Pages start with `shared/ui/PageHeader.vue`; a route joins the side navigation through `meta.nav`, `navGroup` and `navIcon`.
 - Stay on TypeScript 5.9. vue-tsc 3.4 crashes on TypeScript 7, and typescript-eslint 8 supports only TS < 6.1.
+- Documents are Tiptap JSON checked by `server/src/thingprism/modules/content/document.py`. A new node or mark type is added there, in `render.py` (exports), in `apps/web/src/shared/ui/DocView.ts` and in the editor extensions, in one change.
 - Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
 

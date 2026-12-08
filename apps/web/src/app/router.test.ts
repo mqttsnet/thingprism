@@ -2,8 +2,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
+import { IconBooks, IconLayoutDashboard, IconPencilPlus, IconPhoto } from '@tabler/icons-vue'
+
 import { useSession } from './auth/session'
-import { IconLayoutDashboard } from '@tabler/icons-vue'
 
 import { guard, navGroups, navItems, router, type NavItem } from './router'
 
@@ -11,7 +12,17 @@ describe('navItems', () => {
   it('lists workspace pages once, in order, including the empty-path home route', () => {
     expect(navItems(router.getRoutes())).toEqual([
       { key: 'home', label: '概览', group: '工作台', icon: IconLayoutDashboard },
+      { key: 'create', label: '创作', group: '内容', icon: IconPencilPlus },
+      { key: 'works', label: '作品库', group: '内容', icon: IconBooks },
+      { key: 'media', label: '素材', group: '内容', icon: IconPhoto },
     ])
+  })
+
+  it('keeps pages without a nav entry out of the navigation', () => {
+    const keys = navItems(router.getRoutes()).map((item) => item.key)
+    expect(router.hasRoute('editor')).toBe(true)
+    expect(keys).not.toContain('editor')
+    expect(keys).not.toContain('work')
   })
 
   it('groups entries under their heading, keeping the order of first appearance', () => {

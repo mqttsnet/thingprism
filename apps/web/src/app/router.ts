@@ -22,6 +22,8 @@ declare module 'vue-router' {
     navGroup?: string
     /** Icon component shown before the label, e.g. one from @tabler/icons-vue. */
     navIcon?: Component
+    /** Route name whose navigation entry stays highlighted on this (detail) page. */
+    navParent?: string
   }
 }
 
