@@ -5,6 +5,7 @@ Tests run against SQLite by default. Set ``THINGPRISM_TEST_DATABASE_URL`` to a P
 """
 
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,9 +18,14 @@ from thingprism.app import create_app
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
 from thingprism.models import Base
+from thingprism.modules.identity import service as identity
+from thingprism.modules.identity.schemas import NewUser
+from thingprism.modules.workspace.models import Membership
+from thingprism.modules.workspace.schemas import Role
 
 SETUP_TOKEN = "test-setup-token"
 OWNER = {"email": "owner@example.com", "display_name": "Owner", "password": "correct horse battery"}
+MEMBER_PASSWORD = "member long password"
 
 
 @pytest.fixture(scope="session")
@@ -76,3 +82,41 @@ def owner(client: TestClient) -> dict[str, str]:
     assert response.status_code == 200, response.text
     use_csrf(client)
     return response.json()
+
+
+@pytest.fixture
+def workspace_id(client: TestClient, owner: dict[str, str]) -> str:
+    """The owner's default workspace."""
+    return client.get("/api/workspaces").json()[0]["id"]
+
+
+def png_bytes(seed: int = 0) -> bytes:
+    """Bytes the server recognises as PNG; ``seed`` makes them unique."""
+    return b"\x89PNG\r\n\x1a\n" + seed.to_bytes(4, "big") + b"\x00" * 64
+
+
+def upload(client: TestClient, workspace_id: str, name: str, data: bytes) -> dict:
+    response = client.post(
+        f"/api/workspaces/{workspace_id}/assets",
+        params={"filename": name},
+        content=data,
+        headers={"content-type": "application/octet-stream"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def add_member(app: FastAPI, workspace_id: str, email: str, role: str) -> None:
+    """Create a user with ``role`` in the workspace (no invitation API before M4)."""
+    with app.state.session_factory.begin() as session:
+        user = identity.create_user(
+            session, NewUser(email=email, display_name=email.split("@")[0], password=MEMBER_PASSWORD)
+        )
+        session.add(Membership(workspace_id=uuid.UUID(workspace_id), user_id=user.id, role=Role(role)))
+
+
+def login_as(client: TestClient, email: str) -> None:
+    client.cookies.clear()
+    response = client.post("/api/auth/login", json={"email": email, "password": MEMBER_PASSWORD})
+    assert response.status_code == 200, response.text
+    use_csrf(client)

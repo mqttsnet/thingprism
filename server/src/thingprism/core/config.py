@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     setup_token: str | None = None
     """Token required to create the first admin. Generated into ``data_dir/setup-token`` when unset."""
 
+    max_upload_mb: int = 512
+    """Largest single asset upload, in MiB."""
+
     auto_migrate: bool = True
     """Apply pending migrations (with a SQLite backup first) when the server starts."""
 

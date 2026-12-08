@@ -15,8 +15,11 @@ from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
+from thingprism.integrations.storage import LocalBlobStore
+from thingprism.modules.content import api as content_api
 from thingprism.modules.identity import api as identity_api
 from thingprism.modules.identity import service as identity
+from thingprism.modules.media import api as media_api
 from thingprism.modules.workspace import api as workspace_api
 
 log = logging.getLogger("thingprism")
@@ -37,12 +40,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.setup_token = _setup_token(settings, session_factory)
+    app.state.blob_store = LocalBlobStore(settings.data_dir / "blobs")
+    app.state.blob_store.remove_stale_temp()
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
     app.include_router(health.router)
     app.include_router(identity_api.router)
     app.include_router(workspace_api.router)
+    app.include_router(media_api.router)
+    app.include_router(content_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

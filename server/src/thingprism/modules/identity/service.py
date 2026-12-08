@@ -1,5 +1,7 @@
 """Users and login sessions. Other modules use ``current_user`` and the functions here, never the models."""
 
+import uuid
+from collections.abc import Collection
 from datetime import timedelta
 from typing import Annotated
 
@@ -31,6 +33,15 @@ def normalize_email(email: str) -> str:
 
 def has_users(session: Session) -> bool:
     return session.scalar(select(User.id).limit(1)) is not None
+
+
+def display_names(session: Session, user_ids: Collection[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+    """Display names for authorship labels (revisions, drafts, audit)."""
+    wanted = {i for i in user_ids if i is not None}
+    if not wanted:
+        return {}
+    rows = session.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
+    return {user_id: name for user_id, name in rows}
 
 
 def create_user(session: Session, data: NewUser) -> UserOut:
