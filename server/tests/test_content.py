@@ -155,6 +155,29 @@ def test_conflict_copy_keeps_the_losing_text_without_touching_the_draft(
     assert kept["body"] == doc(para("窗口 B 的版本"))
 
 
+def test_a_conflict_copy_never_becomes_the_current_revision(client: TestClient, workspace_id: str) -> None:
+    editor = Editor(client, workspace_id)
+    saved = editor.save("陶杯", doc(para("选中的版本")))
+    revisions = f"/api/workspaces/{workspace_id}/documents/{editor.document_id}/revisions"
+    losing = {"title": "陶杯", "body": doc(para("没选的版本")), "reason": "conflict"}
+
+    first = client.post(revisions, json=losing).json()["revision"]
+    retried = client.post(revisions, json=losing).json()
+
+    assert first["number"] == saved["revision"]["number"] + 1
+    assert (retried["created"], retried["revision"]["id"]) == (False, first["id"])
+    work = client.get(f"/api/workspaces/{workspace_id}/works/{editor.work['id']}").json()
+    master = work["documents"][0]
+    assert master["head_revision"]["id"] == saved["revision"]["id"]
+    assert master["saved"] is True
+    assert work["revision_count"] == 2
+    assert editor.draft()["head_revision_id"] == saved["revision"]["id"]
+
+    after = editor.save("陶杯", doc(para("又改了一次")))
+    assert after["revision"]["number"] == 3
+    assert after["revision"]["parent_id"] == saved["revision"]["id"]
+
+
 def test_documents_are_validated_and_normalized(client: TestClient, workspace_id: str) -> None:
     editor = Editor(client, workspace_id)
     for bad in [

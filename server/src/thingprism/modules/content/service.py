@@ -105,6 +105,21 @@ def _draft(session: Session, doc: Document, *, refresh: bool = False) -> Draft:
 
 
 def _head(session: Session, document_id: uuid.UUID) -> Revision | None:
+    """The current revision: the latest one that is not a conflict copy.
+
+    A conflict copy keeps the side of a conflict the user did not choose. It stays in the history
+    but never becomes what the work shows, exports by default or compares the draft against.
+    """
+    return session.scalars(
+        select(Revision)
+        .where(Revision.document_id == document_id, Revision.reason != RevisionReason.CONFLICT.value)
+        .order_by(Revision.number.desc())
+        .limit(1)
+    ).first()
+
+
+def _latest(session: Session, document_id: uuid.UUID) -> Revision | None:
+    """The revision with the highest number, conflict copies included."""
     return session.scalars(
         select(Revision).where(Revision.document_id == document_id).order_by(Revision.number.desc()).limit(1)
     ).first()
@@ -260,7 +275,8 @@ def get_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> Wor
         names = identity.display_names(session, [head.created_by] if head else [])
         if doc.kind == DocumentKind.MASTER.value:
             master_id = doc.id
-            revision_count = head.number if head else 0
+            latest = _latest(session, doc.id)
+            revision_count = latest.number if latest else 0
         out.append(
             DocumentOut(
                 id=doc.id,
@@ -357,14 +373,20 @@ def _checkpoint(
     reason: RevisionReason,
     restored_from: uuid.UUID | None = None,
 ) -> tuple[Revision, bool]:
-    """Record an immutable revision, unless the content equals the latest one."""
+    """Record an immutable revision, unless the content equals the current one.
+
+    A conflict copy is also skipped when it repeats the latest revision (a retried request).
+    """
     head = _head(session, doc.id)
     if head is not None and head.content_hash == content.hash:
         return head, False
+    latest = _latest(session, doc.id)
+    if reason == RevisionReason.CONFLICT and latest is not None and latest.content_hash == content.hash:
+        return latest, False
     rev = Revision(
         workspace_id=ctx.workspace_id,
         document_id=doc.id,
-        number=head.number + 1 if head else 1,
+        number=latest.number + 1 if latest else 1,
         parent_id=head.id if head else None,
         restored_from_id=restored_from,
         reason=reason.value,
