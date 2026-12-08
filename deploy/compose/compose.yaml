@@ -1,0 +1,23 @@
+# ThingPrism — personal mode: one container, SQLite, data in a named volume.
+#
+#   docker compose -f deploy/compose/compose.yaml up -d
+#   docker compose -f deploy/compose/compose.yaml logs thingprism   # shows the first-run setup token
+#
+# Open http://127.0.0.1:8736. Pin THINGPRISM_IMAGE to a released digest in production.
+# Behind an HTTPS reverse proxy, set THINGPRISM_COOKIE_SECURE=true.
+
+name: thingprism
+
+services:
+  thingprism:
+    image: ${THINGPRISM_IMAGE:-ghcr.io/mqttsnet/thingprism:latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8736:8736"
+    environment:
+      THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
+    volumes:
+      - thingprism-data:/data
+
+volumes:
+  thingprism-data:

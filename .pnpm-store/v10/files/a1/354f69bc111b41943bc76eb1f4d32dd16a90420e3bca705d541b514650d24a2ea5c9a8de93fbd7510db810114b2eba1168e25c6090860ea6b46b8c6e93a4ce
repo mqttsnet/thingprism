@@ -1,0 +1,2 @@
+import { t as QueryClient } from "./queryClient-ZniaRbrC.cjs";
+export { QueryClient };

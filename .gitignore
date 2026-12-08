@@ -1,0 +1,20 @@
+.DS_Store
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local data (databases, blobs, browser environments, backups, setup token)
+.data/
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example

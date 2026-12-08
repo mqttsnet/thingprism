@@ -1,0 +1,12 @@
+import { o as MaybeRefDeep } from "./types-u_Tu5Ybs.js";
+import { DefaultError, Mutation, MutationCache as MutationCache$1, MutationFilters } from "@tanstack/query-core";
+/**
+ * Vue-aware subclass of `@tanstack/query-core`'s `MutationCache`. `find`/`findAll` also accept a
+ * {@link MaybeRefDeep} filters object, so `ref`s can be passed directly without unwrapping. Access it via
+ * `queryClient.getMutationCache()` — `QueryClient` constructs one of these by default.
+ */
+export declare class MutationCache extends MutationCache$1 {
+  find<TData = unknown, TError = DefaultError, TVariables = any, TOnMutateResult = unknown>(filters: MaybeRefDeep<MutationFilters>): Mutation<TData, TError, TVariables, TOnMutateResult> | undefined;
+  findAll(filters?: MaybeRefDeep<MutationFilters>): Array<Mutation>;
+}
+//# sourceMappingURL=mutationCache.d.ts.map
