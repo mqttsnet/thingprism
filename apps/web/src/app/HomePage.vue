@@ -1,107 +1,169 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
-import { IconBuildingStore, IconCalendar, IconDatabase, IconServer2, IconShieldCheck } from '@tabler/icons-vue'
-import { NCard, NSkeleton } from 'naive-ui'
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useQueries } from '@tanstack/vue-query'
+import { IconCalendar, IconCheck, IconChevronRight, IconX } from '@tabler/icons-vue'
+import { NButton, NCard, NProgress, NSkeleton } from 'naive-ui'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
-import { api, unwrap } from '@/shared/api/client'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { useSession } from './auth/session'
-import BrandLogo from './BrandLogo.vue'
+import { featureCommands, runCommand } from './commands'
+import { dashboardPanels, dashboardStats, setupSteps, type SetupStep } from './dashboard'
+import { atLeast } from './navigation'
+import { pickFiles } from './pickFiles'
+import { useWorkspace } from './useWorkspace'
 
-const ROLE_LABELS: Record<string, string> = {
-  owner: '所有者',
-  admin: '管理员',
-  operator: '运营',
-  editor: '编辑',
-  viewer: '只读',
+/**
+ * 工作台: what to do next. Quick actions, the setup checklist until it is done, counts that link to
+ * their lists, and panels from features (continue editing, items waiting for the member…).
+ */
+const session = useSession()
+const router = useRouter()
+const { workspaceId, workspace, role } = useWorkspace()
+
+const today = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
+const greeting = (() => {
+  const hour = new Date().getHours()
+  if (hour < 6) return '夜深了'
+  if (hour < 11) return '早上好'
+  if (hour < 14) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+})()
+
+const context = computed(() => ({ workspaceId: workspaceId.value, router, pickFiles }))
+const quickActions = computed(() =>
+  featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole)),
+)
+
+// ---------------------------------------------------------------- stats
+
+const stats = computed(() => dashboardStats.filter((s) => atLeast(role.value, s.minRole)))
+const statQueries = useQueries({
+  queries: computed(() =>
+    stats.value.map((stat) => ({
+      queryKey: ['dashboard-stat', stat.id, workspaceId.value],
+      queryFn: () => stat.fetch(workspaceId.value),
+      staleTime: 15_000,
+    })),
+  ),
+})
+
+// ---------------------------------------------------------------- setup checklist
+
+const DISMISS_KEY = computed(() => `thingprism.setup.hidden.${workspaceId.value}`)
+const dismissed = ref(globalThis.localStorage?.getItem(DISMISS_KEY.value) === '1')
+const stepQueries = useQueries({
+  queries: computed(() =>
+    setupSteps.map((step) => ({
+      queryKey: ['setup-step', step.id, workspaceId.value],
+      queryFn: () => step.check(workspaceId.value),
+      staleTime: 15_000,
+    })),
+  ),
+})
+const stepStates = computed(() =>
+  setupSteps.map((step, index) => ({
+    step,
+    done: stepQueries.value[index]?.data === true,
+    loading: stepQueries.value[index]?.isPending ?? true,
+    canAct: atLeast(role.value, step.doneBy),
+  })),
+)
+const doneCount = computed(() => stepStates.value.filter((s) => s.done).length)
+const showSetup = computed(
+  () => !dismissed.value && setupSteps.length > 0 && !stepStates.value.some((s) => s.loading) && doneCount.value < setupSteps.length,
+)
+
+function hideSetup() {
+  dismissed.value = true
+  globalThis.localStorage?.setItem(DISMISS_KEY.value, '1')
 }
 
-const route = useRoute()
-const session = useSession()
-const workspace = computed(() => session.workspaces.find((w) => w.id === route.params.workspaceId))
-const role = computed(() => ROLE_LABELS[workspace.value?.role ?? ''] ?? workspace.value?.role)
-const health = useQuery({ queryKey: ['health'], queryFn: () => unwrap(api.GET('/api/health')) })
-const today = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' }).format(new Date())
+function act(step: SetupStep) {
+  const command = step.action.command && featureCommands.find((c) => c.id === step.action.command)
+  if (command) void runCommand(command, context.value)
+  else if (step.action.to) void router.push(step.action.to(workspaceId.value))
+}
+
+// ---------------------------------------------------------------- panels
+
+const panels = computed(() => dashboardPanels.filter((p) => atLeast(role.value, p.minRole)))
 </script>
 
 <template>
-  <PageHeader title="概览" :trail="[workspace?.name ?? '', '概览']">
+  <PageHeader title="工作台" :trail="[workspace?.name ?? '']">
     <template #actions>
       <span class="date-chip"><IconCalendar :size="18" stroke="1.6" />{{ today }}</span>
     </template>
   </PageHeader>
 
   <div class="dashboard">
-    <div class="grid">
-      <NCard class="welcome">
-        <div class="welcome-body">
-          <div>
-            <p class="eyebrow">欢迎回来</p>
-            <h2>{{ session.user?.display_name }}</h2>
-            <p class="tp-muted">
-              ThingPrism 以作品和修订为中心管理内容，再把选定的修订发布到各个平台。现在可以在「创作」里写图文作品、在「素材」里管理图片和视频，并把任何一个修订导出为网页包、Markdown 或纯文本；多平台发布会在后续里程碑开放。
-            </p>
-          </div>
-          <div class="welcome-art" aria-hidden="true">
-            <BrandLogo mark-only :height="96" />
-          </div>
+    <NCard class="hello">
+      <div class="hello-body">
+        <div>
+          <p class="eyebrow">{{ greeting }}，{{ session.user?.display_name }}</p>
+          <h2>今天想做点什么？</h2>
         </div>
-      </NCard>
+        <div v-if="quickActions.length" class="quick">
+          <button
+            v-for="action in quickActions"
+            :key="action.id"
+            type="button"
+            class="quick-action"
+            @click="runCommand(action, context)"
+          >
+            <span class="quick-icon"><component :is="action.icon" :size="22" stroke="1.6" /></span>
+            <strong>{{ action.label }}</strong>
+            <span v-if="action.hint" class="tp-muted">{{ action.hint }}</span>
+          </button>
+        </div>
+      </div>
+    </NCard>
 
-      <NCard class="role-card">
-        <div class="role-body">
-          <span class="tp-badge role-badge"><IconShieldCheck :size="24" stroke="1.6" /></span>
-          <p>我的角色</p>
-          <strong>{{ role }}</strong>
+    <NCard v-if="showSetup" class="setup" data-testid="setup-checklist">
+      <div class="setup-head">
+        <div>
+          <h3>开始使用</h3>
+          <p class="tp-muted">完成这几步，就能走通从写作到发布的主路径。</p>
         </div>
-      </NCard>
-
-      <NCard class="stat">
-        <div class="stat-body">
-          <span class="tp-badge" style="background: var(--tp-secondary-soft); color: var(--tp-secondary)">
-            <IconServer2 :size="24" stroke="1.6" />
-          </span>
-          <div>
-            <p class="tp-muted">服务版本</p>
-            <NSkeleton v-if="health.isPending.value" text style="width: 120px" />
-            <template v-else-if="health.data.value">
-              <strong>{{ health.data.value.version }}</strong>
-              <p class="tp-muted small">commit {{ health.data.value.commit }}</p>
-            </template>
+        <NProgress type="circle" :percentage="Math.round((doneCount / setupSteps.length) * 100)" :stroke-width="10" class="ring">
+          <span class="ring-text">{{ doneCount }}/{{ setupSteps.length }}</span>
+        </NProgress>
+        <NButton quaternary circle size="small" aria-label="隐藏开始使用" @click="hideSetup">
+          <template #icon><IconX :size="16" /></template>
+        </NButton>
+      </div>
+      <ol class="steps">
+        <li v-for="{ step, done, canAct } in stepStates" :key="step.id" :class="{ done }" data-testid="setup-step" :data-done="done">
+          <span class="check"><IconCheck v-if="done" :size="14" stroke="3" /></span>
+          <div class="step-text">
+            <strong>{{ step.label }}</strong>
+            <span class="tp-muted">{{ canAct ? step.hint : (step.waitingHint ?? step.hint) }}</span>
           </div>
-        </div>
-      </NCard>
+          <NButton v-if="!done && canAct" size="small" secondary @click="act(step)">{{ step.action.label }}</NButton>
+        </li>
+      </ol>
+    </NCard>
 
-      <NCard class="stat">
-        <div class="stat-body">
-          <span class="tp-badge" style="background: var(--tp-primary-soft); color: var(--tp-primary)">
-            <IconDatabase :size="24" stroke="1.6" />
-          </span>
-          <div>
-            <p class="tp-muted">数据库</p>
-            <NSkeleton v-if="health.isPending.value" text style="width: 160px" />
-            <template v-else-if="health.data.value">
-              <strong>{{ health.data.value.database }} · schema {{ health.data.value.schema_revision }}</strong>
-              <p class="tp-muted small">迁移已就绪</p>
-            </template>
-          </div>
-        </div>
-      </NCard>
+    <div class="stats">
+      <RouterLink v-for="(stat, index) in stats" :key="stat.id" :to="stat.to(workspaceId)" class="stat" data-testid="stat">
+        <span class="tp-badge" :style="{ background: `var(--tp-${stat.tone ?? 'primary'}-soft)`, color: `var(--tp-${stat.tone ?? 'primary'})` }">
+          <component :is="stat.icon" :size="22" stroke="1.6" />
+        </span>
+        <span class="stat-text">
+          <span class="tp-muted">{{ stat.label }}</span>
+          <NSkeleton v-if="statQueries[index]?.isPending" text style="width: 40px" />
+          <strong v-else>{{ statQueries[index]?.data ?? '—' }}</strong>
+        </span>
+        <IconChevronRight :size="18" class="tp-muted go" />
+      </RouterLink>
+    </div>
 
-      <NCard class="stat">
-        <div class="stat-body">
-          <span class="tp-badge" style="background: var(--tp-success-soft); color: var(--tp-success)">
-            <IconBuildingStore :size="24" stroke="1.6" />
-          </span>
-          <div>
-            <p class="tp-muted">工作区</p>
-            <strong>{{ session.workspaces.length }} 个</strong>
-            <p class="tp-muted small">你可以访问的工作区</p>
-          </div>
-        </div>
+    <div class="panels">
+      <NCard v-for="panel in panels" :key="panel.id" :title="panel.title" :class="{ wide: panel.wide }" class="panel">
+        <component :is="panel.component" :workspace-id="workspaceId" />
       </NCard>
     </div>
   </div>
@@ -124,35 +186,20 @@ const today = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long' }).format(new
 /* Columns follow the width of the content area, not the window: the sidebar may be open or not. */
 .dashboard {
   container-type: inline-size;
-}
-
-.grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 24px;
+  gap: 20px;
 }
 
-.welcome {
-  grid-column: span 8;
-}
-
-.role-card {
-  grid-column: span 4;
-}
-
-.stat {
-  grid-column: span 4;
-}
-
-p {
+p,
+h2,
+h3 {
   margin: 0;
 }
 
-.welcome-body {
+.hello-body {
   display: flex;
-  align-items: center;
-  gap: 24px;
-  min-height: 150px;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .eyebrow {
@@ -162,113 +209,191 @@ p {
 }
 
 h2 {
-  margin: 4px 0 12px;
-  font-size: 24px;
+  margin-top: 4px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--tp-text);
 }
 
-.welcome-body .tp-muted {
-  max-width: 520px;
-  line-height: 1.7;
+.quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
 }
 
-.welcome-art {
+.quick-action {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--tp-border);
+  border-radius: var(--tp-radius);
+  background: transparent;
+  color: var(--tp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.quick-action:hover {
+  border-color: var(--tp-primary);
+  background: var(--tp-primary-soft);
+}
+
+.quick-action:focus-visible {
+  outline: 2px solid var(--tp-primary);
+  outline-offset: 2px;
+}
+
+.quick-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--tp-primary-soft);
+  color: var(--tp-primary);
+}
+
+.quick-action span.tp-muted {
+  font-size: 12px;
+}
+
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.setup-head > div:first-child {
+  flex: 1;
+}
+
+h3 {
+  font-size: 16px;
+}
+
+.ring {
+  width: 56px;
+}
+
+.ring-text {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-page);
+}
+
+.check {
   flex: none;
   display: grid;
   place-items: center;
-  width: 168px;
-  height: 168px;
-  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--tp-border);
   border-radius: 50%;
-  background: radial-gradient(circle, var(--tp-primary-soft) 0%, var(--tp-secondary-soft) 70%, transparent 71%);
-}
-
-.role-card {
-  background: var(--tp-primary);
   color: #fff;
 }
 
-.role-body {
+.done .check {
+  border-color: var(--tp-success);
+  background: var(--tp-success);
+}
+
+.done strong {
+  text-decoration: line-through;
+  color: var(--tp-text-muted);
+}
+
+.step-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  min-height: 150px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.role-body p {
-  opacity: 0.9;
+.step-text span {
+  font-size: 12px;
 }
 
-.role-body strong {
-  font-size: 28px;
-  font-weight: 700;
-}
-
-.role-badge {
-  margin-bottom: 8px;
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-
-.stat-body {
-  display: flex;
-  flex-direction: column;
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 16px;
 }
 
-.stat-body strong {
-  display: block;
-  margin: 4px 0 2px;
-  font-size: 20px;
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-card-shadow);
+  color: inherit;
+  text-decoration: none;
+}
+
+.stat:hover .go {
+  color: var(--tp-primary);
+}
+
+.stat-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-text strong {
+  font-size: 22px;
   font-weight: 700;
   color: var(--tp-text);
 }
 
-.small {
-  font-size: 13px;
+.panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.panel {
+  grid-column: span 1;
+}
+
+.panel.wide {
+  grid-column: span 2;
 }
 
 @container (max-width: 900px) {
-  .welcome,
-  .role-card {
-    grid-column: span 12;
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .welcome-art {
-    width: 120px;
-    height: 120px;
-  }
-
-  .welcome-art img {
-    height: 64px !important;
-  }
-
-  .role-body {
-    flex-direction: row;
-    align-items: center;
-    gap: 16px;
-    min-height: 0;
-  }
-
-  .role-badge {
-    margin: 0;
-  }
-
-  .role-body strong {
-    margin-left: auto;
-    font-size: 22px;
-  }
-}
-
-@container (max-width: 600px) {
-  .stat {
-    grid-column: span 12;
-  }
-
-  .welcome-art {
-    display: none;
+  .panel.wide {
+    grid-column: span 1;
   }
 }
 </style>

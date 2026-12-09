@@ -3,19 +3,21 @@ import { IconCheck, IconSearch, IconUpload } from '@tabler/icons-vue'
 import { NButton, NEmpty, NInput, NModal, NSpin } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 
-import { ACCEPT_IMAGES, useAssets, type Asset } from '../api'
+import { ACCEPT_IMAGES, ACCEPT_VIDEOS, useAssets, type Asset } from '../api'
 import { useUploader } from '../useUploader'
 import AssetThumb from './AssetThumb.vue'
 
 /**
  * Pick images from the workspace library (or upload new ones), in the order clicked. With
- * ``single`` one image is picked, e.g. a cover.
+ * ``single`` one image is picked, e.g. a cover. ``kind: 'video'`` picks one video instead.
  */
-const props = defineProps<{ show: boolean; workspaceId: string; single?: boolean }>()
+const props = defineProps<{ show: boolean; workspaceId: string; single?: boolean; kind?: 'image' | 'video'; title?: string; confirmLabel?: string }>()
 const emit = defineEmits<{ 'update:show': [boolean]; pick: [Asset[]] }>()
 
 const q = ref('')
-const filter = computed(() => ({ q: q.value, kind: 'image' as const }))
+const kind = computed(() => props.kind ?? 'image')
+const noun = computed(() => (kind.value === 'video' ? '视频' : '图片'))
+const filter = computed(() => ({ q: q.value, kind: kind.value }))
 const assets = useAssets(() => props.workspaceId, filter)
 const selected = ref<Asset[]>([])
 const { upload, uploading } = useUploader(() => props.workspaceId)
@@ -62,22 +64,22 @@ function confirm() {
   <NModal
     :show="show"
     preset="card"
-    :title="single ? '选择封面图片' : '从素材库选择图片'"
+    :title="title ?? (single ? '选择封面图片' : `从素材库选择${noun}`)"
     style="width: min(860px, 94vw)"
     @update:show="(value: boolean) => emit('update:show', value)"
   >
     <div class="bar">
-      <NInput v-model:value="q" placeholder="搜索图片" clearable class="search">
+      <NInput v-model:value="q" :placeholder="`搜索${noun}`" clearable class="search">
         <template #prefix><IconSearch :size="16" stroke="1.6" /></template>
       </NInput>
       <NButton :loading="uploading > 0" @click="fileInput?.click()">
         <template #icon><IconUpload :size="18" stroke="1.8" /></template>
-        上传新图片
+        上传新{{ noun }}
       </NButton>
-      <input ref="fileInput" type="file" :accept="ACCEPT_IMAGES" :multiple="!single" hidden @change="onFiles(($event.target as HTMLInputElement).files)" />
+      <input ref="fileInput" type="file" :accept="kind === 'video' ? ACCEPT_VIDEOS : ACCEPT_IMAGES" :multiple="!single" hidden @change="onFiles(($event.target as HTMLInputElement).files)" />
     </div>
     <NSpin :show="assets.isFetching.value && !assets.data.value">
-      <NEmpty v-if="assets.data.value && !assets.data.value.items.length" description="还没有图片素材" />
+      <NEmpty v-if="assets.data.value && !assets.data.value.items.length" :description="`还没有${noun}素材`" />
       <div class="grid">
         <button
           v-for="asset in assets.data.value?.items ?? []"
@@ -97,10 +99,10 @@ function confirm() {
     </NSpin>
     <template #footer>
       <div class="footer">
-        <span class="tp-muted">{{ single ? '点选一张图片' : '按点选顺序插入' }}</span>
+        <span class="tp-muted">{{ single ? `点选一个${noun}` : '按点选顺序插入' }}</span>
         <NButton type="primary" :disabled="!selected.length" @click="confirm">
           <template #icon><IconCheck :size="18" stroke="1.8" /></template>
-          {{ single ? '设为封面' : `插入 ${selected.length || ''} 张图片` }}
+          {{ confirmLabel ?? (single ? '设为封面' : `插入 ${selected.length || ''} 张图片`) }}
         </NButton>
       </div>
     </template>

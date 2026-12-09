@@ -13,6 +13,7 @@ const REASON_TYPES: Partial<Record<RevisionSummary['reason'], 'warning' | 'info'
   conflict: 'warning',
   restore: 'info',
   ai_accept: 'primary',
+  publish: 'info',
 }
 </script>
 

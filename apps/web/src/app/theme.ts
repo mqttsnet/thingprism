@@ -26,6 +26,9 @@ export interface Palette {
   text: string
   textMuted: string
   cardShadow: string
+  /** Backdrop behind photos and video (phone previews, players), and text over it. */
+  media: string
+  onMedia: string
 }
 
 const brand = {
@@ -52,6 +55,8 @@ export const lightPalette: Palette = {
   text: '#11142D',
   textMuted: '#777E89',
   cardShadow: 'rgba(145, 158, 171, 0.3) 0 0 2px 0, rgba(145, 158, 171, 0.12) 0 12px 24px -4px',
+  media: '#16181D',
+  onMedia: '#FFFFFF',
 }
 
 export const darkPalette: Palette = {
@@ -67,6 +72,8 @@ export const darkPalette: Palette = {
   text: '#EAEFF4',
   textMuted: '#7C8FAC',
   cardShadow: 'none',
+  media: '#0B0D12',
+  onMedia: '#FFFFFF',
 }
 
 const FONT_FAMILY = [
@@ -174,6 +181,8 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-text': p.text,
     '--tp-text-muted': p.textMuted,
     '--tp-card-shadow': p.cardShadow,
+    '--tp-media': p.media,
+    '--tp-on-media': p.onMedia,
     '--tp-radius': '7px',
   }
 }

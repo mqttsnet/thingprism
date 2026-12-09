@@ -7,6 +7,7 @@ export type AIStatus = Schemas['AIStatus']
 export type Provider = Schemas['ProviderOut']
 export type ProviderCreate = Schemas['ProviderCreate']
 export type ProviderUpdate = Schemas['ProviderUpdate']
+export type ModelChoice = Schemas['ModelChoice']
 export type ConversationSummary = Schemas['ConversationSummary']
 export type Conversation = Schemas['ConversationOut']
 export type Message = Schemas['MessageOut']
@@ -24,6 +25,7 @@ export const TASK_LABELS: Record<Task, string> = {
   polish: '润色',
   shorten: '缩写',
   rewrite: '改写',
+  adapt: '按平台改写',
 }
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
@@ -75,6 +77,12 @@ export function checkProvider(workspaceId: string, providerId: string): Promise<
       params: { path: { ...ws(workspaceId), provider_id: providerId } },
     }),
   )
+}
+
+/** Ask a model service which models it offers. Uses the saved key of `provider_id` when no key is typed. */
+export async function listModels(workspaceId: string, body: Schemas['ModelListIn']): Promise<string[]> {
+  const result = await unwrap(api.POST('/api/workspaces/{workspace_id}/ai/models', { params: { path: ws(workspaceId) }, body }))
+  return result.models
 }
 
 // ---------------------------------------------------------------- conversations
@@ -140,11 +148,16 @@ export function cancelMessage(workspaceId: string, messageId: string): Promise<M
   )
 }
 
-export function retryMessage(workspaceId: string, messageId: string, requestId: string): Promise<SendResult> {
+export function retryMessage(
+  workspaceId: string,
+  messageId: string,
+  requestId: string,
+  model?: { provider_id: string; model: string } | null,
+): Promise<SendResult> {
   return unwrap(
     api.POST('/api/workspaces/{workspace_id}/ai/messages/{message_id}/retry', {
       params: { path: { ...ws(workspaceId), message_id: messageId } },
-      body: { request_id: requestId },
+      body: { request_id: requestId, ...(model ?? {}) },
     }),
   )
 }

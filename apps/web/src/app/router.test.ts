@@ -2,46 +2,100 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
-import {
-  IconBookmarks,
-  IconBooks,
-  IconLayoutDashboard,
-  IconPencilPlus,
-  IconPhoto,
-  IconSettings,
-  IconSparkles,
-} from '@tabler/icons-vue'
-
 import { useSession } from './auth/session'
+import { featureCommands, matches, searchProviders } from './commands'
+import { dashboardPanels, dashboardStats, setupSteps } from './dashboard'
+import { atLeast, navTree, settingsTree } from './navigation'
+import { guard, router } from './router'
 
-import { guard, navGroups, navItems, router, type NavItem } from './router'
+const keys = (tree: { key: string; pages: { key: string }[] }[]) =>
+  tree.map((section) => [section.key, section.pages.map((p) => p.key)])
 
-describe('navItems', () => {
-  it('lists workspace pages once, in order, including the empty-path home route', () => {
-    expect(navItems(router.getRoutes())).toEqual([
-      { key: 'home', label: '概览', group: '工作台', icon: IconLayoutDashboard },
-      { key: 'create', label: '创作', group: '内容', icon: IconPencilPlus },
-      { key: 'works', label: '作品库', group: '内容', icon: IconBooks },
-      { key: 'media', label: '素材', group: '内容', icon: IconPhoto },
-      { key: 'assistant', label: 'AI 助手', group: '内容', icon: IconSparkles },
-      { key: 'sources', label: '资料', group: '内容', icon: IconBookmarks },
-      { key: 'settings', label: '设置', group: '管理', icon: IconSettings, adminOnly: true },
+describe('navigation', () => {
+  it('groups pages into sections in product order, including the empty-path home route', () => {
+    expect(keys(navTree(router.getRoutes(), 'owner'))).toEqual([
+      ['home', ['home']],
+      ['content', ['works', 'variants', 'assistant']],
+      ['library', ['media', 'sources']],
+      ['publish', ['publish', 'publish-calendar']],
+      ['accounts', ['accounts', 'runners', 'proxies']],
+      ['insights', ['insights']],
     ])
   })
 
-  it('keeps pages without a nav entry out of the navigation', () => {
-    const keys = navItems(router.getRoutes()).map((item) => item.key)
+  it('shows each member only the pages their role allows', () => {
+    expect(keys(navTree(router.getRoutes(), 'operator')).at(-2)).toEqual(['accounts', ['accounts', 'runners']])
+    expect(keys(navTree(router.getRoutes(), 'viewer'))).toEqual([
+      ['home', ['home']],
+      ['content', ['works', 'variants']],
+      ['library', ['media', 'sources']],
+      ['publish', ['publish', 'publish-calendar']],
+      ['accounts', ['accounts']],
+      ['insights', ['insights']],
+    ])
+  })
+
+  it('keeps detail pages out of the navigation', () => {
+    const pages = navTree(router.getRoutes(), 'owner').flatMap((s) => s.pages.map((p) => p.key))
     expect(router.hasRoute('editor')).toBe(true)
-    expect(keys).not.toContain('editor')
-    expect(keys).not.toContain('work')
+    expect(pages).not.toContain('editor')
+    expect(pages).not.toContain('work')
+    expect(pages).not.toContain('variant-editor')
   })
 
-  it('groups entries under their heading, keeping the order of first appearance', () => {
-    const item = (key: string, group: string): NavItem => ({ key, label: key, group })
-    expect(navGroups([item('a', '工作台'), item('b', '内容'), item('c', '工作台')])).toEqual([
-      { group: '工作台', items: [item('a', '工作台'), item('c', '工作台')] },
-      { group: '内容', items: [item('b', '内容')] },
+  it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
+    expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
+      ['personal', ['settings-appearance']],
+      ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-audit']],
+      ['system', ['settings-about']],
     ])
+    expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
+      ['personal', ['settings-appearance']],
+      ['workspace', ['settings-members']],
+      ['system', ['settings-about']],
+    ])
+  })
+
+  it('ranks roles: operators can do what editors can', () => {
+    expect(atLeast('operator', 'editor')).toBe(true)
+    expect(atLeast('editor', 'operator')).toBe(false)
+    expect(atLeast('viewer', undefined)).toBe(true)
+    expect(atLeast(undefined, 'viewer')).toBe(false)
+  })
+})
+
+describe('commands and the home page', () => {
+  it('offers the 新建 actions in order, each with a target', () => {
+    const create = featureCommands.filter((c) => c.group === 'create')
+    expect(create.map((c) => c.id)).toEqual([
+      'new-work',
+      'upload-assets',
+      'new-link-source',
+      'new-note-source',
+      'new-conversation',
+      'new-account',
+    ])
+    for (const command of featureCommands) expect(Boolean(command.to) !== Boolean(command.run)).toBe(true)
+  })
+
+  it('searches works, platform versions, assets, publishes, sources and accounts', () => {
+    expect(searchProviders.map((p) => p.id)).toEqual(['works', 'variants', 'assets', 'publish', 'sources', 'accounts'])
+  })
+
+  it('matches every word of the query', () => {
+    expect(matches('新建 作品', '新建作品')).toBe(true)
+    expect(matches('upload', '上传素材', undefined, 'upload', 'image')).toBe(true)
+    expect(matches('作品 视频', '新建作品')).toBe(false)
+  })
+
+  it('collects stats, setup steps and panels from features', () => {
+    expect(dashboardStats.map((s) => s.id)).toEqual(['works', 'variants', 'assets', 'publish-attention', 'sources'])
+    expect(setupSteps.map((s) => s.id)).toEqual(['ai-model', 'first-work', 'first-asset', 'first-source', 'first-account'])
+    expect(dashboardPanels.map((p) => p.id)).toEqual(['recent-works', 'variants-attention', 'assistant', 'publish-attention'])
+    // Every step's command exists.
+    for (const step of setupSteps) {
+      if (step.action.command) expect(featureCommands.some((c) => c.id === step.action.command)).toBe(true)
+    }
   })
 })
 
@@ -80,5 +134,13 @@ describe('route guard', () => {
       params: { workspaceId: 'w1' },
     })
     expect(await guard(to('home', '/w/w1'))).toBe(true)
+  })
+
+  it('opens invitation links with or without a session', async () => {
+    sessionWith({})
+    expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
+    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A' }, workspaces: [{ id: 'w1', name: 'W', role: 'owner' }] })
+    expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
+    expect(router.resolve('/invite/abc').name).toBe('invite')
   })
 })

@@ -1,0 +1,357 @@
+<script setup lang="ts">
+import { IconAlertTriangle, IconX } from '@tabler/icons-vue'
+import {
+  NAlert,
+  NButton,
+  NCheckbox,
+  NDatePicker,
+  NInputNumber,
+  NModal,
+  NRadioButton,
+  NRadioGroup,
+  NSelect,
+  NTag,
+  useMessage,
+} from 'naive-ui'
+import { computed, ref, watch } from 'vue'
+
+import { useAccounts, type Account } from '@/features/accounts/api'
+import { platformById, usePlatforms, useVariants, type VariantSummary } from '@/features/variants/api'
+import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
+import { errorText } from '@/shared/api/client'
+import { formatDateTime } from '@/shared/lib/format'
+import { randomId } from '@/shared/lib/ids'
+
+import { publish, useRefreshJobs, type Job } from '../api'
+
+/**
+ * Publish platform versions with accounts, now or at a time, spread out if wanted. What is sent
+ * is frozen when the jobs are created: later edits do not change queued posts.
+ */
+const props = defineProps<{ workspaceId: string; show: boolean; variantIds?: string[] }>()
+const emit = defineEmits<{ 'update:show': [boolean]; published: [Job[]] }>()
+const message = useMessage()
+const refresh = useRefreshJobs()
+
+const platforms = usePlatforms(() => props.workspaceId)
+const variants = useVariants(() => props.workspaceId, {})
+const accounts = useAccounts(() => props.workspaceId, { usable: true })
+
+const chosen = ref<string[]>([])
+const picks = ref<Record<string, string[]>>({})
+const timing = ref<'now' | 'later'>('now')
+const startAt = ref<number | null>(null)
+const interval = ref(0)
+const key = ref(randomId())
+const sending = ref(false)
+
+watch(
+  () => props.show,
+  (open) => {
+    if (!open) return
+    chosen.value = [...(props.variantIds ?? [])]
+    picks.value = {}
+    timing.value = 'now'
+    startAt.value = Date.now() + 3600_000
+    interval.value = 0
+    key.value = randomId()
+    preselect()
+  },
+)
+
+/** A changed form is a new request; an unchanged one sent again is the same request. */
+watch([chosen, picks, timing, startAt, interval], () => (key.value = randomId()), { deep: true })
+
+watch(() => accounts.data.value, preselect)
+
+const byId = computed(() => new Map((variants.data.value?.items ?? []).map((v) => [v.document_id, v])))
+const selected = computed(() => chosen.value.map((id) => byId.value.get(id)).filter((v): v is VariantSummary => !!v))
+const options = computed(() =>
+  (variants.data.value?.items ?? [])
+    .filter((v) => !chosen.value.includes(v.document_id))
+    .map((v) => ({
+      label: `${platformById(platforms.data.value, v.platform)?.name ?? v.platform} · ${v.title || v.work_title || '无标题'}`,
+      value: v.document_id,
+    })),
+)
+
+function accountsFor(platform: string): Account[] {
+  return (accounts.data.value ?? []).filter((a) => a.platform === platform && a.status !== 'disabled')
+}
+
+/** One account on a platform is the obvious choice: tick it. */
+function preselect() {
+  for (const v of selected.value) {
+    if (picks.value[v.document_id]?.length) continue
+    const list = accountsFor(v.platform)
+    if (list.length === 1) picks.value = { ...picks.value, [v.document_id]: [list[0]!.id] }
+  }
+}
+
+function toggle(variantId: string, accountId: string, on: boolean) {
+  const current = new Set(picks.value[variantId] ?? [])
+  if (on) current.add(accountId)
+  else current.delete(accountId)
+  picks.value = { ...picks.value, [variantId]: [...current] }
+}
+
+function add(variantId: string | null) {
+  if (variantId && !chosen.value.includes(variantId)) {
+    chosen.value = [...chosen.value, variantId]
+    preselect()
+  }
+}
+
+function drop(variantId: string) {
+  chosen.value = chosen.value.filter((id) => id !== variantId)
+  const rest = { ...picks.value }
+  delete rest[variantId]
+  picks.value = rest
+}
+
+const plan = computed(() => {
+  const rows: { variant: VariantSummary; account: Account; at: Date | null }[] = []
+  const base = timing.value === 'later' && startAt.value ? startAt.value : Date.now()
+  for (const v of selected.value) {
+    for (const id of picks.value[v.document_id] ?? []) {
+      const account = accountsFor(v.platform).find((a) => a.id === id)
+      if (account) rows.push({ variant: v, account, at: null })
+    }
+  }
+  rows.forEach((row, i) => {
+    const offset = interval.value * i * 60_000
+    row.at = timing.value === 'later' || offset ? new Date(base + offset) : null
+  })
+  return rows
+})
+
+const blocked = computed(() => selected.value.filter((v) => v.errors > 0))
+const pastStart = computed(() => timing.value === 'later' && (!startAt.value || startAt.value < Date.now()))
+const canSend = computed(() => plan.value.length > 0 && !blocked.value.length && !pastStart.value)
+
+function warningFor(a: Account): string | null {
+  if (a.status === 'logged_out') return '未登录，登录后才会开始'
+  if (a.status === 'needs_verification') return '平台要求验证，处理后才会开始'
+  if (a.paused) return '队列已暂停'
+  if (!a.environment.runner_online) return '执行节点离线'
+  return null
+}
+
+async function send() {
+  sending.value = true
+  try {
+    const items = selected.value
+      .map((v) => ({ variant_id: v.document_id, account_ids: picks.value[v.document_id] ?? [] }))
+      .filter((item) => item.account_ids.length)
+    const result = await publish(props.workspaceId, {
+      request_key: key.value,
+      items,
+      start_at: timing.value === 'later' && startAt.value ? new Date(startAt.value).toISOString() : null,
+      interval_minutes: interval.value,
+    })
+    message.success(result.replayed ? '这些发布已经创建过了' : `已加入发布队列：${result.jobs.length} 条`)
+    emit('published', result.jobs)
+    emit('update:show', false)
+    await refresh()
+  } catch (error) {
+    message.error(errorText(error, '没有加入发布队列，请稍后重试'))
+  } finally {
+    sending.value = false
+  }
+}
+</script>
+
+<template>
+  <NModal :show="show" preset="card" title="发布" style="width: min(620px, 96vw)" :mask-closable="false" @update:show="emit('update:show', $event)">
+    <section>
+      <h3>1. 发什么</h3>
+      <ul class="variants">
+        <li v-for="v in selected" :key="v.document_id" data-testid="publish-variant">
+          <PlatformBadge :short="platformById(platforms.data.value, v.platform)?.short ?? '?'" size="small" />
+          <span class="title">{{ v.title || v.work_title || '无标题' }}</span>
+          <NTag v-if="v.errors" type="error" size="small" round>
+            <template #icon><IconAlertTriangle :size="12" /></template>
+            {{ v.errors }} 个问题
+          </NTag>
+          <NButton quaternary circle size="tiny" :aria-label="`移除 ${v.title}`" @click="drop(v.document_id)"><IconX :size="14" /></NButton>
+        </li>
+      </ul>
+      <NSelect :value="null" :options="options" filterable placeholder="添加平台稿…" size="small" @update:value="add" />
+      <NAlert v-if="blocked.length" type="error" :show-icon="false" class="notice">
+        {{ blocked.map((v) => v.title || v.work_title).join('、') }} 还有不符合平台要求的地方，先在平台稿里改好再发布。
+      </NAlert>
+    </section>
+
+    <section v-if="selected.length">
+      <h3>2. 用哪些账号</h3>
+      <div v-for="v in selected" :key="v.document_id" class="accounts">
+        <div class="tp-muted small">{{ platformById(platforms.data.value, v.platform)?.name }} · {{ v.title || v.work_title }}</div>
+        <p v-if="!accountsFor(v.platform).length" class="tp-muted small">
+          没有可以使用的{{ platformById(platforms.data.value, v.platform)?.name }}账号。
+          <RouterLink :to="{ name: 'accounts', params: { workspaceId } }">去添加</RouterLink>
+        </p>
+        <label v-for="a in accountsFor(v.platform)" :key="a.id" class="account">
+          <NCheckbox
+            :checked="(picks[v.document_id] ?? []).includes(a.id)"
+            :data-testid="`pick-${a.name}`"
+            @update:checked="(on: boolean) => toggle(v.document_id, a.id, on)"
+          />
+          <span>{{ a.name }}</span>
+          <span v-if="warningFor(a)" class="warn small">{{ warningFor(a) }}</span>
+        </label>
+      </div>
+    </section>
+
+    <section v-if="plan.length">
+      <h3>3. 什么时候</h3>
+      <NRadioGroup v-model:value="timing" size="small">
+        <NRadioButton value="now">现在</NRadioButton>
+        <NRadioButton value="later" data-testid="publish-later">定时</NRadioButton>
+      </NRadioGroup>
+      <div class="timing">
+        <NDatePicker
+          v-if="timing === 'later'"
+          v-model:value="startAt"
+          type="datetime"
+          size="small"
+          :is-date-disabled="(ts: number) => ts < Date.now() - 86400_000"
+          data-testid="publish-start"
+        />
+        <label v-if="plan.length > 1" class="interval small">
+          每条间隔
+          <NInputNumber v-model:value="interval" size="small" :min="0" :max="1440" :show-button="false" class="minutes" />
+          分钟
+        </label>
+      </div>
+      <p v-if="pastStart" class="error small">发布时间已经过去了，请选择以后的时间。</p>
+    </section>
+
+    <section v-if="plan.length">
+      <h3>确认</h3>
+      <ol class="plan">
+        <li v-for="(row, i) in plan" :key="i">
+          <span class="title">{{ row.variant.title || row.variant.work_title }}</span>
+          <span class="tp-muted">→ {{ row.account.name }}</span>
+          <span class="tp-muted when">{{ row.at ? formatDateTime(row.at) : '立即' }}</span>
+        </li>
+      </ol>
+      <p class="tp-muted small">发出去的是平台稿此刻的内容，会记为一次「提交发布」修订。加入队列后再修改平台稿，不会改变已排队的内容。</p>
+    </section>
+
+    <div class="actions">
+      <NButton @click="emit('update:show', false)">取消</NButton>
+      <NButton type="primary" :disabled="!canSend" :loading="sending" data-testid="publish-submit" @click="send">
+        {{ plan.length ? `加入发布队列（${plan.length} 条）` : '加入发布队列' }}
+      </NButton>
+    </div>
+  </NModal>
+</template>
+
+<style scoped>
+
+section {
+  margin-bottom: 18px;
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.variants {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.variants li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice {
+  margin-top: 8px;
+}
+
+.accounts {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.warn {
+  color: var(--tp-warning);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.error {
+  color: var(--tp-error);
+}
+
+.timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.minutes {
+  width: 72px;
+}
+
+.plan {
+  display: grid;
+  gap: 4px;
+  max-height: 200px;
+  overflow: auto;
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 13px;
+}
+
+.plan li {
+  display: flex;
+  gap: 8px;
+}
+
+.when {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+</style>
