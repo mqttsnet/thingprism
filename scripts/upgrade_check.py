@@ -82,7 +82,11 @@ def verify() -> None:
     state = json.loads(STATE.read_text())
     health = call("GET", "/api/health")
     check(health["status"] == "ok" and health["schema_revision"] == health["schema_head"], f"schema {state['schema']} → {health['schema_revision']}")
-    check(any(Path("/data/backups").glob("*")), "a backup was taken before migrating")
+    if state["schema"] == health["schema_revision"]:
+        # Same schema on both sides (a re-published tag): nothing migrates, so no backup is taken.
+        print("ok: the schema did not change, so no backup was needed")
+    else:
+        check(any(Path("/data/backups").glob("*")), "a backup was taken before migrating")
     call("POST", "/api/auth/login", {"email": state["email"], "password": state["password"]})
     ws = f"/api/workspaces/{state['workspace']}"
     work = call("GET", f"{ws}/works/{state['work']}")
