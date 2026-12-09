@@ -1,5 +1,7 @@
 """Members and invitations, proxies, and the browser viewer (login and takeover sessions)."""
 
+import socket
+import threading
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -230,6 +232,28 @@ def test_proxy_check_reads_the_exit_address() -> None:
 
     failed = proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(down))
     assert failed.error is not None and failed.error.startswith("连接失败")
+
+
+def test_a_proxy_that_does_not_speak_socks_is_a_failed_check() -> None:
+    """Something listening on the SOCKS port that answers like a web server: the SOCKS library
+    raises its own error, which the check reports instead of letting it escape."""
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def answer() -> None:
+        connection, _ = server.accept()
+        with connection:
+            connection.recv(64)
+            connection.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+
+    thread = threading.Thread(target=answer, daemon=True)
+    thread.start()
+    try:
+        result = proxies.check(f"socks5://127.0.0.1:{port}", "http://ipinfo.test/json", timeout=5)
+    finally:
+        thread.join(5)
+        server.close()
+    assert not result.ok and result.error is not None and result.error.startswith("代理连接失败")
 
 
 # ---------------------------------------------------------------- browser viewer

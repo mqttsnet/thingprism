@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 
 import httpx2
+from socksio.exceptions import SOCKSError
 
 DEFAULT_CHECK_URL = "https://ipinfo.io/json"
 TIMEOUT = 12.0
@@ -74,6 +75,9 @@ def check(
         return ProxyCheckResult(None, None, None, f"连接失败：{_short(exc)}")
     except ValueError:
         return ProxyCheckResult(None, None, None, "检测服务的回复看不懂")
+    except SOCKSError as exc:
+        # A SOCKS handshake that goes wrong raises the SOCKS library's own errors, not httpx's.
+        return ProxyCheckResult(None, None, None, f"代理连接失败：{_short(exc)}")
 
 
 def _short(exc: Exception) -> str:
