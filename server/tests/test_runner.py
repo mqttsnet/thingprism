@@ -232,6 +232,12 @@ def _wait(check: Any, seconds: float = 60) -> Any:
     raise AssertionError("timed out")
 
 
+def _until_online(client: TestClient, base: str, runner_id: str) -> None:
+    """The agent says hello from its own thread. A session asked for before that finds the runner
+    offline, so wait for the runner list to show it online."""
+    _wait(lambda: any(r["id"] == runner_id and r["online"] for r in client.get(f"{base}/runners").json()))
+
+
 def test_a_login_outlives_its_pages_and_the_browser(mock: Mock, tmp_path: Path) -> None:
     """Chromium drops cookies without an expiry when its last page closes or it exits."""
     adapter = _adapter(mock, "xiaohongshu")
@@ -320,6 +326,7 @@ def test_the_runner_logs_in_and_publishes(
     stop = threading.Event()
     thread = threading.Thread(target=agent.run, args=(stop,), daemon=True)
     thread.start()
+    _until_online(client, base, runner["id"])
     try:
         # Log in: the member watches the page and signs in on it (the site keeps the login in a
         # session cookie); once the site shows the account, it is active.
@@ -402,6 +409,7 @@ def test_the_runner_checks_logins_in_the_background(
     stop = threading.Event()
     thread = threading.Thread(target=agent.run, args=(stop,), daemon=True)
     thread.start()
+    _until_online(client, base, runner["id"])
 
     def check() -> dict[str, Any]:
         sid = client.post(f"{base}/accounts/{account['id']}/sessions", json={"kind": "check"}).json()["id"]
