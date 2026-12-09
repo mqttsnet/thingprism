@@ -65,6 +65,7 @@ from .schemas import (
     JobStatus,
     OfficialTask,
     Phase,
+    PostRef,
     PublishIn,
     PublishResult,
     PublishSummary,
@@ -558,7 +559,7 @@ def facts(
     if account_id:
         conditions.append(PublishJob.account_id == account_id)
     rows = session.execute(
-        select(PublishJob, PublicationSnapshot.work_title)
+        select(PublishJob, PublicationSnapshot.work_title, PublicationSnapshot.document_id)
         .join(PublicationSnapshot, PublicationSnapshot.id == PublishJob.snapshot_id)
         .where(*conditions)
         .order_by(when.desc())
@@ -569,6 +570,7 @@ def facts(
             id=job.id,
             work_id=job.work_id,
             work_title=title,
+            document_id=document_id,
             account_id=job.account_id,
             account_name=job.account_name,
             platform=job.platform,
@@ -578,7 +580,7 @@ def facts(
             created_at=job.created_at,
             finished_at=job.finished_at,
         )
-        for job, title in rows
+        for job, title, document_id in rows
     ]
 
     ended: list[Any] = [
@@ -612,6 +614,80 @@ def facts(
         for attempt, job_account, job_platform in attempt_rows
     ]
     return jobs, attempts
+
+
+def _post_refs(session: Session, conditions: list[Any], limit: int | None = None) -> list[PostRef]:
+    query = (
+        select(
+            PublishJob,
+            PublicationSnapshot.work_title,
+            PublicationSnapshot.document_id,
+            PublicationSnapshot.title,
+        )
+        .join(PublicationSnapshot, PublicationSnapshot.id == PublishJob.snapshot_id)
+        .where(*conditions)
+        .order_by(func.coalesce(PublishJob.finished_at, PublishJob.created_at).desc())
+    )
+    if limit is not None:
+        query = query.limit(limit)
+    return [
+        PostRef(
+            job_id=job.id,
+            workspace_id=job.workspace_id,
+            platform=job.platform,
+            account_id=job.account_id,
+            account_name=job.account_name,
+            work_id=job.work_id,
+            work_title=work_title,
+            document_id=document_id,
+            title=title or work_title,
+            status=JobStatus(job.status),
+            post_id=job.post_id,
+            post_url=job.post_url,
+            receipt_url=job.receipt_url,
+            finished_at=job.finished_at,
+        )
+        for job, work_title, document_id, title in session.execute(query).all()
+    ]
+
+
+def post_ref(session: Session, job_id: uuid.UUID) -> PostRef | None:
+    """A job by ID, in any workspace: for the server's own work (metrics pulls). Pages use ``post_refs``."""
+    refs = _post_refs(session, [PublishJob.id == job_id])
+    return refs[0] if refs else None
+
+
+def post_refs(session: Session, ctx: WorkspaceContext, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, PostRef]:
+    """The workspace's jobs among ``job_ids``; jobs of other workspaces are left out (R6)."""
+    if not job_ids:
+        return {}
+    refs = _post_refs(session, [PublishJob.workspace_id == ctx.workspace_id, PublishJob.id.in_(set(job_ids))])
+    return {r.job_id: r for r in refs}
+
+
+PUBLISHED_LIMIT = 50_000
+"""Most published jobs one metrics import matches against (newest first)."""
+
+
+def published_posts(session: Session, ctx: WorkspaceContext) -> list[PostRef]:
+    """Every published (succeeded) job of the workspace, newest first: what imported metrics match."""
+    return _post_refs(
+        session,
+        [PublishJob.workspace_id == ctx.workspace_id, PublishJob.status == JobStatus.SUCCEEDED.value],
+        PUBLISHED_LIMIT,
+    )
+
+
+def remember_post(
+    session: Session, ctx: WorkspaceContext, job_id: uuid.UUID, *, post_id: str | None, post_url: str | None
+) -> None:
+    """Keep what a member confirmed about a post (its ID and link) where the job has none yet, so
+    the next import recognises it by itself. Never overwrites what the platform reported."""
+    job = _job(session, ctx, job_id)
+    if post_id and not job.post_id:
+        job.post_id = post_id[:512]
+    if post_url and not job.post_url:
+        job.post_url = post_url[:2048]
 
 
 def summary(session: Session, ctx: WorkspaceContext) -> PublishSummary:
@@ -1063,6 +1139,10 @@ def _apply(session: Session, attempt: PublishAttempt, job: PublishJob, data: Rep
         job.phase = attempt.phase = Phase.CONFIRMED.value
         job.completed_by = "platform"
         job.receipt_url = data.receipt_url
+        if data.post_id:
+            # An official API answered with the post itself: its ID, and the receipt is its link.
+            job.post_id = data.post_id
+            job.post_url = data.receipt_url
         job.message = message or "发布成功"
         job.finished_at = now
         _end_attempt(attempt, "succeeded", job.message, now)

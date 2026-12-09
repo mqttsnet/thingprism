@@ -35,6 +35,8 @@ from thingprism.modules.accounts.schemas import AccountStatus
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity.schemas import UserOut
 from thingprism.modules.media import service as media
+from thingprism.modules.metrics import service as metrics
+from thingprism.modules.metrics.schemas import JobMetrics
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import OfficialTask
@@ -83,6 +85,11 @@ class ConnectFailed(AppError):
 class InvalidInput(AppError):
     status = 422
     code = "invalid_input"
+
+
+class MetricsFailed(AppError):
+    status = 422
+    code = "metrics_pull_failed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -600,4 +607,41 @@ def prepare(session: Session, task: OfficialTask, deps: Deps, cred: official.Cre
 def report(session: Session, task: OfficialTask, state: ReportState, message: str, **kwargs: Any) -> None:
     definite = bool(kwargs.pop("definite", False))
     data = Report(attempt_no=task.attempt_no, state=state, message=message[:500], **kwargs)
-    publishing.official_report(session, task.attempt_id, data, definite=definite)
+    ack = publishing.official_report(session, task.attempt_id, data, definite=definite)
+    if ack.ok and state == ReportState.SUCCEEDED:
+        metrics.track(session, task.job_id)
+
+
+# ---------------------------------------------------------------- post metrics
+
+
+def metrics_reader(
+    session: Session, deps: Deps, workspace_id: uuid.UUID, platform: str, account_id: uuid.UUID | None
+) -> tuple[official.Connector, official.App | None, official.Credential | None]:
+    """What reading a post's metrics on this account needs. Commit the session afterwards even
+    when this raises (tokens may have been refreshed)."""
+    conn = connector(platform, deps)
+    if not conn.metrics_read:
+        raise official.NotConnected(f"{conn.name}的帖子数据还没有接入")
+    if not conn.metrics_need_auth:
+        return conn, None, None
+    row = session.get(AccountConnection, account_id) if account_id else None
+    if row is None:
+        raise official.AuthExpired("账号还没有授权，读不到平台数据")
+    cred = fresh_credential(session, row, deps)
+    return conn, _app(session, workspace_id, platform, deps.box), cred
+
+
+def refresh_metrics(session: Session, ctx: WorkspaceContext, job_id: uuid.UUID, deps: Deps) -> JobMetrics:
+    """「从平台更新」: read one post's metrics from the official API now."""
+    task = metrics.refresh_target(session, ctx, job_id)
+    try:
+        conn, app, cred = metrics_reader(session, deps, task.workspace_id, task.platform, task.account_id)
+        found = conn.metrics(app, cred, [task.post_id])
+    except official.OfficialError as exc:
+        raise MetricsFailed(exc.message) from None
+    counts = found.get(task.post_id)
+    if counts is None:
+        name = platforms.platform_name(task.platform)
+        raise MetricsFailed(f"{name}上找不到这条帖子（可能已删除或不公开）")
+    return metrics.refreshed(session, ctx, task, counts)

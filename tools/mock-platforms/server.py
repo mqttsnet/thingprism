@@ -27,6 +27,7 @@ Tests control it over HTTP:
     GET  /_mock/mail                     messages caught by the SMTP server, oldest first
     GET  /_mock/official                 official APIs: posts, modes and authorizations per platform
     POST /_mock/official/mode {"platform", "mode"}   normal | reject | down | revoked
+    POST /_mock/official/stats {"platform", "stats", "post_id"?}   a post's metrics (latest post by default)
 
 Run it: ``python tools/mock-platforms/server.py --port 9100 --smtp-port 2525``.
 """
@@ -170,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             headers={k.lower(): v for k, v in self.headers.items()},
             body=self.rfile.read(length) if length else b"",
             origin=f"http://{self.headers.get('Host') or 'mock-platforms:9100'}",
+            multi=parse_qs(target.query, keep_blank_values=True),
         )
         reply = self.state.official.handle(request)
         headers = {k.replace("-", "_"): v for k, v in reply.headers.items() if k.lower() != "content-type"}
@@ -258,6 +260,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self._send(HTTPStatus.BAD_REQUEST, b"platform or mode?")
             return self._json(self.state.official.state())
+        if action == "official/stats":
+            try:
+                post_id = self.state.official.set_stats(str(platform), dict(body.get("stats") or {}), body.get("post_id"))
+            except ValueError as exc:
+                return self._send(HTTPStatus.BAD_REQUEST, str(exc).encode())
+            return self._json({"post_id": post_id})
         with self.state.lock:
             if action == "reset":
                 self.state.reset()

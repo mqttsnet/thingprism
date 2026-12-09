@@ -47,6 +47,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.insights import api as insights_api
 from thingprism.modules.mcp import api as mcp_api
 from thingprism.modules.media import api as media_api
+from thingprism.modules.metrics import api as metrics_api
 from thingprism.modules.notifications import api as notifications_api
 from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.platforms import api as platforms_api
@@ -158,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_api.router)
     app.include_router(publishing_api.router)
     app.include_router(insights_api.router)
+    app.include_router(metrics_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(dispatch_api.router)
     app.include_router(notifications_api.router)

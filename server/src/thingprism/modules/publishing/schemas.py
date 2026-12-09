@@ -189,6 +189,8 @@ class JobFact(BaseModel):
     work_id: uuid.UUID | None
     work_title: str
     """The work's title when it was queued."""
+    document_id: uuid.UUID | None
+    """The platform version (variant document) the job was queued from."""
     account_id: uuid.UUID | None
     account_name: str
     platform: str
@@ -197,6 +199,25 @@ class JobFact(BaseModel):
     """``platform`` (its receipt) or ``user`` (a member recorded it); set on succeeded jobs."""
     message: str
     created_at: datetime
+    finished_at: datetime | None
+
+
+class PostRef(BaseModel):
+    """A job as the metrics module sees it: which post on which account, and how to recognise it."""
+
+    job_id: uuid.UUID
+    workspace_id: uuid.UUID
+    platform: str
+    account_id: uuid.UUID | None
+    account_name: str
+    work_id: uuid.UUID | None
+    work_title: str
+    document_id: uuid.UUID | None
+    title: str
+    status: JobStatus
+    post_id: str | None
+    post_url: str | None
+    receipt_url: str | None
     finished_at: datetime | None
 
 

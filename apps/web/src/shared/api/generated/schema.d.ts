@@ -1884,6 +1884,27 @@ export interface paths {
         patch: operations["updateMember"];
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/metrics/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Metrics
+         * @description Attach numbers from a table exported from the platform to published jobs. A row is written
+         *     only when it points at exactly one job (by the job chosen, the post's ID or its link).
+         */
+        post: operations["importMetrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/notifications/preferences": {
         parameters: {
             query?: never;
@@ -2108,6 +2129,50 @@ export interface paths {
          * @description Open the account's browser on the page the runner filled in, to finish the post by hand.
          */
         post: operations["finishJobByHand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/publish/jobs/{job_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Metrics
+         * @description A published post's metrics: the latest value of each with its source and time, and history.
+         */
+        get: operations["getJobMetrics"];
+        put?: never;
+        /**
+         * Enter Job Metrics
+         * @description Record numbers a member read on the platform. Empty fields are not recorded.
+         */
+        post: operations["enterJobMetrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/publish/jobs/{job_id}/metrics/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Job Metrics
+         * @description Read the post's metrics from the platform's official API now (at most every 5 minutes).
+         */
+        post: operations["refreshJobMetrics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2646,6 +2711,8 @@ export interface components {
             last_problem_at: string | null;
             /** Last Published At */
             last_published_at: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSum"][];
             /** Name */
             name: string;
             /** Paused */
@@ -3575,6 +3642,74 @@ export interface components {
             last_used_at: string | null;
             provider: components["schemas"]["OAuthProvider"];
         };
+        /** ImportIn */
+        ImportIn: {
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Rows */
+            rows: components["schemas"]["ImportRow"][];
+        };
+        /** ImportResult */
+        ImportResult: {
+            /** Ambiguous */
+            ambiguous: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Forbidden */
+            forbidden: number;
+            /** Invalid */
+            invalid: number;
+            /** Posts */
+            posts: number;
+            /** Rows */
+            rows: components["schemas"]["ImportRowResult"][];
+            /** Unchanged */
+            unchanged: number;
+            /** Unmatched */
+            unmatched: number;
+            /** Written */
+            written: number;
+        };
+        /** ImportRow */
+        ImportRow: {
+            /** Account */
+            account?: string | null;
+            /** Job Id */
+            job_id?: string | null;
+            /** Line */
+            line: number;
+            /** Link */
+            link?: string | null;
+            /** Observed At */
+            observed_at?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Post Id */
+            post_id?: string | null;
+            /** Title */
+            title?: string | null;
+            values: components["schemas"]["MetricValues"];
+        };
+        /** ImportRowResult */
+        ImportRowResult: {
+            /** Candidates */
+            candidates: components["schemas"]["PostBrief"][];
+            job: components["schemas"]["PostBrief"] | null;
+            /** Line */
+            line: number;
+            /** Matched By */
+            matched_by: string | null;
+            /** Message */
+            message: string;
+            status: components["schemas"]["RowStatus"];
+            /** Unchanged */
+            unchanged: number;
+            /** Written */
+            written: number;
+        };
         /** InputAction */
         InputAction: {
             /**
@@ -3633,6 +3768,10 @@ export interface components {
             accounts: components["schemas"]["AccountInsight"][];
             /** Daily */
             daily: components["schemas"]["DayCount"][];
+            /** Metric Posts */
+            metric_posts: number;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSum"][];
             /** Problems */
             problems: components["schemas"]["ProblemCount"][];
             /**
@@ -3884,6 +4023,34 @@ export interface components {
             /** Work Title */
             work_title: string;
         };
+        /** JobMetrics */
+        JobMetrics: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Refresh */
+            can_refresh: boolean;
+            /** History */
+            history: components["schemas"]["MetricRecord"][];
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Pull At */
+            last_pull_at: string | null;
+            /** Latest */
+            latest: components["schemas"]["MetricPoint"][];
+            /** Next Pull At */
+            next_pull_at: string | null;
+            /** Platform */
+            platform: string;
+            /** Post Id */
+            post_id: string | null;
+            /** Reads */
+            reads: components["schemas"]["Metric"][];
+        };
         /** JobOut */
         JobOut: {
             /** Account Id */
@@ -4111,6 +4278,12 @@ export interface components {
             /** Sent To */
             sent_to: string;
         };
+        /** ManualIn */
+        ManualIn: {
+            /** Observed At */
+            observed_at?: string | null;
+            values: components["schemas"]["MetricValues"];
+        };
         /**
          * McpInfo
          * @description What a member needs to connect a client.
@@ -4262,6 +4435,79 @@ export interface components {
          * @enum {string}
          */
         MessageStatus: "done" | "running" | "failed" | "cancelled";
+        /**
+         * Metric
+         * @enum {string}
+         */
+        Metric: "views" | "likes" | "comments" | "shares" | "saves";
+        /**
+         * MetricPoint
+         * @description The latest value of one metric of one post, and where it came from.
+         */
+        MetricPoint: {
+            metric: components["schemas"]["Metric"];
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            source: components["schemas"]["Source"];
+            /** Value */
+            value: number;
+        };
+        /** MetricRecord */
+        MetricRecord: {
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            metric: components["schemas"]["Metric"];
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            source: components["schemas"]["Source"];
+            /** Value */
+            value: number;
+        };
+        /**
+         * MetricSum
+         * @description One metric over several posts (or one): the sum of each post's latest value. Posts without
+         *     a value for it are left out, not counted as zero; ``value`` is None when no post has one.
+         */
+        MetricSum: {
+            /** Label */
+            label: string;
+            /** Latest At */
+            latest_at: string | null;
+            metric: components["schemas"]["Metric"];
+            /** Posts */
+            posts: number;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+            /** Value */
+            value: number | null;
+        };
+        /**
+         * MetricValues
+         * @description Values to record; a metric left empty is not recorded (and not set to zero).
+         */
+        MetricValues: {
+            /** Comments */
+            comments?: number | null;
+            /** Likes */
+            likes?: number | null;
+            /** Saves */
+            saves?: number | null;
+            /** Shares */
+            shares?: number | null;
+            /** Views */
+            views?: number | null;
+        };
         /**
          * ModelChoice
          * @description A model members can pick in a conversation.
@@ -4510,6 +4756,32 @@ export interface components {
             /** Title Max */
             title_max: number | null;
         };
+        /** PostBrief */
+        PostBrief: {
+            /** Account Id */
+            account_id: string | null;
+            /** Account Name */
+            account_name: string;
+            /** Can Act */
+            can_act: boolean;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Platform */
+            platform: string;
+            /** Post Id */
+            post_id: string | null;
+            /** Receipt Url */
+            receipt_url: string | null;
+            /** Title */
+            title: string;
+            /** Work Id */
+            work_id: string | null;
+        };
         /** PostContent */
         PostContent: {
             /** Cover Asset Id */
@@ -4520,6 +4792,25 @@ export interface components {
             text: string;
             /** Title */
             title: string;
+        };
+        /**
+         * PostMetrics
+         * @description One published post (job) of a platform version, on one account.
+         */
+        PostMetrics: {
+            /** Account Id */
+            account_id: string | null;
+            /** Account Name */
+            account_name: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSum"][];
         };
         /**
          * PostOption
@@ -4860,6 +5151,8 @@ export interface components {
              * @default
              */
             message: string;
+            /** Post Id */
+            post_id?: string | null;
             /** Receipt Url */
             receipt_url?: string | null;
             state: components["schemas"]["ReportState"];
@@ -5020,6 +5313,11 @@ export interface components {
          * @enum {string}
          */
         Role: "owner" | "admin" | "operator" | "editor" | "viewer";
+        /**
+         * RowStatus
+         * @enum {string}
+         */
+        RowStatus: "matched" | "written" | "unchanged" | "ambiguous" | "unmatched" | "forbidden" | "invalid";
         /** RunnerCreated */
         RunnerCreated: {
             /** Browser */
@@ -5365,6 +5663,11 @@ export interface components {
             title: string;
             video: components["schemas"]["SnapshotMedia"] | null;
         };
+        /**
+         * Source
+         * @enum {string}
+         */
+        Source: "official" | "import" | "manual";
         /**
          * SourceKind
          * @enum {string}
@@ -5987,6 +6290,20 @@ export interface components {
             /** Platforms */
             platforms: string[];
         };
+        /**
+         * VariantMetrics
+         * @description A work's platform version: its posts' metrics summed, and each post (account).
+         */
+        VariantMetrics: {
+            /** Document Id */
+            document_id: string | null;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSum"][];
+            /** Platform */
+            platform: string;
+            /** Posts */
+            posts: components["schemas"]["PostMetrics"][];
+        };
         /** VariantPage */
         VariantPage: {
             /** Items */
@@ -6117,14 +6434,20 @@ export interface components {
              * Format: date-time
              */
             last_at: string;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSum"][];
             /** Pending */
             pending: number;
             /** Platforms */
             platforms: string[];
+            /** Published */
+            published: number;
             /** Succeeded */
             succeeded: number;
             /** Title */
             title: string;
+            /** Variants */
+            variants: components["schemas"]["VariantMetrics"][];
             /** Work Id */
             work_id: string | null;
         };
@@ -19038,6 +19361,113 @@ export interface operations {
             };
         };
     };
+    importMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getNotificationPreferences: {
         parameters: {
             query?: never;
@@ -20539,6 +20969,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowserSessionOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getJobMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobMetrics"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    enterJobMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobMetrics"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refreshJobMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobMetrics"];
                 };
             };
             /** @description Bad Request */

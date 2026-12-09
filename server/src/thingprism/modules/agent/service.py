@@ -689,7 +689,7 @@ def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) ->
         return True
     task.published = t.budget.published if t.budget else task.published
     step.output = _jsonable(output)
-    _answer_step(task, step, StepStatus.DONE, as_text(output), error=False)
+    _answer_step(task, step, StepStatus.DONE, as_text(output, tool.limit), error=False)
     return True
 
 

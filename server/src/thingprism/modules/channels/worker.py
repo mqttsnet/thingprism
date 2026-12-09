@@ -1,9 +1,11 @@
-"""The thread that publishes jobs on official-API accounts. Platform requests run outside any
-transaction; each step of a job is its own short transaction, so the job page shows progress."""
+"""The threads that publish jobs on official-API accounts and read their posts' metrics. Platform
+requests run outside any transaction; each step of a job is its own short transaction, so the job
+page shows progress."""
 
 import logging
 import threading
 import uuid
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -12,6 +14,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.integrations import official
+from thingprism.modules.metrics import service as metrics
+from thingprism.modules.metrics.schemas import PullTask
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import OfficialTask
@@ -23,16 +27,25 @@ from .service import Deps
 log = logging.getLogger("thingprism.channels")
 
 KEEP_ALIVE_EVERY = timedelta(minutes=30)
+METRICS_EVERY = 60.0
+"""Seconds between looks at the metrics pull schedule."""
 
 
 class OfficialPublisher:
     def __init__(
-        self, factory: sessionmaker[Session], deps: Deps, *, workers: int = 2, every: float = 3.0
+        self,
+        factory: sessionmaker[Session],
+        deps: Deps,
+        *,
+        workers: int = 2,
+        every: float = 3.0,
+        metrics_every: float = METRICS_EVERY,
     ) -> None:
         self._factory = factory
         self.deps = deps
         self._workers = workers
         self._every = every
+        self._metrics_every = metrics_every
         self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="official")
         self._active: set[uuid.UUID] = set()
         self._lock = threading.Lock()
@@ -40,9 +53,13 @@ class OfficialPublisher:
         self._stop = threading.Event()
         self._kept_alive: datetime | None = None
         self._thread = threading.Thread(target=self._loop, name="official", daemon=True)
+        self._metrics_thread = threading.Thread(
+            target=self._metrics_loop, name="official-metrics", daemon=True
+        )
 
     def start(self) -> None:
         self._thread.start()
+        self._metrics_thread.start()
 
     def stop(self) -> None:
         self._stop.set()
@@ -60,6 +77,17 @@ class OfficialPublisher:
                 log.exception("official publishing round failed")
             self._wake.wait(self._every)
             self._wake.clear()
+
+    def _metrics_loop(self) -> None:
+        while not self._stop.wait(self._metrics_every):
+            try:
+                self.pull_metrics()
+            except Exception:
+                log.exception("metrics pull round failed")
+
+    def pull_metrics(self, now: datetime | None = None) -> int:
+        """Run the metrics pulls that are due. Returns how many values were written."""
+        return pull_metrics(self._factory, self.deps, now or utcnow())
 
     def tick(self) -> list[uuid.UUID]:
         """Claim what the pool can take and start it. Returns the claimed job IDs."""
@@ -150,4 +178,49 @@ def run(factory: sessionmaker[Session], task: OfficialTask, deps: Deps) -> None:
         end(ReportState.FAILED, f"通过{name}官方接口发布时出错{note}")
         return
     message = f"已通过{name}官方接口发布"
-    end(ReportState.SUCCEEDED, message, receipt_url=receipt.url)
+    end(ReportState.SUCCEEDED, message, receipt_url=receipt.url, post_id=receipt.post_id[:512] or None)
+
+
+GONE = "平台上找不到这条帖子（可能已删除或不公开）"
+
+
+def pull_metrics(factory: sessionmaker[Session], deps: Deps, now: datetime) -> int:
+    """Read the metrics of posts whose checkpoint has come, one request per account and batch."""
+    with factory.begin() as session:
+        tasks = metrics.claim_pulls(session, now)
+    groups: dict[tuple[uuid.UUID, str, uuid.UUID | None], list[PullTask]] = defaultdict(list)
+    for task in tasks:
+        groups[(task.workspace_id, task.platform, task.account_id)].append(task)
+    written = 0
+    for (workspace_id, platform, account_id), items in groups.items():
+        found: dict[str, official.Counts] = {}
+        error: str | None = None
+        retry = False
+        try:
+            with factory() as session:
+                try:
+                    conn, app, cred = service.metrics_reader(
+                        session, deps, workspace_id, platform, account_id
+                    )
+                finally:
+                    session.commit()
+            for start in range(0, len(items), conn.metrics_batch):
+                batch = items[start : start + conn.metrics_batch]
+                found.update(conn.metrics(app, cred, [t.post_id for t in batch]))
+        except official.Unavailable as exc:
+            error, retry = exc.message, True
+        except official.OfficialError as exc:
+            error = exc.message
+        except AppError as exc:
+            error = exc.message
+        except Exception:
+            log.exception("reading %s metrics failed", platform)
+            error, retry = "读取平台数据时出错", True
+        with factory.begin() as session:
+            for task in items:
+                counts = found.get(task.post_id)
+                note = None if counts is not None else error or GONE
+                written += metrics.pull_done(
+                    session, task, counts, now=now, error=note, retry=retry and counts is None
+                )
+    return written

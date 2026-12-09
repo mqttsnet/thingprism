@@ -19,6 +19,7 @@ import { computed, ref } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import BrowserViewer from '@/features/accounts/components/BrowserViewer.vue'
+import JobMetricsPanel from '@/features/insights/components/JobMetricsPanel.vue'
 import { assetUrl } from '@/features/media/api'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
@@ -189,6 +190,8 @@ async function copy(text: string) {
             <NButton v-if="job.status === 'awaiting_confirmation'" quaternary :loading="acting" @click="cancel">放弃这条</NButton>
           </div>
           <p v-else-if="!job.can_act && can('operator')" class="tp-muted small">这个账号没有授权给你，只能查看。</p>
+
+          <JobMetricsPanel v-if="job.status === 'succeeded'" :workspace-id="workspaceId" :job-id="job.id" />
 
           <section class="section">
             <h3>

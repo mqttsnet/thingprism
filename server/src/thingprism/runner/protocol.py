@@ -136,6 +136,8 @@ class Report(BaseModel):
     state: ReportState
     message: str = Field(default="", max_length=500)
     receipt_url: str | None = Field(default=None, max_length=2048)
+    post_id: str | None = Field(default=None, max_length=512)
+    """The post's ID on the platform, when its official API returned one. Runners leave it empty."""
     exit_ip: str | None = Field(default=None, max_length=64)
     exit_location: str | None = Field(default=None, max_length=120)
 
