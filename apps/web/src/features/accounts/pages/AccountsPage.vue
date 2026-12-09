@@ -26,11 +26,13 @@ import {
 } from '../api'
 import AccountCard from '../components/AccountCard.vue'
 import AccountDialog from '../components/AccountDialog.vue'
+import AccountDrawer from '../components/AccountDrawer.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
 import BrowserViewer from '../components/BrowserViewer.vue'
 import EnvironmentDialog from '../components/EnvironmentDialog.vue'
 import GrantsDialog from '../components/GrantsDialog.vue'
+import { useLoginCheck } from '../useLoginCheck'
 
 /** Platform accounts: log in, see whether each can publish now, and fix what stops it. */
 const { workspaceId, workspace, can, isAdmin } = useWorkspace()
@@ -111,6 +113,18 @@ const editing = ref<Account | null>(null)
 const environment = ref<Account | null>(null)
 const granting = ref<Account | null>(null)
 const viewer = ref<{ sessionId: string; account: Account } | null>(null)
+const checkLogin = useLoginCheck(workspaceId, refresh)
+
+// The account drawer follows ?account=<id>, so it can be linked to and survives a reload.
+const detailId = ref<string | null>(typeof route.query.account === 'string' ? route.query.account : null)
+const detail = computed(() => items.value.find((a) => a.id === detailId.value) ?? null)
+watch(
+  () => route.query.account,
+  (id) => (detailId.value = typeof id === 'string' ? id : null),
+)
+watch(detailId, (id) => {
+  if ((route.query.account ?? null) !== id) void router.replace({ query: { ...route.query, account: id ?? undefined } })
+})
 
 function platformOf(a: Account) {
   return platformById(platforms.data.value, a.platform)
@@ -177,6 +191,11 @@ function toggleDisabled(account: Account) {
 
 function onEvent(account: Account, event: AccountEvent) {
   switch (event) {
+    case 'details':
+      detailId.value = account.id
+      return
+    case 'check':
+      return checkLogin(account)
     case 'login':
     case 'takeover':
       return open(account, event)
@@ -330,6 +349,8 @@ function onEvent(account: Account, event: AccountEvent) {
         :platform-short="badge(a).short"
         :is-admin="isAdmin"
         :can-operate="canOperate"
+        @details="onEvent(a, 'details')"
+        @check="onEvent(a, 'check')"
         @login="onEvent(a, 'login')"
         @takeover="onEvent(a, 'takeover')"
         @pause="onEvent(a, 'pause')"
@@ -352,6 +373,15 @@ function onEvent(account: Account, event: AccountEvent) {
     :is-admin="isAdmin"
     @update:show="!$event && (editing = null)"
     @saved="refresh()"
+  />
+  <AccountDrawer
+    :workspace-id="workspaceId"
+    :account="detail"
+    :platform="detail ? badge(detail) : null"
+    :is-admin="isAdmin"
+    :can-operate="canOperate"
+    @close="detailId = null"
+    @act="onEvent"
   />
   <EnvironmentDialog :workspace-id="workspaceId" :account="environment" @close="environment = null" @saved="(environment = null), refresh()" />
   <GrantsDialog :workspace-id="workspaceId" :account="granting" @close="granting = null" @saved="(granting = null), refresh()" />

@@ -12,6 +12,8 @@ import { LEASE_LABELS, STATUS_TONE, type Account } from '../api'
 /** One platform account: whether it can publish now, where its browser runs, and what to do next. */
 const props = defineProps<{ account: Account; platformName: string; platformShort: string; isAdmin: boolean; canOperate: boolean }>()
 const emit = defineEmits<{
+  details: []
+  check: []
   login: []
   takeover: []
   pause: []
@@ -31,6 +33,14 @@ const env = computed(() => a.value.environment)
 const next = computed(() => nextStep(a.value, who.value))
 const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay }
 const menu = computed(() => actionMenu(a.value, who.value))
+const seen = computed(() =>
+  [
+    a.value.last_login_at ? `${formatTime(a.value.last_login_at)}登录` : '还没有登录过',
+    a.value.last_checked_at ? `${formatTime(a.value.last_checked_at)}检查` : '',
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
 
 function pick(key: string | number) {
   ;(emit as (event: string) => void)(String(key))
@@ -43,12 +53,15 @@ function pick(key: string | number) {
       <PlatformBadge :short="platformShort" :name="platformName" size="small" />
       <NTag :type="STATUS_TONE[a.status]" size="small" round data-testid="account-status">{{ a.status_label }}</NTag>
       <NTag v-if="a.paused" type="warning" size="small" round>已暂停</NTag>
+      <NTag v-if="a.checking" type="info" size="small" round>检查中</NTag>
       <NDropdown v-if="menu.length" trigger="click" :options="menu" @select="pick">
         <NButton quaternary circle size="small" class="more" :aria-label="`${a.name} 的更多操作`"><IconDots :size="16" /></NButton>
       </NDropdown>
     </header>
 
-    <h3>{{ a.name }}</h3>
+    <h3>
+      <a href="#" class="open" data-testid="account-open" @click.prevent="emit('details')">{{ a.name }}</a>
+    </h3>
     <p v-if="a.notes" class="notes tp-muted">{{ a.notes }}</p>
     <div v-if="a.tags.length" class="tags">
       <NTag v-for="tag in a.tags" :key="tag" size="tiny" :bordered="false">{{ tag }}</NTag>
@@ -84,7 +97,7 @@ function pick(key: string | number) {
     <NAlert v-else-if="a.status_reason && a.status !== 'active'" type="info" :show-icon="false" class="notice">{{ a.status_reason }}</NAlert>
 
     <footer>
-      <span class="tp-muted when">{{ a.last_login_at ? `${formatTime(a.last_login_at)}登录` : '还没有登录过' }}</span>
+      <span class="tp-muted when">{{ seen }}</span>
       <span v-if="!a.can_use && canOperate" class="tp-muted when">未授权给你</span>
       <NTooltip v-if="next" :disabled="!next.blocked">
         <template #trigger>
@@ -132,6 +145,15 @@ header {
 h3 {
   margin: 0;
   font-size: 16px;
+}
+
+.open {
+  color: var(--tp-text);
+  text-decoration: none;
+}
+
+.open:hover {
+  color: var(--tp-primary);
 }
 
 .notes {

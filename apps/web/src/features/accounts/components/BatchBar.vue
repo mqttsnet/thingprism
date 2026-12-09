@@ -8,8 +8,8 @@ import { errorText } from '@/shared/api/client'
 
 import { batchAccounts, useProxies, useRunners, type Account, type BatchChange, type BatchResult } from '../api'
 
-/** Shown while accounts are selected in the list: one change to all of them. Pausing and resuming
- * are for operators (on accounts granted to them); everything else is for admins. */
+/** Shown while accounts are selected in the list: one change to all of them. Checking logins, pausing
+ * and resuming are for operators (on accounts granted to them); everything else is for admins. */
 const props = defineProps<{ workspaceId: string; selected: Account[]; allTags: string[]; isAdmin: boolean }>()
 const emit = defineEmits<{ done: []; clear: [] }>()
 const message = useMessage()
@@ -109,6 +109,10 @@ async function apply(body: BatchChange, verb: string) {
   })
 }
 
+function check() {
+  void apply({ action: 'check_login' }, '开始检查')
+}
+
 function pause() {
   void apply({ action: 'pause', reason: '' }, '暂停')
 }
@@ -135,6 +139,7 @@ function confirm() {
 <template>
   <div class="bar" role="toolbar" aria-label="批量操作" data-testid="batch-bar">
     <strong>已选 {{ selected.length }} 个</strong>
+    <NButton size="small" secondary :loading="busy" data-testid="batch-check" @click="check">检查登录</NButton>
     <NButton size="small" secondary :loading="busy" @click="pause">暂停发布</NButton>
     <NButton size="small" secondary :loading="busy" @click="resume">恢复发布</NButton>
     <template v-if="isAdmin">

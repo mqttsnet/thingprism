@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, toApiError, unwrap, type Schemas } from '@/shared/api/client'
@@ -32,12 +32,14 @@ export const LEASE_LABELS: Record<Schemas['LeaseHolder'], string> = {
   job: '发布中',
   login: '登录中',
   takeover: '接管中',
+  check: '检查登录',
 }
 
 export const SESSION_LABELS: Record<Schemas['SessionKind'], string> = {
   login: '登录账号',
   takeover: '接管浏览器',
   finish: '手动完成发布',
+  check: '检查登录',
 }
 
 // ---------------------------------------------------------------- accounts
@@ -64,6 +66,7 @@ export function useRefreshAccounts() {
       client.invalidateQueries({ queryKey: ['accounts'] }),
       client.invalidateQueries({ queryKey: ['runners'] }),
       client.invalidateQueries({ queryKey: ['proxies'] }),
+      client.invalidateQueries({ queryKey: ['account-activity'] }),
     ])
 }
 
@@ -122,9 +125,31 @@ export function batchAccounts(workspaceId: string, accountIds: string[], change:
   )
 }
 
+/** What happened to one account, newest first. Admins and the members it is granted to may read it. */
+export function useAccountActivity(
+  workspaceId: MaybeRefOrGetter<string>,
+  accountId: MaybeRefOrGetter<string | null>,
+  limit: MaybeRefOrGetter<number>,
+) {
+  return useQuery({
+    queryKey: computed(() => ['account-activity', toValue(workspaceId), toValue(accountId), toValue(limit)]),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/workspaces/{workspace_id}/accounts/{account_id}/activity', {
+          params: { ...accountPath(toValue(workspaceId), toValue(accountId)!), query: { limit: toValue(limit) } },
+        }),
+      ),
+    enabled: computed(() => !!toValue(accountId)),
+    placeholderData: keepPreviousData,
+    refetchInterval: 15000,
+  })
+}
+
 // ---------------------------------------------------------------- browser sessions
 
-export function startSession(workspaceId: string, accountId: string, kind: 'login' | 'takeover') {
+/** Open the account's browser to log in or take over, or (``check``) look in the background whether it is
+ * still signed in. A check ends on its own; poll the session for its result. */
+export function startSession(workspaceId: string, accountId: string, kind: 'login' | 'takeover' | 'check') {
   return unwrap(
     api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/sessions', {
       params: accountPath(workspaceId, accountId),

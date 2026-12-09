@@ -3,11 +3,12 @@ import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { NButton, NCard, NEmpty, NRadioButton, NRadioGroup, NSpin } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 
-import { ROLE_LABELS, type Role } from '@/app/navigation'
 import { useWorkspace } from '@/app/useWorkspace'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
+
+import { auditDetails, type AuditEvent } from '../details'
 
 /** The workspace's audit log, newest first, filtered by area. */
 type Group = Schemas['AuditGroup']
@@ -44,33 +45,8 @@ const items = computed(() => events.data.value?.items ?? [])
 const pages = computed(() => Math.ceil((events.data.value?.total ?? 0) / PAGE))
 
 const platforms = usePlatforms(workspaceId)
-const yesNo = (yes: string, no: string) => (value: unknown) => (value ? yes : no)
-/** How each detail reads; ids and unknown keys are left out. */
-const DETAILS: Record<string, (value: unknown) => string> = {
-  platform: (v) => platformById(platforms.data.value, String(v))?.name ?? String(v),
-  account: (v) => `账号「${String(v)}」`,
-  role: (v) => `角色：${ROLE_LABELS[v as Role] ?? String(v)}`,
-  from: (v) => `原来：${ROLE_LABELS[v as Role] ?? String(v)}`,
-  to: (v) => `改为：${ROLE_LABELS[v as Role] ?? String(v)}`,
-  email: (v) => String(v),
-  attempt: (v) => `第 ${String(v)} 次`,
-  reason: (v) => String(v),
-  logged_in: yesNo('已登录', '未登录'),
-  published: yesNo('平台上已发布', '平台上没有发布'),
-  ip: (v) => `出口 ${String(v)}`,
-  location: (v) => String(v),
-  scheduled_at: (v) => `计划 ${formatDateTime(String(v))}`,
-  kind: (v) => ({ login: '登录', takeover: '接管', finish: '手动完成' })[String(v)] ?? String(v),
-  name: (v) => String(v),
-  message: (v) => String(v),
-}
-
-function details(event: Schemas['AuditEventOut']): string {
-  return Object.entries(event.details ?? {})
-    .filter(([key, value]) => key in DETAILS && value !== null && value !== '' && typeof value !== 'object')
-    .map(([key, value]) => DETAILS[key]!(value))
-    .join(' · ')
-}
+const platformName = (id: string) => platformById(platforms.data.value, id)?.name ?? id
+const details = (event: AuditEvent) => auditDetails(event, platformName)
 </script>
 
 <template>

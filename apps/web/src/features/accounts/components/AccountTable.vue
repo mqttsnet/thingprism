@@ -36,7 +36,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
       return h('div', { class: 'who' }, [
         h(PlatformBadge, { short: p.short, name: p.name, size: 'small' }),
         h('div', { class: 'name' }, [
-          h('strong', a.name),
+          h('a', { class: 'open', href: '#', 'data-testid': 'account-open', onClick: (e: Event) => (e.preventDefault(), emit('act', a, 'details')) }, a.name),
           a.platform_uid ? muted(a.platform_uid) : null,
           a.notes ? h('div', { class: 'tp-muted sub notes', title: a.notes }, a.notes) : null,
         ]),
@@ -54,6 +54,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
         h('div', { class: 'tags' }, [
           h(NTag, { type: STATUS_TONE[a.status], size: 'small', round: true }, () => a.status_label),
           a.paused ? h(NTag, { type: 'warning', size: 'small', round: true }, () => '已暂停') : null,
+          a.checking ? h(NTag, { type: 'info', size: 'small', round: true }, () => '检查中') : null,
           a.environment.exit_changed ? h(NTag, { type: 'warning', size: 'small', round: true }, () => '出口变了') : null,
         ]),
         reason ? muted(reason) : null,
@@ -72,7 +73,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
             a.lease.holder_user_name ? h('span', { class: 'tp-muted' }, `（${a.lease.holder_user_name}）`) : null,
             muted(`${formatTime(a.lease.acquired_at)}起`),
           ])
-        : h('span', { class: 'tp-muted' }, '空闲'),
+        : h('span', { class: 'tp-muted' }, a.checking ? '等待检查' : '空闲'),
   },
   {
     title: '浏览器',
@@ -112,7 +113,11 @@ const columns = computed<DataTableColumns<Account>>(() => [
     key: 'last_login_at',
     width: 100,
     sorter: (x, y) => (x.last_login_at ?? '').localeCompare(y.last_login_at ?? ''),
-    render: (a) => (a.last_login_at ? formatTime(a.last_login_at) : h('span', { class: 'tp-muted' }, '从未')),
+    render: (a) =>
+      h('div', [
+        a.last_login_at ? formatTime(a.last_login_at) : h('span', { class: 'tp-muted' }, '从未'),
+        a.last_checked_at ? muted(`${formatTime(a.last_checked_at)}检查`) : null,
+      ]),
   },
   {
     title: '',
@@ -194,6 +199,16 @@ function onChecked(keys: DataTableRowKey[]) {
 .accounts :deep(.sub) {
   font-size: 12px;
   line-height: 1.5;
+}
+
+.accounts :deep(.open) {
+  color: var(--tp-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.accounts :deep(.open:hover) {
+  color: var(--tp-primary);
 }
 
 .accounts :deep(.notes) {

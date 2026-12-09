@@ -2,6 +2,8 @@ import type { Account } from './api'
 
 /** What a member can do to one account, shared by the cards and the list on 平台账号. */
 export type AccountEvent =
+  | 'details'
+  | 'check'
   | 'login'
   | 'takeover'
   | 'pause'
@@ -26,6 +28,13 @@ export interface NextStep {
 }
 
 const usable = (a: Account, who: Viewer) => who.canOperate && a.can_use
+
+/** Why the account's login cannot be checked now, or null when it can. */
+export function checkBlocked(a: Account): string | null {
+  if (a.checking) return '正在检查'
+  if (a.status === 'disabled') return '账号已停用'
+  return browserBlocked(a)
+}
 
 /** Why the account's browser cannot open now, or null when it can. */
 export function browserBlocked(a: Account): string | null {
@@ -53,7 +62,9 @@ export type MenuItem = {
 export function actionMenu(a: Account, who: Viewer): MenuItem[] {
   const items: MenuItem[] = []
   const blocked = browserBlocked(a) !== null
+  items.push({ label: '详情和动态', key: 'details' })
   if (usable(a, who)) {
+    items.push({ label: a.checking ? '正在检查登录…' : '检查登录状态', key: 'check', disabled: checkBlocked(a) !== null })
     items.push({ label: '打开浏览器（接管）', key: 'takeover', disabled: blocked })
     if (a.status !== 'logged_out') items.push({ label: '重新登录', key: 'login', disabled: blocked })
     items.push(a.paused ? { label: '恢复发布', key: 'resume' } : { label: '暂停发布', key: 'pause' })
