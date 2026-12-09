@@ -37,6 +37,13 @@ const env = {
   UV_PROJECT_ENVIRONMENT: venv,
   THINGPRISM_SIDECAR_WEB_DIST: join(root, 'apps/web/dist'),
 }
+if (process.platform === 'darwin') {
+  // cryptography publishes macOS wheels for arm64 only, so on Intel Macs uv builds it from source,
+  // which links Homebrew's libssl.3.dylib. PyInstaller then bundles that library and Python's own
+  // libssl.3.dylib under one name, keeps only one, and cryptography fails to load against Python's
+  // older OpenSSL. Link OpenSSL statically instead, as the published wheels do.
+  env.OPENSSL_STATIC ??= '1'
+}
 run('uv', ['sync', '--project', 'server', '--frozen', '--no-dev', '--group', 'desktop', '--no-editable'], { env })
 run(
   join(venv, windows ? 'Scripts/pyinstaller.exe' : 'bin/pyinstaller'),
