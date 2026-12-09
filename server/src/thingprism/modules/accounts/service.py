@@ -42,8 +42,10 @@ from .models import (
 )
 from .schemas import (
     ACCOUNT_STATUS_LABELS,
+    AccountImportResult,
     AccountIn,
     AccountOut,
+    AccountSkip,
     AccountStatus,
     AccountUpdate,
     BrowserSessionOut,
@@ -722,6 +724,54 @@ def _check_owner(session: Session, ctx: WorkspaceContext, owner_id: uuid.UUID | 
 
 
 def create_account(session: Session, ctx: WorkspaceContext, data: AccountIn, *, embedded: bool) -> AccountOut:
+    account = _new_account(session, ctx, data, embedded=embedded)
+    return get_account(session, ctx, account.id)
+
+
+def import_accounts(
+    session: Session, ctx: WorkspaceContext, items: list[AccountIn], *, embedded: bool
+) -> AccountImportResult:
+    """Add a pasted list of accounts. One already in the workspace (same platform and name, or same
+    platform ID) or repeated in the list is skipped, as is one the rules refuse (unknown platform,
+    proxy or runner, owner not a member); the others are added, logged out."""
+    names: set[tuple[str, str]] = set()
+    uids: set[tuple[str, str]] = set()
+    for platform, name, uid in session.execute(
+        select(PlatformAccount.platform, PlatformAccount.name, PlatformAccount.platform_uid).where(
+            PlatformAccount.workspace_id == ctx.workspace_id
+        )
+    ):
+        names.add((platform, name.casefold()))
+        if uid:
+            uids.add((platform, uid))
+    created: list[PlatformAccount] = []
+    skipped: list[AccountSkip] = []
+    for item in items:
+        name = item.name.strip()
+        uid = (item.platform_uid or "").strip()
+        if uid and (item.platform, uid) in uids:
+            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有平台 ID 相同的账号"))
+            continue
+        if (item.platform, name.casefold()) in names:
+            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有同名的账号"))
+            continue
+        try:
+            with session.begin_nested():
+                created.append(_new_account(session, ctx, item, embedded=embedded))
+        except AppError as exc:
+            skipped.append(AccountSkip(platform=item.platform, name=name, reason=exc.message))
+            continue
+        names.add((item.platform, name.casefold()))
+        if uid:
+            uids.add((item.platform, uid))
+    return AccountImportResult(created=_accounts_out(session, ctx, created), skipped=skipped)
+
+
+def _new_account(
+    session: Session, ctx: WorkspaceContext, data: AccountIn, *, embedded: bool
+) -> PlatformAccount:
+    if not data.name.strip():
+        raise AppError("账号名称不能为空", code="name_required")
     platforms.platform(data.platform)
     _check_owner(session, ctx, data.owner_id)
     if data.proxy_id:
@@ -760,7 +810,7 @@ def create_account(session: Session, ctx: WorkspaceContext, data: AccountIn, *, 
         details={"platform": account.platform},
     )
     session.flush()
-    return get_account(session, ctx, account.id)
+    return account
 
 
 def update_account(

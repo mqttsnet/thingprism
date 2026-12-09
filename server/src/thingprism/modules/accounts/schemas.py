@@ -208,6 +208,23 @@ class AccountOut(BaseModel):
     created_at: datetime
 
 
+class AccountImport(BaseModel):
+    accounts: list[AccountIn] = Field(min_length=1, max_length=200)
+
+
+class AccountSkip(BaseModel):
+    platform: str
+    name: str
+    reason: str
+
+
+class AccountImportResult(BaseModel):
+    created: list[AccountOut]
+    skipped: list[AccountSkip]
+    """Rows for accounts already there (same platform and name, or same platform ID), repeated in
+    the list, or refused, each with the reason."""
+
+
 class GrantsUpdate(BaseModel):
     user_ids: list[uuid.UUID] = Field(max_length=500)
 

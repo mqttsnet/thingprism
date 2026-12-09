@@ -19,6 +19,8 @@ from .schemas import (
     OPERATOR_BATCH_ACTIONS,
     AccountBatch,
     AccountBatchResult,
+    AccountImport,
+    AccountImportResult,
     AccountIn,
     AccountOut,
     AccountUpdate,
@@ -86,6 +88,14 @@ def list_accounts(
 @router.post("/accounts", operation_id="createAccount", status_code=status.HTTP_201_CREATED)
 def create_account(ctx: Admin, session: DB, data: AccountIn, on_server: Embedded) -> AccountOut:
     return service.create_account(session, ctx, data, embedded=on_server)
+
+
+@router.post("/accounts/import", operation_id="importAccounts")
+def import_accounts(ctx: Admin, session: DB, data: AccountImport, on_server: Embedded) -> AccountImportResult:
+    """Add up to 200 accounts at once, as pasted from a spreadsheet. Accounts already there (same
+    platform and name, or same platform ID), repeated or refused are skipped with the reason. The
+    new accounts are logged out; log each in from its browser."""
+    return service.import_accounts(session, ctx, data.accounts, embedded=on_server)
 
 
 @router.get("/accounts/{account_id}", operation_id="getAccount")

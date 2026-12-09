@@ -339,6 +339,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Accounts
+         * @description Add up to 200 accounts at once, as pasted from a spreadsheet. Accounts already there (same
+         *     platform and name, or same platform ID), repeated or refused are skipped with the reason. The
+         *     new accounts are logged out; log each in from its browser.
+         */
+        post: operations["importAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -1824,6 +1846,18 @@ export interface components {
             /** Skipped */
             skipped: components["schemas"]["BatchSkip"][];
         };
+        /** AccountImport */
+        AccountImport: {
+            /** Accounts */
+            accounts: components["schemas"]["AccountIn"][];
+        };
+        /** AccountImportResult */
+        AccountImportResult: {
+            /** Created */
+            created: components["schemas"]["AccountOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["AccountSkip"][];
+        };
         /** AccountIn */
         AccountIn: {
             /** Name */
@@ -1923,6 +1957,15 @@ export interface components {
             status_reason: string | null;
             /** Tags */
             tags: string[];
+        };
+        /** AccountSkip */
+        AccountSkip: {
+            /** Name */
+            name: string;
+            /** Platform */
+            platform: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * AccountStatus
@@ -6544,6 +6587,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountBatchResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountImportResult"];
                 };
             };
             /** @description Bad Request */
