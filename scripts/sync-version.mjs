@@ -16,6 +16,8 @@ if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
 const targets = [
   ['package.json', /("version":\s*")[^"]+(")/],
   ['apps/web/package.json', /("version":\s*")[^"]+(")/],
+  ['apps/desktop/package.json', /("version":\s*")[^"]+(")/],
+  ['e2e/package.json', /("version":\s*")[^"]+(")/],
   ['server/pyproject.toml', /^(version\s*=\s*")[^"]+(")/m],
 ]
 

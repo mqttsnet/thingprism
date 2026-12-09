@@ -2,7 +2,7 @@
 # Build context: repository root.  docker build -f deploy/docker/Dockerfile .
 #
 # Stages
-#   web           build the Vue SPA once
+#   web           build the Vue SPA once, on the build host's platform (the output is static files)
 #   python-base   Python 3.13 + uv
 #   server-dev    toolchain image for deploy/compose/compose.dev.yaml (source is bind-mounted)
 #   server-build  install the server into /opt/venv (no dev deps, not editable)
@@ -12,14 +12,14 @@ ARG PYTHON_IMAGE=python:3.13-slim-bookworm
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG UV_VERSION=0.13.13
 
-FROM ${NODE_IMAGE} AS web
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --filter @thingprism/web
 COPY apps/web apps/web
 RUN pnpm --filter @thingprism/web build
 

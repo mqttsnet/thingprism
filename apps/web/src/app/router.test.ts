@@ -2,12 +2,46 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
+import {
+  IconBookmarks,
+  IconBooks,
+  IconLayoutDashboard,
+  IconPencilPlus,
+  IconPhoto,
+  IconSettings,
+  IconSparkles,
+} from '@tabler/icons-vue'
+
 import { useSession } from './auth/session'
-import { guard, navItems, router } from './router'
+
+import { guard, navGroups, navItems, router, type NavItem } from './router'
 
 describe('navItems', () => {
   it('lists workspace pages once, in order, including the empty-path home route', () => {
-    expect(navItems(router.getRoutes())).toEqual([{ key: 'home', label: '概览' }])
+    expect(navItems(router.getRoutes())).toEqual([
+      { key: 'home', label: '概览', group: '工作台', icon: IconLayoutDashboard },
+      { key: 'create', label: '创作', group: '内容', icon: IconPencilPlus },
+      { key: 'works', label: '作品库', group: '内容', icon: IconBooks },
+      { key: 'media', label: '素材', group: '内容', icon: IconPhoto },
+      { key: 'assistant', label: 'AI 助手', group: '内容', icon: IconSparkles },
+      { key: 'sources', label: '资料', group: '内容', icon: IconBookmarks },
+      { key: 'settings', label: '设置', group: '管理', icon: IconSettings, adminOnly: true },
+    ])
+  })
+
+  it('keeps pages without a nav entry out of the navigation', () => {
+    const keys = navItems(router.getRoutes()).map((item) => item.key)
+    expect(router.hasRoute('editor')).toBe(true)
+    expect(keys).not.toContain('editor')
+    expect(keys).not.toContain('work')
+  })
+
+  it('groups entries under their heading, keeping the order of first appearance', () => {
+    const item = (key: string, group: string): NavItem => ({ key, label: key, group })
+    expect(navGroups([item('a', '工作台'), item('b', '内容'), item('c', '工作台')])).toEqual([
+      { group: '工作台', items: [item('a', '工作台'), item('c', '工作台')] },
+      { group: '内容', items: [item('b', '内容')] },
+    ])
   })
 })
 

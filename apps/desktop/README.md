@@ -1,0 +1,84 @@
+# ThingPrism Desktop
+
+The desktop app packages the ThingPrism server and web UI for macOS, Windows and Linux. It works the same way as personal mode in Docker, with SQLite and the data kept in the OS app-data folder.
+
+> [!IMPORTANT]
+> Desktop builds are not code-signed yet. macOS builds have an ad-hoc signature only: allow the app under **System Settings → Privacy & Security** the first time you open it. Windows shows a SmartScreen prompt. Signing, notarization and automatic updates will be added before the first desktop release.
+
+## How it works
+
+```
+ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
+  ├─ splash page while the server starts ───►  thingprism all --port <free port> --exit-on-stdin-close
+  ├─ waits for GET /api/health                 ├─ data:  <app data>/thingprism.db, setup-token, backups/
+  ├─ opens http://127.0.0.1:<port>/            └─ serves the same API and web UI as the Docker image
+  └─ holds the server's stdin
+```
+
+- The shell contains no product logic. Everything the user sees is the same web UI as the Docker deployment.
+- On first run the shell opens the setup page with the setup token already filled in.
+- The server stops by itself when its standard input closes. This happens whenever the shell exits, including when it crashes or is killed, so no server is left holding the database.
+- Only one instance runs at a time. Opening the app again focuses the existing window.
+- The pages served by the sidecar get no Tauri permissions.
+- On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement when Developer ID signing is added.
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Data | `~/Library/Application Support/com.mqttsnet.thingprism` | `%APPDATA%\com.mqttsnet.thingprism` | `~/.local/share/com.mqttsnet.thingprism` |
+| Server log | `~/Library/Logs/com.mqttsnet.thingprism/server.log` | `%LOCALAPPDATA%\com.mqttsnet.thingprism\logs\server.log` | `~/.local/share/com.mqttsnet.thingprism/logs/server.log` |
+| Packages | `.app`, `.dmg` | NSIS `.exe`, `.msi` | `.deb`, `.rpm`, `.AppImage` |
+
+## Build
+
+Requirements: Node.js 22 or 24 with corepack, [uv](https://docs.astral.sh/uv/) 0.13+, Rust stable, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```bash
+pnpm install
+pnpm --filter @thingprism/desktop build
+```
+
+This runs two steps:
+
+1. `scripts/build-sidecar.mjs` builds the web UI, installs the server into `apps/desktop/.build/venv` with the `desktop` dependency group, and freezes both into a single executable with PyInstaller (`sidecar/thingprism-server.spec`). The result is written to `src-tauri/binaries/thingprism-server-<target-triple>`.
+2. `tauri build` compiles the shell and produces the installers under `src-tauri/target/release/bundle/`.
+
+To build only some formats, run the steps separately, for example `pnpm --filter @thingprism/desktop sidecar` and then `pnpm --filter @thingprism/desktop tauri build --bundles app`.
+
+PyInstaller needs a CPython built with a shared `libpython`. The python.org installers, the official Docker images and `actions/setup-python` all qualify. Set `UV_PYTHON` to choose the interpreter.
+
+### Linux packages in Docker
+
+You can build Linux packages without installing Rust locally:
+
+```bash
+make desktop-linux
+```
+
+This builds `.deb` and `.rpm` packages for the Docker host's architecture into `apps/desktop/dist/linux/`. It then installs the `.deb` in a clean Debian container, runs the smoke test under Xvfb, and saves a screenshot to `apps/desktop/dist/linux/linux-desktop.png`.
+
+### Smoke test
+
+```bash
+node apps/desktop/scripts/smoke.mjs apps/desktop/src-tauri/target/release/thingprism-desktop
+```
+
+The test starts the app with a temporary data folder and waits until the bundled server is healthy and the web UI is open. It then checks that first-run setup is pending, kills the app, and verifies that the server stopped as well. CI runs it on macOS, Windows and Linux (`.github/workflows/desktop.yml`).
+
+## Development
+
+`pnpm --filter @thingprism/desktop dev` runs the shell in development mode against the sidecar in `src-tauri/binaries/`. Build the sidecar once with `pnpm --filter @thingprism/desktop sidecar`. For work on the web UI itself, `make dev` at the repository root is faster.
+
+The app icons are generated from `src-tauri/icons/app-icon.svg`. That file comes from `scripts/brand/generate.py`.
+
+```bash
+pnpm --filter @thingprism/desktop tauri icon src-tauri/icons/app-icon.svg
+```
+
+Afterwards, delete the `android/`, `ios/` and `Square*` outputs, which the app does not use.
+
+## Environment variables
+
+| Variable | Effect |
+|----------|--------|
+| `THINGPRISM_DATA_DIR` | Use this data folder instead of the OS app-data folder (useful for testing or a portable setup) |
+| `THINGPRISM_DESKTOP_PORT` | Run the server on this port instead of a free one |

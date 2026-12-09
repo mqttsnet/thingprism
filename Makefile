@@ -11,6 +11,7 @@ DEV      := docker compose -f deploy/compose/compose.dev.yaml
 VERSION  := $(shell cat VERSION)
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 IMAGE    ?= thingprism:local
+E2E_MODES ?= personal team
 PG_LOCAL := postgresql+psycopg://thingprism:thingprism@127.0.0.1:55432/thingprism
 PG_DEV   := postgresql+psycopg://thingprism:thingprism@postgres:5432/thingprism
 
@@ -28,7 +29,7 @@ else
 PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
 endif
 
-.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke version-sync
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke e2e desktop-linux version-sync
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -84,6 +85,14 @@ up: ## Run the built image in personal mode (deploy/compose/compose.yaml)
 
 smoke: ## Start the built image on a throwaway volume and probe health + SPA
 	./scripts/smoke.sh $(IMAGE)
+
+e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL), incl. container rebuild
+	./e2e/run.sh $(IMAGE) $(E2E_MODES)
+
+desktop-linux: ## Build the Linux desktop packages in Docker and smoke-test them under Xvfb
+	docker build -f apps/desktop/linux/Dockerfile --target packages --output type=local,dest=apps/desktop/dist/linux .
+	docker build -f apps/desktop/linux/Dockerfile --target verify -t thingprism-desktop-verify .
+	docker run --rm -v "$(CURDIR)/apps/desktop/dist/linux:/out" thingprism-desktop-verify
 
 version-sync: ## Copy VERSION into package.json / pyproject.toml
 	node scripts/sync-version.mjs

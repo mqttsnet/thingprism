@@ -1,0 +1,16 @@
+{
+  "name": "@thingprism/desktop",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sidecar": "node scripts/build-sidecar.mjs",
+    "dev": "tauri dev",
+    "build": "node scripts/build-sidecar.mjs && tauri build",
+    "smoke": "node scripts/smoke.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

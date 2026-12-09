@@ -3,10 +3,18 @@
 1. A module may import another module only through its ``service`` or ``schemas``.
 2. ``core`` and ``integrations`` never import ``modules``.
 3. ``runner`` never imports ``modules`` (it talks to the server through the runner protocol).
+
+Also: every route's database session commits before the response is sent.
 """
 
 import ast
 from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
+
+from thingprism.core.db import get_session
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "thingprism"
 PUBLIC = {"service", "schemas"}
@@ -41,3 +49,20 @@ def _violations() -> list[str]:
 
 def test_module_boundaries() -> None:
     assert _violations() == []
+
+
+def test_sessions_commit_before_the_response_is_sent(app: FastAPI) -> None:
+    """Every route uses ``core.db.DB``: a session with the default scope would commit only after
+    the response has gone out, so the client could read stale data or miss a failed commit."""
+    late: list[str] = []
+
+    def walk(route: str, dependant: Dependant) -> None:
+        for sub in dependant.dependencies:
+            if sub.call is get_session and sub.scope != "function":
+                late.append(f"{route} ({dependant.name or 'endpoint'})")
+            walk(route, sub)
+
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            walk(f"{sorted(route.methods or ())} {route.path}", route.dependant)
+    assert late == []

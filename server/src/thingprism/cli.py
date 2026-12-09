@@ -5,9 +5,11 @@
 """
 
 import argparse
+import contextlib
 import json
 import logging
 import sys
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -31,6 +33,12 @@ def main(argv: list[str] | None = None) -> None:
         cmd.add_argument("--host", default=None)
         cmd.add_argument("--port", type=int, default=None)
         cmd.add_argument("--reload", action="store_true", help="reload on source changes (development)")
+        cmd.add_argument(
+            "--exit-on-stdin-close",
+            action="store_true",
+            help="shut down when standard input closes (lets a parent process, such as the desktop app, "
+            "stop the server even if it crashes)",
+        )
 
     commands.add_parser("migrate", help="apply database migrations")
 
@@ -41,16 +49,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     if args.command in ("api", "all"):
-        settings = Settings()
-        uvicorn.run(
-            "thingprism.app:create_app",
-            factory=True,
-            host=args.host or settings.host,
-            port=args.port or settings.port,
-            reload=args.reload,
-            workers=1,
-            proxy_headers=True,
-        )
+        _serve(args)
     elif args.command == "migrate":
         settings = Settings()
         settings.ensure_data_dir()
@@ -62,6 +61,44 @@ def main(argv: list[str] | None = None) -> None:
         print("schema is up to date")
     elif args.command == "openapi":
         _write_openapi(args.output)
+
+
+APP = "thingprism.app:create_app"
+STARTUP_FAILURE = 3
+
+
+def _serve(args: argparse.Namespace) -> None:
+    settings = Settings()
+    host = args.host or settings.host
+    port = args.port or settings.port
+    if args.reload:
+        uvicorn.run(APP, factory=True, host=host, port=port, reload=True, proxy_headers=True)
+        return
+    server = uvicorn.Server(uvicorn.Config(APP, factory=True, host=host, port=port, proxy_headers=True))
+    if args.exit_on_stdin_close:
+        _stop_when_stdin_closes(server)
+    with contextlib.suppress(KeyboardInterrupt):
+        server.run()
+    if not server.started:
+        sys.exit(STARTUP_FAILURE)
+
+
+def _stop_when_stdin_closes(server: uvicorn.Server) -> None:
+    """The parent keeps our stdin open for as long as it lives; end-of-file means it is gone."""
+    stdin = sys.stdin
+    if stdin is None:
+        raise SystemExit("--exit-on-stdin-close needs a standard input")
+
+    def watch() -> None:
+        try:
+            while stdin.buffer.read(4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        logging.getLogger("thingprism").info("Standard input closed; shutting down")
+        server.should_exit = True
+
+    threading.Thread(target=watch, name="stdin-lifeline", daemon=True).start()
 
 
 def _write_openapi(output: Path | None) -> None:

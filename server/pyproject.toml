@@ -1,6 +1,6 @@
 [project]
 name = "thingprism"
-version = "0.1.0"
+version = "0.0.1"
 description = "ThingPrism server: content studio API, scheduler and browser runner"
 readme = "README.md"
 license = "Apache-2.0"
@@ -14,6 +14,10 @@ dependencies = [
     "alembic>=1.20,<2",
     "argon2-cffi>=25.1",
     "psycopg[binary]>=3.3,<4",
+    "httpx2>=2.18,<3",
+    "cryptography>=46",
+    "pypdf>=7.3,<8",
+    "python-docx>=1.2,<2",
 ]
 
 [project.scripts]
@@ -22,9 +26,12 @@ thingprism = "thingprism.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=9.2",
-    "httpx2>=2.18",
     "ruff>=0.17",
     "pyright[nodejs]>=1.1.414",
+]
+# Freezes the server into the desktop app's sidecar (apps/desktop/scripts/build-sidecar.mjs).
+desktop = [
+    "pyinstaller==6.22.3",
 ]
 
 [build-system]

@@ -38,6 +38,12 @@ services:
       THINGPRISM_API_URL: http://api:8736
       THINGPRISM_WATCH_POLLING: "1"
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # No TTY here: let pnpm rebuild node_modules when the lockfile or layout changed instead of
+      # stopping to ask.
+      CI: "true"
+      # The store volume is another filesystem than the bind mount. Without an explicit store,
+      # pnpm would create .pnpm-store/ inside the repository.
+      npm_config_store_dir: /root/.local/share/pnpm/store
     volumes:
       - ../..:/workspace
       - web-root-modules:/workspace/node_modules

@@ -2,7 +2,7 @@
 
 本方案描述 `mqttsnet/thingprism` 的发版、升级和恢复流程。升级要保护三类数据：正在编辑的内容、已保存的修订、已经入队或投递的任务快照。参见[产品蓝图](product-blueprint.md)和[架构](architecture.md)。
 
-方案分两部分。**第一部分立即适用**，覆盖首版的 Docker 镜像。**第二部分在桌面阶段落地**，覆盖 Tauri 桌面安装包。
+方案分两部分。**第一部分立即适用**，覆盖 Docker 镜像。**第二部分**覆盖 Tauri 桌面安装包：未签名构建现在已经可用，签名、公证和自动更新在首个桌面正式版之前落地。
 
 ---
 
@@ -10,20 +10,37 @@
 
 ### 版本
 
-- 根目录 `VERSION` 文件是产品版本的唯一来源。`scripts/sync-version` 把它同步到 `package.json`、`apps/web/package.json` 和 `server/pyproject.toml`，CI 检查这几处是否一致。
+- 根目录 `VERSION` 文件是产品版本的唯一来源。`make version-sync` 把它同步到根目录、`apps/web`、`apps/desktop`、`e2e` 的 `package.json` 和 `server/pyproject.toml`，CI 检查这几处是否一致。
 - Git 标签 `vX.Y.Z` 对应一个固定提交。数据库 schema 版本由 Alembic 的 revision 表示。
 - `/api/health` 返回产品版本、提交、schema revision 和执行节点状态。
 
+- `0.0.x` 是预览版本：重新发布会覆盖 `0.0.x`、`0.0` 和 `latest` 标签。从 `0.1.0` 起，已发布的版本标签不可变，CI 拒绝重复发布同一版本。
+
+### 镜像仓库
+
+镜像发布在 Docker Hub：[`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)，平台 linux/amd64 和 linux/arm64。`deploy/compose/` 下的两个 compose 文件默认使用 `mqttsnet/thingprism:latest`，生产环境用 `THINGPRISM_IMAGE` 固定到版本或 digest。
+
+发布流程在 `.github/workflows/release.yml`，需要两个仓库 Secret：
+
+| Secret | 内容 |
+| --- | --- |
+| `DOCKERHUB_USERNAME` | Docker Hub 用户名或组织成员账号 |
+| `DOCKERHUB_TOKEN` | Docker Hub 访问令牌（Account settings → Personal access tokens），权限 Read & Write，范围限定到 `mqttsnet/thingprism` |
+
+触发方式：推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`，会同时创建 GitHub Release）；或在 Actions 页面手动运行 Release，发布所选分支上 `VERSION` 的版本，只更新镜像，不建 Release。
+
 ### 一次发版
 
-1. **候选构建**：推送标签后，CI 只构建一次前端，打包进多架构镜像（amd64 + arm64），推送到 GHCR 的候选标签，并记录 digest。
-2. **候选验证**：用候选镜像跑 `make e2e`，再从上一个稳定版本的数据卷升级。两者都通过后才继续。
+1. **候选构建**：CI 只构建一次前端，打包进多架构镜像（amd64 + arm64），按 digest 推送到 Docker Hub（不带标签），并记录 digest。
+2. **候选验证**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试和浏览器 e2e（SQLite 与 PostgreSQL）。上一个稳定版本出现后，再加上从它的数据卷升级。全部通过后才继续。
 3. **正式发布**：给已验证的 digest 打上 `X.Y.Z`、`X.Y`、`latest` 标签，创建 GitHub Release。发行说明列出镜像 digest、Python 与 Playwright 版本、Chromium 修订号、schema revision、迁移影响和已知问题。
-4. **回读**：发布后从公开入口拉取镜像，核对 digest。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签不可变。
+4. **回读**：发布后从公开入口拉取镜像，核对 digest。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签不可变（`0.0.x` 预览版本除外）。
 
 ### 升级与维护模式
 
 部署者替换镜像来升级：备份数据卷 → 拉取指定版本或 digest → 重建容器 → 检查健康状态。管理页可以提示有新版本，但不需要也不获取宿主机的 Docker socket。
+
+**服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，随数据卷备份即可；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
 
 服务启动时发现待执行的迁移，会先进入**维护模式**：
 
@@ -63,9 +80,16 @@
 
 ---
 
-## 第二部分：桌面发行（桌面阶段）
+## 第二部分：桌面发行
 
-桌面应用在 1.0 之后提供。以下内容是届时的设计约定，现在不实现。
+### 现状（M0 起）
+
+- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。安装包作为工作流制品保留，不发布到 Release。
+- 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
+- 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，首次打开需要在「系统设置 → 隐私与安全性」中放行；Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
+- 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
+
+以下是首个桌面正式版之前要落地的设计约定。
 
 ### 参考项目
 

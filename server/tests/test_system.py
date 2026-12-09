@@ -59,7 +59,7 @@ def test_sqlite_backup_is_readable(tmp_path: Path) -> None:
             auto_migrate=False,
         )
     )
-    assert migrate.current_revision(restored.state.engine) == "0001"
+    assert migrate.current_revision(restored.state.engine) == migrate.head_revision(url)
 
 
 def test_uuid7_layout_and_order() -> None:

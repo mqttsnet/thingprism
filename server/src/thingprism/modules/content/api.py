@@ -1,0 +1,117 @@
+import uuid
+from typing import Annotated
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+
+from thingprism.core.db import DB
+from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.integrations.storage import LocalBlobStore
+from thingprism.modules.workspace.schemas import Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role
+
+from . import service
+from .schemas import (
+    DraftIn,
+    DraftOut,
+    ExportFormat,
+    RestoreIn,
+    RevisionCreate,
+    RevisionOut,
+    RevisionResult,
+    RevisionSummary,
+    WorkCreate,
+    WorkDetail,
+    WorkPage,
+    WorkUpdate,
+)
+
+router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["content"], responses=ERROR_RESPONSES)
+Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
+Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
+
+
+def blob_store(request: Request) -> LocalBlobStore:
+    return request.app.state.blob_store
+
+
+@router.get("/works", operation_id="listWorks")
+def list_works(
+    ctx: Viewer,
+    session: DB,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    archived: bool = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> WorkPage:
+    return service.list_works(session, ctx, q=q, archived=archived, limit=limit, offset=offset)
+
+
+@router.post("/works", status_code=201, operation_id="createWork")
+def create_work(body: WorkCreate, ctx: Editor, session: DB) -> WorkDetail:
+    return service.create_work(session, ctx, body)
+
+
+@router.get("/works/{work_id}", operation_id="getWork")
+def get_work(work_id: uuid.UUID, ctx: Viewer, session: DB) -> WorkDetail:
+    return service.get_work(session, ctx, work_id)
+
+
+@router.patch("/works/{work_id}", operation_id="updateWork")
+def update_work(work_id: uuid.UUID, body: WorkUpdate, ctx: Editor, session: DB) -> WorkDetail:
+    return service.update_work(session, ctx, work_id, body)
+
+
+@router.get("/documents/{document_id}/draft", operation_id="getDraft")
+def get_draft(document_id: uuid.UUID, ctx: Viewer, session: DB) -> DraftOut:
+    return service.get_draft(session, ctx, document_id)
+
+
+@router.put("/documents/{document_id}/draft", operation_id="saveDraft")
+def save_draft(document_id: uuid.UUID, body: DraftIn, ctx: Editor, session: DB) -> DraftOut:
+    """Autosave. A stale ``version`` gets 409 ``draft_conflict`` with the current draft in ``details``."""
+    return service.save_draft(session, ctx, document_id, body)
+
+
+@router.get("/documents/{document_id}/revisions", operation_id="listRevisions")
+def list_revisions(document_id: uuid.UUID, ctx: Viewer, session: DB) -> list[RevisionSummary]:
+    return service.list_revisions(session, ctx, document_id)
+
+
+@router.post("/documents/{document_id}/revisions", operation_id="createRevision")
+def create_revision(document_id: uuid.UUID, body: RevisionCreate, ctx: Editor, session: DB) -> RevisionResult:
+    """Record a checkpoint. With ``draft_version`` the draft is saved in the same step."""
+    return service.create_revision(session, ctx, document_id, body)
+
+
+@router.get("/revisions/{revision_id}", operation_id="getRevision")
+def get_revision(revision_id: uuid.UUID, ctx: Viewer, session: DB) -> RevisionOut:
+    return service.get_revision(session, ctx, revision_id)
+
+
+@router.post("/revisions/{revision_id}/restore", operation_id="restoreRevision")
+def restore_revision(revision_id: uuid.UUID, body: RestoreIn, ctx: Editor, session: DB) -> RevisionResult:
+    return service.restore_revision(session, ctx, revision_id, body)
+
+
+@router.get(
+    "/revisions/{revision_id}/export",
+    operation_id="exportRevision",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}, "text/plain": {}}}},
+)
+def export_revision(
+    revision_id: uuid.UUID,
+    ctx: Viewer,
+    session: DB,
+    store: Annotated[LocalBlobStore, Depends(blob_store)],
+    format: ExportFormat = ExportFormat.HTML,
+) -> Response:
+    """Download a saved revision. ``html`` and ``markdown`` are zips with the images; ``text`` is .txt."""
+    export = service.export_revision(session, store, ctx, revision_id, format)
+    ascii_name = export.filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(export.filename)}"
+    return Response(
+        export.content, media_type=export.media_type, headers={"Content-Disposition": disposition}
+    )
