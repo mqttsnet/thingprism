@@ -1,0 +1,16 @@
+# Added by e2e/run.sh on top of compose.yaml / compose.team.yaml: stand-in platform sites
+# (tools/mock-platforms/) on the stack's network, and ThingPrism pointed at them.
+
+services:
+  thingprism:
+    environment:
+      THINGPRISM_PLATFORM_ORIGINS: >-
+        {"douyin": "http://mock-platforms:9100/douyin", "kuaishou": "http://mock-platforms:9100/kuaishou",
+        "xiaohongshu": "http://mock-platforms:9100/xiaohongshu", "xianyu": "http://mock-platforms:9100/xianyu"}
+      THINGPRISM_PROXY_CHECK_URL: http://mock-platforms:9100/ipinfo
+
+  mock-platforms:
+    image: ${THINGPRISM_IMAGE:-thingprism:local}
+    entrypoint: ["python", "/mock/server.py", "--port", "9100"]
+    volumes:
+      - ../../tools/mock-platforms:/mock:ro

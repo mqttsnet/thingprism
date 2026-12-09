@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { captions, captionValues, draftSaved, editorBody, newWork, openWorkspace, png, unzip } from './support'
+import { captions, captionValues, draftSaved, editorBody, insertPicked, nav, newWork, openWorkspace, png, unzip } from './support'
 
 /**
  * M1 acceptance (docs/claude-handoff.md): a Chinese work with two images goes through save,
@@ -68,8 +68,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
 
   await test.step('upload two images and insert them in the order picked', async () => {
     await page.locator('.n-modal input[type=file]').setInputFiles(IMAGES)
-    await page.getByRole('button', { name: '插入 2 张图片' }).click()
-    await expect(captions(page)).toHaveCount(2)
+    await insertPicked(page, 2)
     await captions(page).nth(0).fill(CAPTIONS[0]!)
     // The second caption through an input method as well.
     await captions(page).nth(1).click()
@@ -101,7 +100,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
   })
 
   await test.step('close the editor and reopen the work', async () => {
-    await page.getByRole('menuitem', { name: '作品库' }).click()
+    await nav(page, '作品')
     await expect(page).toHaveURL(/\/works$/)
     await page.locator(`[data-work-title="${TITLE}"]`).click()
     await expect(page.getByRole('heading', { name: TITLE, level: 1 }).first()).toBeVisible()
@@ -112,7 +111,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
     await expect(captions(page)).toHaveCount(2)
     expect(await captionValues(page)).toEqual(CAPTIONS)
     await expect(page.getByLabel('标题', { exact: true })).toHaveValue(TITLE)
-    await page.getByRole('menuitem', { name: '作品库' }).click()
+    await nav(page, '作品')
     await page.locator(`[data-work-title="${TITLE}"]`).click()
   })
 
@@ -139,7 +138,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
 
 test('@fresh images used by a work cannot be deleted', async ({ page }) => {
   await openWorkspace(page)
-  await page.getByRole('menuitem', { name: '素材' }).click()
+  await nav(page, '素材')
   const card = page.locator('[data-asset-name="樱花.png"]')
   await expect(card.getByText(/被引用 \d+/)).toBeVisible()
   await page.getByRole('button', { name: '樱花.png 的操作' }).click()
@@ -218,7 +217,7 @@ test('@fresh edits made while offline are kept and synced when the connection re
 
 test('@persisted works and their images survive a container rebuild', async ({ page }) => {
   await openWorkspace(page)
-  await page.getByRole('menuitem', { name: '作品库' }).click()
+  await nav(page, '作品')
   await page.locator(`[data-work-title="${TITLE}"]`).click()
   await expect(page.locator('article.tp-doc figcaption')).toHaveText(CAPTIONS)
   const images = page.locator('article.tp-doc figure img')
