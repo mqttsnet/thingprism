@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { MOCK_HOST, MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { captions, captionValues, draftSaved, editorBody, newWork, openWorkspace, png } from './support'
+import { captions, captionValues, draftSaved, editorBody, insertImages, newWork, openWorkspace, png } from './support'
 
 /**
  * M2 acceptance (docs/claude-handoff.md), with every model reply scripted by the mock service:
@@ -158,7 +158,7 @@ test('@fresh an accepted polish is recorded between two revisions and restoring 
       { name: '花枝.png', mimeType: 'image/png', buffer: png([240, 150, 170]) },
       { name: '湖面.png', mimeType: 'image/png', buffer: png([70, 140, 210]) },
     ])
-    await page.getByRole('button', { name: '插入 2 张图片' }).click()
+    await insertImages(page, 2)
     await captions(page).nth(0).fill(CAPTIONS[0]!)
     const saved = draftSaved(page, CAPTIONS[1]!)
     await captions(page).nth(1).fill(CAPTIONS[1]!)
