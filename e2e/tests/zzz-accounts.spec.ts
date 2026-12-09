@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test, type Page } from '@playwright/test'
 
 import { mock, nav, openWorkspace } from './support'
@@ -8,7 +10,7 @@ import { mock, nav, openWorkspace } from './support'
  * checked and cleaned up.
  *
  * Then logins checked in the background, by hand and for several accounts, and the account drawer
- * with its timeline.
+ * with its timeline; and accounts added from a pasted table and exported for a spreadsheet.
  *
  * Named to run after zz-publishing.spec.ts, whose publish dialog expects the only 小红书 account;
  * the accounts made here are on other platforms and are deleted again at the end. The login checks
@@ -155,5 +157,65 @@ test('@fresh a login is checked in the background and the account drawer shows w
     await expect(account).toContainText('正常')
     await expect(account).not.toContainText('已暂停')
     expect(page.url()).toContain(workspaceId)
+  })
+})
+
+test('@fresh accounts are added from a pasted table and exported for a spreadsheet', async ({ page }) => {
+  test.setTimeout(90_000)
+  const workspaceId = await openWorkspace(page)
+  await nav(page, '平台账号')
+  await page.getByTestId('view-list').click()
+
+  await test.step('pasted rows are previewed, and only the new ones are added', async () => {
+    await page.getByTestId('import-accounts').click()
+    await page
+      .getByTestId('account-import-text')
+      .locator('textarea')
+      .fill(['平台\t名称\t平台 ID\t标签', '抖音\t导入·美食号\tdy_e2e_1\t美食、导入', '快手\t导入·家居号\t\t导入', '小红书\t樱花主号', '微博\t微博号'].join('\n'))
+    const preview = page.getByTestId('account-import-preview')
+    await expect(preview.locator('tbody tr')).toHaveCount(4)
+    await expect(preview).toContainText('已经有同名的账号')
+    await expect(preview).toContainText('不认识的平台「微博」')
+    await page.getByTestId('account-import-save').click()
+    await expect(page.getByTestId('account-import-done')).toContainText('已添加 2 个账号')
+    await page.getByTestId('account-import-login').click()
+    await expect(page).toHaveURL(/[?&]state=logged_out/)
+    await expect(row(page, '导入·美食号')).toContainText('美食')
+    await expect(row(page, '导入·家居号')).toContainText('未登录')
+  })
+
+  let exported = ''
+  await test.step('the list is exported with the columns an import reads', async () => {
+    await page.goto(`/w/${workspaceId}/accounts?q=${encodeURIComponent('导入·')}`)
+    await expect(rows(page)).toHaveCount(2)
+    const downloading = page.waitForEvent('download')
+    await page.getByTestId('export-accounts').click()
+    const file = await downloading
+    expect(file.suggestedFilename()).toMatch(/^平台账号-\d{8}-\d{4}\.csv$/)
+    exported = (await file.path())!
+    const text = await readFile(exported, 'utf-8')
+    expect(text.charCodeAt(0)).toBe(0xfeff)
+    expect(text.split('\r\n')[0]).toMatch(/^.平台,名称,平台 ID,标签,备注,代理,负责人,执行节点,状态/)
+    expect(text).toContain('抖音,导入·美食号,dy_e2e_1,美食、导入,,直连,,本机,未登录')
+    expect(text.trim().split('\r\n')).toHaveLength(3)
+  })
+
+  await test.step('the exported file imported again adds nothing', async () => {
+    await page.getByTestId('import-accounts').click()
+    await page.getByTestId('account-import-file').setInputFiles(exported)
+    const preview = page.getByTestId('account-import-preview')
+    await expect(preview.locator('tbody tr')).toHaveCount(2)
+    // 导入·美食号 is matched by its platform ID, 导入·家居号 (which has none) by its name.
+    await expect(preview.getByText('已经有平台 ID 相同的账号')).toHaveCount(1)
+    await expect(preview.getByText('已经有同名的账号')).toHaveCount(1)
+    await expect(page.getByTestId('account-import-save')).toBeDisabled()
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('the added accounts are removed again', async () => {
+    await page.locator('.accounts thead .n-checkbox').click()
+    await page.getByTestId('batch-bar').getByRole('button', { name: '删除' }).click()
+    await page.locator('.n-dialog').getByRole('button', { name: '删除' }).click()
+    await expect(page.locator('.n-message').filter({ hasText: '已删除 2 个账号' })).toBeVisible()
   })
 })
