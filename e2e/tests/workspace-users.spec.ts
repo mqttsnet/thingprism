@@ -30,7 +30,12 @@ async function signIn(page: Page, email: string, password: string) {
 async function expectOwnWorkspace(page: Page, name: string) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   await expect(page.getByText(`${name} 的工作区`, { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('所有者')).toBeVisible()
+  // The account menu names the workspace and the member's role in it.
+  await page.getByRole('button', { name: '账户菜单' }).click()
+  const role = page.getByText(`${name} 的工作区 · 所有者`, { exact: true })
+  await expect(role).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(role).toBeHidden()
 }
 
 async function signOut(page: Page) {
@@ -107,6 +112,8 @@ test('@fresh register with an emailed code; the super admin manages users', asyn
     await expect(page.getByRole('menuitem', { name: '外观与账户', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: '用户', exact: true })).toHaveCount(0)
     expect((await page.request.get('/api/admin/users')).status()).toBe(403)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   })
 
   const writerRow = admin.getByTestId('user-row').filter({ hasText: WRITER.email })
