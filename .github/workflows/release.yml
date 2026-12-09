@@ -1,0 +1,189 @@
+name: Release
+
+# Publishes the server image to Docker Hub when a version tag (vX.Y.Z) is pushed, or on demand
+# (Run workflow) for the version in /VERSION on the chosen branch.
+#
+#   candidate  build amd64 + arm64 once and push it by digest only (no tag yet)
+#   verify     smoke test and browser e2e (SQLite and PostgreSQL) on that digest, on both architectures
+#   publish    tag the verified digest X.Y.Z, X.Y and latest, read the tags back, create the GitHub release
+#
+# 0.0.x versions are previews: publishing one again overwrites its tags. From 0.1.0 on a published
+# version tag is immutable, and the candidate job refuses to build a version that already exists.
+#
+# Repository secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN (a Docker Hub access token with
+# read and write access to mqttsnet/thingprism). See docs/release-maintenance.md.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One release at a time: every run may move the latest tag.
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: docker.io/mqttsnet/thingprism
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        name: Version
+        run: |
+          version="$(cat VERSION)"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match VERSION ($version)"
+            exit 1
+          fi
+          node scripts/sync-version.mjs --check
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Version tag is free
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            if [[ "$VERSION" == 0.0.* ]]; then
+              echo "::warning::$IMAGE:$VERSION exists and will be overwritten (0.0.x preview)"
+            else
+              echo "::error::$IMAGE:$VERSION is already published; bump VERSION instead"
+              exit 1
+            fi
+          fi
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: echo "Candidate ${IMAGE}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: verify (${{ matrix.arch }})
+    needs: candidate
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      DIGEST: ${{ needs.candidate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: docker pull "$IMAGE@$DIGEST"
+      - run: ./scripts/smoke.sh "$IMAGE@$DIGEST"
+      - run: ./e2e/run.sh "$IMAGE@$DIGEST" personal team
+
+  publish:
+    needs: [candidate, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.candidate.outputs.version }}
+      DIGEST: ${{ needs.candidate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: tags
+        name: Choose tags
+        run: |
+          # A prerelease (X.Y.Z-rc.1) gets only its own tag; a release also moves X.Y and latest.
+          if [[ "$VERSION" == *-* ]]; then
+            echo "list=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "list=$VERSION ${VERSION%.*} latest" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag the verified digest
+        run: |
+          args=()
+          for tag in ${{ steps.tags.outputs.list }}; do args+=(--tag "$IMAGE:$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+      - name: Read the tags back
+        run: |
+          for tag in ${{ steps.tags.outputs.list }}; do
+            got="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [ "$got" != "$DIGEST" ]; then
+              echo "::error::$IMAGE:$tag resolves to $got, expected $DIGEST"
+              exit 1
+            fi
+          done
+      - name: Schema revision
+        id: schema
+        run: |
+          docker run -d --name release-probe -p 127.0.0.1:18790:8736 "$IMAGE@$DIGEST"
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:18790/api/health > health.json 2>/dev/null && break
+            sleep 1
+          done
+          echo "revision=$(jq -r .schema_head health.json)" >> "$GITHUB_OUTPUT"
+          docker rm -f release-probe
+      - name: GitHub release
+        # A manual run has no tag to attach a release to; it only republishes the image.
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## Docker image"
+            echo
+            echo '```bash'
+            echo "docker pull mqttsnet/thingprism:$VERSION"
+            echo '```'
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | [\`mqttsnet/thingprism\`](https://hub.docker.com/r/mqttsnet/thingprism) |"
+            echo "| Tags | \`${{ steps.tags.outputs.list }}\` |"
+            echo "| Digest | \`$DIGEST\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Schema revision | \`${{ steps.schema.outputs.revision }}\` |"
+            echo
+            echo "Upgrade: back up the data volume, pull the new tag or digest, recreate the container, check \`/api/health\`."
+          } > notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Only a 0.0.x preview gets this far a second time (see "Version tag is free").
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            flags=()
+            if [ "${{ steps.tags.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" --title "ThingPrism $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
+          fi
+      - run: |
+          echo "Published ${IMAGE}:{${{ steps.tags.outputs.list }}} = $DIGEST" >> "$GITHUB_STEP_SUMMARY"

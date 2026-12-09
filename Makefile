@@ -1,0 +1,98 @@
+# ThingPrism developer commands. Run `make help`.
+#
+# Backend commands use a local `uv` when installed, otherwise the dev container
+# (deploy/compose/compose.dev.yaml). Frontend commands use a local pnpm (Node 22/24
+# with corepack), otherwise the node container.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+DEV      := docker compose -f deploy/compose/compose.dev.yaml
+VERSION  := $(shell cat VERSION)
+COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+IMAGE    ?= thingprism:local
+E2E_MODES ?= personal team
+PG_LOCAL := postgresql+psycopg://thingprism:thingprism@127.0.0.1:55432/thingprism
+PG_DEV   := postgresql+psycopg://thingprism:thingprism@postgres:5432/thingprism
+
+ifneq ($(shell command -v uv 2>/dev/null),)
+PY     := cd server && uv run
+PY_PG  := cd server && THINGPRISM_TEST_DATABASE_URL=$(PG_LOCAL) uv run
+else
+PY     := $(DEV) run --rm --no-deps -T -e UV_FROZEN=1 api uv run
+PY_PG  := $(DEV) run --rm --no-deps -T -e UV_FROZEN=1 -e THINGPRISM_TEST_DATABASE_URL=$(PG_DEV) api uv run
+endif
+
+ifneq ($(shell command -v pnpm 2>/dev/null),)
+PNPM := COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm
+else
+PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
+endif
+
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke e2e desktop-linux version-sync
+
+help: ## Show this help
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+dev: ## Start api (hot reload) + web (Vite) at http://127.0.0.1:5173
+	$(DEV) up --build
+
+down: ## Stop the dev stack (keeps volumes)
+	$(DEV) --profile pg down
+
+install: ## Install web dependencies
+	$(PNPM) install --frozen-lockfile
+
+check: check-server check-web check-contracts ## Everything CI runs, except the image build
+	node scripts/sync-version.mjs --check
+
+check-server: ## Backend: format, lint, types, tests (SQLite)
+	$(PY) ruff format --check .
+	$(PY) ruff check .
+	$(PY) pyright
+	$(PY) pytest
+
+check-web: install ## Frontend: lint, types, unit tests
+	$(PNPM) lint
+	$(PNPM) typecheck
+	$(PNPM) test
+
+check-contracts: openapi ## Fail if the OpenAPI snapshot or generated types are stale
+	git diff --exit-code -- contracts apps/web/src/shared/api/generated
+
+fmt: ## Auto-format backend and frontend
+	$(PY) ruff format .
+	$(PY) ruff check --fix .
+	$(PNPM) exec eslint . --fix
+
+test-pg: ## Backend tests against PostgreSQL (container)
+	$(DEV) --profile pg up -d --wait postgres
+	$(PY_PG) pytest
+
+openapi: ## Regenerate contracts/openapi.json and the web API types
+	$(PY) thingprism openapi --output ../contracts/openapi.json
+	$(PNPM) gen:api
+
+lock: ## Re-resolve backend dependencies (server/uv.lock)
+	$(DEV) run --rm --no-deps -T api uv lock
+
+image: ## Build the runtime image ($(IMAGE))
+	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+
+up: ## Run the built image in personal mode (deploy/compose/compose.yaml)
+	THINGPRISM_IMAGE=$(IMAGE) docker compose -f deploy/compose/compose.yaml up -d
+	@echo "http://127.0.0.1:8736 — setup token: docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token"
+
+smoke: ## Start the built image on a throwaway volume and probe health + SPA
+	./scripts/smoke.sh $(IMAGE)
+
+e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL), incl. container rebuild
+	./e2e/run.sh $(IMAGE) $(E2E_MODES)
+
+desktop-linux: ## Build the Linux desktop packages in Docker and smoke-test them under Xvfb
+	docker build -f apps/desktop/linux/Dockerfile --target packages --output type=local,dest=apps/desktop/dist/linux .
+	docker build -f apps/desktop/linux/Dockerfile --target verify -t thingprism-desktop-verify .
+	docker run --rm -v "$(CURDIR)/apps/desktop/dist/linux:/out" thingprism-desktop-verify
+
+version-sync: ## Copy VERSION into package.json / pyproject.toml
+	node scripts/sync-version.mjs

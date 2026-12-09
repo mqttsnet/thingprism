@@ -1,0 +1,29 @@
+# ThingPrism — personal mode: one container, SQLite, data in a named volume.
+#
+#   docker compose -f deploy/compose/compose.yaml up -d
+#   docker compose -f deploy/compose/compose.yaml logs thingprism   # shows the first-run setup token
+#
+# Open http://127.0.0.1:8736. Pin THINGPRISM_IMAGE to a released digest in production.
+# Behind an HTTPS reverse proxy, set THINGPRISM_COOKIE_SECURE=true.
+
+name: thingprism
+
+services:
+  thingprism:
+    image: ${THINGPRISM_IMAGE:-mqttsnet/thingprism:latest}
+    restart: unless-stopped
+    ports:
+      - "${THINGPRISM_BIND:-127.0.0.1}:${THINGPRISM_PORT:-8736}:8736"
+    environment:
+      THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
+      # Encrypts the model and search API keys stored in the database. Unset, a key is generated
+      # into the data volume (/data/secret-key) — back it up with the volume. To keep it apart from
+      # the data, set THINGPRISM_SECRET_KEY (16+ characters) or mount a file and point
+      # THINGPRISM_SECRET_KEY_FILE at it. Changing it makes stored API keys unreadable.
+      THINGPRISM_SECRET_KEY: ${THINGPRISM_SECRET_KEY:-}
+      THINGPRISM_SECRET_KEY_FILE: ${THINGPRISM_SECRET_KEY_FILE:-}
+    volumes:
+      - thingprism-data:/data
+
+volumes:
+  thingprism-data:

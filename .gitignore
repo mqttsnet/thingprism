@@ -1,0 +1,31 @@
+.DS_Store
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local data (databases, blobs, browser environments, backups, setup token)
+.data/
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example
+
+# Desktop build output
+apps/desktop/.build/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Browser test output
+e2e/test-results/
+e2e/playwright-report/

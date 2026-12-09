@@ -1,0 +1,108 @@
+name: Desktop
+
+# Unsigned desktop builds for macOS (Apple silicon and Intel), Windows and Linux, each smoke-tested:
+# the app must start its bundled server, open the web UI, and take the server down when it is killed.
+# Code signing, notarization and the updater are added before the first public desktop release.
+
+on:
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/web/**
+      - server/**
+      - pnpm-lock.yaml
+      - .github/workflows/desktop.yml
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple silicon)
+            os: macos-15
+            bundles: app,dmg
+          - name: macOS (Intel)
+            os: macos-15-intel
+            bundles: app,dmg
+          - name: Windows (x64)
+            os: windows-2025
+            bundles: nsis,msi
+          - name: Linux (x64)
+            os: ubuntu-22.04
+            bundles: deb,rpm,appimage
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+          enable-cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the server sidecar
+        run: node apps/desktop/scripts/build-sidecar.mjs
+        env:
+          # PyInstaller needs a CPython with a shared libpython: use the runner's, not a uv download.
+          UV_PYTHON: ${{ steps.python.outputs.python-path }}
+
+      - name: Build the app
+        working-directory: apps/desktop
+        run: pnpm exec tauri build --ci --bundles ${{ matrix.bundles }} -- --locked
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          app=apps/desktop/src-tauri/target/release/thingprism-desktop
+          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            dbus-run-session -- xvfb-run -a node apps/desktop/scripts/smoke.mjs "$app"
+          else
+            node apps/desktop/scripts/smoke.mjs "$app"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thingprism-desktop-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
+            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage

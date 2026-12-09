@@ -1,0 +1,83 @@
+# Development stack with hot reload. Use through the Makefile: `make dev`, `make check`, `make test-pg`.
+#
+#   web  http://127.0.0.1:5173   Vite dev server, proxies /api to the api service
+#   api  http://127.0.0.1:8736   uvicorn --reload, source bind-mounted
+#   postgres (profile "pg")      127.0.0.1:55432, for `make test-pg` and team-mode work
+#
+# First-run setup token in development: thingprism-dev
+
+name: thingprism-dev
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: server-dev
+    command: sh -c "uv sync --frozen && uv run thingprism api --host 0.0.0.0 --reload"
+    environment:
+      THINGPRISM_DATA_DIR: /data
+      THINGPRISM_SETUP_TOKEN: thingprism-dev
+      THINGPRISM_DATABASE_URL: ${THINGPRISM_DATABASE_URL:-}
+      THINGPRISM_COMMIT: dev
+      # Bind mounts on Docker Desktop can coalesce file events; poll so --reload never misses an edit.
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ../..:/workspace
+      - server-venv:/opt/venv
+      - uv-cache:/root/.cache/uv
+      - dev-data:/data
+    ports:
+      - "127.0.0.1:8736:8736"
+
+  web:
+    image: node:24-bookworm-slim
+    working_dir: /workspace
+    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @thingprism/web dev --host 0.0.0.0"
+    environment:
+      THINGPRISM_API_URL: http://api:8736
+      THINGPRISM_WATCH_POLLING: "1"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # No TTY here: let pnpm rebuild node_modules when the lockfile or layout changed instead of
+      # stopping to ask.
+      CI: "true"
+      # The store volume is another filesystem than the bind mount. Without an explicit store,
+      # pnpm would create .pnpm-store/ inside the repository.
+      npm_config_store_dir: /root/.local/share/pnpm/store
+    volumes:
+      - ../..:/workspace
+      - web-root-modules:/workspace/node_modules
+      - web-app-modules:/workspace/apps/web/node_modules
+      - pnpm-store:/root/.local/share/pnpm/store
+      - corepack-cache:/root/.cache/node/corepack
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - api
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["pg"]
+    environment:
+      POSTGRES_USER: thingprism
+      POSTGRES_PASSWORD: thingprism
+      POSTGRES_DB: thingprism
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thingprism"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+volumes:
+  server-venv:
+  uv-cache:
+  dev-data:
+  web-root-modules:
+  web-app-modules:
+  pnpm-store:
+  corepack-cache:
+  pg-data:
