@@ -140,6 +140,18 @@
 - 导入旧版的 AI 对话和模型设置，以及按单个账号、单个视频设置的字段；导入报告里会说明。
 - 在 Windows 上检测旧版是否还开着：只在 macOS 和 Linux 上检查锁。
 
+### 账号批量管理（借鉴 RoxyBrowser）
+
+**状态（2026-12-09）**：已完成。取舍见 docs/design-review.md 第 3 节「第二轮借鉴」。
+
+- 后端：`POST /accounts/batch`（`batchAccounts`）和 `POST /proxies/import`（`importProxies`），说明见 docs/architecture.md「账号、环境与代理」。`server/tests/test_account_batch.py` 覆盖每种改动、重复操作不写记录、正在使用的账号被跳过、运营只能暂停和恢复授权给他的账号、不存在的账号、代理去重和权限。
+- 前端：`features/accounts/` 新增 `AccountTable.vue`（列表）、`BatchBar.vue`（批量栏）、`ProxyImportDialog.vue`（批量导入），筛选在 `accountFilters.ts`，代理行的解析在 `proxyLines.ts`，卡片和列表共用的按钮与菜单在 `accountActions.ts`。显示方式记在浏览器的 `tp.accounts.view`。
+- 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 覆盖搜索写进链接、两个账号一起加标签、带筛选的链接、全选删除，以及粘贴代理后的预览、检测和删除不可用的。
+
+验证中发现并修复的问题：
+
+- SOCKS5 代理的端口上如果是别的服务，检测会返回 500；执行节点启动浏览器前的检测也会因此出错。SOCKS 库的异常不是 httpx 的异常，原来没有接住。现在算作「代理连接失败」。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。
