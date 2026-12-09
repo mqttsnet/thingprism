@@ -663,14 +663,19 @@ def _accounts_out(
     out: list[AccountOut] = []
     for a in accounts:
         lease = leases.get(a.id)
+        official = platforms.is_official(a.platform)
+        status = AccountStatus(a.status)
         out.append(
             AccountOut(
                 id=a.id,
                 platform=a.platform,
                 name=a.name,
                 platform_uid=a.platform_uid,
-                status=AccountStatus(a.status),
-                status_label=ACCOUNT_STATUS_LABELS[AccountStatus(a.status)],
+                official=official,
+                status=status,
+                status_label="未授权"
+                if official and status == AccountStatus.LOGGED_OUT
+                else ACCOUNT_STATUS_LABELS[status],
                 status_reason=a.status_reason,
                 tags=list(a.tags or []),
                 owner_id=a.owner_id,
@@ -986,6 +991,11 @@ def update_environment(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, data: EnvironmentUpdate
 ) -> AccountOut:
     account = _account(session, ctx, account_id)
+    if platforms.is_official(account.platform) and (data.runner_id or data.proxy_id):
+        raise Conflict(
+            f"{platforms.platform_name(account.platform)}通过官方接口发布，不使用执行节点和代理",
+            code="official_account",
+        )
     env = _environment(session, account.id)
     if data.runner_id:
         _runner(session, ctx, data.runner_id)

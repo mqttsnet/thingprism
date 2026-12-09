@@ -2428,6 +2428,8 @@ export interface components {
             name: string;
             /** Notes */
             notes: string;
+            /** Official */
+            official: boolean;
             /** Owner Id */
             owner_id: string | null;
             /** Owner Name */

@@ -26,7 +26,7 @@ from .schemas import (
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["channels"], responses=ERROR_RESPONSES)
 public = APIRouter(prefix="/api/channels", tags=["channels"], responses=ERROR_RESPONSES)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
-Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
+Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
 Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
 
 
@@ -73,7 +73,7 @@ def list_connections(ctx: Viewer, session: DB) -> list[ConnectionOut]:
 
 @router.post("/accounts/{account_id}/connect", operation_id="startConnect")
 def start_connect(
-    ctx: Editor, session: DB, deps: Deps, request: Request, account_id: uuid.UUID
+    ctx: Operator, session: DB, deps: Deps, request: Request, account_id: uuid.UUID
 ) -> ConnectStart:
     """Authorize the account on its platform: open ``url``; the platform comes back to the callback."""
     origin = str(request.base_url).rstrip("/")
@@ -82,14 +82,14 @@ def start_connect(
 
 @router.post("/accounts/{account_id}/connect/password", operation_id="connectWithPassword")
 def connect_password(
-    ctx: Editor, session: DB, deps: Deps, account_id: uuid.UUID, data: PasswordConnectIn
+    ctx: Operator, session: DB, deps: Deps, account_id: uuid.UUID, data: PasswordConnectIn
 ) -> ConnectionOut:
     """Connect with an app password (Bluesky). The password is used once and not kept."""
     return service.connect_password(session, ctx, account_id, data, deps)
 
 
 @router.put("/accounts/{account_id}/connection/target", operation_id="chooseConnectionTarget")
-def choose_target(ctx: Editor, session: DB, account_id: uuid.UUID, data: TargetIn) -> ConnectionOut:
+def choose_target(ctx: Operator, session: DB, account_id: uuid.UUID, data: TargetIn) -> ConnectionOut:
     return service.choose_target(session, ctx, account_id, data)
 
 
@@ -98,7 +98,7 @@ def choose_target(ctx: Editor, session: DB, account_id: uuid.UUID, data: TargetI
     operation_id="disconnectAccount",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def disconnect(ctx: Editor, session: DB, account_id: uuid.UUID) -> Response:
+def disconnect(ctx: Operator, session: DB, account_id: uuid.UUID) -> Response:
     service.disconnect(session, ctx, account_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -489,6 +489,10 @@
             "title": "Notes",
             "type": "string"
           },
+          "official": {
+            "title": "Official",
+            "type": "boolean"
+          },
           "owner_id": {
             "anyOf": [
               {
@@ -573,6 +577,7 @@
           "platform",
           "name",
           "platform_uid",
+          "official",
           "status",
           "status_label",
           "status_reason",

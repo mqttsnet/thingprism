@@ -537,3 +537,42 @@ def test_tokens_are_refreshed_before_they_lapse(desk: Desk) -> None:
     disconnected = desk.client.delete(f"{desk.base}/accounts/{account_id}/connection")
     assert disconnected.status_code == 204
     assert desk.account_out(account_id)["status"] == "logged_out"
+
+
+def test_official_accounts_have_no_browser(desk: Desk) -> None:
+    account_id = desk.account("youtube", "樱花频道")
+    out = desk.account_out(account_id)
+    assert out["official"] is True
+    assert out["status"] == "logged_out" and out["status_label"] == "未授权"
+    assert out["environment"]["runner_id"] is None and out["environment"]["proxy_id"] is None
+
+    opened = desk.client.post(f"{desk.base}/accounts/{account_id}/sessions", json={"kind": "check"})
+    assert opened.status_code == 409 and opened.json()["error"]["code"] == "official_account"
+    runner = desk.client.post(f"{desk.base}/runners", json={"name": "工作室电脑"}).json()
+    moved = desk.client.put(
+        f"{desk.base}/accounts/{account_id}/environment",
+        json={**out["environment"], "runner_id": runner["id"]},
+    )
+    assert moved.status_code == 409 and moved.json()["error"]["code"] == "official_account"
+    batch = desk.client.post(
+        f"{desk.base}/accounts/batch", json={"account_ids": [account_id], "change": {"action": "check_login"}}
+    ).json()
+    assert batch["done"] == [] and "官方接口" in batch["skipped"][0]["reason"]
+
+
+def test_only_operators_and_up_authorize_accounts(app: FastAPI, desk: Desk) -> None:
+    """Authorizing an account is logging it in: the same role as opening its browser."""
+    desk.register("x")
+    account_id = desk.account("x", "樱花 X 3")
+    started = desk.client.post(f"{desk.base}/accounts/{account_id}/connect").json()["url"]
+    state = parse_qs(urlsplit(started).query)["state"][0]
+    add_member(app, desk.workspace_id, "editor-connect@example.com", "editor")
+    login_as(desk.client, "editor-connect@example.com")
+    assert desk.client.post(f"{desk.base}/accounts/{account_id}/connect").status_code == 403
+    assert desk.client.delete(f"{desk.base}/accounts/{account_id}/connection").status_code == 403
+    assert (
+        "connect_error="
+        in desk.client.get(f"/api/channels/callback?state={state}&code=any", follow_redirects=False).headers[
+            "location"
+        ]
+    )

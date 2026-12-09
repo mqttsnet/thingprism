@@ -185,6 +185,8 @@ class AccountOut(BaseModel):
     platform: str
     name: str
     platform_uid: str | None
+    official: bool
+    """Published through the platform's official API: authorized instead of logged in, no browser."""
     status: AccountStatus
     status_label: str
     status_reason: str | None
