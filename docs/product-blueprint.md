@@ -214,4 +214,4 @@ thingprism/
 | 模板、品牌样式、画布排版 | editor 的节点与命令、media 衍生素材 | 图文编辑和导出稳定后 |
 | AI 风格库、批量平台稿、图片生成 | ai 建议、模型适配器、media 导入 | 质量、成本和采纳率能测量后 |
 | 播放、互动、转化指标 | insights 的指标来源与时间粒度 | 平台提供确切授权和数据后 |
-| OIDC 登录、S3 存储 | identity、integrations/storage | 团队部署需要后 |
+| 通用 OIDC 登录（Google、GitHub 已提供）、S3 存储 | identity、integrations/oauth、integrations/storage | 团队部署需要后 |

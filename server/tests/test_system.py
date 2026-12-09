@@ -2,9 +2,12 @@ import time
 import uuid
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
@@ -87,6 +90,53 @@ def test_upgrading_sqlite_keeps_the_rows_of_rebuilt_tables(tmp_path: Path) -> No
         assert connection.scalar(text("SELECT count(*) FROM revisions")) == 1
         assert connection.scalar(text("SELECT base_revision_id FROM drafts")) == rev
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+
+
+@pytest.mark.parametrize("preview", ["0004", "0005"])
+def test_database_from_the_sign_in_preview_upgrades(tmp_path: Path, preview: str) -> None:
+    """The sign-in preview image numbered its migrations 0004 and 0005 (0012 and 0013 here). Its
+    databases get this history's 0004-0011 and keep their users, linked accounts and super admins."""
+    url = f"sqlite:///{tmp_path / 'preview.db'}"
+    engine = create_db_engine(url)
+    user, identity = uuid7().hex, uuid7().hex
+    with engine.begin() as connection:
+        config = migrate.alembic_config(url)
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0003")
+        script = ScriptDirectory.from_config(config)
+        with Operations.context(MigrationContext.configure(connection, opts={"render_as_batch": True})):
+            script.get_revision("0012").module.upgrade()  # the preview's 0004
+            if preview == "0005":
+                script.get_revision("0013").module.upgrade()
+        connection.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": preview})
+        connection.execute(
+            text(
+                "INSERT INTO users (id, email, display_name, password_hash, is_active, created_at)"
+                " VALUES (:id, 'first@example.com', 'First', 'x', 1, '2026-12-01 00:00:00')"
+            ),
+            {"id": user},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO user_identities (id, user_id, provider, subject, label, created_at)"
+                " VALUES (:id, :user, 'github', '42', 'first', '2026-12-02 00:00:00')"
+            ),
+            {"id": identity, "user": user},
+        )
+        if preview == "0005":
+            connection.execute(text("UPDATE users SET is_superadmin = 1"))
+
+    migrate.upgrade(engine)
+
+    assert migrate.current_revision(engine) == migrate.head_revision(url)
+    assert {"agent_tasks", "official_apps", "outbound_mail"} <= set(inspect(engine).get_table_names())
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT email, is_superadmin FROM users")).one() == (
+            "first@example.com",
+            1,
+        )
+        assert connection.scalar(text("SELECT subject FROM user_identities")) == "42"
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
 
 
 def test_sqlite_backup_is_readable(tmp_path: Path) -> None:

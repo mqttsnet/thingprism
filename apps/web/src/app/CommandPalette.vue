@@ -4,6 +4,7 @@ import { NModal, NSpin } from 'naive-ui'
 import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 
+import { useSession } from './auth/session'
 import { featureCommands, matches, runCommand, searchProviders, type CommandContext } from './commands'
 import { atLeast, navTree, settingsTree } from './navigation'
 
@@ -14,6 +15,7 @@ import { atLeast, navTree, settingsTree } from './navigation'
 const props = defineProps<{ workspaceId: string; role?: string; context: CommandContext }>()
 const show = defineModel<boolean>('show', { required: true })
 const router = useRouter()
+const session = useSession()
 
 interface Item {
   id: string
@@ -47,7 +49,7 @@ const pages = computed<Item[]>(() => [
       open: go({ name: page.key, params: { workspaceId: props.workspaceId } }),
     })),
   ),
-  ...settingsTree(router.getRoutes(), props.role).flatMap((group) =>
+  ...settingsTree(router.getRoutes(), props.role, session.user?.is_superadmin).flatMap((group) =>
     group.pages.map((page) => ({
       id: `settings:${page.key}`,
       group: '设置',

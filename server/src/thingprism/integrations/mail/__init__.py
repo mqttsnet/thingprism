@@ -1,16 +1,18 @@
 """Sending email over SMTP: the server's only way to send mail.
 
-A workspace admin sets the server (host, port, encryption, sign-in, sender). Errors come back as
+Two kinds of server use it. A workspace admin sets one for invitations and notifications (host, port,
+encryption, sign-in, sender); whoever deploys ThingPrism may set one with ``THINGPRISM_SMTP_*`` for
+sign-up codes and super admin test mail (``SmtpMailer``). Errors come back as
 ``MailError`` with a message the admin can act on: most mailbox providers want an app password
 (授权码) rather than the login password, and 465/587 each go with one kind of encryption.
 """
 
 import smtplib
 import ssl
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
-from typing import Literal
+from typing import Literal, Protocol
 
 Security = Literal["none", "starttls", "ssl"]
 
@@ -23,7 +25,7 @@ class Server:
     port: int
     security: Security
     username: str
-    password: str | None
+    password: str | None = field(repr=False)
     from_address: str
     from_name: str = ""
 
@@ -42,6 +44,20 @@ class MailError(Exception):
         self.code = code
         self.message = message
         self.detail = detail
+
+
+class Mailer(Protocol):
+    def send(self, mail: Mail) -> None: ...
+
+
+@dataclass(frozen=True)
+class SmtpMailer:
+    """The installation's own mail server, set with ``THINGPRISM_SMTP_*``."""
+
+    server: Server
+
+    def send(self, mail: Mail) -> None:
+        send(self.server, mail)
 
 
 def build(server: Server, mail: Mail) -> EmailMessage:

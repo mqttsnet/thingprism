@@ -88,6 +88,8 @@ export interface SettingsEntry {
   order?: number
   icon?: Component
   minRole?: Role
+  /** Only super admins see it: installation-wide administration, above any workspace role. */
+  superadmin?: boolean
   /** One line under the page title. */
   description?: string
 }
@@ -135,10 +137,11 @@ export interface SettingsTreeGroup extends SettingsGroup {
   pages: (NavPage & { description?: string })[]
 }
 
-/** Settings pages `role` may open, grouped and in order. */
+/** Settings pages `role` (and a super admin, with `superadmin`) may open, grouped and in order. */
 export function settingsTree(
   records: RouteRecordNormalized[],
   role: string | null | undefined,
+  superadmin = false,
 ): SettingsTreeGroup[] {
   const entries = records
     .filter((r) => r.meta.settings && r.name)
@@ -146,7 +149,7 @@ export function settingsTree(
   return SETTINGS_GROUPS.map((group) => ({
     ...group,
     pages: entries
-      .filter((e) => e.group === group.key && atLeast(role, e.minRole))
+      .filter((e) => e.group === group.key && atLeast(role, e.minRole) && (superadmin || !e.superadmin))
       .sort(byOrder)
       .map((e) => ({ key: e.name, label: e.label, icon: e.icon, section: group.key, description: e.description })),
   })).filter((group) => group.pages.length > 0)

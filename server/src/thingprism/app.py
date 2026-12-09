@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from email.utils import parseaddr
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -20,10 +21,13 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
+from thingprism.integrations.mail import Server, SmtpMailer
+from thingprism.integrations.oauth import OAuthClient, OAuthProvider
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.integrations.web import Outbound
 from thingprism.modules.accounts import api as accounts_api
 from thingprism.modules.accounts.service import SessionHub
+from thingprism.modules.admin import api as admin_api
 from thingprism.modules.agent import api as agent_api
 from thingprism.modules.agent.runner import AgentRunner
 from thingprism.modules.agent.service import Deps as AgentDeps
@@ -38,6 +42,7 @@ from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.dispatch import api as dispatch_api
 from thingprism.modules.dispatch import embedded
 from thingprism.modules.identity import api as identity_api
+from thingprism.modules.identity import oauth as identity_oauth
 from thingprism.modules.identity import service as identity
 from thingprism.modules.insights import api as insights_api
 from thingprism.modules.mcp import api as mcp_api
@@ -132,11 +137,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
         origins=_official_origins(settings),
     )
+    app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
+    # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
+    # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
+    app.state.system_mailer = _system_mailer(settings)
+    _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
     app.include_router(health.router)
     app.include_router(identity_api.router)
+    app.include_router(admin_api.router)
     app.include_router(workspace_api.router)
     app.include_router(media_api.router)
     app.include_router(content_api.router)
@@ -189,6 +200,34 @@ def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> 
     if not settings.setup_token:
         log.warning("Setup token: %s", token)
     return token
+
+
+def _system_mailer(settings: Settings) -> SmtpMailer | None:
+    if not settings.smtp_host:
+        return None
+    name, address = parseaddr(settings.mail_from or settings.smtp_username or "")
+    return SmtpMailer(
+        Server(
+            host=settings.smtp_host,
+            port=settings.smtp_port,
+            security=settings.smtp_security,
+            username=settings.smtp_username or "",
+            password=settings.smtp_password.get_secret_value() if settings.smtp_password else None,
+            from_address=address,
+            from_name=name,
+        )
+    )
+
+
+def _log_sign_in_providers(settings: Settings, clients: dict[OAuthProvider, OAuthClient]) -> None:
+    """Deployers register this callback address with Google or GitHub."""
+    base = settings.public_url or "<this server's address>"
+    for provider, client in clients.items():
+        log.info(
+            "Sign-in with %s is on. Callback: %s/api/auth/oauth/%s/callback", client.name, base, provider
+        )
+    if clients and not settings.public_url:
+        log.warning("Set THINGPRISM_PUBLIC_URL so the sign-in callback address is right behind a proxy")
 
 
 def _mount_spa(app: FastAPI, dist: Path) -> None:

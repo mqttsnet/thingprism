@@ -47,14 +47,21 @@ describe('navigation', () => {
 
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-mail', 'settings-official', 'settings-audit']],
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members']],
       ['system', ['settings-about']],
+    ])
+  })
+
+  it('adds user and registration administration for super admins, whatever their workspace role', () => {
+    expect(keys(settingsTree(router.getRoutes(), 'viewer', true)).at(-1)).toEqual([
+      'system',
+      ['settings-users', 'settings-registration', 'settings-about'],
     ])
   })
 
@@ -126,14 +133,19 @@ describe('route guard', () => {
     sessionWith({})
     expect(await guard(to('home', '/w/abc'))).toEqual({ name: 'login', query: { redirect: '/w/abc' } })
     expect(await guard(to('login', '/login', { public: true }))).toBe(true)
+    expect(await guard(to('register', '/register', { public: true }))).toBe(true)
   })
 
   it('sends logged-in users from public pages to their first workspace', async () => {
     sessionWith({
-      user: { id: 'u', email: 'a@b.c', display_name: 'A' },
+      user: { id: 'u', email: 'a@b.c', display_name: 'A', is_superadmin: false },
       workspaces: [{ id: 'w1', name: 'W', role: 'owner' }],
     })
     expect(await guard(to('login', '/login', { public: true }))).toEqual({
+      name: 'home',
+      params: { workspaceId: 'w1' },
+    })
+    expect(await guard(to('register', '/register', { public: true }))).toEqual({
       name: 'home',
       params: { workspaceId: 'w1' },
     })
@@ -143,7 +155,7 @@ describe('route guard', () => {
   it('opens invitation links with or without a session', async () => {
     sessionWith({})
     expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
-    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A' }, workspaces: [{ id: 'w1', name: 'W', role: 'owner' }] })
+    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A', is_superadmin: false }, workspaces: [{ id: 'w1', name: 'W', role: 'owner' }] })
     expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
     expect(router.resolve('/invite/abc').name).toBe('invite')
   })

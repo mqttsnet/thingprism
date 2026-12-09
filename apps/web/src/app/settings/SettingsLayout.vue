@@ -3,6 +3,7 @@ import { NMenu, NSelect, type MenuOption } from 'naive-ui'
 import { computed, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { useSession } from '@/app/auth/session'
 import { useWorkspace } from '@/app/useWorkspace'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
@@ -16,8 +17,9 @@ import { settingsTree } from '../navigation'
 const route = useRoute()
 const router = useRouter()
 const { workspaceId, workspace, role } = useWorkspace()
+const session = useSession()
 
-const tree = computed(() => settingsTree(router.getRoutes(), role.value))
+const tree = computed(() => settingsTree(router.getRoutes(), role.value, session.user?.is_superadmin))
 const current = computed(() => tree.value.flatMap((g) => g.pages).find((p) => p.key === route.name))
 const currentGroup = computed(() => tree.value.find((g) => g.pages.some((p) => p.key === route.name)))
 

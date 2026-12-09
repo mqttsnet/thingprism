@@ -32,6 +32,7 @@ export const APP_NAME = 'ThingPrism'
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('./auth/LoginPage.vue'), meta: { public: true, title: '登录' } },
   { path: '/setup', name: 'setup', component: () => import('./auth/SetupPage.vue'), meta: { public: true, title: '初始化' } },
+  { path: '/register', name: 'register', component: () => import('./auth/RegisterPage.vue'), meta: { public: true, title: '注册' } },
   ...openRoutes,
   {
     path: '/w/:workspaceId',
@@ -79,7 +80,7 @@ export const router = createRouter({ history: createWebHistory(), routes })
 function firstSettingsPage(to: RouteLocationNormalized) {
   const session = useSession()
   const role = session.workspaces.find((w) => w.id === to.params.workspaceId)?.role
-  const first = settingsTree(router.getRoutes(), role)[0]?.pages[0]
+  const first = settingsTree(router.getRoutes(), role, session.user?.is_superadmin)[0]?.pages[0]
   return first ? { name: first.key, params: to.params } : { name: 'home', params: to.params }
 }
 
@@ -90,7 +91,8 @@ export async function guard(to: RouteLocationNormalized) {
   if (session.setupRequired) return to.name === 'setup' ? true : { name: 'setup' }
   if (to.meta.open) return true
   if (!session.user) {
-    return to.name === 'login' ? true : { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
+    if (to.name === 'login' || to.name === 'register') return true
+    return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
   if (to.meta.public || to.name === 'root') {
     const workspaceId = session.defaultWorkspaceId

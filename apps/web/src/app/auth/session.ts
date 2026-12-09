@@ -6,6 +6,7 @@ import { ApiError, api, unwrap, type Schemas } from '@/shared/api/client'
 type User = Schemas['UserOut']
 type Workspace = Schemas['WorkspaceOut']
 export type SetupForm = Schemas['SetupIn']
+export type RegisterForm = Schemas['RegisterIn']
 
 /** Who is logged in, which workspaces they belong to, and whether first-run setup is pending. */
 export const useSession = defineStore('session', () => {
@@ -42,10 +43,15 @@ export const useSession = defineStore('session', () => {
     await load()
   }
 
+  async function register(form: RegisterForm): Promise<void> {
+    await unwrap(api.POST('/api/register', { body: form }))
+    await load()
+  }
+
   async function logout(): Promise<void> {
     await unwrap(api.POST('/api/auth/logout'))
     await load()
   }
 
-  return { loaded, setupRequired, user, workspaces, defaultWorkspaceId, load, login, setup, logout }
+  return { loaded, setupRequired, user, workspaces, defaultWorkspaceId, load, login, setup, register, logout }
 })

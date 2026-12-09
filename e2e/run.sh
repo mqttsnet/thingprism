@@ -8,10 +8,10 @@
 #   4. tear the stack down, volumes included
 #
 # The Playwright container joins the stack's network as `e2e-runner`; the tests serve a scripted
-# model and search service there (e2e/tests/mock-services.ts). deploy/compose/compose.e2e.yaml adds
-# stand-in platform sites (tools/mock-platforms) as `mock-platforms`, which accounts log in and
-# publish to. Personal mode lets ThingPrism
-# generate its secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
+# model, search service, GitHub and mail server there (e2e/tests/mock-services.ts).
+# deploy/compose/compose.e2e.yaml adds stand-in platform sites (tools/mock-platforms) as
+# `mock-platforms`, which accounts log in and publish to. Personal mode lets ThingPrism generate its
+# secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
 #
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
 #
@@ -25,6 +25,13 @@ IMAGE="${1:-thingprism:local}"
 [ "$#" -gt 0 ] && shift
 if [ "$#" -gt 0 ]; then MODES=("$@"); else MODES=(personal team); fi
 PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.2-noble}"
+
+# Sign-in with GitHub goes to the scripted GitHub (as GitHub Enterprise Server) in the test container.
+export THINGPRISM_GITHUB_URL=http://e2e-runner:18080
+export THINGPRISM_GITHUB_CLIENT_ID=e2e-github-client THINGPRISM_GITHUB_CLIENT_SECRET=e2e-github-secret-0001
+# Registration codes go to the mail server in the test container (plain SMTP, no login).
+export THINGPRISM_SMTP_HOST=e2e-runner THINGPRISM_SMTP_PORT=2525 THINGPRISM_SMTP_SECURITY=none
+export THINGPRISM_MAIL_FROM="ThingPrism <noreply@e2e.test>"
 
 compose_file() { [ "$1" = personal ] && echo "$ROOT/deploy/compose/compose.yaml" || echo "$ROOT/deploy/compose/compose.team.yaml"; }
 host_port() { [ "$1" = personal ] && echo 18741 || echo 18742; }

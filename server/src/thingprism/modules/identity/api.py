@@ -1,14 +1,48 @@
-from fastapi import APIRouter, Request, Response
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 
 from thingprism.core.config import Settings
+from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, Unauthorized
-from thingprism.core.security import SESSION_COOKIE
+from thingprism.core.errors import ERROR_RESPONSES, NotFound, Unauthorized
+from thingprism.core.security import SESSION_COOKIE, tokens_match
+from thingprism.integrations.oauth import OAuthClient, OAuthError, authorize_url, fetch_profile
 
-from . import service
-from .schemas import LoginIn, PasswordChange, ProfileUpdate, UserOut
+from . import oauth, service
+from .schemas import (
+    IdentityOut,
+    LoginIn,
+    OAuthProvider,
+    OAuthProviderOut,
+    OAuthStartIn,
+    OAuthStartOut,
+    PasswordChange,
+    ProfileUpdate,
+    UserOut,
+)
 
+log = logging.getLogger("thingprism")
 router = APIRouter(prefix="/api/auth", tags=["auth"], responses=ERROR_RESPONSES)
+
+
+def app_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def secret_box(request: Request) -> SecretBox:
+    return request.app.state.secret_box
+
+
+def oauth_clients(request: Request) -> dict[OAuthProvider, OAuthClient]:
+    return request.app.state.oauth_clients
+
+
+AppSettings = Annotated[Settings, Depends(app_settings)]
+Box = Annotated[SecretBox, Depends(secret_box)]
+Clients = Annotated[dict[OAuthProvider, OAuthClient], Depends(oauth_clients)]
 
 
 @router.post("/login", operation_id="login")
@@ -44,3 +78,142 @@ def update_me(body: ProfileUpdate, user: service.CurrentUser, session: DB) -> Us
 def change_password(body: PasswordChange, request: Request, user: service.CurrentUser, session: DB) -> None:
     """Change the password; other sessions of this user are logged out."""
     service.change_password(session, user, body, request.cookies.get(SESSION_COOKIE))
+
+
+# ---------------------------------------------------------------- Google and GitHub
+
+
+@router.get("/providers", operation_id="listAuthProviders")
+def providers(clients: Clients) -> list[OAuthProviderOut]:
+    """Sign-in providers this deployment offers (``THINGPRISM_GOOGLE_*``, ``THINGPRISM_GITHUB_*``)."""
+    return [OAuthProviderOut(id=provider, name=client.name) for provider, client in clients.items()]
+
+
+@router.post("/oauth/{provider}/start", operation_id="startOAuth")
+def start_oauth(
+    provider: OAuthProvider,
+    body: OAuthStartIn,
+    request: Request,
+    response: Response,
+    session: DB,
+    settings: AppSettings,
+    box: Box,
+    clients: Clients,
+) -> OAuthStartOut:
+    """Begin signing in (or, with ``link``, binding an account). Open the returned ``url`` in the
+    same browser; the provider then returns to ``/api/auth/oauth/{provider}/callback``."""
+    client = clients.get(provider)
+    if client is None:
+        raise NotFound(f"管理员没有开启 {provider.value} 登录", code="oauth_not_configured")
+    link_user = service.current_user(request, session).id if body.link else None
+    attempt = oauth.Attempt.new(
+        provider,
+        redirect_uri=oauth.callback_url(settings, request, provider),
+        next=oauth.safe_next(body.redirect),
+        link_user=link_user,
+    )
+    response.set_cookie(
+        oauth.COOKIE,
+        attempt.seal(box),
+        max_age=oauth.ATTEMPT_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        path=oauth.COOKIE_PATH,
+    )
+    return OAuthStartOut(
+        url=authorize_url(
+            client, redirect_uri=attempt.redirect_uri, state=attempt.state, verifier=attempt.verifier
+        )
+    )
+
+
+@router.get(
+    "/oauth/{provider}/callback",
+    operation_id="finishOAuth",
+    response_class=RedirectResponse,
+    status_code=303,
+    responses={303: {"description": "Back to the web app: signed in, bound, or ``?oauth_error=<code>``"}},
+)
+def finish_oauth(
+    provider: OAuthProvider,
+    request: Request,
+    session: DB,
+    settings: AppSettings,
+    box: Box,
+    clients: Clients,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    """Where the provider sends the browser back. Always redirects to the web app: on success to
+    the page the sign-in started from; on failure with ``oauth_error`` set to one of ``cancelled``,
+    ``expired``, ``not_configured``, ``provider_failed``, ``unavailable`` or a refusal code from
+    ``identity.service.OAuthRefused``."""
+    attempt = oauth.Attempt.open(box, request.cookies.get(oauth.COOKIE))
+
+    def back(path: str) -> RedirectResponse:
+        redirect = RedirectResponse(path, status_code=303)
+        redirect.delete_cookie(oauth.COOKIE, path=oauth.COOKIE_PATH)
+        return redirect
+
+    def fail(reason: str) -> RedirectResponse:
+        if attempt is not None and attempt.link_user is not None:
+            return back(oauth.with_query(attempt.next, oauth_error=reason))
+        params = {"oauth_error": reason}
+        if attempt is not None and attempt.next != "/":
+            params["redirect"] = attempt.next
+        return back(oauth.with_query("/login", **params))
+
+    if attempt is None or attempt.provider != provider or not state or not tokens_match(attempt.state, state):
+        return fail("expired")
+    if error == "access_denied":
+        return fail("cancelled")
+    if error or not code:
+        return fail("provider_failed")
+    client = clients.get(provider)
+    if client is None:
+        return fail("not_configured")
+    binding: UserOut | None = None
+    if attempt.link_user is not None:
+        # Still the same person signed in as when binding started.
+        current = request.cookies.get(SESSION_COOKIE)
+        binding = service.user_for_token(session, current) if current else None
+        if binding is None or binding.id != attempt.link_user:
+            return fail("expired")
+
+    try:
+        profile = fetch_profile(
+            client,
+            code=code,
+            verifier=attempt.verifier,
+            redirect_uri=attempt.redirect_uri,
+            transport=request.app.state.outbound.transport,
+        )
+    except OAuthError as exc:
+        log.warning("%s sign-in failed (%s): %s", client.name, exc.code, exc.detail)
+        return fail(exc.code)
+
+    try:
+        if binding is not None:
+            service.link_identity(session, binding, provider, profile)
+            return back(oauth.with_query(attempt.next, oauth_linked=provider.value))
+        user = service.user_for_profile(session, provider, profile)
+    except service.OAuthRefused as exc:
+        log.info("%s sign-in refused (%s) for account %s", client.name, exc.code, profile.label)
+        return fail(exc.code)
+    token = service.start_session(session, user, settings.session_days)
+    redirect = back(attempt.next)
+    service.set_session_cookies(redirect, token, days=settings.session_days, secure=settings.cookie_secure)
+    return redirect
+
+
+@router.get("/identities", operation_id="listIdentities")
+def list_identities(user: service.CurrentUser, session: DB) -> list[IdentityOut]:
+    """Google and GitHub accounts linked to the current user."""
+    return service.list_identities(session, user)
+
+
+@router.delete("/identities/{provider}", status_code=204, operation_id="unlinkIdentity")
+def unlink_identity(provider: OAuthProvider, user: service.CurrentUser, session: DB) -> None:
+    service.unlink_identity(session, user, provider)

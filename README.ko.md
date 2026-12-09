@@ -181,6 +181,10 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 모델과 검색 서비스의 API Key는 서비스 키로 암호화해 저장합니다. `THINGPRISM_SECRET_KEY`(16자 이상)나 `THINGPRISM_SECRET_KEY_FILE`을 설정하지 않으면 `/data/secret-key`에 생성되므로 데이터 볼륨과 함께 백업하세요. 키가 바뀌면 관리자가 API Key를 다시 입력해야 합니다.
 
+선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 「设置 → 登录方式」에서 연결하세요.
+
+선택 사항: 이메일 인증 코드로 가입을 열 수 있습니다. 메일 발송은 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 설정합니다. 첫 관리자가 슈퍼 관리자입니다. 「设置 → 系统 → 注册与登录」에서 테스트 메일을 보내고, 가입을 열고, 이메일 도메인을 제한할 수 있습니다. 새 사용자는 자기 워크스페이스를 받습니다. 「设置 → 系统 → 用户」에서 사용자 생성과 비활성화, 비밀번호 재설정, 슈퍼 관리자 지정을 할 수 있습니다. 이 메일 설정은 가입 코드와 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 邮件服务」에서 설정한 메일 서버로 보냅니다.
+
 ### 다른 컴퓨터에서 실행 노드 실행
 
 계정은 기본적으로 서버의 내장 실행 노드를 사용합니다. 일부 계정의 브라우저를 다른 컴퓨터에 두려면 '执行节点'(실행 노드) 페이지에서 노드를 추가하세요. 일회용 토큰과 실행 명령이 표시됩니다:

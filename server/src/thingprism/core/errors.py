@@ -51,6 +51,11 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class TooManyRequests(AppError):
+    status = 429
+    code = "too_many_requests"
+
+
 class BadGateway(AppError):
     """An outside service (model, search, web page) failed or answered with something unusable."""
 

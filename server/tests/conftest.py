@@ -24,6 +24,8 @@ from thingprism.modules.identity.schemas import NewUser
 from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
 
+from .fakes import FakeMailer
+
 SETUP_TOKEN = "test-setup-token"
 SECRET_KEY = "test-secret-key-for-sealing-0001"
 OWNER = {"email": "owner@example.com", "display_name": "Owner", "password": "correct horse battery"}
@@ -78,6 +80,16 @@ def clean_database(app: FastAPI) -> Iterator[None]:
 def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def mailer(app: FastAPI) -> Iterator[FakeMailer]:
+    """The deployer's mail server is configured; messages are kept instead of sent."""
+    fake = FakeMailer()
+    previous = app.state.system_mailer
+    app.state.system_mailer = fake
+    yield fake
+    app.state.system_mailer = previous
 
 
 def use_csrf(client: TestClient) -> None:

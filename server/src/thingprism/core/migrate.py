@@ -9,7 +9,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine, inspect, text
 from sqlalchemy.engine import make_url
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
             connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             connection.commit()
         try:
+            _adopt_sign_in_preview(connection)
             config = alembic_config(url)
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
@@ -66,6 +67,22 @@ def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
                 connection.commit()
     return backup
+
+
+def _adopt_sign_in_preview(connection: Connection) -> None:
+    """Bring a database made by the sign-in preview image onto this history.
+
+    That image (0.0.1, December 2026) numbered its two migrations 0004 and 0005, which here mean
+    other changes; its migrations are 0012 and 0013 here. Its databases are told apart by the
+    ``user_identities`` table, which no other database has before 0012. They go back to 0003, the
+    last revision the two histories share, so 0004-0011 run; 0012 and 0013 find their tables in place.
+    """
+    current = MigrationContext.configure(connection).get_current_revision()
+    if current in {"0004", "0005"} and inspect(connection).has_table("user_identities"):
+        log.warning(
+            "Database from the sign-in preview (revision %s): applying the revisions it lacks", current
+        )
+        connection.execute(text("UPDATE alembic_version SET version_num = '0003'"))
 
 
 def _backup_sqlite(url: str, backup_dir: Path, revision: str) -> Path:
