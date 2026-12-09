@@ -40,11 +40,12 @@ async function openTab(page: Page, name: string) {
 }
 
 async function exportPackage(page: Page) {
+  // A menu still fading out from an earlier export ignores clicks (see exportFile in works.spec.ts).
+  const label = '下载发布包（文案和按顺序编号的图片）'
+  const menu = page.locator('.n-dropdown-menu').filter({ has: page.getByText(label, { exact: true }) })
+  await expect(menu).toBeHidden()
   await page.getByRole('button', { name: '导出' }).click()
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByText('下载发布包（文案和按顺序编号的图片）', { exact: true }).click(),
-  ])
+  const [download] = await Promise.all([page.waitForEvent('download'), menu.getByText(label, { exact: true }).click()])
   return { name: download.suggestedFilename(), entries: unzip(await readFile((await download.path())!)) }
 }
 

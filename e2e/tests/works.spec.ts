@@ -19,8 +19,12 @@ const IMAGES = [
 ]
 
 async function exportFile(page: Page, label: string): Promise<{ name: string; bytes: Buffer }> {
+  // After the previous export the menu stays on screen while it fades out, and it ignores clicks
+  // on its items meanwhile: an item clicked then starts no download. Open it only once it is gone.
+  const menu = page.locator('.n-dropdown-menu').filter({ has: page.getByText(label, { exact: true }) })
+  await expect(menu).toBeHidden()
   await page.getByRole('button', { name: '导出' }).click()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByText(label, { exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), menu.getByText(label, { exact: true }).click()])
   return { name: download.suggestedFilename(), bytes: await readFile((await download.path())!) }
 }
 
