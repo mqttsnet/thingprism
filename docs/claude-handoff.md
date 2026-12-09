@@ -171,6 +171,15 @@
 - 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
 - 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
 
+### AI 任务和 MCP（借鉴 RoxyBrowser）
+
+**状态（2026-12-09）**：已完成，模型用测试中的模拟服务验证；没有接真实模型跑过。取舍见 docs/design-review.md 第 3 节「第五轮借鉴」，流程见 docs/architecture.md「AI 任务」「MCP」。
+
+- 后端：`integrations/llm/tools.py`（两种协议的非流式工具调用），`modules/agent`（工具 `tools.py`、模板 `templates.py`、状态机 `service.py`、执行线程 `runner.py`、接口 `api.py`），`modules/mcp`（访问令牌和 JSON-RPC），迁移 `0010`。`ai.service` 新增 `agent_model`、`agent_endpoint`、`propose`（把文字写成建议），`content.service` 新增只读的 `variant_review`。通知新增「AI 任务等你确认」「定时 AI 任务的结果」两类。
+- 测试：`server/tests/test_agent.py` 覆盖两种协议的往返、参数错误、查看后报告、幂等创建、没有模型、发布等确认并以批准人身份执行、拒绝、发布数量上限、写成建议、未知工具和出错、连续出错和步数上限、停止后追加要求、可见范围和角色、重启恢复、定时计算和跳过；`test_mcp.py` 覆盖令牌只显示一次、撤销和操作记录、认证（无令牌、错令牌、别的工作区、外站 Origin、过期）、完整会话、角色与令牌权限组合、写作类工具留下建议并跟随角色变化。`tests/fakes.py` 的模拟模型可以按脚本调用工具。
+- 前端：`features/agent/`：「AI 任务」分组（全部任务、定时任务）、任务详情（步骤、确认卡片、停止、追加要求、报告里的站内链接）、「设置 → MCP 与令牌」（创建令牌、客户端配置、工具清单），工作台「需要处理」的等你确认，「新建 AI 任务」。`renderLight` 支持 `/w/…` 站内链接。
+- 浏览器测试：`e2e/tests/zzzz-agent.spec.ts` 覆盖发起任务、先查看再停下等确认、工作台提醒、批准后完成并打开报告里的链接、追加要求取消发布再次确认、定时任务立即运行、只读令牌通过 MCP 只看到查看类工具、撤销后 401，以及容器重建后任务和定时任务还在。`e2e/tests/mock-services.ts` 的模拟模型支持非流式的工具调用。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。

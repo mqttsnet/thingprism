@@ -6,11 +6,13 @@
 
 Self-hosted content operations workbench for individuals and small teams who publish text-and-image content on several platforms. Write a **work** once, derive a **variant** for each platform, and publish it through **platform accounts** that each have their own browser environment and proxy. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
 
+An AI agent does routine work with the same tools, from the morning check to scheduling a post, and always asks before it publishes. A built-in MCP server lets Claude Code, Claude Desktop, Cursor and other clients use those tools with a personal access token.
+
 **Supported platforms 支持的平台**
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布。[中文说明见下方](#中文说明)。
+可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布、AI 任务与 MCP。[中文说明见下方](#中文说明)。
 
 > **0.0.1 is a preview.** Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Keep backups and do not rely on it for production data yet.
 
@@ -93,6 +95,8 @@ Use ThingPrism only with accounts you own or are authorized to operate, and foll
 ## 中文说明
 
 ThingPrism 是可自托管的内容运营工作台，面向在多个平台发布图文的个人和小团队：一份**作品**撰写和修订，为每个平台派生**平台稿**，由**平台账号**发出；每个账号有自己的浏览器环境和代理，登录和验证始终由人完成，同一份内容不会被重复提交。
+
+**AI 任务与 MCP**：一句话交代一件事，AI 用同一套功能去做（巡检、写稿、生成平台稿、检查登录、排期发布），发布前一定先问你；可以定时运行。内置 MCP 服务，Claude Code、Claude Desktop、Cursor 等客户端用个人访问令牌连接，权限不超过本人角色。
 
 > **0.0.1 是预览版。** 小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。请做好备份，暂不要用于生产数据。
 

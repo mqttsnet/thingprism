@@ -98,6 +98,8 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Works and revisions** | Rich text-and-image editor; drafts that detect conflicting edits across windows; immutable saved revisions you can restore |
 | **Assets and export** | Image library with content-addressed storage; images in use cannot be deleted. Export to offline HTML, Markdown and plain text |
 | **AI assistance** | Any OpenAI-compatible model writes outlines and first drafts and rewrites a selection. Its output becomes a suggestion and changes nothing until you accept it |
+| **AI tasks** | Describe a job in a sentence and the AI does it with ThingPrism's own tools: look things up, draft, derive variants, check logins, schedule publishes, each step in view. Publishing always waits for your approval and text changes arrive as suggestions. Tasks can run daily or weekly, with templates for routine chores |
+| **MCP server** | Claude Code, Claude Desktop, Cursor and other MCP clients use the same tools with a personal access token limited to read, write or publish and never beyond the member's role; revoke it at any time |
 | **Sources** | Web pages, notes and documents (PDF, DOCX, Markdown) kept with each work and used as AI context; optional web search through SearXNG or Brave |
 | **Platform variants** | One variant per platform from a master work, with that platform's fields, length limits and cover cropping. Master changes are offered for comparison and never overwrite manual edits |
 | **Accounts and environments** | One isolated browser profile and proxy per account, one operation per account at a time. Log in or take over through a remote view without seeing cookies. Logins are checked before scheduled publishes, and each account has a details drawer with its timeline |
@@ -260,6 +262,7 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Done (simulated platforms) |
 | M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Done except the 1.0 release |
 | Account operations | Batch changes, bulk proxy import, login checks, account timeline, bulk add and CSV export | Done (0.0.1) |
+| AI tasks and MCP | Tool-calling agent with approvals, follow-ups, schedules and templates; MCP server with personal access tokens | Done (0.0.1) |
 | Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
 
 Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).
