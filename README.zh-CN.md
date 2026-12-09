@@ -34,13 +34,13 @@
 ---
 
 > [!NOTE]
-> ThingPrism 处于早期开发阶段。M0 至 M2 已完成：部署、登录和工作区；编辑器、修订、素材和导出；AI 辅助和资料。平台稿在 M3 交付。目前请勿用于生产数据。
+> ThingPrism 0.0.1 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
 ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台发布图文内容的个人创作者和小团队。
 
-每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿可以为每个平台派生一份**平台稿**，由对应的平台账号发出。每个账号运行在各自独立的浏览器环境里，经由各自绑定的代理访问平台。同一份内容不会被重复提交。
+每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿为每个平台派生一份**平台稿**，按该平台的字段和限制检查。平台稿由**平台账号**发出：每个账号有自己的浏览器环境和代理，运行在某个**执行节点**上，可以是服务本身，也可以是另一台电脑。登录和验证始终由人完成，同一份内容不会被重复提交。
 
 创作阶段不需要平台账号、AI 模型或外网。ThingPrism 可以作为单个 Docker 容器配合 SQLite 供个人使用，配合 PostgreSQL 供团队使用，也可以作为桌面应用运行在 macOS、Windows 和 Linux 上。
 
@@ -68,22 +68,25 @@ flowchart LR
   RUNNER -- 账号绑定的代理 --> PLATFORMS(["内容平台"])
 ```
 
-所有角色使用同一个镜像。个人模式和桌面应用在一个进程里运行全部角色（`thingprism all`）。团队模式可以横向扩展 `api`，并把 `runner` 节点部署在服务器或成员电脑上。`worker` 随排期任务上线，`runner` 随发布能力在 M4 上线。详见[架构](docs/architecture.md)。
+所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
 
 ## 核心特性
 
-| 特性 | 说明 | 里程碑 |
-|------|------|--------|
-| **作品与修订** | 图文编辑器；可编辑的草稿，多窗口同时编辑时能识别冲突；保存后的修订不可变 | M1 |
-| **素材与导出** | 按内容寻址存储的图片素材库，被引用的素材不会被删除；导出离线 HTML、Markdown 和纯文本 | M1 |
-| **AI 辅助** | 接入任意 OpenAI 兼容模型：生成大纲和初稿、改写选中段落。建议经人工确认后才成为修订 | M2 |
-| **资料** | 摘录和笔记随作品保存，可作为 AI 的上下文 | M2 |
-| **平台稿** | 从母稿为每个平台派生一份平台稿。母稿更新时提示对照，不覆盖人工修改 | M3 |
-| **账号、环境与代理** | 每个账号一个独立的浏览器环境和代理；同一账号同一时间只允许一个操作；成员可以远程接管画面，但拿不到 Cookie | M4 |
-| **安全发布** | 冻结发布快照，请求幂等。结果未知的任务转人工核对，不自动重试 | M4 |
-| **团队** | 工作区与五种角色（所有者、管理员、运营、编辑、只读）；成员管理与审计日志 | M0 / M4 |
-| **复盘** | 发布记录、回执、失败原因和统计；旧数据导入 | M5 |
-| **部署** | Docker（SQLite 或 PostgreSQL），以及 macOS、Windows、Linux 桌面应用 | M0 |
+| 特性 | 说明 |
+|------|------|
+| **作品与修订** | 图文编辑器；可编辑的草稿，多窗口同时编辑时能识别冲突；保存后的修订不可变，可以从历史恢复 |
+| **素材与导出** | 按内容寻址存储的图片素材库，被引用的素材不会被删除；导出离线 HTML、Markdown 和纯文本 |
+| **AI 辅助** | 接入任意 OpenAI 兼容模型：生成大纲和初稿、改写选中段落。模型输出先成为建议，确认后才改动文稿 |
+| **资料** | 网页、笔记和文档（PDF、DOCX、Markdown）随作品保存，可作为 AI 的上下文；可选通过 SearXNG 或 Brave 联网搜索 |
+| **平台稿** | 从母稿为每个平台派生一份平台稿，按平台显示字段和字数限制，裁切封面。母稿更新时提示对照，不覆盖人工修改 |
+| **账号与环境** | 每个账号一个独立的浏览器环境和代理，同一账号同一时间只做一件事。通过远程画面登录或接管，看不到 Cookie。排期发布前自动检查登录，账号详情里有完整的时间线 |
+| **批量管理账号** | 按平台、状态、标签和负责人筛选；批量修改、暂停或检查登录；从表格粘贴或选择 CSV 文件批量添加账号，把清单导出到表格；批量粘贴代理并检测出口 IP |
+| **执行节点** | 内置「本机」节点，其他电脑凭一次性 Token 接入；每个节点保管自己账号的浏览器资料 |
+| **安全发布** | 冻结发布快照，请求幂等；排期日历。结果未知的任务转人工核对，不自动重试 |
+| **团队** | 工作区与五种角色（所有者、管理员、运营、编辑、只读）；邀请链接、按账号授权和操作记录 |
+| **复盘** | 按作品和账号统计结果，失败原因附处理建议；没有接入的平台数据显示为未接入，不做估算 |
+| **维护** | 脱敏诊断包、SQLite 迁移前自动备份、升级演练、只读导入旧版数据 |
+| **部署** | linux/amd64 和 linux/arm64 的 Docker 镜像（SQLite 或 PostgreSQL），以及 macOS、Windows、Linux 桌面应用 |
 
 ## 技术栈
 
@@ -113,28 +116,59 @@ flowchart LR
 | uv | 0.13+ | 可选；未安装时后端命令在开发容器内执行 |
 | Rust | stable | 仅桌面端构建需要 |
 
+只运行 ThingPrism 时只需要 Docker，其余用于开发。
+
 ### 个人模式（Docker + SQLite）
+
+最快的方式是使用 Docker Hub 上的预构建镜像 [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)（linux/amd64、linux/arm64）：
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+打开 <http://127.0.0.1:8736>，用初始化令牌创建第一个管理员。数据库、素材、浏览器资料和服务密钥都保存在 `thingprism-data` 卷中。
+
+使用 Compose（在本仓库目录下）：
 
 ```bash
 git clone https://github.com/mqttsnet/thingprism.git
 cd thingprism
-make image    # 构建 thingprism:local
-make up       # 启动 deploy/compose/compose.yaml
+docker compose -f deploy/compose/compose.yaml up -d
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-打开 <http://127.0.0.1:8736>，用初始化令牌创建第一个管理员。数据保存在 `thingprism-data` 卷中。不想自己构建？跳过 `make image`，直接运行 `docker compose -f deploy/compose/compose.yaml up -d`，会从 Docker Hub 拉取预构建镜像 [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)（linux/amd64、linux/arm64）。
+想运行自己构建的镜像，改用 `make image && make up`。
 
 ### 团队模式（Docker + PostgreSQL）
 
 ```bash
 export THINGPRISM_DB_PASSWORD='请设置强密码'
-THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.yaml up -d
+docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
+设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
 
 模型和搜索服务的 API Key 用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
+
+### 在其他电脑上运行执行节点
+
+账号默认使用服务内置的「本机」执行节点。想把一些账号的浏览器放在另一台电脑上，在「执行节点」页面添加节点，页面会给出一次性 Token 和启动命令：
+
+```bash
+docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
+```
+
+执行节点主动连接服务端，可以位于 NAT 之后。执行节点要和服务端一起升级：两边只接受相同的协议版本。
+
+### 升级
+
+```bash
+docker compose -f deploy/compose/compose.yaml pull
+docker compose -f deploy/compose/compose.yaml up -d
+```
+
+新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。详见[更新与维护](docs/release-maintenance.md)。
 
 ### 桌面应用（macOS、Windows、Linux）
 
@@ -148,10 +182,11 @@ pnpm --filter @thingprism/desktop build
 ### 本地开发
 
 ```bash
-make dev      # API 热重载 + Vite，访问 http://127.0.0.1:5173（初始化令牌：thingprism-dev）
-make check    # 格式、lint、类型、单元测试、OpenAPI 契约、版本一致性
-make test-pg  # 后端测试跑在 PostgreSQL 上
-make image && make smoke && make e2e   # 镜像冒烟测试，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
+make dev       # API 热重载 + Vite，访问 http://127.0.0.1:5173（初始化令牌：thingprism-dev）
+make dev-mock  # 同上，账号登录和发布对接模拟平台页面
+make check     # 格式、lint、类型、单元测试、OpenAPI 契约、版本一致性
+make test-pg   # 后端测试跑在 PostgreSQL 上
+make image && make smoke && make upgrade && make e2e   # 镜像冒烟测试、升级演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
 ```
 
 运行 `make help` 查看全部命令。
@@ -167,14 +202,17 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 配置、数据库、ID、错误、安全、迁移
 │       ├── modules/        # 每个领域一个包：api、service、models、schemas
+│       ├── runner/         # 执行节点：浏览器环境、登录、发布
+│       ├── integrations/   # 浏览器、平台适配、代理、模型、网页读取与搜索
 │       └── migrations/     # Alembic，只前进不回滚
 ├── contracts/              # 由服务端生成的 OpenAPI 文档
 ├── e2e/                    # 针对 Docker 镜像的 Playwright 浏览器测试
+├── tools/mock-platforms/   # 开发和测试用的模拟平台页面
 ├── deploy/
 │   ├── docker/             # 运行镜像
 │   └── compose/            # 个人、团队、开发三套编排
 ├── docs/                   # 产品与工程文档
-└── scripts/                # 版本同步、镜像冒烟测试、品牌资源
+└── scripts/                # 版本同步、镜像冒烟测试、升级演练、品牌资源
 ```
 
 ## 文档
@@ -182,8 +220,8 @@ thingprism/
 | 文档 | 内容 |
 |------|------|
 | [产品蓝图](docs/product-blueprint.md) | 范围、领域模型、目录、分期 |
-| [架构](docs/architecture.md) | 运行形态、进程、技术栈、本地验证 |
-| [更新与维护](docs/release-maintenance.md) | 镜像与桌面端发布、升级、恢复 |
+| [架构](docs/architecture.md) | 运行形态、进程、执行节点协议、技术栈、本地验证 |
+| [更新与维护](docs/release-maintenance.md) | 镜像与桌面端发布、升级、备份、恢复 |
 | [方案评审](docs/design-review.md) | 各项取舍及其依据 |
 | [开发交接](docs/claude-handoff.md) | 里程碑任务与验收标准 |
 
@@ -196,9 +234,11 @@ thingprism/
 | M0 工程骨架 | monorepo、CI、迁移、OpenAPI 类型、首个管理员、工作区、Docker 与桌面端构建 | 已完成 |
 | M1 创作闭环 | 作品库、编辑器、草稿与修订、素材、导出 | 已完成 |
 | M2 AI 与资料 | 模型配置、大纲与初稿、改写、建议、资料 | 已完成 |
-| M3 平台稿 | 平台能力、平台稿、封面裁切、按平台预览与导出 | 下一阶段 |
-| M4 账号与发布 | 成员、账号、环境、代理、执行节点、远程接管、快照、任务、排期 | 计划中 |
-| M5 复盘与 1.0 | 统计、回执、旧数据导入、诊断导出、1.0 发布 | 计划中 |
+| M3 平台稿 | 平台能力、平台稿、封面裁切、按平台预览与导出 | 已完成 |
+| M4 账号与发布 | 成员、账号、环境、代理、执行节点、远程接管、快照、任务、排期 | 已完成（模拟平台） |
+| M5 复盘与 1.0 | 统计、回执、旧数据导入、诊断导出、1.0 发布 | 除 1.0 发版外已完成 |
+| 账号运营 | 批量修改、批量导入代理、登录检查、账号时间线、批量添加与导出 CSV | 已完成（0.0.1） |
+| 下一步 | 用真实平台账号验证发布；发布 1.0 | 计划中 |
 
 各阶段的验收标准见[产品蓝图](docs/product-blueprint.md#5-分期与验收)。
 

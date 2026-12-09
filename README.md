@@ -34,13 +34,13 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism is in early development. Milestones M0–M2 are complete: deployment, sign-in and workspaces; the editor, revisions, assets and export; and AI assistance with sources. Platform variants arrive in M3. Do not use it for production data yet.
+> ThingPrism 0.0.1 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Keep backups and do not rely on it for production data yet.
 
 ## About
 
 ThingPrism is a self-hosted workbench for individuals and small teams who publish text-and-image content on several platforms.
 
-Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform. Each variant is published through the platform account that owns it. Every account runs in its own browser environment behind its own proxy. A publishing job never submits the same content twice.
+Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform, checked against that platform's fields and limits. Each variant is published through a **platform account**. Every account has its own browser environment and its own proxy, and runs on a **runner**: the server itself or another computer. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
 
 Writing needs no platform account, no AI model and no internet access. ThingPrism runs as a single Docker container on SQLite for one person, on PostgreSQL for a team, or as a desktop app on macOS, Windows and Linux.
 
@@ -68,23 +68,25 @@ flowchart LR
   RUNNER -- per-account proxy --> PLATFORMS(["Content platforms"])
 ```
 
-One image runs every role. Personal mode and the desktop app run all roles in a single process (`thingprism all`). Team mode scales `api` and places `runner` nodes on servers or members' computers. `worker` lands with scheduled jobs and `runner` with publishing (M4). See [Architecture](docs/architecture.md).
+One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
 
 ## Core Features
 
-| Feature | Description | Milestone |
-|---------|-------------|-----------|
-| **Works and revisions** | Rich text-and-image editor, an editable draft with conflict detection across windows, immutable saved revisions | M1 |
-| **Assets and export** | Image library with content-addressed storage and reference protection; export to offline HTML, Markdown and plain text | M1 |
-| **AI assistance** | Any OpenAI-compatible model: outlines, first drafts, rewriting a selection. Suggestions are reviewed before they become a revision | M2 |
-| **Sources** | Excerpts and notes kept with each work, usable as context for AI | M2 |
-| **Platform variants** | Derive one variant per platform from a master work. Master changes are offered for comparison, never written over manual edits | M3 |
-| **Accounts, environments and proxies** | One isolated browser environment and proxy per account. One operation per account at a time. Members take over a session without seeing its cookies | M4 |
-| **Safe publishing** | Frozen snapshots, idempotent requests. Jobs with an unknown outcome wait for a person instead of being retried | M4 |
-| **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); member management and audit log | M0 / M4 |
-| **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated | M5 |
-| **Maintenance** | Redacted diagnostics package, upgrade rehearsal, read-only import from the previous app | M5 |
-| **Deployment** | Docker (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux | M0 |
+| Feature | Description |
+|---------|-------------|
+| **Works and revisions** | Rich text-and-image editor; drafts that detect conflicting edits across windows; immutable saved revisions you can restore |
+| **Assets and export** | Image library with content-addressed storage; images in use cannot be deleted. Export to offline HTML, Markdown and plain text |
+| **AI assistance** | Any OpenAI-compatible model writes outlines and first drafts and rewrites a selection. Its output becomes a suggestion and changes nothing until you accept it |
+| **Sources** | Web pages, notes and documents (PDF, DOCX, Markdown) kept with each work and used as AI context; optional web search through SearXNG or Brave |
+| **Platform variants** | One variant per platform from a master work, with that platform's fields, length limits and cover cropping. Master changes are offered for comparison and never overwrite manual edits |
+| **Accounts and environments** | One isolated browser profile and proxy per account, one operation per account at a time. Log in or take over through a remote view without seeing cookies. Logins are checked before scheduled publishes, and each account has a details drawer with its timeline |
+| **Accounts at scale** | Filter by platform, state, tag and owner; change, pause or check many accounts at once; add accounts from a pasted table or a CSV file and export the list for a spreadsheet; paste proxies in bulk and check their exit IP |
+| **Runners** | A built-in runner, plus runners on other computers added with a one-time token. Each runner keeps the browser profiles of its own accounts |
+| **Safe publishing** | Frozen snapshots and idempotent requests; a schedule calendar. Jobs with an unknown outcome wait for a person instead of being retried |
+| **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); invitation links, per-account grants and an audit log |
+| **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated |
+| **Maintenance** | Redacted diagnostics package, automatic SQLite backup before migrations, upgrade rehearsal, read-only import from the previous app |
+| **Deployment** | Docker images for linux/amd64 and linux/arm64 (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux |
 
 ## Tech Stack
 
@@ -114,28 +116,59 @@ One image runs every role. Personal mode and the desktop app run all roles in a 
 | uv | 0.13+ | Optional. Without it, backend commands run in the dev container |
 | Rust | stable | Desktop builds only |
 
+Running ThingPrism needs only Docker. The rest is for development.
+
 ### Personal mode (Docker, SQLite)
+
+The quickest start is the prebuilt image from Docker Hub ([`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism), linux/amd64 and linux/arm64):
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+Open <http://127.0.0.1:8736> and create the first administrator with the setup token. The database, assets, browser profiles and the service key are kept in the `thingprism-data` volume.
+
+With Compose, from a clone of this repository:
 
 ```bash
 git clone https://github.com/mqttsnet/thingprism.git
 cd thingprism
-make image    # build thingprism:local
-make up       # start deploy/compose/compose.yaml
+docker compose -f deploy/compose/compose.yaml up -d
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-Open <http://127.0.0.1:8736> and create the first administrator with the setup token. Data is stored in the `thingprism-data` volume. To skip the build, leave out `make image` and run `docker compose -f deploy/compose/compose.yaml up -d`: it pulls the prebuilt [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism) image (linux/amd64, linux/arm64) from Docker Hub.
+To run your own build instead, use `make image && make up`.
 
 ### Team mode (Docker, PostgreSQL)
 
 ```bash
 export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
-THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.yaml up -d
+docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
+Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
 
 Model and search API keys are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
+
+### Runners on other computers
+
+Accounts use the server's built-in runner unless you choose another. To keep accounts' browsers on another computer, add a runner on the 执行节点 (Runners) page. It shows a one-time token and the command to start the runner there:
+
+```bash
+docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
+```
+
+The runner connects out to the server, so it can sit behind NAT. Upgrade runners together with the server: they only accept the same protocol version.
+
+### Upgrading
+
+```bash
+docker compose -f deploy/compose/compose.yaml pull
+docker compose -f deploy/compose/compose.yaml up -d
+```
+
+Migrations run when the new version starts. On SQLite a backup is written to `/data/backups/` first; on PostgreSQL, take a `pg_dump` before you upgrade. With `docker run`, pull the image and recreate the container on the same volume. See [Release and maintenance](docs/release-maintenance.md).
 
 ### Desktop app (macOS, Windows, Linux)
 
@@ -149,10 +182,11 @@ The build bundles the server and web UI into a sidecar and produces the native i
 ### Development
 
 ```bash
-make dev      # API with hot reload + Vite at http://127.0.0.1:5173 (setup token: thingprism-dev)
-make check    # format, lint, types, unit tests, OpenAPI contract, version sync
-make test-pg  # backend tests on PostgreSQL
-make image && make smoke && make e2e   # image smoke test, then browser tests on SQLite and PostgreSQL
+make dev       # API with hot reload + Vite at http://127.0.0.1:5173 (setup token: thingprism-dev)
+make dev-mock  # the same, with stand-in platform sites to log in and publish to
+make check     # format, lint, types, unit tests, OpenAPI contract, version sync
+make test-pg   # backend tests on PostgreSQL
+make image && make smoke && make upgrade && make e2e   # image smoke test, upgrade rehearsal, browser tests on SQLite and PostgreSQL
 ```
 
 Run `make help` for every target.
@@ -168,14 +202,17 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # config, database, IDs, errors, security, migrations
 │       ├── modules/        # one package per domain: api, service, models, schemas
+│       ├── runner/         # the runner: browser environments, logins, publishing
+│       ├── integrations/   # browser, platform adapters, proxies, models, web reading and search
 │       └── migrations/     # Alembic, forward-only
 ├── contracts/              # OpenAPI document generated from the server
 ├── e2e/                    # Playwright browser tests against the Docker image
+├── tools/mock-platforms/   # stand-in platform sites for development and tests
 ├── deploy/
 │   ├── docker/             # runtime image
 │   └── compose/            # personal, team and development stacks
 ├── docs/                   # product and engineering documents (Chinese)
-└── scripts/                # version sync, image smoke test, brand assets
+└── scripts/                # version sync, image smoke test, upgrade rehearsal, brand assets
 ```
 
 ## Documentation
@@ -183,8 +220,8 @@ thingprism/
 | Document | Contents |
 |----------|----------|
 | [Product blueprint](docs/product-blueprint.md) | Scope, domain model, repository layout, milestones |
-| [Architecture](docs/architecture.md) | Deployment modes, processes, tech stack, local verification |
-| [Release and maintenance](docs/release-maintenance.md) | Image and desktop releases, upgrades, recovery |
+| [Architecture](docs/architecture.md) | Deployment modes, processes, runner protocol, tech stack, local verification |
+| [Release and maintenance](docs/release-maintenance.md) | Image and desktop releases, upgrades, backups, recovery |
 | [Design review](docs/design-review.md) | Decisions and the reasons behind them |
 | [Development handoff](docs/claude-handoff.md) | Milestone tasks and acceptance criteria |
 
@@ -200,6 +237,8 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Done |
 | M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Done (simulated platforms) |
 | M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Done except the 1.0 release |
+| Account operations | Batch changes, bulk proxy import, login checks, account timeline, bulk add and CSV export | Done (0.0.1) |
+| Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
 
 Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).
 
