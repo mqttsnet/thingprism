@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 0.0.1 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
@@ -44,7 +44,11 @@ ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿为每个平台派生一份**平台稿**，按该平台的字段和限制检查。平台稿由**平台账号**发出：每个账号有自己的浏览器环境和代理，运行在某个**执行节点**上，可以是服务本身，也可以是另一台电脑。登录和验证始终由人完成，同一份内容不会被重复提交。
+**海外平台**，通过各平台的官方接口发布（不需要浏览器）：
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿为每个平台派生一份**平台稿**，按该平台的字段和限制检查。平台稿由**平台账号**发出：网页端发布的平台，每个账号有自己的浏览器环境和代理，运行在某个**执行节点**上，可以是服务本身，也可以是另一台电脑；海外平台的账号授权一次后，由服务端通过官方接口发布。登录和验证始终由人完成，同一份内容不会被重复提交。
 
 创作阶段不需要平台账号、AI 模型或外网。ThingPrism 可以作为单个 Docker 容器配合 SQLite 供个人使用，配合 PostgreSQL 供团队使用，也可以作为桌面应用运行在 macOS、Windows 和 Linux 上。
 
@@ -87,6 +91,7 @@ flowchart LR
   WORKER --> DB
   RUNNER -- 租约 --> API
   RUNNER -- 账号绑定的代理 --> PLATFORMS(["内容平台"])
+  WORKER -- 官方接口 --> OVERSEAS(["海外平台"])
 ```
 
 所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
@@ -100,6 +105,7 @@ flowchart LR
 | **AI 辅助** | 接入任意 OpenAI 兼容模型：生成大纲和初稿、改写选中段落。模型输出先成为建议，确认后才改动文稿 |
 | **AI 任务** | 一句话交代一件事，AI 用 ThingPrism 自己的功能去做：查看、写稿、生成平台稿、检查登录、排期发布，每一步都看得到。发布前一定先问你，改文稿只给建议。可以每天或每周定时运行，常用的事有模板 |
 | **MCP 服务** | Claude Code、Claude Desktop、Cursor 等 MCP 客户端用个人访问令牌使用同一套工具；令牌分只读、可修改、可发布，不超过本人角色，随时可以撤销 |
+| **海外平台** | Instagram、Facebook 主页、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布：管理员接入一次各平台的开发者应用，成员在平台自己的页面上授权账号（Bluesky 用应用密码），由服务端直接发布，不需要浏览器、执行节点和代理。授权加密保存、自动续期 |
 | **资料** | 网页、笔记和文档（PDF、DOCX、Markdown）随作品保存，可作为 AI 的上下文；可选通过 SearXNG 或 Brave 联网搜索 |
 | **平台稿** | 从母稿为每个平台派生一份平台稿，按平台显示字段和字数限制，裁切封面。母稿更新时提示对照，不覆盖人工修改 |
 | **账号与环境** | 每个账号一个独立的浏览器环境和代理，同一账号同一时间只做一件事。通过远程画面登录或接管，看不到 Cookie。排期发布前自动检查登录，账号详情里有完整的时间线 |
@@ -263,6 +269,7 @@ thingprism/
 | M5 复盘与 1.0 | 统计、回执、旧数据导入、诊断导出、1.0 发布 | 除 1.0 发版外已完成 |
 | 账号运营 | 批量修改、批量导入代理、登录检查、账号时间线、批量添加与导出 CSV | 已完成（0.0.1） |
 | AI 任务与 MCP | 调用工具的 AI 任务（确认、追加要求、定时、模板）；带个人访问令牌的 MCP 服务 | 已完成（0.0.1） |
+| 海外平台 | 九个平台走官方接口：开发者应用、OAuth 与应用密码授权、自动续期、服务端发布 | 已完成（模拟接口） |
 | 下一步 | 用真实平台账号验证发布；发布 1.0 | 计划中 |
 
 各阶段的验收标准见[产品蓝图](docs/product-blueprint.md#5-分期与验收)。

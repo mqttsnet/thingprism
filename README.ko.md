@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
+> ThingPrism 0.0.1은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky는 공식 API로 발행하며 모의 API에서만 검증했고 실제 플랫폼에서는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
 
 ## 소개
 
@@ -44,7 +44,11 @@ ThingPrism은 여러 플랫폼에 이미지와 글을 함께 발행하는 개인
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 해당 플랫폼의 항목과 제한에 맞는지 검사합니다. 플랫폼별 원고는 **플랫폼 계정**으로 발행합니다. 계정마다 전용 브라우저 환경과 프록시가 있으며, **실행 노드**(서버 자체 또는 다른 컴퓨터)에서 동작합니다. 로그인과 인증은 항상 사람이 하며, 같은 내용이 두 번 제출되지 않습니다.
+**해외 플랫폼**(각 플랫폼의 공식 API로 발행, 브라우저 불필요):
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 해당 플랫폼의 항목과 제한에 맞는지 검사합니다. 플랫폼별 원고는 **플랫폼 계정**으로 발행합니다. 웹 버전으로 발행하는 플랫폼은 계정마다 전용 브라우저 환경과 프록시가 있으며, **실행 노드**(서버 자체 또는 다른 컴퓨터)에서 동작합니다. 해외 플랫폼 계정은 한 번 승인하면 서버가 공식 API로 발행합니다. 로그인과 인증은 항상 사람이 하며, 같은 내용이 두 번 제출되지 않습니다.
 
 작성 단계에는 플랫폼 계정, AI 모델, 인터넷 연결이 필요하지 않습니다. ThingPrism은 개인용으로는 SQLite, 팀용으로는 PostgreSQL과 함께 단일 Docker 컨테이너로 실행하거나, macOS·Windows·Linux 데스크톱 앱으로 실행할 수 있습니다.
 
@@ -87,6 +91,7 @@ flowchart LR
   WORKER --> DB
   RUNNER -- 리스 --> API
   RUNNER -- 계정별 프록시 --> PLATFORMS(["콘텐츠 플랫폼"])
+  WORKER -- 공식 API --> OVERSEAS(["해외 플랫폼"])
 ```
 
 모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
@@ -100,6 +105,7 @@ flowchart LR
 | **AI 지원** | OpenAI 호환 모델로 개요와 초안 작성, 선택 영역 다시 쓰기. 출력은 먼저 제안이 되며, 수락하기 전에는 원고가 바뀌지 않습니다 |
 | **AI 작업** | 할 일을 한 문장으로 말하면 AI가 ThingPrism의 기능으로 처리합니다: 조회, 원고 작성, 플랫폼 버전 생성, 로그인 확인, 게시 예약. 단계마다 보여 주며, 게시는 항상 승인을 기다리고 원고 변경은 제안으로 옵니다. 매일·매주 예약 실행과 템플릿을 제공합니다 |
 | **MCP 서버** | Claude Code, Claude Desktop, Cursor 등 MCP 클라이언트가 개인 액세스 토큰으로 같은 도구를 사용합니다. 권한은 읽기·수정·게시 중에서 고르며 본인 역할을 넘지 않고, 언제든 취소할 수 있습니다 |
+| **해외 플랫폼** | Instagram, Facebook 페이지, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky에 공식 API로 발행합니다. 관리자가 각 플랫폼의 개발자 앱을 한 번 등록하고, 멤버는 플랫폼 페이지에서 계정을 승인합니다(Bluesky는 앱 비밀번호). 발행은 서버가 직접 하며 브라우저, 실행 노드, 프록시가 필요 없습니다. 토큰은 암호화해 저장하고 자동으로 갱신합니다 |
 | **자료** | 웹 페이지, 메모, 문서(PDF, DOCX, Markdown)를 작품과 함께 저장하고 AI 컨텍스트로 활용. SearXNG 또는 Brave를 통한 웹 검색도 선택 가능 |
 | **플랫폼별 원고** | 원본에서 플랫폼마다 원고를 파생하고, 플랫폼별 항목과 글자 수 제한 표시, 커버 자르기를 지원. 원본이 바뀌면 비교를 제안하며, 직접 수정한 내용을 덮어쓰지 않습니다 |
 | **계정과 환경** | 계정마다 독립된 브라우저 프로필과 프록시. 한 계정에서는 한 번에 하나의 작업만 실행. 원격 화면으로 로그인하거나 넘겨받을 수 있으며 쿠키는 보이지 않습니다. 예약 발행 전에 로그인 상태를 자동으로 확인하고, 계정 상세에서 타임라인을 볼 수 있습니다 |
@@ -263,6 +269,7 @@ thingprism/
 | M5 회고와 1.0 | 통계, 접수 정보, 기존 데이터 가져오기, 진단 정보 내보내기, 1.0 릴리스 | 1.0 릴리스 외 완료 |
 | 계정 운영 | 일괄 변경, 프록시 일괄 가져오기, 로그인 확인, 계정 타임라인, 일괄 추가와 CSV 내보내기 | 완료(0.0.1) |
 | AI 작업과 MCP | 도구를 호출하는 AI 작업(승인, 추가 요청, 예약 실행, 템플릿), 개인 액세스 토큰을 쓰는 MCP 서버 | 완료(0.0.1) |
+| 해외 플랫폼 | 9개 플랫폼을 공식 API로: 개발자 앱, OAuth와 앱 비밀번호 승인, 토큰 갱신, 서버에서 발행 | 완료(모의 API) |
 | 다음 단계 | 실제 플랫폼 계정으로 발행 검증, 1.0 릴리스 | 계획 |
 
 단계별 인수 기준은 [제품 청사진](docs/product-blueprint.md#5-分期与验收)을 참고하세요.

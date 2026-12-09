@@ -180,6 +180,16 @@
 - 前端：`features/agent/`：「AI 任务」分组（全部任务、定时任务）、任务详情（步骤、确认卡片、停止、追加要求、报告里的站内链接）、「设置 → MCP 与令牌」（创建令牌、客户端配置、工具清单），工作台「需要处理」的等你确认，「新建 AI 任务」。`renderLight` 支持 `/w/…` 站内链接。
 - 浏览器测试：`e2e/tests/zzzz-agent.spec.ts` 覆盖发起任务、先查看再停下等确认、工作台提醒、批准后完成并打开报告里的链接、追加要求取消发布再次确认、定时任务立即运行、只读令牌通过 MCP 只看到查看类工具、撤销后 401，以及容器重建后任务和定时任务还在。`e2e/tests/mock-services.ts` 的模拟模型支持非流式的工具调用。
 
+### 海外平台（官方接口）
+
+**状态（2026-12-09）**：已完成，九个平台只在模拟接口上验证；没有用真实开发者应用和账号跑过。取舍见 docs/design-review.md 第 3 节「海外平台走官方接口」，流程见 docs/architecture.md「官方接口通道」。
+
+- 后端：`integrations/official/`（`base.py` 和九个连接器：`meta.py` 里的 Instagram、Threads、Facebook，`x.py`、`linkedin.py`、`tiktok.py`、`youtube.py`、`pinterest.py`、`bluesky.py`），`modules/channels`（开发者应用、对外访问地址、授权、令牌续期、签名图片链接、`worker.py` 的发布线程），迁移 `0011`。平台目录新增九个 `channel=official` 的平台（X 的字数按宽字符算 2）。`publishing.service` 新增 `claim_official`、`official_report`；`accounts.service` 新增 `connected`、`official_dispatchable`，官方接口账号不分配执行节点和代理，不能打开浏览器或检查登录。`AccountOut.official` 区分两类账号。
+- 测试：`server/tests/test_official.py` 对每个连接器跑授权、发布和续期，另覆盖 X 的字数、应用密钥只显示提示、回调绑定成员与过期、Instagram 从签名链接取图、Bluesky 应用密码和话题、Facebook 选择主页、提交后无应答等人核对、拒绝直接失败、撤销授权后等重新授权、令牌提前续期、官方接口账号没有浏览器、只有运营及以上能授权。模拟接口在 `tools/mock-platforms/official.py`，开发环境的 mock 服务也挂在 `/official/…`。
+- 前端：`features/channels/`：「设置 → 海外平台」（对外访问地址、回调地址、各平台应用、所需权限和开发者后台链接），`PasswordConnectDialog`（Bluesky 应用密码）、`TargetDialog`（选择主页或画板）。平台账号页：添加对话框按「浏览器发布」「官方接口发布」分组并可搜索，官方接口账号显示授权的账号和发布位置，下一步是「授权」或「选择主页」，菜单有重新授权和断开授权，从平台回来时提示结果。
+- 浏览器测试：`e2e/tests/zzzzz-overseas.spec.ts` 覆盖管理员接入 X 和 Facebook 应用、填写对外访问地址，X 在模拟授权页允许后回来，Facebook 授权后选主页，Bluesky 用应用密码连接，X 从发布对话框发布、Bluesky 通过接口发布，任务详情显示通过官方接口发布，以及容器重建后授权还在、X 再发一次成功。`compose.e2e.yaml` 用 `THINGPRISM_OFFICIAL_ORIGINS` 指向模拟接口。`zz-publishing.spec.ts` 只数自己账号的任务。
+- 上线前要做：用真实开发者应用逐个平台验证授权和发布（各平台审核要求不同：未审核的应用多半只能发仅自己可见的内容），确认接口版本仍有效；部署要有公网 https 地址。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。

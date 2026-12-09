@@ -6,15 +6,21 @@
 
 Self-hosted content operations workbench for individuals and small teams who publish text-and-image content on several platforms. Write a **work** once, derive a **variant** for each platform, and publish it through **platform accounts** that each have their own browser environment and proxy. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
 
+Instagram, Facebook Pages, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published by the server through their official APIs: an admin registers each platform's developer app once, and members authorize their accounts on the platform's own page.
+
 An AI agent does routine work with the same tools, from the morning check to scheduling a post, and always asks before it publishes. A built-in MCP server lets Claude Code, Claude Desktop, Cursor and other clients use those tools with a personal access token.
 
 **Supported platforms 支持的平台**
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布、AI 任务与 MCP。[中文说明见下方](#中文说明)。
+**Overseas platforms 海外平台** (official APIs 官方接口)
 
-> **0.0.1 is a preview.** Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Keep backups and do not rely on it for production data yet.
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布、海外平台官方接口、AI 任务与 MCP。[中文说明见下方](#中文说明)。
+
+> **0.0.1 is a preview.** Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. The overseas platforms are tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 - Source code and documentation: <https://github.com/mqttsnet/thingprism>
 - Issues: <https://github.com/mqttsnet/thingprism/issues>
@@ -74,7 +80,7 @@ The runner connects out to the server, so it can sit behind NAT. Upgrade runners
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `THINGPRISM_DATABASE_URL` | SQLite in `/data` | `postgresql+psycopg://user:password@host:5432/thingprism` for team mode |
-| `THINGPRISM_SECRET_KEY` | generated into `/data/secret-key` | Encrypts stored model and search API keys; at least 16 characters, keep it stable |
+| `THINGPRISM_SECRET_KEY` | generated into `/data/secret-key` | Encrypts stored API keys, developer app secrets and account authorizations; at least 16 characters, keep it stable |
 | `THINGPRISM_SECRET_KEY_FILE` | | A file holding the secret key, for example a Docker secret |
 | `THINGPRISM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `THINGPRISM_SETUP_TOKEN` | generated into `/data/setup-token` | Token for creating the first administrator |
@@ -83,6 +89,8 @@ The runner connects out to the server, so it can sit behind NAT. Upgrade runners
 | `THINGPRISM_LOGIN_CHECK_LEAD_HOURS` | `2` | Check logins of accounts with a post scheduled this soon; `0` turns it off |
 | `THINGPRISM_NOTIFY_DELAY_SECONDS` | `120` | How long a member's email notifications wait before going out together in one message |
 | `THINGPRISM_MAX_UPLOAD_MB` | `512` | Largest single asset upload |
+
+Overseas platforms send the browser back to `https://<your address>/api/channels/callback` after authorizing, and Instagram, Threads and TikTok photo posts download pictures from your server: serve ThingPrism at a public HTTPS address and enter it in **Settings → 海外平台**.
 
 ## Upgrading
 
@@ -96,9 +104,11 @@ Use ThingPrism only with accounts you own or are authorized to operate, and foll
 
 ThingPrism 是可自托管的内容运营工作台，面向在多个平台发布图文的个人和小团队：一份**作品**撰写和修订，为每个平台派生**平台稿**，由**平台账号**发出；每个账号有自己的浏览器环境和代理，登录和验证始终由人完成，同一份内容不会被重复提交。
 
+**海外平台**：Instagram、Facebook 主页、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 由服务端通过官方接口发布。管理员在「设置 → 海外平台」接入一次各平台的开发者应用并填写对外访问地址（建议 https），成员在平台自己的页面上授权账号（Bluesky 用应用密码），不需要浏览器、执行节点和代理。
+
 **AI 任务与 MCP**：一句话交代一件事，AI 用同一套功能去做（巡检、写稿、生成平台稿、检查登录、排期发布），发布前一定先问你；可以定时运行。内置 MCP 服务，Claude Code、Claude Desktop、Cursor 等客户端用个人访问令牌连接，权限不超过本人角色。
 
-> **0.0.1 是预览版。** 小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。请做好备份，暂不要用于生产数据。
+> **0.0.1 是预览版。** 小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。海外平台的官方接口只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 **标签**：`0.0.1`、`0.0`（最新的 0.0.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`，内置 Chromium。0.0.x 期间标签会随修复重新构建，需要固定版本请使用 digest。
 

@@ -34,7 +34,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Keep backups and do not rely on it for production data yet.
+> ThingPrism 0.0.1 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 ## About
 
@@ -44,7 +44,11 @@ ThingPrism is a self-hosted workbench for individuals and small teams who publis
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform, checked against that platform's fields and limits. Each variant is published through a **platform account**. Every account has its own browser environment and its own proxy, and runs on a **runner**: the server itself or another computer. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
+**Overseas platforms**, published through each platform's official API (no browser needed):
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform, checked against that platform's fields and limits. Each variant is published through a **platform account**. An account on a website-published platform has its own browser environment and its own proxy, and runs on a **runner**: the server itself or another computer. An account on an overseas platform is authorized once and published by the server through the official API. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
 
 Writing needs no platform account, no AI model and no internet access. ThingPrism runs as a single Docker container on SQLite for one person, on PostgreSQL for a team, or as a desktop app on macOS, Windows and Linux.
 
@@ -87,6 +91,7 @@ flowchart LR
   WORKER --> DB
   RUNNER -- leases --> API
   RUNNER -- per-account proxy --> PLATFORMS(["Content platforms"])
+  WORKER -- official APIs --> OVERSEAS(["Overseas platforms"])
 ```
 
 One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
@@ -100,6 +105,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **AI assistance** | Any OpenAI-compatible model writes outlines and first drafts and rewrites a selection. Its output becomes a suggestion and changes nothing until you accept it |
 | **AI tasks** | Describe a job in a sentence and the AI does it with ThingPrism's own tools: look things up, draft, derive variants, check logins, schedule publishes, each step in view. Publishing always waits for your approval and text changes arrive as suggestions. Tasks can run daily or weekly, with templates for routine chores |
 | **MCP server** | Claude Code, Claude Desktop, Cursor and other MCP clients use the same tools with a personal access token limited to read, write or publish and never beyond the member's role; revoke it at any time |
+| **Overseas platforms** | Instagram, Facebook Pages, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky through their official APIs. An admin registers each platform's developer app once; members authorize accounts on the platform's own page (Bluesky uses an app password); the server publishes with no browser, runner or proxy. Tokens are sealed and renewed automatically |
 | **Sources** | Web pages, notes and documents (PDF, DOCX, Markdown) kept with each work and used as AI context; optional web search through SearXNG or Brave |
 | **Platform variants** | One variant per platform from a master work, with that platform's fields, length limits and cover cropping. Master changes are offered for comparison and never overwrite manual edits |
 | **Accounts and environments** | One isolated browser profile and proxy per account, one operation per account at a time. Log in or take over through a remote view without seeing cookies. Logins are checked before scheduled publishes, and each account has a details drawer with its timeline |
@@ -263,6 +269,7 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Done except the 1.0 release |
 | Account operations | Batch changes, bulk proxy import, login checks, account timeline, bulk add and CSV export | Done (0.0.1) |
 | AI tasks and MCP | Tool-calling agent with approvals, follow-ups, schedules and templates; MCP server with personal access tokens | Done (0.0.1) |
+| Overseas platforms | Nine platforms through official APIs: developer apps, OAuth and app-password authorization, token renewal, server-side publishing | Done (stand-in APIs) |
 | Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
 
 Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).

@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。バックアップを取り、本番データにはまだ使用しないでください。
+> ThingPrism 0.0.1 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
 
 ## 概要
 
@@ -44,7 +44,11 @@ ThingPrism は、複数のプラットフォームで画像付きの記事を発
 
 ![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
 
-コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、そのプラットフォームの項目と制限でチェックします。プラットフォーム別原稿は**プラットフォームアカウント**から投稿します。各アカウントは専用のブラウザ環境とプロキシを持ち、**実行ノード**（サーバー自身または別の PC）で動作します。ログインと認証は常に人が行い、同じ内容が二重に投稿されることはありません。
+**海外プラットフォーム**（各プラットフォームの公式 API から投稿、ブラウザー不要）：
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、そのプラットフォームの項目と制限でチェックします。プラットフォーム別原稿は**プラットフォームアカウント**から投稿します。Web 版から投稿するプラットフォームでは、各アカウントが専用のブラウザ環境とプロキシを持ち、**実行ノード**（サーバー自身または別の PC）で動作します。海外プラットフォームのアカウントは一度認可すれば、サーバーが公式 API で投稿します。ログインと認証は常に人が行い、同じ内容が二重に投稿されることはありません。
 
 執筆にはプラットフォームのアカウントも AI モデルもインターネット接続も必要ありません。ThingPrism は、個人なら SQLite、チームなら PostgreSQL と組み合わせた単一の Docker コンテナとして、または macOS・Windows・Linux のデスクトップアプリとして動作します。
 
@@ -87,6 +91,7 @@ flowchart LR
   WORKER --> DB
   RUNNER -- リース --> API
   RUNNER -- アカウント専用プロキシ --> PLATFORMS(["コンテンツプラットフォーム"])
+  WORKER -- 公式 API --> OVERSEAS(["海外プラットフォーム"])
 ```
 
 すべてのロールをひとつのイメージで実行します。既定の `thingprism all` は、API と Web UI の提供、予約の処理、組み込みの実行ノードをひとつのプロセスで動かし、個人モード・チームモード・デスクトップアプリのいずれもこれで起動します。`thingprism runner` は別の PC で実行ノードを動かします。実行ノードはサーバーへ外向きに接続するため、NAT の内側にも置けます。詳しくは[アーキテクチャ](docs/architecture.md)（中国語）を参照してください。
@@ -100,6 +105,7 @@ flowchart LR
 | **AI 支援** | OpenAI 互換の任意のモデルで、構成案や初稿の作成、選択範囲の書き換え。出力はまず提案となり、承認するまで原稿は変わりません |
 | **AI タスク** | やりたいことを一文で伝えると、AI が ThingPrism の機能で進めます：確認、執筆、プラットフォーム版の作成、ログイン確認、投稿の予約。各ステップが見え、投稿は必ず承認を待ち、原稿の変更は提案として届きます。毎日・毎週の定期実行とテンプレートがあります |
 | **MCP サーバー** | Claude Code、Claude Desktop、Cursor などの MCP クライアントが個人アクセストークンで同じツールを使えます。権限は読み取り・変更・投稿から選べ、本人のロールを超えず、いつでも取り消せます |
+| **海外プラットフォーム** | Instagram、Facebook ページ、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky に公式 API で投稿します。管理者が各プラットフォームの開発者アプリを一度登録し、メンバーはプラットフォームのページでアカウントを認可します（Bluesky はアプリパスワード）。投稿はサーバーが直接行い、ブラウザー・実行ノード・プロキシは不要です。トークンは暗号化して保存し、自動で更新します |
 | **資料** | Web ページ、メモ、文書（PDF・DOCX・Markdown）を作品とともに保存し、AI のコンテキストとして利用。SearXNG または Brave によるウェブ検索も可能 |
 | **プラットフォーム別原稿** | 原稿からプラットフォームごとの原稿を派生し、項目・文字数制限の表示とカバー画像の切り抜きに対応。原稿が更新されると差分を提示し、手動の修正を上書きしません |
 | **アカウントと環境** | アカウントごとに独立したブラウザプロファイルとプロキシ。同じアカウントの操作は同時にひとつだけ。リモート画面でログインや引き継ぎができ、Cookie は見えません。予約投稿の前にログイン状態を自動チェックし、アカウント詳細にはタイムラインがあります |
@@ -263,6 +269,7 @@ thingprism/
 | M5 振り返りと 1.0 | 統計、受領情報、旧データのインポート、診断情報の書き出し、1.0 リリース | 1.0 リリース以外は完了 |
 | アカウント運用 | 一括変更、プロキシの一括インポート、ログインチェック、アカウントのタイムライン、一括追加と CSV 書き出し | 完了（0.0.1） |
 | AI タスクと MCP | ツールを呼び出す AI タスク（承認、追加の指示、定期実行、テンプレート）、個人アクセストークン付きの MCP サーバー | 完了（0.0.1） |
+| 海外プラットフォーム | 9 つのプラットフォームを公式 API で：開発者アプリ、OAuth とアプリパスワードによる認可、トークン更新、サーバーからの投稿 | 完了（模擬 API） |
 | 次の段階 | 実際のプラットフォームアカウントでの投稿検証、1.0 リリース | 計画中 |
 
 各段階の受け入れ基準は[製品ブループリント](docs/product-blueprint.md#5-分期与验收)を参照してください。

@@ -71,9 +71,17 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 发布通道与回执
 
-1. 提交前按平台、账号授权、内容类型选择通道。应用和账号已取得官方发布 API 权限、且接口支持本次内容时，优先使用官方 API（之后提供）。其余已适配的操作由执行节点用 Playwright 打开官方发布页；需要登录、验证或最终确认时交给人处理。
+1. 通道由平台决定。海外平台（Instagram、Facebook 主页、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky）走官方发布接口，由服务端直接发布；国内平台没有面向个人的发布接口，由执行节点用 Playwright 打开官方发布页，需要登录、验证或最终确认时交给人处理。
 2. 每次尝试记录通道、提交阶段和平台回执。提交前的确定失败可以重试。提交请求发出后遇到超时、断线或进程退出，结果未知时进入「待人工确认」，**禁止切换通道自动重发**。通过官方回执或人工核对确认已发布后结束任务；确认平台未受理后才允许重新发起。
 3. **风险熔断**：同一账号或代理短时间内连续遇到验证、登录失效或提交失败时，暂停该账号的队列，交给人处理。
+
+**官方接口通道**（`integrations/official`、`modules/channels`）：
+
+- 每个平台一个连接器（`integrations/official/<平台>.py`，共用 `base.py` 的 `Http`、`Connector`）：授权地址、用授权码换令牌、续期、发布。HTTP 状态统一映射：401 是授权失效，429 和其他 4xx 是平台拒绝，5xx 和网络错误在发出发布请求前是暂时不可用、之后是结果未知。
+- `modules/channels`：开发者应用（`official_apps`，密钥用 `SecretBox` 加密）、对外访问地址（`channel_settings`）、账号授权（`account_connections`，令牌加密，带有效期、发布位置和续期错误）。授权请求的 `state` 是加密的（工作区、账号、成员、PKCE verifier、回调地址、过期时间），回调 `GET /api/channels/callback` 校验成员和角色后跳回「平台账号」。
+- 发布：`channels/worker.py` 的 `OfficialPublisher` 是服务端线程（默认 2 个并发，每 3 秒领取一次），通过 `publishing.claim_official` 领取已授权账号的任务，沿用同一套租约、尝试和阶段；尝试的 `runner_id` 为空。调用平台的发布请求之前报告「提交中」，之后没有应答就进入「待人工确认」。平台明确拒绝、授权失效直接结束（后者把账号设为「未授权」，任务等重新授权）。每 30 分钟续期一次快过期的令牌。
+- 图片：Instagram、Threads、TikTok 图文由平台从 `GET /api/channels/media/{token}` 下载，链接用服务密钥签名、一天过期，地址取「对外访问地址」。其他平台由服务端上传（multipart、分片或二进制）。
+- 测试：`THINGPRISM_OFFICIAL_ORIGINS`（JSON，平台 → 地址）把某个平台的所有接口主机改到 `{地址}/{主机}`，只用于测试。`tools/mock-platforms/official.py` 是九个平台的模拟接口，`server/tests/test_official.py` 和 `e2e/tests/zzzzz-overseas.spec.ts` 都对着它跑。
 
 ## 账号、环境与代理
 
@@ -141,5 +149,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 ## 平台适配维护
 
 平台的字段和限制（标题字数、话题数、图片数等）在 `modules/platforms/catalog.py`，平台稿检查和发布快照都用它。网页适配在 `integrations/platforms/`：`base.py` 是通用步骤（等待页面、识别登录墙和验证、填写、等回执），`adapter.py` 定义每个平台的入口地址和「已登录」的判断，`video.py`（抖音、快手）、`xiaohongshu.py`、`xianyu.py` 是各自的发布流程。调度器只理解统一的提交阶段和结果。
+
+海外平台的连接器按各平台的公开接口文档实现，接口版本写在连接器里（Graph API `v23.0`、LinkedIn `202505` 等）。平台升级接口时改连接器和 `official.py` 里对应的模拟接口，再跑 `test_official.py`。
 
 适配的测试对象是 `tools/mock-platforms/` 中的模拟页面（`server/tests/test_runner.py` 在真实 Chromium 里跑）：每个平台的登录页、发布页、上传中状态、平台验证弹窗和回执，以及无回执、上传失败等模式。真实平台页面变化时，先在模拟页面复现，再改选择器。某个平台页面变化时，可以单独暂停该平台的账号队列，其他平台照常工作。
