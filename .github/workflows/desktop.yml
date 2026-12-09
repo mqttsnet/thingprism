@@ -45,7 +45,7 @@ jobs:
             os: ubuntu-22.04
             bundles: deb,rpm,appimage
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
 
       - name: Linux build dependencies
         if: runner.os == 'Linux'
