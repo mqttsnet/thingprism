@@ -317,6 +317,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Accounts
+         * @description Make one change to several accounts. Each account is changed or skipped on its own, with the
+         *     reason (busy, not granted, a post waiting for review…). Pausing and resuming need an operator,
+         *     everything else an admin.
+         */
+        post: operations["batchAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -1132,6 +1154,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/proxies/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Proxies
+         * @description Save a pasted list of proxies. Lines already saved (same type, address and user) or refused
+         *     are skipped with the reason. Check the new ones afterwards with checkProxy.
+         */
+        post: operations["importProxies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/proxies/{proxy_id}": {
         parameters: {
             query?: never;
@@ -1745,6 +1788,20 @@ export interface components {
              */
             before_revision_id: string;
         };
+        /** AccountBatch */
+        AccountBatch: {
+            /** Account Ids */
+            account_ids: string[];
+            /** Change */
+            change: components["schemas"]["BatchPause"] | components["schemas"]["BatchResume"] | components["schemas"]["BatchTags"] | components["schemas"]["BatchOwner"] | components["schemas"]["BatchProxy"] | components["schemas"]["BatchRunner"] | components["schemas"]["BatchGrants"] | components["schemas"]["BatchDelete"];
+        };
+        /** AccountBatchResult */
+        AccountBatchResult: {
+            /** Done */
+            done: string[];
+            /** Skipped */
+            skipped: components["schemas"]["BatchSkip"][];
+        };
         /** AccountIn */
         AccountIn: {
             /** Name */
@@ -2002,6 +2059,100 @@ export interface components {
          * @enum {string}
          */
         Automation: "auto" | "assisted" | "manual";
+        /** BatchDelete */
+        BatchDelete: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "delete";
+        };
+        /** BatchGrants */
+        BatchGrants: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "grant" | "revoke";
+            /** User Ids */
+            user_ids: string[];
+        };
+        /** BatchOwner */
+        BatchOwner: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "set_owner";
+            /** Owner Id */
+            owner_id: string | null;
+        };
+        /** BatchPause */
+        BatchPause: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "pause";
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** BatchProxy */
+        BatchProxy: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "set_proxy";
+            /** Proxy Id */
+            proxy_id: string | null;
+        };
+        /** BatchResume */
+        BatchResume: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "resume";
+        };
+        /** BatchRunner */
+        BatchRunner: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "set_runner";
+            /**
+             * Runner Id
+             * Format: uuid
+             */
+            runner_id: string;
+        };
+        /** BatchSkip */
+        BatchSkip: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** BatchTags */
+        BatchTags: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "add_tags" | "remove_tags";
+            /** Tags */
+            tags: string[];
+        };
         /** BrowserSessionOut */
         BrowserSessionOut: {
             /**
@@ -3301,6 +3452,18 @@ export interface components {
             /** Location */
             location: string | null;
         };
+        /** ProxyImport */
+        ProxyImport: {
+            /** Proxies */
+            proxies: components["schemas"]["ProxyIn"][];
+        };
+        /** ProxyImportResult */
+        ProxyImportResult: {
+            /** Created */
+            created: components["schemas"]["ProxyOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["ProxySkip"][];
+        };
         /** ProxyIn */
         ProxyIn: {
             /** Host */
@@ -3362,6 +3525,13 @@ export interface components {
             url: string;
             /** Username */
             username?: string | null;
+        };
+        /** ProxySkip */
+        ProxySkip: {
+            /** Address */
+            address: string;
+            /** Reason */
+            reason: string;
         };
         /** PublishIn */
         PublishIn: {
@@ -6222,6 +6392,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    batchAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBatchResult"];
                 };
             };
             /** @description Bad Request */
@@ -12029,6 +12306,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProxyOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importProxies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyImportResult"];
                 };
             };
             /** @description Bad Request */

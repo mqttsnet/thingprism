@@ -50,9 +50,11 @@ from .schemas import (
     LeaseHolder,
     LeaseOut,
     ProxyCheck,
+    ProxyImportResult,
     ProxyIn,
     ProxyKind,
     ProxyOut,
+    ProxySkip,
     RunnerCreated,
     RunnerIn,
     RunnerKind,
@@ -227,6 +229,39 @@ def create_proxy(session: Session, ctx: WorkspaceContext, data: ProxyIn, box: Se
     )
     session.flush()
     return _proxy_out(proxy, 0)
+
+
+def _proxy_key(kind: str, host: str, port: int, username: str | None) -> tuple[str, str, int, str]:
+    return (kind, host.strip().lower(), port, (username or "").strip())
+
+
+def import_proxies(
+    session: Session, ctx: WorkspaceContext, items: list[ProxyIn], box: SecretBox
+) -> ProxyImportResult:
+    """Save a pasted list of proxies. One already saved with the same type, address and user, or
+    repeated in the list, is skipped, as is one the rules refuse; the others are saved."""
+    rows = session.execute(
+        select(Proxy.kind, Proxy.host, Proxy.port, Proxy.username).where(
+            Proxy.workspace_id == ctx.workspace_id
+        )
+    )
+    seen = {_proxy_key(*row) for row in rows}
+    created: list[ProxyOut] = []
+    skipped: list[ProxySkip] = []
+    for item in items:
+        address = f"{item.host.strip()}:{item.port}"
+        key = _proxy_key(item.kind.value, item.host, item.port, item.username)
+        if key in seen:
+            skipped.append(ProxySkip(address=address, reason="已经有这个代理"))
+            continue
+        try:
+            with session.begin_nested():
+                created.append(create_proxy(session, ctx, item, box))
+        except AppError as exc:
+            skipped.append(ProxySkip(address=address, reason=exc.message))
+            continue
+        seen.add(key)
+    return ProxyImportResult(created=created, skipped=skipped)
 
 
 def update_proxy(

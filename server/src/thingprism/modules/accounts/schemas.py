@@ -1,6 +1,7 @@
 import enum
 import uuid
 from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -205,6 +206,90 @@ class GrantsUpdate(BaseModel):
 
 class PauseIn(BaseModel):
     reason: str = Field(default="", max_length=300)
+
+
+# ---------------------------------------------------------------- batch changes
+
+
+class BatchPause(BaseModel):
+    action: Literal["pause"]
+    reason: str = Field(default="", max_length=300)
+
+
+class BatchResume(BaseModel):
+    action: Literal["resume"]
+
+
+class BatchTags(BaseModel):
+    action: Literal["add_tags", "remove_tags"]
+    tags: list[str] = Field(min_length=1, max_length=20)
+
+
+class BatchOwner(BaseModel):
+    action: Literal["set_owner"]
+    owner_id: uuid.UUID | None
+    """``null`` clears the owner."""
+
+
+class BatchProxy(BaseModel):
+    action: Literal["set_proxy"]
+    proxy_id: uuid.UUID | None
+    """``null`` connects directly from the runner's network."""
+
+
+class BatchRunner(BaseModel):
+    action: Literal["set_runner"]
+    runner_id: uuid.UUID
+
+
+class BatchGrants(BaseModel):
+    action: Literal["grant", "revoke"]
+    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class BatchDelete(BaseModel):
+    action: Literal["delete"]
+
+
+BatchChange = Annotated[
+    BatchPause | BatchResume | BatchTags | BatchOwner | BatchProxy | BatchRunner | BatchGrants | BatchDelete,
+    Field(discriminator="action"),
+]
+
+OPERATOR_BATCH_ACTIONS = frozenset({"pause", "resume"})
+"""What an operator may do to several accounts at once; everything else needs an admin."""
+
+
+class AccountBatch(BaseModel):
+    account_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    change: BatchChange
+
+
+class BatchSkip(BaseModel):
+    account_id: uuid.UUID
+    name: str
+    reason: str
+
+
+class AccountBatchResult(BaseModel):
+    done: list[uuid.UUID]
+    skipped: list[BatchSkip]
+    """Accounts left as they were, each with the reason (busy, not granted, a job waiting for review…)."""
+
+
+class ProxyImport(BaseModel):
+    proxies: list[ProxyIn] = Field(min_length=1, max_length=200)
+
+
+class ProxySkip(BaseModel):
+    address: str
+    reason: str
+
+
+class ProxyImportResult(BaseModel):
+    created: list[ProxyOut]
+    skipped: list[ProxySkip]
+    """Lines already saved (same type, address and user) or refused, each with the reason."""
 
 
 # ---------------------------------------------------------------- browser sessions

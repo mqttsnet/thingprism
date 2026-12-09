@@ -5,24 +5,39 @@ from fastapi import APIRouter, Depends, Request, Response, status
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, AppError
+from thingprism.core.errors import ERROR_RESPONSES, AppError, Forbidden
 from thingprism.integrations import proxies as proxy_check
 from thingprism.modules.publishing import service as publishing
-from thingprism.modules.workspace.schemas import Role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role
 from thingprism.runner.protocol import ALLOWED_KEYS
 
 from . import service
 from .hub import SessionHub
 from .schemas import (
+    OPERATOR_BATCH_ACTIONS,
+    AccountBatch,
+    AccountBatchResult,
     AccountIn,
     AccountOut,
     AccountUpdate,
+    BatchChange,
+    BatchDelete,
+    BatchGrants,
+    BatchOwner,
+    BatchPause,
+    BatchProxy,
+    BatchResume,
+    BatchRunner,
+    BatchSkip,
+    BatchTags,
     BrowserSessionOut,
     EnvironmentUpdate,
     GrantsUpdate,
     InputBatch,
     PauseIn,
+    ProxyImport,
+    ProxyImportResult,
     ProxyIn,
     ProxyOut,
     RunnerCreated,
@@ -116,6 +131,86 @@ def confirm_exit(ctx: Operator, session: DB, account_id: uuid.UUID) -> AccountOu
     return service.confirm_exit(session, ctx, account_id)
 
 
+@router.post("/accounts/batch", operation_id="batchAccounts")
+def batch_accounts(ctx: Operator, session: DB, data: AccountBatch) -> AccountBatchResult:
+    """Make one change to several accounts. Each account is changed or skipped on its own, with the
+    reason (busy, not granted, a post waiting for review…). Pausing and resuming need an operator,
+    everything else an admin."""
+    if data.change.action not in OPERATOR_BATCH_ACTIONS and ROLE_RANK[ctx.role] < ROLE_RANK[Role.ADMIN]:
+        raise Forbidden("当前角色无权执行此操作")
+    done: list[uuid.UUID] = []
+    skipped: list[BatchSkip] = []
+    for account_id in dict.fromkeys(data.account_ids):
+        name = ""
+        try:
+            with session.begin_nested():
+                account = service.get_account(session, ctx, account_id)
+                name = account.name
+                _apply(session, ctx, account, data.change)
+        except AppError as exc:
+            skipped.append(BatchSkip(account_id=account_id, name=name, reason=exc.message))
+            continue
+        done.append(account_id)
+    return AccountBatchResult(done=done, skipped=skipped)
+
+
+def _apply(session: DB, ctx: WorkspaceContext, account: AccountOut, change: BatchChange) -> None:
+    """One account's part of a batch, through the same service calls as the single-account routes.
+    Accounts already in the wanted state are left alone, so the audit log only shows real changes."""
+    match change:
+        case BatchPause(reason=reason):
+            service.pause_account(session, ctx, account.id, reason)  # checks the grant; no-op when paused
+        case BatchResume():
+            service.resume_account(session, ctx, account.id)
+        case BatchTags(action=action, tags=tags):
+            wanted = [t.strip() for t in tags if t.strip()]
+            if action == "add_tags":
+                new = [*account.tags, *(t for t in dict.fromkeys(wanted) if t not in account.tags)]
+            else:
+                new = [t for t in account.tags if t not in wanted]
+            if new != account.tags:
+                service.update_account(session, ctx, account.id, AccountUpdate(tags=new))
+        case BatchOwner(owner_id=owner_id):
+            if owner_id != account.owner_id:
+                service.update_account(
+                    session, ctx, account.id, AccountUpdate.model_validate({"owner_id": owner_id})
+                )
+        case BatchProxy(proxy_id=proxy_id):
+            if proxy_id != account.environment.proxy_id:
+                service.update_environment(session, ctx, account.id, _environment(account, proxy_id=proxy_id))
+        case BatchRunner(runner_id=runner_id):
+            if runner_id != account.environment.runner_id:
+                service.update_environment(
+                    session, ctx, account.id, _environment(account, runner_id=runner_id)
+                )
+        case BatchGrants(action=action, user_ids=user_ids):
+            current = list(account.grants or [])
+            if action == "grant":
+                new_grants = [*current, *(u for u in dict.fromkeys(user_ids) if u not in current)]
+            else:
+                new_grants = [u for u in current if u not in user_ids]
+            if new_grants != current:
+                service.set_grants(session, ctx, account.id, new_grants)
+        case BatchDelete():
+            service.require_use(session, ctx, account.id)
+            publishing.stop_for_account(session, ctx, account.id)
+            service.delete_account(session, ctx, account.id)
+
+
+def _environment(account: AccountOut, **change: uuid.UUID | None) -> EnvironmentUpdate:
+    env = account.environment
+    current = EnvironmentUpdate(
+        runner_id=env.runner_id,
+        proxy_id=env.proxy_id,
+        locale=env.locale,
+        timezone=env.timezone,
+        viewport_width=env.viewport_width,
+        viewport_height=env.viewport_height,
+        block_on_exit_change=env.block_on_exit_change,
+    )
+    return current.model_copy(update=change)
+
+
 # ---------------------------------------------------------------- browser sessions
 
 
@@ -196,6 +291,13 @@ def list_proxies(ctx: Admin, session: DB) -> list[ProxyOut]:
 @router.post("/proxies", operation_id="createProxy", status_code=status.HTTP_201_CREATED)
 def create_proxy(ctx: Admin, session: DB, data: ProxyIn, box: Box) -> ProxyOut:
     return service.create_proxy(session, ctx, data, box)
+
+
+@router.post("/proxies/import", operation_id="importProxies")
+def import_proxies(ctx: Admin, session: DB, data: ProxyImport, box: Box) -> ProxyImportResult:
+    """Save a pasted list of proxies. Lines already saved (same type, address and user) or refused
+    are skipped with the reason. Check the new ones afterwards with checkProxy."""
+    return service.import_proxies(session, ctx, data.proxies, box)
 
 
 @router.put("/proxies/{proxy_id}", operation_id="updateProxy")

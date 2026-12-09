@@ -89,6 +89,95 @@
         "title": "AcceptIn",
         "type": "object"
       },
+      "AccountBatch": {
+        "properties": {
+          "account_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Account Ids",
+            "type": "array"
+          },
+          "change": {
+            "discriminator": {
+              "mapping": {
+                "add_tags": "#/components/schemas/BatchTags",
+                "delete": "#/components/schemas/BatchDelete",
+                "grant": "#/components/schemas/BatchGrants",
+                "pause": "#/components/schemas/BatchPause",
+                "remove_tags": "#/components/schemas/BatchTags",
+                "resume": "#/components/schemas/BatchResume",
+                "revoke": "#/components/schemas/BatchGrants",
+                "set_owner": "#/components/schemas/BatchOwner",
+                "set_proxy": "#/components/schemas/BatchProxy",
+                "set_runner": "#/components/schemas/BatchRunner"
+              },
+              "propertyName": "action"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BatchPause"
+              },
+              {
+                "$ref": "#/components/schemas/BatchResume"
+              },
+              {
+                "$ref": "#/components/schemas/BatchTags"
+              },
+              {
+                "$ref": "#/components/schemas/BatchOwner"
+              },
+              {
+                "$ref": "#/components/schemas/BatchProxy"
+              },
+              {
+                "$ref": "#/components/schemas/BatchRunner"
+              },
+              {
+                "$ref": "#/components/schemas/BatchGrants"
+              },
+              {
+                "$ref": "#/components/schemas/BatchDelete"
+              }
+            ],
+            "title": "Change"
+          }
+        },
+        "required": [
+          "account_ids",
+          "change"
+        ],
+        "title": "AccountBatch",
+        "type": "object"
+      },
+      "AccountBatchResult": {
+        "properties": {
+          "done": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/BatchSkip"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "skipped"
+        ],
+        "title": "AccountBatchResult",
+        "type": "object"
+      },
       "AccountIn": {
         "properties": {
           "name": {
@@ -898,6 +987,207 @@
         ],
         "title": "Automation",
         "type": "string"
+      },
+      "BatchDelete": {
+        "properties": {
+          "action": {
+            "const": "delete",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchDelete",
+        "type": "object"
+      },
+      "BatchGrants": {
+        "properties": {
+          "action": {
+            "enum": [
+              "grant",
+              "revoke"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "user_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "user_ids"
+        ],
+        "title": "BatchGrants",
+        "type": "object"
+      },
+      "BatchOwner": {
+        "properties": {
+          "action": {
+            "const": "set_owner",
+            "title": "Action",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          }
+        },
+        "required": [
+          "action",
+          "owner_id"
+        ],
+        "title": "BatchOwner",
+        "type": "object"
+      },
+      "BatchPause": {
+        "properties": {
+          "action": {
+            "const": "pause",
+            "title": "Action",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchPause",
+        "type": "object"
+      },
+      "BatchProxy": {
+        "properties": {
+          "action": {
+            "const": "set_proxy",
+            "title": "Action",
+            "type": "string"
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id"
+          }
+        },
+        "required": [
+          "action",
+          "proxy_id"
+        ],
+        "title": "BatchProxy",
+        "type": "object"
+      },
+      "BatchResume": {
+        "properties": {
+          "action": {
+            "const": "resume",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchResume",
+        "type": "object"
+      },
+      "BatchRunner": {
+        "properties": {
+          "action": {
+            "const": "set_runner",
+            "title": "Action",
+            "type": "string"
+          },
+          "runner_id": {
+            "format": "uuid",
+            "title": "Runner Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "runner_id"
+        ],
+        "title": "BatchRunner",
+        "type": "object"
+      },
+      "BatchSkip": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "reason"
+        ],
+        "title": "BatchSkip",
+        "type": "object"
+      },
+      "BatchTags": {
+        "properties": {
+          "action": {
+            "enum": [
+              "add_tags",
+              "remove_tags"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "tags"
+        ],
+        "title": "BatchTags",
+        "type": "object"
       },
       "BrowserSessionOut": {
         "properties": {
@@ -4602,6 +4892,48 @@
         "title": "ProxyCheck",
         "type": "object"
       },
+      "ProxyImport": {
+        "properties": {
+          "proxies": {
+            "items": {
+              "$ref": "#/components/schemas/ProxyIn"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Proxies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "proxies"
+        ],
+        "title": "ProxyImport",
+        "type": "object"
+      },
+      "ProxyImportResult": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/ProxyOut"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/ProxySkip"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "skipped"
+        ],
+        "title": "ProxyImportResult",
+        "type": "object"
+      },
       "ProxyIn": {
         "properties": {
           "host": {
@@ -4795,6 +5127,24 @@
           "url"
         ],
         "title": "ProxySettings",
+        "type": "object"
+      },
+      "ProxySkip": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "reason"
+        ],
+        "title": "ProxySkip",
         "type": "object"
       },
       "PublishIn": {
@@ -9743,6 +10093,140 @@
           }
         },
         "summary": "Create Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/accounts/batch": {
+      "post": {
+        "description": "Make one change to several accounts. Each account is changed or skipped on its own, with the\nreason (busy, not granted, a post waiting for review…). Pausing and resuming need an operator,\neverything else an admin.",
+        "operationId": "batchAccounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountBatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Batch Accounts",
         "tags": [
           "accounts"
         ]
@@ -17374,6 +17858,140 @@
           }
         },
         "summary": "Create Proxy",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/proxies/import": {
+      "post": {
+        "description": "Save a pasted list of proxies. Lines already saved (same type, address and user) or refused\nare skipped with the reason. Check the new ones afterwards with checkProxy.",
+        "operationId": "importProxies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Import Proxies",
         "tags": [
           "accounts"
         ]
