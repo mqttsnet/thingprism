@@ -49,7 +49,11 @@ function icon(component: Component, size = 20) {
 
 const isAdmin = computed(() => ['owner', 'admin'].includes(workspace.value?.role ?? ''))
 const menuOptions = computed<MenuOption[]>(() =>
-  navGroups(navItems(router.getRoutes()).filter((item) => !item.adminOnly || isAdmin.value)).map(({ group, items }) => ({
+  navGroups(
+    navItems(router.getRoutes()).filter(
+      (item) => (!item.adminOnly || isAdmin.value) && (!item.superadminOnly || session.user?.is_superadmin),
+    ),
+  ).map(({ group, items }) => ({
     type: 'group',
     key: `group:${group}`,
     label: group,

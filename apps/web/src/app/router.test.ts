@@ -9,7 +9,9 @@ import {
   IconPencilPlus,
   IconPhoto,
   IconSettings,
+  IconShieldLock,
   IconSparkles,
+  IconUsers,
 } from '@tabler/icons-vue'
 
 import { useSession } from './auth/session'
@@ -26,6 +28,8 @@ describe('navItems', () => {
       { key: 'assistant', label: 'AI 助手', group: '内容', icon: IconSparkles },
       { key: 'sources', label: '资料', group: '内容', icon: IconBookmarks },
       { key: 'settings', label: '设置', group: '管理', icon: IconSettings, adminOnly: true },
+      { key: 'admin-users', label: '用户', group: '系统管理', icon: IconUsers, superadminOnly: true },
+      { key: 'admin-system', label: '注册与登录', group: '系统管理', icon: IconShieldLock, superadminOnly: true },
     ])
   })
 
@@ -70,14 +74,19 @@ describe('route guard', () => {
     sessionWith({})
     expect(await guard(to('home', '/w/abc'))).toEqual({ name: 'login', query: { redirect: '/w/abc' } })
     expect(await guard(to('login', '/login', { public: true }))).toBe(true)
+    expect(await guard(to('register', '/register', { public: true }))).toBe(true)
   })
 
   it('sends logged-in users from public pages to their first workspace', async () => {
     sessionWith({
-      user: { id: 'u', email: 'a@b.c', display_name: 'A' },
+      user: { id: 'u', email: 'a@b.c', display_name: 'A', is_superadmin: false },
       workspaces: [{ id: 'w1', name: 'W', role: 'owner' }],
     })
     expect(await guard(to('login', '/login', { public: true }))).toEqual({
+      name: 'home',
+      params: { workspaceId: 'w1' },
+    })
+    expect(await guard(to('register', '/register', { public: true }))).toEqual({
       name: 'home',
       params: { workspaceId: 'w1' },
     })

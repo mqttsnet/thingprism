@@ -26,6 +26,8 @@ declare module 'vue-router' {
     navParent?: string
     /** List the entry only for workspace owners and admins. */
     navAdminOnly?: boolean
+    /** List the entry only for super admins (installation-wide administration). */
+    navSuperadminOnly?: boolean
   }
 }
 
@@ -37,11 +39,13 @@ export interface NavItem {
   group: string
   icon?: Component
   adminOnly?: boolean
+  superadminOnly?: boolean
 }
 
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('./auth/LoginPage.vue'), meta: { public: true } },
   { path: '/setup', name: 'setup', component: () => import('./auth/SetupPage.vue'), meta: { public: true } },
+  { path: '/register', name: 'register', component: () => import('./auth/RegisterPage.vue'), meta: { public: true } },
   {
     path: '/w/:workspaceId',
     component: () => import('./AppShell.vue'),
@@ -70,6 +74,7 @@ export function navItems(records: RouteRecordNormalized[]): NavItem[] {
       group: r.meta.navGroup ?? DEFAULT_NAV_GROUP,
       icon: r.meta.navIcon,
       ...(r.meta.navAdminOnly ? { adminOnly: true } : {}),
+      ...(r.meta.navSuperadminOnly ? { superadminOnly: true } : {}),
     }))
 }
 
@@ -86,7 +91,8 @@ export async function guard(to: RouteLocationNormalized) {
 
   if (session.setupRequired) return to.name === 'setup' ? true : { name: 'setup' }
   if (!session.user) {
-    return to.name === 'login' ? true : { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
+    if (to.name === 'login' || to.name === 'register') return true
+    return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
   if (to.meta.public || to.name === 'root') {
     const workspaceId = session.defaultWorkspaceId

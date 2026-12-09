@@ -9,7 +9,7 @@ export const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
 export async function login(page: Page, password = ADMIN.password) {
   await page.locator('input[name=email]').fill(ADMIN.email)
   await page.locator('input[name=password]').fill(password)
-  await page.getByRole('button', { name: '登录' }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
 /** Log in from the start page and return the workspace ID. */

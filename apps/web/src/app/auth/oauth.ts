@@ -35,6 +35,15 @@ export function withoutOAuthParams(query: LocationQuery): LocationQueryRaw {
   return Object.fromEntries(Object.entries(query).filter(([key]) => !key.startsWith('oauth_')))
 }
 
+/** Whether people may sign up, and with which address domains. */
+/** Whether sign-up is open. Read again whenever a page needs it: an admin may change it at any time. */
+export function useRegistration() {
+  return useQuery({
+    queryKey: ['registration'],
+    queryFn: () => unwrap(api.GET('/api/register')),
+  })
+}
+
 /** Sign-in providers this deployment offers; an empty list when none is configured. */
 export function useAuthProviders() {
   return useQuery({

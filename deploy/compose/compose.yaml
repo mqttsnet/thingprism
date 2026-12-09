@@ -31,6 +31,14 @@ services:
       THINGPRISM_GITHUB_CLIENT_ID: ${THINGPRISM_GITHUB_CLIENT_ID:-}
       THINGPRISM_GITHUB_CLIENT_SECRET: ${THINGPRISM_GITHUB_CLIENT_SECRET:-}
       THINGPRISM_GITHUB_URL: ${THINGPRISM_GITHUB_URL:-}
+      # Mail for registration codes. Registration stays closed until a super admin opens it in
+      # 系统管理 → 注册与登录, which needs THINGPRISM_SMTP_HOST. Security: starttls (default), ssl or none.
+      THINGPRISM_SMTP_HOST: ${THINGPRISM_SMTP_HOST:-}
+      THINGPRISM_SMTP_PORT: ${THINGPRISM_SMTP_PORT:-}
+      THINGPRISM_SMTP_SECURITY: ${THINGPRISM_SMTP_SECURITY:-}
+      THINGPRISM_SMTP_USERNAME: ${THINGPRISM_SMTP_USERNAME:-}
+      THINGPRISM_SMTP_PASSWORD: ${THINGPRISM_SMTP_PASSWORD:-}
+      THINGPRISM_MAIL_FROM: ${THINGPRISM_MAIL_FROM:-}
     volumes:
       - thingprism-data:/data
 

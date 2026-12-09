@@ -138,6 +138,8 @@ THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「账号与登录」中绑定。
 
+可选：开放邮箱验证码注册。发信服务用 `THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM` 配置。第一个管理员就是超级管理员，在「系统管理 → 注册与登录」中发送测试邮件、开放注册，并可以只允许某些邮箱域名；新用户注册后得到一个自己的工作区。超级管理员在「系统管理 → 用户」中新建和停用用户、重置密码、设置超级管理员。
+
 ### 桌面应用（macOS、Windows、Linux）
 
 ```bash

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createServer as createTcpServer, type Server as TcpServer, type Socket } from 'node:net'
 
 /**
  * A controllable OpenAI-compatible model and a SearXNG-style search service, served from the
@@ -21,6 +22,12 @@ export const MODEL_KEY = 'sk-e2e-synthetic-0001'
  */
 export const GITHUB_CLIENT_ID = 'e2e-github-client'
 export const GITHUB_CLIENT_SECRET = 'e2e-github-secret-0001'
+
+/**
+ * A mail server for verification codes: e2e/run.sh starts ThingPrism with THINGPRISM_SMTP_HOST,
+ * THINGPRISM_SMTP_PORT and THINGPRISM_SMTP_SECURITY=none pointing here.
+ */
+export const SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? 2525)
 
 export interface GitHubAccount {
   id: number
@@ -215,6 +222,122 @@ export class MockServices {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ query: url.searchParams.get('q'), results: this.searchResults }))
   }
+}
+
+export interface Mail {
+  from: string
+  to: string[]
+  /** Headers and body as sent, after SMTP dot-unstuffing. */
+  data: string
+}
+
+/** A plain SMTP server (no TLS, no login) that keeps every message it accepts. */
+export class MockMail {
+  readonly messages: Mail[] = []
+  private server: TcpServer | null = null
+  private sockets = new Set<Socket>()
+
+  async start(): Promise<this> {
+    this.server = createTcpServer((socket) => this.session(socket))
+    await new Promise<void>((resolve, reject) => {
+      this.server!.once('error', reject)
+      this.server!.listen(SMTP_PORT, '0.0.0.0', resolve)
+    })
+    return this
+  }
+
+  async stop() {
+    for (const socket of this.sockets) socket.destroy()
+    await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()))
+  }
+
+  /** Messages sent to `address`, oldest first. */
+  to(address: string): Mail[] {
+    return this.messages.filter((m) => m.to.includes(address.toLowerCase()))
+  }
+
+  /** The six-digit code in the latest message to `address`. */
+  codeFor(address: string): string | undefined {
+    const mail = this.to(address).at(-1)
+    return mail ? /\b(\d{6})\b/.exec(body(mail))?.[1] : undefined
+  }
+
+  private session(socket: Socket) {
+    this.sockets.add(socket)
+    socket.on('close', () => this.sockets.delete(socket))
+    socket.on('error', () => socket.destroy())
+    socket.setEncoding('latin1')
+    const say = (line: string) => socket.write(`${line}\r\n`)
+    let buffer = ''
+    let mail: Mail | null = null
+    let data: string[] | null = null
+    say('220 e2e-runner ESMTP mock')
+    socket.on('data', (chunk: string) => {
+      buffer += chunk
+      let end: number
+      while ((end = buffer.indexOf('\r\n')) >= 0) {
+        const line = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        if (data) {
+          if (line === '.') {
+            this.messages.push({ ...mail!, data: data.join('\r\n') })
+            mail = null
+            data = null
+            say('250 queued')
+          } else data.push(line.startsWith('..') ? line.slice(1) : line)
+          continue
+        }
+        const [verb = '', ...rest] = line.split(' ')
+        const arg = rest.join(' ')
+        const address = () => (/<([^>]*)>/.exec(arg)?.[1] ?? '').toLowerCase()
+        switch (verb.toUpperCase()) {
+          case 'EHLO':
+            say('250-e2e-runner')
+            say('250 8BITMIME')
+            break
+          case 'HELO':
+          case 'NOOP':
+            say('250 ok')
+            break
+          case 'RSET':
+            mail = null
+            say('250 ok')
+            break
+          case 'MAIL':
+            mail = { from: address(), to: [], data: '' }
+            say('250 ok')
+            break
+          case 'RCPT':
+            if (!mail) say('503 need MAIL first')
+            else {
+              mail.to.push(address())
+              say('250 ok')
+            }
+            break
+          case 'DATA':
+            if (!mail?.to.length) say('503 need RCPT first')
+            else {
+              data = []
+              say('354 end with <CRLF>.<CRLF>')
+            }
+            break
+          case 'QUIT':
+            say('221 bye')
+            socket.end()
+            break
+          default:
+            say('502 not implemented')
+        }
+      }
+    })
+  }
+}
+
+/** The text body of a single-part message, quoted-printable decoded. */
+export function body(mail: Mail): string {
+  const raw = mail.data.slice(mail.data.indexOf('\r\n\r\n') + 4)
+  const bytes = raw.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  return Buffer.from(bytes, 'latin1').toString('utf8')
 }
 
 function event(content: string): string {

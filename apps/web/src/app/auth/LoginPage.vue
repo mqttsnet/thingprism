@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NAlert, NButton, NDivider, NForm, NFormItem, NInput } from 'naive-ui'
 import { reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/shared/api/client'
 
@@ -11,6 +11,7 @@ import {
   PROVIDER_ICONS,
   startOAuth,
   useAuthProviders,
+  useRegistration,
   withoutOAuthParams,
   type OAuthProvider,
 } from './oauth'
@@ -20,6 +21,7 @@ const session = useSession()
 const router = useRouter()
 const route = useRoute()
 const providers = useAuthProviders()
+const registration = useRegistration()
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
@@ -100,6 +102,10 @@ async function signInWith(provider: OAuthProvider) {
         </NButton>
       </div>
     </template>
+
+    <p v-if="registration.data.value?.open" class="switch tp-muted">
+      还没有账号？<RouterLink :to="{ name: 'register' }">注册</RouterLink>
+    </p>
   </AuthLayout>
 </template>
 
@@ -113,5 +119,17 @@ async function signInWith(provider: OAuthProvider) {
 .providers {
   display: grid;
   gap: 12px;
+}
+
+.switch {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 14px;
+}
+
+.switch a {
+  color: var(--tp-primary);
+  font-weight: 600;
+  text-decoration: none;
 }
 </style>

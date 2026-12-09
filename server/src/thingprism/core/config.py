@@ -5,10 +5,10 @@ import os
 import secrets
 from functools import cached_property
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("thingprism")
@@ -70,6 +70,17 @@ class Settings(BaseSettings):
     github_url: str | None = None
     """GitHub Enterprise Server address, e.g. ``https://github.example.com``. Unset: github.com."""
 
+    smtp_host: str | None = None
+    """Mail server for verification codes. Unset: registration by email cannot be turned on."""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    """``starttls`` (usually port 587), ``ssl`` (implicit TLS, usually 465), or ``none`` for a
+    relay on the local network."""
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    mail_from: str | None = None
+    """Sender, e.g. ``ThingPrism <noreply@example.com>``. Defaults to ``smtp_username``."""
+
     @field_validator(
         "secret_key",
         "secret_key_file",
@@ -79,6 +90,10 @@ class Settings(BaseSettings):
         "github_client_id",
         "github_client_secret",
         "github_url",
+        "smtp_host",
+        "smtp_username",
+        "smtp_password",
+        "mail_from",
         mode="before",
     )
     @classmethod
@@ -96,6 +111,21 @@ class Settings(BaseSettings):
         if parts.scheme not in {"http", "https"} or not parts.netloc or parts.query or parts.fragment:
             raise ValueError("must be an http(s) address such as https://thingprism.example.com")
         return value
+
+    @field_validator("smtp_port", "smtp_security", mode="before")
+    @classmethod
+    def _empty_is_default(cls, value: object, info: ValidationInfo) -> object:
+        if isinstance(value, str) and not value.strip():
+            return cls.model_fields[info.field_name or ""].default
+        return value
+
+    @model_validator(mode="after")
+    def _mail_sender(self) -> Self:
+        if self.smtp_host and not (self.mail_from or self.smtp_username):
+            raise ValueError(
+                "Set THINGPRISM_MAIL_FROM (or THINGPRISM_SMTP_USERNAME) when THINGPRISM_SMTP_HOST is set"
+            )
+        return self
 
     @model_validator(mode="after")
     def _oauth_pairs(self) -> Self:

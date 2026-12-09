@@ -138,6 +138,8 @@ Model and search API keys are stored encrypted with a service key. Without `THIN
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 账号与登录 (Account and sign-in).
 
+Optional: let people sign up with an email code. Configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. The first administrator is the super admin. Under 系统管理 → 注册与登录 (System → Sign-up and sign-in) they send a test email, open registration and can limit it to some email domains; each new user gets a workspace of their own. Under 系统管理 → 用户 (Users) the super admin creates and disables users, resets passwords and grants super admin.
+
 ### Desktop app (macOS, Windows, Linux)
 
 ```bash

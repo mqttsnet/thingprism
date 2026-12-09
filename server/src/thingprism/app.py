@@ -18,9 +18,11 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
+from thingprism.integrations.mail import SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.integrations.web import Outbound
+from thingprism.modules.admin import api as admin_api
 from thingprism.modules.ai import api as ai_api
 from thingprism.modules.ai.runner import Runner
 from thingprism.modules.content import api as content_api
@@ -66,12 +68,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.load_secret_key())
     app.state.outbound = Outbound()
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
+    app.state.mailer = _mailer(settings)
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
     app.include_router(health.router)
     app.include_router(identity_api.router)
+    app.include_router(admin_api.router)
     app.include_router(workspace_api.router)
     app.include_router(media_api.router)
     app.include_router(content_api.router)
@@ -96,6 +100,19 @@ def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> 
     if not settings.setup_token:
         log.warning("Setup token: %s", token)
     return token
+
+
+def _mailer(settings: Settings) -> SmtpMailer | None:
+    if not settings.smtp_host:
+        return None
+    return SmtpMailer(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        sender=settings.mail_from or settings.smtp_username or "",
+        security=settings.smtp_security,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value() if settings.smtp_password else None,
+    )
 
 
 def _log_sign_in_providers(settings: Settings, clients: dict[OAuthProvider, OAuthClient]) -> None:
