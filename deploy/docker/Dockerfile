@@ -31,7 +31,10 @@ ARG PLAYWRIGHT_VERSION
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 # Playwright's installer knows which Debian packages Chromium needs. It is removed again: the
 # server's own environment brings the same Playwright version. Its Node driver needs libatomic.
-RUN apt-get update \
+# apt retries a failed download (the Debian CDN answers 502 now and then); the installer's own apt
+# calls read the same setting.
+RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries \
+ && apt-get update \
  && apt-get install --yes --no-install-recommends libatomic1 \
  && pip install --no-cache-dir --root-user-action=ignore "playwright==${PLAYWRIGHT_VERSION}" \
  && playwright install --with-deps --no-shell chromium \
