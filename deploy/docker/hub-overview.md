@@ -68,6 +68,13 @@ docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-ru
 
 The runner connects out to the server, so it can sit behind NAT. Upgrade runners together with the server: they only accept the same protocol version.
 
+## Sign-in and registration
+
+The first administrator is the super admin; under **Settings → System** they manage every user and decide whether people may sign up. Optional, set by whoever deploys:
+
+- **Google or GitHub sign-in**: register `https://<your address>/api/auth/oauth/google/callback` (or `…/github/callback`) with the provider, then set `THINGPRISM_PUBLIC_URL` and the client ID and secret. An account whose verified email matches a user signs in as that user; others link it under **Settings → 登录方式 (Sign-in methods)**. These accounts never create users.
+- **Sign-up with an email code**: set `THINGPRISM_SMTP_*` and `THINGPRISM_MAIL_FROM`, then open registration (optionally for some email domains only). Each new user gets a workspace of their own. This mail server only sends sign-up codes; invitations and notifications use the mail service each workspace sets in its settings.
+
 ## Reference
 
 | | |
@@ -89,12 +96,17 @@ The runner connects out to the server, so it can sit behind NAT. Upgrade runners
 | `THINGPRISM_LOGIN_CHECK_LEAD_HOURS` | `2` | Check logins of accounts with a post scheduled this soon; `0` turns it off |
 | `THINGPRISM_NOTIFY_DELAY_SECONDS` | `120` | How long a member's email notifications wait before going out together in one message |
 | `THINGPRISM_MAX_UPLOAD_MB` | `512` | Largest single asset upload |
+| `THINGPRISM_PUBLIC_URL` | taken from each request | Address people open ThingPrism at; the Google and GitHub callbacks are built from it |
+| `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` | | Offer "使用 Google 登录" |
+| `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET` | | Offer "使用 GitHub 登录"; `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server |
+| `THINGPRISM_SMTP_HOST`, `_PORT`, `_SECURITY`, `_USERNAME`, `_PASSWORD` | port `587`, `starttls` | Mail server for sign-up codes; needed before registration can open |
+| `THINGPRISM_MAIL_FROM` | `THINGPRISM_SMTP_USERNAME` | Sender of sign-up codes, e.g. `ThingPrism <noreply@example.com>` |
 
 Overseas platforms send the browser back to `https://<your address>/api/channels/callback` after authorizing, and Instagram, Threads and TikTok photo posts download pictures from your server: serve ThingPrism at a public HTTPS address and enter it in **Settings → 海外平台**.
 
 ## Upgrading
 
-Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first, on PostgreSQL take a `pg_dump` before you upgrade. Back up `/data` (including `secret-key`) together with the database.
+Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first, on PostgreSQL take a `pg_dump` before you upgrade. Back up `/data` (including `secret-key`) together with the database. A database from the earlier 0.0.1 build that only added Google/GitHub sign-in is recognised and upgraded too.
 
 ## Use
 
@@ -125,7 +137,9 @@ docker exec thingprism cat /data/setup-token
 
 **其他电脑上的执行节点**：在「执行节点」页面添加节点，页面会给出一次性 Token 和 `docker run … thingprism runner --server … --token …` 命令。执行节点主动连接服务端，可以位于 NAT 之后，要和服务端一起升级。
 
-**数据与升级**：所有数据在 `/data` 卷（数据库、素材、浏览器资料、服务密钥、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 会在迁移前自动备份到 `/data/backups/`，PostgreSQL 请先用 `pg_dump` 备份。
+**登录与注册**：第一个管理员是超级管理员，在「设置 → 系统」里管理所有用户、决定是否开放注册。以下由部署方选择开启：Google、GitHub 登录（在对应平台登记回调地址 `https://<你的地址>/api/auth/oauth/google/callback` 或 `…/github/callback`，再设置 `THINGPRISM_PUBLIC_URL` 和客户端 ID、密钥；已验证邮箱与用户一致时直接登录，其余在「设置 → 登录方式」绑定，第三方账号不会自动创建用户）；邮箱验证码注册（设置 `THINGPRISM_SMTP_*` 和 `THINGPRISM_MAIL_FROM` 后开放，可限定邮箱域名，新用户得到自己的工作区；这个发信服务只发注册验证码，邀请和通知走各工作区在设置里配置的邮箱）。
+
+**数据与升级**：所有数据在 `/data` 卷（数据库、素材、浏览器资料、服务密钥、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 会在迁移前自动备份到 `/data/backups/`，PostgreSQL 请先用 `pg_dump` 备份。之前只带了 Google、GitHub 登录的那版 0.0.1 建的数据库也能直接升级。
 
 **使用边界**：只用于你拥有或获授权运营的账号，遵守各平台条款。不提供指纹伪装、反检测、验证码破解或平台采集。
 
