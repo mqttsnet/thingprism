@@ -40,7 +40,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 进程与协议
 
-- **启动命令**：`thingprism api | worker | runner | all | migrate | import-legacy`。`import-legacy` 只读地导入旧版数据目录，`--dry-run` 只报告将导入什么。
+- **启动命令**：`thingprism all | api | runner | migrate | import-legacy | openapi`。镜像默认运行 `all`。目前 `api` 和 `all` 启动的是同一个进程（API、调度、超时清扫和「本机」执行节点；`THINGPRISM_EMBEDDED_RUNNER=false` 关掉本机节点），单独的 `worker` 还没有拆出来，所以团队模式现在也是一个服务容器。`runner` 是远端执行节点。`import-legacy` 只读地导入旧版数据目录，`--dry-run` 只报告将导入什么。
 - **队列在数据库中**。任务行带 `lease_owner` 和 `lease_expires_at`。PostgreSQL 用 `SELECT … FOR UPDATE SKIP LOCKED` 领取，SQLite 用单写事务领取。方言相关的代码只允许出现在领取这一处。首版不引入 Redis 或 Celery。
 - **调度唯一性**：`worker` 启动时争抢数据库中的调度租约并定期续约，拿不到就待命。个人模式中只有一个进程，同样走租约。
 - **执行节点协议**（`runner/protocol.py`，HTTP + `tpr_…` Bearer Token）：管理员添加节点时得到一次性显示的 Token → `hello` 上报版本、浏览器、支持的平台和持有的环境 → `next` 长轮询领取任务（只领自己持有环境的账号的任务，按空闲浏览器数量）→ `report` 回报尝试阶段（检测出口、提交中、成功、失败、需要人工、平台验证、登录失效）与回执 → `frame` 上传画面。执行节点主动连接服务端，可以位于 NAT 之后。个人模式的「本机」节点在进程内走同一套接口（`modules/dispatch/embedded.py`）。
