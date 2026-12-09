@@ -63,6 +63,7 @@ from .schemas import (
     JobPage,
     JobRetryIn,
     JobStatus,
+    OfficialTask,
     Phase,
     PublishIn,
     PublishResult,
@@ -317,12 +318,17 @@ def _waiting(job: PublishJob, states: dict[uuid.UUID, accounts.AccountState], no
         return "账号已删除"
     if state.status == AccountStatus.DISABLED.value:
         return "账号已停用"
+    official = platforms.is_official(job.platform)
     if state.status == AccountStatus.LOGGED_OUT.value:
-        return "账号未登录，登录后自动开始"
+        return "账号还没有授权，授权后自动开始" if official else "账号未登录，登录后自动开始"
     if state.status == AccountStatus.NEEDS_VERIFICATION.value:
         return "平台要求验证，处理后自动继续"
     if state.paused_reason is not None:
         return f"账号队列已暂停：{state.paused_reason}"
+    if official:
+        if state.lease_holder is not None and state.lease_holder != job.id:
+            return "等待这个账号的上一项操作结束"
+        return "即将通过官方接口发布"
     if state.runner_name is None:
         return "账号没有指定执行节点"
     if not state.runner_online:
@@ -859,14 +865,10 @@ def claim(
     if not candidates_accounts:
         return None
     now = utcnow()
-    due = or_(
-        PublishJob.status == JobStatus.QUEUED.value,
-        and_(PublishJob.status == JobStatus.SCHEDULED.value, PublishJob.scheduled_at <= now),
-    )
     candidates = list(
         session.scalars(
             select(PublishJob)
-            .where(PublishJob.account_id.in_(candidates_accounts), due)
+            .where(PublishJob.account_id.in_(candidates_accounts), _due(now))
             .order_by(func.coalesce(PublishJob.scheduled_at, PublishJob.created_at), PublishJob.position)
             .limit(20)
         )
@@ -878,28 +880,9 @@ def claim(
         env = accounts.environment_for(session, account.id)
         if env.id in busy_environments:
             continue
-        if not accounts.acquire_lease(session, account, LeaseHolder.JOB, job.id, runner_id=runner_id):
+        attempt = _begin(session, job, account.id, runner_id, now)
+        if attempt is None:
             continue
-        claimed = session.execute(
-            update(PublishJob)
-            .where(PublishJob.id == job.id, PublishJob.status == job.status)
-            .values(
-                status=JobStatus.RUNNING.value,
-                phase=Phase.READY.value,
-                attempts=PublishJob.attempts + 1,
-                message="执行中",
-                updated_at=now,
-            )
-            .execution_options(synchronize_session=False)
-        )
-        if claimed.rowcount != 1:  # type: ignore[attr-defined]
-            accounts.release_lease(session, account.id, job.id)
-            continue
-        session.refresh(job)
-        attempt = PublishAttempt(job_id=job.id, attempt_no=job.attempts, runner_id=runner_id, started_at=now)
-        session.add(attempt)
-        session.flush()
-        snap = session.get_one(PublicationSnapshot, job.snapshot_id)
         return PublishTask(
             job_id=job.id,
             attempt_id=attempt.id,
@@ -908,18 +891,97 @@ def claim(
             account_id=account.id,
             account_name=account.name,
             environment=environment_spec(session, account.id, box),
-            post=PostSpec(
-                format=snap.format,
-                title=snap.title,
-                text=snap.text,
-                tags=list(snap.tags or []),
-                cover=_media_file(snap.cover),
-                images=[m for m in (_media_file(i) for i in snap.images) if m],
-                video=_media_file(snap.video),
-                options=dict(snap.options or {}),
-                price=snap.price,
-            ),
+            post=_post_spec(session, job),
             check_url=check_url,
+        )
+    return None
+
+
+def _due(now: datetime) -> Any:
+    return or_(
+        PublishJob.status == JobStatus.QUEUED.value,
+        and_(PublishJob.status == JobStatus.SCHEDULED.value, PublishJob.scheduled_at <= now),
+    )
+
+
+def _begin(
+    session: Session, job: PublishJob, account_id: uuid.UUID, runner_id: uuid.UUID | None, now: datetime
+) -> PublishAttempt | None:
+    """Take the account's lease and start a new attempt (R1), or None when someone else got there."""
+    account = accounts.account_row(session, account_id)
+    if account is None:
+        return None
+    if not accounts.acquire_lease(session, account, LeaseHolder.JOB, job.id, runner_id=runner_id):
+        return None
+    claimed = session.execute(
+        update(PublishJob)
+        .where(PublishJob.id == job.id, PublishJob.status == job.status)
+        .values(
+            status=JobStatus.RUNNING.value,
+            phase=Phase.READY.value,
+            attempts=PublishJob.attempts + 1,
+            message="执行中",
+            updated_at=now,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:  # type: ignore[attr-defined]
+        accounts.release_lease(session, account.id, job.id)
+        return None
+    session.refresh(job)
+    attempt = PublishAttempt(job_id=job.id, attempt_no=job.attempts, runner_id=runner_id, started_at=now)
+    session.add(attempt)
+    session.flush()
+    return attempt
+
+
+def _post_spec(session: Session, job: PublishJob) -> PostSpec:
+    snap = session.get_one(PublicationSnapshot, job.snapshot_id)
+    return PostSpec(
+        format=snap.format,
+        title=snap.title,
+        text=snap.text,
+        tags=list(snap.tags or []),
+        cover=_media_file(snap.cover),
+        images=[m for m in (_media_file(i) for i in snap.images) if m],
+        video=_media_file(snap.video),
+        options=dict(snap.options or {}),
+        price=snap.price,
+    )
+
+
+def claim_official(
+    session: Session, exclude: set[uuid.UUID] | frozenset[uuid.UUID] = frozenset()
+) -> OfficialTask | None:
+    """The next due job on an account that publishes through an official API. The server runs it
+    itself; the lease (R1) and attempts work as for runners, with no runner on the attempt."""
+    ready = accounts.official_dispatchable(session, platforms.official_ids())
+    ready = [a for a in ready if a not in exclude]
+    if not ready:
+        return None
+    now = utcnow()
+    candidates = list(
+        session.scalars(
+            select(PublishJob)
+            .where(PublishJob.account_id.in_(ready), _due(now))
+            .order_by(func.coalesce(PublishJob.scheduled_at, PublishJob.created_at), PublishJob.position)
+            .limit(20)
+        )
+    )
+    for job in candidates:
+        if job.account_id is None:
+            continue
+        attempt = _begin(session, job, job.account_id, None, now)
+        if attempt is None:
+            continue
+        return OfficialTask(
+            job_id=job.id,
+            attempt_id=attempt.id,
+            attempt_no=attempt.attempt_no,
+            platform=job.platform,
+            account_id=job.account_id,
+            workspace_id=job.workspace_id,
+            post=_post_spec(session, job),
         )
     return None
 
@@ -938,11 +1000,29 @@ def report(session: Session, runner_id: uuid.UUID, attempt_id: uuid.UUID, data: 
     job = session.get(PublishJob, attempt.job_id)
     if job is None or job.attempts != data.attempt_no or job.status != JobStatus.RUNNING.value:
         return Ack(ok=False, stop=True, message="attempt superseded")
+    runner = accounts.get_runner(session, runner_id)
+    return _apply(session, attempt, job, data, f"执行节点「{runner.name}」")
+
+
+def official_report(session: Session, attempt_id: uuid.UUID, data: Report, *, definite: bool = False) -> Ack:
+    """The server's own report for a job it publishes through an official API. ``definite``: the
+    platform answered that nothing was published (it refused the post or the authorization), so it
+    is a plain failure, or a wait for re-authorizing, even after submitting."""
+    attempt = session.get(PublishAttempt, attempt_id)
+    if attempt is None or attempt.runner_id is not None or attempt.attempt_no != data.attempt_no:
+        return Ack(ok=False, stop=True, message="unknown attempt")
+    job = session.get(PublishJob, attempt.job_id)
+    if job is None or job.attempts != data.attempt_no or job.status != JobStatus.RUNNING.value:
+        return Ack(ok=False, stop=True, message="attempt superseded")
+    if definite and data.state in (ReportState.FAILED, ReportState.LOGGED_OUT):
+        job.phase = attempt.phase = Phase.READY.value
+    return _apply(session, attempt, job, data, f"{platforms.platform_name(job.platform)}官方接口")
+
+
+def _apply(session: Session, attempt: PublishAttempt, job: PublishJob, data: Report, actor: str) -> Ack:
     now = utcnow()
     job.updated_at = now
     message = data.message.strip()[:500]
-    runner = accounts.get_runner(session, runner_id)
-    actor = f"执行节点「{runner.name}」"
     state = data.state
     submitted = job.phase == Phase.SUBMITTING.value
 
@@ -996,11 +1076,15 @@ def report(session: Session, runner_id: uuid.UUID, attempt_id: uuid.UUID, data: 
     if state == ReportState.LOGGED_OUT and not submitted:
         # Nothing was submitted: wait for the account to sign in again, then run by itself.
         job.status = JobStatus.QUEUED.value
-        job.message = "账号登录已失效，重新登录后自动继续"
+        job.message = (
+            "账号授权已失效，重新授权后自动继续"
+            if platforms.is_official(job.platform)
+            else "账号登录已失效，重新登录后自动继续"
+        )
         _end_attempt(attempt, "logged_out", message or job.message, now)
         _release(session, job)
         if job.account_id:
-            accounts.login_lost(session, job.account_id, message or "发布时发现账号未登录")
+            accounts.login_lost(session, job.account_id, message or "发布时发现账号未登录", actor=actor)
         return Ack(ok=True, stop=True)
 
     if state == ReportState.FAILED and not submitted:
@@ -1090,7 +1174,13 @@ def sweep_lost(session: Session) -> int:
         )
         .where(PublishJob.status == JobStatus.RUNNING.value)
     ):
-        seen = accounts.runner_last_seen(session, runner_id) if runner_id else None
+        if runner_id is None:
+            # Published by the server itself through an official API: only a stalled attempt counts.
+            if now - job.updated_at > STUCK:
+                _interrupt(session, job, "执行超过 30 分钟没有进展", "系统")
+                count += 1
+            continue
+        seen = accounts.runner_last_seen(session, runner_id)
         if seen is None or now - seen > LOST_RUNNER:
             _interrupt(session, job, "执行节点失去联系", "系统")
             count += 1

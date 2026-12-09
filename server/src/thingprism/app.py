@@ -30,6 +30,9 @@ from thingprism.modules.agent.service import Deps as AgentDeps
 from thingprism.modules.ai import api as ai_api
 from thingprism.modules.ai.runner import Runner
 from thingprism.modules.audit import api as audit_api
+from thingprism.modules.channels import api as channels_api
+from thingprism.modules.channels.service import Deps as ChannelDeps
+from thingprism.modules.channels.worker import OfficialPublisher
 from thingprism.modules.content import api as content_api
 from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.dispatch import api as dispatch_api
@@ -80,6 +83,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         agents.start()
         app.state.agent_runner = agents
+        publisher = OfficialPublisher(session_factory, app.state.channel_deps)
+        publisher.start()
+        app.state.official_publisher = publisher
         runners = None
         if settings.embedded_runner:
             runners = embedded.EmbeddedRunners(
@@ -99,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sweeper.stop()
             mailer.stop()
             agents.stop()
+            publisher.stop()
             if runners is not None:
                 runners.stop()
             app.state.ai_runner.shutdown()
@@ -119,6 +126,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.load_secret_key())
     app.state.outbound = Outbound()
     app.state.session_hub = SessionHub()
+    app.state.channel_deps = ChannelDeps(
+        box=app.state.secret_box,
+        store=app.state.blob_store,
+        transport=app.state.outbound.transport,
+        origins=_official_origins(settings),
+    )
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
@@ -138,6 +151,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dispatch_api.router)
     app.include_router(notifications_api.router)
     app.include_router(agent_api.router)
+    app.include_router(channels_api.router)
+    app.include_router(channels_api.public)
     app.include_router(mcp_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
@@ -150,6 +165,14 @@ def _platform_origins(settings: Settings) -> dict[str, str] | None:
         return None
     origins = json.loads(settings.platform_origins)
     log.warning("Platform sites are redirected for testing: %s", origins)
+    return {str(k): str(v) for k, v in origins.items()}
+
+
+def _official_origins(settings: Settings) -> dict[str, str] | None:
+    if not settings.official_origins:
+        return None
+    origins = json.loads(settings.official_origins)
+    log.warning("Official platform APIs are redirected for testing: %s", origins)
     return {str(k): str(v) for k, v in origins.items()}
 
 

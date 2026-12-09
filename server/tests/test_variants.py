@@ -81,7 +81,26 @@ def _rich_master(client: TestClient, workspace_id: str) -> tuple[Editor, list[st
 
 def test_the_catalog_says_what_each_platform_accepts(client: TestClient, workspace_id: str) -> None:
     platforms = client.get(f"/api/workspaces/{workspace_id}/platforms").json()
-    assert [p["id"] for p in platforms] == ["xiaohongshu", "douyin", "kuaishou", "xianyu"]
+    assert [p["id"] for p in platforms] == [
+        "xiaohongshu",
+        "douyin",
+        "kuaishou",
+        "xianyu",
+        "instagram",
+        "facebook",
+        "threads",
+        "x",
+        "linkedin",
+        "tiktok",
+        "youtube",
+        "pinterest",
+        "bluesky",
+    ]
+    assert {p["channel"] for p in platforms[:4]} == {"browser"} and {p["region"] for p in platforms[:4]} == {
+        "cn"
+    }
+    assert {p["channel"] for p in platforms[4:]} == {"official"}
+    assert {f["automation"] for p in platforms[4:] for f in p["formats"]} == {"api"}
     xhs = platforms[0]
     limits = (xhs["name"], xhs["title_max"], xhs["text_max"], xhs["cover_ratios"][0])
     assert limits == ("小红书", 20, 1000, "3:4")

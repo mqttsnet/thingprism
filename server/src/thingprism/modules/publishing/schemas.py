@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from thingprism.runner.protocol import PostSpec
+
 
 class JobStatus(enum.StrEnum):
     SCHEDULED = "scheduled"
@@ -234,3 +236,15 @@ class HistoryIn(BaseModel):
     attempts: int = 0
     created_at: datetime
     updated_at: datetime
+
+
+class OfficialTask(BaseModel):
+    """A job the server publishes itself through the platform's official API (no runner)."""
+
+    job_id: uuid.UUID
+    attempt_id: uuid.UUID
+    attempt_no: int
+    platform: str
+    account_id: uuid.UUID
+    workspace_id: uuid.UUID
+    post: PostSpec

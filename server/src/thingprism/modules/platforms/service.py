@@ -7,6 +7,7 @@ worth a look (warnings). The checks run on every draft save and again before pub
 """
 
 import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -22,7 +23,7 @@ from .catalog import (
     PLATFORMS,
     Platform,
 )
-from .schemas import Choice, FormatKind, FormatOut, Issue, IssueLevel, OptionOut, PlatformOut
+from .schemas import Channel, Choice, FormatKind, FormatOut, Issue, IssueLevel, OptionOut, PlatformOut
 
 TAG_LENGTH = 20
 MAX_TAGS = 30
@@ -84,6 +85,8 @@ def _out(platform: Platform) -> PlatformOut:
         price=platform.price,
         tips=list(platform.tips),
         preview=platform.preview,
+        channel=platform.channel,
+        region=platform.region,
     )
 
 
@@ -105,6 +108,23 @@ def platform_name(platform_id: str | None) -> str:
 
 def is_known(platform_id: str) -> bool:
     return platform_id in BY_ID
+
+
+def is_official(platform_id: str | None) -> bool:
+    """Published through the platform's official API rather than its website."""
+    found = BY_ID.get(platform_id or "")
+    return found is not None and found.channel == Channel.OFFICIAL
+
+
+def official_ids() -> list[str]:
+    return [p.id for p in PLATFORMS if p.channel == Channel.OFFICIAL]
+
+
+def text_length(platform_id: str, text: str) -> int:
+    """How the platform counts the text against ``text_max``."""
+    if platform(platform_id).count_wide:
+        return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in text)
+    return len(text)
 
 
 def default_fields(platform_id: str) -> dict[str, Any]:
@@ -199,11 +219,14 @@ def check(platform_id: str, post: Post) -> list[Issue]:
             )
     text = post.text.strip()
     # Without a separate title field the title is published as the first line of the text.
-    length = len(text) + (len(title) + 1 if p.title_max is None and title else 0)
+    length = text_length(p.id, text) + (text_length(p.id, title) + 1 if p.title_max is None and title else 0)
     if not text and not (p.title_max is None and title):
         add("text_missing", IssueLevel.WARNING, "text", "正文是空的")
     elif length > p.text_max:
-        message = f"正文 {length} 字，超过{p.name}的 {p.text_max} 字上限"
+        if p.count_wide:
+            message = f"正文 {length} 个字符，超过{p.name}的 {p.text_max} 字符上限（中文按 2 个字符计）"
+        else:
+            message = f"正文 {length} 字，超过{p.name}的 {p.text_max} 字上限"
         add("text_too_long", IssueLevel.ERROR, "text", message)
 
     tags = post.fields.get("tags", [])
@@ -250,7 +273,10 @@ def writing_rules(platform_id: str, fields: dict[str, Any]) -> str:
         lines.append("这个平台没有单独的标题，标题会作为正文第一句发布；标题仍然要短。")
     else:
         lines.append(f"标题不超过 {p.title_max} 个字。")
-    lines.append(f"正文不超过 {p.text_max} 个字。")
+    if p.count_wide:
+        lines.append(f"正文不超过 {p.text_max} 个字符，中文按 2 个字符计，约 {p.text_max // 2} 个汉字。")
+    else:
+        lines.append(f"正文不超过 {p.text_max} 个字。")
     if p.tags_max:
         lines.append(f"话题不超过 {p.tags_max} 个，每个不超过 {TAG_LENGTH} 个字，不带 # 号。")
     else:

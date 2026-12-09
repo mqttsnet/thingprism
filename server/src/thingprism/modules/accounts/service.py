@@ -793,12 +793,16 @@ def _new_account(
         raise AppError("账号名称不能为空", code="name_required")
     platforms.platform(data.platform)
     _check_owner(session, ctx, data.owner_id)
+    official = platforms.is_official(data.platform)
+    if official:
+        # Published by the server through the platform's API: no browser, runner or proxy.
+        data = data.model_copy(update={"proxy_id": None, "runner_id": None})
     if data.proxy_id:
         _proxy(session, ctx, data.proxy_id)
     runner_id = data.runner_id
     if runner_id:
         _runner(session, ctx, runner_id)
-    elif embedded:
+    elif embedded and not official:
         runner_id = embedded_runner(session, ctx.workspace_id).id
     account = PlatformAccount(
         workspace_id=ctx.workspace_id,
@@ -1223,7 +1227,51 @@ def platform_challenge(session: Session, account_id: uuid.UUID, message: str) ->
     )
 
 
-def login_lost(session: Session, account_id: uuid.UUID, message: str) -> None:
+def official_dispatchable(session: Session, platform_ids: Collection[str]) -> list[uuid.UUID]:
+    """Accounts that publish through an official API and may start a job now: connected, not
+    paused, not disabled and not leased (R1)."""
+    if not platform_ids:
+        return []
+    leased = select(AccountLease.account_id)
+    return list(
+        session.scalars(
+            select(PlatformAccount.id).where(
+                PlatformAccount.platform.in_(list(platform_ids)),
+                PlatformAccount.status == AccountStatus.ACTIVE.value,
+                PlatformAccount.paused_at.is_(None),
+                PlatformAccount.id.not_in(leased),
+            )
+        )
+    )
+
+
+def connected(
+    session: Session, ctx: WorkspaceContext | None, account_id: uuid.UUID, uid: str, name: str
+) -> None:
+    """An official-API account was authorized: it can publish. Records who connected it."""
+    account = session.get_one(PlatformAccount, account_id)
+    now = utcnow()
+    if account.status != AccountStatus.DISABLED.value:
+        account.status = AccountStatus.ACTIVE.value
+        account.status_reason = None
+    account.platform_uid = uid[:128] or account.platform_uid
+    account.last_login_at = now
+    account.last_checked_at = now
+    account.updated_at = now
+    audit.record(
+        session,
+        ctx,
+        "account.connected",
+        workspace_id=account.workspace_id,
+        target_type="account",
+        target_id=account.id,
+        target_label=account.name,
+        account_id=account.id,
+        details={"platform": account.platform, "as": name[:120]},
+    )
+
+
+def login_lost(session: Session, account_id: uuid.UUID, message: str, *, actor: str = "执行节点") -> None:
     account = session.get(PlatformAccount, account_id)
     if account is None or account.status == AccountStatus.DISABLED.value:
         return
@@ -1237,7 +1285,7 @@ def login_lost(session: Session, account_id: uuid.UUID, message: str) -> None:
         None,
         "account.login_lost",
         workspace_id=account.workspace_id,
-        actor="执行节点",
+        actor=actor,
         target_type="account",
         target_id=account.id,
         target_label=account.name,
@@ -1328,6 +1376,11 @@ def start_session(
     account = require_use(session, ctx, account_id)
     if account.status == AccountStatus.DISABLED.value:
         raise Conflict("账号已停用", code="account_disabled")
+    if platforms.is_official(account.platform):
+        raise Conflict(
+            f"{platforms.platform_name(account.platform)}通过官方接口发布，不需要打开浏览器；在账号上点「授权」连接即可",
+            code="official_account",
+        )
     env = _environment(session, account.id)
     runner = session.get(Runner, env.runner_id) if env.runner_id else None
     if runner is None:

@@ -10,6 +10,15 @@ class Automation(enum.StrEnum):
     """ThingPrism fills in the form; a person checks it and submits on the platform."""
     MANUAL = "manual"
     """Export the post and publish it by hand."""
+    API = "api"
+    """Published through the platform's official API, without a browser."""
+
+
+class Channel(enum.StrEnum):
+    BROWSER = "browser"
+    """Published by filling in the platform's website in the account's own browser."""
+    OFFICIAL = "official"
+    """Published through the platform's official API with an authorization (OAuth or app password)."""
 
 
 class FormatKind(enum.StrEnum):
@@ -75,6 +84,9 @@ class PlatformOut(BaseModel):
     """Writing advice, also given to the AI when it adapts a post."""
     preview: str
     """Layout for the phone preview: ``note``, ``video`` or ``goods``."""
+    channel: Channel
+    region: str
+    """``cn`` (mainland China) or ``global``."""
 
 
 class Issue(BaseModel):

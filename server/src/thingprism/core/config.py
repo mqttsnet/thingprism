@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     platform_origins: str | None = None
     """Testing only: JSON object mapping platform IDs to the origin of a stand-in site
     (``tools/mock-platforms``). Never set this in production."""
+    official_origins: str | None = None
+    """Testing only: JSON object mapping official-API platform IDs (``instagram``, ``x``, …) to the
+    base URL of a stand-in API (``tools/mock-platforms``). Never set this in production."""
 
     secret_key: SecretStr | None = None
     """Encrypts stored credentials such as model API keys. At least 16 characters; keep it stable."""

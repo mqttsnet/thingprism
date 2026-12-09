@@ -9,6 +9,10 @@ Point ThingPrism at it with ``THINGPRISM_PLATFORM_ORIGINS``, e.g.
 buttons the adapters in ``server/src/thingprism/integrations/platforms`` look for; they share
 nothing else with the real sites (no names, logos, styles or code).
 
+Under ``/official/<platform>/…`` it plays the official publishing APIs of Instagram, Facebook,
+Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky (``official.py``), with their
+authorization pages; point ThingPrism at it with ``THINGPRISM_OFFICIAL_ORIGINS``.
+
 It also answers ``GET /ipinfo`` (an exit-address lookup) and works as a plain HTTP forward proxy
 for ``http://`` URLs, so proxy settings can be exercised end to end. With ``--smtp-port`` it also
 catches mail: a minimal SMTP server (no encryption, any or no login) that keeps every message.
@@ -21,6 +25,8 @@ Tests control it over HTTP:
     POST /_mock/login   {"platform"}           every browser counts as signed in
     POST /_mock/logout  {"platform"}           every browser is signed out
     GET  /_mock/mail                     messages caught by the SMTP server, oldest first
+    GET  /_mock/official                 official APIs: posts, modes and authorizations per platform
+    POST /_mock/official/mode {"platform", "mode"}   normal | reject | down | revoked
 
 Run it: ``python tools/mock-platforms/server.py --port 9100 --smtp-port 2525``.
 """
@@ -32,16 +38,20 @@ import json
 import mimetypes
 import secrets
 import socketserver
+import sys
 import threading
+import urllib.request
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
+sys.path.insert(0, str(HERE))
+import official  # noqa: E402
 PLATFORMS = {
     "douyin": "短视频创作平台（测试）",
     "kuaishou": "视频创作平台（测试）",
@@ -70,6 +80,10 @@ class State:
         self.modes: dict[str, str] = dict.fromkeys(PLATFORMS, "normal")
         self.proxied = 0
         self.mail: list[dict[str, Any]] = []
+        if not hasattr(self, "official"):
+            self.official = official.OfficialApis(_download)
+        else:
+            self.official.reset()
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -78,6 +92,12 @@ class State:
             "modes": self.modes,
             "proxied": self.proxied,
         }
+
+
+def _download(url: str) -> bytes:
+    """How the official-API stand-ins fetch picture links: a plain GET, like the real platforms."""
+    with urllib.request.urlopen(url, timeout=20) as response:  # noqa: S310 - test helper
+        return response.read()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -136,8 +156,36 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
 
+    def _official(self) -> bool:
+        """Serve ``/official/…``; False for other paths."""
+        target = urlsplit(self._target())
+        rest = official.strip_prefix(target.path)
+        if rest is None:
+            return False
+        length = int(self.headers.get("Content-Length") or 0)
+        request = official.Request(
+            method=self.command,
+            path=rest,
+            query={k: v[0] for k, v in parse_qs(target.query, keep_blank_values=True).items()},
+            headers={k.lower(): v for k, v in self.headers.items()},
+            body=self.rfile.read(length) if length else b"",
+            origin=f"http://{self.headers.get('Host') or 'mock-platforms:9100'}",
+        )
+        reply = self.state.official.handle(request)
+        headers = {k.replace("-", "_"): v for k, v in reply.headers.items() if k.lower() != "content-type"}
+        self._send(reply.status, reply.body, reply.headers.get("Content-Type", "application/octet-stream"), **headers)
+        return True
+
+    def do_PUT(self) -> None:  # noqa: N802
+        if not self._official():
+            self._send(HTTPStatus.NOT_FOUND)
+
     def do_GET(self) -> None:  # noqa: N802
+        if self._official():
+            return
         path = urlsplit(self._target()).path
+        if path == "/_mock/official":
+            return self._json(self.state.official.state())
         if path == "/ipinfo":
             return self._json(EXIT)
         if path == "/_mock/state":
@@ -174,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, html.encode(), "text/html; charset=utf-8")
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._official():
+            return
         path = urlsplit(self._target()).path
         try:
             body = self._body()
@@ -202,6 +252,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _control(self, action: str, body: dict[str, Any]) -> None:
         platform = body.get("platform")
+        if action == "official/mode":
+            try:
+                self.state.official.set_mode(str(platform), str(body.get("mode")))
+            except ValueError:
+                return self._send(HTTPStatus.BAD_REQUEST, b"platform or mode?")
+            return self._json(self.state.official.state())
         with self.state.lock:
             if action == "reset":
                 self.state.reset()

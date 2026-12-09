@@ -8,6 +8,7 @@ from thingprism.modules.accounts import models as accounts_models
 from thingprism.modules.agent import models as agent_models
 from thingprism.modules.ai import models as ai_models
 from thingprism.modules.audit import models as audit_models
+from thingprism.modules.channels import models as channels_models
 from thingprism.modules.content import models as content_models
 from thingprism.modules.identity import models as identity_models
 from thingprism.modules.legacy import models as legacy_models
@@ -24,6 +25,7 @@ __all__ = [
     "agent_models",
     "ai_models",
     "audit_models",
+    "channels_models",
     "content_models",
     "identity_models",
     "legacy_models",
