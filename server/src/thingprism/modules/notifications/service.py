@@ -33,6 +33,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .models import MailSettings, NotificationEvent, NotificationPreference, OutboundMail
 from .schemas import (
     CATEGORY_LABELS,
+    FOR_EVERYONE,
     Category,
     CategoryPreference,
     MailDelivery,
@@ -307,7 +308,7 @@ def get_preferences(session: Session, ctx: WorkspaceContext) -> NotificationPref
     categories = [
         CategoryPreference(key=c, label=label, description=description, enabled=c.value not in muted)
         for c, (label, description) in CATEGORY_LABELS.items()
-        if admin or c in (Category.PUBLISH_PROBLEM, Category.ACCOUNT_PROBLEM)
+        if admin or c in FOR_EVERYONE
     ]
     return NotificationPreferences(
         email=ctx.user.email, mail_enabled=mail_enabled(session, ctx.workspace_id), categories=categories

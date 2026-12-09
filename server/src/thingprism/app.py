@@ -24,6 +24,9 @@ from thingprism.integrations.storage import LocalBlobStore
 from thingprism.integrations.web import Outbound
 from thingprism.modules.accounts import api as accounts_api
 from thingprism.modules.accounts.service import SessionHub
+from thingprism.modules.agent import api as agent_api
+from thingprism.modules.agent.runner import AgentRunner
+from thingprism.modules.agent.service import Deps as AgentDeps
 from thingprism.modules.ai import api as ai_api
 from thingprism.modules.ai.runner import Runner
 from thingprism.modules.audit import api as audit_api
@@ -34,6 +37,7 @@ from thingprism.modules.dispatch import embedded
 from thingprism.modules.identity import api as identity_api
 from thingprism.modules.identity import service as identity
 from thingprism.modules.insights import api as insights_api
+from thingprism.modules.mcp import api as mcp_api
 from thingprism.modules.media import api as media_api
 from thingprism.modules.notifications import api as notifications_api
 from thingprism.modules.notifications.mailer import Mailer
@@ -68,6 +72,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         mailer.start()
         app.state.mailer = mailer
+        agents = AgentRunner(
+            session_factory,
+            AgentDeps(
+                box=app.state.secret_box, outbound=app.state.outbound, embedded=bool(settings.embedded_runner)
+            ),
+        )
+        agents.start()
+        app.state.agent_runner = agents
         runners = None
         if settings.embedded_runner:
             runners = embedded.EmbeddedRunners(
@@ -86,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             sweeper.stop()
             mailer.stop()
+            agents.stop()
             if runners is not None:
                 runners.stop()
             app.state.ai_runner.shutdown()
@@ -124,6 +137,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(diagnostics_api.router)
     app.include_router(dispatch_api.router)
     app.include_router(notifications_api.router)
+    app.include_router(agent_api.router)
+    app.include_router(mcp_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

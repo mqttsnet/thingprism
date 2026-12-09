@@ -247,6 +247,25 @@ class VariantPage(BaseModel):
     total: int
 
 
+class VariantReview(BaseModel):
+    """A platform version's draft as it is now, with what the platform would refuse or warn about.
+    Reading it changes nothing (unlike ``Publication``, which records a revision)."""
+
+    document_id: uuid.UUID
+    work_id: uuid.UUID
+    work_title: str
+    platform: str
+    format: str
+    title: str
+    text: str
+    tags: list[str]
+    images: int
+    issues: list[Issue]
+    behind: bool
+    """The master changed after this version was made from it."""
+    saved: bool
+
+
 class Publication(BaseModel):
     """A platform version as it goes out, read from the revision recorded for it."""
 

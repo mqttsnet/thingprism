@@ -130,7 +130,7 @@ def stream_chat(
         ):
             if response.status_code >= 400:
                 response.read()
-                raise _status_error(response.status_code, response.text)
+                raise status_error(response.status_code, response.text)
             if response.headers.get("content-type", "").startswith("application/json"):
                 # Some servers ignore ``stream`` and answer in one piece.
                 response.read()
@@ -187,7 +187,7 @@ def list_models(
                 status=404,
                 detail=response.text[:300],
             )
-        raise _status_error(response.status_code, response.text)
+        raise status_error(response.status_code, response.text)
     try:
         data = response.json()
         items = data["data"] if isinstance(data, dict) else data
@@ -298,7 +298,7 @@ def _message_text(raw: str) -> str:
     return content if isinstance(content, str) else ""
 
 
-def _status_error(status: int, text: str) -> LLMError:
+def status_error(status: int, text: str) -> LLMError:
     detail = _vendor_message(text)
     if status in (401, 403):
         return LLMError("auth", "模型服务拒绝了密钥，请让管理员检查 API Key", status=status, detail=detail)

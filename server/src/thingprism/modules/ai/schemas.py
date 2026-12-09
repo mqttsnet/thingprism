@@ -290,3 +290,21 @@ class RevertIn(BaseModel):
 class RevertResult(BaseModel):
     suggestion: SuggestionOut
     result: RevisionResult
+
+
+class AgentModel(BaseModel):
+    """The model an agent task talks to, resolved like a conversation's."""
+
+    provider_id: uuid.UUID
+    provider_name: str
+    model: str
+
+
+class Proposal(BaseModel):
+    """Text an agent wrote for a document, waiting in the editor as a suggestion."""
+
+    conversation_id: uuid.UUID
+    suggestion_id: uuid.UUID
+    document_id: uuid.UUID
+    work_id: uuid.UUID
+    variant: bool

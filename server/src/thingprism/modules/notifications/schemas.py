@@ -13,6 +13,8 @@ class Category(enum.StrEnum):
     ACCOUNT_PROBLEM = "account_problem"
     RUNNER_OFFLINE = "runner_offline"
     MEMBER_JOINED = "member_joined"
+    AGENT_APPROVAL = "agent_approval"
+    AGENT_REPORT = "agent_report"
 
 
 CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
@@ -20,7 +22,14 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.ACCOUNT_PROBLEM: ("账号需要登录或验证", "你负责的账号；管理员收到全部"),
     Category.RUNNER_OFFLINE: ("执行节点离线", "只发给管理员和所有者"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
+    Category.AGENT_APPROVAL: ("AI 任务等你确认", "你发起的 AI 任务要发布或修改时"),
+    Category.AGENT_REPORT: ("定时 AI 任务的结果", "你设置的定时任务完成或出错时，附上报告摘要"),
 }
+
+FOR_EVERYONE = frozenset(
+    {Category.PUBLISH_PROBLEM, Category.ACCOUNT_PROBLEM, Category.AGENT_APPROVAL, Category.AGENT_REPORT}
+)
+"""Categories every member can get; the rest go to admins and owners only."""
 
 
 class MailSettingsIn(BaseModel):

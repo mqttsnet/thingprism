@@ -60,6 +60,8 @@ ACTION_LABELS: dict[str, str] = {
     "publish.confirmed": "人工核对",
     "settings.models_changed": "修改模型配置",
     "settings.mail_changed": "修改邮件服务",
+    "mcp.token_created": "创建 MCP 令牌",
+    "mcp.token_revoked": "撤销 MCP 令牌",
 }
 
 

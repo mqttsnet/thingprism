@@ -239,6 +239,8 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
         "account_problem": True,
         "runner_offline": True,
         "member_joined": True,
+        "agent_approval": True,
+        "agent_report": True,
     }
 
     record(app, workspace_id, "publish.failed", **failed)
@@ -257,7 +259,12 @@ def test_editors_choose_only_from_what_concerns_them(
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
 
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
-    assert [c["key"] for c in prefs["categories"]] == ["publish_problem", "account_problem"]
+    assert [c["key"] for c in prefs["categories"]] == [
+        "publish_problem",
+        "account_problem",
+        "agent_approval",
+        "agent_report",
+    ]
 
 
 def test_failed_mail_is_retried_then_given_up(

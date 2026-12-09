@@ -26,13 +26,14 @@ from thingprism.modules.platforms import service as platforms
 from thingprism.modules.research import service as research
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import prompts
+from . import markup, prompts
 from .models import Conversation, Message, Provider, Suggestion
 from .runner import STALE_SECONDS, Job
 from .schemas import (
     DOCUMENT_TASKS,
     EDIT_TASKS,
     AcceptIn,
+    AgentModel,
     AIStatus,
     CitedSource,
     ConversationCreate,
@@ -48,6 +49,7 @@ from .schemas import (
     ModelChoice,
     ModelListIn,
     ModelListOut,
+    Proposal,
     Protocol,
     ProviderCreate,
     ProviderOut,
@@ -56,6 +58,7 @@ from .schemas import (
     RevertIn,
     RevertResult,
     SendResult,
+    SuggestionKind,
     SuggestionOut,
     SuggestionStatus,
     Task,
@@ -942,3 +945,141 @@ def revert_suggestion(
     suggestion.reverted_revision_id = result.revision.id
     session.flush()
     return RevertResult(suggestion=_suggestion_result(session, suggestion), result=result)
+
+
+# ---------------------------------------------------------------- agents
+
+
+def agent_model(
+    session: Session,
+    ctx: WorkspaceContext,
+    box: SecretBox,
+    provider_id: uuid.UUID | None = None,
+    model: str | None = None,
+) -> AgentModel:
+    """The model an agent task will use: the chosen one, or the workspace default. Raises like sending
+    a message would (no model, disabled, unreadable key, model not offered)."""
+    provider, chosen = _available_provider(session, ctx, box, provider_id, model)
+    return AgentModel(provider_id=provider.id, provider_name=provider.name, model=chosen)
+
+
+def agent_endpoint(
+    session: Session, ctx: WorkspaceContext, box: SecretBox, provider_id: uuid.UUID, model: str
+) -> llm.Endpoint:
+    provider, chosen = _available_provider(session, ctx, box, provider_id, model)
+    return _endpoint(provider, box, chosen)
+
+
+def propose(
+    session: Session,
+    ctx: WorkspaceContext,
+    document_id: uuid.UUID,
+    *,
+    instruction: str,
+    text: str,
+    title: str | None = None,
+    tags: list[str] | None = None,
+    author: str = "AI 任务",
+) -> Proposal:
+    """Offer text written by an agent like any assistant reply: a pending suggestion on the document,
+    in a conversation of its own. Nothing changes until the member accepts it in the editor — the
+    master gets the text added (``insert``), a platform version gets its title, text and topics
+    replaced (``adapt``)."""
+    draft = content.get_draft(session, ctx, document_id)
+    variant = draft.kind == DocumentKind.VARIANT
+    task = Task.ADAPT if variant else Task.DRAFT
+    body = markup.clean_reply(text)
+    if not body:
+        raise InvalidRequest("没有可用的文字", code="proposal_empty")
+    if variant:
+        lines = body.split("\n")
+        fragment = content.normalize_fragment(
+            [
+                {"type": "paragraph", "content": [{"type": "text", "text": ln}]}
+                if ln
+                else {"type": "paragraph"}
+                for ln in lines
+            ]
+        )
+        clean_tags = [t.strip().lstrip("#") for t in tags or [] if t.strip().lstrip("#")][:30]
+        fields: dict[str, object] = {"tags": clean_tags}
+        if title and title.strip():
+            fields["title"] = title.strip()[:200]
+        shown = "\n".join(
+            [
+                f"标题：{fields['title']}" if "title" in fields else "",
+                "正文：",
+                body,
+                "话题：" + " ".join(f"#{t}" for t in clean_tags),
+            ]
+        ).strip()
+        kind = SuggestionKind.ADAPT
+    else:
+        fragment = content.normalize_fragment(markup.block_nodes(body))
+        fields, shown, kind = {}, body, SuggestionKind.INSERT
+    if not fragment:
+        raise InvalidRequest("没有可用的文字", code="proposal_empty")
+    now = utcnow()
+    context = MessageContext(
+        document_id=draft.document_id, draft_version=draft.version, base_revision_id=draft.base_revision_id
+    ).model_dump(mode="json")
+    conversation = Conversation(
+        workspace_id=ctx.workspace_id,
+        work_id=draft.work_id,
+        title=f"{author}：{instruction}"[:40],
+        created_by=ctx.user.id,
+    )
+    session.add(conversation)
+    session.flush()
+    question = Message(
+        workspace_id=ctx.workspace_id,
+        conversation_id=conversation.id,
+        role=MessageRole.USER.value,
+        kind=task.value,
+        content=instruction[:2000] or prompts.LABELS[task],
+        status=MessageStatus.DONE.value,
+        context=context,
+        created_by=ctx.user.id,
+    )
+    session.add(question)
+    session.flush()
+    reply = Message(
+        workspace_id=ctx.workspace_id,
+        conversation_id=conversation.id,
+        role=MessageRole.ASSISTANT.value,
+        kind=task.value,
+        content=shown,
+        status=MessageStatus.DONE.value,
+        reply_to_id=question.id,
+        context=context,
+        provider_name=author,
+        heartbeat_at=now,
+        finished_at=now,
+        created_by=ctx.user.id,
+    )
+    session.add(reply)
+    session.flush()
+    suggestion = Suggestion(
+        workspace_id=ctx.workspace_id,
+        message_id=reply.id,
+        document_id=draft.document_id,
+        kind=kind.value,
+        base_draft_version=draft.version,
+        base_revision_id=draft.base_revision_id,
+        selection=None,
+        original="",
+        replacement=body,
+        fragment=fragment,
+        inline=False,
+        fields=fields,
+        status=SuggestionStatus.PENDING.value,
+    )
+    session.add(suggestion)
+    session.flush()
+    return Proposal(
+        conversation_id=conversation.id,
+        suggestion_id=suggestion.id,
+        document_id=draft.document_id,
+        work_id=draft.work_id,
+        variant=variant,
+    )

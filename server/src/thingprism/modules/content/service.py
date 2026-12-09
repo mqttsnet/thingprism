@@ -55,6 +55,7 @@ from .schemas import (
     UpstreamCompare,
     VariantCreate,
     VariantPage,
+    VariantReview,
     VariantSummary,
     VariantSync,
     WorkCreate,
@@ -814,6 +815,29 @@ def list_variants(
             )
         )
     return VariantPage(items=items[offset : offset + limit], total=len(items))
+
+
+def variant_review(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> VariantReview:
+    doc = _variant(session, ctx, document_id)
+    draft = _draft(session, doc)
+    work = session.get_one(Work, doc.work_id)
+    fields = draft.fields or {}
+    upstream = _upstream(session, doc, draft)
+    head = _head(session, doc.id)
+    return VariantReview(
+        document_id=doc.id,
+        work_id=work.id,
+        work_title=work.title,
+        platform=doc.platform or "",
+        format=str(fields.get("format") or ""),
+        title=draft.title,
+        text=variants.post_text(draft.body),
+        tags=list(fields.get("tags") or []),
+        images=len(variants.figures(draft.body)),
+        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, fields),
+        behind=bool(upstream and upstream.behind),
+        saved=head is not None and head.content_hash == draft.content_hash,
+    )
 
 
 # ---------------------------------------------------------------- export

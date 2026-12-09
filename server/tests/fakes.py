@@ -20,6 +20,38 @@ class Reply:
     gate: threading.Event | None = None
     """When set, the stream waits for it before its last piece."""
     connect_error: bool = False
+    calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    """Tool calls to answer with (non-streaming requests, as the agent makes them)."""
+
+
+def _answer(reply: Reply, anthropic: bool, number: int) -> dict[str, Any]:
+    """A whole (non-streaming) answer, with ``reply.calls`` as tool calls."""
+    if anthropic:
+        blocks: list[dict[str, Any]] = [{"type": "text", "text": reply.text}] if reply.text else []
+        blocks += [
+            {"type": "tool_use", "id": f"toolu_{number}_{i}", "name": name, "input": args}
+            for i, (name, args) in enumerate(reply.calls)
+        ]
+        return {
+            "type": "message",
+            "content": blocks,
+            "stop_reason": "tool_use" if reply.calls else "end_turn",
+        }
+    message: dict[str, Any] = {"role": "assistant", "content": reply.text or None}
+    if reply.calls:
+        message["tool_calls"] = [
+            {
+                "id": f"call_{number}_{i}",
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
+            }
+            for i, (name, args) in enumerate(reply.calls)
+        ]
+    return {
+        "choices": [
+            {"index": 0, "message": message, "finish_reason": "tool_calls" if reply.calls else "stop"}
+        ]
+    }
 
 
 class _SSE(httpx2.SyncByteStream):
@@ -83,6 +115,8 @@ class FakeModel:
             raise httpx2.ConnectError("connection refused", request=request)
         if reply.status != 200:
             return httpx2.Response(reply.status, json={"error": {"message": "upstream says no"}})
+        if not body.get("stream"):
+            return httpx2.Response(200, json=_answer(reply, anthropic, len(self.requests)))
         text = reply.text
         pieces = [text[i : i + 3] for i in range(0, len(text), 3)] or [""]
         return httpx2.Response(
