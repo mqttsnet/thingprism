@@ -35,14 +35,22 @@ def run_setup(session: Session, data: SetupIn, expected_token: str | None) -> Us
     if not expected_token or not tokens_match(expected_token, data.setup_token):
         raise Forbidden("初始化令牌不正确", code="invalid_setup_token")
     user = identity.create_user(
-        session, NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields)))
+        session,
+        NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))),
+        is_superadmin=True,
     )
-    workspace = Workspace(name=data.workspace_name.strip())
+    create_workspace(session, user, data.workspace_name)
+    return user
+
+
+def create_workspace(session: Session, owner: UserOut, name: str | None = None) -> uuid.UUID:
+    """A workspace owned by ``owner``. Without a name it is the user's own: "<name> 的工作区"."""
+    workspace = Workspace(name=(name or f"{owner.display_name} 的工作区").strip()[:80])
     session.add(workspace)
     session.flush()
-    session.add(Membership(workspace_id=workspace.id, user_id=user.id, role=Role.OWNER))
+    session.add(Membership(workspace_id=workspace.id, user_id=owner.id, role=Role.OWNER))
     session.flush()
-    return user
+    return workspace.id
 
 
 def list_workspaces(session: Session, user: UserOut) -> list[WorkspaceOut]:
