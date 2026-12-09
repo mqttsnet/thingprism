@@ -1,0 +1,227 @@
+"""Stand-in creator sites for testing publishing, without touching a real platform.
+
+One small server (Python standard library only) plays four creator sites under path prefixes:
+
+    /douyin/…  /kuaishou/…  /xiaohongshu/…  /xianyu/…
+
+Point ThingPrism at it with ``THINGPRISM_PLATFORM_ORIGINS``, e.g.
+``{"douyin": "http://mock-platforms:9100/douyin", …}``. The pages have the fields, labels and
+buttons the adapters in ``server/src/thingprism/integrations/platforms`` look for; they share
+nothing else with the real sites (no names, logos, styles or code).
+
+It also answers ``GET /ipinfo`` (an exit-address lookup) and works as a plain HTTP forward proxy
+for ``http://`` URLs, so proxy settings can be exercised end to end.
+
+Tests control it over HTTP:
+
+    GET  /_mock/state                    posts, login and mode per site, proxied request count
+    POST /_mock/reset
+    POST /_mock/mode    {"platform", "mode"}   normal | challenge | no-receipt | upload-fails
+    POST /_mock/login   {"platform"}           every browser counts as signed in
+    POST /_mock/logout  {"platform"}           every browser is signed out
+
+Run it: ``python tools/mock-platforms/server.py --port 9100``.
+"""
+
+import argparse
+import json
+import mimetypes
+import secrets
+import threading
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+HERE = Path(__file__).resolve().parent
+STATIC = HERE / "static"
+PLATFORMS = {
+    "douyin": "短视频创作平台（测试）",
+    "kuaishou": "视频创作平台（测试）",
+    "xiaohongshu": "笔记创作平台（测试）",
+    "xianyu": "闲置交易平台（测试）",
+}
+MODES = {"normal", "challenge", "no-receipt", "upload-fails"}
+EXIT = {"ip": "203.0.113.10", "city": "Shanghai", "region": "Shanghai", "country": "CN", "org": "AS64500 Test Net"}
+
+
+class State:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self) -> None:
+        self.posts: dict[str, list[dict[str, Any]]] = {p: [] for p in PLATFORMS}
+        self.tokens: dict[str, set[str]] = {p: set() for p in PLATFORMS}
+        self.open_login: dict[str, bool] = dict.fromkeys(PLATFORMS, False)
+        self.modes: dict[str, str] = dict.fromkeys(PLATFORMS, "normal")
+        self.proxied = 0
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "posts": self.posts,
+            "logged_in": {p: self.open_login[p] or bool(self.tokens[p]) for p in PLATFORMS},
+            "modes": self.modes,
+            "proxied": self.proxied,
+        }
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MockPlatforms/1"
+    state: State
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - quiet by default
+        pass
+
+    # ------------------------------------------------------------ plumbing
+
+    def _target(self) -> str:
+        """The request path; absolute-form targets (proxy requests) are served the same way."""
+        if self.path.startswith("http://"):
+            with self.state.lock:
+                self.state.proxied += 1
+            parts = urlsplit(self.path)
+            return parts.path + (f"?{parts.query}" if parts.query else "")
+        return self.path
+
+    def _send(self, status: int, body: bytes = b"", content_type: str = "text/plain; charset=utf-8", **headers: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, data: Any, status: int = 200) -> None:
+        self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def _body(self) -> Any:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+        return json.loads(raw) if raw else {}
+
+    def _token(self, platform: str) -> str | None:
+        cookie = SimpleCookie(self.headers.get("Cookie") or "")
+        morsel = cookie.get(f"mp_{platform}")
+        return morsel.value if morsel else None
+
+    def _signed_in(self, platform: str) -> bool:
+        with self.state.lock:
+            return self.state.open_login[platform] or self._token(platform) in self.state.tokens[platform]
+
+    # ------------------------------------------------------------ routes
+
+    def do_CONNECT(self) -> None:  # noqa: N802
+        self._send(HTTPStatus.METHOD_NOT_ALLOWED, b"https is not proxied by the mock")
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlsplit(self._target()).path
+        if path == "/ipinfo":
+            return self._json(EXIT)
+        if path == "/_mock/state":
+            with self.state.lock:
+                return self._json(self.state.snapshot())
+        if path.startswith("/static/"):
+            file = (STATIC / path.removeprefix("/static/")).resolve()
+            if file.parent != STATIC or not file.is_file():
+                return self._send(HTTPStatus.NOT_FOUND)
+            kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+            return self._send(HTTPStatus.OK, file.read_bytes(), f"{kind}; charset=utf-8")
+        platform = path.strip("/").split("/", 1)[0]
+        if platform not in PLATFORMS:
+            return self._send(HTTPStatus.NOT_FOUND, b"unknown site")
+        with self.state.lock:
+            mode = self.state.modes[platform]
+        page = {
+            "platform": platform,
+            "name": PLATFORMS[platform],
+            "base": f"/{platform}",
+            "signedIn": self._signed_in(platform),
+            "mode": mode,
+        }
+        html = (
+            "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+            f"<title>{PLATFORMS[platform]}</title>"
+            "<link rel='stylesheet' href='/static/mock.css'></head><body><div id='app'></div>"
+            f"<script>window.MOCK = {json.dumps(page, ensure_ascii=False)}</script>"
+            "<script src='/static/mock.js'></script></body></html>"
+        )
+        self._send(HTTPStatus.OK, html.encode(), "text/html; charset=utf-8")
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlsplit(self._target()).path
+        try:
+            body = self._body()
+        except ValueError:
+            return self._send(HTTPStatus.BAD_REQUEST, b"bad json")
+        if path.startswith("/_mock/"):
+            return self._control(path.removeprefix("/_mock/"), body)
+        platform, _, action = path.strip("/").partition("/")
+        if platform not in PLATFORMS:
+            return self._send(HTTPStatus.NOT_FOUND)
+        if action == "_login":
+            token = secrets.token_urlsafe(12)
+            with self.state.lock:
+                self.state.tokens[platform].add(token)
+            return self._send(
+                HTTPStatus.NO_CONTENT, Set_Cookie=f"mp_{platform}={token}; Path=/{platform}; HttpOnly; SameSite=Lax"
+            )
+        if action == "_posts":
+            if not self._signed_in(platform):
+                return self._send(HTTPStatus.UNAUTHORIZED)
+            with self.state.lock:
+                self.state.posts[platform].append(body)
+            return self._json({"id": len(self.state.posts[platform])})
+        self._send(HTTPStatus.NOT_FOUND)
+
+    def _control(self, action: str, body: dict[str, Any]) -> None:
+        platform = body.get("platform")
+        with self.state.lock:
+            if action == "reset":
+                self.state.reset()
+            elif platform not in PLATFORMS:
+                return self._send(HTTPStatus.BAD_REQUEST, b"platform?")
+            elif action == "mode" and body.get("mode") in MODES:
+                self.state.modes[platform] = body["mode"]
+            elif action == "login":
+                self.state.open_login[platform] = True
+            elif action == "logout":
+                self.state.open_login[platform] = False
+                self.state.tokens[platform].clear()
+            else:
+                return self._send(HTTPStatus.BAD_REQUEST, b"action?")
+            return self._json(self.state.snapshot())
+
+
+def serve(host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, State]:
+    """Start in a background thread (for tests). Returns the server and its state."""
+    state = State()
+    handler = type("BoundHandler", (Handler,), {"state": state})
+    server = ThreadingHTTPServer((host, port), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, name="mock-platforms", daemon=True).start()
+    return server, state
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=9100)
+    args = parser.parse_args()
+    state = State()
+    handler = type("BoundHandler", (Handler,), {"state": state})
+    server = ThreadingHTTPServer((args.host, args.port), handler)
+    print(f"mock platforms on http://{args.host}:{args.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
