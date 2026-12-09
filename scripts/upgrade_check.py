@@ -103,6 +103,7 @@ def verify() -> None:
     runners = call("GET", f"{ws}/runners")
     check([r["kind"] for r in runners] == ["embedded"], "the workspace got its built-in runner (本机)")
     check(call("GET", f"{ws}/insights")["totals"]["works"] == 0, "new pages work on upgraded data (复盘)")
+    check(isinstance(call("GET", f"{ws}/accounts"), list), "the account list reads upgraded data (登录检查)")
 
 
 if __name__ == "__main__":
