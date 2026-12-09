@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { captions, captionValues, draftSaved, editorBody, insertPicked, nav, newWork, openWorkspace, png, unzip } from './support'
+import { captions, captionValues, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png, unzip } from './support'
 
 /**
  * M1 acceptance (docs/claude-handoff.md): a Chinese work with two images goes through save,
@@ -72,7 +72,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
 
   await test.step('upload two images and insert them in the order picked', async () => {
     await page.locator('.n-modal input[type=file]').setInputFiles(IMAGES)
-    await insertPicked(page, 2)
+    await insertImages(page, 2)
     await captions(page).nth(0).fill(CAPTIONS[0]!)
     // The second caption through an input method as well.
     await captions(page).nth(1).click()

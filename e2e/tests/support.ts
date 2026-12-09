@@ -51,16 +51,6 @@ export function draftSaved(page: Page, text: string): Promise<Response> {
 export const editorBody = (page: Page) => page.locator('.tp-editor')
 export const captions = (page: Page) => page.getByLabel('图注', { exact: true })
 
-/**
- * Insert the pictures picked in the image dialog and wait until it is gone: the editor takes the
- * focus back while the dialog closes, so typing into a caption before that lands in the text.
- */
-export async function insertPicked(page: Page, count: number) {
-  await page.getByRole('button', { name: `插入 ${count} 张图片` }).click()
-  await expect(page.locator('.n-modal')).toHaveCount(0)
-  await expect(captions(page)).toHaveCount(count)
-}
-
 /** Open a page from the side navigation. */
 export async function nav(page: Page, label: string) {
   await page.getByRole('menuitem', { name: label, exact: true }).click()
@@ -104,6 +94,19 @@ export async function openSelect(scope: Locator | Page, label: string) {
     .getByLabel(label, { exact: true })
     .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " n-base-selection ")][1]')
     .click()
+}
+
+/**
+ * Insert the images picked in the 图片 dialog. Focus goes back to the body text in steps after
+ * that (the dialog returns it when it closes and again when its closing animation ends, the
+ * editor one frame later), so wait for the dialog to be gone: a caption typed before then can
+ * end up in the body text instead.
+ */
+export async function insertImages(page: Page, count: number) {
+  await page.getByRole('button', { name: `插入 ${count} 张图片` }).click()
+  await expect(page.locator('.n-modal')).toBeHidden()
+  await expect(editorBody(page)).toBeFocused()
+  await expect(captions(page)).toHaveCount(count)
 }
 
 export async function captionValues(page: Page): Promise<string[]> {
