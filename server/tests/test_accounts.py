@@ -15,9 +15,10 @@ from sqlalchemy import select, update
 from thingprism.core.db import utcnow
 from thingprism.integrations import proxies
 from thingprism.modules.accounts import service as accounts
-from thingprism.modules.accounts.models import BrowserSession, Runner
+from thingprism.modules.accounts.models import BrowserSession, Environment, Runner
 from thingprism.modules.dispatch import service as dispatch
-from thingprism.modules.workspace.models import Invitation
+from thingprism.modules.workspace.models import Invitation, Workspace
+from thingprism.runner.protocol import Hello
 
 from .conftest import MEMBER_PASSWORD, add_member, login_as
 from .test_publishing import FakeRunner
@@ -425,3 +426,35 @@ def test_every_workspace_gets_one_embedded_runner(app: FastAPI, workspace_id: st
         session.scalar = lambda *args, **kwargs: None  # type: ignore[method-assign]
         assert accounts.embedded_runner(session, uuid.UUID(workspace_id)).id == first[0]
         assert session.scalars(select(Runner.id)).all() == first
+
+
+def test_embedded_runners_keep_each_others_profiles(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    """Every workspace's embedded runner keeps browser profiles in the server's one data directory.
+    One that reports another workspace's profile must not be told to delete it, or that workspace's
+    accounts are signed out. A remote runner still forgets profiles that are not its own."""
+    base = f"/api/workspaces/{workspace_id}"
+    account = client.post(f"{base}/accounts", json={"platform": "xiaohongshu", "name": "主号"}).json()
+    env_id = uuid.UUID(account["environment"]["id"])
+    factory = app.state.session_factory
+    with factory.begin() as session:
+        session.add(Workspace(name="另一个工作区"))
+        session.flush()
+        accounts.ensure_embedded_runners(session)
+        ours = accounts.embedded_runner(session, uuid.UUID(workspace_id)).id
+        session.execute(update(Environment).where(Environment.id == env_id).values(runner_id=ours))
+        theirs = session.scalars(select(Runner.id).where(Runner.kind == "embedded", Runner.id != ours)).one()
+
+    def forget(runner_id: uuid.UUID) -> list[uuid.UUID]:
+        with factory.begin() as session:
+            hello = Hello(version="test", platforms=[], browser=None, environments=[env_id])
+            return dispatch.hello(session, runner_id, hello, check_url="").forget
+
+    assert forget(theirs) == []
+    assert forget(ours) == []
+    remote = client.post(f"{base}/runners", json={"name": "机房 A"}).json()
+    assert FakeRunner(app, remote["token"]).hello(environments=[str(env_id)])["forget"] == [str(env_id)]
+
+    assert client.delete(f"{base}/accounts/{account['id']}").status_code == 204
+    assert forget(theirs) == [env_id]

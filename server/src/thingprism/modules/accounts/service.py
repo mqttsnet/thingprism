@@ -1339,7 +1339,19 @@ def exit_seen(
 
 
 def environments_on(session: Session, runner_id: uuid.UUID) -> set[uuid.UUID]:
-    return set(session.scalars(select(Environment.id).where(Environment.runner_id == runner_id)).all())
+    """Environments whose browser profiles the runner keeps; it is told to delete the others.
+
+    The embedded runners of all workspaces keep their profiles in the server's one data directory,
+    so each of them sees the others' too and keeps them: deleting another workspace's profiles
+    would sign its accounts out.
+    """
+    runner = session.get_one(Runner, runner_id)
+    if runner.kind == RunnerKind.EMBEDDED:
+        embedded = select(Runner.id).where(Runner.kind == RunnerKind.EMBEDDED)
+        held = Environment.runner_id.in_(embedded)
+    else:
+        held = Environment.runner_id == runner_id
+    return set(session.scalars(select(Environment.id).where(held)).all())
 
 
 # ---------------------------------------------------------------- browser sessions
