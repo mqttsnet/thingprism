@@ -11,6 +11,7 @@ DEV      := docker compose -f deploy/compose/compose.dev.yaml
 VERSION  := $(shell cat VERSION)
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 IMAGE    ?= thingprism:local
+FROM     ?= mqttsnet/thingprism:0.0.1
 E2E_MODES ?= personal team
 PG_LOCAL := postgresql+psycopg://thingprism:thingprism@127.0.0.1:55432/thingprism
 PG_DEV   := postgresql+psycopg://thingprism:thingprism@postgres:5432/thingprism
@@ -29,7 +30,7 @@ else
 PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
 endif
 
-.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke e2e desktop-linux version-sync
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke upgrade e2e desktop-linux version-sync
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -37,8 +38,11 @@ help: ## Show this help
 dev: ## Start api (hot reload) + web (Vite) at http://127.0.0.1:5173
 	$(DEV) up --build
 
+dev-mock: ## Like dev, but accounts log in and publish to stand-in platform sites (tools/mock-platforms)
+	$(DEV) -f deploy/compose/compose.dev.mock.yaml up --build
+
 down: ## Stop the dev stack (keeps volumes)
-	$(DEV) --profile pg down
+	$(DEV) -f deploy/compose/compose.dev.mock.yaml --profile pg down
 
 install: ## Install web dependencies
 	$(PNPM) install --frozen-lockfile
@@ -85,6 +89,9 @@ up: ## Run the built image in personal mode (deploy/compose/compose.yaml)
 
 smoke: ## Start the built image on a throwaway volume and probe health + SPA
 	./scripts/smoke.sh $(IMAGE)
+
+upgrade: ## Upgrade rehearsal: data from FROM (an older image) must survive $(IMAGE) on the same volume
+	./scripts/upgrade.sh $(FROM) $(IMAGE)
 
 e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL), incl. container rebuild
 	./e2e/run.sh $(IMAGE) $(E2E_MODES)
