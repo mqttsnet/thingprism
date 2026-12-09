@@ -14,6 +14,7 @@ export type ProxyIn = Schemas['ProxyIn']
 export type ProxyImportResult = Schemas['ProxyImportResult']
 export type BatchChange = Schemas['AccountBatch']['change']
 export type BatchResult = Schemas['AccountBatchResult']
+export type AccountImportResult = Schemas['AccountImportResult']
 export type Runner = Schemas['RunnerOut']
 export type RunnerCreated = Schemas['RunnerCreated']
 export type BrowserSession = Schemas['BrowserSessionOut']
@@ -113,6 +114,11 @@ export function confirmExit(workspaceId: string, accountId: string) {
   return unwrap(
     api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/confirm-exit', { params: accountPath(workspaceId, accountId) }),
   )
+}
+
+/** Add many accounts at once; those already there, repeated or refused are skipped with a reason. */
+export function importAccounts(workspaceId: string, accounts: AccountIn[]) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { params: { path: ws(workspaceId) }, body: { accounts } }))
 }
 
 /** One change to several accounts; each is changed or skipped with a reason. */

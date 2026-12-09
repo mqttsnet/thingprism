@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconLayoutGrid, IconList, IconPlus, IconSearch } from '@tabler/icons-vue'
+import { IconDownload, IconLayoutGrid, IconList, IconPlus, IconSearch, IconTableImport } from '@tabler/icons-vue'
 import { NAlert, NButton, NCard, NEmpty, NInput, NRadioButton, NRadioGroup, NSelect, NSpin, useDialog, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,9 +7,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useWorkspace } from '@/app/useWorkspace'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import { errorText } from '@/shared/api/client'
+import { saveFile } from '@/shared/lib/download'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import type { AccountEvent } from '../accountActions'
+import { accountsCsv, exportFileName } from '../accountExport'
 import { filterFromQuery, filterToQuery, isFiltered, matches, NO_FILTER, STATES, type AccountFilter } from '../accountFilters'
 import {
   confirmExit,
@@ -27,6 +29,7 @@ import {
 import AccountCard from '../components/AccountCard.vue'
 import AccountDialog from '../components/AccountDialog.vue'
 import AccountDrawer from '../components/AccountDrawer.vue'
+import AccountImportDialog from '../components/AccountImportDialog.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
 import BrowserViewer from '../components/BrowserViewer.vue'
@@ -99,16 +102,29 @@ async function batchDone() {
   await refresh()
 }
 const adding = ref(false)
-// 新建 → 平台账号 and the setup step link here with ?add=1.
+const importing = ref(false)
+// 新建 → 平台账号 and the setup step link here with ?add=1; the command palette's 批量添加 with ?import=1.
 watch(
-  () => route.query.add,
-  (add) => {
-    if (add !== '1') return
-    if (isAdmin.value) adding.value = true
-    void router.replace({ query: { ...route.query, add: undefined } })
+  () => [route.query.add, route.query.import],
+  ([add, bulk]) => {
+    if (add !== '1' && bulk !== '1') return
+    if (isAdmin.value) (add === '1' ? adding : importing).value = true
+    void router.replace({ query: { ...route.query, add: undefined, import: undefined } })
   },
   { immediate: true },
 )
+
+/** After 批量添加: the list of accounts still to log in. */
+function showLoggedOut() {
+  view.value = 'list'
+  filter.value = { ...NO_FILTER, state: 'logged_out' }
+}
+
+/** The accounts as a CSV file for a spreadsheet: the ones shown, or the ones selected. */
+function exportAccounts(list: Account[]) {
+  saveFile(exportFileName(), accountsCsv(list, (id) => platformById(platforms.data.value, id)?.name ?? id))
+  message.success(`已导出 ${list.length} 个账号`)
+}
 const editing = ref<Account | null>(null)
 const environment = ref<Account | null>(null)
 const granting = ref<Account | null>(null)
@@ -229,6 +245,10 @@ function onEvent(account: Account, event: AccountEvent) {
     description="每个账号有自己的浏览器：登录状态、代理和所在的执行节点都分开保存。同一个账号同一时间只做一件事。"
   >
     <template #actions>
+      <NButton v-if="isAdmin" secondary data-testid="import-accounts" @click="importing = true">
+        <template #icon><IconTableImport :size="16" /></template>
+        批量添加
+      </NButton>
       <NButton v-if="isAdmin" type="primary" data-testid="add-account" @click="adding = true">
         <template #icon><IconPlus :size="16" /></template>
         添加账号
@@ -298,6 +318,10 @@ function onEvent(account: Account, event: AccountEvent) {
       />
       <span class="count tp-muted">{{ filtered ? `${shown.length} / ${items.length} 个` : `共 ${items.length} 个` }}</span>
       <NButton v-if="filtered" text size="small" type="primary" @click="clearFilter">清除筛选</NButton>
+      <NButton size="small" quaternary :disabled="!shown.length" data-testid="export-accounts" @click="exportAccounts(shown)">
+        <template #icon><IconDownload :size="14" /></template>
+        导出
+      </NButton>
       <NRadioGroup v-model:value="view" size="small" class="view" aria-label="显示方式">
         <NRadioButton value="cards" data-testid="view-cards"><IconLayoutGrid :size="14" class="icon" />卡片</NRadioButton>
         <NRadioButton value="list" data-testid="view-list"><IconList :size="14" class="icon" />列表</NRadioButton>
@@ -338,6 +362,7 @@ function onEvent(account: Account, event: AccountEvent) {
         :is-admin="isAdmin"
         @done="batchDone"
         @clear="checked = []"
+        @export="exportAccounts(selected)"
       />
     </template>
     <div v-else class="grid">
@@ -365,6 +390,14 @@ function onEvent(account: Account, event: AccountEvent) {
     </div>
   </NSpin>
 
+  <AccountImportDialog
+    :show="importing"
+    :workspace-id="workspaceId"
+    :existing="items"
+    @update:show="importing = $event"
+    @changed="refresh()"
+    @login="showLoggedOut"
+  />
   <AccountDialog :show="adding" :workspace-id="workspaceId" :is-admin="isAdmin" @update:show="adding = $event" @saved="added" />
   <AccountDialog
     :show="!!editing"

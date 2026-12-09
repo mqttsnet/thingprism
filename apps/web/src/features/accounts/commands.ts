@@ -1,4 +1,4 @@
-import { IconUserCircle, IconUserPlus } from '@tabler/icons-vue'
+import { IconTableImport, IconUserCircle, IconUserPlus } from '@tabler/icons-vue'
 
 import type { Command, SearchProvider } from '@/app/commands'
 import { api, unwrap } from '@/shared/api/client'
@@ -14,6 +14,17 @@ const commands: Command[] = [
     order: 60,
     minRole: 'admin',
     to: ({ workspaceId }) => ({ name: 'accounts', params: { workspaceId }, query: { add: '1' } }),
+  },
+  {
+    id: 'import-accounts',
+    label: '批量添加平台账号',
+    group: 'action',
+    icon: IconTableImport,
+    hint: '从表格粘贴或选择 CSV 文件，一次添加多个账号',
+    keywords: ['账号', '批量', '导入', '表格', 'csv', 'import', 'piliang'],
+    order: 61,
+    minRole: 'admin',
+    to: ({ workspaceId }) => ({ name: 'accounts', params: { workspaceId }, query: { import: '1' } }),
   },
 ]
 

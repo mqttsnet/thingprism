@@ -11,7 +11,7 @@ import { batchAccounts, useProxies, useRunners, type Account, type BatchChange, 
 /** Shown while accounts are selected in the list: one change to all of them. Checking logins, pausing
  * and resuming are for operators (on accounts granted to them); everything else is for admins. */
 const props = defineProps<{ workspaceId: string; selected: Account[]; allTags: string[]; isAdmin: boolean }>()
-const emit = defineEmits<{ done: []; clear: [] }>()
+const emit = defineEmits<{ done: []; clear: []; export: [] }>()
 const message = useMessage()
 const dialog = useDialog()
 
@@ -142,6 +142,7 @@ function confirm() {
     <NButton size="small" secondary :loading="busy" data-testid="batch-check" @click="check">检查登录</NButton>
     <NButton size="small" secondary :loading="busy" @click="pause">暂停发布</NButton>
     <NButton size="small" secondary :loading="busy" @click="resume">恢复发布</NButton>
+    <NButton size="small" secondary data-testid="batch-export" @click="emit('export')">导出</NButton>
     <template v-if="isAdmin">
       <span class="sep" />
       <NButton size="small" secondary @click="openMode('tags')">标签</NButton>
