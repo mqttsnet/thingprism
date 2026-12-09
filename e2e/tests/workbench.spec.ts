@@ -72,7 +72,7 @@ test('@fresh the workbench, 新建 menu, command palette and settings', async ({
   await test.step('the 新建 menu lists every create action', async () => {
     await page.getByRole('button', { name: '新建', exact: true }).click()
     const options = page.locator('.n-dropdown-option')
-    await expect(options).toHaveText(['新建作品', '上传素材', '保存网页链接', '记一条笔记', '新建 AI 对话', '添加平台账号'])
+    await expect(options).toHaveText(['新建作品', '上传素材', '保存网页链接', '记一条笔记', '新建 AI 对话', '新建 AI 任务', '添加平台账号'])
     await page.keyboard.press('Escape')
   })
 
@@ -89,7 +89,7 @@ test('@fresh the workbench, 新建 menu, command palette and settings', async ({
 
   await test.step('settings pages are grouped in their own navigation', async () => {
     const settingsNav = page.getByRole('navigation', { name: '设置导航' })
-    for (const label of ['外观与账户', '成员', 'AI 模型', '联网搜索', '操作记录', '关于与诊断']) {
+    for (const label of ['外观与账户', 'MCP 与令牌', '成员', 'AI 模型', '联网搜索', '操作记录', '关于与诊断']) {
       await expect(settingsNav.getByRole('menuitem', { name: label, exact: true })).toBeVisible()
     }
     await settingsNav.getByRole('menuitem', { name: '外观与账户', exact: true }).click()

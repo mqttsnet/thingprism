@@ -15,6 +15,7 @@ describe('navigation', () => {
   it('groups pages into sections in product order, including the empty-path home route', () => {
     expect(keys(navTree(router.getRoutes(), 'owner'))).toEqual([
       ['home', ['home']],
+      ['agent', ['agent', 'agent-schedules']],
       ['content', ['works', 'variants', 'assistant']],
       ['library', ['media', 'sources']],
       ['publish', ['publish', 'publish-calendar']],
@@ -41,16 +42,17 @@ describe('navigation', () => {
     expect(pages).not.toContain('editor')
     expect(pages).not.toContain('work')
     expect(pages).not.toContain('variant-editor')
+    expect(pages).not.toContain('agent-task')
   })
 
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-notifications']],
+      ['personal', ['settings-appearance', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-mail', 'settings-audit']],
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-notifications']],
+      ['personal', ['settings-appearance', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members']],
       ['system', ['settings-about']],
     ])
@@ -73,6 +75,7 @@ describe('commands and the home page', () => {
       'new-link-source',
       'new-note-source',
       'new-conversation',
+      'new-agent-task',
       'new-account',
     ])
     for (const command of featureCommands) expect(Boolean(command.to) !== Boolean(command.run)).toBe(true)
@@ -89,7 +92,7 @@ describe('commands and the home page', () => {
   })
 
   it('collects 需要处理, stats, setup steps and panels from features', () => {
-    expect(attentionSources.map((s) => s.id)).toEqual(['publishing', 'accounts', 'variants'])
+    expect(attentionSources.map((s) => s.id)).toEqual(['publishing', 'agent', 'accounts', 'variants'])
     expect(dashboardStats.map((s) => s.id)).toEqual(['works', 'variants', 'assets', 'sources', 'accounts', 'published-week'])
     expect(setupSteps.map((s) => s.id)).toEqual(['ai-model', 'first-work', 'first-asset', 'first-source', 'first-account'])
     expect(dashboardPanels.map((p) => p.id)).toEqual(['publish-upcoming', 'recent-works', 'variants-attention', 'assistant'])

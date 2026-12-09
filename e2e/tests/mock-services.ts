@@ -8,6 +8,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
  * there because the host name has no dot, like any other service on the local network.
  *
  * Every model reply is scripted by the test, so the acceptance tests do not depend on a real model.
+ * Requests with `stream: true` get server-sent events; others (AI tasks, which call tools) get the
+ * whole answer as JSON, with the scripted tool calls.
  */
 export const MOCK_HOST = process.env.E2E_MOCK_HOST ?? 'e2e-runner'
 export const MOCK_PORT = Number(process.env.E2E_MOCK_PORT ?? 18080)
@@ -20,6 +22,8 @@ export interface ScriptedReply {
   text: string
   /** Stream everything but the last piece, then wait for release(). */
   hold?: boolean
+  /** Tools the model calls (non-streaming requests only). */
+  calls?: { name: string; arguments: Record<string, unknown> }[]
 }
 
 /** Models the mock lists at GET /v1/models. */
@@ -30,7 +34,11 @@ export interface ChatRequest {
   protocol: 'openai' | 'anthropic'
   model: string
   maxTokens?: number
+  /** Content blocks and tool results are flattened to JSON text. */
   messages: { role: string; content: string }[]
+  /** Names of the tools offered to the model. */
+  tools: string[]
+  stream: boolean
 }
 
 export interface SearchHit {
@@ -113,16 +121,29 @@ export class MockServices {
     const body = JSON.parse(await readBody(req)) as {
       model: string
       max_tokens?: number
+      stream?: boolean
       system?: string
-      messages: ChatRequest['messages']
+      messages: { role: string; content: unknown }[]
+      tools?: ({ name: string } | { function: { name: string } })[]
     }
     const key = keyOf(req)
-    const messages = body.system ? [{ role: 'system', content: body.system }, ...body.messages] : body.messages
-    const request: ChatRequest = { key, protocol, model: body.model, maxTokens: body.max_tokens, messages }
+    const turns = body.messages.map((m) => ({
+      role: m.role,
+      content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? m),
+    }))
+    const messages = body.system ? [{ role: 'system', content: body.system }, ...turns] : turns
+    const tools = (body.tools ?? []).map((t) => ('function' in t ? t.function.name : t.name))
+    const stream = body.stream === true
+    const request: ChatRequest = { key, protocol, model: body.model, maxTokens: body.max_tokens, messages, tools, stream }
     this.chats.push(request)
     if (key !== MODEL_KEY) return this.refuse(res)
     const check = body.max_tokens !== undefined && body.max_tokens <= 16
-    const scripted = check ? { text: '好' } : (this.replies.shift() ?? { text: '（没有安排回复）' })
+    const scripted: ScriptedReply = check ? { text: '好' } : (this.replies.shift() ?? { text: '（没有安排回复）' })
+    if (!stream) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(whole(protocol, scripted, this.chats.length)))
+      return
+    }
     const event = protocol === 'anthropic' ? anthropicEvent : openaiEvent
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const pieces = Array.from(scripted.text.matchAll(/[\s\S]{1,4}/gu), (m) => m[0])
@@ -150,6 +171,31 @@ export class MockServices {
 
 function keyOf(req: IncomingMessage): string {
   return String(req.headers['x-api-key'] ?? '') || (req.headers.authorization ?? '').replace(/^Bearer /, '')
+}
+
+/** A whole answer, with the scripted tool calls, in the protocol's own shape. */
+function whole(protocol: ChatRequest['protocol'], reply: ScriptedReply, n: number) {
+  const calls = reply.calls ?? []
+  if (protocol === 'anthropic') {
+    return {
+      type: 'message',
+      role: 'assistant',
+      content: [
+        ...(reply.text ? [{ type: 'text', text: reply.text }] : []),
+        ...calls.map((c, i) => ({ type: 'tool_use', id: `toolu_${n}_${i}`, name: c.name, input: c.arguments })),
+      ],
+      stop_reason: calls.length ? 'tool_use' : 'end_turn',
+    }
+  }
+  const message: Record<string, unknown> = { role: 'assistant', content: reply.text || null }
+  if (calls.length) {
+    message.tool_calls = calls.map((c, i) => ({
+      id: `call_${n}_${i}`,
+      type: 'function',
+      function: { name: c.name, arguments: JSON.stringify(c.arguments) },
+    }))
+  }
+  return { choices: [{ index: 0, message, finish_reason: calls.length ? 'tool_calls' : 'stop' }] }
 }
 
 function openaiEvent(content: string): string {

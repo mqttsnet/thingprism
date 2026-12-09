@@ -4,6 +4,7 @@ import {
   IconFolders,
   IconLayoutDashboard,
   IconPencil,
+  IconRobot,
   IconSend,
   IconServer2,
   IconUser,
@@ -51,6 +52,7 @@ export interface NavSection {
 /** Top-level areas, in the order content moves through them: create, collect, publish, review. */
 export const NAV_SECTIONS: readonly NavSection[] = [
   { key: 'home', label: '工作台', icon: IconLayoutDashboard },
+  { key: 'agent', label: 'AI 任务', icon: IconRobot },
   { key: 'content', label: '内容', icon: IconPencil },
   { key: 'library', label: '素材库', icon: IconFolders },
   { key: 'publish', label: '分发', icon: IconSend },
