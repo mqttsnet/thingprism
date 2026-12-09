@@ -18,6 +18,8 @@ Self-hosted content operations workbench for individuals and small teams who pub
 - Issues: <https://github.com/mqttsnet/thingprism/issues>
 - License: Apache-2.0
 
+![The ThingPrism workbench](https://raw.githubusercontent.com/mqttsnet/thingprism/main/docs/images/screenshots/workbench.png)
+
 ## Tags
 
 | Tag | What it is |

@@ -48,6 +48,23 @@ ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台
 
 创作阶段不需要平台账号、AI 模型或外网。ThingPrism 可以作为单个 Docker 容器配合 SQLite 供个人使用，配合 PostgreSQL 供团队使用，也可以作为桌面应用运行在 macOS、Windows 和 Linux 上。
 
+## 界面预览
+
+用 Docker 镜像和虚构的数据截取（`make screenshots`）。
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="工作台" width="100%"><br><sub>工作台：需要你处理的事、关键数字和接下来的发布</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="编辑器" width="100%"><br><sub>写母稿</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="平台稿" width="100%"><br><sub>小红书平台稿：发布前检查和手机预览</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="平台账号" width="100%"><br><sub>平台账号</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="排期日历" width="100%"><br><sub>排期日历</sub></td>
+  </tr>
+</table>
+
 ## 系统架构
 
 ```mermaid

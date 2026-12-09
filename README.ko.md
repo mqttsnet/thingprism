@@ -48,6 +48,23 @@ ThingPrism은 여러 플랫폼에 이미지와 글을 함께 발행하는 개인
 
 작성 단계에는 플랫폼 계정, AI 모델, 인터넷 연결이 필요하지 않습니다. ThingPrism은 개인용으로는 SQLite, 팀용으로는 PostgreSQL과 함께 단일 Docker 컨테이너로 실행하거나, macOS·Windows·Linux 데스크톱 앱으로 실행할 수 있습니다.
 
+## 스크린샷
+
+Docker 이미지와 가상의 데이터로 캡처했습니다(`make screenshots`).
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="워크벤치" width="100%"><br><sub>워크벤치: 처리할 일, 주요 숫자, 다음 게시물</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="편집기" width="100%"><br><sub>마스터 원고 작성</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="플랫폼 원고" width="100%"><br><sub>샤오훙수 원고: 게시 전 점검과 휴대폰 미리보기</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="계정" width="100%"><br><sub>플랫폼 계정</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="캘린더" width="100%"><br><sub>예약 캘린더</sub></td>
+  </tr>
+</table>
+
 ## 아키텍처
 
 ```mermaid

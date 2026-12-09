@@ -48,6 +48,23 @@ Each piece of content is a **work**. You write and revise it, and every saved re
 
 Writing needs no platform account, no AI model and no internet access. ThingPrism runs as a single Docker container on SQLite for one person, on PostgreSQL for a team, or as a desktop app on macOS, Windows and Linux.
 
+## Screenshots
+
+Captured from the Docker image with made-up data (`make screenshots`).
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="Workbench" width="100%"><br><sub>Workbench: what needs you, the numbers, and the next posts</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="Editor" width="100%"><br><sub>Writing the master</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="Variant" width="100%"><br><sub>A Xiaohongshu variant with its checks and phone preview</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="Accounts" width="100%"><br><sub>Platform accounts</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="Calendar" width="100%"><br><sub>Schedule calendar</sub></td>
+  </tr>
+</table>
+
 ## Architecture
 
 ```mermaid

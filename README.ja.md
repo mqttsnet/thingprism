@@ -48,6 +48,23 @@ ThingPrism は、複数のプラットフォームで画像付きの記事を発
 
 執筆にはプラットフォームのアカウントも AI モデルもインターネット接続も必要ありません。ThingPrism は、個人なら SQLite、チームなら PostgreSQL と組み合わせた単一の Docker コンテナとして、または macOS・Windows・Linux のデスクトップアプリとして動作します。
 
+## スクリーンショット
+
+Docker イメージと架空のデータで撮影しています（`make screenshots`）。
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="ワークベンチ" width="100%"><br><sub>ワークベンチ：対応が必要なこと、主要な数字、次の投稿</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="エディター" width="100%"><br><sub>マスター原稿の執筆</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="プラットフォーム原稿" width="100%"><br><sub>小紅書向け原稿：投稿前チェックとスマホプレビュー</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="アカウント" width="100%"><br><sub>プラットフォームアカウント</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="カレンダー" width="100%"><br><sub>投稿カレンダー</sub></td>
+  </tr>
+</table>
+
 ## システム構成
 
 ```mermaid

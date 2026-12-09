@@ -30,7 +30,7 @@ else
 PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
 endif
 
-.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke upgrade e2e desktop-linux version-sync
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke upgrade e2e desktop-linux version-sync screenshots
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -95,6 +95,9 @@ upgrade: ## Upgrade rehearsal: data from FROM (an older image) must survive $(IM
 
 e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL), incl. container rebuild
 	./e2e/run.sh $(IMAGE) $(E2E_MODES)
+
+screenshots: ## Capture the README screenshots from the built image with made-up data (docs/images/screenshots)
+	./scripts/screenshots.sh $(IMAGE)
 
 desktop-linux: ## Build the Linux desktop packages in Docker and smoke-test them under Xvfb
 	docker build -f apps/desktop/linux/Dockerfile --target packages --output type=local,dest=apps/desktop/dist/linux .
