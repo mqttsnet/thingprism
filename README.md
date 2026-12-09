@@ -40,6 +40,10 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 
 ThingPrism is a self-hosted workbench for individuals and small teams who publish text-and-image content on several platforms.
 
+**Supported platforms**, published through each platform's website:
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
 Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform, checked against that platform's fields and limits. Each variant is published through a **platform account**. Every account has its own browser environment and its own proxy, and runs on a **runner**: the server itself or another computer. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
 
 Writing needs no platform account, no AI model and no internet access. ThingPrism runs as a single Docker container on SQLite for one person, on PostgreSQL for a team, or as a desktop app on macOS, Windows and Linux.

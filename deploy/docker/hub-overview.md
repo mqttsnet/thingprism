@@ -1,0 +1,115 @@
+# ThingPrism
+
+<img src="https://raw.githubusercontent.com/mqttsnet/thingprism/main/docs/images/logo.svg" alt="ThingPrism" width="320">
+
+[![GitHub](https://img.shields.io/badge/GitHub-mqttsnet%2Fthingprism-181717?style=flat-square&logo=github)](https://github.com/mqttsnet/thingprism) ![Docker Pulls](https://img.shields.io/docker/pulls/mqttsnet/thingprism?style=flat-square&logo=docker&logoColor=white) ![Image Size](https://img.shields.io/docker/image-size/mqttsnet/thingprism/latest?style=flat-square&logo=docker&logoColor=white) ![Platforms](https://img.shields.io/badge/platform-linux%2Famd64%20%7C%20linux%2Farm64-2496ED?style=flat-square&logo=linux&logoColor=white) [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](https://github.com/mqttsnet/thingprism/blob/main/LICENSE)
+
+Self-hosted content operations workbench for individuals and small teams who publish text-and-image content on several platforms. Write a **work** once, derive a **variant** for each platform, and publish it through **platform accounts** that each have their own browser environment and proxy. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
+
+**Supported platforms 支持的平台**
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
+可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布。[中文说明见下方](#中文说明)。
+
+> **0.0.1 is a preview.** Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Keep backups and do not rely on it for production data yet.
+
+- Source code and documentation: <https://github.com/mqttsnet/thingprism>
+- Issues: <https://github.com/mqttsnet/thingprism/issues>
+- License: Apache-2.0
+
+## Tags
+
+| Tag | What it is |
+| --- | --- |
+| `0.0.1` | Version 0.0.1 |
+| `0.0` | The newest 0.0.x |
+| `latest` | The newest release |
+
+Every tag is built for `linux/amd64` and `linux/arm64` and includes Chromium for the built-in runner. While the version is 0.0.x, tags are rebuilt as fixes land; to keep exactly one build, pin its digest (`mqttsnet/thingprism@sha256:…`). `docker inspect` shows the source commit in `THINGPRISM_COMMIT`.
+
+## Quick start (one person, SQLite)
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+Open <http://127.0.0.1:8736> and create the first administrator with the setup token.
+
+## Team mode (PostgreSQL)
+
+Use [`compose.team.yaml`](https://github.com/mqttsnet/thingprism/blob/main/deploy/compose/compose.team.yaml):
+
+```bash
+export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
+docker compose -f compose.team.yaml up -d
+```
+
+The service listens on `127.0.0.1:8736`. To reach it from other machines, put an HTTPS reverse proxy in front and set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
+
+## Runners on other computers
+
+Accounts use the built-in runner unless you choose another. To keep accounts' browsers on another computer, add a runner on the 执行节点 (Runners) page; it shows a one-time token and this command:
+
+```bash
+docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
+```
+
+The runner connects out to the server, so it can sit behind NAT. Upgrade runners together with the server: they only accept the same protocol version.
+
+## Reference
+
+| | |
+| --- | --- |
+| Port | `8736` (web UI and API; health check at `/api/health`) |
+| Volume | `/data`: SQLite database, assets, browser profiles, service key, backups |
+| User | runs as the non-root user `thingprism` |
+| Commands | `thingprism all` (default), `thingprism runner`, `thingprism migrate`, `thingprism import-legacy` |
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `THINGPRISM_DATABASE_URL` | SQLite in `/data` | `postgresql+psycopg://user:password@host:5432/thingprism` for team mode |
+| `THINGPRISM_SECRET_KEY` | generated into `/data/secret-key` | Encrypts stored model and search API keys; at least 16 characters, keep it stable |
+| `THINGPRISM_SECRET_KEY_FILE` | | A file holding the secret key, for example a Docker secret |
+| `THINGPRISM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `THINGPRISM_SETUP_TOKEN` | generated into `/data/setup-token` | Token for creating the first administrator |
+| `THINGPRISM_EMBEDDED_RUNNER` | `true` | Run the built-in runner in the server process |
+| `THINGPRISM_RUNNER_MAX_BROWSERS` | `3` | Browser environments a runner keeps open at once |
+| `THINGPRISM_LOGIN_CHECK_LEAD_HOURS` | `2` | Check logins of accounts with a post scheduled this soon; `0` turns it off |
+| `THINGPRISM_MAX_UPLOAD_MB` | `512` | Largest single asset upload |
+
+## Upgrading
+
+Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first, on PostgreSQL take a `pg_dump` before you upgrade. Back up `/data` (including `secret-key`) together with the database.
+
+## Use
+
+Use ThingPrism only with accounts you own or are authorized to operate, and follow each platform's terms. It does not include fingerprint spoofing, anti-detection, captcha solving or platform scraping.
+
+## 中文说明
+
+ThingPrism 是可自托管的内容运营工作台，面向在多个平台发布图文的个人和小团队：一份**作品**撰写和修订，为每个平台派生**平台稿**，由**平台账号**发出；每个账号有自己的浏览器环境和代理，登录和验证始终由人完成，同一份内容不会被重复提交。
+
+> **0.0.1 是预览版。** 小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。请做好备份，暂不要用于生产数据。
+
+**标签**：`0.0.1`、`0.0`（最新的 0.0.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`，内置 Chromium。0.0.x 期间标签会随修复重新构建，需要固定版本请使用 digest。
+
+**个人模式（SQLite）**：
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+打开 <http://127.0.0.1:8736>，用初始化令牌创建第一个管理员。
+
+**团队模式（PostgreSQL）**：使用仓库中的 [`compose.team.yaml`](https://github.com/mqttsnet/thingprism/blob/main/deploy/compose/compose.team.yaml)，设置 `THINGPRISM_DB_PASSWORD` 后 `docker compose up -d`。对外提供服务时，在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
+
+**其他电脑上的执行节点**：在「执行节点」页面添加节点，页面会给出一次性 Token 和 `docker run … thingprism runner --server … --token …` 命令。执行节点主动连接服务端，可以位于 NAT 之后，要和服务端一起升级。
+
+**数据与升级**：所有数据在 `/data` 卷（数据库、素材、浏览器资料、服务密钥、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 会在迁移前自动备份到 `/data/backups/`，PostgreSQL 请先用 `pg_dump` 备份。
+
+**使用边界**：只用于你拥有或获授权运营的账号，遵守各平台条款。不提供指纹伪装、反检测、验证码破解或平台采集。
+
+完整文档（中文）：<https://github.com/mqttsnet/thingprism/blob/main/README.zh-CN.md>

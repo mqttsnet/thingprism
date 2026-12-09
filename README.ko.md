@@ -40,6 +40,10 @@
 
 ThingPrism은 여러 플랫폼에 이미지와 글을 함께 발행하는 개인과 소규모 팀을 위한 셀프 호스팅 워크벤치입니다.
 
+**지원 플랫폼**(각 플랫폼의 웹 버전으로 발행):
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
 각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 해당 플랫폼의 항목과 제한에 맞는지 검사합니다. 플랫폼별 원고는 **플랫폼 계정**으로 발행합니다. 계정마다 전용 브라우저 환경과 프록시가 있으며, **실행 노드**(서버 자체 또는 다른 컴퓨터)에서 동작합니다. 로그인과 인증은 항상 사람이 하며, 같은 내용이 두 번 제출되지 않습니다.
 
 작성 단계에는 플랫폼 계정, AI 모델, 인터넷 연결이 필요하지 않습니다. ThingPrism은 개인용으로는 SQLite, 팀용으로는 PostgreSQL과 함께 단일 Docker 컨테이너로 실행하거나, macOS·Windows·Linux 데스크톱 앱으로 실행할 수 있습니다.

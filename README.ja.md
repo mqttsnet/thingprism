@@ -40,6 +40,10 @@
 
 ThingPrism は、複数のプラットフォームで画像付きの記事を発信する個人や小規模チーム向けの、セルフホスト型ワークベンチです。
 
+**対応プラットフォーム**（各プラットフォームの Web 版から投稿）：
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
 コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、そのプラットフォームの項目と制限でチェックします。プラットフォーム別原稿は**プラットフォームアカウント**から投稿します。各アカウントは専用のブラウザ環境とプロキシを持ち、**実行ノード**（サーバー自身または別の PC）で動作します。ログインと認証は常に人が行い、同じ内容が二重に投稿されることはありません。
 
 執筆にはプラットフォームのアカウントも AI モデルもインターネット接続も必要ありません。ThingPrism は、個人なら SQLite、チームなら PostgreSQL と組み合わせた単一の Docker コンテナとして、または macOS・Windows・Linux のデスクトップアプリとして動作します。

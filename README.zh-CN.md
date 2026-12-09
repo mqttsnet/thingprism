@@ -40,6 +40,10 @@
 
 ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台发布图文内容的个人创作者和小团队。
 
+**支持的平台**，通过各平台的网页端发布：
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
 每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿为每个平台派生一份**平台稿**，按该平台的字段和限制检查。平台稿由**平台账号**发出：每个账号有自己的浏览器环境和代理，运行在某个**执行节点**上，可以是服务本身，也可以是另一台电脑。登录和验证始终由人完成，同一份内容不会被重复提交。
 
 创作阶段不需要平台账号、AI 模型或外网。ThingPrism 可以作为单个 Docker 容器配合 SQLite 供个人使用，配合 PostgreSQL 供团队使用，也可以作为桌面应用运行在 macOS、Windows 和 Linux 上。
