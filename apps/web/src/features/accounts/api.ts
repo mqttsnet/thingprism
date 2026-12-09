@@ -11,6 +11,9 @@ export type Environment = Schemas['EnvironmentOut']
 export type EnvironmentUpdate = Schemas['EnvironmentUpdate']
 export type Proxy = Schemas['ProxyOut']
 export type ProxyIn = Schemas['ProxyIn']
+export type ProxyImportResult = Schemas['ProxyImportResult']
+export type BatchChange = Schemas['AccountBatch']['change']
+export type BatchResult = Schemas['AccountBatchResult']
 export type Runner = Schemas['RunnerOut']
 export type RunnerCreated = Schemas['RunnerCreated']
 export type BrowserSession = Schemas['BrowserSessionOut']
@@ -109,6 +112,16 @@ export function confirmExit(workspaceId: string, accountId: string) {
   )
 }
 
+/** One change to several accounts; each is changed or skipped with a reason. */
+export function batchAccounts(workspaceId: string, accountIds: string[], change: BatchChange) {
+  return unwrap(
+    api.POST('/api/workspaces/{workspace_id}/accounts/batch', {
+      params: { path: ws(workspaceId) },
+      body: { account_ids: accountIds, change },
+    }),
+  )
+}
+
 // ---------------------------------------------------------------- browser sessions
 
 export function startSession(workspaceId: string, accountId: string, kind: 'login' | 'takeover') {
@@ -166,6 +179,10 @@ const proxyPath = (workspaceId: string, proxyId: string) => ({ path: { ...ws(wor
 
 export function createProxy(workspaceId: string, body: ProxyIn) {
   return unwrap(api.POST('/api/workspaces/{workspace_id}/proxies', { params: { path: ws(workspaceId) }, body }))
+}
+
+export function importProxies(workspaceId: string, proxies: ProxyIn[]) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/proxies/import', { params: { path: ws(workspaceId) }, body: { proxies } }))
 }
 
 export function updateProxy(workspaceId: string, proxyId: string, body: ProxyIn) {

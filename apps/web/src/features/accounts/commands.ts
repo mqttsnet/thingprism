@@ -28,7 +28,7 @@ export const search: SearchProvider = {
     return list
       .filter((a) => a.name.toLowerCase().includes(needle) || a.tags.some((t) => t.toLowerCase().includes(needle)))
       .slice(0, 5)
-      .map((a) => ({ id: a.id, label: a.name, hint: a.status_label, to: { name: 'accounts', params: { workspaceId } } }))
+      .map((a) => ({ id: a.id, label: a.name, hint: a.status_label, to: { name: 'accounts', params: { workspaceId }, query: { q: a.name } } }))
   },
 }
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { IconDots, IconLogin, IconPlayerPause, IconPlayerPlay, IconPointer } from '@tabler/icons-vue'
 import { NAlert, NButton, NDropdown, NTag, NTooltip } from 'naive-ui'
-import { computed, h } from 'vue'
+import { computed } from 'vue'
 
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatTime } from '@/shared/lib/format'
 
+import { actionMenu, nextStep } from '../accountActions'
 import { LEASE_LABELS, STATUS_TONE, type Account } from '../api'
 
 /** One platform account: whether it can publish now, where its browser runs, and what to do next. */
@@ -24,37 +25,12 @@ const emit = defineEmits<{
 }>()
 
 const a = computed(() => props.account)
+const who = computed(() => ({ isAdmin: props.isAdmin, canOperate: props.canOperate }))
 const usable = computed(() => props.canOperate && a.value.can_use)
-const busy = computed(() => !!a.value.lease)
 const env = computed(() => a.value.environment)
-
-/** The one thing to do first, if anything. */
-const next = computed<{ label: string; event: 'login' | 'takeover' | 'resume'; icon: typeof IconLogin } | null>(() => {
-  if (!usable.value || a.value.status === 'disabled') return null
-  if (a.value.status === 'logged_out') return { label: '登录', event: 'login', icon: IconLogin }
-  if (a.value.status === 'needs_verification') return { label: '接管处理验证', event: 'takeover', icon: IconPointer }
-  if (a.value.paused) return { label: '恢复发布', event: 'resume', icon: IconPlayerPlay }
-  return null
-})
-
-const menu = computed(() => {
-  const items: { label: string; key: string; disabled?: boolean; icon?: () => ReturnType<typeof h> }[] = []
-  if (usable.value) {
-    items.push({ label: '打开浏览器（接管）', key: 'takeover', disabled: busy.value || !env.value.runner_online })
-    if (a.value.status !== 'logged_out') items.push({ label: '重新登录', key: 'login', disabled: busy.value || !env.value.runner_online })
-    items.push(a.value.paused ? { label: '恢复发布', key: 'resume' } : { label: '暂停发布', key: 'pause' })
-  }
-  if (props.isAdmin) {
-    items.push(
-      { label: '编辑名称和备注', key: 'edit' },
-      { label: '浏览器环境', key: 'environment', disabled: busy.value },
-      { label: '授权成员', key: 'grants' },
-      { label: a.value.status === 'disabled' ? '启用账号' : '停用账号', key: 'toggleDisabled' },
-      { label: '删除账号', key: 'remove', disabled: busy.value },
-    )
-  }
-  return items
-})
+const next = computed(() => nextStep(a.value, who.value))
+const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay }
+const menu = computed(() => actionMenu(a.value, who.value))
 
 function pick(key: string | number) {
   ;(emit as (event: string) => void)(String(key))
@@ -110,20 +86,14 @@ function pick(key: string | number) {
     <footer>
       <span class="tp-muted when">{{ a.last_login_at ? `${formatTime(a.last_login_at)}登录` : '还没有登录过' }}</span>
       <span v-if="!a.can_use && canOperate" class="tp-muted when">未授权给你</span>
-      <NTooltip v-if="next" :disabled="next.event === 'resume' || (env.runner_online && !busy)">
+      <NTooltip v-if="next" :disabled="!next.blocked">
         <template #trigger>
-          <NButton
-            size="small"
-            type="primary"
-            :disabled="next.event !== 'resume' && (!env.runner_online || busy)"
-            :data-testid="`account-${next.event}`"
-            @click="pick(next.event)"
-          >
-            <template #icon><component :is="next.icon" :size="16" /></template>
+          <NButton size="small" type="primary" :disabled="!!next.blocked" :data-testid="`account-${next.event}`" @click="pick(next.event)">
+            <template #icon><component :is="NEXT_ICONS[next.event]" :size="16" /></template>
             {{ next.label }}
           </NButton>
         </template>
-        {{ busy ? '账号正在使用中，稍后再试' : '执行节点离线：启动它后再登录' }}
+        {{ next.blocked }}
       </NTooltip>
       <NButton v-else-if="usable && a.status === 'active'" size="small" secondary :disabled="a.paused" @click="emit('pause')">
         <template #icon><IconPlayerPause :size="16" /></template>

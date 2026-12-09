@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { IconPlus } from '@tabler/icons-vue'
+import { IconPlus, IconTableImport } from '@tabler/icons-vue'
 import {
+  NAlert,
   NButton,
   NCard,
   NDynamicTags,
@@ -25,6 +26,8 @@ import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { checkProxy, createProxy, deleteProxy, updateProxy, useProxies, useRefreshAccounts, type Proxy, type ProxyIn } from '../api'
+import ProxyImportDialog from '../components/ProxyImportDialog.vue'
+import { parseProxy } from '../proxyLines'
 
 /** Proxies accounts can use. Passwords are stored sealed and never shown again. */
 const { workspaceId, workspace } = useWorkspace()
@@ -39,6 +42,31 @@ const open = ref(false)
 const form = ref<ProxyIn>({ name: '', kind: 'http', host: '', port: 8080, username: null, password: null, tags: [] })
 const saving = ref(false)
 const checking = ref<string | null>(null)
+const importing = ref(false)
+
+/** Editing where accounts connect changes the exit of every account that uses this proxy. */
+const movesAccounts = computed(() => {
+  const p = editing.value
+  if (!p?.accounts) return false
+  const f = form.value
+  return f.kind !== p.kind || f.host.trim() !== p.host || f.port !== p.port || (f.username?.trim() || null) !== p.username || !!f.password
+})
+
+/** Pasting a whole proxy line into 主机 fills in every field; a name the user typed is kept. */
+let pastedName = ''
+function pasteAddress(event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text') ?? ''
+  if (!/[:@\s]/.test(text.trim())) return
+  // A line without a scheme but with a password is HTTP even when the form still says SOCKS5.
+  let parsed = parseProxy(text, form.value.kind)
+  if ('error' in parsed && form.value.kind === 'socks5') parsed = parseProxy(text, 'http')
+  if ('error' in parsed) return
+  event.preventDefault()
+  const p = parsed.proxy
+  const name = !form.value.name || form.value.name === pastedName ? p.name : form.value.name
+  pastedName = p.name
+  form.value = { ...form.value, kind: p.kind, host: p.host, port: p.port, username: p.username, password: p.password, name }
+}
 
 function edit(proxy: Proxy | null) {
   editing.value = proxy
@@ -103,6 +131,10 @@ function remove(proxy: Proxy) {
     description="账号的浏览器可以通过代理访问平台。检测从服务器所在的网络查出口地址；执行节点每次发布前也会再查一次，出口变了会提醒。"
   >
     <template #actions>
+      <NButton secondary data-testid="import-proxies" @click="importing = true">
+        <template #icon><IconTableImport :size="16" /></template>
+        批量导入
+      </NButton>
       <NButton type="primary" @click="edit(null)">
         <template #icon><IconPlus :size="16" /></template>
         添加代理
@@ -166,7 +198,7 @@ function remove(proxy: Proxy) {
       </NFormItem>
       <div class="row">
         <NFormItem label="主机" required class="grow">
-          <NInput v-model:value="form.host" placeholder="proxy.example.com 或 IP" />
+          <NInput v-model:value="form.host" placeholder="proxy.example.com 或 IP，也可以粘贴整行" @paste="pasteAddress" />
         </NFormItem>
         <NFormItem label="端口" required>
           <NInputNumber v-model:value="form.port" :min="1" :max="65535" :show-button="false" />
@@ -185,6 +217,9 @@ function remove(proxy: Proxy) {
           />
         </NFormItem>
       </div>
+      <NAlert v-if="movesAccounts" type="warning" :show-icon="false" class="moves" data-testid="proxy-shared-warning">
+        有 {{ editing?.accounts }} 个账号在用这个代理。保存后它们的出口都会跟着变，平台可能当成异地登录；下次打开浏览器时会重新检测。
+      </NAlert>
       <p v-if="form.kind === 'socks5'" class="tp-muted small">浏览器不支持带用户名密码的 SOCKS5 代理，这类代理请换成 HTTP。</p>
       <NFormItem label="标签">
         <NDynamicTags v-model:value="form.tags" :max="20" />
@@ -196,6 +231,8 @@ function remove(proxy: Proxy) {
       </div>
     </NForm>
   </NModal>
+
+  <ProxyImportDialog v-model:show="importing" :workspace-id="workspaceId" :existing="items" @changed="refresh()" />
 </template>
 
 <style scoped>
@@ -239,6 +276,11 @@ function remove(proxy: Proxy) {
   text-align: right;
 }
 
+
+.moves {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
 
 .row {
   display: flex;

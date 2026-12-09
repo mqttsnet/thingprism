@@ -1,0 +1,71 @@
+import type { Account } from './api'
+
+/** What a member can do to one account, shared by the cards and the list on 平台账号. */
+export type AccountEvent =
+  | 'login'
+  | 'takeover'
+  | 'pause'
+  | 'resume'
+  | 'confirmExit'
+  | 'edit'
+  | 'environment'
+  | 'grants'
+  | 'toggleDisabled'
+  | 'remove'
+
+export interface Viewer {
+  isAdmin: boolean
+  canOperate: boolean
+}
+
+export interface NextStep {
+  label: string
+  event: 'login' | 'takeover' | 'resume'
+  /** Why it cannot be done right now, if it cannot. */
+  blocked: string | null
+}
+
+const usable = (a: Account, who: Viewer) => who.canOperate && a.can_use
+
+/** Why the account's browser cannot open now, or null when it can. */
+export function browserBlocked(a: Account): string | null {
+  if (a.lease) return '账号正在使用中，稍后再试'
+  if (!a.environment.runner_id) return '还没有分配执行节点：在「浏览器环境」里选一个'
+  if (!a.environment.runner_online) return '执行节点离线：启动它后再试'
+  return null
+}
+
+/** The one thing to do first, if anything. */
+export function nextStep(a: Account, who: Viewer): NextStep | null {
+  if (!usable(a, who) || a.status === 'disabled') return null
+  if (a.status === 'logged_out') return { label: '登录', event: 'login', blocked: browserBlocked(a) }
+  if (a.status === 'needs_verification') return { label: '接管处理验证', event: 'takeover', blocked: browserBlocked(a) }
+  if (a.paused) return { label: '恢复发布', event: 'resume', blocked: null }
+  return null
+}
+
+export type MenuItem = {
+  label: string
+  key: AccountEvent
+  disabled?: boolean
+}
+
+export function actionMenu(a: Account, who: Viewer): MenuItem[] {
+  const items: MenuItem[] = []
+  const blocked = browserBlocked(a) !== null
+  if (usable(a, who)) {
+    items.push({ label: '打开浏览器（接管）', key: 'takeover', disabled: blocked })
+    if (a.status !== 'logged_out') items.push({ label: '重新登录', key: 'login', disabled: blocked })
+    items.push(a.paused ? { label: '恢复发布', key: 'resume' } : { label: '暂停发布', key: 'pause' })
+  }
+  if (who.isAdmin) {
+    items.push(
+      { label: '编辑名称和备注', key: 'edit' },
+      { label: '浏览器环境', key: 'environment', disabled: !!a.lease },
+      { label: '授权成员', key: 'grants' },
+      { label: a.status === 'disabled' ? '启用账号' : '停用账号', key: 'toggleDisabled' },
+      { label: '删除账号', key: 'remove', disabled: !!a.lease },
+    )
+  }
+  return items
+}

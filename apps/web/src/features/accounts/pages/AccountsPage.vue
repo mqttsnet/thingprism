@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { IconPlus } from '@tabler/icons-vue'
-import { NAlert, NButton, NCard, NEmpty, NRadioButton, NRadioGroup, NSpin, useDialog, useMessage } from 'naive-ui'
+import { IconLayoutGrid, IconList, IconPlus, IconSearch } from '@tabler/icons-vue'
+import { NAlert, NButton, NCard, NEmpty, NInput, NRadioButton, NRadioGroup, NSelect, NSpin, useDialog, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -9,6 +9,8 @@ import { platformById, usePlatforms } from '@/features/variants/api'
 import { errorText } from '@/shared/api/client'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
+import type { AccountEvent } from '../accountActions'
+import { filterFromQuery, filterToQuery, isFiltered, matches, NO_FILTER, STATES, type AccountFilter } from '../accountFilters'
 import {
   confirmExit,
   deleteAccount,
@@ -24,6 +26,8 @@ import {
 } from '../api'
 import AccountCard from '../components/AccountCard.vue'
 import AccountDialog from '../components/AccountDialog.vue'
+import AccountTable from '../components/AccountTable.vue'
+import BatchBar from '../components/BatchBar.vue'
 import BrowserViewer from '../components/BrowserViewer.vue'
 import EnvironmentDialog from '../components/EnvironmentDialog.vue'
 import GrantsDialog from '../components/GrantsDialog.vue'
@@ -34,9 +38,8 @@ const message = useMessage()
 const dialog = useDialog()
 const refresh = useRefreshAccounts()
 
-const platform = ref('')
 const platforms = usePlatforms(workspaceId)
-const accounts = useAccounts(workspaceId, computed(() => ({ platform: platform.value || null })))
+const accounts = useAccounts(workspaceId)
 const runners = useRunners(workspaceId, () => can('operator'))
 const canOperate = computed(() => can('operator'))
 const items = computed(() => accounts.data.value ?? [])
@@ -44,6 +47,55 @@ const offline = computed(() => runners.isSuccess.value && !(runners.data.value ?
 
 const route = useRoute()
 const router = useRouter()
+
+const checked = ref<string[]>([])
+
+// Filters live in the URL, so a filtered list can be shared, reloaded or linked to (the command palette does).
+const filter = ref<AccountFilter>(filterFromQuery(route.query))
+watch(
+  () => route.query,
+  (query) => {
+    const next = filterFromQuery(query)
+    if (JSON.stringify(next) !== JSON.stringify(filter.value)) filter.value = next
+  },
+)
+watch(
+  filter,
+  (f) => {
+    checked.value = []
+    void router.replace({ query: filterToQuery(f, route.query) })
+  },
+  { deep: true },
+)
+const shown = computed(() => items.value.filter((a) => matches(a, filter.value)))
+const filtered = computed(() => isFiltered(filter.value))
+const clearFilter = () => (filter.value = { ...NO_FILTER })
+
+const platformOptions = computed(() => (platforms.data.value ?? []).map((p) => ({ label: p.name, value: p.id })))
+const stateOptions = STATES.map((s) => ({ label: s.label, value: s.value }))
+const allTags = computed(() => [...new Set(items.value.flatMap((a) => a.tags))].sort((x, y) => x.localeCompare(y, 'zh-CN')))
+const tagOptions = computed(() => allTags.value.map((t) => ({ label: t, value: t })))
+const ownerOptions = computed(() => {
+  const owners = new Map(items.value.filter((a) => a.owner_id).map((a) => [a.owner_id!, a.owner_name ?? '成员']))
+  return [{ label: '没有负责人', value: 'none' }, ...[...owners].map(([value, label]) => ({ label, value }))]
+})
+const runnerOptions = computed(() => {
+  const runners = new Map(items.value.filter((a) => a.environment.runner_id).map((a) => [a.environment.runner_id!, a.environment.runner_name ?? '节点']))
+  return [...runners].map(([value, label]) => ({ label, value }))
+})
+
+// Cards suit a few accounts; the list suits many and is where several can be selected.
+const VIEW_KEY = 'tp.accounts.view'
+const view = ref<'cards' | 'list'>(localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards')
+watch(view, (v) => {
+  localStorage.setItem(VIEW_KEY, v)
+  checked.value = []
+})
+const selected = computed(() => items.value.filter((a) => checked.value.includes(a.id)))
+async function batchDone() {
+  checked.value = []
+  await refresh()
+}
 const adding = ref(false)
 // 新建 → 平台账号 and the setup step link here with ?add=1.
 watch(
@@ -62,6 +114,11 @@ const viewer = ref<{ sessionId: string; account: Account } | null>(null)
 
 function platformOf(a: Account) {
   return platformById(platforms.data.value, a.platform)
+}
+
+function badge(a: Account) {
+  const p = platformOf(a)
+  return { name: p?.name ?? a.platform, short: p?.short ?? '?' }
 }
 
 async function run(task: () => Promise<unknown>, done?: string) {
@@ -118,7 +175,7 @@ function toggleDisabled(account: Account) {
   void run(() => updateAccount(workspaceId.value, account.id, { disabled }), disabled ? '账号已停用' : '账号已启用')
 }
 
-function onEvent(account: Account, event: string) {
+function onEvent(account: Account, event: AccountEvent) {
   switch (event) {
     case 'login':
     case 'takeover':
@@ -166,14 +223,71 @@ function onEvent(account: Account, event: string) {
   </NAlert>
 
   <NCard size="small" class="filters">
-    <NRadioGroup v-model:value="platform" size="small" name="platform">
-      <NRadioButton value="">全部平台</NRadioButton>
-      <NRadioButton v-for="p in platforms.data.value ?? []" :key="p.id" :value="p.id">{{ p.name }}</NRadioButton>
-    </NRadioGroup>
+    <div class="filter-row">
+      <NInput v-model:value="filter.q" clearable size="small" placeholder="搜索名称、平台 ID、备注或标签" class="search" data-testid="account-search">
+        <template #prefix><IconSearch :size="14" /></template>
+      </NInput>
+      <NSelect
+        :value="filter.platform || null"
+        :options="platformOptions"
+        clearable
+        size="small"
+        placeholder="全部平台"
+        class="pick"
+        @update:value="(v: string | null) => (filter.platform = v ?? '')"
+      />
+      <NSelect
+        :value="filter.state || null"
+        :options="stateOptions"
+        clearable
+        size="small"
+        placeholder="全部状态"
+        class="pick"
+        data-testid="account-state-filter"
+        @update:value="(v: string | null) => (filter.state = v ?? '')"
+      />
+      <NSelect
+        v-if="tagOptions.length"
+        :value="filter.tag || null"
+        :options="tagOptions"
+        clearable
+        filterable
+        size="small"
+        placeholder="标签"
+        class="pick"
+        data-testid="account-tag-filter"
+        @update:value="(v: string | null) => (filter.tag = v ?? '')"
+      />
+      <NSelect
+        :value="filter.owner || null"
+        :options="ownerOptions"
+        clearable
+        size="small"
+        placeholder="负责人"
+        class="pick"
+        @update:value="(v: string | null) => (filter.owner = v ?? '')"
+      />
+      <NSelect
+        v-if="runnerOptions.length > 1"
+        :value="filter.runner || null"
+        :options="runnerOptions"
+        clearable
+        size="small"
+        placeholder="执行节点"
+        class="pick"
+        @update:value="(v: string | null) => (filter.runner = v ?? '')"
+      />
+      <span class="count tp-muted">{{ filtered ? `${shown.length} / ${items.length} 个` : `共 ${items.length} 个` }}</span>
+      <NButton v-if="filtered" text size="small" type="primary" @click="clearFilter">清除筛选</NButton>
+      <NRadioGroup v-model:value="view" size="small" class="view" aria-label="显示方式">
+        <NRadioButton value="cards" data-testid="view-cards"><IconLayoutGrid :size="14" class="icon" />卡片</NRadioButton>
+        <NRadioButton value="list" data-testid="view-list"><IconList :size="14" class="icon" />列表</NRadioButton>
+      </NRadioGroup>
+    </div>
   </NCard>
 
   <NSpin :show="accounts.isPending.value">
-    <NEmpty v-if="accounts.isSuccess.value && !items.length" :description="platform ? '这个平台还没有账号' : '还没有平台账号'" class="empty">
+    <NEmpty v-if="accounts.isSuccess.value && !items.length" description="还没有平台账号" class="empty">
       <template #extra>
         <ol class="steps tp-muted">
           <li>添加账号，选择平台和运行浏览器的执行节点</li>
@@ -183,13 +297,37 @@ function onEvent(account: Account, event: string) {
         <NButton v-if="isAdmin" secondary @click="adding = true">添加账号</NButton>
       </template>
     </NEmpty>
+    <NEmpty v-else-if="accounts.isSuccess.value && !shown.length" description="没有符合条件的账号" class="empty">
+      <template #extra><NButton secondary @click="clearFilter">清除筛选</NButton></template>
+    </NEmpty>
+    <template v-else-if="view === 'list'">
+      <NCard size="small" content-style="padding: 0">
+        <AccountTable
+          v-model:checked="checked"
+          :accounts="shown"
+          :platform="badge"
+          :is-admin="isAdmin"
+          :can-operate="canOperate"
+          @act="onEvent"
+        />
+      </NCard>
+      <BatchBar
+        v-if="selected.length"
+        :workspace-id="workspaceId"
+        :selected="selected"
+        :all-tags="allTags"
+        :is-admin="isAdmin"
+        @done="batchDone"
+        @clear="checked = []"
+      />
+    </template>
     <div v-else class="grid">
       <AccountCard
-        v-for="a in items"
+        v-for="a in shown"
         :key="a.id"
         :account="a"
-        :platform-name="platformOf(a)?.name ?? a.platform"
-        :platform-short="platformOf(a)?.short ?? '?'"
+        :platform-name="badge(a).name"
+        :platform-short="badge(a).short"
         :is-admin="isAdmin"
         :can-operate="canOperate"
         @login="onEvent(a, 'login')"
@@ -229,6 +367,32 @@ function onEvent(account: Account, event: string) {
 .notice,
 .filters {
   margin-bottom: 16px;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search {
+  width: 240px;
+}
+
+.pick {
+  width: 130px;
+}
+
+.count {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.view .icon {
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 
 .empty {
