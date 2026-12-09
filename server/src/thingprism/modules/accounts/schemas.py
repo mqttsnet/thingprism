@@ -38,6 +38,7 @@ class LeaseHolder(enum.StrEnum):
     JOB = "job"
     LOGIN = "login"
     TAKEOVER = "takeover"
+    CHECK = "check"
 
 
 class SessionKind(enum.StrEnum):
@@ -45,6 +46,9 @@ class SessionKind(enum.StrEnum):
     TAKEOVER = "takeover"
     FINISH = "finish"
     """Finish a post by hand after the runner filled it in (e.g. 闲鱼 listings)."""
+    CHECK = "check"
+    """Open the platform in the background and see whether the account is still signed in. Nobody
+    watches; the runner ends it on its own."""
 
 
 class SessionStatus(enum.StrEnum):
@@ -191,6 +195,10 @@ class AccountOut(BaseModel):
     paused: bool
     paused_reason: str | None
     last_login_at: datetime | None
+    last_checked_at: datetime | None
+    """When a login check last finished (whatever it found)."""
+    checking: bool
+    """A login check is waiting for its runner or running."""
     environment: EnvironmentOut
     lease: LeaseOut | None
     can_use: bool
@@ -251,12 +259,25 @@ class BatchDelete(BaseModel):
     action: Literal["delete"]
 
 
+class BatchCheck(BaseModel):
+    action: Literal["check_login"]
+    """Start a login check on each account; the results arrive in the accounts' status."""
+
+
 BatchChange = Annotated[
-    BatchPause | BatchResume | BatchTags | BatchOwner | BatchProxy | BatchRunner | BatchGrants | BatchDelete,
+    BatchPause
+    | BatchResume
+    | BatchTags
+    | BatchOwner
+    | BatchProxy
+    | BatchRunner
+    | BatchGrants
+    | BatchDelete
+    | BatchCheck,
     Field(discriminator="action"),
 ]
 
-OPERATOR_BATCH_ACTIONS = frozenset({"pause", "resume"})
+OPERATOR_BATCH_ACTIONS = frozenset({"pause", "resume", "check_login"})
 """What an operator may do to several accounts at once; everything else needs an admin."""
 
 

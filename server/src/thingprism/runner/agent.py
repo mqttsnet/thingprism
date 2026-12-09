@@ -104,6 +104,8 @@ class EnvironmentWorker:
             try:
                 if isinstance(task, PublishTask):
                     self._publish(task)
+                elif task.session_kind == "check":
+                    self._check(task)
                 else:
                     self._session(task)
             except Exception:
@@ -232,6 +234,53 @@ class EnvironmentWorker:
                     shutil.copyfile(blob, named)
             files[media.sha256] = named
         return files
+
+    # ------------------------------------------------------------ login checks
+
+    def _check(self, task: SessionTask) -> None:
+        """See whether the account is still signed in: check the proxy exit, open the publishing
+        page with nobody watching, report what it shows and end. A browser opened only for this is
+        closed again, so checking many accounts does not leave many browsers running."""
+        opened_here = self.browser is None
+        page: Page | None = None
+        end = SessionEnd(reason="检查没有完成", failed=True)
+        try:
+            exit_ip = exit_location = None
+            proxy = task.environment.proxy
+            if proxy is not None and task.check_url:
+                result = proxies.check(proxy.url, task.check_url)
+                if result.error:
+                    end = SessionEnd(reason=f"代理不可用：{result.error}"[:300], failed=True)
+                    return
+                exit_ip, exit_location = result.ip, result.location
+            adapter = platforms.adapter(task.platform, self.agent.origins)
+            page = self._browser(task).new_page()
+            state = adapter.check_login(page)
+            if state == "signed_in":
+                end = SessionEnd(reason="登录正常", logged_in=True)
+            elif state == "signed_out":
+                end = SessionEnd(reason="登录已失效", logged_in=False)
+            elif state == "challenge":
+                end = SessionEnd(reason="平台要求验证", challenge=True)
+            else:
+                end = SessionEnd(reason="平台页面没有正常打开，稍后再试", failed=True)
+            end.exit_ip, end.exit_location = exit_ip, exit_location
+        except Exception as exc:
+            log.exception("login check %s failed", task.session_id)
+            detail = str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__
+            end = SessionEnd(reason=f"浏览器出错：{detail}", failed=True)
+        finally:
+            if page is not None:
+                with contextlib.suppress(Exception):
+                    page.close()
+            if self.browser is not None:
+                self.browser.save_session()
+                if opened_here and not self.kept:
+                    self._close_browser()
+            try:
+                self.agent.link.end_session(task.session_id, end)
+            except LinkError:
+                log.warning("could not report login check %s", task.session_id)
 
     # ------------------------------------------------------------ browser sessions
 

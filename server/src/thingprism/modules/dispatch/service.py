@@ -1,13 +1,16 @@
-"""Hands work to runners and takes their reports: browser sessions first, then due publish jobs.
+"""Hands work to runners and takes their reports: browser sessions members asked for first, then due
+publish jobs, then login checks.
 
 Used by the runner HTTP API (remote runners) and by the runner embedded in the server process.
 """
 
 import uuid
+from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import SessionHub
 from thingprism.modules.publishing import service as publishing
@@ -48,7 +51,7 @@ def next_task(
     if data.capacity <= 0:
         return None
     busy = set(data.busy_environments)
-    for row in accounts.requested_sessions(session, runner_id):
+    for row in accounts.requested_sessions(session, runner_id, checks=False):
         spec = publishing.environment_spec(session, row.account_id, box)
         if spec.id in busy:
             continue
@@ -64,7 +67,24 @@ def next_task(
             environment=spec,
             job_id=row.job_id,
         )
-    return publishing.claim(session, runner_id, box=box, check_url=check_url, busy_environments=busy)
+    job = publishing.claim(session, runner_id, box=box, check_url=check_url, busy_environments=busy)
+    if job is not None:
+        return job
+    for row in accounts.requested_sessions(session, runner_id, checks=True):
+        spec = publishing.environment_spec(session, row.account_id, box)
+        account = accounts.account_row(session, row.account_id)
+        if spec.id in busy or account is None or not accounts.claim_check(session, row, runner_id):
+            continue
+        accounts.session_opened(session, row, None)
+        return SessionTask(
+            session_id=row.id,
+            session_kind=row.kind,
+            platform=account.platform,
+            account_id=account.id,
+            environment=spec,
+            check_url=check_url,
+        )
+    return None
 
 
 def frame(
@@ -96,6 +116,9 @@ def end_session(
     row = accounts.session_row(session, session_id)
     if row is None or row.runner_id != runner_id:
         return
+    if row.kind == "check":
+        accounts.check_finished(session, row, data)
+        return
     if data.logged_in is not None:
         accounts.session_logged_in(session, row, data.logged_in)
     if data.failed:
@@ -105,8 +128,14 @@ def end_session(
     hub.forget(session_id)
 
 
-def sweep(session: Session, hub: SessionHub) -> None:
-    """Periodic housekeeping: jobs whose runner went silent, sessions nobody serves any more."""
+def sweep(session: Session, hub: SessionHub, *, check_lead: timedelta | None = None) -> None:
+    """Periodic housekeeping: jobs whose runner went silent, sessions nobody serves any more, and
+    login checks for accounts with a post scheduled within ``check_lead`` (None: no checks)."""
     publishing.sweep_lost(session)
     for session_id in accounts.sweep_sessions(session):
         hub.forget(session_id)
+    if check_lead is not None:
+        now = utcnow()
+        accounts.start_due_checks(
+            session, publishing.accounts_scheduled_between(session, now, now + check_lead)
+        )

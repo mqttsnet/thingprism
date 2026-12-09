@@ -362,6 +362,27 @@ export interface paths {
         patch: operations["updateAccount"];
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account Activity
+         * @description What happened to the account, newest first: logins and checks, changes, exit changes and
+         *     posts. For admins and the members the account is granted to.
+         */
+        get: operations["listAccountActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}/confirm-exit": {
         parameters: {
             query?: never;
@@ -464,8 +485,9 @@ export interface paths {
         put?: never;
         /**
          * Start Session
-         * @description Open the account's browser on its runner: to log in, or to take over and handle something
-         *     the platform asks for.
+         * @description Open the account's browser on its runner: to log in, to take over and handle something the
+         *     platform asks for, or (``check``) to see in the background whether it is still signed in. A
+         *     check ends on its own; its result shows in the account's status and ``last_checked_at``.
          */
         post: operations["startBrowserSession"];
         delete?: never;
@@ -1793,7 +1815,7 @@ export interface components {
             /** Account Ids */
             account_ids: string[];
             /** Change */
-            change: components["schemas"]["BatchPause"] | components["schemas"]["BatchResume"] | components["schemas"]["BatchTags"] | components["schemas"]["BatchOwner"] | components["schemas"]["BatchProxy"] | components["schemas"]["BatchRunner"] | components["schemas"]["BatchGrants"] | components["schemas"]["BatchDelete"];
+            change: components["schemas"]["BatchPause"] | components["schemas"]["BatchResume"] | components["schemas"]["BatchTags"] | components["schemas"]["BatchOwner"] | components["schemas"]["BatchProxy"] | components["schemas"]["BatchRunner"] | components["schemas"]["BatchGrants"] | components["schemas"]["BatchDelete"] | components["schemas"]["BatchCheck"];
         };
         /** AccountBatchResult */
         AccountBatchResult: {
@@ -1858,6 +1880,8 @@ export interface components {
         AccountOut: {
             /** Can Use */
             can_use: boolean;
+            /** Checking */
+            checking: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1871,6 +1895,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Last Checked At */
+            last_checked_at: string | null;
             /** Last Login At */
             last_login_at: string | null;
             lease: components["schemas"]["LeaseOut"] | null;
@@ -2059,6 +2085,14 @@ export interface components {
          * @enum {string}
          */
         Automation: "auto" | "assisted" | "manual";
+        /** BatchCheck */
+        BatchCheck: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            action: "check_login";
+        };
         /** BatchDelete */
         BatchDelete: {
             /**
@@ -2626,7 +2660,7 @@ export interface components {
             platforms: string[];
             /**
              * Protocol
-             * @default 1
+             * @default 2
              */
             protocol: number;
             /** Version */
@@ -3026,7 +3060,7 @@ export interface components {
          * LeaseHolder
          * @enum {string}
          */
-        LeaseHolder: "job" | "login" | "takeover";
+        LeaseHolder: "job" | "login" | "takeover" | "check";
         /** LeaseOut */
         LeaseOut: {
             /**
@@ -3909,6 +3943,15 @@ export interface components {
         /** SessionEnd */
         SessionEnd: {
             /**
+             * Challenge
+             * @default false
+             */
+            challenge: boolean;
+            /** Exit Ip */
+            exit_ip?: string | null;
+            /** Exit Location */
+            exit_location?: string | null;
+            /**
              * Failed
              * @default false
              */
@@ -3925,7 +3968,7 @@ export interface components {
          * SessionKind
          * @enum {string}
          */
-        SessionKind: "login" | "takeover" | "finish";
+        SessionKind: "login" | "takeover" | "finish" | "check";
         /** SessionStart */
         SessionStart: {
             /** @default login */
@@ -3943,6 +3986,8 @@ export interface components {
              * Format: uuid
              */
             account_id: string;
+            /** Check Url */
+            check_url?: string | null;
             environment: components["schemas"]["EnvironmentSpec"];
             /** Job Id */
             job_id?: string | null;
@@ -6813,6 +6858,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAccountActivity: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
                 };
             };
             /** @description Bad Request */

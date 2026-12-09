@@ -105,6 +105,7 @@
             "discriminator": {
               "mapping": {
                 "add_tags": "#/components/schemas/BatchTags",
+                "check_login": "#/components/schemas/BatchCheck",
                 "delete": "#/components/schemas/BatchDelete",
                 "grant": "#/components/schemas/BatchGrants",
                 "pause": "#/components/schemas/BatchPause",
@@ -141,6 +142,9 @@
               },
               {
                 "$ref": "#/components/schemas/BatchDelete"
+              },
+              {
+                "$ref": "#/components/schemas/BatchCheck"
               }
             ],
             "title": "Change"
@@ -360,6 +364,10 @@
             "title": "Can Use",
             "type": "boolean"
           },
+          "checking": {
+            "title": "Checking",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -387,6 +395,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
           },
           "last_login_at": {
             "anyOf": [
@@ -512,6 +532,8 @@
           "paused",
           "paused_reason",
           "last_login_at",
+          "last_checked_at",
+          "checking",
           "environment",
           "lease",
           "can_use",
@@ -987,6 +1009,20 @@
         ],
         "title": "Automation",
         "type": "string"
+      },
+      "BatchCheck": {
+        "properties": {
+          "action": {
+            "const": "check_login",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchCheck",
+        "type": "object"
       },
       "BatchDelete": {
         "properties": {
@@ -2464,7 +2500,7 @@
             "type": "array"
           },
           "protocol": {
-            "default": 1,
+            "default": 2,
             "title": "Protocol",
             "type": "integer"
           },
@@ -3557,7 +3593,8 @@
         "enum": [
           "job",
           "login",
-          "takeover"
+          "takeover",
+          "check"
         ],
         "title": "LeaseHolder",
         "type": "string"
@@ -6205,6 +6242,35 @@
       },
       "SessionEnd": {
         "properties": {
+          "challenge": {
+            "default": false,
+            "title": "Challenge",
+            "type": "boolean"
+          },
+          "exit_ip": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Ip"
+          },
+          "exit_location": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Location"
+          },
           "failed": {
             "default": false,
             "title": "Failed",
@@ -6235,7 +6301,8 @@
         "enum": [
           "login",
           "takeover",
-          "finish"
+          "finish",
+          "check"
         ],
         "title": "SessionKind",
         "type": "string"
@@ -6266,6 +6333,17 @@
             "format": "uuid",
             "title": "Account Id",
             "type": "string"
+          },
+          "check_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Url"
           },
           "environment": {
             "$ref": "#/components/schemas/EnvironmentSpec"
@@ -10631,6 +10709,163 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/activity": {
+      "get": {
+        "description": "What happened to the account, newest first: logins and checks, changes, exit changes and\nposts. For admins and the members the account is granted to.",
+        "operationId": "listAccountActivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Account Activity",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/accounts/{account_id}/confirm-exit": {
       "post": {
         "description": "Accept the proxy's new exit address.",
@@ -11330,7 +11565,7 @@
     },
     "/api/workspaces/{workspace_id}/accounts/{account_id}/sessions": {
       "post": {
-        "description": "Open the account's browser on its runner: to log in, or to take over and handle something\nthe platform asks for.",
+        "description": "Open the account's browser on its runner: to log in, to take over and handle something the\nplatform asks for, or (``check``) to see in the background whether it is still signed in. A\ncheck ends on its own; its result shows in the account's status and ``last_checked_at``.",
         "operationId": "startBrowserSession",
         "parameters": [
           {

@@ -1,12 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, AppError, Forbidden
 from thingprism.integrations import proxies as proxy_check
+from thingprism.modules.audit.schemas import AuditPage
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role
@@ -22,6 +23,7 @@ from .schemas import (
     AccountOut,
     AccountUpdate,
     BatchChange,
+    BatchCheck,
     BatchDelete,
     BatchGrants,
     BatchOwner,
@@ -43,6 +45,7 @@ from .schemas import (
     RunnerCreated,
     RunnerIn,
     RunnerOut,
+    SessionKind,
     SessionStart,
 )
 
@@ -88,6 +91,19 @@ def create_account(ctx: Admin, session: DB, data: AccountIn, on_server: Embedded
 @router.get("/accounts/{account_id}", operation_id="getAccount")
 def get_account(ctx: Viewer, session: DB, account_id: uuid.UUID) -> AccountOut:
     return service.get_account(session, ctx, account_id)
+
+
+@router.get("/accounts/{account_id}/activity", operation_id="listAccountActivity")
+def account_activity(
+    ctx: Operator,
+    session: DB,
+    account_id: uuid.UUID,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> AuditPage:
+    """What happened to the account, newest first: logins and checks, changes, exit changes and
+    posts. For admins and the members the account is granted to."""
+    return service.account_activity(session, ctx, account_id, limit=limit, offset=offset)
 
 
 @router.patch("/accounts/{account_id}", operation_id="updateAccount")
@@ -195,6 +211,8 @@ def _apply(session: DB, ctx: WorkspaceContext, account: AccountOut, change: Batc
             service.require_use(session, ctx, account.id)
             publishing.stop_for_account(session, ctx, account.id)
             service.delete_account(session, ctx, account.id)
+        case BatchCheck():
+            service.start_session(session, ctx, account.id, SessionKind.CHECK)
 
 
 def _environment(account: AccountOut, **change: uuid.UUID | None) -> EnvironmentUpdate:
@@ -225,8 +243,9 @@ def _with_page(out: BrowserSessionOut, hub: SessionHub) -> BrowserSessionOut:
     "/accounts/{account_id}/sessions", operation_id="startBrowserSession", status_code=status.HTTP_201_CREATED
 )
 def start_session(ctx: Operator, session: DB, account_id: uuid.UUID, data: SessionStart) -> BrowserSessionOut:
-    """Open the account's browser on its runner: to log in, or to take over and handle something
-    the platform asks for."""
+    """Open the account's browser on its runner: to log in, to take over and handle something the
+    platform asks for, or (``check``) to see in the background whether it is still signed in. A
+    check ends on its own; its result shows in the account's status and ``last_checked_at``."""
     if data.kind.value == "finish":
         raise AppError("完成发布请从发布任务打开", code="use_job_finish")
     return service.start_session(session, ctx, account_id, data.kind)

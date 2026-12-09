@@ -84,6 +84,9 @@ class PlatformAccount(Timestamped, Base):
     paused_reason: Mapped[str | None] = mapped_column(String(300))
     failure_streak: Mapped[int] = mapped_column(default=0)
     last_login_at: Mapped[datetime | None]
+    last_checked_at: Mapped[datetime | None]
+    """When a login check last finished, whatever it found. Checks before a scheduled post skip
+    accounts checked recently."""
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

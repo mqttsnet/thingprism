@@ -209,6 +209,16 @@ def test_the_button_is_clicked_only_with_the_servers_agreement(
     assert len(mock.state.posts["douyin"]) == 1
 
 
+def test_a_login_check_reads_the_page_and_sends_nothing(mock: Mock, browser: browsers.Browser) -> None:
+    adapter = _adapter(mock, "xiaohongshu")
+    assert adapter.check_login(browser.new_page()) == "signed_out"
+    mock.control("login", platform="xiaohongshu")
+    assert adapter.check_login(browser.new_page()) == "signed_in"
+    mock.control("mode", platform="xiaohongshu", mode="challenge")
+    assert adapter.check_login(browser.new_page()) == "challenge"
+    assert mock.state.posts["xiaohongshu"] == []
+
+
 # ---------------------------------------------------------------- the runner, end to end
 
 
@@ -355,6 +365,62 @@ def test_the_runner_logs_in_and_publishes(
         assert sent["title"] == "手作陶杯" and sent["files"] == ["cup.png"]
         assert sent["text"].split() == ["青色的釉面。", "#陶瓷"]
         assert [a["outcome"] for a in done["attempts_detail"]] == ["succeeded"]
+    finally:
+        stop.set()
+        thread.join(timeout=20)
+
+
+def test_the_runner_checks_logins_in_the_background(
+    app: FastAPI, client: TestClient, workspace_id: str, mock: Mock, tmp_path: Path
+) -> None:
+    base = f"/api/workspaces/{workspace_id}"
+    runner = client.post(f"{base}/runners", json={"name": "本机"}).json()
+    account = client.post(
+        f"{base}/accounts", json={"platform": "xiaohongshu", "name": "主号", "runner_id": runner["id"]}
+    ).json()
+    # Through the mock, which is also a forward proxy, so the check sees an exit address.
+    port = int(mock.url.rsplit(":", 1)[1])
+    proxy = client.post(f"{base}/proxies", json={"name": "本地", "host": "127.0.0.1", "port": port}).json()
+    env = client.put(
+        f"{base}/accounts/{account['id']}/environment",
+        json={"runner_id": runner["id"], "proxy_id": proxy["id"]},
+    )
+    assert env.status_code == 200, env.text
+    agent = Agent(
+        EmbeddedLink(
+            app.state.session_factory,
+            uuid.UUID(runner["id"]),
+            box=app.state.secret_box,
+            hub=app.state.session_hub,
+            store=app.state.blob_store,
+            check_url=f"{mock.url}/ipinfo",
+        ),
+        tmp_path,
+        version="test",
+        origins=mock.origins,
+    )
+    stop = threading.Event()
+    thread = threading.Thread(target=agent.run, args=(stop,), daemon=True)
+    thread.start()
+
+    def check() -> dict[str, Any]:
+        sid = client.post(f"{base}/accounts/{account['id']}/sessions", json={"kind": "check"}).json()["id"]
+        _wait(lambda: client.get(f"{base}/browser-sessions/{sid}").json()["status"] in {"closed", "failed"})
+        return client.get(f"{base}/accounts/{account['id']}").json()
+
+    try:
+        found = check()
+        assert found["status"] == "logged_out" and found["last_checked_at"] is not None
+        assert found["environment"]["exit_ip"] == "203.0.113.10"
+        assert found["lease"] is None
+        mock.control("login", platform="xiaohongshu")
+        assert check()["status"] == "active"
+        mock.control("mode", platform="xiaohongshu", mode="challenge")
+        assert check()["status"] == "needs_verification"
+        # Nobody was watching: the browser opened for the checks is closed again.
+        [worker] = agent._workers.values()  # pyright: ignore[reportPrivateUsage]
+        _wait(lambda: worker.browser is None and not worker.busy, 20)
+        assert mock.state.posts["xiaohongshu"] == []
     finally:
         stop.set()
         thread.join(timeout=20)

@@ -22,11 +22,13 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.integrations.proxies import ProxyCheckResult
 from thingprism.modules.audit import service as audit
+from thingprism.modules.audit.schemas import AuditPage
 from thingprism.modules.identity import service as identity
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import SessionEnd
 
 from .hub import SessionHub as SessionHub
 from .models import (
@@ -67,6 +69,13 @@ ONLINE_SECONDS = 45
 """A runner that has not called in for this long is shown as offline."""
 SESSION_IDLE_SECONDS = 60
 """A browser session whose runner stopped sending frames for this long is closed."""
+CHECK_RUN_SECONDS = 180
+"""A login check sends no frames; one that started and has not reported after this long is closed."""
+CHECK_QUEUE_SECONDS = 1800
+"""A login check still waiting for its runner after this long is dropped."""
+CHECK_RECENT = timedelta(hours=6)
+"""Before a scheduled post, accounts checked or logged in this recently are not checked again."""
+AUTO_CHECKS_PER_SWEEP = 10
 FAILURES_BEFORE_PAUSE = 3
 """Consecutive failed jobs after which an account's queue is paused (a platform may be limiting it)."""
 EMBEDDED_RUNNER_NAME = "本机"
@@ -620,6 +629,15 @@ def _accounts_out(
     names = identity.display_names(
         session, [*(a.owner_id for a in accounts), *(lease.holder_user_id for lease in leases.values())]
     )
+    checking = set(
+        session.scalars(
+            select(BrowserSession.account_id).where(
+                BrowserSession.account_id.in_(ids),
+                BrowserSession.kind == SessionKind.CHECK.value,
+                BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
+            )
+        )
+    )
     now = utcnow()
     out: list[AccountOut] = []
     for a in accounts:
@@ -640,6 +658,8 @@ def _accounts_out(
                 paused=a.paused_at is not None,
                 paused_reason=a.paused_reason,
                 last_login_at=a.last_login_at,
+                last_checked_at=a.last_checked_at,
+                checking=a.id in checking,
                 environment=_environment_out(envs[a.id], runners, proxies, now),
                 lease=LeaseOut(
                     holder_kind=LeaseHolder(lease.holder_kind),
@@ -674,6 +694,14 @@ def list_accounts(
 
 def get_account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
     return _accounts_out(session, ctx, [_account(session, ctx, account_id)])[0]
+
+
+def account_activity(
+    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, *, limit: int, offset: int
+) -> AuditPage:
+    """The account's entries in the audit log, for those who may use it."""
+    require_use(session, ctx, account_id)
+    return audit.list_events(session, ctx, account_id=account_id, limit=limit, offset=offset)
 
 
 def account_names(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str]]:
@@ -1206,9 +1234,11 @@ def start_session(
     job_id: uuid.UUID | None = None,
     url: str | None = None,
 ) -> BrowserSessionOut:
-    """Open the account's browser for a member (log in, pass a platform check, finish a post).
+    """Open the account's browser for a member (log in, pass a platform check, finish a post), or
+    queue a background login check.
 
-    Takes the account's lease, except when finishing a job that already holds it.
+    Takes the account's lease, except when finishing a job that already holds it, and for a check,
+    which takes it when its runner picks the check up (``claim_check``).
     """
     account = require_use(session, ctx, account_id)
     if account.status == AccountStatus.DISABLED.value:
@@ -1225,9 +1255,23 @@ def start_session(
             BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
         )
     )
+    if (
+        open_row is not None
+        and open_row.kind == SessionKind.CHECK.value
+        and open_row.status == SessionStatus.REQUESTED.value
+        and kind != SessionKind.CHECK
+    ):
+        # A member wants the browser: a check still waiting for its turn gives way.
+        session_failed(session, open_row, "有成员要使用浏览器，这次检查已取消")
+        open_row = None
     if open_row is not None:
-        if open_row.started_by == ctx.user.id:
+        is_check = open_row.kind == SessionKind.CHECK.value
+        if (is_check == (kind == SessionKind.CHECK)) and open_row.started_by == ctx.user.id:
             return _session_out(open_row, identity.display_names(session, [open_row.started_by]))
+        if is_check:
+            raise AccountBusy("这个账号正在检查登录，稍等一会儿")
+        if kind == SessionKind.CHECK:
+            raise AccountBusy("这个账号的浏览器正在使用，用完再检查")
         raise AccountBusy("其他成员正在操作这个账号的浏览器")
     row = BrowserSession(
         workspace_id=ctx.workspace_id,
@@ -1241,6 +1285,12 @@ def start_session(
     )
     session.add(row)
     session.flush()
+    if kind == SessionKind.CHECK:
+        # The lease is taken when the runner picks the check up (``claim_check``), so a long queue of
+        # checks does not hold accounts that have posts to send.
+        if session.get(AccountLease, account.id) is not None:
+            raise AccountBusy()
+        return _session_out(row, identity.display_names(session, [ctx.user.id]))
     lease = session.get(AccountLease, account.id)
     if kind == SessionKind.FINISH:
         if lease is None or lease.holder_id != job_id:
@@ -1300,7 +1350,7 @@ def end_session(
     if row.kind != SessionKind.FINISH.value:
         release_lease(session, row.account_id, row.id)
     account = session.get(PlatformAccount, row.account_id)
-    if account is not None:
+    if account is not None and row.kind != SessionKind.CHECK.value:
         audit.record(
             session,
             ctx,
@@ -1351,29 +1401,158 @@ def session_logged_in(session: Session, row: BrowserSession, logged_in: bool) ->
     first = not row.logged_in
     row.logged_in = True
     if account.status != AccountStatus.ACTIVE.value or first:
-        was = account.status
-        account.status = AccountStatus.ACTIVE.value
-        account.status_reason = None
+        _signed_in(account)
         account.last_login_at = utcnow()
-        if (
-            was == AccountStatus.NEEDS_VERIFICATION.value
-            and account.paused_reason == "平台要求验证，处理完后恢复"
-        ):
-            account.paused_at = None
-            account.paused_reason = None
     return first
 
 
-def requested_sessions(session: Session, runner_id: uuid.UUID) -> list[BrowserSession]:
+def _signed_in(account: PlatformAccount) -> None:
+    was = account.status
+    account.status = AccountStatus.ACTIVE.value
+    account.status_reason = None
+    if (
+        was == AccountStatus.NEEDS_VERIFICATION.value
+        and account.paused_reason == "平台要求验证，处理完后恢复"
+    ):
+        account.paused_at = None
+        account.paused_reason = None
+
+
+def requested_sessions(session: Session, runner_id: uuid.UUID, *, checks: bool) -> list[BrowserSession]:
+    """Sessions waiting for this runner, oldest first: the ones members asked for, or login checks."""
+    kind = BrowserSession.kind == SessionKind.CHECK.value
     return list(
         session.scalars(
             select(BrowserSession)
             .where(
-                BrowserSession.runner_id == runner_id, BrowserSession.status == SessionStatus.REQUESTED.value
+                BrowserSession.runner_id == runner_id,
+                BrowserSession.status == SessionStatus.REQUESTED.value,
+                kind if checks else ~kind,
             )
             .order_by(BrowserSession.created_at)
         )
     )
+
+
+def claim_check(session: Session, row: BrowserSession, runner_id: uuid.UUID) -> bool:
+    """The runner is about to start this login check: take the account's lease. False while the
+    account is busy; the check then waits for a later turn."""
+    account = session.get(PlatformAccount, row.account_id)
+    if account is None:
+        return False
+    return acquire_lease(
+        session, account, LeaseHolder.CHECK, row.id, user_id=row.started_by, runner_id=runner_id
+    )
+
+
+def check_finished(session: Session, row: BrowserSession, end: SessionEnd) -> None:
+    """A login check ended on its runner: put what it found on the account and in the audit log."""
+    if row.status in (SessionStatus.CLOSED.value, SessionStatus.FAILED.value):
+        return
+    account = session.get(PlatformAccount, row.account_id)
+    if account is None:
+        session_failed(session, row, "账号已删除")
+        return
+    if end.failed:
+        result = end.reason or "检查没有完成"
+        session_failed(session, row, result)
+    else:
+        if end.exit_ip:
+            exit_seen(session, account.id, end.exit_ip, end.exit_location)
+        if account.status == AccountStatus.DISABLED.value:
+            result = "账号已停用，没有改动状态"
+        elif end.challenge:
+            result = "平台要求验证"
+            platform_challenge(
+                session, account.id, "检查登录时平台要求验证（验证码、滑块或短信），请接管浏览器处理"
+            )
+        elif end.logged_in:
+            result = "登录正常"
+            _signed_in(account)
+        elif end.logged_in is False and account.status == AccountStatus.LOGGED_OUT.value:
+            result = "仍未登录"  # the reason it already shows (never logged in, expired…) still holds
+        elif end.logged_in is False:
+            result = "登录已失效"
+            login_lost(session, account.id, "检查时发现登录已失效，需要重新登录")
+        else:
+            result = end.reason or "没有看出是否已登录"
+        row.logged_in = end.logged_in
+        row.status = SessionStatus.CLOSED.value
+        row.ended_at = utcnow()
+        row.end_reason = result[:300]
+        release_lease(session, account.id, row.id)
+    account.last_checked_at = utcnow()
+    env = _environment(session, account.id)
+    actor = identity.display_names(session, [row.started_by]).get(row.started_by) if row.started_by else None
+    audit.record(
+        session,
+        None,
+        "account.checked",
+        workspace_id=account.workspace_id,
+        actor=actor or "系统（发布前检查）",
+        actor_id=row.started_by,
+        target_type="account",
+        target_id=account.id,
+        target_label=account.name,
+        account_id=account.id,
+        proxy_id=env.proxy_id,
+        details={"result": row.end_reason, "logged_in": end.logged_in, "exit_ip": end.exit_ip},
+    )
+    session.flush()
+
+
+def start_due_checks(session: Session, account_ids: Collection[uuid.UUID]) -> int:
+    """Before scheduled posts: queue a login check for each account that has not been checked or
+    logged in recently, so an expired login shows while there is still time to log in again.
+    Returns how many checks were queued."""
+    if not account_ids:
+        return 0
+    now = utcnow()
+    recent = now - CHECK_RECENT
+    started = 0
+    candidates = session.scalars(
+        select(PlatformAccount)
+        .where(
+            PlatformAccount.id.in_(account_ids),
+            PlatformAccount.status == AccountStatus.ACTIVE.value,
+            PlatformAccount.paused_at.is_(None),
+        )
+        .order_by(PlatformAccount.id)
+    )
+    for account in candidates:
+        if started >= AUTO_CHECKS_PER_SWEEP:
+            break
+        if any(t is not None and t > recent for t in (account.last_checked_at, account.last_login_at)):
+            continue
+        if session.get(AccountLease, account.id) is not None:
+            continue
+        env = _environment(session, account.id)
+        runner = session.get(Runner, env.runner_id) if env.runner_id else None
+        if runner is None or not runner_online(runner, now):
+            continue
+        busy_or_recent = session.scalar(
+            select(BrowserSession.id)
+            .where(
+                BrowserSession.account_id == account.id,
+                (BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]))
+                | ((BrowserSession.kind == SessionKind.CHECK.value) & (BrowserSession.created_at > recent)),
+            )
+            .limit(1)
+        )
+        if busy_or_recent is not None:
+            continue
+        session.add(
+            BrowserSession(
+                workspace_id=account.workspace_id,
+                account_id=account.id,
+                runner_id=runner.id,
+                kind=SessionKind.CHECK.value,
+                heartbeat_at=now,
+            )
+        )
+        started += 1
+    session.flush()
+    return started
 
 
 def session_row(session: Session, session_id: uuid.UUID) -> BrowserSession | None:
@@ -1381,19 +1560,32 @@ def session_row(session: Session, session_id: uuid.UUID) -> BrowserSession | Non
 
 
 def sweep_sessions(session: Session) -> list[uuid.UUID]:
-    """Close sessions whose runner stopped answering. Returns their IDs."""
-    cutoff = utcnow() - timedelta(seconds=SESSION_IDLE_SECONDS)
-    stale = list(
-        session.scalars(
-            select(BrowserSession).where(
-                BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
-                BrowserSession.heartbeat_at < cutoff,
-            )
+    """Close sessions whose runner stopped answering, and login checks that waited or ran too long.
+    Returns their IDs."""
+    now = utcnow()
+    cutoff = now - timedelta(seconds=SESSION_IDLE_SECONDS)
+    is_check = BrowserSession.kind == SessionKind.CHECK.value
+    rows = session.scalars(
+        select(BrowserSession).where(
+            BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
+            is_check | (BrowserSession.heartbeat_at < cutoff),
         )
     )
-    for row in stale:
-        session_failed(session, row, "执行节点没有响应，浏览器会话已结束")
-    return [row.id for row in stale]
+    stale: list[uuid.UUID] = []
+    for row in rows:
+        if row.kind != SessionKind.CHECK.value:
+            reason = "执行节点没有响应，浏览器会话已结束"
+        elif row.status == SessionStatus.REQUESTED.value:
+            if row.created_at > now - timedelta(seconds=CHECK_QUEUE_SECONDS):
+                continue
+            reason = "等了 30 分钟还没轮到执行节点，这次检查已取消"
+        else:
+            if (row.opened_at or row.created_at) > now - timedelta(seconds=CHECK_RUN_SECONDS):
+                continue
+            reason = "执行节点没有回报检查结果"
+        session_failed(session, row, reason)
+        stale.append(row.id)
+    return stale
 
 
 def recover_sessions(session: Session) -> int:

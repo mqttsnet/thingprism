@@ -4,6 +4,7 @@ runner, talking to the dispatch service directly instead of over HTTP."""
 import logging
 import threading
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -163,10 +164,18 @@ class EmbeddedRunners:
 class Sweeper:
     """Every few seconds: interrupted jobs and abandoned browser sessions (see ``service.sweep``)."""
 
-    def __init__(self, factory: sessionmaker[Session], hub: SessionHub, every: float = 15.0) -> None:
+    def __init__(
+        self,
+        factory: sessionmaker[Session],
+        hub: SessionHub,
+        every: float = 15.0,
+        *,
+        check_lead: timedelta | None = None,
+    ) -> None:
         self._factory = factory
         self._hub = hub
         self._every = every
+        self._check_lead = check_lead
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="dispatch-sweeper", daemon=True)
 
@@ -180,7 +189,7 @@ class Sweeper:
         while not self._stop.wait(self._every):
             try:
                 with self._factory() as session:
-                    service.sweep(session, self._hub)
+                    service.sweep(session, self._hub, check_lead=self._check_lead)
                     session.commit()
             except Exception:
                 log.exception("dispatch sweep failed")

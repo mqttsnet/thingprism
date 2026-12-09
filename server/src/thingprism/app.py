@@ -5,6 +5,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -55,7 +56,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.ai_runner = Runner(session_factory)
         embedded.recover(session_factory)
-        sweeper = embedded.Sweeper(session_factory, app.state.session_hub)
+        lead = settings.login_check_lead_hours
+        sweeper = embedded.Sweeper(
+            session_factory, app.state.session_hub, check_lead=timedelta(hours=lead) if lead > 0 else None
+        )
         sweeper.start()
         runners = None
         if settings.embedded_runner:

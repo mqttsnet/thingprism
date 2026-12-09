@@ -22,6 +22,7 @@ def record(
     *,
     workspace_id: uuid.UUID | None = None,
     actor: str | None = None,
+    actor_id: uuid.UUID | None = None,
     target_type: str | None = None,
     target_id: uuid.UUID | None = None,
     target_label: str = "",
@@ -29,8 +30,9 @@ def record(
     proxy_id: uuid.UUID | None = None,
     details: dict[str, Any] | None = None,
 ) -> None:
-    """Append an event. ``ctx`` is the member who acted; without it ``actor`` names the system part
-    (a runner, the scheduler) and ``workspace_id`` is required."""
+    """Append an event. ``ctx`` is the member who acted; without it ``actor`` names who acted (a
+    runner, the scheduler, or a member whose request finished later, with ``actor_id``) and
+    ``workspace_id`` is required."""
     if action not in ACTION_LABELS:  # pragma: no cover - programming error
         raise ValueError(f"unknown audit action {action}")
     ws = ctx.workspace_id if ctx else workspace_id
@@ -39,7 +41,7 @@ def record(
     session.add(
         AuditEvent(
             workspace_id=ws,
-            actor_id=ctx.user.id if ctx else None,
+            actor_id=ctx.user.id if ctx else actor_id,
             actor_name=(ctx.user.display_name if ctx else actor or SYSTEM)[:80],
             action=action,
             target_type=target_type,

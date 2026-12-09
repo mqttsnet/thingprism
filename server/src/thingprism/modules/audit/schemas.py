@@ -38,6 +38,7 @@ ACTION_LABELS: dict[str, str] = {
     "account.exit_changed": "代理出口变化",
     "account.exit_confirmed": "确认新的代理出口",
     "account.verification_needed": "平台要求验证",
+    "account.checked": "检查登录",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
     "proxy.deleted": "删除代理",

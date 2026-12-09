@@ -1058,6 +1058,21 @@ def recover_after_restart(session: Session) -> int:
     return len(jobs)
 
 
+def accounts_scheduled_between(session: Session, start: datetime, end: datetime) -> set[uuid.UUID]:
+    """Accounts with a post scheduled in ``[start, end]`` (for login checks before posting)."""
+    return {
+        account_id
+        for account_id in session.scalars(
+            select(PublishJob.account_id).where(
+                PublishJob.status == JobStatus.SCHEDULED.value,
+                PublishJob.scheduled_at >= start,
+                PublishJob.scheduled_at <= end,
+            )
+        )
+        if account_id is not None
+    }
+
+
 def sweep_lost(session: Session) -> int:
     """Running jobs whose runner went silent, or that stopped reporting, become awaiting confirmation."""
     now = utcnow()

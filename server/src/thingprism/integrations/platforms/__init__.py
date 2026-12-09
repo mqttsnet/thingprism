@@ -4,7 +4,7 @@
 site for tests (``tools/mock-platforms``).
 """
 
-from .adapter import Adapter
+from .adapter import Adapter, LoginState
 from .base import (
     Challenge,
     Handoff,
@@ -38,6 +38,7 @@ __all__ = [
     "Handoff",
     "Hooks",
     "LoginRequired",
+    "LoginState",
     "Outcome",
     "PostInput",
     "Receipt",

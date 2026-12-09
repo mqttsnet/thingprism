@@ -12,7 +12,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-PROTOCOL = 1
+PROTOCOL = 2
+"""2: login checks (``session_kind="check"``) and what they found in ``SessionEnd``."""
 
 
 class MediaFile(BaseModel):
@@ -69,11 +70,14 @@ class SessionTask(BaseModel):
     kind: Literal["session"] = "session"
     session_id: uuid.UUID
     session_kind: str
-    """``login``, ``takeover`` or ``finish`` (complete a post by hand)."""
+    """``login``, ``takeover``, ``finish`` (complete a post by hand) or ``check`` (see whether the
+    account is still signed in, with nobody watching, then end)."""
     platform: str
     account_id: uuid.UUID
     environment: EnvironmentSpec
     job_id: uuid.UUID | None = None
+    check_url: str | None = None
+    """For ``check``: where to look up the proxy exit first."""
 
 
 Task = Annotated[PublishTask | SessionTask, Field(discriminator="kind")]
@@ -199,3 +203,8 @@ class SessionEnd(BaseModel):
     reason: str = Field(default="", max_length=300)
     logged_in: bool | None = None
     failed: bool = False
+    challenge: bool = False
+    """A login check found the platform asking for a check (captcha, slider, SMS)."""
+    exit_ip: str | None = Field(default=None, max_length=64)
+    exit_location: str | None = Field(default=None, max_length=120)
+    """The proxy exit a login check saw."""
