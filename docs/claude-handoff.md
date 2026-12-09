@@ -163,6 +163,14 @@
 
 **注意**：执行节点协议升到 2，远端执行节点要和服务端一起升级。
 
+### 批量添加账号和导出（借鉴 RoxyBrowser）
+
+**状态（2026-12-09）**：已完成。取舍见 docs/design-review.md 第 3 节「第四轮借鉴」。
+
+- 后端：`POST /accounts/import`（`importAccounts`），`service.import_accounts`；新建账号的公共部分抽成 `_new_account`，名称只有空格时拒绝。`server/tests/test_account_import.py` 覆盖各列写入、列表内重复、同名和同平台 ID 跳过、同名不同平台照常添加、未知平台、代理、节点和非成员负责人逐行跳过、再次粘贴不新增、操作记录、数量上限和权限。
+- 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
+- 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。
