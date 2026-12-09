@@ -20,6 +20,12 @@ services:
       THINGPRISM_SETUP_TOKEN: thingprism-dev
       THINGPRISM_DATABASE_URL: ${THINGPRISM_DATABASE_URL:-}
       THINGPRISM_COMMIT: dev
+      # Optional: try sign-in with real providers. Callback in development:
+      # http://127.0.0.1:5173/api/auth/oauth/<google|github>/callback
+      THINGPRISM_GOOGLE_CLIENT_ID: ${THINGPRISM_GOOGLE_CLIENT_ID:-}
+      THINGPRISM_GOOGLE_CLIENT_SECRET: ${THINGPRISM_GOOGLE_CLIENT_SECRET:-}
+      THINGPRISM_GITHUB_CLIENT_ID: ${THINGPRISM_GITHUB_CLIENT_ID:-}
+      THINGPRISM_GITHUB_CLIENT_SECRET: ${THINGPRISM_GITHUB_CLIENT_SECRET:-}
       # Bind mounts on Docker Desktop can coalesce file events; poll so --reload never misses an edit.
       WATCHFILES_FORCE_POLLING: "true"
     volumes:

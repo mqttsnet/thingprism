@@ -136,6 +136,8 @@ THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.
 
 模型和搜索服务的 API Key 用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
 
+可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「账号与登录」中绑定。
+
 ### 桌面应用（macOS、Windows、Linux）
 
 ```bash

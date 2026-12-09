@@ -136,6 +136,8 @@ THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.
 
 モデルと検索サービスの API Key はサービス鍵で暗号化して保存されます。`THINGPRISM_SECRET_KEY`（16 文字以上）も `THINGPRISM_SECRET_KEY_FILE` も設定しない場合は `/data/secret-key` に生成されるので、データボリュームと一緒にバックアップしてください。鍵が変わると、管理者が API Key を入力し直す必要があります。
 
+任意：Google または GitHub でログインできます。Google Cloud コンソールで種類「ウェブ アプリケーション」の OAuth クライアントを、または GitHub で OAuth App を作成し、コールバック URL に `https://<ホスト名>/api/auth/oauth/google/callback`（GitHub は `…/github/callback`）を登録します。そのうえで `THINGPRISM_PUBLIC_URL=https://<ホスト名>` と、`THINGPRISM_GOOGLE_CLIENT_ID` と `THINGPRISM_GOOGLE_CLIENT_SECRET`、または `THINGPRISM_GITHUB_CLIENT_ID` と `THINGPRISM_GITHUB_CLIENT_SECRET` を設定します（GitHub Enterprise Server では `THINGPRISM_GITHUB_URL` も）。これらのアカウントからユーザーが自動作成されることはありません。確認済みメールアドレスが既存ユーザーと一致すれば初回ログイン時に連携され、それ以外はパスワードでログインしてから「账号与登录」で連携します。
+
 ### デスクトップアプリ（macOS・Windows・Linux）
 
 ```bash

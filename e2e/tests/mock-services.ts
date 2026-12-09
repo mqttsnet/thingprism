@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
 /**
@@ -14,6 +15,26 @@ export const MODEL_URL = `http://${MOCK_HOST}:${MOCK_PORT}/v1`
 export const SEARCH_URL = `http://${MOCK_HOST}:${MOCK_PORT}`
 /** Synthetic key; the mock refuses every other key with 401. */
 export const MODEL_KEY = 'sk-e2e-synthetic-0001'
+/**
+ * A scripted GitHub, set up as GitHub Enterprise Server: e2e/run.sh starts ThingPrism with
+ * THINGPRISM_GITHUB_URL pointing here and this client ID and secret.
+ */
+export const GITHUB_CLIENT_ID = 'e2e-github-client'
+export const GITHUB_CLIENT_SECRET = 'e2e-github-secret-0001'
+
+export interface GitHubAccount {
+  id: number
+  login: string
+  name: string
+  /** The first one is primary. */
+  emails: { email: string; verified: boolean }[]
+}
+
+interface Grant {
+  account: GitHubAccount
+  challenge: string
+  redirectUri: string
+}
 
 export interface ScriptedReply {
   text: string
@@ -41,6 +62,12 @@ export class MockServices {
   readonly searches: string[] = []
   searchStatus = 200
   searchResults: SearchHit[] = []
+  /** Who is signed in to the scripted GitHub; its consent page approves sign-ins as this account. */
+  githubAccount: GitHubAccount | null = null
+  /** Token exchanges ThingPrism made, and whether client secret, code, callback and PKCE all matched. */
+  readonly tokenExchanges: boolean[] = []
+  private grants = new Map<string, Grant>()
+  private githubTokens = new Map<string, GitHubAccount>()
   private replies: ScriptedReply[] = []
   private releases: (() => void)[] = []
   private server: Server | null = null
@@ -83,7 +110,73 @@ export class MockServices {
     this.requests.push(`${req.method} ${url.pathname}`)
     if (req.method === 'POST' && url.pathname === '/v1/chat/completions') return this.chat(req, res)
     if (req.method === 'GET' && url.pathname === '/search') return this.search(url, res)
+    if (req.method === 'GET' && url.pathname === '/login/oauth/authorize') return this.authorize(url, res)
+    if (req.method === 'POST' && url.pathname === '/login/oauth/access_token') return this.githubToken(req, res)
+    if (req.method === 'GET' && url.pathname.startsWith('/api/v3/')) return this.githubApi(req, url, res)
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
+  }
+
+  /** GitHub's consent page: "Authorize" returns a code, "Cancel" returns access_denied. */
+  private authorize(url: URL, res: ServerResponse) {
+    const q = url.searchParams
+    const account = this.githubAccount
+    if (q.get('client_id') !== GITHUB_CLIENT_ID || q.get('code_challenge_method') !== 'S256' || !account) {
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('bad authorize request')
+      return
+    }
+    const redirectUri = q.get('redirect_uri') ?? ''
+    const back = (params: Record<string, string>) => {
+      const target = new URL(redirectUri)
+      for (const [key, value] of Object.entries({ ...params, state: q.get('state') ?? '' })) target.searchParams.set(key, value)
+      return escapeHtml(target.toString())
+    }
+    const code = randomUUID()
+    this.grants.set(code, { account, challenge: q.get('code_challenge') ?? '', redirectUri })
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(
+      `<!doctype html><title>Mock GitHub</title><h1>Authorize ThingPrism</h1>` +
+        `<p>Signed in as ${escapeHtml(account.login)}</p>` +
+        `<a href="${back({ code })}">Authorize</a> <a href="${back({ error: 'access_denied' })}">Cancel</a>`,
+    )
+  }
+
+  private async githubToken(req: IncomingMessage, res: ServerResponse) {
+    const form = new URLSearchParams(await readBody(req))
+    const grant = this.grants.get(form.get('code') ?? '')
+    this.grants.delete(form.get('code') ?? '')
+    const verifier = form.get('code_verifier') ?? ''
+    const ok =
+      !!grant &&
+      form.get('client_id') === GITHUB_CLIENT_ID &&
+      form.get('client_secret') === GITHUB_CLIENT_SECRET &&
+      form.get('redirect_uri') === grant.redirectUri &&
+      createHash('sha256').update(verifier).digest('base64url') === grant.challenge
+    this.tokenExchanges.push(ok)
+    res.writeHead(200, { 'content-type': 'application/json' })
+    if (!ok) {
+      res.end(JSON.stringify({ error: 'bad_verification_code' }))
+      return
+    }
+    const token = `gho_${randomUUID()}`
+    this.githubTokens.set(token, grant.account)
+    res.end(JSON.stringify({ access_token: token, token_type: 'bearer', scope: 'read:user,user:email' }))
+  }
+
+  private githubApi(req: IncomingMessage, url: URL, res: ServerResponse) {
+    const account = this.githubTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
+    if (!account) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ message: 'Bad credentials' }))
+      return
+    }
+    let body: unknown
+    if (url.pathname === '/api/v3/user') body = { id: account.id, login: account.login, name: account.name }
+    else if (url.pathname === '/api/v3/user/emails') {
+      body = account.emails.map((e, i) => ({ email: e.email, verified: e.verified, primary: i === 0, visibility: null }))
+    } else {
+      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ message: 'Not Found' }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   }
 
   private async chat(req: IncomingMessage, res: ServerResponse) {
@@ -126,6 +219,10 @@ export class MockServices {
 
 function event(content: string): string {
   return `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
 function readBody(req: IncomingMessage): Promise<string> {

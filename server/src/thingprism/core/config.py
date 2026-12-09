@@ -5,8 +5,10 @@ import os
 import secrets
 from functools import cached_property
 from pathlib import Path
+from typing import Self
+from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("thingprism")
@@ -51,11 +53,61 @@ class Settings(BaseSettings):
     secret_key_file: Path | None = None
     """File holding the secret key (e.g. a Docker secret). Used when ``secret_key`` is unset."""
 
-    @field_validator("secret_key", "secret_key_file", mode="before")
+    public_url: str | None = None
+    """Address people open ThingPrism at, e.g. ``https://thingprism.example.com``. Sign-in with
+    Google or GitHub returns to ``<public_url>/api/auth/oauth/<provider>/callback``. Unset, the
+    address is taken from each request, which is wrong behind a proxy that terminates HTTPS."""
+
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    """An OAuth client of type "Web application" from the Google Cloud console. Both set: the
+    login page offers "使用 Google 登录"."""
+
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    """A GitHub OAuth app (or GitHub App). Both set: the login page offers "使用 GitHub 登录"."""
+
+    github_url: str | None = None
+    """GitHub Enterprise Server address, e.g. ``https://github.example.com``. Unset: github.com."""
+
+    @field_validator(
+        "secret_key",
+        "secret_key_file",
+        "public_url",
+        "google_client_id",
+        "google_client_secret",
+        "github_client_id",
+        "github_client_secret",
+        "github_url",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         # Compose files pass ``${THINGPRISM_SECRET_KEY:-}``: an empty variable means "not set".
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_url", "github_url")
+    @classmethod
+    def _base_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().rstrip("/")
+        parts = urlsplit(value)
+        if parts.scheme not in {"http", "https"} or not parts.netloc or parts.query or parts.fragment:
+            raise ValueError("must be an http(s) address such as https://thingprism.example.com")
+        return value
+
+    @model_validator(mode="after")
+    def _oauth_pairs(self) -> Self:
+        for name in ("google", "github"):
+            has_id = getattr(self, f"{name}_client_id") is not None
+            has_secret = getattr(self, f"{name}_client_secret") is not None
+            if has_id != has_secret:
+                upper = name.upper()
+                raise ValueError(
+                    f"Set both THINGPRISM_{upper}_CLIENT_ID and THINGPRISM_{upper}_CLIENT_SECRET, or neither"
+                )
+        return self
 
     @cached_property
     def resolved_database_url(self) -> str:

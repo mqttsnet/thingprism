@@ -81,6 +81,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **凭据**：模型和搜索服务的 API Key、代理密码用 `THINGPRISM_SECRET_KEY` 加密后入库（`core/crypto.py`：HKDF 派生包装密钥，每个值一个随机数据密钥，AES-GCM，附加数据绑定用途和所属记录，密文不能挪作他用）。服务密钥依次取 `THINGPRISM_SECRET_KEY`、`THINGPRISM_SECRET_KEY_FILE` 指向的文件，都没有时在 `/data/secret-key` 生成一次（权限 0600）。至少 16 个字符。更换服务密钥后旧值无法解密，界面提示管理员重新填写。API Key 保存后只显示末四位。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
 - **事务**：路由通过 `core.db.DB` 取得会话，它以 `scope="function"` 声明，在响应发出前提交。FastAPI 默认在响应发出后才运行依赖的收尾代码，那样客户端可能读到旧数据，或者收到成功而提交实际失败。`test_architecture.py` 检查每个路由。
 - **访问控制**：默认需要登录。会话 Cookie 设 `HttpOnly`、`SameSite=Lax`，修改类请求校验 CSRF Token。个人模式默认只监听 `127.0.0.1`。
+- **第三方登录**：可选 Google 和 GitHub（含 GitHub Enterprise Server），由部署方用环境变量开启。服务端走授权码流程加 PKCE（`integrations/oauth`、`modules/identity/oauth.py`）：发起时把 state、PKCE verifier、回调地址和登录后的去向封进一个 10 分钟有效、用服务密钥加密的 Cookie（`tp_oauth`，只发往 `/api/auth/oauth/`）；回调只接受与这个浏览器的 Cookie 一致的 state，防止登录 CSRF；登录后的去向只允许本站路径。只读取账号 ID、已验证邮箱和名称，访问令牌用完即弃。第三方账号按「提供方 + 账号 ID」绑定到用户（`user_identities`）；尚未绑定时，用已验证邮箱匹配已有用户并自动绑定，不会因此创建用户。用户在「账号与登录」页绑定或解除，密码始终可用。回调地址取 `THINGPRISM_PUBLIC_URL`，未设置时取请求地址。
 - **出站请求**：读取网页资料只允许公网地址，防止 SSRF（`integrations/web/fetch.py`）。先解析域名，所有地址都必须是公网地址（IPv4 映射地址按 IPv4 判断）；连接固定到检查过的地址，Host 和 SNI 仍用原域名，避免 DNS 重绑定。跳转最多 5 次，每次重新检查；正文最多 10 MB。模型和搜索服务的地址由管理员配置，可以在本机或局域网（Ollama、自建 SearXNG）；互联网上的地址必须用 HTTPS。
 
 ## 技术栈

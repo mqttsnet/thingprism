@@ -32,7 +32,9 @@ describe('navItems', () => {
   it('keeps pages without a nav entry out of the navigation', () => {
     const keys = navItems(router.getRoutes()).map((item) => item.key)
     expect(router.hasRoute('editor')).toBe(true)
+    expect(router.hasRoute('account')).toBe(true)
     expect(keys).not.toContain('editor')
+    expect(keys).not.toContain('account')
     expect(keys).not.toContain('work')
   })
 

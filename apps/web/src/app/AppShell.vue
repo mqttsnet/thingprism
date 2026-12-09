@@ -7,6 +7,7 @@ import {
   IconMenu2,
   IconMoon,
   IconSun,
+  IconUserCircle,
 } from '@tabler/icons-vue'
 import {
   NAvatar,
@@ -71,6 +72,7 @@ const accountOptions = computed<DropdownOption[]>(() => [
       ]),
   },
   { key: 'divider', type: 'divider' },
+  { key: 'account', label: '账号与登录', icon: icon(IconUserCircle, 18) },
   { key: 'logout', label: '退出登录', icon: icon(IconLogout, 18) },
 ])
 
@@ -83,9 +85,12 @@ function switchWorkspace(id: string) {
 }
 
 async function onAccount(key: string) {
-  if (key !== 'logout') return
-  await session.logout()
-  router.replace({ name: 'login' })
+  if (key === 'account') {
+    await router.push({ name: 'account', params: { workspaceId: workspaceId.value } })
+  } else if (key === 'logout') {
+    await session.logout()
+    await router.replace({ name: 'login' })
+  }
 }
 </script>
 

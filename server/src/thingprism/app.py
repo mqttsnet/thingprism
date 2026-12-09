@@ -18,12 +18,14 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
+from thingprism.integrations.oauth import OAuthClient, OAuthProvider
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.integrations.web import Outbound
 from thingprism.modules.ai import api as ai_api
 from thingprism.modules.ai.runner import Runner
 from thingprism.modules.content import api as content_api
 from thingprism.modules.identity import api as identity_api
+from thingprism.modules.identity import oauth as identity_oauth
 from thingprism.modules.identity import service as identity
 from thingprism.modules.media import api as media_api
 from thingprism.modules.research import api as research_api
@@ -63,6 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.blob_store.remove_stale_temp()
     app.state.secret_box = SecretBox(settings.load_secret_key())
     app.state.outbound = Outbound()
+    app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
+    _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
@@ -92,6 +96,17 @@ def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> 
     if not settings.setup_token:
         log.warning("Setup token: %s", token)
     return token
+
+
+def _log_sign_in_providers(settings: Settings, clients: dict[OAuthProvider, OAuthClient]) -> None:
+    """Deployers register this callback address with Google or GitHub."""
+    base = settings.public_url or "<this server's address>"
+    for provider, client in clients.items():
+        log.info(
+            "Sign-in with %s is on. Callback: %s/api/auth/oauth/%s/callback", client.name, base, provider
+        )
+    if clients and not settings.public_url:
+        log.warning("Set THINGPRISM_PUBLIC_URL so the sign-in callback address is right behind a proxy")
 
 
 def _mount_spa(app: FastAPI, dist: Path) -> None:
