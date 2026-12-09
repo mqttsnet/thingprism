@@ -8,6 +8,23 @@ export const OPERATOR = { email: 'operator@e2e.test', name: 'E2E Operator', pass
 export const WORKSPACE = 'E2E 工作区'
 export const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
 
+export const MOCK_PLATFORMS = process.env.E2E_MOCK_PLATFORMS ?? 'http://127.0.0.1:9100'
+
+interface MockState {
+  posts: Record<string, { title: string; text: string; files: string[] }[]>
+  logged_in: Record<string, boolean>
+}
+
+/** Read or steer the stand-in platform sites (tools/mock-platforms): state, reset, mode, login, logout. */
+export async function mock(action: string, body: Record<string, unknown> = {}): Promise<MockState> {
+  const response = await fetch(`${MOCK_PLATFORMS}/_mock/${action}`, {
+    method: action === 'state' ? 'GET' : 'POST',
+    ...(action === 'state' ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+  })
+  expect(response.ok, `mock ${action}`).toBe(true)
+  return (await response.json()) as MockState
+}
+
 export async function login(page: Page, password = ADMIN.password) {
   await page.locator('input[name=email]').fill(ADMIN.email)
   await page.locator('input[name=password]').fill(password)

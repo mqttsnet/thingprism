@@ -1,14 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { nav, openWorkspace } from './support'
+import { mock, nav, openWorkspace } from './support'
 
 /**
  * Working with many accounts and proxies at once: the account list with filters kept in the link,
  * one change applied to several selected accounts, and a pasted list of proxies that is saved,
  * checked and cleaned up.
  *
+ * Then logins checked in the background, by hand and for several accounts, and the account drawer
+ * with its timeline.
+ *
  * Named to run after zz-publishing.spec.ts, whose publish dialog expects the only 小红书 account;
- * the accounts made here are on other platforms and are deleted again at the end.
+ * the accounts made here are on other platforms and are deleted again at the end. The login checks
+ * use that 小红书 account and leave it signed in, as its @persisted test expects.
  */
 
 const ACCOUNTS: [string, string, string[]][] = [
@@ -103,5 +107,53 @@ test('@fresh accounts are filtered, changed together and proxies are pasted in b
     await page.getByRole('button', { name: '完成' }).click()
     const saved = await api<{ host: string; port: number }[]>(page, 'GET', `/api/workspaces/${workspaceId}/proxies`)
     expect(saved.map((p) => `${p.host}:${p.port}`)).toEqual(['mock-platforms:9100'])
+  })
+})
+
+test('@fresh a login is checked in the background and the account drawer shows what happened', async ({ page }) => {
+  test.setTimeout(120_000)
+  const workspaceId = await openWorkspace(page)
+  const ACCOUNT = '樱花主号'
+  await nav(page, '平台账号')
+  await page.getByTestId('view-list').click()
+  const account = row(page, ACCOUNT)
+  const toast = (text: string) => page.locator('.n-message').filter({ hasText: text })
+
+  await test.step('the drawer opens from the account name, with a link of its own', async () => {
+    await account.getByTestId('account-open').click()
+    const drawer = page.getByTestId('account-drawer')
+    await expect(drawer).toBeVisible()
+    await expect(page).toHaveURL(/[?&]account=/)
+    await expect(page.locator('.n-drawer')).toContainText('浏览器环境')
+    await expect(page.getByTestId('drawer-jobs').locator('li')).not.toHaveCount(0)
+  })
+
+  await test.step('checking from the drawer opens the platform in the background and says it is signed in', async () => {
+    await page.getByTestId('drawer-check').click()
+    await expect(toast(`「${ACCOUNT}」登录正常`)).toBeVisible({ timeout: 60_000 })
+    const activity = page.getByTestId('account-activity')
+    await expect(activity.locator('.n-timeline-item').first()).toContainText('检查登录', { timeout: 20_000 })
+    await expect(activity.locator('.n-timeline-item').first()).toContainText('登录正常')
+    await page.reload()
+    await expect(page.getByTestId('account-drawer')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).not.toHaveURL(/[?&]account=/)
+  })
+
+  await test.step('a check that meets a platform verification pauses the account until it passes', async () => {
+    await mock('mode', { platform: 'xiaohongshu', mode: 'challenge' })
+    await account.locator('.n-checkbox').click()
+    await page.getByTestId('batch-check').click()
+    await expect(toast('已开始检查 1 个账号')).toBeVisible()
+    await expect(account).toContainText('需要验证', { timeout: 60_000 })
+    await expect(account).toContainText('已暂停')
+
+    await mock('mode', { platform: 'xiaohongshu', mode: 'normal' })
+    await account.getByRole('button', { name: `${ACCOUNT} 的更多操作` }).click()
+    await page.locator('.n-dropdown-option').filter({ hasText: '检查登录状态' }).click()
+    await expect(toast(`「${ACCOUNT}」登录正常`)).toBeVisible({ timeout: 60_000 })
+    await expect(account).toContainText('正常')
+    await expect(account).not.toContainText('已暂停')
+    expect(page.url()).toContain(workspaceId)
   })
 })

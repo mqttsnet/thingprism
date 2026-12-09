@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
-import { nav, openWorkspace, OPERATOR, png } from './support'
+import { mock, MOCK_PLATFORMS, nav, openWorkspace, OPERATOR, png } from './support'
 
 /**
  * M4 acceptance (docs/claude-handoff.md): a platform account is added and logged in through its
@@ -20,25 +20,10 @@ import { nav, openWorkspace, OPERATOR, png } from './support'
  * writing-variants.spec.ts would count.
  */
 
-const MOCK = process.env.E2E_MOCK_PLATFORMS ?? 'http://127.0.0.1:9100'
 const ACCOUNT = '樱花主号'
 const TITLE = '樱花季出游'
 const TEXT = ['樱花开了，湖边很热闹。', '傍晚的湖面很安静。']
 const PUBLISHED = 60_000
-
-interface MockState {
-  posts: Record<string, { title: string; text: string; files: string[] }[]>
-  logged_in: Record<string, boolean>
-}
-
-async function mock(action: string, body: Record<string, unknown> = {}): Promise<MockState> {
-  const response = await fetch(`${MOCK}/_mock/${action}`, {
-    method: action === 'state' ? 'GET' : 'POST',
-    ...(action === 'state' ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
-  })
-  expect(response.ok, `mock ${action}`).toBe(true)
-  return (await response.json()) as MockState
-}
 
 /** A JSON call with the CSRF header, the way the web client sends it. */
 async function api<T>(page: Page, method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown): Promise<T> {
@@ -166,7 +151,7 @@ test('@fresh an account logs in through its browser and a platform version is pu
     // Retrying is not offered: it could publish twice.
     await expect(page.getByTestId('job-retry')).toHaveCount(0)
     await page.getByTestId('job-confirm').click()
-    await page.getByTestId('confirm-url').locator('input').fill(`${MOCK}/xiaohongshu/new/note-manager`)
+    await page.getByTestId('confirm-url').locator('input').fill(`${MOCK_PLATFORMS}/xiaohongshu/new/note-manager`)
     await page.getByTestId('confirm-published').click()
     await expect(page.getByTestId('job-status')).toHaveText('已发布')
     await mock('mode', { platform: 'xiaohongshu', mode: 'normal' })
