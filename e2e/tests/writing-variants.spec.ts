@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 import { MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { addModelService, addToSelect, captions, draftSaved, editorBody, insertPicked, nav, newWork, openWorkspace, png, unzip } from './support'
+import { addModelService, addToSelect, captions, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png, unzip } from './support'
 
 /**
  * M3 acceptance (docs/claude-handoff.md): one work becomes platform versions that are edited on
@@ -84,7 +84,7 @@ test('@fresh a work becomes platform versions that are checked, follow the maste
       { name: '杯身.png', mimeType: 'image/png', buffer: png([90, 160, 170]) },
       { name: '杯底.png', mimeType: 'image/png', buffer: png([200, 190, 170]) },
     ])
-    await insertPicked(page, 2)
+    await insertImages(page, 2)
     const saved = draftSaved(page, '杯底')
     await captions(page).nth(1).fill('杯底')
     await saved
