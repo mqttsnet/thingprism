@@ -1,6 +1,8 @@
 # Development with stand-in platform sites instead of the real ones (tools/mock-platforms/).
 # Use through the Makefile: `make dev-mock`. The embedded runner logs in and publishes to
 # http://mock-platforms:9100/<platform>; its control page is http://127.0.0.1:9100/_mock/state.
+# For mail, set the SMTP server in 设置 → 邮件服务 to mock-platforms, port 2525, no encryption;
+# caught messages are at http://127.0.0.1:9100/_mock/mail.
 
 services:
   api:
@@ -14,7 +16,7 @@ services:
 
   mock-platforms:
     image: python:3.13-slim-bookworm
-    command: python /mock/server.py --port 9100
+    command: python /mock/server.py --port 9100 --smtp-port 2525
     volumes:
       - ../../tools/mock-platforms:/mock:ro
     ports:

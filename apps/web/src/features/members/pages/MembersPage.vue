@@ -1,6 +1,20 @@
 <script setup lang="ts">
 import { IconCopy, IconLink } from '@tabler/icons-vue'
-import { NAlert, NButton, NCard, NForm, NFormItem, NInput, NInputNumber, NModal, NSelect, NTag, useDialog, useMessage } from 'naive-ui'
+import {
+  NAlert,
+  NButton,
+  NCard,
+  NForm,
+  NFormItem,
+  NInput,
+  NInputNumber,
+  NModal,
+  NSelect,
+  NSwitch,
+  NTag,
+  useDialog,
+  useMessage,
+} from 'naive-ui'
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
@@ -8,6 +22,7 @@ import { useSession } from '@/app/auth/session'
 import { ROLE_LABELS, type Role } from '@/app/navigation'
 import { useWorkspace } from '@/app/useWorkspace'
 import { errorText } from '@/shared/api/client'
+import { DELIVERY_STATUS, useMailSettings } from '@/features/notifications/api'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
 
 import {
@@ -33,6 +48,8 @@ const queryClient = useQueryClient()
 const members = useMembers(workspaceId)
 const invitations = useInvitations(workspaceId)
 const isOwner = computed(() => role.value === 'owner')
+const mail = useMailSettings(workspaceId, isAdmin)
+const mailReady = computed(() => Boolean(mail.data.value?.enabled && mail.data.value.site_url))
 const pending = computed(() => (invitations.data.value ?? []).filter((i) => i.status === 'pending'))
 const past = computed(() => (invitations.data.value ?? []).filter((i) => i.status !== 'pending').slice(0, 10))
 
@@ -44,8 +61,10 @@ const roleOptions = computed(() =>
 )
 
 const inviting = ref(false)
-const form = ref({ role: 'editor' as MemberRole, email: '', note: '', days: 7 })
+const form = ref({ role: 'editor' as MemberRole, email: '', note: '', days: 7, sendEmail: true })
 const created = ref<string | null>(null)
+const mailedTo = ref<string | null>(null)
+const willMail = computed(() => mailReady.value && form.value.sendEmail && Boolean(form.value.email.trim()))
 const saving = ref(false)
 
 function refresh() {
@@ -95,8 +114,10 @@ async function invite() {
       email: form.value.email.trim() || null,
       note: form.value.note.trim(),
       days: form.value.days,
+      send_email: willMail.value,
     })
     created.value = invitationLink(result.token)
+    mailedTo.value = result.email_delivery ? result.email : null
     await refresh()
   } catch (error) {
     message.error(errorText(error, '邀请没有创建'))
@@ -106,8 +127,9 @@ async function invite() {
 }
 
 function openInvite() {
-  form.value = { role: 'editor', email: '', note: '', days: 7 }
+  form.value = { role: 'editor', email: '', note: '', days: 7, sendEmail: true }
   created.value = null
+  mailedTo.value = null
   inviting.value = true
 }
 
@@ -177,6 +199,16 @@ async function revoke(id: string) {
         <NTag size="small" :type="INVITATION_STATUS[i.status]?.tone ?? 'default'" round>{{ INVITATION_STATUS[i.status]?.label ?? i.status }}</NTag>
         <span>{{ ROLE_LABELS[i.role as Role] }}</span>
         <span class="tp-muted small">{{ i.email ?? '任何人' }}<template v-if="i.note"> · {{ i.note }}</template></span>
+        <NTag
+          v-if="i.email_delivery"
+          size="small"
+          :bordered="false"
+          :type="DELIVERY_STATUS[i.email_delivery.status].tone"
+          :title="i.email_delivery.error ?? undefined"
+          data-testid="invitation-mail"
+        >
+          邮件{{ DELIVERY_STATUS[i.email_delivery.status].label }}
+        </NTag>
         <span class="tp-muted small grow">{{ i.status === 'pending' ? `${formatDateTime(i.expires_at)} 前有效` : formatTime(i.created_at) }}</span>
         <NButton v-if="i.status === 'pending'" size="tiny" quaternary @click="revoke(i.id)">撤销</NButton>
       </li>
@@ -190,7 +222,17 @@ async function revoke(id: string) {
           <NSelect v-model:value="form.role" :options="roleOptions" data-testid="invite-role" />
         </NFormItem>
         <NFormItem label="限定邮箱（可选）">
-          <NInput v-model:value="form.email" placeholder="只允许这个邮箱用链接加入" />
+          <NInput v-model:value="form.email" placeholder="只允许这个邮箱用链接加入" :input-props="{ 'aria-label': '限定邮箱' }" />
+        </NFormItem>
+        <NFormItem v-if="form.email.trim()" label="发送邀请邮件" :show-feedback="!mailReady">
+          <NSwitch v-model:value="form.sendEmail" :disabled="!mailReady" data-testid="invite-send-email" />
+          <span class="tp-muted small switch-hint">{{ willMail ? '把邀请链接发到这个邮箱' : '只生成链接' }}</span>
+          <template #feedback>
+            <span class="tp-muted small">
+              还没有启用邮件服务，
+              <RouterLink :to="{ name: 'settings-mail', params: { workspaceId } }">去设置</RouterLink>
+            </span>
+          </template>
         </NFormItem>
         <NFormItem label="备注（可选）">
           <NInput v-model:value="form.note" maxlength="80" placeholder="例如：新来的运营同事" />
@@ -200,12 +242,17 @@ async function revoke(id: string) {
         </NFormItem>
         <div class="actions">
           <NButton @click="inviting = false">取消</NButton>
-          <NButton type="primary" attr-type="submit" :loading="saving" data-testid="invite-create">生成邀请链接</NButton>
+          <NButton type="primary" attr-type="submit" :loading="saving" data-testid="invite-create">
+            {{ willMail ? '发送邀请' : '生成邀请链接' }}
+          </NButton>
         </div>
       </NForm>
     </template>
     <template v-else>
-      <NAlert type="success" :show-icon="false">把链接发给对方。链接只显示这一次，用过一次就失效。</NAlert>
+      <NAlert v-if="mailedTo" type="success" :show-icon="false" data-testid="invite-mailed">
+        邀请邮件正在发往 {{ mailedTo }}。链接也可以直接复制给对方，用过一次就失效。
+      </NAlert>
+      <NAlert v-else type="success" :show-icon="false">把链接发给对方。链接只显示这一次，用过一次就失效。</NAlert>
       <div class="link">
         <code data-testid="invite-link">{{ created }}</code>
         <NButton size="small" @click="copy(created)">
@@ -221,6 +268,10 @@ async function revoke(id: string) {
 </template>
 
 <style scoped>
+.switch-hint {
+  margin-left: 10px;
+}
+
 .block {
   margin-bottom: 16px;
 }

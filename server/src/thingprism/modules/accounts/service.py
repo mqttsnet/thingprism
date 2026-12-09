@@ -116,6 +116,25 @@ def _runner(session: Session, ctx: WorkspaceContext, runner_id: uuid.UUID) -> Ru
     return runner
 
 
+def account_owner(session: Session, account_id: uuid.UUID) -> uuid.UUID | None:
+    """The member responsible for an account (负责人), if any."""
+    return session.scalar(select(PlatformAccount.owner_id).where(PlatformAccount.id == account_id))
+
+
+def offline_runners(
+    session: Session, workspace_id: uuid.UUID, now: datetime
+) -> list[tuple[uuid.UUID, str, datetime]]:
+    """Remote runners that have been seen before and are offline now: ID, name, last seen."""
+    rows = session.scalars(
+        select(Runner).where(
+            Runner.workspace_id == workspace_id,
+            Runner.kind == RunnerKind.REMOTE.value,
+            Runner.last_seen_at.is_not(None),
+        )
+    ).all()
+    return [(r.id, r.name, r.last_seen_at) for r in rows if r.last_seen_at and not runner_online(r, now)]
+
+
 def runner_online(runner: Runner, now: datetime | None = None) -> bool:
     if runner.last_seen_at is None:
         return False
@@ -1206,9 +1225,25 @@ def platform_challenge(session: Session, account_id: uuid.UUID, message: str) ->
 
 def login_lost(session: Session, account_id: uuid.UUID, message: str) -> None:
     account = session.get(PlatformAccount, account_id)
-    if account is not None and account.status != AccountStatus.DISABLED.value:
-        account.status = AccountStatus.LOGGED_OUT.value
-        account.status_reason = message[:300]
+    if account is None or account.status == AccountStatus.DISABLED.value:
+        return
+    was_logged_out = account.status == AccountStatus.LOGGED_OUT.value
+    account.status = AccountStatus.LOGGED_OUT.value
+    account.status_reason = message[:300]
+    if was_logged_out:
+        return
+    audit.record(
+        session,
+        None,
+        "account.login_lost",
+        workspace_id=account.workspace_id,
+        actor="执行节点",
+        target_type="account",
+        target_id=account.id,
+        target_label=account.name,
+        account_id=account.id,
+        details={"message": message[:300]},
+    )
 
 
 def exit_seen(

@@ -10,7 +10,8 @@ buttons the adapters in ``server/src/thingprism/integrations/platforms`` look fo
 nothing else with the real sites (no names, logos, styles or code).
 
 It also answers ``GET /ipinfo`` (an exit-address lookup) and works as a plain HTTP forward proxy
-for ``http://`` URLs, so proxy settings can be exercised end to end.
+for ``http://`` URLs, so proxy settings can be exercised end to end. With ``--smtp-port`` it also
+catches mail: a minimal SMTP server (no encryption, any or no login) that keeps every message.
 
 Tests control it over HTTP:
 
@@ -19,14 +20,18 @@ Tests control it over HTTP:
     POST /_mock/mode    {"platform", "mode"}   normal | challenge | no-receipt | upload-fails
     POST /_mock/login   {"platform"}           every browser counts as signed in
     POST /_mock/logout  {"platform"}           every browser is signed out
+    GET  /_mock/mail                     messages caught by the SMTP server, oldest first
 
-Run it: ``python tools/mock-platforms/server.py --port 9100``.
+Run it: ``python tools/mock-platforms/server.py --port 9100 --smtp-port 2525``.
 """
 
 import argparse
+import email
+import email.policy
 import json
 import mimetypes
 import secrets
+import socketserver
 import threading
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -44,7 +49,13 @@ PLATFORMS = {
     "xianyu": "闲置交易平台（测试）",
 }
 MODES = {"normal", "challenge", "no-receipt", "upload-fails"}
-EXIT = {"ip": "203.0.113.10", "city": "Shanghai", "region": "Shanghai", "country": "CN", "org": "AS64500 Test Net"}
+EXIT = {
+    "ip": "203.0.113.10",
+    "city": "Shanghai",
+    "region": "Shanghai",
+    "country": "CN",
+    "org": "AS64500 Test Net",
+}
 
 
 class State:
@@ -58,6 +69,7 @@ class State:
         self.open_login: dict[str, bool] = dict.fromkeys(PLATFORMS, False)
         self.modes: dict[str, str] = dict.fromkeys(PLATFORMS, "normal")
         self.proxied = 0
+        self.mail: list[dict[str, Any]] = []
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -86,7 +98,9 @@ class Handler(BaseHTTPRequestHandler):
             return parts.path + (f"?{parts.query}" if parts.query else "")
         return self.path
 
-    def _send(self, status: int, body: bytes = b"", content_type: str = "text/plain; charset=utf-8", **headers: str) -> None:
+    def _send(
+        self, status: int, body: bytes = b"", content_type: str = "text/plain; charset=utf-8", **headers: str
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -129,6 +143,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_mock/state":
             with self.state.lock:
                 return self._json(self.state.snapshot())
+        if path == "/_mock/mail":
+            with self.state.lock:
+                return self._json(self.state.mail)
         if path.startswith("/static/"):
             file = (STATIC / path.removeprefix("/static/")).resolve()
             if file.parent != STATIC or not file.is_file():
@@ -172,7 +189,8 @@ class Handler(BaseHTTPRequestHandler):
             with self.state.lock:
                 self.state.tokens[platform].add(token)
             return self._send(
-                HTTPStatus.NO_CONTENT, Set_Cookie=f"mp_{platform}={token}; Path=/{platform}; HttpOnly; SameSite=Lax"
+                HTTPStatus.NO_CONTENT,
+                Set_Cookie=f"mp_{platform}={token}; Path=/{platform}; HttpOnly; SameSite=Lax",
             )
         if action == "_posts":
             if not self._signed_in(platform):
@@ -201,6 +219,67 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.state.snapshot())
 
 
+class SMTPHandler(socketserver.StreamRequestHandler):
+    """Just enough SMTP for ``smtplib``: every command succeeds and DATA is kept in ``state.mail``."""
+
+    state: State
+
+    def reply(self, line: str) -> None:
+        self.wfile.write(f"{line}\r\n".encode())
+
+    def handle(self) -> None:
+        self.reply("220 mock-mail ready")
+        sender, recipients = "", []
+        while line := self.rfile.readline():
+            command = line.decode(errors="replace").strip()
+            verb = command.split(" ", 1)[0].upper()
+            if verb in ("EHLO", "HELO"):
+                self.reply("250-mock-mail\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250 AUTH PLAIN LOGIN")
+            elif verb == "AUTH":
+                self.reply("235 accepted")
+            elif verb == "MAIL":
+                sender, recipients = command.partition(":")[2].split()[0].strip("<>"), []
+                self.reply("250 ok")
+            elif verb == "RCPT":
+                recipients.append(command.partition(":")[2].split()[0].strip("<>"))
+                self.reply("250 ok")
+            elif verb == "DATA":
+                self.reply("354 end with .")
+                data = bytearray()
+                while (chunk := self.rfile.readline()) not in (b".\r\n", b".\n", b""):
+                    data += chunk[1:] if chunk.startswith(b"..") else chunk
+                self.keep(sender, recipients, bytes(data))
+                self.reply("250 queued")
+            elif verb == "QUIT":
+                self.reply("221 bye")
+                return
+            else:  # RSET, NOOP, STARTTLS (not offered) …
+                self.reply("250 ok" if verb in ("RSET", "NOOP") else "502 not implemented")
+
+    def keep(self, sender: str, recipients: list[str], data: bytes) -> None:
+        message = email.message_from_bytes(data, policy=email.policy.default)
+        text = message.get_body(("plain",))
+        html = message.get_body(("html",))
+        with self.state.lock:
+            self.state.mail.append(
+                {
+                    "from": sender,
+                    "to": recipients,
+                    "subject": str(message["Subject"] or ""),
+                    "text": text.get_content() if text else "",
+                    "html": html.get_content() if html else "",
+                }
+            )
+
+
+def serve_smtp(state: State, host: str, port: int) -> socketserver.ThreadingTCPServer:
+    handler = type("BoundSMTPHandler", (SMTPHandler,), {"state": state})
+    server = socketserver.ThreadingTCPServer((host, port), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, name="mock-mail", daemon=True).start()
+    return server
+
+
 def serve(host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, State]:
     """Start in a background thread (for tests). Returns the server and its state."""
     state = State()
@@ -215,8 +294,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=9100)
+    parser.add_argument("--smtp-port", type=int, default=0, help="also catch mail on this port")
     args = parser.parse_args()
     state = State()
+    if args.smtp_port:
+        serve_smtp(state, args.host, args.smtp_port)
+        print(f"mock mail on smtp://{args.host}:{args.smtp_port}", flush=True)
     handler = type("BoundHandler", (Handler,), {"state": state})
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f"mock platforms on http://{args.host}:{args.port}", flush=True)

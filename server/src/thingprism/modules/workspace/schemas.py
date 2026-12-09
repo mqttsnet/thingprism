@@ -2,9 +2,10 @@ import enum
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from thingprism.modules.identity.schemas import NewUser
+from thingprism.modules.notifications.schemas import MailDelivery
 
 
 class Role(enum.StrEnum):
@@ -61,6 +62,14 @@ class InvitationCreate(BaseModel):
     email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     note: str = Field(default="", max_length=80)
     days: int = Field(default=7, ge=1, le=30)
+    send_email: bool = False
+    """Mail the link to ``email`` (needs mail set up in 设置 → 邮件服务)."""
+
+    @model_validator(mode="after")
+    def _email_to_send_to(self) -> "InvitationCreate":
+        if self.send_email and not self.email:
+            raise ValueError("要发送邀请邮件，请填写邮箱")
+        return self
 
 
 class InvitationOut(BaseModel):
@@ -73,6 +82,8 @@ class InvitationOut(BaseModel):
     expires_at: datetime
     status: str
     """``pending``, ``accepted``, ``expired`` or ``revoked``."""
+    email_delivery: MailDelivery | None = None
+    """The invitation mail, when one was sent."""
 
 
 class InvitationCreated(InvitationOut):

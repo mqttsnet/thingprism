@@ -79,6 +79,7 @@ The runner connects out to the server, so it can sit behind NAT. Upgrade runners
 | `THINGPRISM_EMBEDDED_RUNNER` | `true` | Run the built-in runner in the server process |
 | `THINGPRISM_RUNNER_MAX_BROWSERS` | `3` | Browser environments a runner keeps open at once |
 | `THINGPRISM_LOGIN_CHECK_LEAD_HOURS` | `2` | Check logins of accounts with a post scheduled this soon; `0` turns it off |
+| `THINGPRISM_NOTIFY_DELAY_SECONDS` | `120` | How long a member's email notifications wait before going out together in one message |
 | `THINGPRISM_MAX_UPLOAD_MB` | `512` | Largest single asset upload |
 
 ## Upgrading

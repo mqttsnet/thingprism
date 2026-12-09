@@ -1,18 +1,28 @@
 """The audit log. Other modules call ``record`` in the same transaction as the change it describes."""
 
 import uuid
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .models import AuditEvent
-from .schemas import ACTION_LABELS, AuditEventOut, AuditGroup, AuditPage
+from .schemas import ACTION_LABELS, AuditEventOut, AuditGroup, AuditPage, Recorded
 
 if TYPE_CHECKING:  # workspace records audit events itself, so no import at run time
     from thingprism.modules.workspace.service import WorkspaceContext
 
 SYSTEM = "系统"
+
+Subscriber = Callable[[Session, Recorded], None]
+_subscribers: list[Subscriber] = []
+
+
+def subscribe(subscriber: Subscriber) -> None:
+    """Call ``subscriber`` for every event, in the same transaction (notifications use this)."""
+    if subscriber not in _subscribers:
+        _subscribers.append(subscriber)
 
 
 def record(
@@ -38,20 +48,33 @@ def record(
     ws = ctx.workspace_id if ctx else workspace_id
     if ws is None:  # pragma: no cover - programming error
         raise ValueError("audit event without a workspace")
-    session.add(
-        AuditEvent(
+    event = AuditEvent(
+        workspace_id=ws,
+        actor_id=ctx.user.id if ctx else actor_id,
+        actor_name=(ctx.user.display_name if ctx else actor or SYSTEM)[:80],
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        target_label=target_label[:200],
+        account_id=account_id,
+        proxy_id=proxy_id,
+        details=details or {},
+    )
+    session.add(event)
+    if _subscribers:
+        recorded = Recorded(
             workspace_id=ws,
-            actor_id=ctx.user.id if ctx else actor_id,
-            actor_name=(ctx.user.display_name if ctx else actor or SYSTEM)[:80],
             action=action,
+            actor_id=event.actor_id,
+            actor_name=event.actor_name,
             target_type=target_type,
             target_id=target_id,
-            target_label=target_label[:200],
+            target_label=event.target_label,
             account_id=account_id,
-            proxy_id=proxy_id,
-            details=details or {},
+            details=dict(event.details),
         )
-    )
+        for subscriber in _subscribers:
+            subscriber(session, recorded)
 
 
 def list_events(

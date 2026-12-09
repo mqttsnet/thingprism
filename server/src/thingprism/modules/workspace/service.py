@@ -107,6 +107,10 @@ def acting_context(
     return WorkspaceContext(workspace_id=workspace_id, user=user, role=membership.role)
 
 
+def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
+    return session.scalar(select(Workspace.name).where(Workspace.id == workspace_id)) or ""
+
+
 def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists

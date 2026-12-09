@@ -105,6 +105,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Runners** | A built-in runner, plus runners on other computers added with a one-time token. Each runner keeps the browser profiles of its own accounts |
 | **Safe publishing** | Frozen snapshots and idempotent requests; a schedule calendar. Jobs with an unknown outcome wait for a person instead of being retried |
 | **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); invitation links, per-account grants and an audit log |
+| **Email** | Admins connect any SMTP mailbox (presets for QQ Mail, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook); invitations go out by email, and failed or unconfirmed publishes, accounts that need a login, offline runners and new members arrive as a short digest. Everyone chooses what they get |
 | **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated |
 | **Maintenance** | Redacted diagnostics package, automatic SQLite backup before migrations, upgrade rehearsal, read-only import from the previous app |
 | **Deployment** | Docker images for linux/amd64 and linux/arm64 (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux |

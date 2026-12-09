@@ -1,5 +1,6 @@
 import enum
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -38,6 +39,7 @@ ACTION_LABELS: dict[str, str] = {
     "account.exit_changed": "代理出口变化",
     "account.exit_confirmed": "确认新的代理出口",
     "account.verification_needed": "平台要求验证",
+    "account.login_lost": "登录失效",
     "account.checked": "检查登录",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
@@ -57,7 +59,23 @@ ACTION_LABELS: dict[str, str] = {
     "publish.unknown": "结果未知，待核对",
     "publish.confirmed": "人工核对",
     "settings.models_changed": "修改模型配置",
+    "settings.mail_changed": "修改邮件服务",
 }
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """An event as subscribers see it (``service.subscribe``)."""
+
+    workspace_id: uuid.UUID
+    action: str
+    actor_id: uuid.UUID | None
+    actor_name: str
+    target_type: str | None
+    target_id: uuid.UUID | None
+    target_label: str
+    account_id: uuid.UUID | None
+    details: dict[str, Any]
 
 
 class AuditEventOut(BaseModel):

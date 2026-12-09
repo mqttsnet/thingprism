@@ -35,6 +35,8 @@ from thingprism.modules.identity import api as identity_api
 from thingprism.modules.identity import service as identity
 from thingprism.modules.insights import api as insights_api
 from thingprism.modules.media import api as media_api
+from thingprism.modules.notifications import api as notifications_api
+from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.platforms import api as platforms_api
 from thingprism.modules.publishing import api as publishing_api
 from thingprism.modules.research import api as research_api
@@ -61,6 +63,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             session_factory, app.state.session_hub, check_lead=timedelta(hours=lead) if lead > 0 else None
         )
         sweeper.start()
+        mailer = Mailer(
+            session_factory, app.state.secret_box, delay=timedelta(seconds=settings.notify_delay_seconds)
+        )
+        mailer.start()
+        app.state.mailer = mailer
         runners = None
         if settings.embedded_runner:
             runners = embedded.EmbeddedRunners(
@@ -78,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             sweeper.stop()
+            mailer.stop()
             if runners is not None:
                 runners.stop()
             app.state.ai_runner.shutdown()
@@ -115,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(insights_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(dispatch_api.router)
+    app.include_router(notifications_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

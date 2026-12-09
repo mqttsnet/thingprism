@@ -45,6 +45,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **调度唯一性**：`worker` 启动时争抢数据库中的调度租约并定期续约，拿不到就待命。个人模式中只有一个进程，同样走租约。
 - **执行节点协议**（`runner/protocol.py`，HTTP + `tpr_…` Bearer Token）：管理员添加节点时得到一次性显示的 Token → `hello` 上报版本、浏览器、支持的平台和持有的环境 → `next` 长轮询领取任务（只领自己持有环境的账号的任务，按空闲浏览器数量）→ `report` 回报尝试阶段（检测出口、提交中、成功、失败、需要人工、平台验证、登录失效）与回执 → `frame` 上传画面。执行节点主动连接服务端，可以位于 NAT 之后。个人模式的「本机」节点在进程内走同一套接口（`modules/dispatch/embedded.py`）。
 - **提交确认**：执行节点在点击平台的发布按钮前先回报「提交中」，服务端确认这次尝试仍然有效（没有被取消、没有更新的尝试）才允许点击。之后的超时、断线或重启都不会自动重发。
+- **邮件**（`modules/notifications`、`integrations/mail`）：每个工作区由管理员配置自己的 SMTP 服务器（密码用 `SecretBox` 加密），没有配置就不发任何邮件。邀请邮件和通知都先写入 `outbound_mail` 队列，由服务进程里的 `Mailer` 线程每 5 秒发送一轮，发信在事务之外进行；失败按 1、5、15、60 分钟重试，共 5 次，收件地址被拒绝时不再重试。通知来自操作记录：`audit.subscribe` 在记录事件的同一事务里把需要知道的事（发布失败或待确认、账号登录失效或需要验证、有人加入）写成每个人的通知事件；远端执行节点离线 5 分钟以上每次只提醒一次。一个人的通知等待 `THINGPRISM_NOTIFY_DELAY_SECONDS`（默认 120 秒）后合成一封。管理员收到全部，账号负责人和发布任务的创建人收到自己的；每个人可以在「设置 → 邮件通知」里关掉某一类。
 - **状态刷新**：前端按需轮询（发布任务每 3 秒，空闲时 15 秒）。之后可改为 SSE 推送。
 - **远程接管**：容器和远端执行节点里的 Chromium 没有屏幕。扫码登录、平台验证、人工上架通过画面加输入转发完成：执行节点把 JPEG 截图发给服务端（有人在看时约每秒 4 帧），浏览器每 300 毫秒取一帧；点击、滚轮、按键和文字随下一次帧回执带回执行节点执行。成员只能看到画面，拿不到 Cookie。一次会话最长 30 分钟。
 
@@ -84,7 +85,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 - **数据库**：SQLAlchemy 2 + Alembic，SQLite 与 PostgreSQL 双目标，CI 两种都测。所有业务表带 `workspace_id`，写操作记录操作人。ID 使用 UUIDv7。
 - **文件**：素材按 sha256 存放在 `/data/blobs/ab/cd/<sha256>`，上传先写临时文件再原子改名，按文件头识别类型（不接受 SVG 和 HTML）。草稿和修订通过 `asset_references` 引用素材，被引用的素材不能删除，只能归档；没有素材再指向的文件在事务提交后清理。执行节点的浏览器资料在 `/data/environments/`。仓库只保存匿名样本。
-- **凭据**：模型和搜索服务的 API Key、代理密码用 `THINGPRISM_SECRET_KEY` 加密后入库（`core/crypto.py`：HKDF 派生包装密钥，每个值一个随机数据密钥，AES-GCM，附加数据绑定用途和所属记录，密文不能挪作他用）。服务密钥依次取 `THINGPRISM_SECRET_KEY`、`THINGPRISM_SECRET_KEY_FILE` 指向的文件，都没有时在 `/data/secret-key` 生成一次（权限 0600）。至少 16 个字符。更换服务密钥后旧值无法解密，界面提示管理员重新填写。API Key 保存后只显示末四位。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
+- **凭据**：模型和搜索服务的 API Key、代理密码、邮件服务密码用 `THINGPRISM_SECRET_KEY` 加密后入库（`core/crypto.py`：HKDF 派生包装密钥，每个值一个随机数据密钥，AES-GCM，附加数据绑定用途和所属记录，密文不能挪作他用）。服务密钥依次取 `THINGPRISM_SECRET_KEY`、`THINGPRISM_SECRET_KEY_FILE` 指向的文件，都没有时在 `/data/secret-key` 生成一次（权限 0600）。至少 16 个字符。更换服务密钥后旧值无法解密，界面提示管理员重新填写。API Key 保存后只显示末四位。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
 - **事务**：路由通过 `core.db.DB` 取得会话，它以 `scope="function"` 声明，在响应发出前提交。FastAPI 默认在响应发出后才运行依赖的收尾代码，那样客户端可能读到旧数据，或者收到成功而提交实际失败。`test_architecture.py` 检查每个路由。
 - **访问控制**：默认需要登录。会话 Cookie 设 `HttpOnly`、`SameSite=Lax`，修改类请求校验 CSRF Token。个人模式默认只监听 `127.0.0.1`。
 - **出站请求**：读取网页资料只允许公网地址，防止 SSRF（`integrations/web/fetch.py`）。先解析域名，所有地址都必须是公网地址（IPv4 映射地址按 IPv4 判断）；连接固定到检查过的地址，Host 和 SNI 仍用原域名，避免 DNS 重绑定。跳转最多 5 次，每次重新检查；正文最多 10 MB。模型和搜索服务的地址由管理员配置，可以在本机或局域网（Ollama、自建 SearXNG）；互联网上的地址必须用 HTTPS。

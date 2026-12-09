@@ -653,6 +653,11 @@ def summary(session: Session, ctx: WorkspaceContext) -> PublishSummary:
 # ---------------------------------------------------------------- member actions
 
 
+def job_creator(session: Session, job_id: uuid.UUID) -> uuid.UUID | None:
+    """The member who created a publishing job, if they are still around."""
+    return session.scalar(select(PublishJob.created_by).where(PublishJob.id == job_id))
+
+
 def _audit(
     session: Session,
     ctx: WorkspaceContext | None,

@@ -8,6 +8,7 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
+from thingprism.modules.notifications import service as notifications
 
 from . import service
 from .schemas import (
@@ -76,13 +77,28 @@ def remove_member(user_id: uuid.UUID, ctx: Admin, session: DB) -> None:
 
 @router.get("/workspaces/{workspace_id}/invitations", operation_id="listInvitations")
 def list_invitations(ctx: Admin, session: DB) -> list[InvitationOut]:
-    return service.list_invitations(session, ctx)
+    invitations = service.list_invitations(session, ctx)
+    sent = notifications.deliveries(session, [i.id for i in invitations])
+    return [i.model_copy(update={"email_delivery": sent.get(i.id)}) for i in invitations]
 
 
 @router.post("/workspaces/{workspace_id}/invitations", status_code=201, operation_id="createInvitation")
 def create_invitation(body: InvitationCreate, ctx: Admin, session: DB) -> InvitationCreated:
-    """An invitation link (``/invite/<token>``). The token is returned only here."""
-    return service.create_invitation(session, ctx, body)
+    """An invitation link (``/invite/<token>``). The token is returned only here. With ``send_email``
+    the link is also mailed to ``email``; the mail goes out in the background."""
+    created = service.create_invitation(session, ctx, body)
+    if body.send_email and created.email:
+        notifications.queue_invitation(
+            session,
+            ctx,
+            invitation_id=created.id,
+            email=created.email,
+            token=created.token,
+            role=created.role,
+            expires_at=created.expires_at,
+        )
+        created.email_delivery = notifications.deliveries(session, [created.id]).get(created.id)
+    return created
 
 
 @router.delete("/workspaces/{workspace_id}/invitations/{invitation_id}", operation_id="revokeInvitation")

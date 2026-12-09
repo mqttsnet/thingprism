@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     runner_max_browsers: int = 3
     """Browser environments a runner keeps open at the same time."""
 
+    notify_delay_seconds: float = 120
+    """How long a member's notifications wait before going out together in one mail."""
+
     login_check_lead_hours: float = 2
     """Check the login of accounts with a post scheduled within this many hours, so an expired login
     shows while there is time to log in again. Accounts checked or logged in within 6 hours are

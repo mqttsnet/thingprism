@@ -45,12 +45,12 @@ describe('navigation', () => {
 
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
-      ['personal', ['settings-appearance']],
-      ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-audit']],
+      ['personal', ['settings-appearance', 'settings-notifications']],
+      ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-mail', 'settings-audit']],
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
-      ['personal', ['settings-appearance']],
+      ['personal', ['settings-appearance', 'settings-notifications']],
       ['workspace', ['settings-members']],
       ['system', ['settings-about']],
     ])
