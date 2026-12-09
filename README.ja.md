@@ -34,15 +34,40 @@
 ---
 
 > [!NOTE]
-> ThingPrism は開発初期段階です。M0〜M2（デプロイ、ログインとワークスペース、エディタ・版・素材・エクスポート、AI 支援と資料）は完了しています。プラットフォーム別原稿は M3 で提供予定です。現時点では本番データに使用しないでください。
+> ThingPrism 0.0.1 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
 
 ## 概要
 
 ThingPrism は、複数のプラットフォームで画像付きの記事を発信する個人や小規模チーム向けの、セルフホスト型ワークベンチです。
 
-コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、それぞれを担当するアカウントから投稿します。各アカウントは独立したブラウザ環境で動作し、専用のプロキシを経由します。同じ内容が二重に投稿されることはありません。
+**対応プラットフォーム**（各プラットフォームの Web 版から投稿）：
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
+**海外プラットフォーム**（各プラットフォームの公式 API から投稿、ブラウザー不要）：
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、そのプラットフォームの項目と制限でチェックします。プラットフォーム別原稿は**プラットフォームアカウント**から投稿します。Web 版から投稿するプラットフォームでは、各アカウントが専用のブラウザ環境とプロキシを持ち、**実行ノード**（サーバー自身または別の PC）で動作します。海外プラットフォームのアカウントは一度認可すれば、サーバーが公式 API で投稿します。ログインと認証は常に人が行い、同じ内容が二重に投稿されることはありません。
 
 執筆にはプラットフォームのアカウントも AI モデルもインターネット接続も必要ありません。ThingPrism は、個人なら SQLite、チームなら PostgreSQL と組み合わせた単一の Docker コンテナとして、または macOS・Windows・Linux のデスクトップアプリとして動作します。
+
+## スクリーンショット
+
+Docker イメージと架空のデータで撮影しています（`make screenshots`）。
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="ワークベンチ" width="100%"><br><sub>ワークベンチ：対応が必要なこと、主要な数字、次の投稿</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="エディター" width="100%"><br><sub>マスター原稿の執筆</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="プラットフォーム原稿" width="100%"><br><sub>小紅書向け原稿：投稿前チェックとスマホプレビュー</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="アカウント" width="100%"><br><sub>プラットフォームアカウント</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="カレンダー" width="100%"><br><sub>投稿カレンダー</sub></td>
+  </tr>
+</table>
 
 ## システム構成
 
@@ -66,24 +91,32 @@ flowchart LR
   WORKER --> DB
   RUNNER -- リース --> API
   RUNNER -- アカウント専用プロキシ --> PLATFORMS(["コンテンツプラットフォーム"])
+  WORKER -- 公式 API --> OVERSEAS(["海外プラットフォーム"])
 ```
 
-すべてのロールをひとつのイメージで実行します。個人モードとデスクトップアプリでは、全ロールをひとつのプロセスで動かします（`thingprism all`）。チームモードでは `api` をスケールアウトし、`runner` ノードをサーバーやメンバーの PC に配置できます。`worker` は予約ジョブとともに、`runner` は投稿機能とともに M4 で提供されます。詳しくは[アーキテクチャ](docs/architecture.md)（中国語）を参照してください。
+すべてのロールをひとつのイメージで実行します。既定の `thingprism all` は、API と Web UI の提供、予約の処理、組み込みの実行ノードをひとつのプロセスで動かし、個人モード・チームモード・デスクトップアプリのいずれもこれで起動します。`thingprism runner` は別の PC で実行ノードを動かします。実行ノードはサーバーへ外向きに接続するため、NAT の内側にも置けます。詳しくは[アーキテクチャ](docs/architecture.md)（中国語）を参照してください。
 
 ## 主な機能
 
-| 機能 | 説明 | マイルストーン |
-|------|------|----------------|
-| **作品と版管理** | 画像付きリッチテキストエディタ。編集中の下書きは複数ウィンドウでの競合を検出し、保存した版は変更されません | M1 |
-| **素材とエクスポート** | コンテンツアドレス方式の画像ライブラリ。参照中の素材は削除されません。オフライン HTML・Markdown・プレーンテキストへの書き出し | M1 |
-| **AI 支援** | OpenAI 互換の任意のモデルで、構成案や初稿の作成、選択範囲の書き換え。提案は確認してから版として保存されます | M2 |
-| **資料** | 抜粋やメモを作品とともに保存し、AI のコンテキストとして利用 | M2 |
-| **プラットフォーム別原稿** | 原稿からプラットフォームごとの原稿を派生。原稿が更新されると差分を提示し、手動の修正を上書きしません | M3 |
-| **アカウント・環境・プロキシ** | アカウントごとに独立したブラウザ環境とプロキシ。同じアカウントの操作は同時にひとつだけ。メンバーは Cookie を見ずに画面を引き継げます | M4 |
-| **安全な投稿** | 投稿スナップショットの固定と冪等なリクエスト。結果が不明なジョブは自動で再試行せず、人の確認を待ちます | M4 |
-| **チーム** | ワークスペースと 5 つのロール（オーナー、管理者、運用、編集、閲覧）。メンバー管理と監査ログ | M0 / M4 |
-| **振り返り** | 投稿記録、受領情報、失敗理由、統計。旧データのインポート | M5 |
-| **デプロイ** | Docker（SQLite または PostgreSQL）と、macOS・Windows・Linux 向けデスクトップアプリ | M0 |
+| 機能 | 説明 |
+|------|------|
+| **作品と版管理** | 画像付きリッチテキストエディタ。編集中の下書きは複数ウィンドウでの競合を検出し、保存した版は変更されず、履歴から復元できます |
+| **素材とエクスポート** | コンテンツアドレス方式の画像ライブラリ。参照中の素材は削除されません。オフライン HTML・Markdown・プレーンテキストへの書き出し |
+| **AI 支援** | OpenAI 互換の任意のモデルで、構成案や初稿の作成、選択範囲の書き換え。出力はまず提案となり、承認するまで原稿は変わりません |
+| **AI タスク** | やりたいことを一文で伝えると、AI が ThingPrism の機能で進めます：確認、執筆、プラットフォーム版の作成、ログイン確認、投稿の予約。各ステップが見え、投稿は必ず承認を待ち、原稿の変更は提案として届きます。毎日・毎週の定期実行とテンプレートがあります |
+| **MCP サーバー** | Claude Code、Claude Desktop、Cursor などの MCP クライアントが個人アクセストークンで同じツールを使えます。権限は読み取り・変更・投稿から選べ、本人のロールを超えず、いつでも取り消せます |
+| **海外プラットフォーム** | Instagram、Facebook ページ、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky に公式 API で投稿します。管理者が各プラットフォームの開発者アプリを一度登録し、メンバーはプラットフォームのページでアカウントを認可します（Bluesky はアプリパスワード）。投稿はサーバーが直接行い、ブラウザー・実行ノード・プロキシは不要です。トークンは暗号化して保存し、自動で更新します |
+| **資料** | Web ページ、メモ、文書（PDF・DOCX・Markdown）を作品とともに保存し、AI のコンテキストとして利用。SearXNG または Brave によるウェブ検索も可能 |
+| **プラットフォーム別原稿** | 原稿からプラットフォームごとの原稿を派生し、項目・文字数制限の表示とカバー画像の切り抜きに対応。原稿が更新されると差分を提示し、手動の修正を上書きしません |
+| **アカウントと環境** | アカウントごとに独立したブラウザプロファイルとプロキシ。同じアカウントの操作は同時にひとつだけ。リモート画面でログインや引き継ぎができ、Cookie は見えません。予約投稿の前にログイン状態を自動チェックし、アカウント詳細にはタイムラインがあります |
+| **アカウントの一括管理** | プラットフォーム・状態・タグ・担当者で絞り込み。複数アカウントの一括変更、一時停止、ログインチェック。表からの貼り付けや CSV ファイルでアカウントを一括追加し、一覧を表計算用に書き出し。プロキシを一括で貼り付けて出口 IP を確認 |
+| **実行ノード** | 組み込みの実行ノードに加え、ワンタイムトークンで他の PC を追加できます。各ノードは自分のアカウントのブラウザプロファイルを保持します |
+| **安全な投稿** | 投稿スナップショットの固定と冪等なリクエスト、予約カレンダー。結果が不明なジョブは自動で再試行せず、人の確認を待ちます |
+| **チーム** | ワークスペースと 5 つのロール（オーナー、管理者、運用、編集、閲覧）。招待リンク、アカウント単位の権限付与、操作ログ |
+| **メール** | 管理者が任意の SMTP メールボックスを設定（QQ メール、163、Tencent Exmail、Alibaba Cloud、Gmail、Outlook のプリセットあり）。招待をメールで送り、投稿の失敗や未確認、ログインが必要なアカウント、オフラインの実行ノード、新しいメンバーを短いまとめメールで知らせます。受け取る内容は各自で選べます |
+| **振り返り** | 作品・アカウントごとの結果、失敗理由と対処のアドバイス。未接続のプラットフォーム指標は推定せず「未接続」と表示 |
+| **保守** | 匿名化した診断パッケージ、マイグレーション前の SQLite 自動バックアップ、アップグレードのリハーサル、旧アプリからの読み取り専用インポート |
+| **デプロイ** | linux/amd64・linux/arm64 の Docker イメージ（SQLite または PostgreSQL）と、macOS・Windows・Linux 向けデスクトップアプリ |
 
 ## 技術スタック
 
@@ -113,32 +146,63 @@ flowchart LR
 | uv | 0.13 以上 | 任意。未インストールの場合、バックエンドのコマンドは開発コンテナ内で実行されます |
 | Rust | stable | デスクトップビルドのみ |
 
+ThingPrism を動かすだけなら Docker だけで十分です。それ以外は開発用です。
+
 ### 個人モード（Docker + SQLite）
+
+いちばん手軽なのは Docker Hub のビルド済みイメージ [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)（linux/amd64・linux/arm64）を使う方法です：
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+<http://127.0.0.1:8736> を開き、セットアップトークンを使って最初の管理者を作成します。データベース、素材、ブラウザプロファイル、サービス鍵は `thingprism-data` ボリュームに保存されます。
+
+Compose を使う場合（このリポジトリをクローンして）：
 
 ```bash
 git clone https://github.com/mqttsnet/thingprism.git
 cd thingprism
-make image    # thingprism:local をビルド
-make up       # deploy/compose/compose.yaml を起動
+docker compose -f deploy/compose/compose.yaml up -d
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-<http://127.0.0.1:8736> を開き、セットアップトークンを使って最初の管理者を作成します。データは `thingprism-data` ボリュームに保存されます。自分でビルドしない場合は `make image` を省いて `docker compose -f deploy/compose/compose.yaml up -d` を実行すると、Docker Hub からビルド済みイメージ [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)（linux/amd64・linux/arm64）を取得します。
+自分でビルドしたイメージを使う場合は `make image && make up` を実行します。
 
 ### チームモード（Docker + PostgreSQL）
 
 ```bash
 export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
-THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.yaml up -d
+docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-サービスは既定で `127.0.0.1:8736` のみで待ち受けます。他のマシンから利用する場合は、HTTPS リバースプロキシを前段に置き、`THINGPRISM_BIND=0.0.0.0` と `THINGPRISM_COOKIE_SECURE=true` を設定してください。
+自分でビルドしたイメージを使う場合は `THINGPRISM_IMAGE=thingprism:local` を設定します。サービスは既定で `127.0.0.1:8736` のみで待ち受けます。他のマシンから利用する場合は、HTTPS リバースプロキシを前段に置き、`THINGPRISM_BIND=0.0.0.0` と `THINGPRISM_COOKIE_SECURE=true` を設定してください。
 
 モデルと検索サービスの API Key はサービス鍵で暗号化して保存されます。`THINGPRISM_SECRET_KEY`（16 文字以上）も `THINGPRISM_SECRET_KEY_FILE` も設定しない場合は `/data/secret-key` に生成されるので、データボリュームと一緒にバックアップしてください。鍵が変わると、管理者が API Key を入力し直す必要があります。
 
-任意：Google または GitHub でログインできます。Google Cloud コンソールで種類「ウェブ アプリケーション」の OAuth クライアントを、または GitHub で OAuth App を作成し、コールバック URL に `https://<ホスト名>/api/auth/oauth/google/callback`（GitHub は `…/github/callback`）を登録します。そのうえで `THINGPRISM_PUBLIC_URL=https://<ホスト名>` と、`THINGPRISM_GOOGLE_CLIENT_ID` と `THINGPRISM_GOOGLE_CLIENT_SECRET`、または `THINGPRISM_GITHUB_CLIENT_ID` と `THINGPRISM_GITHUB_CLIENT_SECRET` を設定します（GitHub Enterprise Server では `THINGPRISM_GITHUB_URL` も）。これらのアカウントからユーザーが自動作成されることはありません。確認済みメールアドレスが既存ユーザーと一致すれば初回ログイン時に連携され、それ以外はパスワードでログインしてから「账号与登录」で連携します。
+任意：Google または GitHub でログインできます。Google Cloud コンソールで種類「ウェブ アプリケーション」の OAuth クライアントを、または GitHub で OAuth App を作成し、コールバック URL に `https://<ホスト名>/api/auth/oauth/google/callback`（GitHub は `…/github/callback`）を登録します。そのうえで `THINGPRISM_PUBLIC_URL=https://<ホスト名>` と、`THINGPRISM_GOOGLE_CLIENT_ID` と `THINGPRISM_GOOGLE_CLIENT_SECRET`、または `THINGPRISM_GITHUB_CLIENT_ID` と `THINGPRISM_GITHUB_CLIENT_SECRET` を設定します（GitHub Enterprise Server では `THINGPRISM_GITHUB_URL` も）。これらのアカウントからユーザーが自動作成されることはありません。確認済みメールアドレスが既存ユーザーと一致すれば初回ログイン時に連携され、それ以外はパスワードでログインしてから「设置 → 登录方式」で連携します。
 
-任意：メール認証コードによる新規登録を開放できます。送信メールは `THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（既定 587）、`THINGPRISM_SMTP_SECURITY`（既定 `starttls`、ほかに `ssl` または `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD`、`THINGPRISM_MAIL_FROM` で設定します。最初の管理者がスーパー管理者です。「系统管理 → 注册与登录」でテストメールを送り、登録を開放し、メールドメインを限定できます。新しいユーザーには専用のワークスペースが作られます。「系统管理 → 用户」では、ユーザーの作成と停止、パスワードのリセット、スーパー管理者の付与ができます。
+任意：メール認証コードによる新規登録を開放できます。送信メールは `THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（既定 587）、`THINGPRISM_SMTP_SECURITY`（既定 `starttls`、ほかに `ssl` または `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD`、`THINGPRISM_MAIL_FROM` で設定します。最初の管理者がスーパー管理者です。「设置 → 系统 → 注册与登录」でテストメールを送り、登録を開放し、メールドメインを限定できます。新しいユーザーには専用のワークスペースが作られます。「设置 → 系统 → 用户」では、ユーザーの作成と停止、パスワードのリセット、スーパー管理者の付与ができます。この送信設定は登録コードとテストメール専用です。招待と通知は、各ワークスペースが「设置 → 邮件服务」で設定したメールサーバーから送られます。
+
+### 別の PC で実行ノードを動かす
+
+アカウントは既定でサーバー組み込みの実行ノードを使います。一部のアカウントのブラウザを別の PC に置くには、「执行节点」（実行ノード）ページでノードを追加します。ワンタイムトークンと起動コマンドが表示されます：
+
+```bash
+docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
+```
+
+実行ノードはサーバーへ外向きに接続するため、NAT の内側にも置けます。実行ノードはサーバーと同時にアップグレードしてください。両者は同じプロトコルバージョンしか受け付けません。
+
+### アップグレード
+
+```bash
+docker compose -f deploy/compose/compose.yaml pull
+docker compose -f deploy/compose/compose.yaml up -d
+```
+
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
 
 ### デスクトップアプリ（macOS・Windows・Linux）
 
@@ -152,10 +216,11 @@ pnpm --filter @thingprism/desktop build
 ### 開発
 
 ```bash
-make dev      # API のホットリロード + Vite（http://127.0.0.1:5173、セットアップトークン：thingprism-dev）
-make check    # フォーマット、lint、型、ユニットテスト、OpenAPI 契約、バージョン整合性
-make test-pg  # PostgreSQL でバックエンドテストを実行
-make image && make smoke && make e2e   # イメージのスモークテスト後、SQLite と PostgreSQL でブラウザテスト
+make dev       # API のホットリロード + Vite（http://127.0.0.1:5173、セットアップトークン：thingprism-dev）
+make dev-mock  # 同上。アカウントのログインと投稿は模擬プラットフォームのページに接続
+make check     # フォーマット、lint、型、ユニットテスト、OpenAPI 契約、バージョン整合性
+make test-pg   # PostgreSQL でバックエンドテストを実行
+make image && make smoke && make upgrade && make e2e   # イメージのスモークテスト、アップグレードのリハーサル、SQLite と PostgreSQL でのブラウザテスト
 ```
 
 `make help` ですべてのターゲットを確認できます。
@@ -171,14 +236,17 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 設定、データベース、ID、エラー、セキュリティ、マイグレーション
 │       ├── modules/        # ドメインごとのパッケージ：api、service、models、schemas
+│       ├── runner/         # 実行ノード：ブラウザ環境、ログイン、投稿
+│       ├── integrations/   # ブラウザ、プラットフォーム連携、プロキシ、モデル、Web 読み取りと検索
 │       └── migrations/     # Alembic（前進のみ）
 ├── contracts/              # サーバーから生成した OpenAPI ドキュメント
 ├── e2e/                    # Docker イメージに対する Playwright ブラウザテスト
+├── tools/mock-platforms/   # 開発・テスト用の模擬プラットフォームページ
 ├── deploy/
 │   ├── docker/             # 実行イメージ
 │   └── compose/            # 個人・チーム・開発用の構成
 ├── docs/                   # 製品・設計ドキュメント（中国語）
-└── scripts/                # バージョン同期、スモークテスト、ブランド素材
+└── scripts/                # バージョン同期、スモークテスト、アップグレードのリハーサル、ブランド素材
 ```
 
 ## ドキュメント
@@ -186,8 +254,8 @@ thingprism/
 | ドキュメント | 内容 |
 |--------------|------|
 | [製品ブループリント](docs/product-blueprint.md) | スコープ、ドメインモデル、リポジトリ構成、マイルストーン |
-| [アーキテクチャ](docs/architecture.md) | 実行形態、プロセス、技術スタック、ローカル検証 |
-| [リリースと保守](docs/release-maintenance.md) | イメージとデスクトップ版のリリース、アップグレード、復旧 |
+| [アーキテクチャ](docs/architecture.md) | 実行形態、プロセス、実行ノードのプロトコル、技術スタック、ローカル検証 |
+| [リリースと保守](docs/release-maintenance.md) | イメージとデスクトップ版のリリース、アップグレード、バックアップ、復旧 |
 | [設計レビュー](docs/design-review.md) | 判断とその理由 |
 | [開発引き継ぎ](docs/claude-handoff.md) | マイルストーンのタスクと受け入れ基準 |
 
@@ -200,9 +268,13 @@ thingprism/
 | M0 プロジェクト基盤 | モノレポ、CI、マイグレーション、OpenAPI 型、最初の管理者、ワークスペース、Docker とデスクトップのビルド | 完了 |
 | M1 執筆 | 作品ライブラリ、エディタ、下書きと版、素材、エクスポート | 完了 |
 | M2 AI と資料 | モデル設定、構成案と初稿、書き換え、提案、資料 | 完了 |
-| M3 プラットフォーム別原稿 | プラットフォーム仕様、別原稿、カバー画像の切り抜き、プラットフォーム別プレビューと書き出し | 次の段階 |
-| M4 アカウントと投稿 | メンバー、アカウント、環境、プロキシ、実行ノード、画面の引き継ぎ、スナップショット、ジョブ、予約投稿 | 計画中 |
-| M5 振り返りと 1.0 | 統計、受領情報、旧データのインポート、診断情報の書き出し、1.0 リリース | 計画中 |
+| M3 プラットフォーム別原稿 | プラットフォーム仕様、別原稿、カバー画像の切り抜き、プラットフォーム別プレビューと書き出し | 完了 |
+| M4 アカウントと投稿 | メンバー、アカウント、環境、プロキシ、実行ノード、画面の引き継ぎ、スナップショット、ジョブ、予約投稿 | 完了（模擬プラットフォーム） |
+| M5 振り返りと 1.0 | 統計、受領情報、旧データのインポート、診断情報の書き出し、1.0 リリース | 1.0 リリース以外は完了 |
+| アカウント運用 | 一括変更、プロキシの一括インポート、ログインチェック、アカウントのタイムライン、一括追加と CSV 書き出し | 完了（0.0.1） |
+| AI タスクと MCP | ツールを呼び出す AI タスク（承認、追加の指示、定期実行、テンプレート）、個人アクセストークン付きの MCP サーバー | 完了（0.0.1） |
+| 海外プラットフォーム | 9 つのプラットフォームを公式 API で：開発者アプリ、OAuth とアプリパスワードによる認可、トークン更新、サーバーからの投稿 | 完了（模擬 API） |
+| 次の段階 | 実際のプラットフォームアカウントでの投稿検証、1.0 リリース | 計画中 |
 
 各段階の受け入れ基準は[製品ブループリント](docs/product-blueprint.md#5-分期与验收)を参照してください。
 

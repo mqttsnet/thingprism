@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import { IconBooks, IconPlus, IconSend, IconSparkles, IconTrash } from '@tabler/icons-vue'
+import { IconBooks, IconCpu, IconPlus, IconSend, IconSparkles, IconTrash, IconX } from '@tabler/icons-vue'
 import { NAlert, NButton, NInput, NPopconfirm, NSelect, NSpin, NTag, NTooltip, useMessage } from 'naive-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
@@ -38,7 +38,14 @@ import SuggestionCard from './SuggestionCard.vue'
  * The assistant: a conversation with the model about a work (with ``bridge``, inside the editor)
  * or on its own. Replies are generated on the server; this panel polls while one is running.
  */
-const props = defineProps<{ workspaceId: string; workId?: string | null; bridge?: AssistantBridge }>()
+const props = defineProps<{
+  workspaceId: string
+  workId?: string | null
+  bridge?: AssistantBridge
+  /** Beside an editor: show a button that puts the panel away (it may cover the page on narrow screens). */
+  closable?: boolean
+}>()
+const emit = defineEmits<{ close: [] }>()
 
 const message = useMessage()
 const queryClient = useQueryClient()
@@ -47,6 +54,39 @@ const isAdmin = computed(() => ['owner', 'admin'].includes(workspace.value?.role
 
 const status = useAIStatus(() => props.workspaceId)
 const available = computed(() => status.data.value?.available ?? false)
+
+// The model to answer with: the workspace default unless the member picked another one. The choice
+// is remembered per workspace in this browser.
+const MODEL_KEY = computed(() => `thingprism.ai.model.${props.workspaceId}`)
+const choices = computed(() => status.data.value?.choices ?? [])
+const choiceKey = (c: { provider_id: string; model: string }) => `${c.provider_id}|${c.model}`
+const picked = ref<string | null>(globalThis.localStorage?.getItem(MODEL_KEY.value) ?? null)
+const chosen = computed(
+  () => choices.value.find((c) => choiceKey(c) === picked.value) ?? choices.value.find((c) => c.is_default) ?? null,
+)
+const modelOptions = computed(() =>
+  choices.value.map((c) => ({
+    label: `${c.model}${c.is_default ? '（默认）' : ''}`,
+    value: choiceKey(c),
+    provider: c.provider_name,
+  })),
+)
+const groupedModelOptions = computed(() => {
+  const groups = new Map<string, { label: string; value: string }[]>()
+  for (const option of modelOptions.value) {
+    groups.set(option.provider, [...(groups.get(option.provider) ?? []), { label: option.label, value: option.value }])
+  }
+  return groups.size > 1
+    ? [...groups].map(([label, children]) => ({ type: 'group' as const, label, key: label, children }))
+    : modelOptions.value
+})
+
+function pickModel(key: string) {
+  picked.value = key
+  globalThis.localStorage?.setItem(MODEL_KEY.value, key)
+}
+
+const chosenModel = computed(() => (chosen.value ? { provider_id: chosen.value.provider_id, model: chosen.value.model } : null))
 const conversations = useConversations(
   () => props.workspaceId,
   () => props.workId ?? null,
@@ -83,6 +123,8 @@ const conversationOptions = computed(() => {
 })
 
 const selection = computed(() => props.bridge?.selection.value ?? null)
+/** Set when the open document is a platform version: the assistant works on the whole post. */
+const platformName = computed(() => props.bridge?.platformName?.() ?? null)
 const selectionLength = computed(() => selection.value?.text.replace(/\s/g, '').length ?? 0)
 
 function key(conversationIdValue: string) {
@@ -93,6 +135,8 @@ function newConversation() {
   conversationId.value = null
   startedFresh.value = true
 }
+
+defineExpose({ newConversation, run: send })
 
 async function removeConversation() {
   if (!conversationId.value) return
@@ -174,6 +218,7 @@ async function send(task: Task) {
         draft_version: draftVersion,
         selection: picked,
         source_ids: sources.value.map((s) => s.id),
+        ...(chosenModel.value ?? {}),
       }),
     )
     if (picked) props.bridge?.track(result.message.id, picked)
@@ -208,7 +253,7 @@ async function retry(reply: Message) {
   }
   const requestId = randomId()
   try {
-    const result = await withRetry(() => retryMessage(props.workspaceId, reply.id, requestId))
+    const result = await withRetry(() => retryMessage(props.workspaceId, reply.id, requestId, chosenModel.value))
     appendResult(reply.conversation_id, result)
   } catch (error) {
     message.error(error instanceof ApiError ? error.message : '重试失败，请检查网络')
@@ -359,16 +404,32 @@ watch(
         </template>
         删除这个对话？对话里的建议也会一起删除，已采纳的修改不受影响。
       </NPopconfirm>
+      <NTooltip v-if="closable">
+        <template #trigger>
+          <NButton size="small" quaternary aria-label="收起 AI 助手" @click="emit('close')">
+            <template #icon><IconX :size="16" /></template>
+          </NButton>
+        </template>
+        收起
+      </NTooltip>
     </header>
 
     <NAlert v-if="status.data.value && !available" type="info" :bordered="false" class="notice" data-testid="ai-unavailable">
       {{ status.data.value.message }}
-      <RouterLink v-if="isAdmin" :to="{ name: 'settings', params: { workspaceId } }">前往设置</RouterLink>
+      <RouterLink v-if="isAdmin" :to="{ name: 'settings-models', params: { workspaceId } }">前往设置</RouterLink>
     </NAlert>
 
     <div ref="scroller" class="messages">
       <div v-if="!messages.length" class="empty tp-muted">
-        <template v-if="bridge">
+        <template v-if="bridge && platformName">
+          <p>这是{{ platformName }}平台稿。可以：</p>
+          <ul>
+            <li>点「按{{ platformName }}改写」，按平台的字数、语气和话题规则改写标题、正文和话题，确认后再替换；</li>
+            <li>写下要求后再点，例如「语气活泼一点，突出价格」；</li>
+            <li>直接提问，或点「资料」附上网页、文件或笔记。</li>
+          </ul>
+        </template>
+        <template v-else-if="bridge">
           <p>可以问关于这篇作品的问题，或者：</p>
           <ul>
             <li>写下要求后点「提纲」「初稿」，生成的内容确认后再插入正文；</li>
@@ -432,7 +493,13 @@ watch(
     </div>
 
     <footer class="composer">
-      <div v-if="bridge" class="actions">
+      <div v-if="bridge && platformName" class="actions">
+        <NButton size="small" type="primary" secondary :disabled="sending || running || !available" @click="send('adapt')">
+          按{{ platformName }}改写
+        </NButton>
+        <span class="tp-muted selection-hint" data-testid="selection-hint">改写建议确认后才会替换平台稿</span>
+      </div>
+      <div v-else-if="bridge" class="actions">
         <NButton size="small" secondary :disabled="sending || running || !available" @click="send('outline')">提纲</NButton>
         <NButton size="small" secondary :disabled="sending || running || !available" @click="send('draft')">初稿</NButton>
         <span class="divider" />
@@ -451,6 +518,19 @@ watch(
         <NTag v-for="source in sources" :key="source.id" size="small" closable @close="sources = sources.filter((s) => s.id !== source.id)">
           {{ source.title }}
         </NTag>
+        <NSelect
+          v-if="choices.length > 1"
+          class="model-picker"
+          size="tiny"
+          :value="chosen ? choiceKey(chosen) : null"
+          :options="groupedModelOptions"
+          :consistent-menu-width="false"
+          aria-label="回答使用的模型"
+          @update:value="pickModel"
+        >
+          <template #arrow><IconCpu :size="14" /></template>
+        </NSelect>
+        <span v-else-if="chosen" class="tp-muted model-name"><IconCpu :size="14" /> {{ chosen.model }}</span>
       </div>
       <div class="input-row">
         <NInput
@@ -487,6 +567,21 @@ watch(
 </template>
 
 <style scoped>
+.model-picker {
+  width: auto;
+  min-width: 150px;
+  max-width: 240px;
+  margin-left: auto;
+}
+
+.model-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 12px;
+}
+
 .assistant {
   display: flex;
   flex-direction: column;

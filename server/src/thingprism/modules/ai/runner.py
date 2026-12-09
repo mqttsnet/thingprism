@@ -26,7 +26,7 @@ from thingprism.modules.content import service as content
 
 from . import markup
 from .models import Conversation, Message, Suggestion
-from .schemas import EDIT_TASKS, WRITE_TASKS, MessageStatus, SuggestionKind, SuggestionStatus, Task
+from .schemas import DOCUMENT_TASKS, EDIT_TASKS, MessageStatus, SuggestionKind, SuggestionStatus, Task
 
 log = logging.getLogger("thingprism.ai")
 FLUSH_SECONDS = 0.3
@@ -146,10 +146,12 @@ class Runner:
 
 
 def _suggestion(job: Job, text: str) -> Suggestion | None:
-    if job.task not in EDIT_TASKS and job.task not in WRITE_TASKS:
+    if job.task not in DOCUMENT_TASKS:
         return None
     if job.document_id is None or job.draft_version is None:
         return None
+    if job.task == Task.ADAPT:
+        return _adapted(job, text)
     replacement = markup.clean_reply(text)
     if not replacement:
         raise ValueError("模型没有返回可用的文字，请重试")
@@ -175,5 +177,38 @@ def _suggestion(job: Job, text: str) -> Suggestion | None:
         replacement=replacement,
         fragment=fragment,
         inline=inline,
+        status=SuggestionStatus.PENDING.value,
+    )
+
+
+def _adapted(job: Job, text: str) -> Suggestion:
+    """A platform version rewritten by the model: new title, text and topics; pictures stay."""
+    if job.document_id is None or job.draft_version is None:  # pragma: no cover - checked by the caller
+        raise ValueError("缺少文稿")
+    title, body, tags = markup.parse_adapted(text)
+    if not body.strip():
+        raise ValueError("模型没有返回可用的正文，请重试")
+    lines = body.split("\n")
+    fragment = content.normalize_fragment(
+        [
+            {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+            if line
+            else {"type": "paragraph"}
+            for line in lines
+        ]
+    )
+    return Suggestion(
+        workspace_id=job.workspace_id,
+        message_id=job.reply_id,
+        document_id=job.document_id,
+        kind=SuggestionKind.ADAPT.value,
+        base_draft_version=job.draft_version,
+        base_revision_id=job.base_revision_id,
+        selection=None,
+        original="",
+        replacement=body,
+        fragment=fragment,
+        inline=False,
+        fields={"title": (title or "")[:200], "tags": tags} if title else {"tags": tags},
         status=SuggestionStatus.PENDING.value,
     )

@@ -319,9 +319,9 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
 </script>
 
 <template>
-  <PageHeader :title="title || '未命名作品'" :trail="[workspaceName, '作品库', '编辑']">
+  <PageHeader :title="title || '未命名作品'" :trail="[workspaceName, '作品', '母稿']">
     <template #actions>
-      <NButton v-if="canUseAssistant" :type="assistantOpen ? 'info' : 'default'" secondary @click="assistantOpen = !assistantOpen">
+      <NButton v-if="canUseAssistant" :type="assistantOpen ? 'info' : 'default'" :aria-pressed="assistantOpen" secondary @click="assistantOpen = !assistantOpen">
         <template #icon><IconSparkles :size="18" stroke="1.7" /></template>
         AI 助手
       </NButton>
@@ -341,6 +341,7 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
       </NButton>
     </template>
   </PageHeader>
+  <slot name="tabs" />
 
   <div class="layout" :class="{ split: assistantOpen }">
     <NCard v-if="loadError" class="paper">
@@ -387,7 +388,7 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
     </NSpin>
     <aside v-if="assistantOpen && editor" class="assistant-pane" aria-label="AI 助手">
       <NCard class="assistant-card" content-style="padding: 0; height: 100%">
-        <AssistantPanel :workspace-id="workspaceId" :work-id="workId" :bridge="assistant.bridge" />
+        <AssistantPanel :workspace-id="workspaceId" :work-id="workId" :bridge="assistant.bridge" closable @close="assistantOpen = false" />
       </NCard>
     </aside>
   </div>

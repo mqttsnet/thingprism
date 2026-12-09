@@ -29,9 +29,15 @@ class Work(Timestamped, Base):
 
 
 class Document(Timestamped, Base):
-    """One editable document of a work: the master (``kind=master``) or a platform variant (M3)."""
+    """One editable document of a work: the master (``kind=master``) or a platform version.
+
+    A platform version records the master revision it was made from (or last updated from or
+    compared with) and the content hash it had right then, so it can tell whether the master moved
+    on and whether it was edited since.
+    """
 
     __tablename__ = "documents"
+    __table_args__ = (UniqueConstraint("work_id", "platform"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     workspace_id: Mapped[uuid.UUID] = mapped_column(
@@ -40,6 +46,10 @@ class Document(Timestamped, Base):
     work_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("works.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(16))
     platform: Mapped[str | None] = mapped_column(String(32))
+    derived_from_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("revisions.id", ondelete="SET NULL", use_alter=True)
+    )
+    synced_hash: Mapped[str | None] = mapped_column(String(64))
 
 
 class Revision(Timestamped, Base):
@@ -60,6 +70,7 @@ class Revision(Timestamped, Base):
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[dict[str, Any]] = mapped_column(JSON)
     cover_asset_id: Mapped[uuid.UUID | None]
+    fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     schema_version: Mapped[int]
     content_hash: Mapped[str] = mapped_column(String(64))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -80,6 +91,7 @@ class Draft(Base):
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[dict[str, Any]] = mapped_column(JSON)
     cover_asset_id: Mapped[uuid.UUID | None]
+    fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     schema_version: Mapped[int]
     content_hash: Mapped[str] = mapped_column(String(64))
     base_revision_id: Mapped[uuid.UUID | None] = mapped_column(

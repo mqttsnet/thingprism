@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useWork } from '@/features/library/api'
+import DocumentTabs from '@/features/variants/components/DocumentTabs.vue'
 
 import EditorSession from '../components/EditorSession.vue'
 
@@ -31,7 +32,9 @@ const documentId = computed(() => work.data.value?.master_document_id)
     :work-id="workId"
     :document-id="documentId"
     :can-use-assistant="canEdit"
-  />
+  >
+    <template #tabs><DocumentTabs :workspace-id="workspaceId" :work-id="workId" :current="documentId" /></template>
+  </EditorSession>
   <NSpin v-else class="loading" />
 </template>
 

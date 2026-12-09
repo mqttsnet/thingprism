@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { MockServices, type GitHubAccount } from './mock-services'
-import { ADMIN, WORKSPACE } from './support'
+import { ADMIN, nav, WORKSPACE } from './support'
 
 /**
  * Signing in with GitHub, against the scripted GitHub Enterprise in the Playwright container
@@ -50,11 +50,17 @@ async function expectHome(page: Page) {
   await expect(page.getByText(WORKSPACE, { exact: true }).first()).toBeVisible()
 }
 
-async function accountMenu(page: Page, item: '账号与登录' | '退出登录') {
+async function signOut(page: Page) {
   await page.getByRole('button', { name: '账户菜单' }).click()
-  await page.getByText(item, { exact: true }).click()
-  if (item === '退出登录') await expect(page).toHaveURL(/\/login$/)
-  else await expect(page.getByRole('heading', { name: '账号与登录', level: 1 })).toBeVisible()
+  await page.getByText('退出登录', { exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+}
+
+/** 设置 → 登录方式 */
+async function signInMethods(page: Page) {
+  await nav(page, '设置')
+  await nav(page, '登录方式')
+  await expect(page.getByRole('heading', { name: '登录方式', level: 1 })).toBeVisible()
 }
 
 test('@fresh sign in with GitHub and bind accounts', async ({ page }) => {
@@ -78,14 +84,14 @@ test('@fresh sign in with GitHub and bind accounts', async ({ page }) => {
     await viaGitHub(page, ADMIN_ON_GITHUB)
     await expectHome(page)
     home = new URL(page.url()).pathname
-    await accountMenu(page, '账号与登录')
+    await signInMethods(page)
     const github = page.getByTestId('method-github')
     await expect(github).toContainText('已绑定')
     await expect(github).toContainText('e2e-admin')
   })
 
   await test.step('a forged callback does not sign in', async () => {
-    await accountMenu(page, '退出登录')
+    await signOut(page)
     await page.goto('/api/auth/oauth/github/callback?code=forged&state=forged')
     await expect(page.getByText('授权已过期')).toBeVisible()
     await expect(page).toHaveURL(/\/login$/)
@@ -99,7 +105,7 @@ test('@fresh sign in with GitHub and bind accounts', async ({ page }) => {
   })
 
   await test.step('unbind, then bind an account with another address', async () => {
-    await accountMenu(page, '账号与登录')
+    await signInMethods(page)
     const github = page.getByTestId('method-github')
     await github.getByRole('button', { name: '解除绑定' }).click()
     await page.getByRole('button', { name: '确认' }).click()
@@ -108,13 +114,13 @@ test('@fresh sign in with GitHub and bind accounts', async ({ page }) => {
     mock.githubAccount = ALT
     await github.getByRole('button', { name: '绑定' }).click()
     await page.getByRole('link', { name: 'Authorize' }).click()
-    await expect(page).toHaveURL(/\/account$/)
+    await expect(page).toHaveURL(/\/settings\/sign-in$/)
     await expect(page.getByText('已绑定 GitHub')).toBeVisible()
     await expect(github).toContainText('e2e-alt')
   })
 
   await test.step('the bound account signs in; another GitHub account with the same address does not', async () => {
-    await accountMenu(page, '退出登录')
+    await signOut(page)
     await viaGitHub(page, ADMIN_ON_GITHUB)
     await expect(page.getByText('已经绑定了另一个同类账号')).toBeVisible()
     await viaGitHub(page, ALT)

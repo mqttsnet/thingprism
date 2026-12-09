@@ -5,15 +5,15 @@ import { ADMIN, DATABASE, login, WORKSPACE } from './support'
 /**
  * `@fresh` runs against an empty data volume; `@persisted` runs after the container has been
  * recreated on the same volume (and database). e2e/run.sh drives both phases. Files run in name
- * order, so this one (first-run setup) comes before works.spec.ts and writing-*.spec.ts.
+ * order, so this one (first-run setup) comes before works.spec.ts, writing-*.spec.ts and
+ * zz-publishing.spec.ts.
  */
 
 async function expectWorkspaceHome(page: Page) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   await expect(page.getByText(WORKSPACE, { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('所有者')).toBeVisible()
-  await expect(page.getByText(new RegExp(`${DATABASE} · schema \\w+`))).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: '概览' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '工作台', exact: true })).toBeVisible()
+  await expect(page.getByTestId('stat')).toHaveCount(6)
 }
 
 test('@fresh first-run setup creates the owner and opens the workspace', async ({ page }) => {
@@ -43,6 +43,58 @@ test('@fresh first-run setup creates the owner and opens the workspace', async (
   await test.step('setup cannot run twice', async () => {
     const status = await page.request.get('/api/setup')
     expect(await status.json()).toEqual({ required: false })
+  })
+})
+
+test('@fresh the workbench, 新建 menu, command palette and settings', async ({ page }) => {
+  await page.goto('/')
+  await login(page)
+  await expectWorkspaceHome(page)
+
+  await test.step('a new workspace shows the setup checklist with nothing done', async () => {
+    const steps = page.getByTestId('setup-step')
+    await expect(steps).toHaveCount(5)
+    await expect(steps.and(page.locator('[data-done="true"]'))).toHaveCount(0)
+    await expect(page.getByTestId('setup-checklist')).toContainText('接入 AI 模型')
+  })
+
+  await test.step('with nothing to handle yet, the 需要处理 card says so', async () => {
+    await expect(page.getByTestId('attention')).toContainText('没有需要你处理的事')
+    await expect(page.getByTestId('workbench-headline')).toHaveText('一切正常，今天想做点什么？')
+  })
+
+  await test.step('the account menu shows the role in this workspace', async () => {
+    await page.getByRole('button', { name: '账户菜单' }).click()
+    await expect(page.getByText(`${WORKSPACE} · 所有者`)).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('the 新建 menu lists every create action', async () => {
+    await page.getByRole('button', { name: '新建', exact: true }).click()
+    const options = page.locator('.n-dropdown-option')
+    await expect(options).toHaveText(['新建作品', '上传素材', '保存网页链接', '记一条笔记', '新建 AI 对话', '新建 AI 任务', '添加平台账号'])
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('the command palette opens pages and settings', async () => {
+    await page.keyboard.press('Control+k')
+    const palette = page.getByRole('dialog', { name: '搜索或执行命令' })
+    await palette.getByRole('combobox').fill('关于')
+    await expect(palette.getByRole('option').first()).toContainText('关于与诊断')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/settings\/about$/)
+    await expect(page.getByRole('heading', { name: '关于与诊断', level: 1 })).toBeVisible()
+    await expect(page.getByText(DATABASE, { exact: true })).toBeVisible()
+  })
+
+  await test.step('settings pages are grouped in their own navigation', async () => {
+    const settingsNav = page.getByRole('navigation', { name: '设置导航' })
+    for (const label of ['外观与账户', 'MCP 与令牌', '成员', 'AI 模型', '联网搜索', '操作记录', '关于与诊断']) {
+      await expect(settingsNav.getByRole('menuitem', { name: label, exact: true })).toBeVisible()
+    }
+    await settingsNav.getByRole('menuitem', { name: '外观与账户', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings\/appearance$/)
+    await expect(page.getByText(ADMIN.email)).toBeVisible()
   })
 })
 

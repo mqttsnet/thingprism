@@ -25,6 +25,9 @@ import {
   type ExportFormat,
   type RevisionOut,
 } from '../api'
+import WorkPublications from '@/features/publishing/components/WorkPublications.vue'
+import WorkVariants from '@/features/variants/components/WorkVariants.vue'
+
 import RevisionList from '../components/RevisionList.vue'
 import RevisionPreview from '../components/RevisionPreview.vue'
 
@@ -46,6 +49,7 @@ const headContent = useQuery({
   staleTime: Infinity,
 })
 const title = computed(() => work.data.value?.title || '未命名作品')
+const variantIds = computed(() => (work.data.value?.documents ?? []).filter((d) => d.kind === 'variant').map((d) => d.id))
 const opened = ref<string | null>(null)
 const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label }))
 
@@ -89,7 +93,7 @@ function edit() {
 <template>
   <NResult v-if="work.error.value" status="404" title="作品不存在" description="可能已被删除，或不属于当前工作区。" />
   <template v-else>
-    <PageHeader :title="title" :trail="[workspace?.name ?? '', '作品库', title]">
+    <PageHeader :title="title" :trail="[workspace?.name ?? '', '作品', title]">
       <template #actions>
         <NButton v-if="canEdit && work.data.value" secondary @click="toggleArchive">
           <template #icon>
@@ -137,9 +141,13 @@ function edit() {
           </NSpin>
         </NCard>
 
-        <NCard class="history" title="修订历史">
-          <RevisionList :revisions="revisions.data.value ?? []" :current-id="head?.id" @open="(id) => (opened = id)" />
-        </NCard>
+        <div class="side">
+          <WorkVariants v-if="work.data.value" :workspace-id="workspaceId" :work="work.data.value" :can-edit="canEdit" />
+          <WorkPublications v-if="work.data.value" :workspace-id="workspaceId" :work-id="workId" :variant-ids="variantIds" />
+          <NCard class="history" title="母稿修订历史">
+            <RevisionList :revisions="revisions.data.value ?? []" :current-id="head?.id" @open="(id) => (opened = id)" />
+          </NCard>
+        </div>
       </div>
     </NSpin>
 
@@ -156,9 +164,14 @@ function edit() {
 <style scoped>
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 400px;
   gap: 24px;
   align-items: start;
+}
+
+.side {
+  display: grid;
+  gap: 16px;
 }
 
 .unsaved {

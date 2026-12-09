@@ -30,11 +30,15 @@ export const useAppearance = defineStore('appearance', () => {
 
   const dark = computed(() => mode.value === 'dark' || (mode.value === 'auto' && systemDark.value))
 
-  function cycle(): void {
-    mode.value = NEXT[mode.value]
-    if (mode.value === 'auto') globalThis.localStorage?.removeItem(APPEARANCE_KEY)
-    else globalThis.localStorage?.setItem(APPEARANCE_KEY, mode.value)
+  function set(next: AppearanceMode): void {
+    mode.value = next
+    if (next === 'auto') globalThis.localStorage?.removeItem(APPEARANCE_KEY)
+    else globalThis.localStorage?.setItem(APPEARANCE_KEY, next)
   }
 
-  return { mode, dark, cycle }
+  function cycle(): void {
+    set(NEXT[mode.value])
+  }
+
+  return { mode, dark, set, cycle }
 })

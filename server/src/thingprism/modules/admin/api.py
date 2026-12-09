@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.config import Settings
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict
-from thingprism.integrations.mail import Mailer, MailError, Message
+from thingprism.integrations.mail import Mail, Mailer, MailError
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
     NewUser,
@@ -76,7 +76,7 @@ def get_system(_: identity.SuperAdmin, request: Request, session: DB) -> SystemO
 def put_registration(
     body: RegistrationSettings, actor: identity.SuperAdmin, request: Request, session: DB
 ) -> SystemOut:
-    if body.open and request.app.state.mailer is None:
+    if body.open and request.app.state.system_mailer is None:
         raise Conflict(
             "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码", code="mail_not_configured"
         )
@@ -84,15 +84,15 @@ def put_registration(
     return _system(request, session)
 
 
-@router.post("/system/mail-test", operation_id="sendTestMail")
+@router.post("/system/mail-test", operation_id="sendSystemTestMail")
 def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
     """Send a test message to the current super admin's own address."""
-    mailer: Mailer | None = request.app.state.mailer
+    mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
         raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_not_configured")
     try:
         mailer.send(
-            Message(
+            Mail(
                 to=actor.email,
                 subject="ThingPrism 测试邮件",
                 text="这是一封测试邮件。收到它说明 ThingPrism 可以发送注册验证码了。\n",
@@ -100,9 +100,8 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
         )
     except MailError as exc:
         log.warning("Test mail failed (%s): %s", exc.code, exc.detail)
-        reason = "邮件服务器拒绝了登录、发件人或收件人" if exc.code == "refused" else "连不上邮件服务器"
         raise BadGateway(
-            f"测试邮件没有发出去：{reason}", code="mail_failed", details={"detail": exc.detail}
+            f"测试邮件没有发出去：{exc.message}", code="mail_failed", details={"detail": exc.detail}
         ) from None
     return MailTestOut(to=actor.email)
 
@@ -112,7 +111,7 @@ def _system(request: Request, session: Session) -> SystemOut:
     clients = request.app.state.oauth_clients
     return SystemOut(
         registration=identity.registration_settings(session),
-        mail_configured=request.app.state.mailer is not None,
+        mail_configured=request.app.state.system_mailer is not None,
         mail_sender=(settings.mail_from or settings.smtp_username) if settings.smtp_host else None,
         providers=[OAuthProviderOut(id=provider, name=client.name) for provider, client in clients.items()],
         public_url=settings.public_url,

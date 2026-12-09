@@ -17,4 +17,10 @@ describe('renderLight', () => {
         '<a href="https://x.example/" target="_blank" rel="noopener noreferrer">b</a></p>',
     )
   })
+
+  it('links pages of the app in place, and nothing else that starts with a slash', () => {
+    expect(renderLight('[陶杯](/w/1/works/2/edit?x=1&y=2) [坏](//evil.example) [根](/etc/passwd)')).toBe(
+      '<p><a href="/w/1/works/2/edit?x=1&amp;y=2" data-app-link>陶杯</a> [坏](//evil.example) [根](/etc/passwd)</p>',
+    )
+  })
 })

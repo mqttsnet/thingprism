@@ -18,6 +18,10 @@ function inline(text: string): string {
       /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
       (_m, label: string, href: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`,
     )
+    .replace(
+      /\[([^\]]+)\]\((\/w\/[^)\s]+)\)/g,
+      (_m, label: string, href: string) => `<a href="${href}" data-app-link>${label}</a>`,
+    )
     .replace(/\[(\d{1,2})\]/g, '<sup class="cite">[$1]</sup>')
 }
 

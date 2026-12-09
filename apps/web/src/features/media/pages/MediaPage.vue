@@ -17,16 +17,19 @@ import {
   useMessage,
   type DropdownOption,
 } from 'naive-ui'
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
 import { download } from '@/shared/lib/download'
 import { formatBytes, formatDateTime } from '@/shared/lib/format'
+import { takeHandOff } from '@/shared/lib/handoff'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { ACCEPT, deleteAsset, updateAsset, useAssets, type Asset, type AssetKind } from '../api'
 import AssetThumb from '../components/AssetThumb.vue'
+import { UPLOAD_HANDOFF } from '../commands'
 import { useUploader } from '../useUploader'
 
 const { workspaceId, workspace, canEdit } = useWorkspace()
@@ -34,7 +37,9 @@ const message = useMessage()
 const dialog = useDialog()
 const queryClient = useQueryClient()
 
-const q = ref('')
+const route = useRoute()
+const router = useRouter()
+const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const kind = ref<AssetKind | 'all'>('all')
 const archived = ref(false)
 const filter = computed(() => ({ q: q.value, kind: kind.value === 'all' ? null : kind.value, archived: archived.value }))
@@ -52,6 +57,20 @@ async function onFiles(files: FileList | null | undefined) {
   if (done.length) message.success(`已上传 ${done.length} 个素材`)
   if (fileInput.value) fileInput.value.value = ''
 }
+
+// Files chosen from the 新建 menu or ⌘K (上传素材) arrive here with ?upload.
+watch(
+  () => route.query.upload,
+  async (flag) => {
+    if (!flag) return
+    const files = takeHandOff(UPLOAD_HANDOFF)
+    await router.replace({ query: { ...route.query, upload: undefined } })
+    if (!files.length) return
+    const done = await upload(files)
+    if (done.length) message.success(`已上传 ${done.length} 个素材`)
+  },
+  { immediate: true },
+)
 
 function onDrop(event: DragEvent) {
   dragging.value = false
@@ -127,7 +146,7 @@ function remove(asset: Asset) {
 </script>
 
 <template>
-  <PageHeader title="素材" :trail="[workspace?.name ?? '', '素材']">
+  <PageHeader title="素材" :trail="[workspace?.name ?? '', '素材库']">
     <template #actions>
       <NButton v-if="canEdit" type="primary" :loading="uploading > 0" @click="fileInput?.click()">
         <template #icon><IconUpload :size="18" stroke="1.8" /></template>

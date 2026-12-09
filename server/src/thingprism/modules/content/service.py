@@ -4,6 +4,10 @@ Autosave writes the draft, guarded by its ``version`` (optimistic lock): a stale
 with the current draft, so the client can show both sides. Checkpoints create immutable revisions;
 restoring one creates a new revision. Drafts and revisions register the assets they use with media,
 which then refuses to delete them (rule R7).
+
+Platform versions (variants) are documents of the same work. Each records the master revision it
+was made from; when the master moves on the version reports it, and only the user decides whether
+to take the master's new text (``sync_variant``). Manual edits are never overwritten silently.
 """
 
 import io
@@ -24,10 +28,12 @@ from thingprism.integrations.storage import LocalBlobStore
 from thingprism.modules.identity import service as identity
 from thingprism.modules.media import service as media
 from thingprism.modules.media.schemas import AssetKind, AssetRef, HolderType
+from thingprism.modules.platforms import service as platforms
+from thingprism.modules.platforms.schemas import Issue, IssueLevel
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import document as docformat
-from . import render
+from . import render, variants
 from .models import Document, Draft, Revision, Work
 from .schemas import (
     DocumentKind,
@@ -35,12 +41,23 @@ from .schemas import (
     DraftIn,
     DraftOut,
     ExportFormat,
+    Fields,
+    PostContent,
+    Publication,
     RestoreIn,
     RevisionCreate,
     RevisionOut,
     RevisionReason,
     RevisionResult,
     RevisionSummary,
+    SyncAction,
+    Upstream,
+    UpstreamCompare,
+    VariantCreate,
+    VariantPage,
+    VariantReview,
+    VariantSummary,
+    VariantSync,
     WorkCreate,
     WorkDetail,
     WorkPage,
@@ -57,6 +74,10 @@ class DraftConflict(Conflict):
     code = "draft_conflict"
 
 
+class NotAVariant(Conflict):
+    code = "not_a_variant"
+
+
 @dataclass(frozen=True, slots=True)
 class ExportFile:
     filename: str
@@ -69,6 +90,7 @@ class _Content:
     title: str
     body: dict[str, Any]
     cover_asset_id: uuid.UUID | None
+    fields: dict[str, Any]
     assets: list[AssetRef]
     hash: str
 
@@ -148,22 +170,59 @@ def _revision_summary(rev: Revision, names: dict[uuid.UUID, str]) -> RevisionSum
     )
 
 
+def _issues(
+    doc: Document, title: str, body: dict[str, Any], cover: uuid.UUID | None, fields: dict[str, Any]
+) -> list[Issue]:
+    if doc.kind != DocumentKind.VARIANT.value or not doc.platform or not platforms.is_known(doc.platform):
+        return []
+    post = platforms.Post(
+        title=title,
+        text=variants.post_text(body),
+        images=len(variants.figures(body)),
+        cover=bool(cover),
+        fields=fields,
+    )
+    return platforms.check(doc.platform, post)
+
+
+def _upstream(session: Session, doc: Document, draft: Draft) -> Upstream | None:
+    if doc.kind != DocumentKind.VARIANT.value:
+        return None
+    master = _master(session, doc.work_id)
+    head = _head(session, master.id)
+    derived = session.get(Revision, doc.derived_from_revision_id) if doc.derived_from_revision_id else None
+    return Upstream(
+        master_document_id=master.id,
+        derived_from_revision_id=derived.id if derived else None,
+        derived_from_number=derived.number if derived else None,
+        master_head_revision_id=head.id if head else None,
+        master_head_number=head.number if head else None,
+        behind=head is not None and head.id != doc.derived_from_revision_id,
+        edited=draft.content_hash != doc.synced_hash,
+    )
+
+
 def _draft_out(session: Session, doc: Document, draft: Draft) -> DraftOut:
     head = _head(session, doc.id)
     names = identity.display_names(session, [draft.updated_by])
     return DraftOut(
         document_id=doc.id,
         work_id=doc.work_id,
+        kind=DocumentKind(doc.kind),
+        platform=doc.platform,
         version=draft.version,
         title=draft.title,
         body=draft.body,
         cover_asset_id=draft.cover_asset_id,
+        fields=draft.fields or {},
         schema_version=draft.schema_version,
         base_revision_id=draft.base_revision_id,
         head_revision_id=head.id if head else None,
         saved=head is not None and head.content_hash == draft.content_hash,
         updated_at=draft.updated_at,
         updated_by_name=names.get(draft.updated_by) if draft.updated_by else None,
+        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {}),
+        upstream=_upstream(session, doc, draft),
     )
 
 
@@ -186,25 +245,43 @@ def _clean_title(title: str) -> str:
 
 
 def _prepare(
-    session: Session, workspace_id: uuid.UUID, title: str, body: Any, cover_asset_id: uuid.UUID | None
+    session: Session,
+    workspace_id: uuid.UUID,
+    title: str,
+    body: Any,
+    cover_asset_id: uuid.UUID | None,
+    *,
+    platform: str | None = None,
+    fields: Any = None,
 ) -> _Content:
-    """Validate a title, body and cover, and resolve the assets they use."""
+    """Validate a title, body, cover and (platform versions) platform fields; resolve the assets used."""
     title = _clean_title(title)
     body = docformat.normalize(body)
-    figures = docformat.asset_ids(body)
-    refs = media.resolve_assets(
-        session, workspace_id, [*figures, *([cover_asset_id] if cover_asset_id else [])]
-    )
-    for asset_id in [*figures, *([cover_asset_id] if cover_asset_id else [])]:
+    clean_fields = platforms.normalize_fields(platform, fields) if platform else {}
+    images = [*docformat.asset_ids(body), *([cover_asset_id] if cover_asset_id else [])]
+    video = platforms.video_asset_id(clean_fields) if platform else None
+    refs = media.resolve_assets(session, workspace_id, [*images, *([video] if video else [])])
+    for asset_id in images:
         if refs[asset_id].kind != AssetKind.IMAGE:
             raise docformat.InvalidDocument("图片位置只能使用图片素材", details={"asset_id": str(asset_id)})
+    if video and refs[video].kind != AssetKind.VIDEO:
+        raise docformat.InvalidDocument("视频位置只能使用视频素材", details={"asset_id": str(video)})
     return _Content(
         title=title,
         body=body,
         cover_asset_id=cover_asset_id,
+        fields=clean_fields,
         assets=list(refs.values()),
-        hash=docformat.content_hash(title, body, cover_asset_id),
+        hash=docformat.content_hash(title, body, cover_asset_id, clean_fields),
     )
+
+
+def _prepare_for(
+    session: Session, doc: Document, title: str, body: Any, cover: uuid.UUID | None, fields: Any
+) -> _Content:
+    if doc.kind == DocumentKind.VARIANT.value:
+        return _prepare(session, doc.workspace_id, title, body, cover, platform=doc.platform, fields=fields)
+    return _prepare(session, doc.workspace_id, title, body, cover)
 
 
 # ---------------------------------------------------------------- works
@@ -263,9 +340,12 @@ def list_works(
 
 def get_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> WorkDetail:
     work = _work(session, ctx, work_id)
-    docs = session.scalars(
-        select(Document).where(Document.work_id == work.id).order_by(Document.created_at)
-    ).all()
+    docs = sorted(
+        session.scalars(
+            select(Document).where(Document.work_id == work.id).order_by(Document.created_at)
+        ).all(),
+        key=lambda d: d.kind != DocumentKind.MASTER.value,
+    )
     out: list[DocumentOut] = []
     master_id = docs[0].id
     revision_count = 0
@@ -277,15 +357,22 @@ def get_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> Wor
             master_id = doc.id
             latest = _latest(session, doc.id)
             revision_count = latest.number if latest else 0
+        issues = _issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {})
         out.append(
             DocumentOut(
                 id=doc.id,
                 kind=DocumentKind(doc.kind),
                 platform=doc.platform,
+                title=draft.title,
+                format=(draft.fields or {}).get("format"),
+                cover_asset_id=draft.cover_asset_id,
                 draft_version=draft.version,
                 draft_updated_at=draft.updated_at,
                 saved=head is not None and head.content_hash == draft.content_hash,
                 head_revision=_revision_summary(head, names) if head else None,
+                errors=sum(i.level == IssueLevel.ERROR for i in issues),
+                warnings=sum(i.level == IssueLevel.WARNING for i in issues),
+                upstream=_upstream(session, doc, draft),
             )
         )
     summary = _summary(work, master_id, revision_count)
@@ -323,6 +410,7 @@ def _write_draft(
                 title=content.title,
                 body=content.body,
                 cover_asset_id=content.cover_asset_id,
+                fields=content.fields,
                 schema_version=docformat.SCHEMA_VERSION,
                 content_hash=content.hash,
                 updated_at=now,
@@ -357,7 +445,7 @@ def _mirror_to_work(session: Session, doc: Document, content: _Content, now: dat
 
 def save_draft(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID, data: DraftIn) -> DraftOut:
     doc = _document(session, ctx, document_id)
-    content = _prepare(session, ctx.workspace_id, data.title, data.body, data.cover_asset_id)
+    content = _prepare_for(session, doc, data.title, data.body, data.cover_asset_id, data.fields)
     draft = _write_draft(session, ctx, doc, content, data.version)
     return _draft_out(session, doc, draft)
 
@@ -393,6 +481,7 @@ def _checkpoint(
         title=content.title,
         body=content.body,
         cover_asset_id=content.cover_asset_id,
+        fields=content.fields,
         schema_version=docformat.SCHEMA_VERSION,
         content_hash=content.hash,
         created_by=ctx.user.id,
@@ -424,11 +513,29 @@ def create_revision(
     session: Session, ctx: WorkspaceContext, document_id: uuid.UUID, data: RevisionCreate
 ) -> RevisionResult:
     doc = _document(session, ctx, document_id)
-    content = _prepare(session, ctx.workspace_id, data.title, data.body, data.cover_asset_id)
+    content = _prepare_for(session, doc, data.title, data.body, data.cover_asset_id, data.fields)
     draft = None
     if data.draft_version is not None:
         draft = _write_draft(session, ctx, doc, content, data.draft_version)
     rev, created = _checkpoint(session, ctx, doc, content, RevisionReason(data.reason))
+    return _result(session, doc, rev, created, draft)
+
+
+def import_document(
+    session: Session,
+    ctx: WorkspaceContext,
+    document_id: uuid.UUID,
+    *,
+    title: str,
+    body: Any,
+    cover_asset_id: uuid.UUID | None = None,
+    fields: Fields | None = None,
+) -> RevisionResult:
+    """Set a document's content brought in from another system and record it as a revision."""
+    doc = _document(session, ctx, document_id)
+    content = _prepare_for(session, doc, title, body, cover_asset_id, fields or {})
+    draft = _write_draft(session, ctx, doc, content, _draft(session, doc).version)
+    rev, created = _checkpoint(session, ctx, doc, content, RevisionReason.IMPORT)
     return _result(session, doc, rev, created, draft)
 
 
@@ -438,7 +545,7 @@ def restore_revision(
     """Make an older revision current again: the draft gets its content and a new revision records it."""
     source = _revision(session, ctx, revision_id)
     doc = _document(session, ctx, source.document_id)
-    content = _prepare(session, ctx.workspace_id, source.title, source.body, source.cover_asset_id)
+    content = _prepare_for(session, doc, source.title, source.body, source.cover_asset_id, source.fields)
     draft = _write_draft(session, ctx, doc, content, data.draft_version)
     rev, created = _checkpoint(session, ctx, doc, content, RevisionReason.RESTORE, restored_from=source.id)
     return _result(session, doc, rev, created, draft)
@@ -460,7 +567,276 @@ def get_revision(session: Session, ctx: WorkspaceContext, revision_id: uuid.UUID
         **_revision_summary(rev, names).model_dump(),
         body=rev.body,
         cover_asset_id=rev.cover_asset_id,
+        fields=rev.fields or {},
         schema_version=rev.schema_version,
+    )
+
+
+# ---------------------------------------------------------------- platform versions
+
+
+def _variant(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> Document:
+    doc = _document(session, ctx, document_id)
+    if doc.kind != DocumentKind.VARIANT.value or not doc.platform:
+        raise NotAVariant("这不是平台稿", code="not_a_variant")
+    return doc
+
+
+def _new_variant(
+    session: Session, ctx: WorkspaceContext, work: Work, base: Revision, platform: str
+) -> Document:
+    content = _prepare(
+        session,
+        ctx.workspace_id,
+        base.title,
+        variants.from_master(base.body),
+        base.cover_asset_id,
+        platform=platform,
+        fields=platforms.default_fields(platform),
+    )
+    doc = Document(
+        workspace_id=ctx.workspace_id,
+        work_id=work.id,
+        kind=DocumentKind.VARIANT.value,
+        platform=platform,
+        derived_from_revision_id=base.id,
+        synced_hash=content.hash,
+    )
+    try:
+        with session.begin_nested():
+            session.add(doc)
+    except IntegrityError:
+        raise Conflict(
+            f"这篇作品已经有{platforms.platform_name(platform)}平台稿", code="variant_exists"
+        ) from None
+    draft = Draft(
+        document_id=doc.id,
+        workspace_id=ctx.workspace_id,
+        version=1,
+        title=content.title,
+        body=content.body,
+        cover_asset_id=content.cover_asset_id,
+        fields=content.fields,
+        schema_version=docformat.SCHEMA_VERSION,
+        content_hash=content.hash,
+        updated_by=ctx.user.id,
+    )
+    session.add(draft)
+    session.flush()
+    media.set_references(session, ctx.workspace_id, HolderType.DRAFT, doc.id, content.assets)
+    rev, _ = _checkpoint(session, ctx, doc, content, RevisionReason.DERIVE)
+    draft.base_revision_id = rev.id
+    session.flush()
+    return doc
+
+
+def _master_checkpoint(session: Session, ctx: WorkspaceContext, work: Work) -> Revision:
+    """The master's current content as a revision (recorded now if the draft has unsaved changes)."""
+    master = _master(session, work.id)
+    draft = _draft(session, master)
+    content = _prepare(session, ctx.workspace_id, draft.title, draft.body, draft.cover_asset_id)
+    rev, _ = _checkpoint(session, ctx, master, content, RevisionReason.CHECKPOINT)
+    draft.base_revision_id = rev.id
+    session.flush()
+    return rev
+
+
+def create_variants(
+    session: Session, ctx: WorkspaceContext, work_id: uuid.UUID, data: VariantCreate
+) -> WorkDetail:
+    """Make platform versions from the master as it is now. Platforms that already have one are skipped."""
+    work = _work(session, ctx, work_id)
+    wanted = list(dict.fromkeys(data.platforms))
+    for platform in wanted:
+        platforms.platform(platform)
+    existing = set(
+        session.scalars(
+            select(Document.platform).where(
+                Document.work_id == work.id, Document.kind == DocumentKind.VARIANT.value
+            )
+        ).all()
+    )
+    todo = [p for p in wanted if p not in existing]
+    if todo:
+        base = _master_checkpoint(session, ctx, work)
+        for platform in todo:
+            _new_variant(session, ctx, work, base, platform)
+        work.updated_at = utcnow()
+        session.flush()
+    return get_work(session, ctx, work.id)
+
+
+def delete_variant(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> None:
+    doc = _variant(session, ctx, document_id)
+    for revision_id in session.scalars(select(Revision.id).where(Revision.document_id == doc.id)).all():
+        media.set_references(session, ctx.workspace_id, HolderType.REVISION, revision_id, [])
+    media.set_references(session, ctx.workspace_id, HolderType.DRAFT, doc.id, [])
+    session.delete(doc)
+    session.flush()
+
+
+def _post(title: str, body: dict[str, Any], cover: uuid.UUID | None, *, master: bool) -> PostContent:
+    source = variants.from_master(body) if master else body
+    return PostContent(
+        title=title, text=variants.post_text(source), images=variants.image_ids(source), cover_asset_id=cover
+    )
+
+
+def _proposed(
+    draft: Draft, before: Revision | None, now: Revision
+) -> tuple[str, dict[str, Any], uuid.UUID | None]:
+    """The version after taking the master's update: its new text and pictures; a title or cover
+    changed in this version since it was made is kept."""
+    title = draft.title if before is None or draft.title != before.title else now.title
+    cover = (
+        draft.cover_asset_id
+        if before is None or draft.cover_asset_id != before.cover_asset_id
+        else now.cover_asset_id
+    )
+    return title, variants.from_master(now.body), cover
+
+
+def _master_now(session: Session, doc: Document) -> Revision:
+    head = _head(session, _master(session, doc.work_id).id)
+    if head is None:  # pragma: no cover - making a version records the master first
+        raise NotFound("母稿还没有保存过", code="master_not_saved")
+    return head
+
+
+def get_upstream(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> UpstreamCompare:
+    doc = _variant(session, ctx, document_id)
+    draft = _draft(session, doc)
+    now = _master_now(session, doc)
+    before = session.get(Revision, doc.derived_from_revision_id) if doc.derived_from_revision_id else None
+    title, body, cover = _proposed(draft, before, now)
+    upstream = _upstream(session, doc, draft)
+    if upstream is None:  # pragma: no cover - _variant() only returns platform versions
+        raise NotAVariant("这不是平台稿")
+    return UpstreamCompare(
+        upstream=upstream,
+        master_before=_post(before.title, before.body, before.cover_asset_id, master=True)
+        if before
+        else None,
+        master_now=_post(now.title, now.body, now.cover_asset_id, master=True),
+        current=_post(draft.title, draft.body, draft.cover_asset_id, master=False),
+        proposed=_post(title, body, cover, master=False),
+    )
+
+
+def sync_variant(
+    session: Session, ctx: WorkspaceContext, document_id: uuid.UUID, data: VariantSync
+) -> DraftOut:
+    """Take the master's update into a platform version, or keep the version as it is.
+
+    Updating records the version as it was first, then the updated content (reason ``sync``), so
+    the history can bring back either one.
+    """
+    doc = _variant(session, ctx, document_id)
+    draft = _draft(session, doc)
+    if draft.version != data.draft_version:
+        raise DraftConflict(
+            "这篇平台稿刚在别处被修改过，请重新对照后再更新",
+            details=_draft_out(session, doc, draft).model_dump(mode="json"),
+        )
+    now = _master_now(session, doc)
+    if data.action == SyncAction.UPDATE:
+        before = session.get(Revision, doc.derived_from_revision_id) if doc.derived_from_revision_id else None
+        current = _prepare_for(session, doc, draft.title, draft.body, draft.cover_asset_id, draft.fields)
+        _checkpoint(session, ctx, doc, current, RevisionReason.CHECKPOINT)
+        title, body, cover = _proposed(draft, before, now)
+        content = _prepare_for(session, doc, title, body, cover, draft.fields)
+        draft = _write_draft(session, ctx, doc, content, data.draft_version)
+        rev, _ = _checkpoint(session, ctx, doc, content, RevisionReason.SYNC)
+        draft.base_revision_id = rev.id
+    doc.derived_from_revision_id = now.id
+    doc.synced_hash = draft.content_hash
+    session.flush()
+    return _draft_out(session, doc, draft)
+
+
+def list_variants(
+    session: Session,
+    ctx: WorkspaceContext,
+    *,
+    platform: str | None = None,
+    attention: bool = False,
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> VariantPage:
+    """Platform versions of works that are not archived, most recently edited first.
+
+    ``attention``: only versions that need a look (the master moved on, or the platform would refuse them).
+    """
+    query = (
+        select(Document, Draft, Work)
+        .join(Draft, Draft.document_id == Document.id)
+        .join(Work, Work.id == Document.work_id)
+        .where(
+            Document.workspace_id == ctx.workspace_id,
+            Document.kind == DocumentKind.VARIANT.value,
+            Work.archived_at.is_(None),
+        )
+    )
+    if platform:
+        query = query.where(Document.platform == platform)
+    if q and q.strip():
+        pattern = f"%{_escape_like(q.strip())}%"
+        query = query.where(
+            or_(Draft.title.ilike(pattern, escape="\\"), Work.title.ilike(pattern, escape="\\"))
+        )
+    rows = session.execute(query.order_by(Draft.updated_at.desc()).limit(1000)).all()
+    items: list[VariantSummary] = []
+    for doc, draft, work in rows:
+        issues = _issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {})
+        upstream = _upstream(session, doc, draft)
+        errors = sum(i.level == IssueLevel.ERROR for i in issues)
+        behind = bool(upstream and upstream.behind)
+        if attention and not (errors or behind):
+            continue
+        head = _head(session, doc.id)
+        text = variants.post_text(draft.body)
+        items.append(
+            VariantSummary(
+                document_id=doc.id,
+                work_id=work.id,
+                work_title=work.title,
+                platform=doc.platform or "",
+                format=(draft.fields or {}).get("format", ""),
+                title=draft.title,
+                excerpt=" ".join(text.split())[:SUMMARY_LENGTH],
+                cover_asset_id=draft.cover_asset_id or next(iter(variants.image_ids(draft.body)), None),
+                images=len(variants.figures(draft.body)),
+                errors=errors,
+                warnings=sum(i.level == IssueLevel.WARNING for i in issues),
+                behind=behind,
+                saved=head is not None and head.content_hash == draft.content_hash,
+                updated_at=draft.updated_at,
+            )
+        )
+    return VariantPage(items=items[offset : offset + limit], total=len(items))
+
+
+def variant_review(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> VariantReview:
+    doc = _variant(session, ctx, document_id)
+    draft = _draft(session, doc)
+    work = session.get_one(Work, doc.work_id)
+    fields = draft.fields or {}
+    upstream = _upstream(session, doc, draft)
+    head = _head(session, doc.id)
+    return VariantReview(
+        document_id=doc.id,
+        work_id=work.id,
+        work_title=work.title,
+        platform=doc.platform or "",
+        format=str(fields.get("format") or ""),
+        title=draft.title,
+        text=variants.post_text(draft.body),
+        tags=list(fields.get("tags") or []),
+        images=len(variants.figures(draft.body)),
+        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, fields),
+        behind=bool(upstream and upstream.behind),
+        saved=head is not None and head.content_hash == draft.content_hash,
     )
 
 
@@ -472,11 +848,19 @@ def export_revision(
 ) -> ExportFile:
     """Plain text, or a zip with ``index.html`` / ``<title>.md`` and the images under ``assets/``."""
     rev = _revision(session, ctx, revision_id)
-    stem = f"{_safe_name(rev.title, 80) or '未命名作品'}-v{rev.number}"
+    doc = _document(session, ctx, rev.document_id)
+    variant = doc.kind == DocumentKind.VARIANT.value and doc.platform
+    label = f"-{platforms.platform_name(doc.platform)}" if variant else ""
+    stem = f"{_safe_name(rev.title, 80) or '未命名作品'}{label}-v{rev.number}"
     if fmt == ExportFormat.TEXT:
-        return ExportFile(
-            f"{stem}.txt", "text/plain; charset=utf-8", render.to_text(rev.title, rev.body).encode()
+        text = (
+            render.to_post(rev.title, rev.body, rev.fields or {})
+            if variant
+            else render.to_text(rev.title, rev.body)
         )
+        return ExportFile(f"{stem}.txt", "text/plain; charset=utf-8", text.encode())
+    if fmt == ExportFormat.PACKAGE:
+        return _package(session, store, ctx, rev, stem)
 
     ordered: list[uuid.UUID] = []
     for asset_id in [*docformat.asset_ids(rev.body), *([rev.cover_asset_id] if rev.cover_asset_id else [])]:
@@ -503,7 +887,80 @@ def export_revision(
     return ExportFile(f"{stem}.zip", "application/zip", buffer.getvalue())
 
 
+def _package(
+    session: Session, store: LocalBlobStore, ctx: WorkspaceContext, rev: Revision, stem: str
+) -> ExportFile:
+    """The post as it would be published: ``文案.txt``, the numbered pictures, the cover and the video."""
+    pictures = variants.image_ids(rev.body)
+    video = platforms.video_asset_id(rev.fields or {})
+    wanted = [*pictures, *([rev.cover_asset_id] if rev.cover_asset_id else []), *([video] if video else [])]
+    refs = media.resolve_assets(session, ctx.workspace_id, list(dict.fromkeys(wanted)))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("文案.txt", render.to_post(rev.title, rev.body, rev.fields or {}))
+        entries = [(f"图片/{n:02d}", asset_id) for n, asset_id in enumerate(pictures, start=1)]
+        if rev.cover_asset_id:
+            entries.append(("封面", rev.cover_asset_id))
+        if video:
+            entries.append(("视频", video))
+        for name, asset_id in entries:
+            ref = refs[asset_id]
+            suffix = (
+                "." + ref.name.rsplit(".", 1)[1].lower()
+                if "." in ref.name
+                else _EXTENSIONS.get(ref.media_type, "")
+            )
+            archive.write(
+                media.blob_path(store, ref.sha256), f"{name}{suffix}", compress_type=zipfile.ZIP_STORED
+            )
+    return ExportFile(f"{stem}.zip", "application/zip", buffer.getvalue())
+
+
 # ---------------------------------------------------------------- for other modules
+
+
+def draft_hashes(
+    session: Session, ctx: WorkspaceContext, document_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """The content hash of each platform version's draft (what would be published now)."""
+    out: dict[uuid.UUID, str] = {}
+    for document_id in document_ids:
+        doc = _variant(session, ctx, document_id)
+        out[document_id] = _draft(session, doc).content_hash
+    return out
+
+
+def publication(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> Publication:
+    """A platform version as it goes out. Its current content is recorded as a revision first
+    (unless it already is one), so a publication always points at immutable content."""
+    doc = _variant(session, ctx, document_id)
+    draft = _draft(session, doc)
+    content = _prepare_for(session, doc, draft.title, draft.body, draft.cover_asset_id, draft.fields)
+    rev, _ = _checkpoint(session, ctx, doc, content, RevisionReason.PUBLISH)
+    if draft.base_revision_id != rev.id:
+        draft.base_revision_id = rev.id
+        session.flush()
+    work = session.get_one(Work, doc.work_id)
+    fields = rev.fields or {}
+    refs = {ref.id: ref for ref in content.assets}
+    video = platforms.video_asset_id(fields)
+    return Publication(
+        document_id=doc.id,
+        work_id=work.id,
+        work_title=work.title,
+        platform=doc.platform or "",
+        revision_id=rev.id,
+        revision_number=rev.number,
+        title=rev.title,
+        text=variants.post_text(rev.body),
+        tags=list(fields.get("tags") or []),
+        format=str(fields.get("format") or ""),
+        cover=refs[rev.cover_asset_id] if rev.cover_asset_id else None,
+        images=[refs[asset_id] for asset_id in variants.image_ids(rev.body)],
+        video=refs[video] if video else None,
+        fields=fields,
+        issues=_issues(doc, rev.title, rev.body, rev.cover_asset_id, fields),
+    )
 
 
 def normalize_fragment(nodes: list[Any]) -> list[dict[str, Any]]:
@@ -513,6 +970,11 @@ def normalize_fragment(nodes: list[Any]) -> list[dict[str, Any]]:
 
 def plain_text(body: dict[str, Any]) -> str:
     return docformat.plain_text(body)
+
+
+def post_text(body: dict[str, Any]) -> str:
+    """The text of a platform version, line by line, without its pictures."""
+    return variants.post_text(body)
 
 
 def _safe_name(value: str, limit: int) -> str:

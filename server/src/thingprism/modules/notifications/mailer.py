@@ -1,0 +1,79 @@
+"""The thread that turns waiting events into digests and sends queued mail (see ``service``)."""
+
+import logging
+import threading
+from datetime import timedelta
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
+from thingprism.integrations import mail
+
+from . import service
+
+log = logging.getLogger("thingprism.mail")
+
+
+class Mailer:
+    def __init__(
+        self,
+        factory: sessionmaker[Session],
+        box: SecretBox,
+        *,
+        delay: timedelta,
+        every: float = 5.0,
+    ) -> None:
+        self._factory = factory
+        self._box = box
+        self.delay = delay
+        """How long a member's events wait before their digest goes out."""
+        self._every = every
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="mailer", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._every):
+            try:
+                self.tick()
+            except Exception:
+                log.exception("mail round failed")
+
+    def tick(self) -> int:
+        """One round: runner checks, digests, then every mail that is due. Returns how many were sent."""
+        with self._lock:
+            return self._round()
+
+    def _round(self) -> int:
+        now = utcnow()
+        with self._factory() as session:
+            service.release_stuck(session, now)
+            service.check_runners(session, now)
+            service.compose_digests(session, now, self.delay)
+            due = service.claim_due(session, now)
+            session.commit()
+        sent = 0
+        for mail_id in due:
+            with self._factory() as session:
+                work = service.prepare(session, mail_id, self._box)
+                session.commit()
+            if work is None:
+                continue
+            error: mail.MailError | None = None
+            try:
+                mail.send(*work)
+            except mail.MailError as exc:
+                error = exc
+                log.warning("mail %s not sent: %s %s", mail_id, exc.code, exc.detail)
+            with self._factory() as session:
+                service.finish(session, mail_id, error, utcnow())
+                session.commit()
+            sent += error is None
+        return sent

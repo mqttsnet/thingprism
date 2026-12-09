@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Page title with the trail that leads to it, and room for page actions on the right. */
-defineProps<{ title: string; trail?: string[] }>()
+/** Page title with the trail that leads to it, an optional one-line description, and page actions. */
+defineProps<{ title: string; trail?: string[]; description?: string }>()
 </script>
 
 <template>
@@ -13,6 +13,7 @@ defineProps<{ title: string; trail?: string[] }>()
         </template>
       </nav>
       <h1>{{ title }}</h1>
+      <p v-if="description" class="description">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="actions">
       <slot name="actions" />
@@ -58,5 +59,11 @@ h1 {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.description {
+  margin: 4px 0 0;
+  color: var(--tp-text-muted);
+  font-size: 13px;
 }
 </style>

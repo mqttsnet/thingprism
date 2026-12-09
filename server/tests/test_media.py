@@ -59,6 +59,9 @@ def test_only_known_media_types_are_accepted(app: FastAPI, client: TestClient, w
         ("page.html", b"<html><script>alert(1)</script></html>"),
         ("logo.svg", b'<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
         ("notes.txt", "纯文本".encode()),
+        # Still images in the MP4 container are refused, not stored as video.
+        ("photo.avif", b"\x00\x00\x00\x1cftypavif" + b"\x00" * 32),
+        ("photo.heic", b"\x00\x00\x00\x18ftypheic" + b"\x00" * 32),
     ]:
         response = client.post(url, params={"filename": name}, content=data)
         assert response.status_code == 415, name
@@ -150,7 +153,7 @@ def test_referenced_asset_cannot_be_deleted(client: TestClient, workspace_id: st
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "asset_in_use"
-    assert response.json()["error"]["details"] == {"drafts": 0, "revisions": 1}
+    assert response.json()["error"]["details"] == {"drafts": 0, "revisions": 1, "snapshots": 0}
     detail = client.get(f"/api/workspaces/{workspace_id}/assets/{asset['id']}").json()
     assert detail["reference_count"] == 1
 

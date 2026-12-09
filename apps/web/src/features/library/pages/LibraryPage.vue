@@ -30,7 +30,7 @@ async function create() {
 </script>
 
 <template>
-  <PageHeader title="作品库" :trail="[workspace?.name ?? '', '作品库']">
+  <PageHeader title="作品" :trail="[workspace?.name ?? '', '内容']">
     <template #actions>
       <NButton v-if="canEdit" type="primary" :loading="creating" @click="create">
         <template #icon><IconPlus :size="18" stroke="1.8" /></template>

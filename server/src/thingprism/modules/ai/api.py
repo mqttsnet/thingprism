@@ -22,6 +22,8 @@ from .schemas import (
     ConversationUpdate,
     MessageCreate,
     MessageOut,
+    ModelListIn,
+    ModelListOut,
     ProviderCreate,
     ProviderOut,
     ProviderUpdate,
@@ -78,7 +80,7 @@ def list_providers(ctx: Admin, session: DB, box: Box) -> list[ProviderOut]:
 
 @router.post("/providers", status_code=201, operation_id="createAIProvider")
 def create_provider(body: ProviderCreate, ctx: Admin, session: DB, box: Box) -> ProviderOut:
-    """Add an OpenAI-compatible endpoint. The API key is encrypted and never returned."""
+    """Add a model service (OpenAI or Anthropic protocol). The API key is encrypted and never returned."""
     return service.create_provider(session, ctx, body, box)
 
 
@@ -98,6 +100,12 @@ def delete_provider(provider_id: uuid.UUID, ctx: Admin, session: DB) -> None:
 def check_provider(provider_id: uuid.UUID, ctx: Admin, session: DB, box: Box, net: Net) -> ProviderOut:
     """Send a tiny request to the model and record the outcome on the provider."""
     return service.check_provider(session, ctx, provider_id, box, net)
+
+
+@router.post("/models", operation_id="listAIModels")
+def list_models(body: ModelListIn, ctx: Admin, session: DB, box: Box, net: Net) -> ModelListOut:
+    """Ask a model service which models it offers (``GET /models``), to choose from in the form."""
+    return service.list_models(session, ctx, body, box, net)
 
 
 # ---------------------------------------------------------------- conversations
@@ -162,7 +170,7 @@ def retry_message(
     message_id: uuid.UUID, body: RetryIn, ctx: Editor, session: DB, box: Box, net: Net, run: Run
 ) -> SendResult:
     """Generate a new reply to the same question with the current model settings."""
-    result, job = service.retry_message(session, ctx, message_id, body.request_id, box, net)
+    result, job = service.retry_message(session, ctx, message_id, body, box, net)
     _start(session, run, job)
     return result
 

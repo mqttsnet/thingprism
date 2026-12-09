@@ -25,7 +25,7 @@ const rows = (page: Page) => page.getByTestId('source-row')
 const drawer = (page: Page) => page.getByTestId('source-drawer')
 
 async function openSources(page: Page) {
-  await page.getByRole('menuitem', { name: '资料' }).click()
+  await page.getByRole('menuitem', { name: '资料', exact: true }).click()
   await expect(page.getByRole('heading', { name: '资料', level: 1 })).toBeVisible()
 }
 
@@ -129,7 +129,7 @@ test('@fresh web search explains when it is not set up or fails, and saves a res
 
   await test.step('the admin sets up SearXNG in another tab', async () => {
     const settings = await context.newPage()
-    await settings.goto(`/w/${workspaceId}/settings`)
+    await settings.goto(`/w/${workspaceId}/settings/search`)
     const card = settings.getByTestId('search-settings')
     await card.getByText('SearXNG', { exact: true }).click()
     await card.getByLabel('SearXNG 地址').fill(SEARCH_URL)

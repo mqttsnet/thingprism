@@ -18,6 +18,10 @@ export const REASON_LABELS: Record<Schemas['RevisionReason'], string> = {
   conflict: '冲突时保留',
   ai_before: '采纳 AI 建议前',
   ai_accept: '采纳 AI 建议',
+  derive: '从母稿生成',
+  sync: '按母稿更新',
+  publish: '提交发布',
+  import: '从旧版导入',
 }
 
 export const EXPORT_FORMATS: { key: ExportFormat; label: string }[] = [
