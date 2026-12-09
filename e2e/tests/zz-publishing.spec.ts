@@ -69,7 +69,9 @@ async function seed(page: Page, workspaceId: string): Promise<{ workId: string; 
 }
 
 const card = (page: Page) => page.locator(`[data-testid=account-card][data-account="${ACCOUNT}"]`)
-const jobs = (page: Page, status?: string) => page.locator(`[data-testid=job-row]${status ? `[data-status=${status}]` : ''}`)
+// Only this account's jobs: later specs publish with accounts of their own.
+const jobs = (page: Page, status?: string) =>
+  page.locator(`[data-testid=job-row]${status ? `[data-status=${status}]` : ''}`).filter({ hasText: ACCOUNT })
 
 /** Publish the 小红书 version from its editor with the one account, and land on the queue. */
 async function publishFromEditor(page: Page) {

@@ -44,7 +44,18 @@ watch(
   },
 )
 
-const platformOptions = computed(() => (platforms.data.value ?? []).map((p) => ({ label: p.name, value: p.id })))
+// Browser platforms first, then the ones published through official APIs, each under its heading.
+const platformOptions = computed(() => {
+  const list = platforms.data.value ?? []
+  const group = (key: string, label: string, official: boolean) => ({
+    type: 'group' as const,
+    key,
+    label,
+    children: list.filter((p) => (p.channel === 'official') === official).map((p) => ({ label: p.name, value: p.id })),
+  })
+  return [group('browser', '浏览器发布', false), group('official', '官方接口发布', true)].filter((g) => g.children.length)
+})
+const official = computed(() => platforms.data.value?.find((p) => p.id === form.value.platform)?.channel === 'official')
 const runnerOptions = computed(() =>
   (runners.data.value ?? []).map((r) => ({ label: `${r.name}${r.online ? '' : '（离线）'}`, value: r.id })),
 )
@@ -65,8 +76,8 @@ async function save() {
           name: f.name.trim(),
           tags: f.tags,
           notes: f.notes,
-          runner_id: f.runner_id,
-          proxy_id: f.proxy_id || null,
+          runner_id: official.value ? null : f.runner_id,
+          proxy_id: official.value ? null : f.proxy_id || null,
         })
     emit('saved', saved)
     emit('update:show', false)
@@ -88,12 +99,15 @@ async function save() {
   >
     <NForm label-placement="top" @submit.prevent="save">
       <NFormItem v-if="!editing" label="平台" required>
-        <NSelect v-model:value="form.platform" :options="platformOptions" placeholder="选择平台" data-testid="account-platform" />
+        <NSelect v-model:value="form.platform" :options="platformOptions" filterable placeholder="选择或搜索平台" data-testid="account-platform" />
       </NFormItem>
       <NFormItem label="账号名称" required>
         <NInput v-model:value="form.name" maxlength="80" placeholder="例如：品牌主号、店铺小号" data-testid="account-name" />
       </NFormItem>
-      <template v-if="!editing">
+      <p v-if="!editing && official" class="tp-muted hint" data-testid="account-official-hint">
+        这个平台通过官方接口发布，不需要浏览器、执行节点和代理。添加后点「授权」，在平台页面上允许 ThingPrism 发布。
+      </p>
+      <template v-if="!editing && !official">
         <NFormItem label="浏览器运行在">
           <NSelect v-model:value="form.runner_id" :options="runnerOptions" placeholder="选择执行节点" />
           <template #feedback>账号的登录状态保存在这台机器的浏览器里。换节点需要重新登录。</template>
@@ -123,6 +137,10 @@ async function save() {
 </template>
 
 <style scoped>
+.hint {
+  margin: -8px 0 16px;
+  font-size: 13px;
+}
 
 .actions {
   display: flex;

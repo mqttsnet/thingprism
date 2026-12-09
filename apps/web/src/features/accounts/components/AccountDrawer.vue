@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { IconLogin, IconPlayerPlay, IconPointer, IconSettings, IconShieldCheck } from '@tabler/icons-vue'
+import { IconLogin, IconPlayerPlay, IconPlugConnected, IconPointer, IconSettings, IconShieldCheck, IconTarget } from '@tabler/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
 import { NAlert, NButton, NDrawer, NDrawerContent, NEmpty, NSpin, NTag, NTimeline, NTimelineItem, NTooltip } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 
 import { auditDetails, type AuditEvent } from '@/features/audit/details'
+import type { ChannelInfo } from '@/features/channels/api'
 import { fetchJobs, STATUS_TONE as JOB_TONE } from '@/features/publishing/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
@@ -20,6 +21,7 @@ const props = defineProps<{
   platform: { name: string; short: string } | null
   isAdmin: boolean
   canOperate: boolean
+  channel?: ChannelInfo | null
 }>()
 const emit = defineEmits<{ close: []; act: [Account, AccountEvent] }>()
 
@@ -27,8 +29,8 @@ const PAGE = 20
 const a = computed(() => props.account)
 const who = computed(() => ({ isAdmin: props.isAdmin, canOperate: props.canOperate }))
 const usable = computed(() => !!a.value && props.canOperate && a.value.can_use)
-const next = computed(() => (a.value ? nextStep(a.value, who.value) : null))
-const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay }
+const next = computed(() => (a.value ? nextStep(a.value, who.value, props.channel) : null))
+const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay, connect: IconPlugConnected, target: IconTarget }
 const checkReason = computed(() => (a.value ? checkBlocked(a.value) : null))
 
 // The activity log is for the people who may use the account, like the audit log is for admins.
@@ -103,7 +105,17 @@ function act(event: AccountEvent) {
           </template>
           {{ next.blocked }}
         </NTooltip>
-        <NTooltip v-if="usable" :disabled="!checkReason">
+        <template v-if="a.official">
+          <NButton v-if="usable && next?.event !== 'connect'" size="small" secondary data-testid="drawer-connect" @click="act('connect')">
+            <template #icon><IconPlugConnected :size="16" /></template>
+            {{ channel?.connection ? '重新授权' : '授权' }}
+          </NButton>
+          <NButton v-if="usable && channel?.connection && channel.targets && next?.event !== 'target'" size="small" quaternary @click="act('target')">
+            <template #icon><IconTarget :size="16" /></template>
+            选择{{ channel.targets }}
+          </NButton>
+        </template>
+        <NTooltip v-else-if="usable" :disabled="!checkReason">
           <template #trigger>
             <NButton size="small" secondary :disabled="!!checkReason" data-testid="drawer-check" @click="act('check')">
               <template #icon><IconShieldCheck :size="16" /></template>
@@ -112,7 +124,7 @@ function act(event: AccountEvent) {
           </template>
           {{ checkReason }}
         </NTooltip>
-        <NButton v-if="isAdmin" size="small" quaternary :disabled="!!a.lease" @click="act('environment')">
+        <NButton v-if="isAdmin && !a.official" size="small" quaternary :disabled="!!a.lease" @click="act('environment')">
           <template #icon><IconSettings :size="16" /></template>
           浏览器环境
         </NButton>
@@ -137,10 +149,16 @@ function act(event: AccountEvent) {
             <dt>备注</dt>
             <dd class="notes">{{ a.notes }}</dd>
           </template>
-          <dt>最近登录</dt>
-          <dd>{{ a.last_login_at ? formatDateTime(a.last_login_at) : '从未' }}</dd>
-          <dt>最近检查</dt>
-          <dd>{{ a.last_checked_at ? formatDateTime(a.last_checked_at) : '从未' }}</dd>
+          <template v-if="a.official">
+            <dt>最近授权</dt>
+            <dd>{{ a.last_login_at ? formatDateTime(a.last_login_at) : '从未' }}</dd>
+          </template>
+          <template v-else>
+            <dt>最近登录</dt>
+            <dd>{{ a.last_login_at ? formatDateTime(a.last_login_at) : '从未' }}</dd>
+            <dt>最近检查</dt>
+            <dd>{{ a.last_checked_at ? formatDateTime(a.last_checked_at) : '从未' }}</dd>
+          </template>
           <template v-if="isAdmin && a.grants">
             <dt>授权成员</dt>
             <dd>{{ a.grants.length ? `${a.grants.length} 人` : '只有管理员' }}</dd>
@@ -148,7 +166,27 @@ function act(event: AccountEvent) {
         </dl>
       </section>
 
-      <section class="section">
+      <section v-if="a.official" class="section">
+        <h3>官方接口</h3>
+        <dl>
+          <dt>授权账号</dt>
+          <dd>{{ channel?.as ?? '未授权' }}</dd>
+          <template v-if="channel?.targets">
+            <dt>发布到</dt>
+            <dd>{{ channel.target ?? `未选择${channel.targets}` }}</dd>
+          </template>
+          <template v-if="channel?.connection?.expires_at">
+            <dt>授权有效期</dt>
+            <dd>{{ formatDateTime(channel.connection.expires_at) }}<span class="tp-muted">（到期前自动续期）</span></dd>
+          </template>
+          <template v-if="channel?.problem">
+            <dt>续期</dt>
+            <dd>{{ channel.problem }}</dd>
+          </template>
+        </dl>
+        <p class="tp-muted hint">通过平台的官方接口发布，不打开浏览器，也不使用执行节点和代理。</p>
+      </section>
+      <section v-else class="section">
         <h3>浏览器环境</h3>
         <dl>
           <dt>执行节点</dt>
@@ -249,6 +287,11 @@ h3 {
   gap: 8px;
   margin: 0 0 8px;
   font-size: 14px;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 12px;
 }
 
 h3 .all {

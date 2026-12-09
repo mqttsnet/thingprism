@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { IconDots, IconLogin, IconPlayerPause, IconPlayerPlay, IconPointer } from '@tabler/icons-vue'
+import { IconDots, IconLogin, IconPlayerPause, IconPlayerPlay, IconPlugConnected, IconPointer, IconTarget } from '@tabler/icons-vue'
 import { NAlert, NButton, NDropdown, NTag, NTooltip } from 'naive-ui'
 import { computed } from 'vue'
 
+import type { ChannelInfo } from '@/features/channels/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatTime } from '@/shared/lib/format'
 
@@ -10,7 +11,15 @@ import { actionMenu, nextStep } from '../accountActions'
 import { LEASE_LABELS, STATUS_TONE, type Account } from '../api'
 
 /** One platform account: whether it can publish now, where its browser runs, and what to do next. */
-const props = defineProps<{ account: Account; platformName: string; platformShort: string; isAdmin: boolean; canOperate: boolean }>()
+const props = defineProps<{
+  account: Account
+  platformName: string
+  platformShort: string
+  isAdmin: boolean
+  canOperate: boolean
+  /** Its authorization, for an account published through an official API. */
+  channel?: ChannelInfo | null
+}>()
 const emit = defineEmits<{
   details: []
   check: []
@@ -24,20 +33,26 @@ const emit = defineEmits<{
   grants: []
   toggleDisabled: []
   remove: []
+  connect: []
+  target: []
+  disconnect: []
 }>()
 
 const a = computed(() => props.account)
 const who = computed(() => ({ isAdmin: props.isAdmin, canOperate: props.canOperate }))
 const usable = computed(() => props.canOperate && a.value.can_use)
 const env = computed(() => a.value.environment)
-const next = computed(() => nextStep(a.value, who.value))
-const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay }
-const menu = computed(() => actionMenu(a.value, who.value))
+const next = computed(() => nextStep(a.value, who.value, props.channel))
+const NEXT_ICONS = { login: IconLogin, takeover: IconPointer, resume: IconPlayerPlay, connect: IconPlugConnected, target: IconTarget }
+const menu = computed(() => actionMenu(a.value, who.value, props.channel))
 const seen = computed(() =>
-  [
-    a.value.last_login_at ? `${formatTime(a.value.last_login_at)}登录` : '还没有登录过',
-    a.value.last_checked_at ? `${formatTime(a.value.last_checked_at)}检查` : '',
-  ]
+  (a.value.official
+    ? [a.value.last_login_at ? `${formatTime(a.value.last_login_at)}授权` : '还没有授权过']
+    : [
+        a.value.last_login_at ? `${formatTime(a.value.last_login_at)}登录` : '还没有登录过',
+        a.value.last_checked_at ? `${formatTime(a.value.last_checked_at)}检查` : '',
+      ]
+  )
     .filter(Boolean)
     .join(' · '),
 )
@@ -67,7 +82,21 @@ function pick(key: string | number) {
       <NTag v-for="tag in a.tags" :key="tag" size="tiny" :bordered="false">{{ tag }}</NTag>
     </div>
 
-    <dl>
+    <dl v-if="a.official">
+      <dt>发布方式</dt>
+      <dd>官方接口</dd>
+      <dt>授权</dt>
+      <dd data-testid="account-connection">{{ channel?.as ?? '未授权' }}</dd>
+      <template v-if="channel?.targets">
+        <dt>发布到</dt>
+        <dd>{{ channel.target ?? '未选择' }}</dd>
+      </template>
+      <template v-if="a.lease">
+        <dt>正在</dt>
+        <dd>{{ LEASE_LABELS[a.lease.holder_kind] }}</dd>
+      </template>
+    </dl>
+    <dl v-else>
       <dt>浏览器</dt>
       <dd>
         <span class="dot" :class="env.runner_online ? 'on' : 'off'" />
@@ -93,6 +122,7 @@ function pick(key: string | number) {
       代理出口从 {{ env.previous_exit_ip }} 变成了 {{ env.exit_ip }}。平台可能把它当成异地登录。
       <NButton v-if="canOperate && a.can_use" text type="primary" size="small" @click="emit('confirmExit')">这是正常的</NButton>
     </NAlert>
+    <NAlert v-if="channel?.problem && a.status === 'active'" type="warning" :show-icon="false" class="notice">授权续期失败：{{ channel.problem }}</NAlert>
     <NAlert v-if="a.paused && a.paused_reason" type="warning" :show-icon="false" class="notice">{{ a.paused_reason }}</NAlert>
     <NAlert v-else-if="a.status_reason && a.status !== 'active'" type="info" :show-icon="false" class="notice">{{ a.status_reason }}</NAlert>
 

@@ -3,6 +3,7 @@ import { IconDots } from '@tabler/icons-vue'
 import { NButton, NDataTable, NDropdown, NTag, NTooltip, type DataTableColumns, type DataTableRowKey } from 'naive-ui'
 import { computed, h, type HTMLAttributes } from 'vue'
 
+import type { ChannelInfo } from '@/features/channels/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatTime } from '@/shared/lib/format'
 
@@ -13,6 +14,8 @@ import { LEASE_LABELS, STATUS_TONE, type Account } from '../api'
 const props = defineProps<{
   accounts: Account[]
   platform: (a: Account) => { name: string; short: string }
+  /** The authorization of an account published through an official API. */
+  channel: (a: Account) => ChannelInfo | null
   isAdmin: boolean
   canOperate: boolean
   checked: string[]
@@ -80,6 +83,13 @@ const columns = computed<DataTableColumns<Account>>(() => [
     key: 'environment',
     width: 170,
     render: (a) => {
+      if (a.official) {
+        const channel = props.channel(a)
+        return h('div', [
+          h('div', '官方接口'),
+          muted([channel?.as ?? '未授权', channel?.targets ? `发布到 ${channel.target ?? '未选择'}` : ''].filter(Boolean).join(' · ')),
+        ])
+      }
       const env = a.environment
       return h('div', [
         h('div', [
@@ -125,8 +135,8 @@ const columns = computed<DataTableColumns<Account>>(() => [
     width: 110,
     fixed: 'right',
     render: (a) => {
-      const next = nextStep(a, who.value)
-      const menu = actionMenu(a, who.value)
+      const next = nextStep(a, who.value, props.channel(a))
+      const menu = actionMenu(a, who.value, props.channel(a))
       return h('div', { class: 'ops' }, [
         next
           ? h(

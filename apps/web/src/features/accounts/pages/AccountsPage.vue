@@ -5,6 +5,9 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
+import { channelInfo, disconnect, startConnect, useConnections, useOfficialApps, useRefreshConnections } from '@/features/channels/api'
+import PasswordConnectDialog from '@/features/channels/components/PasswordConnectDialog.vue'
+import TargetDialog from '@/features/channels/components/TargetDialog.vue'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import { errorText } from '@/shared/api/client'
 import { saveFile } from '@/shared/lib/download'
@@ -49,6 +52,24 @@ const runners = useRunners(workspaceId, () => can('operator'))
 const canOperate = computed(() => can('operator'))
 const items = computed(() => accounts.data.value ?? [])
 const offline = computed(() => runners.isSuccess.value && !(runners.data.value ?? []).some((r) => r.online))
+const browserAccounts = computed(() => items.value.some((a) => !a.official))
+
+// Accounts published through official APIs: their authorization and the platform's developer app.
+const anyOfficial = computed(() => items.value.some((a) => a.official))
+const connections = useConnections(workspaceId, anyOfficial)
+// Which platforms take an app password instead of the platform's page: needed when one is added.
+const officialApps = useOfficialApps(workspaceId)
+const refreshConnections = useRefreshConnections()
+function channel(a: Account) {
+  if (!a.official) return null
+  return channelInfo(
+    connections.data.value?.find((c) => c.account_id === a.id),
+    officialApps.data.value?.find((app) => app.platform === a.platform),
+  )
+}
+const passwordFor = ref<Account | null>(null)
+const targetFor = ref<Account | null>(null)
+const passwordApp = computed(() => officialApps.data.value?.find((app) => app.platform === passwordFor.value?.platform))
 
 const route = useRoute()
 const router = useRouter()
@@ -159,8 +180,65 @@ async function run(task: () => Promise<unknown>, done?: string) {
     message.error(errorText(error, '操作失败，请稍后重试'))
   } finally {
     await refresh()
+    if (anyOfficial.value) await refreshConnections()
   }
 }
+
+/** Authorize on the platform: an app password here, or its own page (it sends the browser back). */
+async function connect(account: Account) {
+  const app = officialApps.data.value?.find((a) => a.platform === account.platform)
+  if (app?.auth === 'password') {
+    passwordFor.value = account
+    return
+  }
+  try {
+    window.location.assign(await startConnect(workspaceId.value, account.id))
+  } catch (error) {
+    message.error(errorText(error, '没有打开授权页面，请稍后重试'))
+  }
+}
+
+async function connectedHere() {
+  const account = passwordFor.value
+  passwordFor.value = null
+  await refresh()
+  await refreshConnections()
+  if (account) askForTarget(account.id)
+}
+
+/** After authorizing on a platform with pages or boards: choose one when there is a choice. */
+function askForTarget(accountId: string) {
+  const account = items.value.find((a) => a.id === accountId)
+  if (account && channel(account)?.gap) targetFor.value = account
+}
+
+function disconnectAccount(account: Account) {
+  dialog.warning({
+    title: `断开「${account.name}」的授权？`,
+    content: '排队的发布会等到重新授权后再开始。平台那边的授权可以在平台的应用设置里一并撤销。',
+    positiveText: '断开',
+    negativeText: '取消',
+    onPositiveClick: () => run(() => disconnect(workspaceId.value, account.id), '已断开授权'),
+  })
+}
+
+// The platform's authorization page sends the browser back here with ?connected= or ?connect_error=.
+watch(
+  () => [route.query.connected, route.query.connect_error, accounts.isSuccess.value, connections.isSuccess.value, officialApps.isSuccess.value],
+  ([connected, failed]) => {
+    if (typeof failed === 'string') {
+      message.error(failed, { duration: 8000 })
+      void router.replace({ query: { ...route.query, connect_error: undefined } })
+      return
+    }
+    if (typeof connected !== 'string' || !accounts.isSuccess.value || !connections.isSuccess.value || !officialApps.isSuccess.value) return
+    void router.replace({ query: { ...route.query, connected: undefined } })
+    const account = items.value.find((a) => a.id === connected)
+    if (account) message.success(`「${account.name}」已授权，可以发布了`)
+    askForTarget(connected)
+  },
+  { immediate: true },
+)
 
 async function open(account: Account, kind: 'login' | 'takeover') {
   try {
@@ -179,10 +257,11 @@ async function viewerClosed(session: BrowserSession | null) {
   if (session?.logged_in && account) message.success(`「${account.name}」已登录，可以发布了`)
 }
 
-/** A new account: log in right away when its browser can start. */
+/** A new account: log in (or authorize) right away when it can. */
 async function added(account: Account) {
   await refresh()
-  if (account.environment.runner_online && account.can_use) await open(account, 'login')
+  if (account.official) await connect(account)
+  else if (account.environment.runner_online && account.can_use) await open(account, 'login')
   else message.info(`已添加「${account.name}」。执行节点在线后点「登录」。`)
 }
 
@@ -234,6 +313,13 @@ function onEvent(account: Account, event: AccountEvent) {
       return toggleDisabled(account)
     case 'remove':
       return remove(account)
+    case 'connect':
+      return connect(account)
+    case 'target':
+      targetFor.value = account
+      return
+    case 'disconnect':
+      return disconnectAccount(account)
   }
 }
 </script>
@@ -242,7 +328,7 @@ function onEvent(account: Account, event: AccountEvent) {
   <PageHeader
     title="平台账号"
     :trail="[workspace?.name ?? '', '账号与环境']"
-    description="每个账号有自己的浏览器：登录状态、代理和所在的执行节点都分开保存。同一个账号同一时间只做一件事。"
+    description="国内平台的账号各有自己的浏览器：登录状态、代理和执行节点分开保存；海外平台的账号授权后通过官方接口发布。同一个账号同一时间只做一件事。"
   >
     <template #actions>
       <NButton v-if="isAdmin" secondary data-testid="import-accounts" @click="importing = true">
@@ -256,7 +342,7 @@ function onEvent(account: Account, event: AccountEvent) {
     </template>
   </PageHeader>
 
-  <NAlert v-if="offline && canOperate" type="warning" class="notice" title="没有在线的执行节点">
+  <NAlert v-if="offline && canOperate && browserAccounts" type="warning" class="notice" title="没有在线的执行节点">
     账号的浏览器运行在执行节点上，节点离线时不能登录和发布。「本机」节点随服务启动；其他节点要在那台电脑上运行起来。
     <RouterLink :to="{ name: 'runners', params: { workspaceId } }">查看执行节点</RouterLink>
   </NAlert>
@@ -333,8 +419,8 @@ function onEvent(account: Account, event: AccountEvent) {
     <NEmpty v-if="accounts.isSuccess.value && !items.length" description="还没有平台账号" class="empty">
       <template #extra>
         <ol class="steps tp-muted">
-          <li>添加账号，选择平台和运行浏览器的执行节点</li>
-          <li>点「登录」，在弹出的浏览器画面里扫码或输入验证码</li>
+          <li>添加账号，选择平台；国内平台再选运行浏览器的执行节点</li>
+          <li>国内平台点「登录」，在弹出的浏览器画面里扫码或输入验证码；海外平台点「授权」</li>
           <li>在平台稿里点「发布」，选择这个账号</li>
         </ol>
         <NButton v-if="isAdmin" secondary @click="adding = true">添加账号</NButton>
@@ -349,6 +435,7 @@ function onEvent(account: Account, event: AccountEvent) {
           v-model:checked="checked"
           :accounts="shown"
           :platform="badge"
+          :channel="channel"
           :is-admin="isAdmin"
           :can-operate="canOperate"
           @act="onEvent"
@@ -372,6 +459,7 @@ function onEvent(account: Account, event: AccountEvent) {
         :account="a"
         :platform-name="badge(a).name"
         :platform-short="badge(a).short"
+        :channel="channel(a)"
         :is-admin="isAdmin"
         :can-operate="canOperate"
         @details="onEvent(a, 'details')"
@@ -386,6 +474,9 @@ function onEvent(account: Account, event: AccountEvent) {
         @grants="onEvent(a, 'grants')"
         @toggle-disabled="onEvent(a, 'toggleDisabled')"
         @remove="onEvent(a, 'remove')"
+        @connect="onEvent(a, 'connect')"
+        @target="onEvent(a, 'target')"
+        @disconnect="onEvent(a, 'disconnect')"
       />
     </div>
   </NSpin>
@@ -411,12 +502,28 @@ function onEvent(account: Account, event: AccountEvent) {
     :workspace-id="workspaceId"
     :account="detail"
     :platform="detail ? badge(detail) : null"
+    :channel="detail ? channel(detail) : null"
     :is-admin="isAdmin"
     :can-operate="canOperate"
     @close="detailId = null"
     @act="onEvent"
   />
   <EnvironmentDialog :workspace-id="workspaceId" :account="environment" @close="environment = null" @saved="(environment = null), refresh()" />
+  <PasswordConnectDialog
+    :workspace-id="workspaceId"
+    :account="passwordFor"
+    :platform-name="passwordApp?.name ?? ''"
+    :console-url="passwordApp?.console ?? ''"
+    @close="passwordFor = null"
+    @connected="connectedHere"
+  />
+  <TargetDialog
+    :workspace-id="workspaceId"
+    :account="targetFor"
+    :channel="targetFor ? channel(targetFor) : null"
+    @close="targetFor = null"
+    @saved="(targetFor = null), run(async () => undefined)"
+  />
   <GrantsDialog :workspace-id="workspaceId" :account="granting" @close="granting = null" @saved="(granting = null), refresh()" />
   <BrowserViewer
     :workspace-id="workspaceId"

@@ -7,6 +7,7 @@ export function account(over: Partial<Account> = {}, env: Partial<Account['envir
     platform: 'douyin',
     name: '抖音主号',
     platform_uid: 'dy_001',
+    official: false,
     status: 'active',
     status_label: '正常',
     status_reason: null,

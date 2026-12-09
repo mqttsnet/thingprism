@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { actionMenu, checkBlocked } from './accountActions'
+import { channelInfo } from '@/features/channels/api'
+
+import { actionMenu, checkBlocked, nextStep } from './accountActions'
 import { account } from './testAccount'
 import { checkOutcome } from './useLoginCheck'
 
@@ -33,5 +35,38 @@ describe('login checks', () => {
       tone: 'error',
       text: '「主号」检查没有完成：代理不可用：超时',
     })
+  })
+})
+
+describe('accounts published through official APIs', () => {
+  const official = (over: Parameters<typeof account>[0] = {}) =>
+    account({ platform: 'facebook', official: true, status: 'logged_out', status_label: '未授权', ...over }, { runner_id: null, runner_online: false })
+  const app = { platform: 'facebook', name: 'Facebook', auth: 'oauth', configured: true, client_id: 'c', secret_hint: '…1', scopes: [], console: '', pulls_media: false, targets: '主页' }
+  const connection = {
+    account_id: 'a1',
+    platform: 'facebook',
+    name: '樱花旅行',
+    targets: [{ id: 'p1', name: '樱花旅行主页' }],
+    target_id: null as string | null,
+    expires_at: null,
+    connected_at: '2026-12-01T00:00:00Z',
+    refresh_error: null,
+  }
+
+  it('are authorized instead of logged in, and have no browser to check', () => {
+    expect(nextStep(official(), operator)).toEqual({ label: '授权', event: 'connect', blocked: null })
+    expect(checkBlocked(official())).toContain('官方接口')
+    expect(keys(actionMenu(official(), operator))).toEqual(['details', 'connect', 'pause'])
+    expect(keys(actionMenu(official(), { isAdmin: true, canOperate: true }))).not.toContain('environment')
+  })
+
+  it('ask for a page or board before they can publish', () => {
+    const info = channelInfo(connection, app)
+    expect(info.gap).toBe('还没有选择发布到哪个主页')
+    expect(nextStep(official({ status: 'active' }), operator, info)).toEqual({ label: '选择主页', event: 'target', blocked: null })
+    const chosen = channelInfo({ ...connection, target_id: 'p1' }, app)
+    expect(chosen.target).toBe('樱花旅行主页')
+    expect(nextStep(official({ status: 'active' }), operator, chosen)).toBeNull()
+    expect(keys(actionMenu(official({ status: 'active' }), operator, chosen))).toEqual(['details', 'connect', 'target', 'pause', 'disconnect'])
   })
 })

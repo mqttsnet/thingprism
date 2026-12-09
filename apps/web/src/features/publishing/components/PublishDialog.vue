@@ -130,10 +130,10 @@ const pastStart = computed(() => timing.value === 'later' && (!startAt.value || 
 const canSend = computed(() => plan.value.length > 0 && !blocked.value.length && !pastStart.value)
 
 function warningFor(a: Account): string | null {
-  if (a.status === 'logged_out') return '未登录，登录后才会开始'
+  if (a.status === 'logged_out') return a.official ? '未授权，授权后才会开始' : '未登录，登录后才会开始'
   if (a.status === 'needs_verification') return '平台要求验证，处理后才会开始'
   if (a.paused) return '队列已暂停'
-  if (!a.environment.runner_online) return '执行节点离线'
+  if (!a.official && !a.environment.runner_online) return '执行节点离线'
   return null
 }
 
