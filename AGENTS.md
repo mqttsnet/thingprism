@@ -9,7 +9,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 | `apps/web/` | Vue 3 + TypeScript SPA. `src/app/` holds startup, router, auth and layout. `src/features/<name>/` holds one product area; its `routes.ts` is picked up automatically. `src/shared/` holds UI, the API client and helpers. |
 | `apps/desktop/` | Tauri 2 shell. It starts the server as a sidecar (`sidecar/`, frozen with PyInstaller) and loads the web UI from it. Keep product logic out of the shell. |
 | `e2e/` | Playwright browser tests run against the built image in Docker (`e2e/run.sh`). |
-| `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `migrations/` (Alembic), `cli.py`, `app.py`. Later: `runner/`, `integrations/`, `legacy/`. |
+| `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `migrations/` (Alembic), `cli.py`, `app.py`, `runner/` (the runner), `integrations/` (browser, platforms, llm, web). The old app's importer is `modules/legacy/`. |
 | `contracts/` | `openapi.json` generated from the server. Never edit it by hand: run `make openapi`. |
 | `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
 | `scripts/` | Version sync, image smoke test. |
@@ -30,7 +30,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Errors are raised as `AppError` subclasses and returned as `{"error": {"code", "message", "details"}}`. User-facing messages are in Chinese. Codes are snake_case English.
 - Cookie-authenticated, state-changing requests must send `X-CSRF-Token`. The web client adds it automatically.
 - Frontend: Naive UI components; server state goes through TanStack Vue Query or the session store. Use the generated types (`Schemas['…']`) and never hand-write API types.
-- Look and feel: colours, radius and fonts are defined once in `apps/web/src/app/theme.ts` (coral `#FB9678` for actions, cyan `#03C9D7` for the current location; light and dark). Components use Naive UI's theme or the `--tp-*` CSS variables, never hard-coded colours. Icons come from `@tabler/icons-vue`. Pages start with `shared/ui/PageHeader.vue`; a route joins the side navigation through `meta.nav`, `navGroup` and `navIcon`.
+- Look and feel: colours, radius and fonts are defined once in `apps/web/src/app/theme.ts` (coral `#FB9678` for actions, cyan `#03C9D7` for the current location; light and dark). Components use Naive UI's theme or the `--tp-*` CSS variables, never hard-coded colours. Icons come from `@tabler/icons-vue`. Pages start with `shared/ui/PageHeader.vue`. A feature plugs into the shell without editing it: `meta.nav` (section, label, order, icon, minRole) places a page in the side navigation, whose sections are declared once in `src/app/navigation.ts`; `meta.settings` makes it a settings page; `meta.open` mounts it outside any workspace (invitation links). A feature's `dashboard.ts` adds workbench stats, setup steps and panels, and its `commands.ts` adds 新建 entries, palette commands and search.
 - Stay on TypeScript 5.9. vue-tsc 3.4 crashes on TypeScript 7, and typescript-eslint 8 supports only TS < 6.1.
 - Documents are Tiptap JSON checked by `server/src/thingprism/modules/content/document.py`. A new node or mark type is added there, in `render.py` (exports), in `apps/web/src/shared/ui/DocView.ts` and in the editor extensions, in one change.
 - Outbound HTTP goes through `integrations/` (`llm`, `web`). Pages saved as sources are fetched with `integrations/web/fetch.py`, which only connects to public addresses; never fetch a user-supplied URL another way. Stored API keys are sealed with `core/crypto.py` (`SecretBox`) and shown only as a hint.
@@ -40,4 +40,4 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 
 ## Commands
 
-`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).
+`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).

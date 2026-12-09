@@ -82,7 +82,8 @@ One image runs every role. Personal mode and the desktop app run all roles in a 
 | **Accounts, environments and proxies** | One isolated browser environment and proxy per account. One operation per account at a time. Members take over a session without seeing its cookies | M4 |
 | **Safe publishing** | Frozen snapshots, idempotent requests. Jobs with an unknown outcome wait for a person instead of being retried | M4 |
 | **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); member management and audit log | M0 / M4 |
-| **Insights** | Publishing records, receipts, failure reasons and statistics; legacy data import | M5 |
+| **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated | M5 |
+| **Maintenance** | Redacted diagnostics package, upgrade rehearsal, read-only import from the previous app | M5 |
 | **Deployment** | Docker (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux | M0 |
 
 ## Tech Stack
@@ -196,9 +197,9 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | M0 Project skeleton | Monorepo, CI, migrations, OpenAPI types, first administrator, workspaces, Docker and desktop builds | Done |
 | M1 Authoring | Work library, editor, drafts and revisions, assets, export | Done |
 | M2 AI and sources | Model settings, outlines and drafts, rewriting, suggestions, sources | Done |
-| M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Next |
-| M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Planned |
-| M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Planned |
+| M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Done |
+| M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Done (simulated platforms) |
+| M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Done except the 1.0 release |
 
 Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).
 
