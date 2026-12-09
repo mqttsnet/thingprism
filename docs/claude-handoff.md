@@ -152,6 +152,17 @@
 
 - SOCKS5 代理的端口上如果是别的服务，检测会返回 500；执行节点启动浏览器前的检测也会因此出错。SOCKS 库的异常不是 httpx 的异常，原来没有接住。现在算作「代理连接失败」。
 
+### 登录检查和账号详情（借鉴 RoxyBrowser）
+
+**状态（2026-12-09）**：已完成。取舍见 docs/design-review.md 第 3 节「第三轮借鉴」，接口和流程见 docs/architecture.md「账号、环境与代理」。
+
+- 后端：会话种类 `check` 和租约种类 `check`，`platform_accounts.last_checked_at`（迁移 0008），`AccountOut.checking`，批量改动 `check_login`，`GET /accounts/{id}/activity`（`listAccountActivity`）。服务端逻辑在 `accounts/service.py` 的 `claim_check`、`check_finished`、`start_due_checks` 和 `sweep_sessions`，派发顺序在 `dispatch/service.py` 的 `next_task`（成员会话 → 到期发布 → 登录检查）。执行节点的 `_check` 在 `runner/agent.py`，页面判断在适配器的 `login_state` / `check_login`，发布前的检查也用同一个判断。配置项 `login_check_lead_hours`。
+- 测试：`server/tests/test_login_checks.py` 覆盖检查结果对账号的影响（失效、恢复、验证暂停、检查失败、仍未登录时保留原因、出口变化）、检查给成员和发布让路、批量检查和运营的权限、发布前自动检查的挑选和不重复、排队过久和执行过久的收回；`test_runner.py` 在真实 Chromium 里对模拟平台做三种结果的检查，并确认检查完浏览器会关掉、没有发出任何内容。
+- 前端：`features/accounts/useLoginCheck.ts`（发起检查、等结果、提示），`components/AccountDrawer.vue`（详情面板，链接里的 `?account=`），菜单和批量栏的「检查登录」，卡片和列表上的「检查中」和最近检查时间。操作记录的说明文字抽到 `features/audit/details.ts`，操作记录页和详情面板共用。
+- 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 从账号名称打开详情、从面板检查登录、刷新后面板仍在，批量检查遇到平台验证后暂停，处理后再检查恢复正常。模拟平台的控制函数移到 `e2e/tests/support.ts` 的 `mock`。
+
+**注意**：执行节点协议升到 2，远端执行节点要和服务端一起升级。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。
