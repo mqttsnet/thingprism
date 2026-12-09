@@ -184,6 +184,15 @@ test('@fresh accounts are added from a pasted table and exported for a spreadshe
     await expect(row(page, '导入·家居号')).toContainText('未登录')
   })
 
+  await test.step('the 工作台 lists the accounts to log in and opens them', async () => {
+    await page.goto(`/w/${workspaceId}`)
+    const line = page.getByTestId('attention-item').filter({ hasText: '个账号需要登录' })
+    await expect(line).toBeVisible()
+    await line.getByRole('button', { name: '去登录' }).click()
+    await expect(page).toHaveURL(/[?&]state=logged_out/)
+    await expect(row(page, '导入·美食号')).toBeVisible()
+  })
+
   let exported = ''
   await test.step('the list is exported with the columns an import reads', async () => {
     await page.goto(`/w/${workspaceId}/accounts?q=${encodeURIComponent('导入·')}`)

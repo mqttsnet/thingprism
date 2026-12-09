@@ -20,6 +20,7 @@ export interface Palette {
   successSoft: string
   warningSoft: string
   infoSoft: string
+  errorSoft: string
   page: string
   surface: string
   border: string
@@ -49,6 +50,7 @@ export const lightPalette: Palette = {
   successSoft: '#E6F7F3',
   warningSoft: '#FFF6E5',
   infoSoft: '#EBF3FF',
+  errorSoft: '#FFEDED',
   page: '#F6F6F6',
   surface: '#FFFFFF',
   border: '#E5EAEF',
@@ -66,6 +68,7 @@ export const darkPalette: Palette = {
   successSoft: 'rgba(5, 177, 135, 0.14)',
   warningSoft: 'rgba(255, 174, 31, 0.14)',
   infoSoft: 'rgba(83, 155, 255, 0.14)',
+  errorSoft: 'rgba(249, 77, 77, 0.14)',
   page: '#171C23',
   surface: '#1F2630',
   border: '#333F55',
@@ -175,6 +178,7 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-success-soft': p.successSoft,
     '--tp-warning-soft': p.warningSoft,
     '--tp-info-soft': p.infoSoft,
+    '--tp-error-soft': p.errorSoft,
     '--tp-page': p.page,
     '--tp-surface': p.surface,
     '--tp-border': p.border,

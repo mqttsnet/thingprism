@@ -4,7 +4,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 
 import { useSession } from './auth/session'
 import { featureCommands, matches, searchProviders } from './commands'
-import { dashboardPanels, dashboardStats, setupSteps } from './dashboard'
+import { attentionSources, dashboardPanels, dashboardStats, setupSteps } from './dashboard'
 import { atLeast, navTree, settingsTree } from './navigation'
 import { guard, router } from './router'
 
@@ -88,10 +88,11 @@ describe('commands and the home page', () => {
     expect(matches('作品 视频', '新建作品')).toBe(false)
   })
 
-  it('collects stats, setup steps and panels from features', () => {
-    expect(dashboardStats.map((s) => s.id)).toEqual(['works', 'variants', 'assets', 'publish-attention', 'sources'])
+  it('collects 需要处理, stats, setup steps and panels from features', () => {
+    expect(attentionSources.map((s) => s.id)).toEqual(['publishing', 'accounts', 'variants'])
+    expect(dashboardStats.map((s) => s.id)).toEqual(['works', 'variants', 'assets', 'sources', 'accounts', 'published-week'])
     expect(setupSteps.map((s) => s.id)).toEqual(['ai-model', 'first-work', 'first-asset', 'first-source', 'first-account'])
-    expect(dashboardPanels.map((p) => p.id)).toEqual(['recent-works', 'variants-attention', 'assistant', 'publish-attention'])
+    expect(dashboardPanels.map((p) => p.id)).toEqual(['publish-upcoming', 'recent-works', 'variants-attention', 'assistant'])
     // Every step's command exists.
     for (const step of setupSteps) {
       if (step.action.command) expect(featureCommands.some((c) => c.id === step.action.command)).toBe(true)

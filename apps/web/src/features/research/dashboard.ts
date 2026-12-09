@@ -16,7 +16,7 @@ export const stats: DashboardStat[] = [
     label: '资料',
     icon: IconBookmarks,
     tone: 'success',
-    order: 30,
+    order: 22,
     fetch: countSources,
     to: (workspaceId) => ({ name: 'sources', params: { workspaceId } }),
   },

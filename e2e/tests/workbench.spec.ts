@@ -13,7 +13,7 @@ async function expectWorkspaceHome(page: Page) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   await expect(page.getByText(WORKSPACE, { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '工作台', exact: true })).toBeVisible()
-  await expect(page.getByTestId('stat')).toHaveCount(5)
+  await expect(page.getByTestId('stat')).toHaveCount(6)
 }
 
 test('@fresh first-run setup creates the owner and opens the workspace', async ({ page }) => {
@@ -56,6 +56,11 @@ test('@fresh the workbench, 新建 menu, command palette and settings', async ({
     await expect(steps).toHaveCount(5)
     await expect(steps.and(page.locator('[data-done="true"]'))).toHaveCount(0)
     await expect(page.getByTestId('setup-checklist')).toContainText('接入 AI 模型')
+  })
+
+  await test.step('with nothing to handle yet, the 需要处理 card says so', async () => {
+    await expect(page.getByTestId('attention')).toContainText('没有需要你处理的事')
+    await expect(page.getByTestId('workbench-headline')).toHaveText('一切正常，今天想做点什么？')
   })
 
   await test.step('the account menu shows the role in this workspace', async () => {
