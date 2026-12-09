@@ -41,6 +41,23 @@ services:
       # THINGPRISM_SECRET_KEY_FILE at it. Changing it makes stored API keys unreadable.
       THINGPRISM_SECRET_KEY: ${THINGPRISM_SECRET_KEY:-}
       THINGPRISM_SECRET_KEY_FILE: ${THINGPRISM_SECRET_KEY_FILE:-}
+      # Sign-in with Google or GitHub (optional). Register
+      # <THINGPRISM_PUBLIC_URL>/api/auth/oauth/<google|github>/callback with the provider.
+      # THINGPRISM_GITHUB_URL is for GitHub Enterprise Server; leave it empty for github.com.
+      THINGPRISM_PUBLIC_URL: ${THINGPRISM_PUBLIC_URL:-}
+      THINGPRISM_GOOGLE_CLIENT_ID: ${THINGPRISM_GOOGLE_CLIENT_ID:-}
+      THINGPRISM_GOOGLE_CLIENT_SECRET: ${THINGPRISM_GOOGLE_CLIENT_SECRET:-}
+      THINGPRISM_GITHUB_CLIENT_ID: ${THINGPRISM_GITHUB_CLIENT_ID:-}
+      THINGPRISM_GITHUB_CLIENT_SECRET: ${THINGPRISM_GITHUB_CLIENT_SECRET:-}
+      THINGPRISM_GITHUB_URL: ${THINGPRISM_GITHUB_URL:-}
+      # Mail for registration codes. Registration stays closed until a super admin opens it in
+      # 系统管理 → 注册与登录, which needs THINGPRISM_SMTP_HOST. Security: starttls (default), ssl or none.
+      THINGPRISM_SMTP_HOST: ${THINGPRISM_SMTP_HOST:-}
+      THINGPRISM_SMTP_PORT: ${THINGPRISM_SMTP_PORT:-}
+      THINGPRISM_SMTP_SECURITY: ${THINGPRISM_SMTP_SECURITY:-}
+      THINGPRISM_SMTP_USERNAME: ${THINGPRISM_SMTP_USERNAME:-}
+      THINGPRISM_SMTP_PASSWORD: ${THINGPRISM_SMTP_PASSWORD:-}
+      THINGPRISM_MAIL_FROM: ${THINGPRISM_MAIL_FROM:-}
     volumes:
       - thingprism-data:/data
 

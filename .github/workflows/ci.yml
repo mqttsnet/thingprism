@@ -36,7 +36,7 @@ jobs:
     env:
       THINGPRISM_TEST_DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgresql+psycopg://thingprism:thingprism@127.0.0.1:5432/thingprism' || '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.13"
@@ -54,7 +54,7 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -69,7 +69,7 @@ jobs:
   contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.13"
@@ -91,7 +91,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - id: meta
         run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3

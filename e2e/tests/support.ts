@@ -9,7 +9,7 @@ export const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
 export async function login(page: Page, password = ADMIN.password) {
   await page.locator('input[name=email]').fill(ADMIN.email)
   await page.locator('input[name=password]').fill(password)
-  await page.getByRole('button', { name: '登录' }).click()
+  await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
 /** Log in from the start page and return the workspace ID. */
@@ -38,6 +38,18 @@ export async function newWork(page: Page) {
   await page.getByRole('button', { name: '新建作品' }).click()
   await expect(page).toHaveURL(/\/works\/[0-9a-f-]{36}\/edit$/)
   await expect(editorBody(page)).toBeVisible()
+}
+
+/**
+ * Insert the images picked in the 图片 dialog. Focus goes back to the body text in steps after
+ * that (the dialog returns it when it closes and again when its closing animation ends, the
+ * editor one frame later), so wait for the dialog to be gone: a caption typed before then can
+ * end up in the body text instead.
+ */
+export async function insertImages(page: Page, count: number) {
+  await page.getByRole('button', { name: `插入 ${count} 张图片` }).click()
+  await expect(page.locator('.n-modal')).toBeHidden()
+  await expect(editorBody(page)).toBeFocused()
 }
 
 export async function captionValues(page: Page): Promise<string[]> {

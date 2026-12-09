@@ -7,6 +7,7 @@ import {
   IconMenu2,
   IconMoon,
   IconSun,
+  IconUserCircle,
 } from '@tabler/icons-vue'
 import {
   NAvatar,
@@ -48,7 +49,11 @@ function icon(component: Component, size = 20) {
 
 const isAdmin = computed(() => ['owner', 'admin'].includes(workspace.value?.role ?? ''))
 const menuOptions = computed<MenuOption[]>(() =>
-  navGroups(navItems(router.getRoutes()).filter((item) => !item.adminOnly || isAdmin.value)).map(({ group, items }) => ({
+  navGroups(
+    navItems(router.getRoutes()).filter(
+      (item) => (!item.adminOnly || isAdmin.value) && (!item.superadminOnly || session.user?.is_superadmin),
+    ),
+  ).map(({ group, items }) => ({
     type: 'group',
     key: `group:${group}`,
     label: group,
@@ -71,6 +76,7 @@ const accountOptions = computed<DropdownOption[]>(() => [
       ]),
   },
   { key: 'divider', type: 'divider' },
+  { key: 'account', label: '账号与登录', icon: icon(IconUserCircle, 18) },
   { key: 'logout', label: '退出登录', icon: icon(IconLogout, 18) },
 ])
 
@@ -83,9 +89,12 @@ function switchWorkspace(id: string) {
 }
 
 async function onAccount(key: string) {
-  if (key !== 'logout') return
-  await session.logout()
-  router.replace({ name: 'login' })
+  if (key === 'account') {
+    await router.push({ name: 'account', params: { workspaceId: workspaceId.value } })
+  } else if (key === 'logout') {
+    await session.logout()
+    await router.replace({ name: 'login' })
+  }
 }
 </script>
 

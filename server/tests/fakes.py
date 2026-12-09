@@ -1,6 +1,8 @@
-"""A controllable OpenAI-compatible model and web, served through an httpx2 mock transport."""
+"""A controllable OpenAI-compatible model and web, served through an httpx2 mock transport, and a
+mailer that keeps what it sends."""
 
 import json
+import re
 import socket
 import threading
 from collections.abc import Iterator
@@ -9,6 +11,7 @@ from typing import Any
 
 import httpx2
 
+from thingprism.integrations.mail import MailError, Message
 from thingprism.integrations.web import Outbound
 
 
@@ -107,3 +110,21 @@ def outbound(model: FakeModel, web: FakeWeb) -> Outbound:
         return web.handle(request)
 
     return Outbound(transport=httpx2.MockTransport(handle), resolver=web.resolve)
+
+
+@dataclass
+class FakeMailer:
+    sent: list[Message] = field(default_factory=list)
+    fail: MailError | None = None
+
+    def send(self, message: Message) -> None:
+        if self.fail is not None:
+            raise self.fail
+        self.sent.append(message)
+
+    def code_for(self, email: str) -> str:
+        """The six-digit code in the latest message to ``email``."""
+        message = next(m for m in reversed(self.sent) if m.to == email)
+        found = re.search(r"\b(\d{6})\b", message.text)
+        assert found, message.text
+        return found.group(1)
