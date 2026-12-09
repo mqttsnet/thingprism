@@ -1,4 +1,5 @@
-"""A controllable OpenAI-compatible model and web, served through an httpx2 mock transport."""
+"""A controllable model service (OpenAI and Anthropic protocols) and web, served through an httpx2
+mock transport."""
 
 import json
 import socket
@@ -22,26 +23,44 @@ class Reply:
 
 
 class _SSE(httpx2.SyncByteStream):
-    def __init__(self, pieces: list[str], gate: threading.Event | None) -> None:
+    def __init__(self, pieces: list[str], gate: threading.Event | None, anthropic: bool = False) -> None:
         self.pieces = pieces
         self.gate = gate
+        self.anthropic = anthropic
 
     def __iter__(self) -> Iterator[bytes]:
+        if self.anthropic:
+            yield b'event: message_start\ndata: {"type": "message_start", "message": {"content": []}}\n\n'
         for index, piece in enumerate(self.pieces):
             if self.gate is not None and index == len(self.pieces) - 1:
                 self.gate.wait(10)
-            event = {"choices": [{"index": 0, "delta": {"content": piece}}]}
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
-        yield b"data: [DONE]\n\n"
+            if self.anthropic:
+                event: dict[str, Any] = {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "text_delta", "text": piece},
+                }
+                data = json.dumps(event, ensure_ascii=False)
+                yield f"event: content_block_delta\ndata: {data}\n\n".encode()
+            else:
+                event = {"choices": [{"index": 0, "delta": {"content": piece}}]}
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
+        if self.anthropic:
+            yield b'event: message_stop\ndata: {"type": "message_stop"}\n\n'
+        else:
+            yield b"data: [DONE]\n\n"
 
 
 @dataclass
 class FakeModel:
-    """Answers ``https://model.test/v1/chat/completions``; hosts named ``down.*`` refuse connections."""
+    """Answers ``…/chat/completions`` (OpenAI), ``…/v1/messages`` (Anthropic) and ``…/models``; hosts
+    named ``down.*`` refuse connections. The key ``sk-wrong-0000`` is rejected."""
 
     replies: list[Reply] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
     keys: list[str | None] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)
+    models: list[str] = field(default_factory=lambda: ["demo-model", "writer-large", "writer-mini"])
 
     def queue(self, *replies: Reply) -> None:
         self.replies.extend(replies)
@@ -49,11 +68,16 @@ class FakeModel:
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.host.startswith("down."):
             raise httpx2.ConnectError("connection refused", request=request)
+        key = request.headers.get("authorization") or request.headers.get("x-api-key")
+        self.paths.append(f"{request.method} {request.url.path}")
+        if key in ("Bearer sk-wrong-0000", "sk-wrong-0000"):
+            return httpx2.Response(401, json={"error": {"message": "invalid api key"}})
+        if request.method == "GET" and request.url.path.endswith("/models"):
+            return httpx2.Response(200, json={"object": "list", "data": [{"id": m} for m in self.models]})
+        anthropic = request.url.path.endswith("/v1/messages")
         body = json.loads(request.content)
         self.requests.append(body)
-        self.keys.append(request.headers.get("authorization"))
-        if request.headers.get("authorization") == "Bearer sk-wrong-0000":
-            return httpx2.Response(401, json={"error": {"message": "invalid api key"}})
+        self.keys.append(key)
         reply = self.replies.pop(0) if self.replies else Reply()
         if reply.connect_error:
             raise httpx2.ConnectError("connection refused", request=request)
@@ -62,7 +86,7 @@ class FakeModel:
         text = reply.text
         pieces = [text[i : i + 3] for i in range(0, len(text), 3)] or [""]
         return httpx2.Response(
-            200, headers={"content-type": "text/event-stream"}, stream=_SSE(pieces, reply.gate)
+            200, headers={"content-type": "text/event-stream"}, stream=_SSE(pieces, reply.gate, anthropic)
         )
 
 

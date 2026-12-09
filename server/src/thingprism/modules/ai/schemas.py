@@ -1,9 +1,9 @@
 import enum
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from thingprism.modules.content.schemas import RevisionResult
 
@@ -15,15 +15,19 @@ class Task(enum.StrEnum):
     POLISH = "polish"
     SHORTEN = "shorten"
     REWRITE = "rewrite"
+    ADAPT = "adapt"
+    """Rewrite a platform version for its platform: title, text and topics."""
 
 
 EDIT_TASKS = frozenset({Task.POLISH, Task.SHORTEN, Task.REWRITE})
 """Rewrite a selection: the reply becomes a ``replace`` suggestion."""
 WRITE_TASKS = frozenset({Task.OUTLINE, Task.DRAFT})
 """Write new text for a work: the reply becomes an ``insert`` suggestion."""
+DOCUMENT_TASKS = EDIT_TASKS | WRITE_TASKS | {Task.ADAPT}
+"""Tasks that work on an open document."""
 
 
-class Role(enum.StrEnum):
+class MessageRole(enum.StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
 
@@ -40,6 +44,8 @@ class SuggestionKind(enum.StrEnum):
     """Replace the selection it was made for."""
     INSERT = "insert"
     """Add to the document (at the end, or as the whole body of an empty document)."""
+    ADAPT = "adapt"
+    """Replace a platform version's title, text and topics (``fields``); its pictures stay."""
 
 
 class SuggestionStatus(enum.StrEnum):
@@ -48,6 +54,13 @@ class SuggestionStatus(enum.StrEnum):
     DISCARDED = "discarded"
     REVERTED = "reverted"
     """Accepted, then undone by restoring the revision from before."""
+
+
+class Protocol(enum.StrEnum):
+    OPENAI = "openai"
+    """OpenAI-compatible Chat Completions: ``<base>/chat/completions`` with a Bearer key."""
+    ANTHROPIC = "anthropic"
+    """Anthropic Messages: ``<base>/v1/messages`` with an ``x-api-key`` header."""
 
 
 class KeyStatus(enum.StrEnum):
@@ -60,11 +73,18 @@ class KeyStatus(enum.StrEnum):
 # ---------------------------------------------------------------- providers
 
 
+ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class ProviderOut(BaseModel):
     id: uuid.UUID
     name: str
+    protocol: Protocol
     base_url: str
     model: str
+    """The default model."""
+    models: list[str]
+    """All models members may choose from, the default one first."""
     key_hint: str
     key_status: KeyStatus
     is_default: bool
@@ -77,20 +97,48 @@ class ProviderOut(BaseModel):
 
 class ProviderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    protocol: Protocol = Protocol.OPENAI
     base_url: str = Field(min_length=1, max_length=2048)
-    model: str = Field(min_length=1, max_length=200)
+    model: ModelName
+    models: list[ModelName] = Field(default_factory=list, max_length=50)
     api_key: str | None = Field(default=None, max_length=500)
     is_default: bool = False
 
 
 class ProviderUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
+    protocol: Protocol | None = None
     base_url: str | None = Field(default=None, min_length=1, max_length=2048)
-    model: str | None = Field(default=None, min_length=1, max_length=200)
+    model: ModelName | None = None
+    models: list[ModelName] | None = Field(default=None, max_length=50)
     api_key: str | None = Field(default=None, max_length=500)
     """Leave unset to keep the stored key; an empty string removes it."""
     is_default: bool | None = None
     enabled: bool | None = None
+
+
+class ModelListIn(BaseModel):
+    """Ask a service which models it offers, before or after saving it."""
+
+    protocol: Protocol = Protocol.OPENAI
+    base_url: str = Field(min_length=1, max_length=2048)
+    api_key: str | None = Field(default=None, max_length=500)
+    provider_id: uuid.UUID | None = None
+    """Use this saved configuration's key when ``api_key`` is empty."""
+
+
+class ModelListOut(BaseModel):
+    models: list[str]
+
+
+class ModelChoice(BaseModel):
+    """A model members can pick in a conversation."""
+
+    provider_id: uuid.UUID
+    provider_name: str
+    model: str
+    is_default: bool
+    """The workspace default: the default provider's default model."""
 
 
 class AIStatus(BaseModel):
@@ -100,6 +148,8 @@ class AIStatus(BaseModel):
     message: str | None
     provider_name: str | None
     model: str | None
+    choices: list[ModelChoice] = Field(default_factory=list)
+    """Every model of every enabled provider whose key can be read, the default first."""
 
 
 # ---------------------------------------------------------------- conversations
@@ -146,6 +196,8 @@ class SuggestionOut(BaseModel):
     fragment: list[dict[str, Any]]
     """Document nodes to insert: block nodes, or inline nodes when ``inline``."""
     inline: bool
+    fields: dict[str, Any] = Field(default_factory=dict)
+    """``adapt``: the proposed ``title`` and ``tags``."""
     status: SuggestionStatus
     decided_at: datetime | None
     decided_by_name: str | None
@@ -158,7 +210,7 @@ class SuggestionOut(BaseModel):
 class MessageOut(BaseModel):
     id: uuid.UUID
     conversation_id: uuid.UUID
-    role: Role
+    role: MessageRole
     task: Task
     content: str
     status: MessageStatus
@@ -205,10 +257,16 @@ class MessageCreate(BaseModel):
     draft_version: int | None = Field(default=None, ge=1)
     selection: Selection | None = None
     source_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+    provider_id: uuid.UUID | None = None
+    """The model to answer with; the workspace default when unset."""
+    model: ModelName | None = None
 
 
 class RetryIn(BaseModel):
     request_id: uuid.UUID
+    provider_id: uuid.UUID | None = None
+    """Answer again with another model; the workspace default when unset."""
+    model: ModelName | None = None
 
 
 class SendResult(BaseModel):

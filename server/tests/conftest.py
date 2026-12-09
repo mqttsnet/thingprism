@@ -42,8 +42,9 @@ def database_url(data_dir: Path) -> str:
         return f"sqlite:///{data_dir / 'test.db'}"
     engine = create_db_engine(url)
     with engine.begin() as conn:
-        Base.metadata.drop_all(conn)
-        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        # Drop everything, whatever schema an earlier run left (metadata.drop_all expects the current one).
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
     engine.dispose()
     return url
 
@@ -55,6 +56,7 @@ def settings(data_dir: Path, database_url: str) -> Settings:
         database_url=database_url,
         setup_token=SETUP_TOKEN,
         secret_key=SecretStr(SECRET_KEY),
+        embedded_runner=False,
     )
 
 

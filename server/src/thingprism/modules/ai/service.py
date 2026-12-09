@@ -20,8 +20,9 @@ from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.integrations import llm
 from thingprism.integrations.web import Outbound
 from thingprism.modules.content import service as content
-from thingprism.modules.content.schemas import RestoreIn
+from thingprism.modules.content.schemas import DocumentKind, RestoreIn
 from thingprism.modules.identity import service as identity
+from thingprism.modules.platforms import service as platforms
 from thingprism.modules.research import service as research
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -29,8 +30,8 @@ from . import prompts
 from .models import Conversation, Message, Provider, Suggestion
 from .runner import STALE_SECONDS, Job
 from .schemas import (
+    DOCUMENT_TASKS,
     EDIT_TASKS,
-    WRITE_TASKS,
     AcceptIn,
     AIStatus,
     CitedSource,
@@ -42,13 +43,18 @@ from .schemas import (
     MessageContext,
     MessageCreate,
     MessageOut,
+    MessageRole,
     MessageStatus,
+    ModelChoice,
+    ModelListIn,
+    ModelListOut,
+    Protocol,
     ProviderCreate,
     ProviderOut,
     ProviderUpdate,
+    RetryIn,
     RevertIn,
     RevertResult,
-    Role,
     SendResult,
     SuggestionOut,
     SuggestionStatus,
@@ -63,6 +69,13 @@ TEST_TIMEOUT = httpx2.Timeout(connect=10.0, read=30.0, write=10.0, pool=5.0)
 class InvalidRequest(AppError):
     status = 422
     code = "invalid_ai_request"
+
+
+class ModelServiceError(AppError):
+    """The model service answered with an error, or could not be reached."""
+
+    status = 502
+    code = "model_service_error"
 
 
 def _key_context(provider_id: uuid.UUID) -> str:
@@ -89,12 +102,19 @@ def _key_status(provider: Provider, box: SecretBox) -> KeyStatus:
     return KeyStatus.OK
 
 
+def _offered(provider: Provider) -> list[str]:
+    """The default model first, then the others, without repeats."""
+    return list(dict.fromkeys([provider.model, *(provider.models or [])]))
+
+
 def _provider_out(provider: Provider, box: SecretBox) -> ProviderOut:
     return ProviderOut(
         id=provider.id,
         name=provider.name,
+        protocol=Protocol(provider.protocol),
         base_url=provider.base_url,
         model=provider.model,
+        models=_offered(provider),
         key_hint=provider.key_hint,
         key_status=_key_status(provider, box),
         is_default=provider.is_default,
@@ -106,9 +126,9 @@ def _provider_out(provider: Provider, box: SecretBox) -> ProviderOut:
     )
 
 
-def _base_url(value: str) -> str:
+def _base_url(value: str, protocol: Protocol) -> str:
     try:
-        return llm.normalize_base_url(value)
+        return llm.normalize_base_url(value, protocol.value)
     except llm.InvalidBaseURL as exc:
         raise InvalidRequest(str(exc), code="invalid_base_url") from None
 
@@ -151,8 +171,10 @@ def create_provider(
     provider = Provider(
         workspace_id=ctx.workspace_id,
         name=_unique_name(session, ctx, data.name),
-        base_url=_base_url(data.base_url),
-        model=data.model.strip(),
+        protocol=data.protocol.value,
+        base_url=_base_url(data.base_url, data.protocol),
+        model=data.model,
+        models=_others(data.model, data.models),
         updated_by=ctx.user.id,
     )
     session.add(provider)
@@ -162,6 +184,10 @@ def create_provider(
         _make_default(session, ctx.workspace_id, provider)
     session.flush()
     return _provider_out(provider, box)
+
+
+def _others(default: str, models: list[str]) -> list[str]:
+    return [m for m in dict.fromkeys(models) if m != default]
 
 
 def _set_key(provider: Provider, api_key: str | None, box: SecretBox) -> None:
@@ -179,13 +205,19 @@ def update_provider(
     changed_endpoint = False
     if data.name is not None:
         provider.name = _unique_name(session, ctx, data.name, exclude=provider.id)
-    if data.base_url is not None:
-        url = _base_url(data.base_url)
-        changed_endpoint |= url != provider.base_url
+    protocol = data.protocol or Protocol(provider.protocol)
+    if data.base_url is not None or protocol.value != provider.protocol:
+        url = _base_url(data.base_url if data.base_url is not None else provider.base_url, protocol)
+        changed_endpoint |= url != provider.base_url or protocol.value != provider.protocol
         provider.base_url = url
+        provider.protocol = protocol.value
     if data.model is not None:
-        changed_endpoint |= data.model.strip() != provider.model
-        provider.model = data.model.strip()
+        changed_endpoint |= data.model != provider.model
+        provider.model = data.model
+    if data.models is not None or data.model is not None:
+        provider.models = _others(
+            provider.model, data.models if data.models is not None else _offered(provider)
+        )
     if data.api_key is not None:
         changed_endpoint = True
         _set_key(provider, data.api_key, box)
@@ -215,17 +247,52 @@ def delete_provider(session: Session, ctx: WorkspaceContext, provider_id: uuid.U
             session.flush()
 
 
-def _endpoint(provider: Provider, box: SecretBox) -> llm.Endpoint:
-    api_key = None
+def _api_key(provider: Provider, box: SecretBox) -> str | None:
     if provider.api_key_sealed:
         try:
-            api_key = box.open(provider.api_key_sealed, context=_key_context(provider.id))
+            return box.open(provider.api_key_sealed, context=_key_context(provider.id))
         except SecretUnreadable:
             raise Conflict(
                 "模型密钥无法解密（服务密钥可能已更换），请让管理员在「设置 → AI 模型」中重新填写",
                 code="ai_key_unreadable",
             ) from None
-    return llm.Endpoint(base_url=provider.base_url, model=provider.model, api_key=api_key)
+    return None
+
+
+def _endpoint(provider: Provider, box: SecretBox, model: str | None = None) -> llm.Endpoint:
+    return llm.Endpoint(
+        base_url=provider.base_url,
+        model=model or provider.model,
+        api_key=_api_key(provider, box),
+        protocol="anthropic" if provider.protocol == Protocol.ANTHROPIC else "openai",
+    )
+
+
+def list_models(
+    session: Session, ctx: WorkspaceContext, data: ModelListIn, box: SecretBox, outbound: Outbound
+) -> ModelListOut:
+    """Ask the service which models it offers, with the key typed in the form or the saved one."""
+    base_url = _base_url(data.base_url, data.protocol)
+    api_key = (data.api_key or "").strip() or None
+    if api_key is None and data.provider_id is not None:
+        api_key = _api_key(_provider(session, ctx, data.provider_id), box)
+    try:
+        models = llm.list_models(
+            "anthropic" if data.protocol == Protocol.ANTHROPIC else "openai",
+            base_url,
+            api_key,
+            transport=outbound.transport,
+            timeout=TEST_TIMEOUT,
+        )
+    except llm.LLMError as exc:
+        text = exc.message
+        if exc.kind == "auth":
+            missing = "这个服务需要 API Key，请先填写"
+            text = missing if api_key is None else "API Key 不正确或已失效，请检查后重试"
+        raise ModelServiceError(
+            text, code=f"model_{exc.kind}", details={"detail": exc.detail} if exc.detail else None
+        ) from None
+    return ModelListOut(models=models)
 
 
 def check_provider(
@@ -254,8 +321,12 @@ def check_provider(
     return _provider_out(provider, box)
 
 
+def _enabled(session: Session, workspace_id: uuid.UUID) -> list[Provider]:
+    return [p for p in _providers(session, workspace_id) if p.enabled]
+
+
 def _active_provider(session: Session, workspace_id: uuid.UUID) -> Provider | None:
-    enabled = [p for p in _providers(session, workspace_id) if p.enabled]
+    enabled = _enabled(session, workspace_id)
     return next((p for p in enabled if p.is_default), enabled[0] if enabled else None)
 
 
@@ -277,8 +348,26 @@ def get_status(session: Session, ctx: WorkspaceContext, box: SecretBox) -> AISta
             provider_name=provider.name,
             model=provider.model,
         )
+    choices: list[ModelChoice] = []
+    for candidate in sorted(_enabled(session, ctx.workspace_id), key=lambda p: not p.is_default):
+        if candidate.id != provider.id and _key_status(candidate, box) == KeyStatus.UNREADABLE:
+            continue
+        choices += [
+            ModelChoice(
+                provider_id=candidate.id,
+                provider_name=candidate.name,
+                model=model,
+                is_default=candidate.id == provider.id and model == provider.model,
+            )
+            for model in _offered(candidate)
+        ]
     return AIStatus(
-        available=True, reason=None, message=None, provider_name=provider.name, model=provider.model
+        available=True,
+        reason=None,
+        message=None,
+        provider_name=provider.name,
+        model=provider.model,
+        choices=choices,
     )
 
 
@@ -416,6 +505,7 @@ def _suggestion_out(suggestion: Suggestion, names: dict[uuid.UUID, str]) -> Sugg
             "replacement": suggestion.replacement,
             "fragment": suggestion.fragment,
             "inline": suggestion.inline,
+            "fields": suggestion.fields or {},
             "status": suggestion.status,
             "decided_at": suggestion.decided_at,
             "decided_by_name": names.get(suggestion.decided_by) if suggestion.decided_by else None,
@@ -442,7 +532,7 @@ def _message_outs(session: Session, messages: list[Message]) -> list[MessageOut]
             MessageOut(
                 id=message.id,
                 conversation_id=message.conversation_id,
-                role=Role(message.role),
+                role=MessageRole(message.role),
                 task=Task(message.kind),
                 content=message.content,
                 status=MessageStatus(message.status),
@@ -504,7 +594,7 @@ def _replay(
 ) -> SendResult:
     if existing.conversation_id != conversation.id or existing.created_by != ctx.user.id:
         raise Conflict("这个请求编号已被使用", code="request_id_reused")
-    if existing.role == Role.USER.value:
+    if existing.role == MessageRole.USER.value:
         user = existing
         reply = session.scalars(
             select(Message).where(Message.reply_to_id == user.id).order_by(Message.created_at.desc())
@@ -530,21 +620,28 @@ def _prepare(
     """Check the request and build the model input. Returns (user context, prompt, reply context)."""
     if task in EDIT_TASKS and data.selection is None:
         raise InvalidRequest("请先在正文中选中要处理的文字", code="selection_required")
-    if task in EDIT_TASKS | WRITE_TASKS and data.document_id is None:
+    if task in DOCUMENT_TASKS and data.document_id is None:
         raise InvalidRequest("这个操作需要在作品中使用", code="document_required")
     if task == Task.CHAT and not text.strip():
         raise InvalidRequest("请输入问题", code="text_required")
     if data.selection is not None and data.selection.end <= data.selection.start:
         raise InvalidRequest("选区不正确，请重新选择", code="invalid_selection")
 
-    title = document_text = None
+    title = document_text = platform_rules = None
+    tags: list[str] = []
     user_context = data.model_copy()
     if data.document_id is not None:
         draft = content.get_draft(session, ctx, data.document_id)
         if conversation.work_id is not None and draft.work_id != conversation.work_id:
             raise InvalidRequest("这个对话属于另一篇作品", code="wrong_work")
         title = draft.title
-        document_text = content.plain_text(draft.body)
+        variant = draft.kind == DocumentKind.VARIANT and draft.platform
+        document_text = content.post_text(draft.body) if variant else content.plain_text(draft.body)
+        if task == Task.ADAPT:
+            if not variant or draft.platform is None:
+                raise InvalidRequest("按平台改写只能在平台稿里使用", code="variant_required")
+            platform_rules = platforms.writing_rules(draft.platform, draft.fields)
+            tags = list(draft.fields.get("tags") or [])
         user_context.draft_version = data.draft_version or draft.version
         user_context.base_revision_id = draft.head_revision_id
 
@@ -560,6 +657,8 @@ def _prepare(
         document_text=document_text,
         selection=data.selection.text if data.selection else None,
         sources=[(n, s.title, s.url, s.text) for n, s in enumerate(sources, 1)],
+        platform_rules=platform_rules,
+        tags=tags,
     )
     messages = [
         {
@@ -595,6 +694,7 @@ def _job(
     conversation: Conversation,
     task: Task,
     provider: Provider,
+    model: str,
     box: SecretBox,
     outbound: Outbound,
     prompt: list[dict[str, str]],
@@ -605,7 +705,7 @@ def _job(
         conversation_id=conversation.id,
         workspace_id=conversation.workspace_id,
         task=task,
-        endpoint=_endpoint(provider, box),
+        endpoint=_endpoint(provider, box, model),
         messages=prompt,
         temperature=prompts.TEMPERATURE[task],
         outbound=outbound,
@@ -616,12 +716,29 @@ def _job(
     )
 
 
-def _available_provider(session: Session, ctx: WorkspaceContext, box: SecretBox) -> Provider:
-    status = get_status(session, ctx, box)
-    provider = _active_provider(session, ctx.workspace_id)
-    if not status.available or provider is None:
-        raise Conflict(status.message or "AI 暂不可用", code=f"ai_{status.reason}")
-    return provider
+def _available_provider(
+    session: Session,
+    ctx: WorkspaceContext,
+    box: SecretBox,
+    provider_id: uuid.UUID | None = None,
+    model: str | None = None,
+) -> tuple[Provider, str]:
+    """The provider and model to answer with: the chosen one, or the workspace default."""
+    if provider_id is None:
+        status = get_status(session, ctx, box)
+        provider = _active_provider(session, ctx.workspace_id)
+        if not status.available or provider is None:
+            raise Conflict(status.message or "AI 暂不可用", code=f"ai_{status.reason}")
+        provider_id = provider.id
+    provider = _provider(session, ctx, provider_id)
+    if not provider.enabled:
+        raise Conflict("所选模型已停用，请换一个模型", code="ai_provider_disabled")
+    if _key_status(provider, box) == KeyStatus.UNREADABLE:
+        raise Conflict("所选模型的密钥无法解密，请让管理员重新填写", code="ai_key_unreadable")
+    chosen = model or provider.model
+    if chosen not in _offered(provider):
+        raise InvalidRequest("所选模型不在可用列表中，请刷新后重新选择", code="ai_model_not_offered")
+    return provider, chosen
 
 
 def send_message(
@@ -642,7 +759,7 @@ def send_message(
     if existing is not None:
         return _replay(session, ctx, conversation, existing), None
     _ensure_idle(session, conversation)
-    provider = _available_provider(session, ctx, box)
+    provider, model = _available_provider(session, ctx, box, data.provider_id, data.model)
     request = MessageContext(
         document_id=data.document_id,
         draft_version=data.draft_version,
@@ -654,7 +771,7 @@ def send_message(
     user = Message(
         workspace_id=ctx.workspace_id,
         conversation_id=conversation.id,
-        role=Role.USER.value,
+        role=MessageRole.USER.value,
         kind=data.task.value,
         content=label,
         status=MessageStatus.DONE.value,
@@ -671,11 +788,11 @@ def send_message(
         if existing is None:  # pragma: no cover
             raise
         return _replay(session, ctx, conversation, existing), None
-    reply = _new_reply(session, ctx, conversation, user, provider, reply_context, None)
+    reply = _new_reply(session, ctx, conversation, user, provider, model, reply_context, None)
     if not conversation.title:
         conversation.title = label[:40]
     session.flush()
-    job = _job(reply, conversation, data.task, provider, box, outbound, prompt, user_context)
+    job = _job(reply, conversation, data.task, provider, model, box, outbound, prompt, user_context)
     outs = _message_outs(session, [user, reply])
     return SendResult(message=outs[0], reply=outs[1]), job
 
@@ -686,6 +803,7 @@ def _new_reply(
     conversation: Conversation,
     user: Message,
     provider: Provider,
+    model: str,
     context: MessageContext,
     request_id: uuid.UUID | None,
 ) -> Message:
@@ -693,7 +811,7 @@ def _new_reply(
     reply = Message(
         workspace_id=ctx.workspace_id,
         conversation_id=conversation.id,
-        role=Role.ASSISTANT.value,
+        role=MessageRole.ASSISTANT.value,
         kind=user.kind,
         content="",
         status=MessageStatus.RUNNING.value,
@@ -702,7 +820,7 @@ def _new_reply(
         context=context.model_dump(mode="json"),
         provider_id=provider.id,
         provider_name=provider.name,
-        model=provider.model,
+        model=model,
         heartbeat_at=now,
         created_by=ctx.user.id,
     )
@@ -715,22 +833,23 @@ def retry_message(
     session: Session,
     ctx: WorkspaceContext,
     message_id: uuid.UUID,
-    request_id: uuid.UUID,
+    data: RetryIn,
     box: SecretBox,
     outbound: Outbound,
 ) -> tuple[SendResult, Job | None]:
-    """Generate a new reply to the same question, with the current model settings."""
+    """Generate a new reply to the same question, with the chosen model or the current default."""
+    request_id = data.request_id
     target = _message(session, ctx, message_id)
     conversation = _conversation(session, ctx, target.conversation_id)
     _lock(session, conversation)
     existing = _by_request(session, ctx, request_id)
     if existing is not None:
         return _replay(session, ctx, conversation, existing), None
-    user = target if target.role == Role.USER.value else session.get(Message, target.reply_to_id)
+    user = target if target.role == MessageRole.USER.value else session.get(Message, target.reply_to_id)
     if user is None:  # pragma: no cover
         raise NotFound("消息不存在", code="message_not_found")
     _ensure_idle(session, conversation)
-    provider = _available_provider(session, ctx, box)
+    provider, model = _available_provider(session, ctx, box, data.provider_id, data.model)
     stored = MessageContext.model_validate(user.context or {})
     request = stored.model_copy(update={"base_revision_id": None})
     task = Task(user.kind)
@@ -740,8 +859,8 @@ def retry_message(
     user_context = user_context.model_copy(
         update={"draft_version": stored.draft_version, "base_revision_id": stored.base_revision_id}
     )
-    reply = _new_reply(session, ctx, conversation, user, provider, reply_context, request_id)
-    job = _job(reply, conversation, task, provider, box, outbound, prompt, user_context)
+    reply = _new_reply(session, ctx, conversation, user, provider, model, reply_context, request_id)
+    job = _job(reply, conversation, task, provider, model, box, outbound, prompt, user_context)
     outs = _message_outs(session, [user, reply])
     return SendResult(message=outs[0], reply=outs[1]), job
 

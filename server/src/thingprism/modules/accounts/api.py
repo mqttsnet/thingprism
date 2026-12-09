@@ -1,0 +1,245 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response, status
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.db import DB
+from thingprism.core.errors import ERROR_RESPONSES, AppError
+from thingprism.integrations import proxies as proxy_check
+from thingprism.modules.publishing import service as publishing
+from thingprism.modules.workspace.schemas import Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.runner.protocol import ALLOWED_KEYS
+
+from . import service
+from .hub import SessionHub
+from .schemas import (
+    AccountIn,
+    AccountOut,
+    AccountUpdate,
+    BrowserSessionOut,
+    EnvironmentUpdate,
+    GrantsUpdate,
+    InputBatch,
+    PauseIn,
+    ProxyIn,
+    ProxyOut,
+    RunnerCreated,
+    RunnerIn,
+    RunnerOut,
+    SessionStart,
+)
+
+router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["accounts"], responses=ERROR_RESPONSES)
+Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
+Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
+Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
+
+
+def secret_box(request: Request) -> SecretBox:
+    return request.app.state.secret_box
+
+
+def session_hub(request: Request) -> SessionHub:
+    return request.app.state.session_hub
+
+
+def embedded(request: Request) -> bool:
+    return bool(request.app.state.settings.embedded_runner)
+
+
+Box = Annotated[SecretBox, Depends(secret_box)]
+Hub = Annotated[SessionHub, Depends(session_hub)]
+Embedded = Annotated[bool, Depends(embedded)]
+
+
+# ---------------------------------------------------------------- accounts
+
+
+@router.get("/accounts", operation_id="listAccounts")
+def list_accounts(
+    ctx: Viewer, session: DB, platform: str | None = None, usable: bool = False
+) -> list[AccountOut]:
+    """Platform accounts. ``usable`` keeps only those the member may publish with."""
+    return service.list_accounts(session, ctx, platform=platform, usable=usable)
+
+
+@router.post("/accounts", operation_id="createAccount", status_code=status.HTTP_201_CREATED)
+def create_account(ctx: Admin, session: DB, data: AccountIn, on_server: Embedded) -> AccountOut:
+    return service.create_account(session, ctx, data, embedded=on_server)
+
+
+@router.get("/accounts/{account_id}", operation_id="getAccount")
+def get_account(ctx: Viewer, session: DB, account_id: uuid.UUID) -> AccountOut:
+    return service.get_account(session, ctx, account_id)
+
+
+@router.patch("/accounts/{account_id}", operation_id="updateAccount")
+def update_account(ctx: Admin, session: DB, account_id: uuid.UUID, data: AccountUpdate) -> AccountOut:
+    return service.update_account(session, ctx, account_id, data)
+
+
+@router.delete("/accounts/{account_id}", operation_id="deleteAccount", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(ctx: Admin, session: DB, account_id: uuid.UUID) -> None:
+    """Delete the account and its environment. Queued jobs are cancelled; refused while one runs or
+    waits for review."""
+    service.require_use(session, ctx, account_id)
+    publishing.stop_for_account(session, ctx, account_id)
+    service.delete_account(session, ctx, account_id)
+
+
+@router.put("/accounts/{account_id}/grants", operation_id="setAccountGrants")
+def set_grants(ctx: Admin, session: DB, account_id: uuid.UUID, data: GrantsUpdate) -> AccountOut:
+    return service.set_grants(session, ctx, account_id, data.user_ids)
+
+
+@router.put("/accounts/{account_id}/environment", operation_id="updateEnvironment")
+def update_environment(ctx: Admin, session: DB, account_id: uuid.UUID, data: EnvironmentUpdate) -> AccountOut:
+    return service.update_environment(session, ctx, account_id, data)
+
+
+@router.post("/accounts/{account_id}/pause", operation_id="pauseAccount")
+def pause_account(ctx: Operator, session: DB, account_id: uuid.UUID, data: PauseIn) -> AccountOut:
+    """Stop starting new jobs on this account (running ones finish)."""
+    return service.pause_account(session, ctx, account_id, data.reason)
+
+
+@router.post("/accounts/{account_id}/resume", operation_id="resumeAccount")
+def resume_account(ctx: Operator, session: DB, account_id: uuid.UUID) -> AccountOut:
+    return service.resume_account(session, ctx, account_id)
+
+
+@router.post("/accounts/{account_id}/confirm-exit", operation_id="confirmExit")
+def confirm_exit(ctx: Operator, session: DB, account_id: uuid.UUID) -> AccountOut:
+    """Accept the proxy's new exit address."""
+    return service.confirm_exit(session, ctx, account_id)
+
+
+# ---------------------------------------------------------------- browser sessions
+
+
+def _with_page(out: BrowserSessionOut, hub: SessionHub) -> BrowserSessionOut:
+    _, seq, meta = hub.frame(out.id)
+    return out.model_copy(
+        update={"page_title": meta.title or None, "frame_seq": seq, "url": meta.url or out.url}
+    )
+
+
+@router.post(
+    "/accounts/{account_id}/sessions", operation_id="startBrowserSession", status_code=status.HTTP_201_CREATED
+)
+def start_session(ctx: Operator, session: DB, account_id: uuid.UUID, data: SessionStart) -> BrowserSessionOut:
+    """Open the account's browser on its runner: to log in, or to take over and handle something
+    the platform asks for."""
+    if data.kind.value == "finish":
+        raise AppError("完成发布请从发布任务打开", code="use_job_finish")
+    return service.start_session(session, ctx, account_id, data.kind)
+
+
+@router.get("/browser-sessions/{session_id}", operation_id="getBrowserSession")
+def get_session(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub) -> BrowserSessionOut:
+    return _with_page(service.get_session(session, ctx, session_id), hub)
+
+
+@router.get(
+    "/browser-sessions/{session_id}/frame",
+    operation_id="getBrowserFrame",
+    responses={200: {"content": {"image/jpeg": {}}}, 204: {"description": "No newer frame"}},
+    response_class=Response,
+)
+def get_frame(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub, after: int = 0) -> Response:
+    """The page as the runner sees it (JPEG). ``after``: the frame number the viewer already has."""
+    service.check_session_access(session, ctx, session_id)
+    jpeg, seq, _ = hub.frame(session_id)
+    if jpeg is None or seq <= after:
+        return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
+    return Response(
+        jpeg, media_type="image/jpeg", headers={"X-Frame-Seq": str(seq), "Cache-Control": "no-store"}
+    )
+
+
+@router.post(
+    "/browser-sessions/{session_id}/input",
+    operation_id="sendBrowserInput",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def send_input(ctx: Operator, session: DB, session_id: uuid.UUID, data: InputBatch, hub: Hub) -> None:
+    """Clicks, scrolling, text and a short list of keys, passed to the page in order."""
+    row = service.check_session_access(session, ctx, session_id)
+    if row.status not in ("requested", "open"):
+        raise AppError("浏览器会话已经结束", code="session_closed")
+    for action in data.actions:
+        if action.type == "key" and action.key not in ALLOWED_KEYS:
+            raise AppError("不支持这个按键", code="key_not_allowed", details={"key": action.key})
+        if action.type in ("click", "dblclick", "scroll") and (action.x is None or action.y is None):
+            raise AppError("缺少点击位置", code="missing_position")
+    hub.add_input(session_id, data.actions)
+
+
+@router.post("/browser-sessions/{session_id}/close", operation_id="closeBrowserSession")
+def close_session(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub) -> BrowserSessionOut:
+    service.check_session_access(session, ctx, session_id)
+    service.end_session(session, ctx, session_id, "成员已关闭")
+    hub.close(session_id)
+    return _with_page(service.get_session(session, ctx, session_id), hub)
+
+
+# ---------------------------------------------------------------- proxies
+
+
+@router.get("/proxies", operation_id="listProxies")
+def list_proxies(ctx: Admin, session: DB) -> list[ProxyOut]:
+    return service.list_proxies(session, ctx)
+
+
+@router.post("/proxies", operation_id="createProxy", status_code=status.HTTP_201_CREATED)
+def create_proxy(ctx: Admin, session: DB, data: ProxyIn, box: Box) -> ProxyOut:
+    return service.create_proxy(session, ctx, data, box)
+
+
+@router.put("/proxies/{proxy_id}", operation_id="updateProxy")
+def update_proxy(ctx: Admin, session: DB, proxy_id: uuid.UUID, data: ProxyIn, box: Box) -> ProxyOut:
+    return service.update_proxy(session, ctx, proxy_id, data, box)
+
+
+@router.delete("/proxies/{proxy_id}", operation_id="deleteProxy", status_code=status.HTTP_204_NO_CONTENT)
+def delete_proxy(ctx: Admin, session: DB, proxy_id: uuid.UUID) -> None:
+    service.delete_proxy(session, ctx, proxy_id)
+
+
+@router.post("/proxies/{proxy_id}/check", operation_id="checkProxy")
+def check_proxy(ctx: Admin, session: DB, proxy_id: uuid.UUID, box: Box, request: Request) -> ProxyOut:
+    """Look up the exit address through the proxy (from the server's network)."""
+    url = service.proxy_check_url(session, ctx, proxy_id, box)
+    result = proxy_check.check(url, request.app.state.settings.proxy_check_url)
+    return service.record_proxy_check(session, ctx, proxy_id, result)
+
+
+# ---------------------------------------------------------------- runners
+
+
+@router.get("/runners", operation_id="listRunners")
+def list_runners(ctx: Operator, session: DB, on_server: Embedded) -> list[RunnerOut]:
+    return service.list_runners(session, ctx, embedded=on_server)
+
+
+@router.post("/runners", operation_id="createRunner", status_code=status.HTTP_201_CREATED)
+def create_runner(ctx: Admin, session: DB, data: RunnerIn) -> RunnerCreated:
+    """Register a remote runner. The token is shown once."""
+    return service.create_runner(session, ctx, data)
+
+
+@router.patch("/runners/{runner_id}", operation_id="renameRunner")
+def rename_runner(ctx: Admin, session: DB, runner_id: uuid.UUID, data: RunnerIn) -> RunnerOut:
+    return service.rename_runner(session, ctx, runner_id, data)
+
+
+@router.post("/runners/{runner_id}/token", operation_id="resetRunnerToken")
+def reset_runner_token(ctx: Admin, session: DB, runner_id: uuid.UUID) -> RunnerCreated:
+    return service.reset_runner_token(session, ctx, runner_id)
+
+
+@router.delete("/runners/{runner_id}", operation_id="deleteRunner", status_code=status.HTTP_204_NO_CONTENT)
+def delete_runner(ctx: Admin, session: DB, runner_id: uuid.UUID) -> None:
+    service.delete_runner(session, ctx, runner_id)

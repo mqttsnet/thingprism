@@ -20,3 +20,12 @@ class NewUser(BaseModel):
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     display_name: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=10, max_length=256)
+
+
+class ProfileUpdate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=10, max_length=256)

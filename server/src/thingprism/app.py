@@ -1,5 +1,6 @@
 """FastAPI assembly. ``create_app`` is the single entry point (uvicorn factory and tests)."""
 
+import json
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism import __version__
-from thingprism.core import health, migrate
+from thingprism.core import health, logbuffer, migrate
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
@@ -20,12 +21,21 @@ from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import CSRFMiddleware, new_token
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.integrations.web import Outbound
+from thingprism.modules.accounts import api as accounts_api
+from thingprism.modules.accounts.service import SessionHub
 from thingprism.modules.ai import api as ai_api
 from thingprism.modules.ai.runner import Runner
+from thingprism.modules.audit import api as audit_api
 from thingprism.modules.content import api as content_api
+from thingprism.modules.diagnostics import api as diagnostics_api
+from thingprism.modules.dispatch import api as dispatch_api
+from thingprism.modules.dispatch import embedded
 from thingprism.modules.identity import api as identity_api
 from thingprism.modules.identity import service as identity
+from thingprism.modules.insights import api as insights_api
 from thingprism.modules.media import api as media_api
+from thingprism.modules.platforms import api as platforms_api
+from thingprism.modules.publishing import api as publishing_api
 from thingprism.modules.research import api as research_api
 from thingprism.modules.workspace import api as workspace_api
 
@@ -35,6 +45,7 @@ log = logging.getLogger("thingprism")
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     settings.ensure_data_dir()
+    logbuffer.install()
     engine = create_db_engine(settings.resolved_database_url)
     if settings.auto_migrate:
         migrate.upgrade(engine, backup_dir=settings.data_dir / "backups")
@@ -43,9 +54,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.ai_runner = Runner(session_factory)
+        embedded.recover(session_factory)
+        sweeper = embedded.Sweeper(session_factory, app.state.session_hub)
+        sweeper.start()
+        runners = None
+        if settings.embedded_runner:
+            runners = embedded.EmbeddedRunners(
+                session_factory,
+                data_dir=settings.data_dir,
+                box=app.state.secret_box,
+                hub=app.state.session_hub,
+                store=app.state.blob_store,
+                check_url=settings.proxy_check_url,
+                max_browsers=settings.runner_max_browsers,
+                origins=_platform_origins(settings),
+            )
+            runners.start()
         try:
             yield
         finally:
+            sweeper.stop()
+            if runners is not None:
+                runners.stop()
             app.state.ai_runner.shutdown()
 
     app = FastAPI(
@@ -63,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.blob_store.remove_stale_temp()
     app.state.secret_box = SecretBox(settings.load_secret_key())
     app.state.outbound = Outbound()
+    app.state.session_hub = SessionHub()
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
@@ -71,12 +102,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(workspace_api.router)
     app.include_router(media_api.router)
     app.include_router(content_api.router)
+    app.include_router(platforms_api.router)
     app.include_router(research_api.router)
     app.include_router(ai_api.router)
+    app.include_router(audit_api.router)
+    app.include_router(accounts_api.router)
+    app.include_router(publishing_api.router)
+    app.include_router(insights_api.router)
+    app.include_router(diagnostics_api.router)
+    app.include_router(dispatch_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)
     return app
+
+
+def _platform_origins(settings: Settings) -> dict[str, str] | None:
+    if not settings.platform_origins:
+        return None
+    origins = json.loads(settings.platform_origins)
+    log.warning("Platform sites are redirected for testing: %s", origins)
+    return {str(k): str(v) for k, v in origins.items()}
 
 
 def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> str | None:

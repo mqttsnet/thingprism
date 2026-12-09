@@ -42,10 +42,29 @@ def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
         backup = str(_backup_sqlite(url, backup_dir, current))
         log.info("Backed up database before migration: %s", backup)
     log.info("Migrating schema %s -> %s", current or "(empty)", head)
-    with engine.begin() as connection:
-        config = alembic_config(url)
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
+    with engine.connect() as connection:
+        sqlite = connection.dialect.name == "sqlite"
+        if sqlite:
+            # On SQLite a batch migration rebuilds the table (copy, drop, rename). With foreign keys
+            # on, dropping the old table runs its ON DELETE actions and empties every child table, so
+            # they stay off for the upgrade and are checked once it is done. The pragma has no effect
+            # inside a transaction, so it is set before the first one begins.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
+        try:
+            config = alembic_config(url)
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            if sqlite:
+                broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise RuntimeError(f"migration left {len(broken)} broken foreign keys, e.g. {broken[0]}")
+            connection.commit()
+        finally:
+            if sqlite:
+                connection.rollback()
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+                connection.commit()
     return backup
 
 
