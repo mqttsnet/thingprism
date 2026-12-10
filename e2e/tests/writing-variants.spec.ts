@@ -148,6 +148,9 @@ test('@fresh a work becomes platform versions that are checked, follow the maste
     await page.keyboard.press('Enter')
     await page.keyboard.type(ADDED)
     await saved
+    // On a fast machine the toast of the platform version's save above is still up: let it go, so
+    // the one below is this save's.
+    await expect(page.getByText('已保存为新的修订')).toBeHidden()
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await expect(page.getByText('已保存为新的修订')).toBeVisible()
 
