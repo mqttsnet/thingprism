@@ -1,14 +1,17 @@
 name: Release
 
-# Publishes the server image to Docker Hub when a version tag (vX.Y.Z) is pushed, or on demand
-# (Run workflow) for the version in /VERSION on the chosen branch.
+# Publishes the server image to Docker Hub. Releases come from main only: push the tag vX.Y.Z on a
+# commit of main, or run this workflow (Run workflow) on main, which tags the commit itself.
 #
-#   candidate  build amd64 + arm64 once and push it by digest only (no tag yet)
-#   verify     smoke test and browser e2e (SQLite and PostgreSQL) on that digest, on both architectures
-#   publish    tag the verified digest X.Y.Z, X.Y and latest, read the tags back, create the GitHub release
+#   candidate  check where the release comes from, build amd64 + arm64 once, push it by digest only
+#   verify     smoke test, browser e2e (SQLite and PostgreSQL) and upgrade rehearsals from the
+#              published images (scripts/upgrade-release.sh) on that digest, on both architectures
+#   publish    tag the verified digest X.Y.Z, X.Y and latest, read the tags back, create the release
 #
-# 0.0.x versions are previews: publishing one again overwrites its tags. From 0.1.0 on a published
-# version tag is immutable, and the candidate job refuses to build a version that already exists.
+# Every release has a new version: a published X.Y.Z is never overwritten, so bump VERSION
+# (make version-sync) first. X.Y and latest only move forward along main: the commit they point at
+# must be an ancestor of the new one, so users are never moved onto another branch's build. A
+# prerelease (X.Y.Z-rc.1) gets only its own tag.
 #
 # Repository secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN (a Docker Hub access token with
 # read and write access to mqttsnet/thingprism). See docs/release-maintenance.md.
@@ -34,18 +37,46 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tags: ${{ steps.version.outputs.tags }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # main and the tags, for the ancestry checks
       - id: version
-        name: Version
+        name: Released from main, with a new version
         run: |
           version="$(cat VERSION)"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match VERSION ($version)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::VERSION ($version) is not X.Y.Z or X.Y.Z-prerelease"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match VERSION ($version)"
+              exit 1
+            fi
+          elif [ "$GITHUB_REF_NAME" != main ]; then
+            echo "::error::Releases are published from main only, and this run is on $GITHUB_REF_NAME. Merge into main, then run Release on main or push the tag v$version."
+            exit 1
+          elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version is already released. Bump VERSION (make version-sync) for a new release."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main. Releases are published from main only."
             exit 1
           fi
           node scripts/sync-version.mjs --check
+          python3 scripts/released_migrations.py --all
+          if [[ "$version" == *-* ]]; then
+            echo "tags=$version" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=$version ${version%.*} latest" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -53,18 +84,35 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Version tag is free
+      - name: The version is new and the moving tags follow main
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          TAGS: ${{ steps.version.outputs.tags }}
         run: |
-          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
-            if [[ "$VERSION" == 0.0.* ]]; then
-              echo "::warning::$IMAGE:$VERSION exists and will be overwritten (0.0.x preview)"
-            else
-              echo "::error::$IMAGE:$VERSION is already published; bump VERSION instead"
+          # Prints the commit an image tag was built from, nothing when the tag does not exist yet.
+          revision() {
+            local out
+            if ! out="$(docker buildx imagetools inspect "$IMAGE:$1" --format '{{json .Image}}' 2>&1)"; then
+              if grep -qi 'not found' <<<"$out"; then return 0; fi
+              echo "$out" >&2
+              return 1
+            fi
+            jq -r 'if has("config") then . else (to_entries | map(.value) | first) end
+              | .config.Labels["org.opencontainers.image.revision"] // "unknown"' <<<"$out"
+          }
+          for tag in $TAGS; do
+            rev="$(revision "$tag")"
+            [ -z "$rev" ] && continue
+            if [ "$tag" = "$VERSION" ]; then
+              echo "::error::$IMAGE:$VERSION is already published (commit $rev). Every release gets a new version: bump VERSION (make version-sync)."
               exit 1
             fi
-          fi
+            if ! git cat-file -e "$rev^{commit}" 2> /dev/null || ! git merge-base --is-ancestor "$rev" "$GITHUB_SHA"; then
+              echo "::error::$IMAGE:$tag was built from $rev, which is not an ancestor of $GITHUB_SHA. Moving it would put its users on a build that lacks theirs."
+              exit 1
+            fi
+            echo "$IMAGE:$tag moves forward from $rev"
+          done
       - id: build
         uses: docker/build-push-action@v6
         with:
@@ -95,6 +143,7 @@ jobs:
       DIGEST: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -102,6 +151,8 @@ jobs:
       - run: docker pull "$IMAGE@$DIGEST"
       - run: ./scripts/smoke.sh "$IMAGE@$DIGEST"
       - run: ./e2e/run.sh "$IMAGE@$DIGEST" personal team
+      - name: Upgrade from the published images
+        run: ./scripts/upgrade-release.sh "$IMAGE@$DIGEST" "$IMAGE"
 
   publish:
     needs: [candidate, verify]
@@ -110,6 +161,7 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.candidate.outputs.version }}
+      TAGS: ${{ needs.candidate.outputs.tags }}
       DIGEST: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
@@ -118,25 +170,14 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: tags
-        name: Choose tags
-        run: |
-          # A prerelease (X.Y.Z-rc.1) gets only its own tag; a release also moves X.Y and latest.
-          if [[ "$VERSION" == *-* ]]; then
-            echo "list=$VERSION" >> "$GITHUB_OUTPUT"
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "list=$VERSION ${VERSION%.*} latest" >> "$GITHUB_OUTPUT"
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Tag the verified digest
         run: |
           args=()
-          for tag in ${{ steps.tags.outputs.list }}; do args+=(--tag "$IMAGE:$tag"); done
+          for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
           docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
       - name: Read the tags back
         run: |
-          for tag in ${{ steps.tags.outputs.list }}; do
+          for tag in $TAGS; do
             got="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
             if [ "$got" != "$DIGEST" ]; then
               echo "::error::$IMAGE:$tag resolves to $got, expected $DIGEST"
@@ -154,8 +195,6 @@ jobs:
           echo "revision=$(jq -r .schema_head health.json)" >> "$GITHUB_OUTPUT"
           docker rm -f release-probe
       - name: GitHub release
-        # A manual run has no tag to attach a release to; it only republishes the image.
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -169,21 +208,18 @@ jobs:
             echo "| | |"
             echo "| --- | --- |"
             echo "| Image | [\`mqttsnet/thingprism\`](https://hub.docker.com/r/mqttsnet/thingprism) |"
-            echo "| Tags | \`${{ steps.tags.outputs.list }}\` |"
+            echo "| Tags | \`$TAGS\` |"
             echo "| Digest | \`$DIGEST\` |"
             echo "| Platforms | linux/amd64, linux/arm64 |"
             echo "| Commit | \`$GITHUB_SHA\` |"
             echo "| Schema revision | \`${{ steps.schema.outputs.revision }}\` |"
             echo
-            echo "Upgrade: back up the data volume, pull the new tag or digest, recreate the container, check \`/api/health\`."
+            echo "Upgrade: \`docker compose pull && docker compose up -d\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Downgrades are not supported. See docs/release-maintenance.md."
           } > notes.md
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            # Only a 0.0.x preview gets this far a second time (see "Version tag is free").
-            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
-          else
-            flags=()
-            if [ "${{ steps.tags.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
-            gh release create "$GITHUB_REF_NAME" --title "ThingPrism $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
-          fi
+          flags=()
+          if [ "${{ needs.candidate.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
+          # A manual run on main creates the tag here; a tag push already has it.
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "ThingPrism $VERSION" \
+            --notes-file notes.md --generate-notes "${flags[@]}"
       - run: |
-          echo "Published ${IMAGE}:{${{ steps.tags.outputs.list }}} = $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published ${IMAGE}:{${TAGS// /,}} = $DIGEST" >> "$GITHUB_STEP_SUMMARY"

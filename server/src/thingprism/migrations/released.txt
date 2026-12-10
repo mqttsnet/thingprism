@@ -1,0 +1,23 @@
+# Migrations that a published image ships, with the SHA-256 of each file (oldest first).
+#
+# Databases out there have run these: never edit, rename or delete one, and never reuse its number.
+# Change the schema with a new migration instead. The server tests check this list; the Release
+# workflow refuses to publish an image whose migrations are not all listed here. Before a release,
+# `make release-migrations` appends the new ones; commit the result.
+#
+# 0001-0013 shipped in mqttsnet/thingprism:0.0.1 (sha256:7fd61537…, commit 4716bcea). The sign-in
+# preview image (sha256:1193de70…, commit 9a21c910) shipped its own 0004 and 0005, which are 0012
+# and 0013 here; core/migrate.py moves its databases onto this history.
+14dd0631525c24e807d9a1d45ec16f4d54c6f96436c802c85b3551ee12717227  0001_identity_workspace.py
+01e3956d29881892fd3955341e0d30da985c0d60b4c4250fd9324ac33e90f3cc  0002_content_and_media.py
+c06c23e1960000f3aef21049d475681bacbc2bc47fa952ddb84b49001127110c  0003_ai_and_research.py
+c147d54e7a66ad19354118943dfa29528bd10b1db6397cf94541a6a55707e44f  0004_ai_protocols.py
+49e09f1de6f89e643206dab2a5e009b5b61ef20fc641923bcb4d0283f57a86e1  0005_platform_variants.py
+442d205ce4a07356067c3575cf99274801f7150ab1f20b54da3f06b8de6966cd  0006_accounts_and_publishing.py
+b7cdce7afc1f7e9cca1a15ca3152252082962366beeac41bc4d200d75aa637a9  0007_legacy_imports.py
+f467163334d6c4fe17977890d1e2818c516db97fb2235877d50c972ee2af0803  0008_login_checks.py
+c7554d1e63a39f96297f13d0273a5e7abbf5b19a1a932ca65bc04adb7b0cfb03  0009_mail_and_notifications.py
+6e89a8726e0a03fd804f51bc77b4bdb682008fa82970af256afde95d68c7eccd  0010_ai_tasks_and_mcp_tokens.py
+b665992c20bccc50c064f6f4666300af1073581f811a8de8d034e13d08e35166  0011_official_platform_apis.py
+53efd64c5eb00929c55970f570dbe2cedcd09d12e48807846dac7501252ea547  0012_user_identities.py
+e5b608074740b562ccc0564a9ff07f6b11745cb260f276303589a32366755781  0013_registration_and_superadmin.py

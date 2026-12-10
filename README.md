@@ -202,7 +202,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-Migrations run when the new version starts. On SQLite a backup is written to `/data/backups/` first; on PostgreSQL, take a `pg_dump` before you upgrade. With `docker run`, pull the image and recreate the container on the same volume. See [Release and maintenance](docs/release-maintenance.md).
+Migrations run when the new version starts. On SQLite a backup is written to `/data/backups/` first; on PostgreSQL, take a `pg_dump` before you upgrade. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading data from the previous release (SQLite and PostgreSQL) and from every earlier published image. See [Release and maintenance](docs/release-maintenance.md).
 
 ### Desktop app (macOS, Windows, Linux)
 
@@ -220,7 +220,7 @@ make dev       # API with hot reload + Vite at http://127.0.0.1:5173 (setup toke
 make dev-mock  # the same, with stand-in platform sites to log in and publish to
 make check     # format, lint, types, unit tests, OpenAPI contract, version sync
 make test-pg   # backend tests on PostgreSQL
-make image && make smoke && make upgrade && make e2e   # image smoke test, upgrade rehearsal, browser tests on SQLite and PostgreSQL
+make image && make smoke && make upgrade-release && make e2e   # image smoke test, upgrade from the published images, browser tests on SQLite and PostgreSQL
 ```
 
 Run `make help` for every target.

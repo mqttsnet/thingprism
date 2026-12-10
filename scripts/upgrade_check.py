@@ -83,10 +83,12 @@ def verify() -> None:
     health = call("GET", "/api/health")
     check(health["status"] == "ok" and health["schema_revision"] == health["schema_head"], f"schema {state['schema']} → {health['schema_revision']}")
     if state["schema"] == health["schema_revision"]:
-        # Same schema on both sides (a re-published tag): nothing migrates, so no backup is taken.
+        # Same schema on both sides: nothing migrates, so no backup is taken.
         print("ok: the schema did not change, so no backup was needed")
+    elif health["database"] == "sqlite":
+        check(len(list(Path("/data/backups").glob("*.sqlite3"))) == 1, "one backup was taken before migrating")
     else:
-        check(any(Path("/data/backups").glob("*")), "a backup was taken before migrating")
+        print("ok: PostgreSQL is backed up by its operator (pg_dump), not by the server")
     call("POST", "/api/auth/login", {"email": state["email"], "password": state["password"]})
     ws = f"/api/workspaces/{state['workspace']}"
     work = call("GET", f"{ws}/works/{state['work']}")
@@ -104,6 +106,17 @@ def verify() -> None:
     check([r["kind"] for r in runners] == ["embedded"], "the workspace got its built-in runner (本机)")
     check(call("GET", f"{ws}/insights")["totals"]["works"] == 0, "new pages work on upgraded data (复盘)")
     check(isinstance(call("GET", f"{ws}/accounts"), list), "the account list reads upgraded data (登录检查)")
+    # The upgraded data takes writes: a new revision of the old work, a new work and a new file.
+    body = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "升级后接着写。"}]}]}
+    call("POST", f"{ws}/documents/{state['document']}/revisions", {"title": "升级前的作品", "body": body, "draft_version": draft["version"]})
+    revisions = call("GET", f"{ws}/documents/{state['document']}/revisions")
+    check([r["number"] for r in sorted(revisions, key=lambda r: r["number"])] == [1, 2], "the old work takes a new revision")
+    texts = [n["content"][0]["text"] for n in call("GET", f"{ws}/documents/{state['document']}/draft")["body"]["content"] if n["type"] == "paragraph"]
+    check(texts == ["升级后接着写。"], "its draft holds the new text")
+    work = call("POST", f"{ws}/works", {"title": "升级后的作品"})
+    check(call("GET", f"{ws}/works/{work['id']}")["title"] == "升级后的作品", "a new work can be created")
+    asset = call("POST", f"{ws}/assets?filename=after.png", raw=PNG + b"after")
+    check(call("GET", f"{ws}/assets/{asset['id']}/content") == PNG + b"after", "a new file can be stored")
 
 
 if __name__ == "__main__":

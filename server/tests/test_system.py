@@ -31,7 +31,8 @@ def test_health_reports_schema(client: TestClient, app: FastAPI) -> None:
 def test_models_match_migrations(app: FastAPI) -> None:
     """Fails when a model changes without a matching Alembic migration."""
     with app.state.engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        context = MigrationContext.configure(conn, opts={"include_name": migrate.include_name})
+        diff = compare_metadata(context, Base.metadata)
     assert diff == []
 
 
@@ -136,7 +137,8 @@ def test_database_from_the_sign_in_preview_upgrades(tmp_path: Path, preview: str
             1,
         )
         assert connection.scalar(text("SELECT subject FROM user_identities")) == "42"
-        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+        context = MigrationContext.configure(connection, opts={"include_name": migrate.include_name})
+        assert compare_metadata(context, Base.metadata) == []
 
 
 def test_sqlite_backup_is_readable(tmp_path: Path) -> None:

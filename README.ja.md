@@ -202,7 +202,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、直前のリリース（SQLite と PostgreSQL）と、それ以前に公開したすべてのイメージからのアップグレードを検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
 
 ### デスクトップアプリ（macOS・Windows・Linux）
 
@@ -220,7 +220,7 @@ make dev       # API のホットリロード + Vite（http://127.0.0.1:5173、�
 make dev-mock  # 同上。アカウントのログインと投稿は模擬プラットフォームのページに接続
 make check     # フォーマット、lint、型、ユニットテスト、OpenAPI 契約、バージョン整合性
 make test-pg   # PostgreSQL でバックエンドテストを実行
-make image && make smoke && make upgrade && make e2e   # イメージのスモークテスト、アップグレードのリハーサル、SQLite と PostgreSQL でのブラウザテスト
+make image && make smoke && make upgrade-release && make e2e   # イメージのスモークテスト、公開済みイメージからのアップグレード、SQLite と PostgreSQL でのブラウザテスト
 ```
 
 `make help` ですべてのターゲットを確認できます。

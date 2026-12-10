@@ -78,6 +78,15 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    try:
+        _run(args)
+    except migrate.SchemaMismatch as exc:
+        # The database belongs to another build: say so plainly and stop, without a traceback.
+        logging.getLogger("thingprism").error("%s", exc)
+        sys.exit(STARTUP_FAILURE)
+
+
+def _run(args: argparse.Namespace) -> None:
     if args.command in ("api", "all"):
         _serve(args)
     elif args.command == "runner":
@@ -86,7 +95,9 @@ def main(argv: list[str] | None = None) -> None:
         settings = Settings()
         settings.ensure_data_dir()
         backup = migrate.upgrade(
-            create_db_engine(settings.resolved_database_url), settings.data_dir / "backups"
+            create_db_engine(settings.resolved_database_url),
+            settings.data_dir / "backups",
+            build=settings.build,
         )
         if backup:
             print(f"backup: {backup}")
@@ -163,7 +174,7 @@ def _import_legacy(args: argparse.Namespace) -> None:
     settings = Settings()
     settings.ensure_data_dir()
     engine = create_db_engine(settings.resolved_database_url)
-    migrate.upgrade(engine, settings.data_dir / "backups")
+    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
     if data.running:
         print("注意：旧版工作台还开着。建议先退出旧版再导入（导入只读取旧版数据，不会修改它）。")
     store = LocalBlobStore(settings.data_dir / "blobs")
