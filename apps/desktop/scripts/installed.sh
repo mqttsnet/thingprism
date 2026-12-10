@@ -8,7 +8,10 @@
 #   .exe / .msi   Windows: silent install (NSIS for the current user, MSI for the machine).
 #   .deb / .rpm   Linux: installed with apt or dnf in a clean container (Ubuntu 24.04, Debian 12,
 #                 Fedora 42), so a missing dependency is not hidden by what the runner has.
-#   .AppImage     Linux: run directly, as downloaded, with only libfuse2 added.
+#   .AppImage     Linux: run directly, as downloaded. The runner is a server without a desktop, so
+#                 it first gets what every desktop has and an AppImage leaves out on purpose: the
+#                 graphics driver libraries (EGL, GL, GBM). Ubuntu 22.04 and later also need
+#                 libfuse2, which a user installs once for every AppImage.
 #
 # Logs go to installed-logs/. Needs Docker for .deb and .rpm, and Node.js for the others.
 set -euo pipefail
@@ -75,7 +78,7 @@ case "$pkg" in
     exit 0
     ;;
   *.AppImage)
-    sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2t64 xvfb dbus-x11 >/dev/null
+    sudo apt-get update -qq && sudo apt-get install -y -qq libfuse2t64 libegl1 libgl1 libgles2 libgbm1 xvfb dbus-x11 >/dev/null
     chmod +x "$pkg"
     dbus-run-session -- xvfb-run -a node "$smoke" "$pkg"
     exit 0
