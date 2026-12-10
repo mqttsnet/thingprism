@@ -221,7 +221,8 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.candidate.result == 'success' || needs.candidate.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      # Let both architectures finish: a failure on one says more next to the other's result.
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -262,6 +263,15 @@ jobs:
       - run: ./e2e/run.sh "$CANDIDATE" personal team
       - name: Upgrade from the published images
         run: ./scripts/upgrade-release.sh "$CANDIDATE" "$IMAGE"
+      - name: Keep the browser test traces and the server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.arch }}
+          if-no-files-found: ignore
+          path: |
+            e2e/test-results/
+            e2e/logs/
 
   release:
     needs: [prepare, ci, assets, candidate, verify]
