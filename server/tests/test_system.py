@@ -1,3 +1,4 @@
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy import inspect, text
 from thingprism.app import create_app
 from thingprism.core import migrate
 from thingprism.core.config import Settings
-from thingprism.core.db import create_db_engine
+from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.ids import uuid7
 from thingprism.models import Base
 
@@ -38,6 +39,46 @@ def test_models_match_migrations(app: FastAPI) -> None:
 
 def test_upgrade_is_idempotent(app: FastAPI) -> None:
     assert migrate.upgrade(app.state.engine) is None
+
+
+def test_sqlite_savepoint_waits_for_a_concurrent_write(tmp_path: Path) -> None:
+    """A savepoint opened before the transaction's first write holds SQLite's write lock from the
+    start. Otherwise its first read pins a snapshot, and a commit from another connection before its
+    first write makes that write fail at once with "database is locked", busy_timeout or not. Batch
+    account deletes failed this way while the runner wrote its heartbeat."""
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'lock.db'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE t (id INTEGER PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO t VALUES (1)"))
+    factory = create_session_factory(engine)
+    errors: list[BaseException] = []
+    written = threading.Event()
+
+    def write_elsewhere() -> None:
+        try:
+            with factory() as other:
+                other.execute(text("INSERT INTO t VALUES (2)"))
+                other.commit()
+        except BaseException as exc:  # reported by the assertion below
+            errors.append(exc)
+        finally:
+            written.set()
+
+    writer = threading.Thread(target=write_elsewhere)
+    with factory() as session:
+        with session.begin_nested():
+            assert session.execute(text("SELECT id FROM t")).scalars().all() == [1]
+            writer.start()
+            # Without the lock, the other connection commits here and the insert below is refused.
+            written.wait(timeout=1)
+            session.execute(text("INSERT INTO t VALUES (3)"))
+        session.commit()
+    writer.join(timeout=30)
+
+    assert errors == []
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM t ORDER BY id")).scalars().all() == [1, 2, 3]
+    engine.dispose()
 
 
 def test_fresh_sqlite_database_migrates_to_head(tmp_path: Path) -> None:

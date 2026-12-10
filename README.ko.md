@@ -206,12 +206,16 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 ### 데스크톱 앱(macOS, Windows, Linux)
 
+[최신 릴리스](https://github.com/mqttsnet/thingprism/releases/latest)에서 사용하는 시스템에 맞는 설치 파일을 내려받으세요. macOS는 `.dmg`(Apple 실리콘 또는 Intel), Windows x64는 `-setup.exe` 또는 `.msi`, Linux x64와 arm64는 `.deb`, `.rpm`, `.AppImage`입니다. 내려받은 파일은 릴리스의 `SHA256SUMS.txt`로 검증할 수 있습니다. 설치 파일은 아직 코드 서명이 되어 있지 않습니다. macOS에서는 처음 열 때 「시스템 설정 → 개인정보 보호 및 보안」에서 허용하고, Windows에서는 SmartScreen 경고에서 「추가 정보 → 실행」을 선택하세요.
+
+설치 파일을 직접 빌드하려면:
+
 ```bash
 pnpm install
 pnpm --filter @thingprism/desktop build
 ```
 
-빌드 과정에서 서버와 웹 UI를 사이드카로 묶고, `apps/desktop/src-tauri/target/release/bundle/` 아래에 플랫폼별 설치 파일을 만듭니다. Rust 툴체인이 없다면 `make desktop-linux`로 Docker에서 Linux 패키지를 빌드할 수 있습니다. 데스크톱 빌드는 아직 코드 서명이 되어 있지 않습니다. 자세한 내용은 [apps/desktop](apps/desktop/README.md)을 참고하세요.
+빌드 과정에서 서버와 웹 UI를 사이드카로 묶고, `apps/desktop/src-tauri/target/release/bundle/` 아래에 플랫폼별 설치 파일을 만듭니다. Rust 툴체인이 없다면 `make desktop-linux`로 Docker에서 Linux 패키지를 빌드할 수 있습니다. 자세한 내용은 [apps/desktop](apps/desktop/README.md)을 참고하세요.
 
 ### 개발
 

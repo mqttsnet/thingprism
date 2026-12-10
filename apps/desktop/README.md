@@ -2,6 +2,8 @@
 
 The desktop app packages the ThingPrism server and web UI for macOS, Windows and Linux. It works the same way as personal mode in Docker, with SQLite and the data kept in the OS app-data folder.
 
+Installers for every release are on the [GitHub releases page](https://github.com/mqttsnet/thingprism/releases/latest), with a `SHA256SUMS.txt`.
+
 > [!IMPORTANT]
 > Desktop builds are not code-signed yet. macOS builds have an ad-hoc signature only: allow the app under **System Settings → Privacy & Security** the first time you open it. Windows shows a SmartScreen prompt. Signing, notarization and automatic updates will be added before the first desktop release.
 
@@ -26,7 +28,7 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 |---|---|---|---|
 | Data | `~/Library/Application Support/com.mqttsnet.thingprism` | `%APPDATA%\com.mqttsnet.thingprism` | `~/.local/share/com.mqttsnet.thingprism` |
 | Server log | `~/Library/Logs/com.mqttsnet.thingprism/server.log` | `%LOCALAPPDATA%\com.mqttsnet.thingprism\logs\server.log` | `~/.local/share/com.mqttsnet.thingprism/logs/server.log` |
-| Packages | `.app`, `.dmg` | NSIS `.exe`, `.msi` | `.deb`, `.rpm`, `.AppImage` |
+| Packages | `.dmg` (Apple silicon, Intel) | NSIS `-setup.exe`, `.msi` (x64) | `.deb`, `.rpm`, `.AppImage` (x64, arm64) |
 
 ## Build
 
@@ -63,6 +65,10 @@ node apps/desktop/scripts/smoke.mjs apps/desktop/src-tauri/target/release/thingp
 ```
 
 The test starts the app with a temporary data folder and waits until the bundled server is healthy and the web UI is open. It then checks that first-run setup is pending, kills the app, and verifies that the server stopped as well. CI runs it on macOS, Windows and Linux (`.github/workflows/desktop.yml`).
+
+## Releases
+
+`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
 
 ## Development
 

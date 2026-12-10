@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar
 
 from fastapi import Depends, Request
-from sqlalchemy import DateTime, Dialect, Engine, MetaData, create_engine, event
+from sqlalchemy import Connection, DateTime, Dialect, Engine, MetaData, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -59,6 +59,7 @@ def create_db_engine(url: str) -> Engine:
     engine = create_engine(url, **kwargs)
     if engine.dialect.name == "sqlite":
         event.listen(engine, "connect", _sqlite_pragmas)
+        event.listen(engine, "savepoint", _sqlite_write_lock_before_savepoint)
     return engine
 
 
@@ -68,6 +69,20 @@ def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.execute("PRAGMA busy_timeout=30000")
     cursor.close()
+
+
+def _sqlite_write_lock_before_savepoint(conn: Connection, _name: str | None) -> None:
+    """Take the write lock before a savepoint opens the transaction.
+
+    pysqlite begins a transaction only before an INSERT, UPDATE or DELETE, so reads outside one see
+    the latest data. A SAVEPOINT outside one opens a deferred transaction instead: its first read
+    pins a snapshot, and if another connection (the runner's heartbeat, the scheduler) commits
+    before its first write, SQLite refuses that write at once with "database is locked"
+    (SQLITE_BUSY_SNAPSHOT), without waiting out busy_timeout. A savepoint is where a change begins,
+    so begin it as a write: BEGIN IMMEDIATE waits for the lock like any other write."""
+    dbapi_connection = conn.connection.dbapi_connection
+    if dbapi_connection is not None and not dbapi_connection.in_transaction:
+        dbapi_connection.execute("BEGIN IMMEDIATE")
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
