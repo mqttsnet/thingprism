@@ -22,13 +22,15 @@ from thingprism.core.security import (
     tokens_match,
     verify_password,
 )
-from thingprism.integrations.mail import Message
+from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
 
 from .models import AuthSession, EmailCode, SystemSettings, User, UserIdentity
 from .schemas import (
     IdentityOut,
     NewUser,
+    PasswordChange,
+    ProfileUpdate,
     RegisterIn,
     RegistrationSettings,
     UserOut,
@@ -56,6 +58,45 @@ def display_names(session: Session, user_ids: Collection[uuid.UUID | None]) -> d
         return {}
     rows = session.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
     return {user_id: name for user_id, name in rows}
+
+
+def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, UserOut]:
+    wanted = set(user_ids)
+    if not wanted:
+        return {}
+    return {u.id: UserOut.model_validate(u) for u in session.scalars(select(User).where(User.id.in_(wanted)))}
+
+
+def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
+    return session.scalar(select(User.id).where(User.email == normalize_email(email)))
+
+
+def email_exists(session: Session, email: str) -> bool:
+    return bool(
+        session.scalar(select(func.count()).select_from(User).where(User.email == normalize_email(email)))
+    )
+
+
+def update_profile(session: Session, user: UserOut, data: ProfileUpdate) -> UserOut:
+    record = session.get(User, user.id)
+    if record is None:  # pragma: no cover - the session's user exists
+        raise Unauthorized("请先登录")
+    record.display_name = data.display_name.strip()
+    session.flush()
+    return UserOut.model_validate(record)
+
+
+def change_password(session: Session, user: UserOut, data: PasswordChange, keep_token: str | None) -> None:
+    """Set a new password and end the user's other sessions."""
+    record = session.get(User, user.id)
+    if record is None or not verify_password(record.password_hash, data.current_password):
+        raise Forbidden("当前密码不正确", code="wrong_password")
+    record.password_hash = hash_password(data.new_password)
+    keep = token_digest(keep_token) if keep_token else ""
+    for auth in session.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
+        if auth.token_digest != keep:
+            session.delete(auth)
+    session.flush()
 
 
 def create_user(session: Session, data: NewUser, *, is_superadmin: bool = False) -> UserOut:
@@ -130,6 +171,12 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
+def optional_user(request: Request, session: DB) -> UserOut | None:
+    """FastAPI dependency: the logged-in user, or None."""
+    token = request.cookies.get(SESSION_COOKIE)
+    return user_for_token(session, token) if token else None
+
+
 def current_user(request: Request, session: DB) -> UserOut:
     """FastAPI dependency: the logged-in user, or 401."""
     token = request.cookies.get(SESSION_COOKIE)
@@ -140,6 +187,8 @@ def current_user(request: Request, session: DB) -> UserOut:
 
 
 CurrentUser = Annotated[UserOut, Depends(current_user)]
+
+OptionalUser = Annotated[UserOut | None, Depends(optional_user)]
 
 
 def require_superadmin(user: CurrentUser) -> UserOut:
@@ -308,9 +357,9 @@ def new_code(session: Session, email: str) -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def code_message(email: str, code: str) -> Message:
+def code_message(email: str, code: str) -> Mail:
     minutes = int(CODE_TTL.total_seconds() // 60)
-    return Message(
+    return Mail(
         to=email,
         subject=f"ThingPrism 注册验证码 {code}",
         text=(

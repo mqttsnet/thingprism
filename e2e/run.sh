@@ -8,10 +8,16 @@
 #   4. tear the stack down, volumes included
 #
 # The Playwright container joins the stack's network as `e2e-runner`; the tests serve a scripted
-# model, search service, GitHub and mail server there (e2e/tests/mock-services.ts). Personal mode
-# lets ThingPrism generate its secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
+# model, search service, GitHub and mail server there (e2e/tests/mock-services.ts).
+# deploy/compose/compose.e2e.yaml adds stand-in platform sites (tools/mock-platforms) as
+# `mock-platforms`, which accounts log in and publish to. Personal mode lets ThingPrism generate its
+# secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
 #
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
+#
+# E2E_ARGS passes extra Playwright arguments, e.g. to run some files while iterating (the
+# first-run setup in workbench.spec.ts has to be among them):
+#   E2E_ARGS="tests/workbench.spec.ts tests/writing-variants.spec.ts" e2e/run.sh thingprism:local personal
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -52,10 +58,11 @@ run_tests() {
     -e E2E_BASE_URL=http://thingprism:8736 \
     -e E2E_DATABASE="$(database "$mode")" \
     -e E2E_SETUP_TOKEN="$token" \
+    -e E2E_MOCK_PLATFORMS=http://mock-platforms:9100 \
     -w /workspace "$PLAYWRIGHT_IMAGE" \
     bash -c "npm install -g --silent --no-fund pnpm@\$(node -p \"require('./package.json').packageManager.split('@')[1]\") \
       && pnpm install --frozen-lockfile --filter @thingprism/e2e >/dev/null \
-      && cd e2e && npx playwright test --grep '$grep'"
+      && cd e2e && npx playwright test --grep '$grep' ${E2E_ARGS:-}"
 }
 
 for mode in "${MODES[@]}"; do
@@ -64,7 +71,7 @@ for mode in "${MODES[@]}"; do
   port="$(host_port "$mode")"
   export THINGPRISM_IMAGE="$IMAGE" THINGPRISM_PORT="$port" THINGPRISM_DB_PASSWORD="e2e-$$-db"
   if [ "$mode" = team ]; then export THINGPRISM_SECRET_KEY="e2e-$$-synthetic-secret-key"; else unset THINGPRISM_SECRET_KEY; fi
-  dc() { docker compose -p "$project" -f "$file" "$@"; }
+  dc() { docker compose -p "$project" -f "$file" -f "$ROOT/deploy/compose/compose.e2e.yaml" "$@"; }
 
   echo "=== ${mode}: start (${IMAGE}, port ${port})"
   dc down -v --remove-orphans >/dev/null 2>&1 || true

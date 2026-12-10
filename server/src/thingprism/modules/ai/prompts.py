@@ -31,6 +31,13 @@ TASKS: dict[Task, str] = {
     Task.REWRITE: (
         "按要求改写「要处理的文字」；没有要求时，换一种表达方式重写。不改变事实。只输出改写后的文字。"
     ),
+    Task.ADAPT: (
+        "把作品改写成适合目标平台发布的版本：按平台规则调整标题、篇幅、语气和分段，保留事实和核心信息，"
+        "不要编造参数、价格、经历或数据。正文用纯文本，不用 Markdown 标题、加粗或列表符号以外的格式。"
+        "严格按下面的格式输出，不要输出其他内容：\n"
+        "标题：（一行标题）\n正文：\n（正文，可以分多段）\n"
+        "话题：（用空格分开的话题，不带 # 号；平台不用话题时留空）"
+    ),
 }
 
 LABELS: dict[Task, str] = {
@@ -40,6 +47,7 @@ LABELS: dict[Task, str] = {
     Task.POLISH: "润色选中的文字",
     Task.SHORTEN: "缩写选中的文字",
     Task.REWRITE: "改写选中的文字",
+    Task.ADAPT: "按平台改写",
 }
 
 TEMPERATURE: dict[Task, float] = {
@@ -49,6 +57,7 @@ TEMPERATURE: dict[Task, float] = {
     Task.POLISH: 0.3,
     Task.SHORTEN: 0.3,
     Task.REWRITE: 0.7,
+    Task.ADAPT: 0.7,
 }
 
 INLINE_NOTE = "要处理的文字是一个段落中的一部分：输出一段连续的文字，不要用标题、列表或其他 Markdown 格式。"
@@ -70,9 +79,13 @@ def user_prompt(
     document_text: str | None,
     selection: str | None,
     sources: list[tuple[int, str, str | None, str]],
+    platform_rules: str | None = None,
+    tags: list[str] | None = None,
 ) -> str:
     """Assemble the request: work, sources, instruction and the text to work on."""
     parts: list[str] = []
+    if platform_rules:
+        parts.append(f"平台规则：\n{platform_rules}")
     if title is not None:
         parts.append(f"作品标题：{title or '（未命名）'}")
     if document_text is not None and task not in EDIT_TASKS:
@@ -80,6 +93,8 @@ def user_prompt(
         if len(text) > DOCUMENT_CHARS:
             text = text[:DOCUMENT_CHARS] + "\n……（后文省略）"
         parts.append(f"作品当前内容：\n{text}" if text else "作品当前内容：（空）")
+    if tags:
+        parts.append("现有话题：" + " ".join(tags))
     if sources:
         blocks = []
         for n, name, url, text in sources:

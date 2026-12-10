@@ -116,6 +116,92 @@ def test_providers_are_managed_by_admins_with_sealed_keys(
     assert client.get(f"{ai}/status").json()["available"] is True
 
 
+def test_providers_speak_either_protocol_and_offer_several_models(
+    client: TestClient, workspace_id: str, model: FakeModel
+) -> None:
+    ai = _ai(workspace_id)
+    # The form asks the service for its models with the key typed in, before saving.
+    listed = client.post(
+        f"{ai}/models",
+        json={"protocol": "anthropic", "base_url": "https://model.test/v1", "api_key": "sk-test-0002"},
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {"models": ["demo-model", "writer-large", "writer-mini"]}
+    assert model.paths[-1] == "GET /v1/models"
+
+    provider = _provider(
+        client,
+        workspace_id,
+        name="ThingRoute",
+        protocol="anthropic",
+        base_url="https://model.test/v1/messages",
+        model="writer-large",
+        models=["writer-mini", "writer-large", "writer-mini"],
+        api_key="sk-test-0002",
+    )
+    assert provider["protocol"] == "anthropic"
+    assert provider["base_url"] == "https://model.test"
+    assert provider["models"] == ["writer-large", "writer-mini"]
+
+    # Later, the saved key is used when none is typed; a wrong key is reported.
+    again = client.post(
+        f"{ai}/models",
+        json={"protocol": "anthropic", "base_url": "https://model.test", "provider_id": provider["id"]},
+    )
+    assert again.json()["models"] == ["demo-model", "writer-large", "writer-mini"]
+    assert model.paths[-1] == "GET /v1/models"
+    wrong = client.post(
+        f"{ai}/models", json={"base_url": "https://model.test/v1", "api_key": "sk-wrong-0000"}
+    )
+    assert wrong.status_code == 502
+    assert wrong.json()["error"]["code"] == "model_auth"
+
+    second = _provider(client, workspace_id, name="本地", model="local-a")
+    status = client.get(f"{ai}/status").json()
+    assert [(c["provider_name"], c["model"], c["is_default"]) for c in status["choices"]] == [
+        ("ThingRoute", "writer-large", True),
+        ("ThingRoute", "writer-mini", False),
+        ("本地", "local-a", False),
+    ]
+
+    # A member picks another model for one message; the reply records it.
+    conversation = _conversation(client, workspace_id)
+    sent = _send(
+        client, workspace_id, conversation, text="你好", provider_id=provider["id"], model="writer-mini"
+    )
+    assert sent.status_code == 201, sent.text
+    reply = _wait(client, workspace_id, sent.json()["reply"]["id"])
+    assert reply["status"] == "done"
+    assert reply["model"] == "writer-mini"
+    assert model.requests[-1]["model"] == "writer-mini"
+    assert "system" in model.requests[-1]
+
+    # Retry with another provider (OpenAI protocol this time).
+    retried = client.post(
+        f"{ai}/messages/{sent.json()['reply']['id']}/retry",
+        json={"request_id": str(uuid.uuid4()), "provider_id": second["id"]},
+    )
+    assert retried.status_code == 201, retried.text
+    assert _wait(client, workspace_id, retried.json()["reply"]["id"])["model"] == "local-a"
+    assert model.paths[-1] == "POST /v1/chat/completions"
+
+    not_offered = _send(
+        client, workspace_id, conversation, text="hi", provider_id=provider["id"], model="gpt-x"
+    )
+    assert not_offered.status_code == 422
+    assert not_offered.json()["error"]["code"] == "ai_model_not_offered"
+    client.patch(f"{ai}/providers/{second['id']}", json={"enabled": False})
+    disabled = _send(client, workspace_id, conversation, text="hi", provider_id=second["id"])
+    assert disabled.json()["error"]["code"] == "ai_provider_disabled"
+
+    # Switching protocol re-checks the address for that protocol.
+    switched = client.patch(f"{ai}/providers/{provider['id']}", json={"protocol": "openai"})
+    assert switched.json()["base_url"] == "https://model.test"
+    assert switched.json()["checked_at"] is None
+    trimmed = client.patch(f"{ai}/providers/{provider['id']}", json={"models": ["writer-large", "x-1"]})
+    assert trimmed.json()["models"] == ["writer-large", "x-1"]
+
+
 def test_check_records_whether_the_model_answers(
     client: TestClient, workspace_id: str, model: FakeModel
 ) -> None:
@@ -444,3 +530,54 @@ def test_manual_editing_works_while_the_model_is_down(
     assert editor.autosave("青瓷", doc(para("一边等一边改。"))).status_code == 200
     assert _wait(client, workspace_id, sent["reply"]["id"])["status"] == "failed"
     assert editor.save("青瓷", doc(para("一边等一边改。")))["created"] is True
+
+
+def test_adapting_a_platform_version_proposes_title_text_and_topics(
+    client: TestClient, workspace_id: str, model: FakeModel
+) -> None:
+    _provider(client, workspace_id)
+    editor, conversation = _work_with_text(client, workspace_id)
+    base = f"/api/workspaces/{workspace_id}"
+    work = client.post(
+        f"{base}/works/{editor.work['id']}/variants", json={"platforms": ["xiaohongshu"]}
+    ).json()
+    variant_id = work["documents"][1]["id"]
+    draft = client.get(f"{base}/documents/{variant_id}/draft").json()
+
+    model.queue(
+        Reply(
+            text="**标题：** 青瓷杯｜春天的颜色\n正文：\n## 釉色\n这只杯子的颜色很好看。\n\n第二段。\n"
+            "话题：#青瓷 陶艺、 手作"
+        )
+    )
+    sent = _send(
+        client,
+        workspace_id,
+        conversation,
+        task="adapt",
+        document_id=variant_id,
+        draft_version=draft["version"],
+    ).json()
+    assert sent["message"]["content"] == "按平台改写"
+    suggestion = _wait(client, workspace_id, sent["reply"]["id"])["suggestion"]
+    assert suggestion["kind"] == "adapt"
+    assert suggestion["fields"] == {"title": "青瓷杯｜春天的颜色", "tags": ["青瓷", "陶艺", "手作"]}
+    assert suggestion["replacement"] == "釉色\n这只杯子的颜色很好看。\n\n第二段。"
+    assert suggestion["fragment"] == [
+        para("釉色"),
+        para("这只杯子的颜色很好看。"),
+        {"type": "paragraph"},
+        para("第二段。"),
+    ]
+    prompt = model.requests[0]["messages"][-1]["content"]
+    assert "目标平台：小红书（图文）" in prompt and "标题不超过 20 个字" in prompt
+    assert "话题：" in model.requests[0]["messages"][0]["content"]
+
+    on_master = _send(client, workspace_id, conversation, task="adapt", document_id=editor.document_id)
+    assert on_master.json()["error"]["code"] == "variant_required"
+
+    # Without labels the whole reply is taken as text.
+    model.queue(Reply(text="只有正文的回复。"))
+    plain = _send(client, workspace_id, conversation, task="adapt", document_id=variant_id).json()
+    suggestion = _wait(client, workspace_id, plain["reply"]["id"])["suggestion"]
+    assert (suggestion["fields"], suggestion["replacement"]) == ({"tags": []}, "只有正文的回复。")

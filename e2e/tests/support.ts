@@ -1,10 +1,29 @@
 import { deflateSync, inflateRawSync } from 'node:zlib'
 
-import { expect, type Page, type Response } from '@playwright/test'
+import { expect, type Locator, type Page, type Response } from '@playwright/test'
 
 export const ADMIN = { email: 'admin@e2e.test', name: 'E2E Admin', password: 'e2e-password-123' }
+/** Joins through an invitation link in the publishing tests. */
+export const OPERATOR = { email: 'operator@e2e.test', name: 'E2E Operator', password: 'e2e-operator-123' }
 export const WORKSPACE = 'E2E 工作区'
 export const DATABASE = process.env.E2E_DATABASE ?? 'sqlite'
+
+export const MOCK_PLATFORMS = process.env.E2E_MOCK_PLATFORMS ?? 'http://127.0.0.1:9100'
+
+interface MockState {
+  posts: Record<string, { title: string; text: string; files: string[] }[]>
+  logged_in: Record<string, boolean>
+}
+
+/** Read or steer the stand-in platform sites (tools/mock-platforms): state, reset, mode, login, logout. */
+export async function mock(action: string, body: Record<string, unknown> = {}): Promise<MockState> {
+  const response = await fetch(`${MOCK_PLATFORMS}/_mock/${action}`, {
+    method: action === 'state' ? 'GET' : 'POST',
+    ...(action === 'state' ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+  })
+  expect(response.ok, `mock ${action}`).toBe(true)
+  return (await response.json()) as MockState
+}
 
 export async function login(page: Page, password = ADMIN.password) {
   await page.locator('input[name=email]').fill(ADMIN.email)
@@ -32,12 +51,49 @@ export function draftSaved(page: Page, text: string): Promise<Response> {
 export const editorBody = (page: Page) => page.locator('.tp-editor')
 export const captions = (page: Page) => page.getByLabel('图注', { exact: true })
 
-/** Create a work from the 创作 page and wait for the editor. */
+/** Open a page from the side navigation. */
+export async function nav(page: Page, label: string) {
+  await page.getByRole('menuitem', { name: label, exact: true }).click()
+}
+
+/** Run an action from the sidebar's 新建 menu. */
+export async function createFromMenu(page: Page, label: string) {
+  await page.getByRole('button', { name: '新建', exact: true }).click()
+  await page.locator('.n-dropdown-option').filter({ hasText: label }).click()
+}
+
+/** Create a work from the 新建 menu and wait for the editor. */
 export async function newWork(page: Page) {
-  await page.getByRole('menuitem', { name: '创作' }).click()
-  await page.getByRole('button', { name: '新建作品' }).click()
+  await createFromMenu(page, '新建作品')
   await expect(page).toHaveURL(/\/works\/[0-9a-f-]{36}\/edit$/)
   await expect(editorBody(page)).toBeVisible()
+}
+
+/** Open an AI model service form: 使用其他服务 on the first visit, 添加模型服务 afterwards. */
+export async function addModelService(page: Page) {
+  const first = page.getByRole('button', { name: '使用其他服务' })
+  if (await first.isVisible()) await first.click()
+  else await page.getByRole('button', { name: '添加模型服务' }).click()
+  return page.locator('.n-modal')
+}
+
+/**
+ * Type a new entry into a Naive UI select that accepts its own values (models, topics) and press
+ * Enter. Its text input stays hidden until the select is opened, so open it first.
+ */
+export async function addToSelect(scope: Locator | Page, label: string, value: string) {
+  await openSelect(scope, label)
+  const input = scope.getByLabel(label, { exact: true })
+  await input.fill(value)
+  await input.press('Enter')
+}
+
+/** Open a Naive UI select by the label of its input. */
+export async function openSelect(scope: Locator | Page, label: string) {
+  await scope
+    .getByLabel(label, { exact: true })
+    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " n-base-selection ")][1]')
+    .click()
 }
 
 /**
@@ -50,6 +106,7 @@ export async function insertImages(page: Page, count: number) {
   await page.getByRole('button', { name: `插入 ${count} 张图片` }).click()
   await expect(page.locator('.n-modal')).toBeHidden()
   await expect(editorBody(page)).toBeFocused()
+  await expect(captions(page)).toHaveCount(count)
 }
 
 export async function captionValues(page: Page): Promise<string[]> {

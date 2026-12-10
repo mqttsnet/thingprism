@@ -165,7 +165,7 @@ def test_system_overview_and_test_mail(client: TestClient, owner: dict, mailer: 
     assert sent.json() == {"to": OWNER["email"]}
     assert [m.to for m in mailer.sent] == [OWNER["email"]]
 
-    mailer.fail = MailError("refused", "535 authentication failed")
+    mailer.fail = MailError("auth_failed", "邮件服务拒绝了用户名或密码", "535 authentication failed")
     failed = client.post("/api/admin/system/mail-test")
     assert failed.status_code == 502
     assert "拒绝" in failed.json()["error"]["message"]
@@ -179,7 +179,7 @@ def test_without_mail(client: TestClient, owner: dict) -> None:
 
 def test_migration_makes_the_earliest_user_super_admin(tmp_path: Path) -> None:
     url = f"sqlite:///{tmp_path / 'old.db'}"
-    command.upgrade(alembic_config(url), "0004")
+    command.upgrade(alembic_config(url), "0011")
     engine = create_db_engine(url)
     now = datetime.now(UTC).replace(tzinfo=None)
     with engine.begin() as conn:

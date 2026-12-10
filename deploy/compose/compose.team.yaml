@@ -2,8 +2,11 @@
 #
 #   THINGPRISM_DB_PASSWORD=change-me docker compose -f deploy/compose/compose.team.yaml up -d
 #
-# The worker (scheduler) and runner (browser execution) join this file as separate services when
-# they land (M1 / M4); the image and data layout stay the same. Put an HTTPS reverse proxy in
+# The service runs the API, the scheduler and a built-in runner: the browsers of the platform
+# accounts, with their profiles in the data volume. Runners on other machines (another network
+# exit, a member's computer) use the same image; add one under 执行节点 in the web UI, which shows
+# the `thingprism runner --server … --token …` command to start it. Set
+# THINGPRISM_EMBEDDED_RUNNER=false to publish only through those. Put an HTTPS reverse proxy in
 # front and set THINGPRISM_COOKIE_SECURE=true before exposing it beyond localhost.
 
 name: thingprism-team
@@ -51,7 +54,7 @@ services:
       THINGPRISM_GITHUB_CLIENT_SECRET: ${THINGPRISM_GITHUB_CLIENT_SECRET:-}
       THINGPRISM_GITHUB_URL: ${THINGPRISM_GITHUB_URL:-}
       # Mail for registration codes. Registration stays closed until a super admin opens it in
-      # 系统管理 → 注册与登录, which needs THINGPRISM_SMTP_HOST. Security: starttls (default), ssl or none.
+      # 设置 → 系统 → 注册与登录, which needs THINGPRISM_SMTP_HOST. Security: starttls (default), ssl or none.
       THINGPRISM_SMTP_HOST: ${THINGPRISM_SMTP_HOST:-}
       THINGPRISM_SMTP_PORT: ${THINGPRISM_SMTP_PORT:-}
       THINGPRISM_SMTP_SECURITY: ${THINGPRISM_SMTP_SECURITY:-}

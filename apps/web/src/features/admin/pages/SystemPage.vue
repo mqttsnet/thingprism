@@ -6,7 +6,6 @@ import { computed, reactive, ref, watch } from 'vue'
 import { PROVIDER_ICONS } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
 import { ApiError } from '@/shared/api/client'
-import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { putRegistration, sendTestMail, useSystem } from '../api'
 
@@ -62,7 +61,6 @@ const callbackBase = computed(() => system.data.value?.public_url ?? globalThis.
 </script>
 
 <template>
-  <PageHeader title="注册与登录" :trail="['系统管理']" />
   <NResult v-if="!isSuperadmin" status="403" title="需要超级管理员权限" description="只有超级管理员可以修改注册与登录设置。" />
   <div v-else-if="system.data.value" class="sections">
     <NCard title="用户注册" data-testid="registration-settings">

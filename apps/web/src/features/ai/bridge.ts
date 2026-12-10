@@ -33,4 +33,6 @@ export interface AssistantBridge {
   /** Load a draft the server restored (undoing an accepted suggestion). */
   replace(draft: Draft): void
   draftVersion(): number
+  /** Set for platform versions: the platform's name. The assistant then offers 「按平台改写」. */
+  platformName?: () => string | null
 }

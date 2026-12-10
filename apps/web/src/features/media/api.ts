@@ -8,6 +8,7 @@ export type AssetKind = Schemas['AssetKind']
 
 export const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm'
 export const ACCEPT_IMAGES = 'image/png,image/jpeg,image/gif,image/webp'
+export const ACCEPT_VIDEOS = 'video/mp4,video/quicktime,video/webm'
 
 export interface AssetFilter {
   q?: string

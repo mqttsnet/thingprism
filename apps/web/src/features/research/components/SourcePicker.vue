@@ -4,7 +4,7 @@ import { IconLink, IconSearch, IconUpload } from '@tabler/icons-vue'
 import { NAlert, NButton, NCheckbox, NEmpty, NInput, NModal, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 
-import { ApiError } from '@/shared/api/client'
+import { errorText } from '@/shared/api/client'
 
 import {
   createLink,
@@ -64,10 +64,6 @@ function added(source: Source) {
   toggle(source, true)
   void queryClient.invalidateQueries({ queryKey: ['sources', props.workspaceId] })
   if (source.fetch_status === 'failed') message.warning(`「${source.title}」的正文未能读取：${source.fetch_error}。已保存摘要。`)
-}
-
-function errorText(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback
 }
 
 async function onFiles(event: Event) {

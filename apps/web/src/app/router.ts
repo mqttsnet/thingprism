@@ -1,57 +1,74 @@
-import { IconLayoutDashboard } from '@tabler/icons-vue'
-import type { Component } from 'vue'
+import { IconInfoCircle, IconLayoutDashboard, IconPalette } from '@tabler/icons-vue'
 import {
   createRouter,
   createWebHistory,
   type RouteLocationNormalized,
-  type RouteRecordNormalized,
   type RouteRecordRaw,
 } from 'vue-router'
 
 import { useSession } from './auth/session'
-import { featureRoutes } from './features'
+import { featureRoutes, openRoutes, settingsRoutes } from './features'
+import { pageLabel, settingsTree, type NavEntry, type SettingsEntry } from './navigation'
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** Reachable without a session (login, setup). */
+    /** Reachable without a session (login, setup); signed-in members are sent to their workspace. */
     public?: boolean
-    /** Label in the side navigation; routes without it are not listed. */
-    nav?: string
-    navOrder?: number
-    /** Heading the entry is listed under. Defaults to `DEFAULT_NAV_GROUP`. */
-    navGroup?: string
-    /** Icon component shown before the label, e.g. one from @tabler/icons-vue. */
-    navIcon?: Component
+    /** Reachable with or without a session, outside any workspace (an invitation link). */
+    open?: boolean
+    /** Place in the side navigation; pages without it are reached from other pages. */
+    nav?: NavEntry
+    /** Place in the settings navigation (the route is then mounted under settings/). */
+    settings?: SettingsEntry
     /** Route name whose navigation entry stays highlighted on this (detail) page. */
     navParent?: string
-    /** List the entry only for workspace owners and admins. */
-    navAdminOnly?: boolean
-    /** List the entry only for super admins (installation-wide administration). */
-    navSuperadminOnly?: boolean
+    /** Window title when it is not the navigation label. */
+    title?: string
   }
 }
 
-export const DEFAULT_NAV_GROUP = '工作台'
-
-export interface NavItem {
-  key: string
-  label: string
-  group: string
-  icon?: Component
-  adminOnly?: boolean
-  superadminOnly?: boolean
-}
+export const APP_NAME = 'ThingPrism'
 
 const routes: RouteRecordRaw[] = [
-  { path: '/login', name: 'login', component: () => import('./auth/LoginPage.vue'), meta: { public: true } },
-  { path: '/setup', name: 'setup', component: () => import('./auth/SetupPage.vue'), meta: { public: true } },
-  { path: '/register', name: 'register', component: () => import('./auth/RegisterPage.vue'), meta: { public: true } },
+  { path: '/login', name: 'login', component: () => import('./auth/LoginPage.vue'), meta: { public: true, title: '登录' } },
+  { path: '/setup', name: 'setup', component: () => import('./auth/SetupPage.vue'), meta: { public: true, title: '初始化' } },
+  { path: '/register', name: 'register', component: () => import('./auth/RegisterPage.vue'), meta: { public: true, title: '注册' } },
+  ...openRoutes,
   {
     path: '/w/:workspaceId',
     component: () => import('./AppShell.vue'),
     children: [
-      { path: '', name: 'home', component: () => import('./HomePage.vue'), meta: { nav: '概览', navOrder: 0, navIcon: IconLayoutDashboard } },
+      {
+        path: '',
+        name: 'home',
+        component: () => import('./HomePage.vue'),
+        meta: { nav: { section: 'home', label: '工作台', order: 0, icon: IconLayoutDashboard } },
+      },
       ...featureRoutes,
+      {
+        path: 'settings',
+        component: () => import('./settings/SettingsLayout.vue'),
+        children: [
+          { path: '', name: 'settings', component: { render: () => null }, beforeEnter: firstSettingsPage },
+          {
+            path: 'appearance',
+            name: 'settings-appearance',
+            component: () => import('./settings/AppearancePage.vue'),
+            meta: {
+              settings: { group: 'personal', label: '外观与账户', order: 0, icon: IconPalette, description: '界面配色、侧边栏和你的登录信息。' },
+            },
+          },
+          {
+            path: 'about',
+            name: 'settings-about',
+            component: () => import('./settings/AboutPage.vue'),
+            meta: {
+              settings: { group: 'system', label: '关于与诊断', order: 90, icon: IconInfoCircle, description: '版本、数据库和运行状态。' },
+            },
+          },
+          ...settingsRoutes,
+        ],
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', name: 'root', component: { render: () => null } },
@@ -59,30 +76,12 @@ const routes: RouteRecordRaw[] = [
 
 export const router = createRouter({ history: createWebHistory(), routes })
 
-/**
- * Side navigation entries. Only routes under /w/:workspaceId carry `meta.nav`. Read them from the
- * flattened route list: an empty-path child normalizes to its parent's path, so walking a
- * parent's `children` by path is unreliable.
- */
-export function navItems(records: RouteRecordNormalized[]): NavItem[] {
-  return records
-    .filter((r) => r.meta.nav && r.name)
-    .sort((a, b) => (a.meta.navOrder ?? 99) - (b.meta.navOrder ?? 99))
-    .map((r) => ({
-      key: String(r.name),
-      label: r.meta.nav!,
-      group: r.meta.navGroup ?? DEFAULT_NAV_GROUP,
-      icon: r.meta.navIcon,
-      ...(r.meta.navAdminOnly ? { adminOnly: true } : {}),
-      ...(r.meta.navSuperadminOnly ? { superadminOnly: true } : {}),
-    }))
-}
-
-/** Navigation entries grouped by heading, groups in order of their first entry. */
-export function navGroups(items: NavItem[]): { group: string; items: NavItem[] }[] {
-  const groups = new Map<string, NavItem[]>()
-  for (const item of items) groups.set(item.group, [...(groups.get(item.group) ?? []), item])
-  return [...groups].map(([group, entries]) => ({ group, items: entries }))
+/** /settings opens the first settings page the member may see. */
+function firstSettingsPage(to: RouteLocationNormalized) {
+  const session = useSession()
+  const role = session.workspaces.find((w) => w.id === to.params.workspaceId)?.role
+  const first = settingsTree(router.getRoutes(), role, session.user?.is_superadmin)[0]?.pages[0]
+  return first ? { name: first.key, params: to.params } : { name: 'home', params: to.params }
 }
 
 export async function guard(to: RouteLocationNormalized) {
@@ -90,6 +89,7 @@ export async function guard(to: RouteLocationNormalized) {
   if (!session.loaded) await session.load()
 
   if (session.setupRequired) return to.name === 'setup' ? true : { name: 'setup' }
+  if (to.meta.open) return true
   if (!session.user) {
     if (to.name === 'login' || to.name === 'register') return true
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
@@ -102,3 +102,7 @@ export async function guard(to: RouteLocationNormalized) {
 }
 
 router.beforeEach(guard)
+router.afterEach((to) => {
+  const label = pageLabel(to)
+  document.title = label ? `${label} · ${APP_NAME}` : APP_NAME
+})

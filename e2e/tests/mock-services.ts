@@ -3,12 +3,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createServer as createTcpServer, type Server as TcpServer, type Socket } from 'node:net'
 
 /**
- * A controllable OpenAI-compatible model and a SearXNG-style search service, served from the
- * Playwright container. ThingPrism reaches them over the compose network through the container's
+ * A controllable model service (OpenAI and Anthropic protocols, with a model list), a SearXNG-style
+ * search service, a scripted GitHub and a mail server, served from the Playwright container. ThingPrism reaches them over the compose network through the container's
  * network alias (e2e/run.sh starts it with `--network-alias e2e-runner`). Plain HTTP is accepted
  * there because the host name has no dot, like any other service on the local network.
  *
  * Every model reply is scripted by the test, so the acceptance tests do not depend on a real model.
+ * Requests with `stream: true` get server-sent events; others (AI tasks, which call tools) get the
+ * whole answer as JSON, with the scripted tool calls.
  */
 export const MOCK_HOST = process.env.E2E_MOCK_HOST ?? 'e2e-runner'
 export const MOCK_PORT = Number(process.env.E2E_MOCK_PORT ?? 18080)
@@ -47,13 +49,23 @@ export interface ScriptedReply {
   text: string
   /** Stream everything but the last piece, then wait for release(). */
   hold?: boolean
+  /** Tools the model calls (non-streaming requests only). */
+  calls?: { name: string; arguments: Record<string, unknown> }[]
 }
+
+/** Models the mock lists at GET /v1/models. */
+export const MOCK_MODELS = ['mock-writer', 'mock-writer-mini', 'mock-claude']
 
 export interface ChatRequest {
   key: string
+  protocol: 'openai' | 'anthropic'
   model: string
   maxTokens?: number
+  /** Content blocks and tool results are flattened to JSON text. */
   messages: { role: string; content: string }[]
+  /** Names of the tools offered to the model. */
+  tools: string[]
+  stream: boolean
 }
 
 export interface SearchHit {
@@ -89,9 +101,14 @@ export class MockServices {
     for (const release of this.releases.splice(0)) release()
   }
 
+  /** Generations, without connection checks (those ask for at most a few tokens). */
+  generations(): ChatRequest[] {
+    return this.chats.filter((c) => c.maxTokens === undefined || c.maxTokens > 16)
+  }
+
   /** The latest chat request that was a real generation (not a connection check). */
   lastPrompt(): string {
-    const chat = this.chats.filter((c) => c.maxTokens === undefined).at(-1)
+    const chat = this.generations().at(-1)
     return chat?.messages.map((m) => m.content).join('\n') ?? ''
   }
 
@@ -115,12 +132,25 @@ export class MockServices {
   private async handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://mock')
     this.requests.push(`${req.method} ${url.pathname}`)
-    if (req.method === 'POST' && url.pathname === '/v1/chat/completions') return this.chat(req, res)
+    if (req.method === 'POST' && url.pathname === '/v1/chat/completions') return this.chat(req, res, 'openai')
+    if (req.method === 'POST' && url.pathname === '/v1/messages') return this.chat(req, res, 'anthropic')
+    if (req.method === 'GET' && url.pathname === '/v1/models') return this.models(req, res)
     if (req.method === 'GET' && url.pathname === '/search') return this.search(url, res)
     if (req.method === 'GET' && url.pathname === '/login/oauth/authorize') return this.authorize(url, res)
     if (req.method === 'POST' && url.pathname === '/login/oauth/access_token') return this.githubToken(req, res)
     if (req.method === 'GET' && url.pathname.startsWith('/api/v3/')) return this.githubApi(req, url, res)
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
+  }
+
+  private refuse(res: ServerResponse) {
+    res.writeHead(401, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ error: { message: 'Incorrect API key provided' } }))
+  }
+
+  private models(req: IncomingMessage, res: ServerResponse) {
+    if (keyOf(req) !== MODEL_KEY) return this.refuse(res)
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ object: 'list', data: MOCK_MODELS.map((id) => ({ id, object: 'model' })) }))
   }
 
   /** GitHub's consent page: "Authorize" returns a code, "Cancel" returns access_denied. */
@@ -186,20 +216,34 @@ export class MockServices {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   }
 
-  private async chat(req: IncomingMessage, res: ServerResponse) {
+  private async chat(req: IncomingMessage, res: ServerResponse, protocol: ChatRequest['protocol']) {
     const body = JSON.parse(await readBody(req)) as {
       model: string
       max_tokens?: number
-      messages: ChatRequest['messages']
+      stream?: boolean
+      system?: string
+      messages: { role: string; content: unknown }[]
+      tools?: ({ name: string } | { function: { name: string } })[]
     }
-    const key = (req.headers.authorization ?? '').replace(/^Bearer /, '')
-    this.chats.push({ key, model: body.model, maxTokens: body.max_tokens, messages: body.messages })
-    if (key !== MODEL_KEY) {
-      res.writeHead(401, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ error: { message: 'Incorrect API key provided' } }))
+    const key = keyOf(req)
+    const turns = body.messages.map((m) => ({
+      role: m.role,
+      content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? m),
+    }))
+    const messages = body.system ? [{ role: 'system', content: body.system }, ...turns] : turns
+    const tools = (body.tools ?? []).map((t) => ('function' in t ? t.function.name : t.name))
+    const stream = body.stream === true
+    const request: ChatRequest = { key, protocol, model: body.model, maxTokens: body.max_tokens, messages, tools, stream }
+    this.chats.push(request)
+    if (key !== MODEL_KEY) return this.refuse(res)
+    const check = body.max_tokens !== undefined && body.max_tokens <= 16
+    const scripted: ScriptedReply = check ? { text: '好' } : (this.replies.shift() ?? { text: '（没有安排回复）' })
+    if (!stream) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(whole(protocol, scripted, this.chats.length)))
       return
     }
-    const scripted = body.max_tokens !== undefined ? { text: '好' } : (this.replies.shift() ?? { text: '（没有安排回复）' })
+    const event = protocol === 'anthropic' ? anthropicEvent : openaiEvent
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const pieces = Array.from(scripted.text.matchAll(/[\s\S]{1,4}/gu), (m) => m[0])
     const last = pieces.pop() ?? ''
@@ -209,7 +253,7 @@ export class MockServices {
     }
     if (scripted.hold) await new Promise<void>((resolve) => this.releases.push(resolve))
     res.write(event(last))
-    res.write('data: [DONE]\n\n')
+    res.write(protocol === 'anthropic' ? 'event: message_stop\ndata: {"type":"message_stop"}\n\n' : 'data: [DONE]\n\n')
     res.end()
   }
 
@@ -222,6 +266,44 @@ export class MockServices {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ query: url.searchParams.get('q'), results: this.searchResults }))
   }
+}
+
+function keyOf(req: IncomingMessage): string {
+  return String(req.headers['x-api-key'] ?? '') || (req.headers.authorization ?? '').replace(/^Bearer /, '')
+}
+
+/** A whole answer, with the scripted tool calls, in the protocol's own shape. */
+function whole(protocol: ChatRequest['protocol'], reply: ScriptedReply, n: number) {
+  const calls = reply.calls ?? []
+  if (protocol === 'anthropic') {
+    return {
+      type: 'message',
+      role: 'assistant',
+      content: [
+        ...(reply.text ? [{ type: 'text', text: reply.text }] : []),
+        ...calls.map((c, i) => ({ type: 'tool_use', id: `toolu_${n}_${i}`, name: c.name, input: c.arguments })),
+      ],
+      stop_reason: calls.length ? 'tool_use' : 'end_turn',
+    }
+  }
+  const message: Record<string, unknown> = { role: 'assistant', content: reply.text || null }
+  if (calls.length) {
+    message.tool_calls = calls.map((c, i) => ({
+      id: `call_${n}_${i}`,
+      type: 'function',
+      function: { name: c.name, arguments: JSON.stringify(c.arguments) },
+    }))
+  }
+  return { choices: [{ index: 0, message, finish_reason: calls.length ? 'tool_calls' : 'stop' }] }
+}
+
+function openaiEvent(content: string): string {
+  return `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`
+}
+
+function anthropicEvent(text: string): string {
+  const data = { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }
+  return `event: content_block_delta\ndata: ${JSON.stringify(data)}\n\n`
 }
 
 export interface Mail {
@@ -338,10 +420,6 @@ export function body(mail: Mail): string {
   const raw = mail.data.slice(mail.data.indexOf('\r\n\r\n') + 4)
   const bytes = raw.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
   return Buffer.from(bytes, 'latin1').toString('utf8')
-}
-
-function event(content: string): string {
-  return `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`
 }
 
 function escapeHtml(text: string): string {

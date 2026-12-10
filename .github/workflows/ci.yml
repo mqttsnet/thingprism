@@ -43,6 +43,8 @@ jobs:
           enable-cache: true
       - run: uv python install 3.13
       - run: uv sync --frozen
+      # The runner tests drive a real Chromium; they fail rather than skip without one.
+      - run: uv run playwright install --with-deps --no-shell chromium
       - run: uv run ruff format --check .
         if: matrix.database == 'sqlite'
       - run: uv run ruff check .

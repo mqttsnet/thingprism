@@ -137,3 +137,57 @@ def _inline(text: str) -> list[Node]:
     if position < len(text):
         nodes.append({"type": "text", "text": text[position:]})
     return [n for n in nodes if n.get("text")]
+
+
+_LABEL = re.compile(r"^\s*[*#>\s]*(标题|正文|话题|标签)\s*[*]*\s*[:：]\s*[*]*\s*(.*)$")
+_DECORATION = re.compile(r"^\s*#{1,6}\s+|\*\*|__")
+_TAG_SPLIT = re.compile(r"[\s,，、;；]+")
+
+
+def parse_adapted(reply: str) -> tuple[str | None, str, list[str]]:
+    """Split a reply to ``adapt`` into (title, text, topics).
+
+    The model is asked for ``标题：…`` / ``正文：`` / ``话题：…``; replies that skip the labels are
+    taken as text only. Markdown headings and bold markers are removed: platforms show plain text.
+    """
+    title: str | None = None
+    tags: list[str] = []
+    body: list[str] = []
+    section = "text"
+    labelled = False
+    for raw in clean_reply(reply).split("\n"):
+        match = _LABEL.match(raw)
+        if match:
+            labelled = True
+            label, rest = match.group(1), match.group(2).strip()
+            if label == "标题":
+                title = _DECORATION.sub("", rest).strip() or title
+                section = "title"
+            elif label == "正文":
+                section = "text"
+                if rest:
+                    body.append(_DECORATION.sub("", rest))
+            else:
+                section = "tags"
+                tags.extend(_tags(rest))
+            continue
+        if section == "tags":
+            tags.extend(_tags(raw))
+        elif section == "title" and not raw.strip():
+            continue
+        else:
+            section = "text"
+            body.append(_DECORATION.sub("", raw).rstrip())
+    text = "\n".join(body).strip("\n")
+    if not labelled:
+        title = None
+    return title, text, list(dict.fromkeys(tags))[:30]
+
+
+def _tags(value: str) -> list[str]:
+    found = []
+    for item in _TAG_SPLIT.split(value):
+        tag = item.strip().strip("#＃").strip()
+        if tag and len(tag) <= 20:
+            found.append(tag)
+    return found

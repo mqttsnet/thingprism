@@ -34,15 +34,40 @@
 ---
 
 > [!NOTE]
-> ThingPrism은 초기 개발 단계입니다. M0~M2(배포, 로그인과 워크스페이스, 편집기·리비전·에셋·내보내기, AI 지원과 자료)가 완료되었습니다. 플랫폼별 원고는 M3에서 제공됩니다. 아직 운영 데이터에는 사용하지 마세요.
+> ThingPrism 0.0.1은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky는 공식 API로 발행하며 모의 API에서만 검증했고 실제 플랫폼에서는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
 
 ## 소개
 
 ThingPrism은 여러 플랫폼에 이미지와 글을 함께 발행하는 개인과 소규모 팀을 위한 셀프 호스팅 워크벤치입니다.
 
-각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 각 원고는 해당 플랫폼 계정으로 발행합니다. 계정마다 독립된 브라우저 환경에서 전용 프록시를 거쳐 동작하며, 같은 내용이 두 번 제출되지 않습니다.
+**지원 플랫폼**(각 플랫폼의 웹 버전으로 발행):
+
+![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+
+**해외 플랫폼**(각 플랫폼의 공식 API로 발행, 브라우저 불필요):
+
+![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
+
+각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 해당 플랫폼의 항목과 제한에 맞는지 검사합니다. 플랫폼별 원고는 **플랫폼 계정**으로 발행합니다. 웹 버전으로 발행하는 플랫폼은 계정마다 전용 브라우저 환경과 프록시가 있으며, **실행 노드**(서버 자체 또는 다른 컴퓨터)에서 동작합니다. 해외 플랫폼 계정은 한 번 승인하면 서버가 공식 API로 발행합니다. 로그인과 인증은 항상 사람이 하며, 같은 내용이 두 번 제출되지 않습니다.
 
 작성 단계에는 플랫폼 계정, AI 모델, 인터넷 연결이 필요하지 않습니다. ThingPrism은 개인용으로는 SQLite, 팀용으로는 PostgreSQL과 함께 단일 Docker 컨테이너로 실행하거나, macOS·Windows·Linux 데스크톱 앱으로 실행할 수 있습니다.
+
+## 스크린샷
+
+Docker 이미지와 가상의 데이터로 캡처했습니다(`make screenshots`).
+
+<p align="center"><img src="docs/images/screenshots/workbench.png" alt="워크벤치" width="100%"><br><sub>워크벤치: 처리할 일, 주요 숫자, 다음 게시물</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="편집기" width="100%"><br><sub>마스터 원고 작성</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="플랫폼 원고" width="100%"><br><sub>샤오훙수 원고: 게시 전 점검과 휴대폰 미리보기</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="계정" width="100%"><br><sub>플랫폼 계정</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="캘린더" width="100%"><br><sub>예약 캘린더</sub></td>
+  </tr>
+</table>
 
 ## 아키텍처
 
@@ -66,24 +91,32 @@ flowchart LR
   WORKER --> DB
   RUNNER -- 리스 --> API
   RUNNER -- 계정별 프록시 --> PLATFORMS(["콘텐츠 플랫폼"])
+  WORKER -- 공식 API --> OVERSEAS(["해외 플랫폼"])
 ```
 
-모든 역할은 하나의 이미지로 실행됩니다. 개인 모드와 데스크톱 앱은 모든 역할을 하나의 프로세스에서 실행합니다(`thingprism all`). 팀 모드에서는 `api`를 수평 확장하고 `runner` 노드를 서버나 팀원 PC에 둘 수 있습니다. `worker`는 예약 작업과 함께, `runner`는 발행 기능과 함께 M4에서 제공됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
+모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
 
 ## 주요 기능
 
-| 기능 | 설명 | 마일스톤 |
-|------|------|----------|
-| **작품과 리비전** | 이미지가 포함된 리치 텍스트 편집기. 편집 중인 초안은 여러 창의 충돌을 감지하고, 저장된 리비전은 변경되지 않습니다 | M1 |
-| **에셋과 내보내기** | 콘텐츠 주소 기반 이미지 라이브러리. 참조 중인 에셋은 삭제되지 않습니다. 오프라인 HTML, Markdown, 일반 텍스트로 내보내기 | M1 |
-| **AI 지원** | OpenAI 호환 모델로 개요와 초안 작성, 선택 영역 다시 쓰기. 제안은 확인을 거친 뒤에 리비전이 됩니다 | M2 |
-| **자료** | 발췌와 메모를 작품과 함께 저장하고 AI 컨텍스트로 활용 | M2 |
-| **플랫폼별 원고** | 원본에서 플랫폼마다 원고를 파생. 원본이 바뀌면 비교를 제안하며, 직접 수정한 내용을 덮어쓰지 않습니다 | M3 |
-| **계정, 환경, 프록시** | 계정마다 독립된 브라우저 환경과 프록시. 한 계정에서는 한 번에 하나의 작업만 실행. 팀원은 쿠키를 보지 않고 화면을 넘겨받을 수 있습니다 | M4 |
-| **안전한 발행** | 발행 스냅샷 고정과 멱등 요청. 결과를 알 수 없는 작업은 자동으로 재시도하지 않고 사람의 확인을 기다립니다 | M4 |
-| **팀** | 워크스페이스와 다섯 가지 역할(소유자, 관리자, 운영, 편집, 읽기 전용). 멤버 관리와 감사 로그 | M0 / M4 |
-| **회고** | 발행 기록, 접수 정보, 실패 사유, 통계. 기존 데이터 가져오기 | M5 |
-| **배포** | Docker(SQLite 또는 PostgreSQL)와 macOS·Windows·Linux 데스크톱 앱 | M0 |
+| 기능 | 설명 |
+|------|------|
+| **작품과 리비전** | 이미지가 포함된 리치 텍스트 편집기. 편집 중인 초안은 여러 창의 충돌을 감지하고, 저장된 리비전은 변경되지 않으며 기록에서 복원할 수 있습니다 |
+| **에셋과 내보내기** | 콘텐츠 주소 기반 이미지 라이브러리. 참조 중인 에셋은 삭제되지 않습니다. 오프라인 HTML, Markdown, 일반 텍스트로 내보내기 |
+| **AI 지원** | OpenAI 호환 모델로 개요와 초안 작성, 선택 영역 다시 쓰기. 출력은 먼저 제안이 되며, 수락하기 전에는 원고가 바뀌지 않습니다 |
+| **AI 작업** | 할 일을 한 문장으로 말하면 AI가 ThingPrism의 기능으로 처리합니다: 조회, 원고 작성, 플랫폼 버전 생성, 로그인 확인, 게시 예약. 단계마다 보여 주며, 게시는 항상 승인을 기다리고 원고 변경은 제안으로 옵니다. 매일·매주 예약 실행과 템플릿을 제공합니다 |
+| **MCP 서버** | Claude Code, Claude Desktop, Cursor 등 MCP 클라이언트가 개인 액세스 토큰으로 같은 도구를 사용합니다. 권한은 읽기·수정·게시 중에서 고르며 본인 역할을 넘지 않고, 언제든 취소할 수 있습니다 |
+| **해외 플랫폼** | Instagram, Facebook 페이지, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky에 공식 API로 발행합니다. 관리자가 각 플랫폼의 개발자 앱을 한 번 등록하고, 멤버는 플랫폼 페이지에서 계정을 승인합니다(Bluesky는 앱 비밀번호). 발행은 서버가 직접 하며 브라우저, 실행 노드, 프록시가 필요 없습니다. 토큰은 암호화해 저장하고 자동으로 갱신합니다 |
+| **자료** | 웹 페이지, 메모, 문서(PDF, DOCX, Markdown)를 작품과 함께 저장하고 AI 컨텍스트로 활용. SearXNG 또는 Brave를 통한 웹 검색도 선택 가능 |
+| **플랫폼별 원고** | 원본에서 플랫폼마다 원고를 파생하고, 플랫폼별 항목과 글자 수 제한 표시, 커버 자르기를 지원. 원본이 바뀌면 비교를 제안하며, 직접 수정한 내용을 덮어쓰지 않습니다 |
+| **계정과 환경** | 계정마다 독립된 브라우저 프로필과 프록시. 한 계정에서는 한 번에 하나의 작업만 실행. 원격 화면으로 로그인하거나 넘겨받을 수 있으며 쿠키는 보이지 않습니다. 예약 발행 전에 로그인 상태를 자동으로 확인하고, 계정 상세에서 타임라인을 볼 수 있습니다 |
+| **계정 일괄 관리** | 플랫폼, 상태, 태그, 담당자로 필터링. 여러 계정을 한 번에 변경, 일시 중지, 로그인 확인. 표에서 붙여넣거나 CSV 파일로 계정을 일괄 추가하고, 목록을 스프레드시트용으로 내보내기. 프록시를 한꺼번에 붙여넣고 출구 IP 확인 |
+| **실행 노드** | 내장 실행 노드와 함께, 일회용 토큰으로 다른 컴퓨터를 추가할 수 있습니다. 각 노드는 자기 계정의 브라우저 프로필을 보관합니다 |
+| **안전한 발행** | 발행 스냅샷 고정과 멱등 요청, 예약 캘린더. 결과를 알 수 없는 작업은 자동으로 재시도하지 않고 사람의 확인을 기다립니다 |
+| **팀** | 워크스페이스와 다섯 가지 역할(소유자, 관리자, 운영, 편집, 읽기 전용). 초대 링크, 계정별 권한 부여, 작업 기록 |
+| **이메일** | 관리자가 SMTP 메일함을 연결(QQ 메일, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook 프리셋 제공). 초대를 메일로 보내고, 게시 실패·미확인, 로그인이 필요한 계정, 오프라인 실행 노드, 새 멤버를 짧은 요약 메일로 알립니다. 받을 알림은 각자 선택합니다 |
+| **회고** | 작품·계정별 결과, 실패 사유와 조치 안내. 연결되지 않은 플랫폼 지표는 추정하지 않고 '미연결'로 표시 |
+| **유지보수** | 민감 정보를 가린 진단 패키지, 마이그레이션 전 SQLite 자동 백업, 업그레이드 리허설, 이전 앱 데이터 읽기 전용 가져오기 |
+| **배포** | linux/amd64, linux/arm64 Docker 이미지(SQLite 또는 PostgreSQL)와 macOS·Windows·Linux 데스크톱 앱 |
 
 ## 기술 스택
 
@@ -113,32 +146,63 @@ flowchart LR
 | uv | 0.13 이상 | 선택 사항. 설치되어 있지 않으면 백엔드 명령은 개발 컨테이너에서 실행됩니다 |
 | Rust | stable | 데스크톱 빌드에만 필요 |
 
+ThingPrism을 실행하기만 한다면 Docker만 있으면 됩니다. 나머지는 개발용입니다.
+
 ### 개인 모드(Docker + SQLite)
+
+가장 빠른 방법은 Docker Hub의 미리 빌드된 이미지 [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)(linux/amd64, linux/arm64)을 사용하는 것입니다:
+
+```bash
+docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 -v thingprism-data:/data mqttsnet/thingprism:latest
+docker exec thingprism cat /data/setup-token
+```
+
+<http://127.0.0.1:8736>에 접속해 설정 토큰으로 첫 번째 관리자를 만듭니다. 데이터베이스, 에셋, 브라우저 프로필, 서비스 키는 `thingprism-data` 볼륨에 저장됩니다.
+
+Compose를 사용하는 경우(이 저장소를 클론해서):
 
 ```bash
 git clone https://github.com/mqttsnet/thingprism.git
 cd thingprism
-make image    # thingprism:local 빌드
-make up       # deploy/compose/compose.yaml 실행
+docker compose -f deploy/compose/compose.yaml up -d
 docker compose -f deploy/compose/compose.yaml exec thingprism cat /data/setup-token
 ```
 
-<http://127.0.0.1:8736>에 접속해 설정 토큰으로 첫 번째 관리자를 만듭니다. 데이터는 `thingprism-data` 볼륨에 저장됩니다. 직접 빌드하지 않으려면 `make image`를 건너뛰고 `docker compose -f deploy/compose/compose.yaml up -d`를 실행하세요. Docker Hub에서 미리 빌드된 이미지 [`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)(linux/amd64, linux/arm64)을 내려받습니다.
+직접 빌드한 이미지를 쓰려면 `make image && make up`을 실행하세요.
 
 ### 팀 모드(Docker + PostgreSQL)
 
 ```bash
 export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
-THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.yaml up -d
+docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-서비스는 기본적으로 `127.0.0.1:8736`에서만 수신합니다. 다른 컴퓨터에서 접속하려면 앞단에 HTTPS 리버스 프록시를 두고 `THINGPRISM_BIND=0.0.0.0`과 `THINGPRISM_COOKIE_SECURE=true`를 설정하세요.
+직접 빌드한 이미지를 쓰려면 `THINGPRISM_IMAGE=thingprism:local`을 설정하세요. 서비스는 기본적으로 `127.0.0.1:8736`에서만 수신합니다. 다른 컴퓨터에서 접속하려면 앞단에 HTTPS 리버스 프록시를 두고 `THINGPRISM_BIND=0.0.0.0`과 `THINGPRISM_COOKIE_SECURE=true`를 설정하세요.
 
 모델과 검색 서비스의 API Key는 서비스 키로 암호화해 저장합니다. `THINGPRISM_SECRET_KEY`(16자 이상)나 `THINGPRISM_SECRET_KEY_FILE`을 설정하지 않으면 `/data/secret-key`에 생성되므로 데이터 볼륨과 함께 백업하세요. 키가 바뀌면 관리자가 API Key를 다시 입력해야 합니다.
 
-선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 「账号与登录」에서 연결하세요.
+선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 「设置 → 登录方式」에서 연결하세요.
 
-선택 사항: 이메일 인증 코드로 가입을 열 수 있습니다. 메일 발송은 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 설정합니다. 첫 관리자가 슈퍼 관리자입니다. 「系统管理 → 注册与登录」에서 테스트 메일을 보내고, 가입을 열고, 이메일 도메인을 제한할 수 있습니다. 새 사용자는 자기 워크스페이스를 받습니다. 「系统管理 → 用户」에서 사용자 생성과 비활성화, 비밀번호 재설정, 슈퍼 관리자 지정을 할 수 있습니다.
+선택 사항: 이메일 인증 코드로 가입을 열 수 있습니다. 메일 발송은 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 설정합니다. 첫 관리자가 슈퍼 관리자입니다. 「设置 → 系统 → 注册与登录」에서 테스트 메일을 보내고, 가입을 열고, 이메일 도메인을 제한할 수 있습니다. 새 사용자는 자기 워크스페이스를 받습니다. 「设置 → 系统 → 用户」에서 사용자 생성과 비활성화, 비밀번호 재설정, 슈퍼 관리자 지정을 할 수 있습니다. 이 메일 설정은 가입 코드와 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 邮件服务」에서 설정한 메일 서버로 보냅니다.
+
+### 다른 컴퓨터에서 실행 노드 실행
+
+계정은 기본적으로 서버의 내장 실행 노드를 사용합니다. 일부 계정의 브라우저를 다른 컴퓨터에 두려면 '执行节点'(실행 노드) 페이지에서 노드를 추가하세요. 일회용 토큰과 실행 명령이 표시됩니다:
+
+```bash
+docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
+```
+
+실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 실행 노드는 서버와 함께 업그레이드하세요. 양쪽은 같은 프로토콜 버전만 받아들입니다.
+
+### 업그레이드
+
+```bash
+docker compose -f deploy/compose/compose.yaml pull
+docker compose -f deploy/compose/compose.yaml up -d
+```
+
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 `/data/backups/`에 백업을 남기고, PostgreSQL은 업그레이드 전에 `pg_dump`로 백업하세요. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 ### 데스크톱 앱(macOS, Windows, Linux)
 
@@ -152,10 +216,11 @@ pnpm --filter @thingprism/desktop build
 ### 개발
 
 ```bash
-make dev      # API 핫 리로드 + Vite(http://127.0.0.1:5173, 설정 토큰: thingprism-dev)
-make check    # 포맷, lint, 타입, 단위 테스트, OpenAPI 계약, 버전 일치
-make test-pg  # PostgreSQL에서 백엔드 테스트 실행
-make image && make smoke && make e2e   # 이미지 스모크 테스트 후 SQLite와 PostgreSQL에서 브라우저 테스트
+make dev       # API 핫 리로드 + Vite(http://127.0.0.1:5173, 설정 토큰: thingprism-dev)
+make dev-mock  # 위와 같지만 계정 로그인과 발행이 모의 플랫폼 페이지로 연결됩니다
+make check     # 포맷, lint, 타입, 단위 테스트, OpenAPI 계약, 버전 일치
+make test-pg   # PostgreSQL에서 백엔드 테스트 실행
+make image && make smoke && make upgrade && make e2e   # 이미지 스모크 테스트, 업그레이드 리허설, SQLite와 PostgreSQL에서 브라우저 테스트
 ```
 
 `make help`로 모든 타깃을 확인할 수 있습니다.
@@ -171,14 +236,17 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 설정, 데이터베이스, ID, 오류, 보안, 마이그레이션
 │       ├── modules/        # 도메인별 패키지: api, service, models, schemas
+│       ├── runner/         # 실행 노드: 브라우저 환경, 로그인, 발행
+│       ├── integrations/   # 브라우저, 플랫폼 연동, 프록시, 모델, 웹 읽기와 검색
 │       └── migrations/     # Alembic(전진 전용)
 ├── contracts/              # 서버에서 생성한 OpenAPI 문서
 ├── e2e/                    # Docker 이미지 대상 Playwright 브라우저 테스트
+├── tools/mock-platforms/   # 개발과 테스트용 모의 플랫폼 페이지
 ├── deploy/
 │   ├── docker/             # 실행 이미지
 │   └── compose/            # 개인, 팀, 개발용 구성
 ├── docs/                   # 제품 및 설계 문서(중국어)
-└── scripts/                # 버전 동기화, 스모크 테스트, 브랜드 에셋
+└── scripts/                # 버전 동기화, 스모크 테스트, 업그레이드 리허설, 브랜드 에셋
 ```
 
 ## 문서
@@ -186,8 +254,8 @@ thingprism/
 | 문서 | 내용 |
 |------|------|
 | [제품 청사진](docs/product-blueprint.md) | 범위, 도메인 모델, 저장소 구조, 마일스톤 |
-| [아키텍처](docs/architecture.md) | 실행 형태, 프로세스, 기술 스택, 로컬 검증 |
-| [릴리스와 유지보수](docs/release-maintenance.md) | 이미지와 데스크톱 릴리스, 업그레이드, 복구 |
+| [아키텍처](docs/architecture.md) | 실행 형태, 프로세스, 실행 노드 프로토콜, 기술 스택, 로컬 검증 |
+| [릴리스와 유지보수](docs/release-maintenance.md) | 이미지와 데스크톱 릴리스, 업그레이드, 백업, 복구 |
 | [설계 검토](docs/design-review.md) | 결정 사항과 그 이유 |
 | [개발 인수인계](docs/claude-handoff.md) | 마일스톤 작업과 인수 기준 |
 
@@ -200,9 +268,13 @@ thingprism/
 | M0 프로젝트 기반 | 모노레포, CI, 마이그레이션, OpenAPI 타입, 첫 관리자, 워크스페이스, Docker와 데스크톱 빌드 | 완료 |
 | M1 작성 | 작품 라이브러리, 편집기, 초안과 리비전, 에셋, 내보내기 | 완료 |
 | M2 AI와 자료 | 모델 설정, 개요와 초안, 다시 쓰기, 제안, 자료 | 완료 |
-| M3 플랫폼별 원고 | 플랫폼 사양, 플랫폼별 원고, 커버 자르기, 플랫폼별 미리보기와 내보내기 | 다음 단계 |
-| M4 계정과 발행 | 멤버, 계정, 환경, 프록시, 실행 노드, 화면 넘겨받기, 스냅샷, 작업, 예약 발행 | 계획 |
-| M5 회고와 1.0 | 통계, 접수 정보, 기존 데이터 가져오기, 진단 정보 내보내기, 1.0 릴리스 | 계획 |
+| M3 플랫폼별 원고 | 플랫폼 사양, 플랫폼별 원고, 커버 자르기, 플랫폼별 미리보기와 내보내기 | 완료 |
+| M4 계정과 발행 | 멤버, 계정, 환경, 프록시, 실행 노드, 화면 넘겨받기, 스냅샷, 작업, 예약 발행 | 완료(모의 플랫폼) |
+| M5 회고와 1.0 | 통계, 접수 정보, 기존 데이터 가져오기, 진단 정보 내보내기, 1.0 릴리스 | 1.0 릴리스 외 완료 |
+| 계정 운영 | 일괄 변경, 프록시 일괄 가져오기, 로그인 확인, 계정 타임라인, 일괄 추가와 CSV 내보내기 | 완료(0.0.1) |
+| AI 작업과 MCP | 도구를 호출하는 AI 작업(승인, 추가 요청, 예약 실행, 템플릿), 개인 액세스 토큰을 쓰는 MCP 서버 | 완료(0.0.1) |
+| 해외 플랫폼 | 9개 플랫폼을 공식 API로: 개발자 앱, OAuth와 앱 비밀번호 승인, 토큰 갱신, 서버에서 발행 | 완료(모의 API) |
+| 다음 단계 | 실제 플랫폼 계정으로 발행 검증, 1.0 릴리스 | 계획 |
 
 단계별 인수 기준은 [제품 청사진](docs/product-blueprint.md#5-分期与验收)을 참고하세요.
 

@@ -1,0 +1,25 @@
+# Added by e2e/run.sh on top of compose.yaml / compose.team.yaml: stand-in platform sites
+# (tools/mock-platforms/) on the stack's network, and ThingPrism pointed at them.
+
+services:
+  thingprism:
+    environment:
+      THINGPRISM_PLATFORM_ORIGINS: >-
+        {"douyin": "http://mock-platforms:9100/douyin", "kuaishou": "http://mock-platforms:9100/kuaishou",
+        "xiaohongshu": "http://mock-platforms:9100/xiaohongshu", "xianyu": "http://mock-platforms:9100/xianyu"}
+      # Overseas platforms' official APIs: every API host of each platform maps to the stand-in.
+      THINGPRISM_OFFICIAL_ORIGINS: >-
+        {"instagram": "http://mock-platforms:9100/official/instagram", "facebook": "http://mock-platforms:9100/official/facebook",
+        "threads": "http://mock-platforms:9100/official/threads", "x": "http://mock-platforms:9100/official/x",
+        "linkedin": "http://mock-platforms:9100/official/linkedin", "tiktok": "http://mock-platforms:9100/official/tiktok",
+        "youtube": "http://mock-platforms:9100/official/youtube", "pinterest": "http://mock-platforms:9100/official/pinterest",
+        "bluesky": "http://mock-platforms:9100/official/bluesky"}
+      THINGPRISM_PROXY_CHECK_URL: http://mock-platforms:9100/ipinfo
+      # Notification mail goes out a second after the event instead of two minutes.
+      THINGPRISM_NOTIFY_DELAY_SECONDS: "1"
+
+  mock-platforms:
+    image: ${THINGPRISM_IMAGE:-thingprism:local}
+    entrypoint: ["python", "/mock/server.py", "--port", "9100", "--smtp-port", "2525"]
+    volumes:
+      - ../../tools/mock-platforms:/mock:ro

@@ -22,7 +22,6 @@ import { PROVIDER_ICONS, PROVIDER_NAMES } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
 import { ApiError } from '@/shared/api/client'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
-import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import {
   createUser,
@@ -115,17 +114,14 @@ async function savePassword() {
 </script>
 
 <template>
-  <PageHeader title="用户" :trail="['系统管理']">
-    <template v-if="isSuperadmin" #actions>
-      <NButton type="primary" @click="openCreate">
-        <template #icon><IconPlus :size="18" /></template>
+  <NResult v-if="!isSuperadmin" status="403" title="需要超级管理员权限" description="只有超级管理员可以管理用户。" />
+  <NCard v-else title="全部用户" size="small">
+    <template #header-extra>
+      <NButton type="primary" size="small" @click="openCreate">
+        <template #icon><IconPlus :size="16" /></template>
         新建用户
       </NButton>
     </template>
-  </PageHeader>
-
-  <NResult v-if="!isSuperadmin" status="403" title="需要超级管理员权限" description="只有超级管理员可以管理用户。" />
-  <NCard v-else>
     <NInput v-model:value="search" clearable placeholder="按名称或邮箱搜索" class="search" :input-props="{ 'aria-label': '搜索用户' }">
       <template #prefix><IconSearch :size="16" /></template>
     </NInput>

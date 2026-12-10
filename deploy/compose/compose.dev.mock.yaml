@@ -1,0 +1,33 @@
+# Development with stand-in platform sites instead of the real ones (tools/mock-platforms/).
+# Use through the Makefile: `make dev-mock`. The embedded runner logs in and publishes to
+# http://mock-platforms:9100/<platform>; its control page is http://127.0.0.1:9100/_mock/state.
+# For mail, set the SMTP server in 设置 → 邮件服务 to mock-platforms, port 2525, no encryption;
+# caught messages are at http://127.0.0.1:9100/_mock/mail.
+# Overseas platforms use stand-in official APIs at http://mock-platforms:9100/official/<platform>
+# (posts at http://127.0.0.1:9100/_mock/official). Bluesky connects with any app password; for the
+# other platforms' 允许 page, let this computer resolve the name: add `127.0.0.1 mock-platforms`
+# to /etc/hosts.
+
+services:
+  api:
+    environment:
+      THINGPRISM_PLATFORM_ORIGINS: >-
+        {"douyin": "http://mock-platforms:9100/douyin", "kuaishou": "http://mock-platforms:9100/kuaishou",
+        "xiaohongshu": "http://mock-platforms:9100/xiaohongshu", "xianyu": "http://mock-platforms:9100/xianyu"}
+      THINGPRISM_OFFICIAL_ORIGINS: >-
+        {"instagram": "http://mock-platforms:9100/official/instagram", "facebook": "http://mock-platforms:9100/official/facebook",
+        "threads": "http://mock-platforms:9100/official/threads", "x": "http://mock-platforms:9100/official/x",
+        "linkedin": "http://mock-platforms:9100/official/linkedin", "tiktok": "http://mock-platforms:9100/official/tiktok",
+        "youtube": "http://mock-platforms:9100/official/youtube", "pinterest": "http://mock-platforms:9100/official/pinterest",
+        "bluesky": "http://mock-platforms:9100/official/bluesky"}
+      THINGPRISM_PROXY_CHECK_URL: http://mock-platforms:9100/ipinfo
+    depends_on:
+      - mock-platforms
+
+  mock-platforms:
+    image: python:3.13-slim-bookworm
+    command: python /mock/server.py --port 9100 --smtp-port 2525
+    volumes:
+      - ../../tools/mock-platforms:/mock:ro
+    ports:
+      - "127.0.0.1:9100:9100"

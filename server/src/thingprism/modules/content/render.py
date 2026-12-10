@@ -9,6 +9,8 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from .variants import post_text
+
 Files = Mapping[uuid.UUID, str]
 
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|])")
@@ -63,6 +65,20 @@ def to_text(title: str, body: dict[str, Any]) -> str:
     for child in _children(body):
         block(child)
     return _squeeze("\n".join(lines))
+
+
+def to_post(title: str, body: dict[str, Any], fields: dict[str, Any]) -> str:
+    """A platform version as it is pasted into the platform: title, text, topics and price."""
+    parts = [title.strip()] if title.strip() else []
+    text = post_text(body).strip()
+    if text:
+        parts.append(text)
+    tags = fields.get("tags") or []
+    if tags:
+        parts.append(" ".join(f"#{tag}" for tag in tags))
+    if fields.get("price"):
+        parts.append(f"售价：¥{fields['price']}")
+    return "\n\n".join(parts) + "\n"
 
 
 # ---------------------------------------------------------------- Markdown

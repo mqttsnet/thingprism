@@ -30,7 +30,12 @@ async function signIn(page: Page, email: string, password: string) {
 async function expectOwnWorkspace(page: Page, name: string) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   await expect(page.getByText(`${name} 的工作区`, { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('所有者')).toBeVisible()
+  // The account menu names the workspace and the member's role in it.
+  await page.getByRole('button', { name: '账户菜单' }).click()
+  const role = page.getByText(`${name} 的工作区 · 所有者`, { exact: true })
+  await expect(role).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(role).toBeHidden()
 }
 
 async function signOut(page: Page) {
@@ -39,12 +44,14 @@ async function signOut(page: Page) {
   await expect(page).toHaveURL(/\/login$/)
 }
 
+/** Open 设置 → 系统 → `item`. */
 async function adminPage(page: Page, item: '用户' | '注册与登录') {
+  await page.getByRole('menuitem', { name: '设置', exact: true }).click()
   await page.getByRole('menuitem', { name: item, exact: true }).click()
   await expect(page.getByRole('heading', { name: item, level: 1 })).toBeVisible()
 }
 
-/** Turn registration on or off on 系统管理 → 注册与登录. */
+/** Turn registration on or off on 设置 → 系统 → 注册与登录. */
 async function setRegistration(page: Page, open: boolean, domains: string) {
   await adminPage(page, '注册与登录')
   const settings = page.getByTestId('registration-settings')
@@ -101,8 +108,12 @@ test('@fresh register with an emailed code; the super admin manages users', asyn
     await page.locator('input[name=code]').fill(code)
     await page.getByRole('button', { name: '注册并进入' }).click()
     await expectOwnWorkspace(page, WRITER.name)
+    await page.getByRole('menuitem', { name: '设置', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '外观与账户', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: '用户', exact: true })).toHaveCount(0)
     expect((await page.request.get('/api/admin/users')).status()).toBe(403)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/)
   })
 
   const writerRow = admin.getByTestId('user-row').filter({ hasText: WRITER.email })
@@ -179,5 +190,7 @@ test('@persisted registration settings, users and passwords survive a rebuild', 
   await adminPage(page, '注册与登录')
   await expect(page.getByLabel('限定邮箱域名')).toHaveValue('e2e.test')
   await adminPage(page, '用户')
-  await expect(page.getByTestId('user-row')).toHaveCount(3)
+  for (const email of [ADMIN.email, WRITER.email, EDITOR.email]) {
+    await expect(page.getByTestId('user-row').filter({ hasText: email })).toBeVisible()
+  }
 })

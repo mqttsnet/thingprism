@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { MOCK_HOST, MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { captions, captionValues, draftSaved, editorBody, insertImages, newWork, openWorkspace, png } from './support'
+import { MOCK_HOST, MOCK_MODELS, MOCK_PORT, MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
+import { addModelService, addToSelect, captions, captionValues, draftSaved, editorBody, insertImages, nav, newWork, openSelect, openWorkspace, png } from './support'
 
 /**
  * M2 acceptance (docs/claude-handoff.md), with every model reply scripted by the mock service:
@@ -28,8 +28,11 @@ const panel = (page: Page) => page.getByTestId('assistant')
 const replies = (page: Page) => panel(page).getByTestId('assistant-message')
 const providerRow = (page: Page) => page.getByTestId('provider').first()
 
+/** Open the assistant beside the editor; it stays open across reloads once opened. */
 async function openAssistant(page: Page) {
-  await page.getByRole('button', { name: 'AI 助手' }).click()
+  const toggle = page.getByRole('button', { name: 'AI 助手', exact: true })
+  await expect(toggle).toHaveAttribute('aria-pressed', /true|false/)
+  if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   await expect(panel(page)).toBeVisible()
 }
 
@@ -41,8 +44,14 @@ async function checkConnection(page: Page) {
 }
 
 async function openSettings(page: Page) {
-  await page.getByRole('menuitem', { name: '设置' }).click()
+  await nav(page, '设置')
+  await page.getByRole('menuitem', { name: 'AI 模型', exact: true }).click()
   await expect(page.getByTestId('ai-settings')).toBeVisible()
+}
+
+/** Type a model name into the 可用模型 picker (it accepts names the service did not list). */
+async function addModel(form: ReturnType<Page['locator']>, name: string) {
+  await addToSelect(form, '可用模型', name)
 }
 
 async function selectParagraph(page: Page, index = 0) {
@@ -81,13 +90,13 @@ test('@fresh a wrong model address fails clearly and recovers once the admin fix
 
   await test.step('the admin adds a model with a synthetic key and an address that does not answer', async () => {
     await openSettings(page)
-    await page.getByRole('button', { name: '添加模型' }).click()
-    const form = page.locator('.n-modal')
+    await expect(page.getByTestId('thingroute-onboarding')).toBeVisible()
+    const form = await addModelService(page)
     await form.getByLabel('名称', { exact: true }).fill('写作模型')
     await form.getByLabel('服务地址', { exact: true }).fill(`http://${MOCK_HOST}-down:9/v1`)
-    await form.getByLabel('模型名称', { exact: true }).fill('mock-writer')
     await form.getByLabel('API Key', { exact: true }).fill(MODEL_KEY)
-    await form.getByRole('button', { name: '保存', exact: true }).click()
+    await addModel(form, 'mock-writer')
+    await form.getByRole('button', { name: '保存并测试' }).click()
     await expect(page.getByText('已保存「写作模型」')).toBeVisible()
     await expect(providerRow(page)).toContainText('默认')
     await expect(providerRow(page)).toContainText('密钥 …0001')
@@ -116,12 +125,12 @@ test('@fresh a wrong model address fails clearly and recovers once the admin fix
 
   await test.step('in another tab the admin fixes the address and keeps the saved key', async () => {
     const settings = await context.newPage()
-    await settings.goto(page.url().replace(/\/works\/.*$/, '/settings'))
+    await settings.goto(page.url().replace(/\/works\/.*$/, '/settings/models'))
     await providerRow(settings).getByRole('button', { name: '编辑', exact: true }).click()
     const form = settings.locator('.n-modal')
     await expect(form.getByLabel('API Key', { exact: true })).toHaveAttribute('placeholder', /已保存 …0001，留空保持不变/)
     await form.getByLabel('服务地址', { exact: true }).fill(MODEL_URL)
-    await form.getByRole('button', { name: '保存', exact: true }).click()
+    await form.getByRole('button', { name: '保存并测试' }).click()
     await expect(providerRow(settings)).toContainText(MODEL_URL)
     await checkConnection(settings)
     await expect(providerRow(settings)).toContainText('连接正常')
@@ -276,7 +285,7 @@ test('@fresh a draft written from a saved note cites it, is inserted on request 
   await openWorkspace(page)
 
   await test.step('save a note as a source', async () => {
-    await page.getByRole('menuitem', { name: '资料' }).click()
+    await nav(page, '资料')
     await page.getByRole('button', { name: '写笔记' }).click()
     await page.getByLabel('笔记标题').fill('樱花花期笔记')
     await page.getByLabel('笔记内容').fill('染井吉野樱的花期大约一周，满开后三四天开始落花。')
@@ -329,6 +338,75 @@ test('@fresh a draft written from a saved note cites it, is inserted on request 
   })
 })
 
+test('@fresh a service on the Anthropic protocol lists its models and answers when picked in the assistant', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await openWorkspace(page)
+  const claude = page.getByTestId('provider').filter({ hasText: 'Claude 写作' })
+
+  await test.step('the admin adds the service, fetches its models and offers two of them', async () => {
+    await openSettings(page)
+    const form = await addModelService(page)
+    await form.locator('.n-radio-button').filter({ hasText: 'Anthropic 协议' }).click()
+    await form.getByLabel('名称', { exact: true }).fill('Claude 写作')
+    await form.getByLabel('服务地址', { exact: true }).fill(`http://${MOCK_HOST}:${MOCK_PORT}`)
+
+    // Without a key the service refuses to list its models, and the form says why.
+    await form.getByRole('button', { name: '获取模型' }).click()
+    await expect(form.getByText('这个服务需要 API Key，请先填写')).toBeVisible()
+
+    await form.getByLabel('API Key', { exact: true }).fill(MODEL_KEY)
+    await form.getByRole('button', { name: '获取模型' }).click()
+    await expect(page.getByText(`找到 ${MOCK_MODELS.length} 个模型`)).toBeVisible()
+    await openSelect(form, '可用模型')
+    const menu = page.locator('.n-base-select-menu')
+    // The service's models come back sorted.
+    await expect(menu.locator('.n-base-select-option')).toHaveText([...MOCK_MODELS].sort())
+    await menu.locator('.n-base-select-option').filter({ hasText: 'mock-claude' }).click()
+    await menu.locator('.n-base-select-option').filter({ hasText: 'mock-writer-mini' }).click()
+    await form.locator('.n-card-header').click()
+    await expect(menu).toBeHidden()
+    // The first model offered becomes the service's default model.
+    await expect(form.locator('.n-form-item').filter({ hasText: '默认模型' })).toContainText('mock-claude')
+
+    await form.getByRole('button', { name: '保存并测试' }).click()
+    await expect(claude).toContainText('Anthropic 协议')
+    await expect(claude).toContainText('mock-writer-mini')
+    await expect(claude).toContainText('连接正常')
+    expect(mock.chats.at(-1)).toMatchObject({ protocol: 'anthropic', model: 'mock-claude', key: MODEL_KEY })
+    // The workspace default is still the first service.
+    await expect(providerRow(page)).toContainText('写作模型')
+    await expect(providerRow(page)).toContainText('默认')
+  })
+
+  await test.step('a member picks the other service in the assistant and it answers', async () => {
+    await newWork(page)
+    await page.getByLabel('标题', { exact: true }).fill('换个模型')
+    await openAssistant(page)
+    const picker = panel(page).getByLabel('回答使用的模型')
+    await expect(picker).toContainText('mock-writer')
+    await picker.click()
+    const menu = page.locator('.n-base-select-menu')
+    await expect(menu.locator('.n-base-select-group-header')).toHaveText(['写作模型', 'Claude 写作'])
+    await menu.locator('.n-base-select-option').filter({ hasText: /^mock-claude/ }).click()
+    await expect(picker).toContainText('mock-claude')
+
+    mock.reply('换成 Claude 来回答。')
+    await ask(page, '用一句话介绍你自己')
+    await expect(replies(page).last()).toHaveAttribute('data-status', 'done')
+    await expect(replies(page).last()).toContainText('换成 Claude 来回答。')
+    expect(mock.generations().at(-1)).toMatchObject({ protocol: 'anthropic', model: 'mock-claude' })
+    expect(mock.lastPrompt()).toContain('用一句话介绍你自己')
+  })
+
+  await test.step('the choice is remembered in this browser', async () => {
+    await page.reload()
+    await openAssistant(page)
+    await expect(panel(page).getByLabel('回答使用的模型')).toContainText('mock-claude')
+  })
+})
+
 test('@persisted the model key, AI revisions and conversations survive a container rebuild', async ({ page }) => {
   await openWorkspace(page)
   await openSettings(page)
@@ -338,7 +416,7 @@ test('@persisted the model key, AI revisions and conversations survive a contain
   await expect(providerRow(page)).toContainText('连接正常')
   expect(mock.chats.at(-1)?.key).toBe(MODEL_KEY)
 
-  await page.getByRole('menuitem', { name: '作品库' }).click()
+  await nav(page, '作品')
   await page.locator(`[data-work-title="${POLISH.title}"]`).click()
   await expect(page.getByText('采纳 AI 建议前').first()).toBeVisible()
   await page.getByRole('button', { name: '编辑', exact: true }).click()

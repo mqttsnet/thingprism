@@ -109,9 +109,18 @@ def plain_text(body: dict[str, Any]) -> str:
     return "\n".join(b for b in blocks if b.strip())
 
 
-def content_hash(title: str, body: dict[str, Any], cover_asset_id: uuid.UUID | None) -> str:
+def content_hash(
+    title: str, body: dict[str, Any], cover_asset_id: uuid.UUID | None, fields: dict[str, Any] | None = None
+) -> str:
+    content: dict[str, Any] = {
+        "title": title,
+        "body": body,
+        "cover": str(cover_asset_id) if cover_asset_id else None,
+    }
+    if fields:  # platform versions only, so the master's hashes stay as they were
+        content["fields"] = fields
     canonical = json.dumps(
-        {"title": title, "body": body, "cover": str(cover_asset_id) if cover_asset_id else None},
+        content,
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),

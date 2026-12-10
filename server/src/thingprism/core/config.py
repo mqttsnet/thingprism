@@ -47,6 +47,31 @@ class Settings(BaseSettings):
     commit: str = "unknown"
     """Git commit baked into the image at build time."""
 
+    embedded_runner: bool = True
+    """Run a runner inside the server process, so a personal install publishes without extra setup."""
+
+    runner_max_browsers: int = 3
+    """Browser environments a runner keeps open at the same time."""
+
+    notify_delay_seconds: float = 120
+    """How long a member's notifications wait before going out together in one mail."""
+
+    login_check_lead_hours: float = 2
+    """Check the login of accounts with a post scheduled within this many hours, so an expired login
+    shows while there is time to log in again. Accounts checked or logged in within 6 hours are
+    skipped. 0 turns the checks off."""
+
+    proxy_check_url: str = "https://ipinfo.io/json"
+    """IP information service used to check proxy exits (JSON with ``ip``, ``city``, ``region``,
+    ``country``)."""
+
+    platform_origins: str | None = None
+    """Testing only: JSON object mapping platform IDs to the origin of a stand-in site
+    (``tools/mock-platforms``). Never set this in production."""
+    official_origins: str | None = None
+    """Testing only: JSON object mapping official-API platform IDs (``instagram``, ``x``, …) to the
+    base URL of a stand-in API (``tools/mock-platforms``). Never set this in production."""
+
     secret_key: SecretStr | None = None
     """Encrypts stored credentials such as model API keys. At least 16 characters; keep it stable."""
 

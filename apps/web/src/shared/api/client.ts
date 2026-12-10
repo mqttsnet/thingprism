@@ -40,6 +40,11 @@ export const csrfMiddleware: Middleware = {
   },
 }
 
+/** The server's message for a failed request, or `fallback` for anything else (network, bugs). */
+export function errorText(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback
+}
+
 export function toApiError(status: number, body: unknown): ApiError {
   const error = (body as { error?: { code?: string; message?: string; details?: unknown } } | undefined)?.error
   return new ApiError(status, error?.code ?? 'http_error', error?.message ?? `请求失败（${status}）`, error?.details)

@@ -10,7 +10,8 @@ from thingprism.core.ids import uuid7
 
 
 class Provider(Timestamped, Base):
-    """An OpenAI-compatible model endpoint of a workspace. The API key is sealed (``core.crypto``)."""
+    """A model service of a workspace: protocol, address and key, a default model and the other models
+    members may pick in a conversation. The API key is sealed (``core.crypto``)."""
 
     __tablename__ = "ai_providers"
     __table_args__ = (UniqueConstraint("workspace_id", "name"),)
@@ -20,8 +21,11 @@ class Provider(Timestamped, Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(80))
+    protocol: Mapped[str] = mapped_column(String(16), default="openai")
     base_url: Mapped[str] = mapped_column(String(2048))
     model: Mapped[str] = mapped_column(String(200))
+    models: Mapped[list[str]] = mapped_column(JSON, default=list)
+    """Models offered in conversations besides ``model`` (the default one)."""
     api_key_sealed: Mapped[str | None] = mapped_column(Text)
     key_hint: Mapped[str] = mapped_column(String(16), default="")
     is_default: Mapped[bool] = mapped_column(default=False)
@@ -107,6 +111,8 @@ class Suggestion(Timestamped, Base):
     original: Mapped[str] = mapped_column(Text, default="")
     replacement: Mapped[str] = mapped_column(Text)
     fragment: Mapped[list[Any]] = mapped_column(JSON)
+    fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    """``adapt`` suggestions: the proposed ``title`` and ``tags``."""
     inline: Mapped[bool] = mapped_column(default=False)
     status: Mapped[str] = mapped_column(String(16))
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -1,15 +1,19 @@
-"""Command line: ``thingprism api | all | migrate | openapi``.
+"""Command line: ``thingprism api | all | runner | migrate | openapi``.
 
-``worker`` (scheduler) arrives with scheduled jobs, ``runner`` with browser publishing (M4),
-``import-legacy`` with the legacy importer (M5). ``all`` will then run them in one process.
+``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
+process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
+server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
 """
 
 import argparse
 import contextlib
 import json
 import logging
+import os
+import signal
 import sys
 import threading
+import uuid
 from pathlib import Path
 
 import uvicorn
@@ -40,7 +44,33 @@ def main(argv: list[str] | None = None) -> None:
             "stop the server even if it crashes)",
         )
 
+    runner = commands.add_parser("runner", help="run a remote runner that connects to a server")
+    runner.add_argument("--server", default=os.environ.get("THINGPRISM_RUNNER_SERVER"), help="server URL")
+    runner.add_argument(
+        "--token",
+        default=os.environ.get("THINGPRISM_RUNNER_TOKEN"),
+        help="runner token (or THINGPRISM_RUNNER_TOKEN)",
+    )
+    runner.add_argument("--data-dir", type=Path, default=None, help="where browser profiles are kept")
+
     commands.add_parser("migrate", help="apply database migrations")
+
+    legacy = commands.add_parser(
+        "import-legacy",
+        help="import materials, accounts, drafts and publish history from the previous desktop app",
+    )
+    legacy.add_argument(
+        "source",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="the old app's data folder (default: STUDIO_DATA_DIR, or where the old app kept its data)",
+    )
+    legacy.add_argument(
+        "--workspace", type=uuid.UUID, default=None, help="workspace ID (needed when there are several)"
+    )
+    legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
+    legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
     openapi = commands.add_parser("openapi", help="write the OpenAPI document")
     openapi.add_argument("--output", type=Path, default=None)
@@ -50,6 +80,8 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command in ("api", "all"):
         _serve(args)
+    elif args.command == "runner":
+        _runner(args)
     elif args.command == "migrate":
         settings = Settings()
         settings.ensure_data_dir()
@@ -61,6 +93,8 @@ def main(argv: list[str] | None = None) -> None:
         print("schema is up to date")
     elif args.command == "openapi":
         _write_openapi(args.output)
+    elif args.command == "import-legacy":
+        _import_legacy(args)
 
 
 APP = "thingprism.app:create_app"
@@ -81,6 +115,74 @@ def _serve(args: argparse.Namespace) -> None:
         server.run()
     if not server.started:
         sys.exit(STARTUP_FAILURE)
+
+
+def _runner(args: argparse.Namespace) -> None:
+    from thingprism.runner.agent import Agent
+    from thingprism.runner.link import HttpLink
+
+    if not args.server or not args.token:
+        raise SystemExit(
+            "runner needs --server and --token (or THINGPRISM_RUNNER_SERVER / THINGPRISM_RUNNER_TOKEN)"
+        )
+    settings = Settings()
+    data_dir: Path = args.data_dir or settings.data_dir
+    data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    origins = json.loads(settings.platform_origins) if settings.platform_origins else None
+    agent = Agent(
+        HttpLink(args.server, args.token),
+        data_dir,
+        version=__version__,
+        max_browsers=settings.runner_max_browsers,
+        origins=origins,
+    )
+    if agent.browser is None:
+        logging.getLogger("thingprism.runner").error(
+            "No browser found. Install it with: playwright install --with-deps --no-shell chromium"
+        )
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    with contextlib.suppress(KeyboardInterrupt):
+        agent.run(stop)
+
+
+def _import_legacy(args: argparse.Namespace) -> None:
+    from thingprism.core.db import create_session_factory
+    from thingprism.core.errors import AppError
+    from thingprism.integrations.storage import LocalBlobStore
+    from thingprism.modules.legacy import reader
+    from thingprism.modules.legacy import service as legacy
+    from thingprism.modules.workspace.service import acting_context
+
+    source: Path = args.source or reader.default_dir()
+    try:
+        data = reader.read(source)
+    except AppError as exc:
+        raise SystemExit(exc.message) from None
+    print(f"旧版数据：{data.root}")
+    settings = Settings()
+    settings.ensure_data_dir()
+    engine = create_db_engine(settings.resolved_database_url)
+    migrate.upgrade(engine, settings.data_dir / "backups")
+    if data.running:
+        print("注意：旧版工作台还开着。建议先退出旧版再导入（导入只读取旧版数据，不会修改它）。")
+    store = LocalBlobStore(settings.data_dir / "blobs")
+    with create_session_factory(engine)() as session:
+        try:
+            ctx = acting_context(session, args.workspace, args.email)
+            report = legacy.run(
+                session,
+                ctx,
+                store,
+                data,
+                embedded=settings.embedded_runner,
+                dry_run=args.dry_run,
+                commit=session.commit,
+            )
+        except AppError as exc:
+            session.rollback()
+            raise SystemExit(exc.message) from None
+    print("\n".join(report.lines()))
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server) -> None:

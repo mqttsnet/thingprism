@@ -18,7 +18,6 @@ import {
 import { useSession } from '@/app/auth/session'
 import { api, ApiError, unwrap } from '@/shared/api/client'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
-import PageHeader from '@/shared/ui/PageHeader.vue'
 
 const session = useSession()
 const route = useRoute()
@@ -82,18 +81,8 @@ async function unbind(method: Method) {
 </script>
 
 <template>
-  <PageHeader title="账号与登录" :trail="[session.user?.display_name ?? '', '账号']" />
   <div class="sections">
-    <NCard title="个人信息">
-      <dl class="facts">
-        <dt class="tp-muted">名称</dt>
-        <dd>{{ session.user?.display_name }}</dd>
-        <dt class="tp-muted">邮箱</dt>
-        <dd>{{ session.user?.email }}</dd>
-      </dl>
-    </NCard>
-
-    <NCard title="登录方式" data-testid="sign-in-methods">
+    <NCard data-testid="sign-in-methods">
       <p class="tp-muted intro">
         绑定后可以直接用对应的账号登录。Google 或 GitHub 账号里已验证的邮箱与上面的邮箱相同时，第一次用它登录会自动绑定。
       </p>
@@ -154,18 +143,6 @@ async function unbind(method: Method) {
   display: grid;
   gap: 16px;
   max-width: 920px;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 10px 24px;
-  margin: 0;
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .intro {

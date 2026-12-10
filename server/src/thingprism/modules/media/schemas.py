@@ -15,6 +15,8 @@ class HolderType(enum.StrEnum):
 
     DRAFT = "draft"
     REVISION = "revision"
+    SNAPSHOT = "snapshot"
+    """A publication snapshot: what a publish job sends, kept for as long as the job exists."""
 
 
 class AssetOut(BaseModel):

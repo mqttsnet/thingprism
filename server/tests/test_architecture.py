@@ -66,3 +66,10 @@ def test_sessions_commit_before_the_response_is_sent(app: FastAPI) -> None:
         if isinstance(route, APIRoute):
             walk(f"{sorted(route.methods or ())} {route.path}", route.dependant)
     assert late == []
+
+
+def test_schema_names_are_unique(app: FastAPI) -> None:
+    """Two modules exposing a model with the same class name get long generated names
+    (``thingprism__modules__…``) in the contract and the web types. Name them apart."""
+    names = app.openapi()["components"]["schemas"]
+    assert [name for name in names if "__" in name] == []

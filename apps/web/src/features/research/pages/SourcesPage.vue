@@ -14,11 +14,13 @@ import {
   NTag,
   useMessage,
 } from 'naive-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
-import { ApiError } from '@/shared/api/client'
+import { errorText } from '@/shared/api/client'
 import { formatTime } from '@/shared/lib/format'
+import { takeHandOff } from '@/shared/lib/handoff'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import {
@@ -33,6 +35,7 @@ import {
   type Source,
   type SourceKind,
 } from '../api'
+import { SOURCE_UPLOAD_HANDOFF } from '../commands'
 import SourceDrawer from '../components/SourceDrawer.vue'
 
 const { workspaceId, workspace, canEdit } = useWorkspace()
@@ -63,10 +66,6 @@ const searching = ref(false)
 
 const items = computed(() => sources.data.value?.items ?? [])
 
-function errorText(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback
-}
-
 function created(source: Source) {
   void queryClient.invalidateQueries({ queryKey: ['sources', workspaceId.value] })
   if (source.fetch_status === 'failed') message.warning(`已保存，但正文未能读取：${source.fetch_error}`)
@@ -78,6 +77,10 @@ async function onFiles(event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
+  await uploadFiles(files)
+}
+
+async function uploadFiles(files: File[]) {
   busy.value = true
   let last: Source | null = null
   for (const file of files) {
@@ -90,6 +93,22 @@ async function onFiles(event: Event) {
   busy.value = false
   if (last) created(last)
 }
+
+// The 新建 menu and ⌘K open this page with ?new=link|note, ?upload (files handed off) or ?open=<id>.
+const route = useRoute()
+const router = useRouter()
+watch(
+  () => [route.query.new, route.query.upload, route.query.open] as const,
+  async ([create, upload, open]) => {
+    if (!create && !upload && !open) return
+    if (create === 'link' || create === 'note') dialog.value = create
+    if (typeof open === 'string') openId.value = open
+    const files = upload ? takeHandOff(SOURCE_UPLOAD_HANDOFF) : []
+    await router.replace({ query: { ...route.query, new: undefined, upload: undefined, open: undefined } })
+    if (files.length) await uploadFiles(files)
+  },
+  { immediate: true },
+)
 
 async function saveLink() {
   if (!linkUrl.value.trim()) return
@@ -153,7 +172,7 @@ async function saveResult(result: SearchResult) {
 </script>
 
 <template>
-  <PageHeader title="资料" :trail="[workspace?.name ?? '', '内容']">
+  <PageHeader title="资料" :trail="[workspace?.name ?? '', '素材库']">
     <template v-if="canEdit" #actions>
       <NButton secondary @click="dialog = 'note'">
         <template #icon><IconNote :size="18" stroke="1.7" /></template>

@@ -5,20 +5,38 @@ export type Draft = Schemas['DraftOut']
 export type RevisionResult = Schemas['RevisionResult']
 export type RevisionReason = NonNullable<Schemas['RevisionCreate']['reason']>
 
-/** What the editor holds: title, document and cover. */
+export type Fields = Record<string, unknown>
+
+/** What the editor holds: title, document, cover and (platform versions) platform fields. */
 export interface Snapshot {
   title: string
   body: DocNode
   cover: string | null
+  fields?: Fields
 }
 
 export function snapshotOf(draft: Draft): Snapshot {
-  return { title: draft.title, body: draft.body as unknown as DocNode, cover: draft.cover_asset_id }
+  return {
+    title: draft.title,
+    body: draft.body as unknown as DocNode,
+    cover: draft.cover_asset_id,
+    fields: draft.fields as Fields,
+  }
+}
+
+function fieldsKey(fields: Fields | undefined): string {
+  const entries = Object.entries(fields ?? {}).sort(([a], [b]) => a.localeCompare(b))
+  return JSON.stringify(entries)
 }
 
 /** Whether two snapshots would be stored the same. */
 export function sameContent(a: Snapshot, b: Snapshot): boolean {
-  return a.title === b.title && a.cover === b.cover && docKey(a.body) === docKey(b.body)
+  return (
+    a.title === b.title &&
+    a.cover === b.cover &&
+    docKey(a.body) === docKey(b.body) &&
+    fieldsKey(a.fields) === fieldsKey(b.fields)
+  )
 }
 
 function path(workspaceId: string, documentId: string) {
@@ -33,7 +51,13 @@ export function saveDraft(workspaceId: string, documentId: string, version: numb
   return unwrap(
     api.PUT('/api/workspaces/{workspace_id}/documents/{document_id}/draft', {
       ...path(workspaceId, documentId),
-      body: { version, title: s.title, body: s.body as unknown as Record<string, unknown>, cover_asset_id: s.cover },
+      body: {
+        version,
+        title: s.title,
+        body: s.body as unknown as Record<string, unknown>,
+        cover_asset_id: s.cover,
+        fields: s.fields ?? {},
+      },
     }),
   )
 }
@@ -55,6 +79,7 @@ export function createRevision(
         title: s.title,
         body: s.body as unknown as Record<string, unknown>,
         cover_asset_id: s.cover,
+        fields: s.fields ?? {},
         reason,
         draft_version: draftVersion,
       },

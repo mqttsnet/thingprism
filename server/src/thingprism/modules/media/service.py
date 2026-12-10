@@ -32,6 +32,8 @@ _SIGNATURES: list[tuple[int, bytes, str]] = [
     (0, b"\x1a\x45\xdf\xa3", "video/webm"),
 ]
 _QUICKTIME_BRANDS = {b"qt  "}
+# Still images in the same ISO container as MP4 (AVIF, HEIC). Not accepted, and never taken for video.
+_IMAGE_BRANDS = {b"avif", b"avis", b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1"}
 SNIFF_BYTES = 32
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -43,6 +45,8 @@ def sniff_media_type(head: bytes) -> str | None:
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         return "image/webp"
     if head[4:8] == b"ftyp":
+        if head[8:12] in _IMAGE_BRANDS:
+            return None
         return "video/quicktime" if head[8:12] in _QUICKTIME_BRANDS else "video/mp4"
     return None
 
@@ -179,11 +183,12 @@ def delete_asset(session: Session, store: LocalBlobStore, ctx: WorkspaceContext,
     if rows:
         by_type = {holder: count for holder, count in rows}
         raise Conflict(
-            "素材仍被作品的草稿或修订引用，不能删除。可以改为归档。",
+            "素材仍被作品的草稿、修订或发布任务引用，不能删除。可以改为归档。",
             code="asset_in_use",
             details={
                 "drafts": by_type.get(HolderType.DRAFT.value, 0),
                 "revisions": by_type.get(HolderType.REVISION.value, 0),
+                "snapshots": by_type.get(HolderType.SNAPSHOT.value, 0),
             },
         )
     sha256 = asset.blob_sha256
@@ -222,6 +227,18 @@ def blob_path(store: LocalBlobStore, sha256: str) -> Path:
             "素材文件缺失，请重新上传同一文件来恢复", code="blob_missing", details={"sha256": sha256}
         )
     return path
+
+
+def blob_in_workspace(session: Session, workspace_id: uuid.UUID, sha256: str) -> bool:
+    """Whether the workspace uses this blob (a runner may download only those)."""
+    for model in (Asset, AssetReference):
+        if session.scalar(
+            select(func.count())
+            .select_from(model)
+            .where(model.blob_sha256 == sha256, model.workspace_id == workspace_id)
+        ):
+            return True
+    return False
 
 
 def resolve_assets(

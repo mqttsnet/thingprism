@@ -1,5 +1,5 @@
-"""A controllable OpenAI-compatible model and web, served through an httpx2 mock transport, and a
-mailer that keeps what it sends."""
+"""A controllable model service (OpenAI and Anthropic protocols) and web, served through an httpx2
+mock transport, and a mailer that keeps what it sends."""
 
 import json
 import re
@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx2
 
-from thingprism.integrations.mail import MailError, Message
+from thingprism.integrations.mail import Mail, MailError
 from thingprism.integrations.web import Outbound
 
 
@@ -22,29 +22,79 @@ class Reply:
     gate: threading.Event | None = None
     """When set, the stream waits for it before its last piece."""
     connect_error: bool = False
+    calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    """Tool calls to answer with (non-streaming requests, as the agent makes them)."""
+
+
+def _answer(reply: Reply, anthropic: bool, number: int) -> dict[str, Any]:
+    """A whole (non-streaming) answer, with ``reply.calls`` as tool calls."""
+    if anthropic:
+        blocks: list[dict[str, Any]] = [{"type": "text", "text": reply.text}] if reply.text else []
+        blocks += [
+            {"type": "tool_use", "id": f"toolu_{number}_{i}", "name": name, "input": args}
+            for i, (name, args) in enumerate(reply.calls)
+        ]
+        return {
+            "type": "message",
+            "content": blocks,
+            "stop_reason": "tool_use" if reply.calls else "end_turn",
+        }
+    message: dict[str, Any] = {"role": "assistant", "content": reply.text or None}
+    if reply.calls:
+        message["tool_calls"] = [
+            {
+                "id": f"call_{number}_{i}",
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
+            }
+            for i, (name, args) in enumerate(reply.calls)
+        ]
+    return {
+        "choices": [
+            {"index": 0, "message": message, "finish_reason": "tool_calls" if reply.calls else "stop"}
+        ]
+    }
 
 
 class _SSE(httpx2.SyncByteStream):
-    def __init__(self, pieces: list[str], gate: threading.Event | None) -> None:
+    def __init__(self, pieces: list[str], gate: threading.Event | None, anthropic: bool = False) -> None:
         self.pieces = pieces
         self.gate = gate
+        self.anthropic = anthropic
 
     def __iter__(self) -> Iterator[bytes]:
+        if self.anthropic:
+            yield b'event: message_start\ndata: {"type": "message_start", "message": {"content": []}}\n\n'
         for index, piece in enumerate(self.pieces):
             if self.gate is not None and index == len(self.pieces) - 1:
                 self.gate.wait(10)
-            event = {"choices": [{"index": 0, "delta": {"content": piece}}]}
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
-        yield b"data: [DONE]\n\n"
+            if self.anthropic:
+                event: dict[str, Any] = {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "text_delta", "text": piece},
+                }
+                data = json.dumps(event, ensure_ascii=False)
+                yield f"event: content_block_delta\ndata: {data}\n\n".encode()
+            else:
+                event = {"choices": [{"index": 0, "delta": {"content": piece}}]}
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
+        if self.anthropic:
+            yield b'event: message_stop\ndata: {"type": "message_stop"}\n\n'
+        else:
+            yield b"data: [DONE]\n\n"
 
 
 @dataclass
 class FakeModel:
-    """Answers ``https://model.test/v1/chat/completions``; hosts named ``down.*`` refuse connections."""
+    """Answers ``…/chat/completions`` (OpenAI), ``…/v1/messages`` (Anthropic) and ``…/models``; hosts
+    named ``down.*`` refuse connections. The key ``sk-wrong-0000`` is rejected."""
 
     replies: list[Reply] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
     keys: list[str | None] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)
+    models: list[str] = field(default_factory=lambda: ["demo-model", "writer-large", "writer-mini"])
 
     def queue(self, *replies: Reply) -> None:
         self.replies.extend(replies)
@@ -52,20 +102,27 @@ class FakeModel:
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.host.startswith("down."):
             raise httpx2.ConnectError("connection refused", request=request)
+        key = request.headers.get("authorization") or request.headers.get("x-api-key")
+        self.paths.append(f"{request.method} {request.url.path}")
+        if key in ("Bearer sk-wrong-0000", "sk-wrong-0000"):
+            return httpx2.Response(401, json={"error": {"message": "invalid api key"}})
+        if request.method == "GET" and request.url.path.endswith("/models"):
+            return httpx2.Response(200, json={"object": "list", "data": [{"id": m} for m in self.models]})
+        anthropic = request.url.path.endswith("/v1/messages")
         body = json.loads(request.content)
         self.requests.append(body)
-        self.keys.append(request.headers.get("authorization"))
-        if request.headers.get("authorization") == "Bearer sk-wrong-0000":
-            return httpx2.Response(401, json={"error": {"message": "invalid api key"}})
+        self.keys.append(key)
         reply = self.replies.pop(0) if self.replies else Reply()
         if reply.connect_error:
             raise httpx2.ConnectError("connection refused", request=request)
         if reply.status != 200:
             return httpx2.Response(reply.status, json={"error": {"message": "upstream says no"}})
+        if not body.get("stream"):
+            return httpx2.Response(200, json=_answer(reply, anthropic, len(self.requests)))
         text = reply.text
         pieces = [text[i : i + 3] for i in range(0, len(text), 3)] or [""]
         return httpx2.Response(
-            200, headers={"content-type": "text/event-stream"}, stream=_SSE(pieces, reply.gate)
+            200, headers={"content-type": "text/event-stream"}, stream=_SSE(pieces, reply.gate, anthropic)
         )
 
 
@@ -114,10 +171,10 @@ def outbound(model: FakeModel, web: FakeWeb) -> Outbound:
 
 @dataclass
 class FakeMailer:
-    sent: list[Message] = field(default_factory=list)
+    sent: list[Mail] = field(default_factory=list)
     fail: MailError | None = None
 
-    def send(self, message: Message) -> None:
+    def send(self, message: Mail) -> None:
         if self.fail is not None:
             raise self.fail
         self.sent.append(message)

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { NCard, NResult } from 'naive-ui'
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -7,13 +9,27 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import AssistantPanel from '../components/AssistantPanel.vue'
 
 const { workspaceId, workspace, canEdit } = useWorkspace()
+const route = useRoute()
+const router = useRouter()
+const panel = ref<InstanceType<typeof AssistantPanel>>()
+
+// 新建 AI 对话 (the 新建 menu, ⌘K) opens this page with ?new.
+watch(
+  [() => route.query.new, panel],
+  ([fresh, ready]) => {
+    if (!fresh || !ready) return
+    ready.newConversation()
+    void router.replace({ query: { ...route.query, new: undefined } })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
   <PageHeader title="AI 助手" :trail="[workspace?.name ?? '', '内容']" />
   <NResult v-if="!canEdit" status="403" title="没有使用权限" description="编辑及以上角色可以使用 AI 助手。" />
   <NCard v-else class="panel" content-style="padding: 0; height: 100%">
-    <AssistantPanel :workspace-id="workspaceId" :work-id="null" />
+    <AssistantPanel ref="panel" :workspace-id="workspaceId" :work-id="null" />
   </NCard>
 </template>
 

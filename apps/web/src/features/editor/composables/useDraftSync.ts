@@ -78,6 +78,8 @@ export function useDraftSync(options: DraftSyncOptions) {
   const savedAt = ref<string | null>(null)
   const errorMessage = ref('')
   const conflict = shallowRef<DraftConflict | null>(null)
+  /** The last draft the server returned (with its checks, for platform versions). */
+  const latest = shallowRef<Draft | null>(null)
 
   let edits = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -85,6 +87,7 @@ export function useDraftSync(options: DraftSyncOptions) {
   let inFlight: Promise<unknown> | null = null
 
   function accept(draft: Draft) {
+    latest.value = draft
     version.value = draft.version
     saved.value = draft.saved
     headRevisionId.value = draft.head_revision_id
@@ -347,6 +350,7 @@ export function useDraftSync(options: DraftSyncOptions) {
     savedAt,
     errorMessage,
     conflict,
+    latest,
     load,
     touch,
     flush,

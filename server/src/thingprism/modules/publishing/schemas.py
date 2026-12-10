@@ -1,0 +1,250 @@
+import enum
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+from thingprism.runner.protocol import PostSpec
+
+
+class JobStatus(enum.StrEnum):
+    SCHEDULED = "scheduled"
+    QUEUED = "queued"
+    RUNNING = "running"
+    AWAITING_CONFIRMATION = "awaiting_confirmation"
+    """Stopped where a person has to look: finish the post by hand, or check whether it went out."""
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    """Stopped before anything was submitted; safe to retry."""
+    CANCELLED = "cancelled"
+
+
+JOB_STATUS_LABELS = {
+    JobStatus.SCHEDULED: "定时",
+    JobStatus.QUEUED: "排队中",
+    JobStatus.RUNNING: "执行中",
+    JobStatus.AWAITING_CONFIRMATION: "待核对",
+    JobStatus.SUCCEEDED: "已发布",
+    JobStatus.FAILED: "失败",
+    JobStatus.CANCELLED: "已取消",
+}
+ACTIVE = (JobStatus.SCHEDULED, JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.AWAITING_CONFIRMATION)
+
+
+class Phase(enum.StrEnum):
+    """How far an attempt got. Anything past ``ready`` needs a member's review before a retry (R4)."""
+
+    READY = "ready"
+    """Nothing submitted."""
+    SUBMITTING = "submitting"
+    """The submit button may have been clicked."""
+    MANUAL = "manual"
+    """Filled in and handed to a person to submit on the platform."""
+    UNKNOWN = "unknown"
+    """Interrupted while running; the outcome is not known."""
+    CONFIRMED = "confirmed"
+
+
+REVIEW_PHASES = (Phase.SUBMITTING, Phase.MANUAL, Phase.UNKNOWN)
+
+
+class PublishItem(BaseModel):
+    variant_id: uuid.UUID
+    account_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class PublishIn(BaseModel):
+    request_key: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_\-:.]+$")
+    """Chosen by the client for this submission. Sending the same key again returns the same jobs."""
+    items: list[PublishItem] = Field(min_length=1, max_length=50)
+    start_at: datetime | None = None
+    """Publish at this time (timezone-aware); empty means now."""
+    interval_minutes: int = Field(default=0, ge=0, le=1440)
+    """Spread the jobs: each one starts this many minutes after the one before."""
+
+
+class JobOut(BaseModel):
+    id: uuid.UUID
+    batch_id: uuid.UUID
+    status: JobStatus
+    status_label: str
+    phase: Phase
+    platform: str
+    account_id: uuid.UUID | None
+    account_name: str
+    work_id: uuid.UUID | None
+    work_title: str
+    document_id: uuid.UUID | None
+    title: str
+    thumbnail_asset_id: uuid.UUID | None
+    format: str
+    scheduled_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None
+    attempts: int
+    message: str
+    waiting: str | None
+    """Why a queued job is not running yet (account not signed in, paused, runner offline…)."""
+    receipt_url: str | None
+    completed_by: str | None
+    can_act: bool
+    needs_review: bool
+    """A retry has to say which attempt the member checked on the platform."""
+    created_by_name: str | None
+
+
+class PublishResult(BaseModel):
+    batch_id: uuid.UUID
+    jobs: list[JobOut]
+    replayed: bool
+    """The same request was sent before; these are the jobs it created then."""
+
+
+class JobCounts(BaseModel):
+    scheduled: int = 0
+    queued: int = 0
+    running: int = 0
+    awaiting_confirmation: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    cancelled: int = 0
+
+
+class JobPage(BaseModel):
+    items: list[JobOut]
+    total: int
+    counts: JobCounts
+
+
+class SnapshotMedia(BaseModel):
+    asset_id: uuid.UUID
+    name: str
+    media_type: str
+
+
+class SnapshotOut(BaseModel):
+    id: uuid.UUID
+    revision_id: uuid.UUID | None
+    revision_number: int | None
+    title: str
+    text: str
+    tags: list[str]
+    format: str
+    cover: SnapshotMedia | None
+    images: list[SnapshotMedia]
+    video: SnapshotMedia | None
+    options: dict[str, str]
+    price: str | None
+    post_text: str
+    """Title, text, topics and price as one block, to paste by hand."""
+
+
+class AttemptOut(BaseModel):
+    attempt_no: int
+    runner_name: str | None
+    phase: Phase
+    outcome: str | None
+    message: str
+    receipt_url: str | None
+    exit_ip: str | None
+    started_at: datetime
+    ended_at: datetime | None
+
+
+class JobDetail(JobOut):
+    snapshot: SnapshotOut
+    attempts_detail: list[AttemptOut]
+
+
+class JobRetryIn(BaseModel):
+    reviewed_attempt: int | None = None
+    """For a job that may have reached the platform: the attempt the member checked."""
+
+
+class ConfirmIn(BaseModel):
+    published: bool
+    """True: it is on the platform. False: it is not (the job becomes a failure that can be retried)."""
+    url: str | None = Field(default=None, max_length=2048)
+    reviewed_attempt: int | None = None
+
+
+class RescheduleIn(BaseModel):
+    scheduled_at: datetime | None
+    """None: run as soon as possible."""
+
+
+class PublishSummary(BaseModel):
+    counts: JobCounts
+    attention: int
+    """Jobs a member has to look at: awaiting confirmation, and failures of the last 7 days."""
+    today_succeeded: int
+    next_scheduled_at: datetime | None
+
+
+class JobFact(BaseModel):
+    """A job as statistics see it (modules/insights): no content, only what happened."""
+
+    id: uuid.UUID
+    work_id: uuid.UUID | None
+    work_title: str
+    """The work's title when it was queued."""
+    account_id: uuid.UUID | None
+    account_name: str
+    platform: str
+    status: JobStatus
+    completed_by: str | None
+    """``platform`` (its receipt) or ``user`` (a member recorded it); set on succeeded jobs."""
+    message: str
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class AttemptFact(BaseModel):
+    job_id: uuid.UUID
+    account_id: uuid.UUID | None
+    platform: str
+    outcome: str
+    message: str
+    ended_at: datetime
+
+
+class HistoryIn(BaseModel):
+    """A job from another system (modules/legacy), recorded as it ended. It is never run."""
+
+    batch_key: str
+    """Jobs sent together share a key; it becomes a stable batch id."""
+    position: int = 0
+    work_title: str
+    account_id: uuid.UUID | None
+    account_name: str
+    platform: str
+    format: str
+    title: str
+    text: str
+    cover_asset_id: uuid.UUID | None = None
+    image_asset_ids: list[uuid.UUID] = Field(default_factory=list)
+    video_asset_id: uuid.UUID | None = None
+    options: dict[str, str] = Field(default_factory=dict)
+    price: str | None = None
+    status: JobStatus
+    """Only succeeded, failed, cancelled or awaiting_confirmation."""
+    phase: Phase = Phase.READY
+    completed_by: str | None = None
+    message: str = ""
+    scheduled_at: datetime | None = None
+    attempts: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class OfficialTask(BaseModel):
+    """A job the server publishes itself through the platform's official API (no runner)."""
+
+    job_id: uuid.UUID
+    attempt_id: uuid.UUID
+    attempt_no: int
+    platform: str
+    account_id: uuid.UUID
+    workspace_id: uuid.UUID
+    post: PostSpec
