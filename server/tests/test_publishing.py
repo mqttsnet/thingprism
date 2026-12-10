@@ -555,6 +555,33 @@ def test_deleting_an_account_cancels_its_queue_and_forgets_its_profile(desk: Des
     assert desk.runner.hello(environments=[env_id])["forget"] == [env_id]
 
 
+def test_a_version_is_deleted_only_once_its_publications_are_finished(desk: Desk) -> None:
+    """A queued or scheduled job publishes its own snapshot, so deleting the version would not stop it."""
+    account = desk.account("主号")
+    version = f"{desk.base}/documents/{desk.variant.document_id}"
+    later = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    scheduled = desk.publish(account["id"], start_at=later).json()["jobs"][0]
+
+    refused = desk.client.delete(version)
+    assert refused.status_code == 409, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "variant_has_unfinished_publications"
+    assert error["details"] == {"unfinished": 1}
+    assert "先在「发布」里取消或处理完" in error["message"]
+
+    assert desk.act(scheduled["id"], "cancel").status_code == 200
+    done = desk.publish(account["id"]).json()["jobs"][0]
+    assert desk.client.delete(version).status_code == 409, "a queued job counts too"
+    task = desk.runner.next()
+    assert task is not None
+    desk.runner.report(task, "succeeded")
+
+    assert desk.client.delete(version).status_code == 204
+    kept = desk.job(done["id"])
+    assert (kept["status"], kept["title"], kept["document_id"]) == ("succeeded", done["title"], None)
+    assert desk.job(scheduled["id"])["status"] == "cancelled"
+
+
 def test_summary_counts_what_needs_attention(desk: Desk) -> None:
     account = desk.account("主号")
     desk.publish(account["id"])

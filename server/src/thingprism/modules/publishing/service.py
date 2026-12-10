@@ -614,6 +614,25 @@ def facts(
     return jobs, attempts
 
 
+def unfinished_for_document(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID) -> int:
+    """Publications of a platform version that are still to finish: scheduled, queued, being
+    published, or waiting for someone to confirm. Each publishes a snapshot, so it would go out
+    even after the version is deleted."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(PublishJob)
+            .join(PublicationSnapshot, PublicationSnapshot.id == PublishJob.snapshot_id)
+            .where(
+                PublishJob.workspace_id == ctx.workspace_id,
+                PublicationSnapshot.document_id == document_id,
+                PublishJob.status.in_([s.value for s in ACTIVE]),
+            )
+        )
+        or 0
+    )
+
+
 def summary(session: Session, ctx: WorkspaceContext) -> PublishSummary:
     now = utcnow()
     counts = JobCounts(

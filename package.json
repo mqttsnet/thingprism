@@ -1,6 +1,6 @@
 {
   "name": "thingprism",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "description": "ThingPrism — self-hosted AI content operations workbench",
   "license": "Apache-2.0",
