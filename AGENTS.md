@@ -41,6 +41,13 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
 
+## Finishing a change
+
+- Branch from `dev` and open the pull request into `dev`. `dev` reaches `main` only through a release (docs/release-maintenance.md).
+- When a change is done, commit it, push the branch and open the pull request in the same session. Commits that exist only on a local branch or in a worktree are lost when the worktree is removed.
+- Merge only after every check on the pull request has passed. Fix a failing check; re-run a job only when it never got a runner (cancelled with no steps). Never merge over a red check.
+- A session that hands work to other sessions passes these rules on in its brief.
+
 ## Commands
 
 `make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade-release && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).
