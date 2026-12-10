@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.3 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
+> ThingPrism 0.0.4 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
 
 ## 概要
 
