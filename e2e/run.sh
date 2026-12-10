@@ -75,7 +75,9 @@ for mode in "${MODES[@]}"; do
 
   echo "=== ${mode}: start (${IMAGE}, port ${port})"
   dc down -v --remove-orphans >/dev/null 2>&1 || true
-  trap 'dc logs --tail 80 thingprism || true; dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+  # On failure: the full server log goes to e2e/logs/ (the Release workflow keeps it), the end of it here.
+  trap 'mkdir -p "$ROOT/e2e/logs" && dc logs --no-color --timestamps thingprism > "$ROOT/e2e/logs/${project}.log" 2>&1 || true
+    dc logs --tail 80 thingprism || true; dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
   dc up -d --quiet-pull
   wait_healthy "$port"
   token="$(dc exec -T thingprism cat /data/setup-token | tr -d '\r\n')"

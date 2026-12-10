@@ -34,7 +34,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.3 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> ThingPrism 0.0.4 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 ## About
 
@@ -206,12 +206,16 @@ Migrations run when the new version starts. On SQLite a backup is written to `/d
 
 ### Desktop app (macOS, Windows, Linux)
 
+Download the installer for your system from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest): `.dmg` for macOS (Apple silicon or Intel), `-setup.exe` or `.msi` for Windows x64, and `.deb`, `.rpm` or `.AppImage` for Linux x64 and arm64. Check a download against the release's `SHA256SUMS.txt`. The installers are not code-signed yet: on macOS, allow the app under **System Settings → Privacy & Security** the first time you open it; on Windows, choose **More info → Run anyway** when SmartScreen warns.
+
+To build the installers yourself:
+
 ```bash
 pnpm install
 pnpm --filter @thingprism/desktop build
 ```
 
-The build bundles the server and web UI into a sidecar and produces the native installers under `apps/desktop/src-tauri/target/release/bundle/`. To build the Linux packages without a local Rust toolchain, run `make desktop-linux` (Docker). Desktop builds are not code-signed yet. See [apps/desktop](apps/desktop/README.md).
+The build bundles the server and web UI into a sidecar and produces the native installers under `apps/desktop/src-tauri/target/release/bundle/`. To build the Linux packages without a local Rust toolchain, run `make desktop-linux` (Docker). See [apps/desktop](apps/desktop/README.md).
 
 ### Development
 
