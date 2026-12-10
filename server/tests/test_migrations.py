@@ -2,8 +2,9 @@
 
 Rules: one head, revisions numbered 0001, 0002, … in file order, and the migrations listed in
 ``migrations/released.txt`` (shipped in a published image) never change. A database whose revision
-this build lacks, or whose recorded migration under a number is not this build's, is refused before
-anything is written or backed up; a migration that keeps failing leaves one backup, not one per try.
+this build lacks, or whose recorded migration under a number is not this build's (another name or
+other contents), is refused before anything is written or backed up; a migration that keeps failing
+leaves one backup, not one per try.
 """
 
 import hashlib
@@ -79,10 +80,10 @@ def at_head(tmp_path: Path) -> tuple[Engine, Path]:
     return engine, tmp_path / "backups"
 
 
-def _history(engine: Engine) -> list[tuple[str, str, str | None]]:
+def _history(engine: Engine) -> list[tuple[str, str, str, str | None]]:
     with engine.connect() as connection:
         rows = connection.execute(
-            text("SELECT revision, name, recorded_by FROM thingprism_migrations ORDER BY revision")
+            text("SELECT revision, name, sha256, recorded_by FROM thingprism_migrations ORDER BY revision")
         )
         return [tuple(row) for row in rows]  # type: ignore[misc]
 
@@ -95,9 +96,13 @@ def _set_revision(engine: Engine, revision: str) -> None:
 def test_each_migration_is_recorded_with_the_build(at_head: tuple[Engine, Path]) -> None:
     engine, backups = at_head
 
-    names = migrate.migration_names(_scripts())
-    assert _history(engine) == [(rev, name, BUILD) for rev, name in sorted(names.items())]
+    ours = migrate.migrations(_scripts())
+    assert _history(engine) == [(rev, m.name, m.sha256, BUILD) for rev, m in sorted(ours.items())]
     assert not backups.exists(), "a new database needs no backup"
+    released = _released()
+    for migration in ours.values():
+        if f"{migration.name}.py" in released:
+            assert migration.sha256 == released[f"{migration.name}.py"], "the digest released.txt lists"
 
 
 def test_a_database_from_before_the_history_gets_it(tmp_path: Path) -> None:
@@ -111,7 +116,7 @@ def test_a_database_from_before_the_history_gets_it(tmp_path: Path) -> None:
 
     assert migrate.upgrade(engine, tmp_path / "backups", build=BUILD) is None
 
-    assert len(_history(engine)) == len(migrate.migration_names(_scripts()))
+    assert len(_history(engine)) == len(migrate.migrations(_scripts()))
 
 
 @pytest.mark.parametrize(
@@ -133,8 +138,11 @@ def test_an_unknown_revision_is_refused_before_a_backup(
             if history == "other":  # its 0011 onwards are not ours
                 connection.execute(text("DELETE FROM thingprism_migrations WHERE revision > '0010'"))
             connection.execute(
-                text("INSERT INTO thingprism_migrations VALUES ('0099', '0099_later', '2026-12-31', :by)"),
-                {"by": "0.1.0, commit fff"},
+                text(
+                    "INSERT INTO thingprism_migrations (revision, name, sha256, recorded_at, recorded_by) "
+                    "VALUES ('0099', '0099_later', :digest, '2026-12-31', :by)"
+                ),
+                {"digest": "f" * 64, "by": "0.1.0, commit fff"},
             )
     _set_revision(engine, "0099")
 
@@ -156,23 +164,41 @@ def test_an_unknown_revision_is_refused_before_a_backup(
     assert migrate.current_revision(engine) == "0099", "the database is left as it was"
 
 
-def test_the_same_number_from_another_branch_is_refused(at_head: tuple[Engine, Path]) -> None:
-    """Two branches each added a 0008: the revision is known here, but it is not the same change."""
+@pytest.mark.parametrize(
+    ("column", "value", "problem", "origin"),
+    [
+        (
+            "name",
+            "0008_post_metrics",
+            "revision 0008 was applied as '0008_post_metrics', but this build's 0008 is '0008_login_checks'",
+            "a build from another line of development",
+        ),
+        (
+            "sha256",
+            "0" * 64,
+            "revision 0008 was applied from a different '0008_login_checks' than this build's",
+            "a build with another version of that migration",
+        ),
+    ],
+)
+def test_the_same_number_from_another_branch_is_refused(
+    at_head: tuple[Engine, Path], column: str, value: str, problem: str, origin: str
+) -> None:
+    """Two branches each added a 0008, by another name or with the same name and other SQL."""
     engine, backups = at_head
     with engine.begin() as connection:
         connection.execute(
-            text("UPDATE thingprism_migrations SET name = '0008_post_metrics' WHERE revision = '0008'")
+            text(f"UPDATE thingprism_migrations SET {column} = :value WHERE revision = '0008'"),  # noqa: S608
+            {"value": value},
         )
 
     with pytest.raises(migrate.SchemaMismatch) as refused:
         migrate.upgrade(engine, backups, build=BUILD)
 
     message = str(refused.value)
-    assert (
-        "revision 0008 was applied as '0008_post_metrics', but this build's 0008 is '0008_login_checks'"
-        in message
-    )
-    assert "a build from another line of development" in message
+    assert problem in message
+    assert f"was migrated by {origin}" in message
+    assert not backups.exists()
 
 
 def test_a_failing_migration_keeps_one_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
