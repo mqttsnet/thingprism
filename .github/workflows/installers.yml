@@ -1,8 +1,12 @@
 name: Installers
 
-# Install each published desktop package the way a user does, on a clean runner, then start the
-# installed app with apps/desktop/scripts/smoke.mjs: its bundled server must answer and its window
-# must load the web UI. The Desktop workflow only smoke-tests the binary in the build folder.
+# Install each desktop package the way a user does, on a clean runner, then start the installed app
+# with apps/desktop/scripts/smoke.mjs: its bundled server must answer, its window must load the web
+# UI, and its server process must exit when the app is killed.
+#
+# The Desktop workflow calls this one with artifacts: true to test the packages it just built, so a
+# pull request, main and every release are checked this way before anything is published. Run it
+# by hand to test a published release.
 
 on:
   workflow_dispatch:
@@ -11,11 +15,12 @@ on:
         description: "Release to test (vX.Y.Z). Empty: the latest release."
         type: string
         default: ""
-  pull_request:
-    paths:
-      - ".github/workflows/installers.yml"
-      - "apps/desktop/scripts/smoke.mjs"
-      - "apps/desktop/scripts/installed.sh"
+  workflow_call:
+    inputs:
+      artifacts:
+        description: "Test the desktop-<target> artifacts of the calling run instead of a release."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,20 +29,22 @@ jobs:
   install:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # A hang (a server that never exits holds the step's output open) must not take six hours.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "macOS (Apple silicon) dmg", os: macos-15, pattern: "*_aarch64.dmg" }
-          - { name: "macOS (Intel) dmg", os: macos-15-intel, pattern: "*_x64.dmg" }
-          - { name: "Windows setup.exe", os: windows-latest, pattern: "*_x64-setup.exe" }
-          - { name: "Windows msi", os: windows-latest, pattern: "*_x64_*.msi" }
-          - { name: "Linux (x64) deb", os: ubuntu-24.04, pattern: "*_amd64.deb" }
-          - { name: "Linux (x64) rpm", os: ubuntu-24.04, pattern: "*.x86_64.rpm" }
-          - { name: "Linux (x64) AppImage", os: ubuntu-24.04, pattern: "*_amd64.AppImage" }
-          - { name: "Linux (arm64) deb", os: ubuntu-24.04-arm, pattern: "*_arm64.deb" }
-          - { name: "Linux (arm64) rpm", os: ubuntu-24.04-arm, pattern: "*.aarch64.rpm" }
-          - { name: "Linux (arm64) AppImage", os: ubuntu-24.04-arm, pattern: "*_aarch64.AppImage" }
+          - { name: "macOS (Apple silicon) dmg", os: macos-15, target: macos-aarch64, pattern: "*_aarch64.dmg" }
+          - { name: "macOS (Intel) dmg", os: macos-15-intel, target: macos-x64, pattern: "*_x64.dmg" }
+          - { name: "Windows setup.exe", os: windows-latest, target: windows-x64, pattern: "*_x64-setup.exe" }
+          - { name: "Windows msi", os: windows-latest, target: windows-x64, pattern: "*_x64_*.msi" }
+          - { name: "Linux (x64) deb", os: ubuntu-24.04, target: linux-x64, pattern: "*_amd64.deb" }
+          - { name: "Linux (x64) rpm", os: ubuntu-24.04, target: linux-x64, pattern: "*.x86_64.rpm" }
+          - { name: "Linux (x64) AppImage", os: ubuntu-24.04, target: linux-x64, pattern: "*_amd64.AppImage" }
+          - { name: "Linux (arm64) deb", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*_arm64.deb" }
+          - { name: "Linux (arm64) rpm", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*.aarch64.rpm" }
+          - { name: "Linux (arm64) AppImage", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*_aarch64.AppImage" }
     steps:
       - uses: actions/checkout@v6
 
@@ -48,6 +55,7 @@ jobs:
           package-manager-cache: false
 
       - name: Download the package
+        if: ${{ !inputs.artifacts }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,6 +69,13 @@ jobs:
           cd pkg && ls -l
           if command -v sha256sum >/dev/null; then sha256sum --check --ignore-missing SHA256SUMS.txt; else shasum -a 256 --check --ignore-missing SHA256SUMS.txt; fi
 
+      - name: Download the build
+        if: ${{ inputs.artifacts }}
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: pkg
+
       - name: Install and start it
         shell: bash
         run: |
@@ -72,7 +87,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: installers-${{ strategy.job-index }}
+          name: installed-logs-${{ strategy.job-index }}
           path: |
             installed-logs/
           if-no-files-found: ignore

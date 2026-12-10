@@ -206,7 +206,11 @@ Migrations run when the new version starts. On SQLite a backup is written to `/d
 
 ### Desktop app (macOS, Windows, Linux)
 
-Download the installer for your system from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest): `.dmg` for macOS (Apple silicon or Intel), `-setup.exe` or `.msi` for Windows x64, and `.deb`, `.rpm` or `.AppImage` for Linux x64 and arm64. Check a download against the release's `SHA256SUMS.txt`. The installers are not code-signed yet: on macOS, allow the app under **System Settings → Privacy & Security** the first time you open it; on Windows, choose **More info → Run anyway** when SmartScreen warns.
+Download the installer for your system from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest): `.dmg` for macOS (Apple silicon or Intel), `-setup.exe` or `.msi` for Windows x64, and `.deb`, `.rpm` or `.AppImage` for Linux x64 and arm64. Check a download against the release's `SHA256SUMS.txt`. The installers are not code-signed yet, so the system stops them once:
+
+- **macOS**: drag ThingPrism into Applications and open it. When macOS says it cannot verify the app, choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway** next to ThingPrism. Instead, you can run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once in Terminal. The first start can take up to a minute while macOS checks the app.
+- **Windows**: when SmartScreen warns, choose **More info → Run anyway**.
+- **Linux**: the `.AppImage` needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on Ubuntu 22.04 and Debian, `fuse-libs` on Fedora) and execute permission (`chmod +x`). The `.deb` and `.rpm` install what they need.
 
 To build the installers yourself:
 

@@ -3,6 +3,8 @@ node_modules/
 .pnpm-store/
 dist/
 coverage/
+# apps/desktop/scripts/installed.sh
+installed-logs/
 *.tsbuildinfo
 
 # Python

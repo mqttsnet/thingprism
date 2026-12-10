@@ -5,7 +5,7 @@ The desktop app packages the ThingPrism server and web UI for macOS, Windows and
 Installers for every release are on the [GitHub releases page](https://github.com/mqttsnet/thingprism/releases/latest), with a `SHA256SUMS.txt`.
 
 > [!IMPORTANT]
-> Desktop builds are not code-signed yet. macOS builds have an ad-hoc signature only: allow the app under **System Settings → Privacy & Security** the first time you open it. Windows shows a SmartScreen prompt. Signing, notarization and automatic updates will be added before the first desktop release.
+> Desktop builds are not code-signed yet. macOS builds have an ad-hoc signature only, so Gatekeeper blocks a downloaded copy: after the first attempt to open it, choose **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once. Windows shows a SmartScreen prompt. Signing, notarization and automatic updates will be added before the first desktop release.
 
 ## How it works
 
@@ -64,11 +64,21 @@ This builds `.deb` and `.rpm` packages for the Docker host's architecture into `
 node apps/desktop/scripts/smoke.mjs apps/desktop/src-tauri/target/release/thingprism-desktop
 ```
 
-The test starts the app with a temporary data folder and waits until the bundled server is healthy and the web UI is open. It then checks that first-run setup is pending, kills the app, and verifies that the server stopped as well. CI runs it on macOS, Windows and Linux (`.github/workflows/desktop.yml`).
+The test starts the app with a temporary data folder and waits until the bundled server is healthy and the web UI is open. It then checks that first-run setup is pending, kills the app, and verifies that the server stopped and its processes exited as well. CI runs it on macOS, Windows and Linux (`.github/workflows/desktop.yml`).
+
+The server gives its shutdown 15 seconds once the app is gone. If it has not finished by then, it writes every thread's stack to `shutdown-timeout.txt` in the data folder and exits anyway; the smoke test prints that file as a warning.
+
+### Installed packages
+
+```bash
+bash apps/desktop/scripts/installed.sh <package>
+```
+
+This installs a package the way a user does and runs the smoke test on the installed app: a `.dmg` is copied to `/Applications` and checked by Gatekeeper as a download, the Windows installers run silently, `.deb` and `.rpm` are installed in clean Ubuntu 24.04, Debian 12 and Fedora 42 containers, and an `.AppImage` runs as downloaded. After every desktop build, the Installers workflow (`.github/workflows/installers.yml`) does this for each package on a clean runner, so a release only ships packages that installed and started. Run that workflow by hand to test a published release.
 
 ## Releases
 
-`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
+`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow, then installs and starts each package on a clean runner. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
 
 ## Development
 

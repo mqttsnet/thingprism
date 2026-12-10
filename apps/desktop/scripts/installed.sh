@@ -3,8 +3,9 @@
 #
 #   bash apps/desktop/scripts/installed.sh <package>
 #
-#   .dmg          macOS: copied to /Applications from the mounted image, then checked by Gatekeeper
-#                 as a browser download would be.
+#   .dmg          macOS: copied to /Applications from the mounted image and checked by Gatekeeper as
+#                 a browser download would be. A Developer ID build must be accepted; an ad-hoc
+#                 signed one only gets a warning, since Gatekeeper always blocks those.
 #   .exe / .msi   Windows: silent install (NSIS for the current user, MSI for the machine).
 #   .deb / .rpm   Linux: installed with apt or dnf in a clean container (Ubuntu 24.04, Debian 12,
 #                 Fedora 42), so a missing dependency is not hidden by what the runner has.
@@ -47,16 +48,28 @@ case "$pkg" in
     hdiutil detach "$mnt" >/dev/null
     app=/Applications/ThingPrism.app
     codesign --verify --deep --strict --verbose=2 "$app"
-    gatekeeper=0
-    spctl --assess --type execute -vvv "$app" 2>&1 | tee "$logs/gatekeeper.txt" || gatekeeper=1
-    if [ "$gatekeeper" = 1 ]; then
-      echo "::error::Gatekeeper rejects ThingPrism.app: a downloaded copy will not open with a double-click"
-      syspolicy_check distribution "$app" 2>&1 | tee -a "$logs/gatekeeper.txt" || true
+    accepted=0
+    spctl --assess --type execute -vvv "$app" >"$logs/gatekeeper.txt" 2>&1 || accepted=$?
+    cat "$logs/gatekeeper.txt"
+    signature="$(codesign -dvv "$app" 2>&1)"
+    if grep -q '^Authority=Developer ID Application' <<<"$signature"; then
+      # Signed for distribution: it must open with a double-click, with the notarization ticket
+      # stapled so that this works offline too.
+      if [ "$accepted" != 0 ]; then
+        echo "::error::Gatekeeper rejects the Developer ID signed ThingPrism.app"
+        syspolicy_check distribution "$app" 2>&1 | tee -a "$logs/gatekeeper.txt" || true
+        exit 1
+      fi
+      xcrun stapler validate "$app"
+    else
+      # Ad-hoc signed (no Apple developer certificate): Gatekeeper blocks a downloaded copy until the
+      # user allows it in Privacy & Security, or clears the quarantine flag as the release notes say.
+      echo "::warning::ThingPrism.app is not signed with a Developer ID: a downloaded copy opens only after the user allows it"
     fi
-    # The rest of the test runs the app as a user who allowed it in Privacy & Security.
+    # The rest of the test runs the app as a user who allowed it.
     xattr -dr com.apple.quarantine "$app"
     node "$smoke" "$app/Contents/MacOS/thingprism-desktop"
-    exit "$gatekeeper"
+    exit 0
     ;;
   *.exe)
     powershell -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "$pkg")' -ArgumentList '/S'"
