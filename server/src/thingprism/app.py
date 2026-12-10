@@ -64,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logbuffer.install()
     engine = create_db_engine(settings.resolved_database_url)
     if settings.auto_migrate:
-        migrate.upgrade(engine, backup_dir=settings.data_dir / "backups")
+        migrate.upgrade(engine, backup_dir=settings.data_dir / "backups", build=settings.build)
     session_factory = create_session_factory(engine)
 
     @asynccontextmanager

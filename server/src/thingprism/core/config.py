@@ -174,6 +174,13 @@ class Settings(BaseSettings):
     def is_sqlite(self) -> bool:
         return self.resolved_database_url.startswith("sqlite")
 
+    @property
+    def build(self) -> str:
+        """Version and commit, recorded with the migrations this build applies."""
+        from thingprism import __version__
+
+        return f"{__version__}, commit {self.commit}"
+
     def ensure_data_dir(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
 

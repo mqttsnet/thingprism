@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { IconSearch } from '@tabler/icons-vue'
-import { NButton, NCard, NEmpty, NInput, NRadioButton, NRadioGroup, NSpin, NSwitch } from 'naive-ui'
+import { IconSearch, IconTrash } from '@tabler/icons-vue'
+import { NButton, NCard, NEmpty, NInput, NPopconfirm, NRadioButton, NRadioGroup, NSpin, NSwitch } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -12,11 +12,13 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import { platformById, usePlatforms, useVariants } from '../api'
 import PlatformBadge from '../components/PlatformBadge.vue'
 import VariantStatus from '../components/VariantStatus.vue'
+import { DELETE_CONFIRM, useDeleteVariant } from '../composables/useDeleteVariant'
 
 /** Every platform version in the workspace, with what needs a look first. */
 const route = useRoute()
 const router = useRouter()
-const { workspaceId, workspace } = useWorkspace()
+const { workspaceId, workspace, canEdit } = useWorkspace()
+const { remove } = useDeleteVariant(workspaceId)
 const platforms = usePlatforms(workspaceId)
 
 const platform = ref<string>(String(route.query.platform ?? ''))
@@ -30,6 +32,7 @@ watch([platform, attention], () =>
 const items = computed(() => variants.data.value?.items ?? [])
 const formatLabel = (id: string, kind: string) =>
   platformById(platforms.data.value, id)?.formats.find((f) => f.kind === kind)?.label ?? kind
+const platformName = (id: string) => platformById(platforms.data.value, id)?.name ?? id
 </script>
 
 <template>
@@ -63,31 +66,41 @@ const formatLabel = (id: string, kind: string) =>
       </template>
     </NEmpty>
     <div v-else class="grid">
-      <RouterLink
-        v-for="item in items"
-        :key="item.document_id"
-        class="card"
-        data-testid="variant-row"
-        :data-platform="item.platform"
-        :to="{ name: 'variant-editor', params: { workspaceId, workId: item.work_id, documentId: item.document_id } }"
-      >
-        <div class="thumb">
-          <img v-if="item.cover_asset_id" :src="assetUrl(workspaceId, item.cover_asset_id)" alt="" loading="lazy" />
-        </div>
-        <div class="info">
-          <PlatformBadge
-            size="small"
-            :short="platformById(platforms.data.value, item.platform)?.short ?? '?'"
-            :name="`${platformById(platforms.data.value, item.platform)?.name ?? item.platform} · ${formatLabel(item.platform, item.format)}`"
-          />
-          <strong class="title">{{ item.title || '（无标题）' }}</strong>
-          <p class="excerpt tp-muted">{{ item.excerpt || '（正文为空）' }}</p>
-          <div class="meta">
-            <VariantStatus :behind="item.behind" :errors="item.errors" :warnings="item.warnings" />
+      <div v-for="item in items" :key="item.document_id" class="card" data-testid="variant-row" :data-platform="item.platform">
+        <RouterLink class="open" :to="{ name: 'variant-editor', params: { workspaceId, workId: item.work_id, documentId: item.document_id } }">
+          <div class="thumb">
+            <img v-if="item.cover_asset_id" :src="assetUrl(workspaceId, item.cover_asset_id)" alt="" loading="lazy" />
           </div>
-          <p class="work tp-muted">来自《{{ item.work_title || '未命名作品' }}》 · {{ formatTime(item.updated_at) }}</p>
-        </div>
-      </RouterLink>
+          <div class="info">
+            <PlatformBadge
+              size="small"
+              :short="platformById(platforms.data.value, item.platform)?.short ?? '?'"
+              :name="`${platformName(item.platform)} · ${formatLabel(item.platform, item.format)}`"
+            />
+            <strong class="title">{{ item.title || '（无标题）' }}</strong>
+            <p class="excerpt tp-muted">{{ item.excerpt || '（正文为空）' }}</p>
+            <div class="meta">
+              <VariantStatus :behind="item.behind" :errors="item.errors" :warnings="item.warnings" />
+            </div>
+            <p class="work tp-muted">来自《{{ item.work_title || '未命名作品' }}》 · {{ formatTime(item.updated_at) }}</p>
+          </div>
+        </RouterLink>
+        <NPopconfirm
+          v-if="canEdit"
+          positive-text="删除"
+          negative-text="取消"
+          :positive-button-props="{ type: 'error' }"
+          @positive-click="remove(item.work_id, item.document_id)"
+        >
+          <template #trigger>
+            <NButton class="delete" size="small" quaternary :aria-label="`删除${platformName(item.platform)}平台稿`" data-testid="variant-delete">
+              <template #icon><IconTrash :size="16" /></template>
+            </NButton>
+          </template>
+          <p class="confirm">删除「{{ item.title || '（无标题）' }}」？</p>
+          <p class="confirm tp-muted">{{ DELETE_CONFIRM }}</p>
+        </NPopconfirm>
+      </div>
     </div>
   </NSpin>
 </template>
@@ -134,18 +147,41 @@ const formatLabel = (id: string, kind: string) =>
 
 .card {
   display: flex;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 4px;
   padding: 12px;
   border: 1px solid var(--tp-border);
   border-radius: var(--tp-radius);
   background: var(--tp-surface);
   box-shadow: var(--tp-card-shadow);
-  color: inherit;
-  text-decoration: none;
 }
 
 .card:hover {
   border-color: var(--tp-primary);
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.delete {
+  flex: none;
+  margin: -4px -4px 0 0;
+}
+
+.confirm {
+  max-width: 280px;
+  margin: 0;
+}
+
+.confirm + .confirm {
+  margin-top: 4px;
+  font-size: 12px;
 }
 
 .thumb {

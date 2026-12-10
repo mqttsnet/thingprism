@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky는 공식 API로 발행하며 모의 API에서만 검증했고 실제 플랫폼에서는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
+> ThingPrism 0.0.4은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky는 공식 API로 발행하며 모의 API에서만 검증했고 실제 플랫폼에서는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
 
 ## 소개
 
@@ -202,16 +202,20 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 `/data/backups/`에 백업을 남기고, PostgreSQL은 업그레이드 전에 `pg_dump`로 백업하세요. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 `/data/backups/`에 백업을 남기고, PostgreSQL은 업그레이드 전에 `pg_dump`로 백업하세요. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 직전 릴리스(SQLite와 PostgreSQL)와 그 이전에 공개한 모든 이미지에서의 업그레이드를 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 ### 데스크톱 앱(macOS, Windows, Linux)
+
+[최신 릴리스](https://github.com/mqttsnet/thingprism/releases/latest)에서 사용하는 시스템에 맞는 설치 파일을 내려받으세요. macOS는 `.dmg`(Apple 실리콘 또는 Intel), Windows x64는 `-setup.exe` 또는 `.msi`, Linux x64와 arm64는 `.deb`, `.rpm`, `.AppImage`입니다. 내려받은 파일은 릴리스의 `SHA256SUMS.txt`로 검증할 수 있습니다. 설치 파일은 아직 코드 서명이 되어 있지 않습니다. macOS에서는 처음 열 때 「시스템 설정 → 개인정보 보호 및 보안」에서 허용하고, Windows에서는 SmartScreen 경고에서 「추가 정보 → 실행」을 선택하세요.
+
+설치 파일을 직접 빌드하려면:
 
 ```bash
 pnpm install
 pnpm --filter @thingprism/desktop build
 ```
 
-빌드 과정에서 서버와 웹 UI를 사이드카로 묶고, `apps/desktop/src-tauri/target/release/bundle/` 아래에 플랫폼별 설치 파일을 만듭니다. Rust 툴체인이 없다면 `make desktop-linux`로 Docker에서 Linux 패키지를 빌드할 수 있습니다. 데스크톱 빌드는 아직 코드 서명이 되어 있지 않습니다. 자세한 내용은 [apps/desktop](apps/desktop/README.md)을 참고하세요.
+빌드 과정에서 서버와 웹 UI를 사이드카로 묶고, `apps/desktop/src-tauri/target/release/bundle/` 아래에 플랫폼별 설치 파일을 만듭니다. Rust 툴체인이 없다면 `make desktop-linux`로 Docker에서 Linux 패키지를 빌드할 수 있습니다. 자세한 내용은 [apps/desktop](apps/desktop/README.md)을 참고하세요.
 
 ### 개발
 
@@ -220,7 +224,7 @@ make dev       # API 핫 리로드 + Vite(http://127.0.0.1:5173, 설정 토큰: 
 make dev-mock  # 위와 같지만 계정 로그인과 발행이 모의 플랫폼 페이지로 연결됩니다
 make check     # 포맷, lint, 타입, 단위 테스트, OpenAPI 계약, 버전 일치
 make test-pg   # PostgreSQL에서 백엔드 테스트 실행
-make image && make smoke && make upgrade && make e2e   # 이미지 스모크 테스트, 업그레이드 리허설, SQLite와 PostgreSQL에서 브라우저 테스트
+make image && make smoke && make upgrade-release && make e2e   # 이미지 스모크 테스트, 공개된 이미지에서의 업그레이드, SQLite와 PostgreSQL에서 브라우저 테스트
 ```
 
 `make help`로 모든 타깃을 확인할 수 있습니다.

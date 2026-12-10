@@ -2,11 +2,11 @@
 
 本方案描述 `mqttsnet/thingprism` 的发版、升级和恢复流程。升级要保护三类数据：正在编辑的内容、已保存的修订、已经入队或投递的任务快照。参见[产品蓝图](product-blueprint.md)和[架构](architecture.md)。
 
-方案分两部分。**第一部分立即适用**，覆盖 Docker 镜像。**第二部分**覆盖 Tauri 桌面安装包：未签名构建现在已经可用，签名、公证和自动更新在首个桌面正式版之前落地。
+方案分两部分。**第一部分**是发版流程和服务端镜像：一次发版同时发布 Docker 镜像和各平台的桌面安装包，统一挂在同一个 GitHub Release 上。**第二部分**是桌面端：未签名的安装包已随每次发版发布，签名、公证和自动更新在首个桌面正式版之前落地。
 
 ---
 
-## 第一部分：服务端镜像发布（现在）
+## 第一部分：发版与服务端镜像
 
 ### 版本
 
@@ -14,31 +14,103 @@
 - Git 标签 `vX.Y.Z` 对应一个固定提交。数据库 schema 版本由 Alembic 的 revision 表示。
 - `/api/health` 返回产品版本、提交、schema revision 和执行节点状态。
 
-- `0.0.x` 是预览版本：重新发布会覆盖 `0.0.x`、`0.0` 和 `latest` 标签。从 `0.1.0` 起，已发布的版本标签不可变，CI 拒绝重复发布同一版本。
+- **每次发布都用新版本号**，`0.0.x` 也一样：已发布的 `X.Y.Z` 不再覆盖，Release 工作流发现版本已存在就拒绝发布。发布前先改 `VERSION` 并 `make version-sync`。这样镜像标签、`/api/health` 的 `version` 和镜像标签 `org.opencontainers.image.version` 都能区分每一次发布。
+- **只从 `main` 发布。** `X.Y` 和 `latest` 只能沿 `main` 的提交历史往前走：它们当前指向的提交必须是新提交的祖先，否则拒绝发布。特性分支的镜像不发到 Docker Hub 的任何标签，也不要在本机手动 `docker push` 这三类标签。
+
+> **为什么。** 2026 年 12 月 9 日，两个分叉的特性分支先后把镜像发成了 `0.0.1` 和 `latest`。两次构建在 git 上没有先后关系，各自的迁移又都从 0003 往下编号，0004、0005 同号不同义。用户从 `latest`（commit 8e04a704，schema 0008）升级到另一分支的构建（9a21c910）后，容器找不到 revision 0008，反复重启起不来，每次重启还多写一份备份。下面的发布规则、迁移规则和启动检查都是为了不再发生这种事。
 
 ### 镜像仓库
 
 镜像发布在 Docker Hub：[`mqttsnet/thingprism`](https://hub.docker.com/r/mqttsnet/thingprism)，平台 linux/amd64 和 linux/arm64。`deploy/compose/` 下的两个 compose 文件默认使用 `mqttsnet/thingprism:latest`，生产环境用 `THINGPRISM_IMAGE` 固定到版本或 digest。
 
-发布流程在 `.github/workflows/release.yml`，需要两个仓库 Secret：
+镜像由 Release 工作流（`.github/workflows/release.yml`）发布，需要两个仓库 Secret：
 
 | Secret | 内容 |
 | --- | --- |
 | `DOCKERHUB_USERNAME` | Docker Hub 用户名或组织成员账号 |
 | `DOCKERHUB_TOKEN` | Docker Hub 访问令牌（Account settings → Personal access tokens），权限 Read & Write，范围限定到 `mqttsnet/thingprism` |
 
-触发方式：推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`，会同时创建 GitHub Release）；或在 Actions 页面手动运行 Release，发布所选分支上 `VERSION` 的版本，只更新镜像，不建 Release。
+### 发版流程
 
-### 一次发版
+一次发版对应一个版本号，用户能装的东西一起验证、一起发布，全部挂在 GitHub Release `vX.Y.Z` 上：
 
-1. **候选构建**：CI 只构建一次前端，打包进多架构镜像（amd64 + arm64），按 digest 推送到 Docker Hub（不带标签），并记录 digest。
-2. **候选验证**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试和浏览器 e2e（SQLite 与 PostgreSQL）。再用 `make upgrade FROM=<上一个已发布的镜像> IMAGE=<候选>` 从它的数据卷升级。全部通过后才继续。
-3. **正式发布**：给已验证的 digest 打上 `X.Y.Z`、`X.Y`、`latest` 标签，创建 GitHub Release。发行说明列出镜像 digest、Python 与 Playwright 版本、Chromium 修订号、schema revision、迁移影响和已知问题。
-4. **回读**：发布后从公开入口拉取镜像，核对 digest。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签不可变（`0.0.x` 预览版本除外）。
+| Release 上的内容 | 来源 |
+| --- | --- |
+| 发行说明 | 各平台下载表、Docker 镜像（标签、digest、提交、schema revision）、升级方式，以及 GitHub 按合并的 PR 生成的变更列表 |
+| macOS 安装包 | `ThingPrism_X.Y.Z_aarch64.dmg`（Apple 芯片）、`ThingPrism_X.Y.Z_x64.dmg`（Intel） |
+| Windows 安装包 | `ThingPrism_X.Y.Z_x64-setup.exe`（NSIS，装到当前用户）、`ThingPrism_X.Y.Z_x64_en-US.msi` |
+| Linux 安装包 | x64 与 arm64 各一套：`.deb`、`.rpm`、`.AppImage` |
+| `SHA256SUMS.txt` | 以上每个文件的 SHA-256 |
+| Docker 镜像 | Docker Hub `mqttsnet/thingprism:X.Y.Z`、`X.Y`、`latest`（linux/amd64、linux/arm64），在发行说明里列出 |
 
-### 升级与维护模式
+文件名沿用 Tauri 的命名（`产品名_版本_架构`），哪个目标出哪些包由 `scripts/release/desktop-assets.mjs` 统一定义；预发布版本（`X.Y.Z-rc.N`）没有 MSI，WiX 只接受数字的预发布号。
 
-部署者替换镜像来升级：备份数据卷 → 拉取指定版本或 digest → 重建容器 → 检查健康状态。管理页可以提示有新版本，但不需要也不获取宿主机的 Docker socket。
+**触发方式（都只认 `main`）：**
+
+- 在 `main` 的提交上推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`）；
+- 或在 Actions 页面对 `main` 手动运行 Release 并勾选 **publish**，工作流发布时自己给该提交打 `vX.Y.Z` 标签。
+
+**演练：** 手动运行时不勾选 publish，就是一次完整演练，可以在任何分支上跑，什么都不发布。会阻止发版的问题（不在 `main`、版本已发布等）只报警告。镜像在 amd64 和 arm64 runner 上各自本地构建，不推送 Docker Hub。安装包上传到一个名为 `rehearsal-<运行号>` 的草稿 Release，按 SHA-256 回读后删除。安装包、校验和与发行说明留作这次运行的制品，可以下载试装。改发版流程或打包配置后，先在分支上演练一次再合并。
+
+工作流的各个阶段：
+
+1. **准备（prepare）**：检查来源和版本：提交在 `main` 上，版本没发布过（git 标签和 Docker Hub 上都没有），各处版本号一致，所有迁移都已记入 `released.txt`，`X.Y` 与 `latest` 当前指向的提交是本次提交的祖先。任何一项不满足就停止，后面的阶段都不会开始。
+2. **以下四项并行，全部通过才进入发布：**
+   - **CI**：在发版提交上重跑完整的 CI 工作流（服务端 SQLite 与 PostgreSQL 测试、前端检查与测试、契约检查、镜像冒烟）。
+   - **桌面安装包（desktop）**：调用 Desktop 工作流，在 macOS（Apple 芯片、Intel）、Windows x64、Linux x64 与 arm64 上构建，每个都冒烟：内置服务启动、界面打开、强杀壳后服务端随之退出。然后汇总（assets）：每个目标的安装包必须恰好一个、版本和架构都对、没有多余文件，生成 `SHA256SUMS.txt` 和下载表。
+   - **镜像候选（candidate）**：只构建一次前端，打包进多架构镜像（amd64 + arm64），按 digest 推送到 Docker Hub（不带标签），记录 digest。
+   - **镜像验证（verify）**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试（含「库版本不认识时拒绝启动、不写备份」）、浏览器 e2e（SQLite 与 PostgreSQL）和升级演练 `scripts/upgrade-release.sh`：
+     - 候选必须原样包含当前 `latest` 的全部迁移文件（在两个镜像里按 SHA-256 比对）；
+     - 用当前 `latest` 写入作品、修订、素材和模型配置，换成候选镜像挂同一数据卷启动，检查 healthy、`schema_revision == schema_head`、旧数据完整、能继续写入；SQLite 和 PostgreSQL 各跑一遍；
+     - 对 `scripts/upgrade-from.txt` 里每个曾经发布过的镜像，再各跑一遍 SQLite 演练。Docker Hub 已经删掉的镜像跳过并告警。
+3. **发布（release）**，按这个顺序，每一步都回读核对：
+   1. 建草稿 Release `vX.Y.Z`，写入发行说明，逐个上传安装包和 `SHA256SUMS.txt`（失败重试）。回读草稿：文件一个不多一个不少，大小和 SHA-256（GitHub 记录的 asset digest）都和构建出来的一致。草稿对用户不可见，这一步失败不影响任何人。
+   2. 给已验证的 digest 打上 `X.Y.Z`、`X.Y`、`latest` 标签（预发布版本只打自己的标签），回读每个标签指向的 digest。
+   3. 把草稿转为正式发布（正式版标为 Latest，预发布版本标为 Pre-release），这时才创建 git 标签。回读：标签指向发版提交，每个文件都能从公开下载地址取到，公开的 `SHA256SUMS.txt` 与构建出来的一致。
+4. **收尾**：把本次发布的 digest 加进 `scripts/upgrade-from.txt`（工作流摘要里给出 digest），以后的每次发布都要能从它升级上来。
+
+**失败与重跑。** 第 3 步之前任何一处失败，什么都没有发布，修好后用新的提交重新发版（版本号还没用掉）。任务没分配到 runner 不是代码问题（多见于 macOS arm64 排队：任务显示 cancelled，一个步骤都没执行，注释写着 not acquired by Runner），不用新提交：等这次运行结束，点「Re-run failed jobs」，只重跑这个任务和后面的 assets、release，已推送的候选镜像和已通过的验证原样保留（0.0.4 就是这样发出去的）。第 3 步中途失败时，在 Actions 里「Re-run failed jobs」：发布任务可以重复执行，已有的同版本草稿会删掉重建（发行说明由工作流生成，不要手工预建草稿写说明），已打的镜像标签指向同一 digest，已公开的 Release 只回读不改动。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签和 Release 文件不可变。
+
+**一次发版的操作：**
+
+1. 在 `dev` 上把 `VERSION` 改成没发布过的新版本，`make version-sync`；运行 `make release-migrations` 把本次新增的迁移记进 `released.txt`（见下文「迁移规则」）；一起提交，合并到 `main`。
+2. 可选：对 `main` 手动运行 Release，不勾选 publish，先演练一次。
+3. 推送标签 `vX.Y.Z`，或对 `main` 运行 Release 并勾选 publish。
+4. 等工作流完成，打开 Release 页面核对下载表；把摘要里的 digest 加进 `scripts/upgrade-from.txt`，走 PR 合并。
+
+### 升级
+
+在 compose 文件所在目录执行一条命令，数据原样保留：
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
+
+- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。数据卷里的素材文件不在这份备份里，重要数据建议升级前另外备份整个数据卷。团队模式（PostgreSQL）的服务不备份数据库，升级前先 `pg_dump`。
+- **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
+- **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
+
+管理页可以提示有新版本，但不需要也不获取宿主机的 Docker socket。
+
+### 启动时的 schema 检查
+
+服务每次启动、迁移之前先核对数据库，任何写入或备份之前就做：
+
+1. 数据库的 revision 必须是本镜像认识的迁移。不认识的（被更新的版本迁移过，或者来自别的分支），服务不启动，只输出一段说明后退出（退出码 3），例如：
+
+   ```text
+   Database schema revision '0015' is not part of this build's migration history (head 0013).
+   The database (sqlite:////data/thingprism.db) was migrated by a newer build.
+   ThingPrism is not starting, to protect your data. Downgrades are not supported. Either:
+     - run ThingPrism 0.0.3, commit 1a2b3c4 (the build that last migrated this database); or
+     - restore a backup from before that build migrated it: /data/backups/20261210T020000Z-0013.sqlite3 (newest of 2 in /data/backups).
+   ```
+
+2. 数据库在 `thingprism_migrations` 表里记着每个 revision 当初执行的是哪个迁移文件、文件的 SHA-256（和 `released.txt` 的算法相同，换行统一按 LF 算），以及是哪个版本记录的。同一个编号在本镜像里是另一个迁移，或者文件名相同但内容不同（「同号不同内容」），同样拒绝启动并说明，不会悄悄当成同一个迁移继续。这张表由迁移程序维护，不属于模型；在它出现之前建的库，第一次由新版本启动时补记。
+
+compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每次都只是输出同一段说明，不写数据、不做备份。按提示换回对应的镜像，或恢复备份即可。
 
 **服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，随数据卷备份即可；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
 
@@ -55,6 +127,15 @@
 **执行节点要和服务端一起升级。** 服务端和执行节点只接受相同的协议版本（`runner/protocol.py` 的 `PROTOCOL`）。协议升级时，旧版执行节点连接会被拒绝并提示升级，它持有的环境上的任务会等到节点升级后再执行。个人模式的「本机」节点在服务进程内，随镜像一起升级。0.0.1 的登录检查把协议升到了 2。
 
 **登录预览版的数据库。** 2026 年 12 月曾有一版 0.0.1 镜像（修订 9a21c910）只带了第三方登录和注册，它把自己的两个迁移编为 0004、0005，与主线的 0004、0005 同号不同义。主线把它们改为 0012、0013。服务启动迁移时，修订号是 0004 或 0005 且已有 `user_identities` 表的数据库就是那一版建的：先退回 0003，再补上主线的 0004–0011；0012、0013 发现表已存在就跳过（`core/migrate.py` 的 `_adopt_sign_in_preview`，`server/tests/test_system.py` 覆盖两种修订）。
+
+### 迁移规则
+
+数据库 schema 只能向前迁移，而且所有人共用一条迁移历史：
+
+- **编号连续，只有一个 head。** 迁移文件按 `0001_…`、`0002_…` 编号，一个编号一个文件。两个分支各自加了迁移、都用了下一个号时，后合并的那个要先把自己的迁移挪到对方之后、重新编号（文件名、`revision`、`down_revision`），再合并。`server/tests/test_migrations.py` 检查单一 head 和连续编号，CI 在每个 PR 上运行。
+- **已发布的迁移不可改。** `server/src/thingprism/migrations/released.txt` 列出所有已发布镜像里的迁移文件和 SHA-256。列在里面的文件不能修改、改名或删除，编号也不能挪作他用；要改 schema 就加新的迁移。测试会比对哈希。发布前 `make release-migrations` 把新迁移追加进去并提交；Release 工作流发现有没记入的迁移就拒绝发布，还会和当前 `latest` 镜像里的迁移文件逐个比对。
+- **不要用特性分支的镜像去跑真实数据。** 特性分支的迁移编号在合并前还可能变；它建的库会被 `main` 的镜像识别为「另一条线」而拒绝启动。
+- **开发中改了已经执行过的迁移，要重建本地库。** 数据库记着迁移文件的 SHA-256，迁移在本地库上执行后再改它，本地服务会按「同号不同内容」拒绝启动：那个库的 schema 是按旧内容建的。删掉开发库重新迁移即可。
 
 ### 从旧版导入
 
@@ -77,7 +158,7 @@
 
 - 数据兼容时（未执行迁移，或迁移声明了向后兼容），直接换回旧镜像 digest。
 - 迁移改变了旧版无法读取的数据时，换回旧镜像并恢复升级前的备份。如果新版本已经收到投稿或草稿写入，优先发修复版向前修复；需要回退时，由维护者核对差异后再恢复。
-- 启动时遇到超出读取能力的 schema，服务拒绝启动，并给出兼容的版本和恢复入口。
+- 启动时遇到超出读取能力的 schema，服务拒绝启动，并给出上次迁移它的版本和最新的备份位置（见「启动时的 schema 检查」）。
 
 ### 日常迭代
 
@@ -92,7 +173,8 @@
 
 | 演练 | 通过条件 |
 | --- | --- |
-| 相邻版本升级 | 用上一版本的数据卷升级，作品、修订、素材、环境、任务和回执完整。`make upgrade` 自动检查作品、修订、素材字节和加密的模型 Key；上一版本有任务和回执后，把它们加进 `scripts/upgrade_check.py` |
+| 相邻版本升级 | 用上一版本（`latest`）的数据卷升级，SQLite 和 PostgreSQL 都要通过；`scripts/upgrade-from.txt` 里更早的已发布镜像也要能升上来。作品、修订、素材、环境、任务和回执完整，升级后能继续写入。`make upgrade-release` 自动检查作品、修订、素材字节、加密的模型 Key 和升级后的写入；上一版本有任务和回执后，把它们加进 `scripts/upgrade_check.py` |
+| 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，以上数据完整，执行节点重新登记环境 |
 | 已排期和已发布任务的快照 | 从修订 A 创建任务，之后改为 B 并替换原图。升级后向模拟平台执行，只提交 A 的内容；已完成的任务仍显示 A 和原回执 |
 | 升级时有在途任务 | 已点发布但回执丢失的任务，升级后保持待核对，模拟平台的外部提交次数仍为 1 |
@@ -105,7 +187,8 @@
 
 ### 现状（M0 起）
 
-- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。安装包作为工作流制品保留，不发布到 Release。
+- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- 发版时 Release 工作流调用同一个 Desktop 工作流，把各平台安装包和 `SHA256SUMS.txt` 挂到 GitHub Release 上（见第一部分「发版流程」）。
 - 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
 - 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，首次打开需要在「系统设置 → 隐私与安全性」中放行；Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。

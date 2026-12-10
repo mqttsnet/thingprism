@@ -1,14 +1,31 @@
 name: Release
 
-# Publishes the server image to Docker Hub when a version tag (vX.Y.Z) is pushed, or on demand
-# (Run workflow) for the version in /VERSION on the chosen branch.
+# One version, everything users install: the Docker image and the desktop apps, verified together and
+# published together on the GitHub release. Releases come from main only: push the tag vX.Y.Z on a
+# commit of main, or run this workflow on main with "publish" ticked, which tags the commit itself.
 #
-#   candidate  build amd64 + arm64 once and push it by digest only (no tag yet)
-#   verify     smoke test and browser e2e (SQLite and PostgreSQL) on that digest, on both architectures
-#   publish    tag the verified digest X.Y.Z, X.Y and latest, read the tags back, create the GitHub release
+#   prepare    where the release comes from: main, a new version, every migration recorded in
+#              released.txt, X.Y and latest moving forward along main
+#   ci         the CI workflow on the release commit
+#   desktop    the Desktop workflow: build and smoke-test the installers of every desktop target
+#   assets     the complete set of installers and its SHA256SUMS.txt
+#   candidate  build the image for amd64 + arm64 once, push it by digest only
+#   verify     smoke test, browser e2e (SQLite and PostgreSQL) and upgrade rehearsals from the
+#              published images (scripts/upgrade-release.sh) on that digest, on both architectures
+#   release    once all of the above pass: a draft release with every installer and the checksums,
+#              read back byte for byte; then the Docker tags on the verified digest, read back; then
+#              the release goes public and is read back as users get it
 #
-# 0.0.x versions are previews: publishing one again overwrites its tags. From 0.1.0 on a published
-# version tag is immutable, and the candidate job refuses to build a version that already exists.
+# Run without "publish" (on any branch), it is a rehearsal of all of the above that publishes
+# nothing. Problems that would stop a release are reported as warnings. The image is built on each
+# architecture's runner and never pushed. The release job uploads the installers to a draft named
+# rehearsal-<run>, reads it back, and deletes it; the installers, checksums and release notes stay as
+# artifacts of the run.
+#
+# Every release has a new version: a published X.Y.Z is never overwritten, so bump VERSION
+# (make version-sync) first. X.Y and latest only move forward along main: the commit they point at
+# must be an ancestor of the new one, so users are never moved onto another branch's build. A
+# prerelease (X.Y.Z-rc.1) gets only its own image tag, and is marked as a prerelease on GitHub.
 #
 # Repository secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN (a Docker Hub access token with
 # read and write access to mqttsnet/thingprism). See docs/release-maintenance.md.
@@ -17,54 +34,172 @@ on:
   push:
     tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (main only). Leave unticked to rehearse it: build and verify everything, publish nothing."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  # One release at a time: every run may move the latest tag.
-  group: release
+  # One release at a time: every release may move the latest tags. Rehearsals queue per branch.
+  group: ${{ (github.event_name == 'push' || inputs.publish) && 'release' || format('release-rehearsal-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
   IMAGE: docker.io/mqttsnet/thingprism
 
 jobs:
-  candidate:
+  prepare:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.version.outputs.tags }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      publish: ${{ steps.version.outputs.publish }}
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # main and the tags, for the ancestry checks
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: version
-        name: Version
+        name: Released from main, with a new version
         run: |
+          # A release stops at a problem. A rehearsal reports it and goes on.
+          problems=0
+          problem() {
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::$*"
+              problems=$((problems + 1))
+            else
+              echo "::warning::A release would stop here: $*"
+            fi
+          }
+          # Prints the commit an image tag was built from, nothing when the tag does not exist yet.
+          revision() {
+            local out
+            if ! out="$(docker buildx imagetools inspect "$IMAGE:$1" --format '{{json .Image}}' 2>&1)"; then
+              if grep -qiE 'not found|manifest unknown' <<<"$out"; then return 0; fi
+              echo "$out" >&2
+              return 1
+            fi
+            jq -r 'if has("config") then . else (to_entries | map(.value) | first) end
+              | .config.Labels["org.opencontainers.image.revision"] // "unknown"' <<<"$out"
+          }
+
           version="$(cat VERSION)"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match VERSION ($version)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::VERSION ($version) is not X.Y.Z or X.Y.Z-prerelease"
             exit 1
           fi
           node scripts/sync-version.mjs --check
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              problem "tag $GITHUB_REF_NAME does not match VERSION ($version)"
+            fi
+          elif [ "$GITHUB_REF_NAME" != main ]; then
+            problem "Releases are published from main only, and this run is on $GITHUB_REF_NAME. Merge into main, then run Release on main with publish ticked, or push the tag v$version."
+          elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            problem "v$version is already released. Bump VERSION (make version-sync) for a new release."
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            problem "$GITHUB_SHA is not on main. Releases are published from main only."
+          fi
+          if ! python3 scripts/released_migrations.py --all; then
+            problem "Some migrations are not recorded in released.txt. Run make release-migrations and commit it."
+          fi
+
+          if [[ "$version" == *-* ]]; then
+            tags="$version"
+            prerelease=true
+          else
+            tags="$version ${version%.*} latest"
+            prerelease=false
+          fi
+          for tag in $tags; do
+            rev="$(revision "$tag")"
+            [ -z "$rev" ] && continue
+            if [ "$tag" = "$version" ]; then
+              problem "$IMAGE:$version is already published (commit $rev). Every release gets a new version: bump VERSION (make version-sync)."
+            elif ! git cat-file -e "$rev^{commit}" 2> /dev/null || ! git merge-base --is-ancestor "$rev" "$GITHUB_SHA"; then
+              problem "$IMAGE:$tag was built from $rev, which is not an ancestor of $GITHUB_SHA. Moving it would put its users on a build that lacks theirs."
+            else
+              echo "$IMAGE:$tag moves forward from $rev"
+            fi
+          done
+          [ "$problems" = 0 ] || exit 1
+
+          {
+            echo "version=$version"
+            echo "tags=$tags"
+            echo "prerelease=$prerelease"
+            echo "publish=$PUBLISH"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = true ]; then
+            echo "Releasing ThingPrism $version from \`$GITHUB_SHA\`: image tags \`$tags\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Rehearsing the release of ThingPrism $version from \`$GITHUB_SHA\` ($GITHUB_REF_NAME). Nothing is published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  ci:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  desktop:
+    needs: prepare
+    uses: ./.github/workflows/desktop.yml
+
+  assets:
+    needs: [prepare, desktop]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist/release
+          merge-multiple: true
+      - name: Every desktop installer, and nothing else
+        run: node scripts/release/desktop-assets.mjs check dist/release
+      - name: Checksums and download table
+        run: |
+          (cd dist/release && sha256sum -- *) > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+          node scripts/release/desktop-assets.mjs notes dist/release \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" > dist/downloads.md
+          { echo "### Desktop installers"; echo; cat dist/downloads.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest
+          if-no-files-found: error
+          path: |
+            dist/SHA256SUMS.txt
+            dist/downloads.md
+
+  candidate:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Version tag is free
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
-            if [[ "$VERSION" == 0.0.* ]]; then
-              echo "::warning::$IMAGE:$VERSION exists and will be overwritten (0.0.x preview)"
-            else
-              echo "::error::$IMAGE:$VERSION is already published; bump VERSION instead"
-              exit 1
-            fi
-          fi
       - id: build
         uses: docker/build-push-action@v6
         with:
@@ -72,7 +207,7 @@ jobs:
           file: deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           build-args: |
-            VERSION=${{ steps.version.outputs.version }}
+            VERSION=${{ needs.prepare.outputs.version }}
             COMMIT=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha
@@ -81,10 +216,13 @@ jobs:
 
   verify:
     name: verify (${{ matrix.arch }})
-    needs: candidate
+    needs: [prepare, candidate]
+    # A rehearsal has no candidate on Docker Hub: each runner builds its own architecture.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.candidate.result == 'success' || needs.candidate.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      # Let both architectures finish: a failure on one says more next to the other's result.
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -92,24 +230,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     env:
-      DIGEST: ${{ needs.candidate.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - run: docker pull "$IMAGE@$DIGEST"
-      - run: ./scripts/smoke.sh "$IMAGE@$DIGEST"
-      - run: ./e2e/run.sh "$IMAGE@$DIGEST" personal team
-
-  publish:
-    needs: [candidate, verify]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      VERSION: ${{ needs.candidate.outputs.version }}
+      PUBLISH: ${{ needs.prepare.outputs.publish }}
       DIGEST: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
@@ -118,72 +239,196 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: tags
-        name: Choose tags
+      - name: Pull the candidate
+        if: env.PUBLISH == 'true'
         run: |
-          # A prerelease (X.Y.Z-rc.1) gets only its own tag; a release also moves X.Y and latest.
-          if [[ "$VERSION" == *-* ]]; then
-            echo "list=$VERSION" >> "$GITHUB_OUTPUT"
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "list=$VERSION ${VERSION%.*} latest" >> "$GITHUB_OUTPUT"
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          docker pull "$IMAGE@$DIGEST"
+          echo "CANDIDATE=$IMAGE@$DIGEST" >> "$GITHUB_ENV"
+      - name: Build the image on this architecture (rehearsal)
+        if: env.PUBLISH != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: thingprism:rehearsal
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+      - if: env.PUBLISH != 'true'
+        run: echo "CANDIDATE=thingprism:rehearsal" >> "$GITHUB_ENV"
+      - run: ./scripts/smoke.sh "$CANDIDATE"
+      - run: ./e2e/run.sh "$CANDIDATE" personal team
+      - name: Upgrade from the published images
+        run: ./scripts/upgrade-release.sh "$CANDIDATE" "$IMAGE"
+      - name: Keep the browser test traces and the server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.arch }}
+          if-no-files-found: ignore
+          path: |
+            e2e/test-results/
+            e2e/logs/
+
+  release:
+    needs: [prepare, ci, assets, candidate, verify]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci.result == 'success' && needs.assets.result == 'success' && needs.verify.result == 'success' && (needs.candidate.result == 'success' || (needs.candidate.result == 'skipped' && needs.prepare.outputs.publish != 'true')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUBLISH: ${{ needs.prepare.outputs.publish }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAGS: ${{ needs.prepare.outputs.tags }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+      DIGEST: ${{ needs.candidate.outputs.digest }}
+      # A rehearsal uploads to a draft of its own, never to the version's release.
+      TAG: ${{ needs.prepare.outputs.publish == 'true' && format('v{0}', needs.prepare.outputs.version) || format('rehearsal-{0}-{1}', github.run_id, github.run_attempt) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist/release
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: dist
+      - name: The installers are the ones that were checked
+        run: |
+          node scripts/release/desktop-assets.mjs check dist/release
+          (cd dist/release && sha256sum --check --strict ../SHA256SUMS.txt)
+          cp dist/SHA256SUMS.txt dist/release/
+
+      - name: Release notes
+        run: |
+          # Alembic head: migrations are numbered 0001, 0002, … with a single head (test_migrations),
+          # and a glob expands in order.
+          for file in server/src/thingprism/migrations/versions/[0-9][0-9][0-9][0-9]_*.py; do
+            schema="$(basename "$file" | cut -c1-4)"
+          done
+          if [ "$PUBLISH" = true ]; then image="mqttsnet/thingprism:$VERSION"; else image="(not published by a rehearsal)"; fi
+          {
+            echo "## Desktop apps"
+            echo
+            cat dist/downloads.md
+            echo
+            echo "The desktop apps are not code-signed yet. On macOS, open the app once, then allow it under **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **More info → Run anyway** when SmartScreen warns. Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder."
+            echo
+            echo "Check a download against \`SHA256SUMS.txt\`: \`sha256sum --check --ignore-missing SHA256SUMS.txt\` on Linux, \`shasum -a 256 --check --ignore-missing SHA256SUMS.txt\` on macOS, \`Get-FileHash <file>\` on Windows."
+            echo
+            echo "## Docker image"
+            echo
+            echo '```bash'
+            echo "docker pull $image"
+            echo '```'
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | [\`mqttsnet/thingprism\`](https://hub.docker.com/r/mqttsnet/thingprism) |"
+            echo "| Tags | \`$TAGS\` |"
+            echo "| Digest | \`${DIGEST:-(rehearsal)}\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Schema revision | \`$schema\` |"
+            echo
+            echo "## Upgrading"
+            echo
+            echo "Docker: \`docker compose pull && docker compose up -d\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release-maintenance.md)."
+          } > dist/notes.md
+          cat dist/notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: dist/notes.md
+
+      - name: Draft release with every installer
+        run: |
+          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)"
+          if [ "$state" = false ]; then
+            # A re-run after the release went public: read it back below, change nothing.
+            echo "$TAG is already public"
+            exit 0
           fi
+          if [ "$state" = true ]; then
+            # A draft left by an earlier attempt of this run. Drafts are not public: start over.
+            gh release delete "$TAG" --yes
+          fi
+          title="ThingPrism $VERSION"
+          if [ "$PUBLISH" != true ]; then title="Rehearsal of ThingPrism $VERSION (run $GITHUB_RUN_ID), deleted when the run ends"; fi
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" \
+            --notes-file dist/notes.md --generate-notes "${flags[@]}"
+          for file in dist/release/*; do
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$file" --clobber; then break; fi
+              if [ "$attempt" = 5 ]; then exit 1; fi
+              echo "::warning::Uploading $(basename "$file") failed (attempt $attempt), retrying"
+              sleep $((attempt * 10))
+            done
+          done
+      - name: Read the draft back
+        run: ./scripts/release/verify-github-release.sh "$TAG" dist/release
+
+      - uses: docker/setup-buildx-action@v3
+        if: env.PUBLISH == 'true'
+      - uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Tag the verified digest
+        if: env.PUBLISH == 'true'
         run: |
           args=()
-          for tag in ${{ steps.tags.outputs.list }}; do args+=(--tag "$IMAGE:$tag"); done
+          for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
           docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
-      - name: Read the tags back
+      - name: Read the image tags back
+        if: env.PUBLISH == 'true'
         run: |
-          for tag in ${{ steps.tags.outputs.list }}; do
+          for tag in $TAGS; do
             got="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
             if [ "$got" != "$DIGEST" ]; then
               echo "::error::$IMAGE:$tag resolves to $got, expected $DIGEST"
               exit 1
             fi
           done
-      - name: Schema revision
-        id: schema
+
+      - name: Publish the release
+        if: env.PUBLISH == 'true'
         run: |
-          docker run -d --name release-probe -p 127.0.0.1:18790:8736 "$IMAGE@$DIGEST"
-          for _ in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:18790/api/health > health.json 2>/dev/null && break
-            sleep 1
-          done
-          echo "revision=$(jq -r .schema_head health.json)" >> "$GITHUB_OUTPUT"
-          docker rm -f release-probe
-      - name: GitHub release
-        # A manual run has no tag to attach a release to; it only republishes the image.
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "## Docker image"
-            echo
-            echo '```bash'
-            echo "docker pull mqttsnet/thingprism:$VERSION"
-            echo '```'
-            echo
-            echo "| | |"
-            echo "| --- | --- |"
-            echo "| Image | [\`mqttsnet/thingprism\`](https://hub.docker.com/r/mqttsnet/thingprism) |"
-            echo "| Tags | \`${{ steps.tags.outputs.list }}\` |"
-            echo "| Digest | \`$DIGEST\` |"
-            echo "| Platforms | linux/amd64, linux/arm64 |"
-            echo "| Commit | \`$GITHUB_SHA\` |"
-            echo "| Schema revision | \`${{ steps.schema.outputs.revision }}\` |"
-            echo
-            echo "Upgrade: back up the data volume, pull the new tag or digest, recreate the container, check \`/api/health\`."
-          } > notes.md
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            # Only a 0.0.x preview gets this far a second time (see "Version tag is free").
-            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ]; then exit 0; fi
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
           else
-            flags=()
-            if [ "${{ steps.tags.outputs.prerelease }}" = true ]; then flags+=(--prerelease); fi
-            gh release create "$GITHUB_REF_NAME" --title "ThingPrism $VERSION" --notes-file notes.md --generate-notes "${flags[@]}"
+            gh release edit "$TAG" --draft=false --latest
           fi
-      - run: |
-          echo "Published ${IMAGE}:{${{ steps.tags.outputs.list }}} = $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Read the release back as users get it
+        if: env.PUBLISH == 'true'
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: ./scripts/release/verify-github-release.sh "$TAG" dist/release --public
+
+      - name: Delete the rehearsal draft
+        if: always() && env.PUBLISH != 'true'
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then
+            gh release delete "$TAG" --yes
+          fi
+      - name: Summary
+        run: |
+          if [ "$PUBLISH" = true ]; then
+            {
+              echo "Published $(gh release view "$TAG" --json url --jq .url)"
+              echo
+              echo "Docker: \`${IMAGE}:{${TAGS// /,}}\` = \`$DIGEST\`. Next: add this digest to \`scripts/upgrade-from.txt\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Rehearsal complete: the draft $TAG had every file byte for byte and was deleted. The installers, checksums and release notes are artifacts of this run." >> "$GITHUB_STEP_SUMMARY"
+          fi

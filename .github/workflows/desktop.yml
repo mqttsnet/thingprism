@@ -1,8 +1,13 @@
 name: Desktop
 
-# Unsigned desktop builds for macOS (Apple silicon and Intel), Windows and Linux, each smoke-tested:
-# the app must start its bundled server, open the web UI, and take the server down when it is killed.
-# Code signing, notarization and the updater are added before the first public desktop release.
+# Unsigned desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux (x64 and arm64),
+# each smoke-tested: the app must start its bundled server, open the web UI, and take the server down
+# when it is killed. Each target uploads its installers as the artifact desktop-<target>, named as
+# they are on the GitHub release; scripts/release/desktop-assets.mjs decides which ones.
+#
+# The Release workflow calls this one on the release commit and attaches those installers to the
+# release. Code signing, notarization and the updater are added before the first public desktop
+# release.
 
 on:
   pull_request:
@@ -11,17 +16,21 @@ on:
       - apps/web/**
       - server/**
       - pnpm-lock.yaml
+      - VERSION
+      - scripts/release/**
       - .github/workflows/desktop.yml
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  # github.workflow is the caller's name when Release calls this workflow, so a release run never
+  # cancels, or is cancelled by, the build of a push to main.
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,17 +42,20 @@ jobs:
       matrix:
         include:
           - name: macOS (Apple silicon)
+            target: macos-aarch64
             os: macos-15
-            bundles: app,dmg
           - name: macOS (Intel)
+            target: macos-x64
             os: macos-15-intel
-            bundles: app,dmg
           - name: Windows (x64)
+            target: windows-x64
             os: windows-2025
-            bundles: nsis,msi
           - name: Linux (x64)
+            target: linux-x64
             os: ubuntu-22.04
-            bundles: deb,rpm,appimage
+          - name: Linux (arm64)
+            target: linux-arm64
+            os: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v6
 
@@ -80,9 +92,33 @@ jobs:
           # PyInstaller needs a CPython with a shared libpython: use the runner's, not a uv download.
           UV_PYTHON: ${{ steps.python.outputs.python-path }}
 
+      # bundle_dmg.sh mounts a scratch disk image and ejects it when done. On the hosted macOS
+      # runners Spotlight sometimes still holds the volume, and the eject fails with "Resource busy".
+      - name: Keep Spotlight off the scratch disk images
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
+
       - name: Build the app
         working-directory: apps/desktop
-        run: pnpm exec tauri build --ci --bundles ${{ matrix.bundles }} -- --locked
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bundles="$(node ../../scripts/release/desktop-assets.mjs bundles "$TARGET")"
+          # Only this build's installers may end up in the release.
+          rm -rf src-tauri/target/release/bundle
+          for attempt in 1 2 3; do
+            pnpm exec tauri build --ci --bundles "$bundles" -- --locked && exit 0
+            if [ "$RUNNER_OS" != macOS ] || [ "$attempt" = 3 ]; then exit 1; fi
+            # Only the DMG step is flaky here, and a retry reuses the compiled app. Detach the scratch
+            # images this build left mounted (not the runner's own, such as simulator runtimes) first.
+            echo "::warning::tauri build failed on attempt $attempt; retrying after detaching its disk images"
+            hdiutil info \
+              | awk '/^image-path/ { ours = index($0, "/src-tauri/target/") > 0 }
+                     ours && /^\/dev\/disk[0-9]+[ \t]/ { print $1; ours = 0 }' \
+              | while read -r disk; do hdiutil detach -force "$disk" || true; done
+            sleep 15
+          done
 
       - name: Smoke test
         shell: bash
@@ -95,14 +131,25 @@ jobs:
             node apps/desktop/scripts/smoke.mjs "$app"
           fi
 
+      - name: Stage the installers
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          node scripts/release/desktop-assets.mjs stage "$TARGET" \
+            apps/desktop/src-tauri/target/release/bundle dist/desktop > staged.txt
+          {
+            echo "### ${{ matrix.name }}"
+            echo
+            while read -r file; do
+              echo "- \`$file\` ($(du -h "dist/desktop/$file" | cut -f1))"
+            done < staged.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: thingprism-desktop-${{ runner.os }}-${{ runner.arch }}
+          name: desktop-${{ matrix.target }}
+          path: dist/desktop/
           if-no-files-found: error
-          path: |
-            apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
-            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
-            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-            apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm
-            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          # Installers are compressed already.
+          compression-level: 0

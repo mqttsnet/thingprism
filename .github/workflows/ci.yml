@@ -1,15 +1,21 @@
 name: CI
 
+# Runs on every pull request and push to main. The Release workflow calls it too, on the commit it
+# releases, so nothing is published from a commit that fails these checks.
+
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when Release calls this workflow, so a release run never
+  # cancels, or is cancelled by, the checks of a push to main.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,6 +49,8 @@ jobs:
           enable-cache: true
       - run: uv python install 3.13
       - run: uv sync --frozen
+      # The runner tests drive a real Chromium; they fail rather than skip without one.
+      - run: uv run playwright install --with-deps --no-shell chromium
       - run: uv run ruff format --check .
         if: matrix.database == 'sqlite'
       - run: uv run ruff check .
@@ -80,6 +88,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: node scripts/sync-version.mjs --check
+      - run: node --test scripts/release/*.test.mjs
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: server
       - run: uv run thingprism openapi --output ../contracts/openapi.json

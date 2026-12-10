@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
+> ThingPrism 0.0.4 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
 
 ## 概要
 
@@ -202,16 +202,20 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、直前のリリース（SQLite と PostgreSQL）と、それ以前に公開したすべてのイメージからのアップグレードを検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
 
 ### デスクトップアプリ（macOS・Windows・Linux）
+
+[最新のリリース](https://github.com/mqttsnet/thingprism/releases/latest)からお使いのシステム向けのインストーラーをダウンロードしてください。macOS は `.dmg`（Apple シリコンまたは Intel）、Windows x64 は `-setup.exe` または `.msi`、Linux x64 と arm64 は `.deb`・`.rpm`・`.AppImage` です。ダウンロードしたファイルはリリースの `SHA256SUMS.txt` で検証できます。インストーラーにはまだコード署名がありません。macOS では初回起動時に「システム設定 → プライバシーとセキュリティ」で許可し、Windows では SmartScreen の警告で「詳細情報 → 実行」を選んでください。
+
+インストーラーを自分でビルドする場合：
 
 ```bash
 pnpm install
 pnpm --filter @thingprism/desktop build
 ```
 
-ビルドではサーバーと Web UI をサイドカーにまとめ、`apps/desktop/src-tauri/target/release/bundle/` に各プラットフォーム向けのインストーラーを生成します。Rust ツールチェーンがない環境では、`make desktop-linux` で Docker を使って Linux パッケージをビルドできます。デスクトップ版にはまだコード署名がありません。詳しくは [apps/desktop](apps/desktop/README.md) を参照してください。
+ビルドではサーバーと Web UI をサイドカーにまとめ、`apps/desktop/src-tauri/target/release/bundle/` に各プラットフォーム向けのインストーラーを生成します。Rust ツールチェーンがない環境では、`make desktop-linux` で Docker を使って Linux パッケージをビルドできます。詳しくは [apps/desktop](apps/desktop/README.md) を参照してください。
 
 ### 開発
 
@@ -220,7 +224,7 @@ make dev       # API のホットリロード + Vite（http://127.0.0.1:5173、�
 make dev-mock  # 同上。アカウントのログインと投稿は模擬プラットフォームのページに接続
 make check     # フォーマット、lint、型、ユニットテスト、OpenAPI 契約、バージョン整合性
 make test-pg   # PostgreSQL でバックエンドテストを実行
-make image && make smoke && make upgrade && make e2e   # イメージのスモークテスト、アップグレードのリハーサル、SQLite と PostgreSQL でのブラウザテスト
+make image && make smoke && make upgrade-release && make e2e   # イメージのスモークテスト、公開済みイメージからのアップグレード、SQLite と PostgreSQL でのブラウザテスト
 ```
 
 `make help` ですべてのターゲットを確認できます。

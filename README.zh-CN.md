@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.1 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 0.0.4 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
@@ -202,16 +202,20 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会用上一个版本（SQLite 和 PostgreSQL）以及所有更早发布过的镜像做升级演练。详见[更新与维护](docs/release-maintenance.md)。
 
 ### 桌面应用（macOS、Windows、Linux）
+
+从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载对应系统的安装包：macOS 用 `.dmg`（Apple 芯片或 Intel），Windows x64 用 `-setup.exe` 或 `.msi`，Linux x64 与 arm64 用 `.deb`、`.rpm` 或 `.AppImage`。可以用 Release 里的 `SHA256SUMS.txt` 校验下载的文件。安装包暂未签名：macOS 首次打开时需要在「系统设置 → 隐私与安全性」中放行；Windows 出现 SmartScreen 提示时选「更多信息 → 仍要运行」。
+
+自己构建安装包：
 
 ```bash
 pnpm install
 pnpm --filter @thingprism/desktop build
 ```
 
-构建过程会把服务端和 Web 界面打包成 sidecar，并在 `apps/desktop/src-tauri/target/release/bundle/` 下生成各平台安装包。本机没有 Rust 工具链时，可以运行 `make desktop-linux` 在 Docker 中构建 Linux 安装包。桌面安装包暂未签名。详见 [apps/desktop](apps/desktop/README.md)。
+构建过程会把服务端和 Web 界面打包成 sidecar，并在 `apps/desktop/src-tauri/target/release/bundle/` 下生成各平台安装包。本机没有 Rust 工具链时，可以运行 `make desktop-linux` 在 Docker 中构建 Linux 安装包。详见 [apps/desktop](apps/desktop/README.md)。
 
 ### 本地开发
 
@@ -220,7 +224,7 @@ make dev       # API 热重载 + Vite，访问 http://127.0.0.1:5173（初始化
 make dev-mock  # 同上，账号登录和发布对接模拟平台页面
 make check     # 格式、lint、类型、单元测试、OpenAPI 契约、版本一致性
 make test-pg   # 后端测试跑在 PostgreSQL 上
-make image && make smoke && make upgrade && make e2e   # 镜像冒烟测试、升级演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
+make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测试、从已发布镜像升级的演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
 ```
 
 运行 `make help` 查看全部命令。

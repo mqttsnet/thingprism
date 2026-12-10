@@ -148,6 +148,9 @@ test('@fresh a work becomes platform versions that are checked, follow the maste
     await page.keyboard.press('Enter')
     await page.keyboard.type(ADDED)
     await saved
+    // On a fast machine the toast of the platform version's save above is still up: let it go, so
+    // the one below is this save's.
+    await expect(page.getByText('已保存为新的修订')).toBeHidden()
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await expect(page.getByText('已保存为新的修订')).toBeVisible()
 
@@ -245,6 +248,47 @@ test('@fresh the assistant adapts a version for its platform and replaces it onl
   await expect(history).toHaveCount(2)
   await expect(history.nth(0)).toContainText('采纳 AI 建议')
   await expect(history.nth(1)).toContainText('从母稿生成')
+})
+
+test('@fresh a platform version is deleted from its editor or from the 平台稿 page', async ({ page }) => {
+  const title = '旧木箱改书架'
+  await openWorkspace(page)
+  await newWork(page)
+  await page.getByLabel('标题', { exact: true }).fill(title)
+  await editorBody(page).click()
+  const saved = draftSaved(page, '书架')
+  await page.keyboard.type('把旧木箱刷了漆，改成书架。')
+  await saved
+
+  await tabs(page).getByRole('button', { name: '平台稿' }).click()
+  const create = page.getByTestId('create-variants')
+  for (const id of ['xiaohongshu', 'xianyu']) await create.locator(`[data-platform=${id}]`).click()
+  await create.getByRole('checkbox', { name: /让 AI 按平台规则改写/ }).uncheck()
+  await create.getByRole('button', { name: '创建 2 份平台稿' }).click()
+  await expect(page.getByRole('heading', { name: '小红书平台稿' })).toBeVisible()
+
+  await test.step('from its editor, which then shows the work', async () => {
+    await page.getByTestId('variant-delete').click()
+    const confirm = page.locator('.n-dialog').filter({ hasText: '删除这份小红书平台稿？' })
+    await expect(confirm).toContainText('母稿不受影响')
+    await confirm.getByRole('button', { name: '删除', exact: true }).click()
+    await expect(page).toHaveURL(/\/works\/[0-9a-f-]{36}$/)
+    await expect(page.locator('.n-message').filter({ hasText: '已删除平台稿' })).toBeVisible()
+    await expect(page.getByTestId('work-variant')).toHaveCount(1)
+    await expect(page.getByTestId('work-variant')).toHaveAttribute('data-platform', 'xianyu')
+  })
+
+  await test.step('from the 平台稿 page', async () => {
+    await nav(page, '平台稿')
+    await page.getByPlaceholder('搜索标题或作品').fill(title)
+    const row = page.getByTestId('variant-row').filter({ hasText: title })
+    await expect(row).toHaveCount(1)
+    await row.getByRole('button', { name: '删除闲鱼平台稿' }).click()
+    await page.locator('.n-popconfirm').filter({ hasText: title }).getByRole('button', { name: '删除', exact: true }).click()
+    await expect(row).toHaveCount(0)
+    await page.getByPlaceholder('搜索标题或作品').fill('')
+    await expect(page.getByTestId('variant-row').filter({ hasText: XHS_TITLE })).toHaveCount(1)
+  })
 })
 
 test('@persisted platform versions survive a container rebuild', async ({ page }) => {
