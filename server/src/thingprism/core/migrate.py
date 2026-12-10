@@ -1,5 +1,18 @@
-"""Schema migrations (Alembic) with a consistent SQLite backup before upgrading an existing database."""
+"""Schema migrations (Alembic).
 
+Before touching a database, ``upgrade`` checks that this build knows it: its revision must be one of
+this build's migrations, and every migration recorded in it must be the one this build has under that
+number. A database from another line of development or a newer build is refused with a message that
+says what to do, before anything is written or backed up. SQLite is backed up before it is upgraded;
+an unchanged database is not backed up twice.
+
+Which migration each revision was is recorded in ``thingprism_migrations`` (revision, file name, the
+build that recorded it). Alembic itself keeps only the current revision number, which two branches
+can both use for different changes.
+"""
+
+import contextlib
+import hashlib
 import logging
 import sqlite3
 from datetime import UTC, datetime
@@ -9,10 +22,25 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, Engine, inspect, text
+from sqlalchemy import Column, Connection, DateTime, Engine, MetaData, String, Table, inspect, select, text
 from sqlalchemy.engine import make_url
 
 log = logging.getLogger(__name__)
+
+HISTORY = "thingprism_migrations"
+
+_history = Table(
+    HISTORY,
+    MetaData(),
+    Column("revision", String(32), primary_key=True),
+    Column("name", String(200), nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False),
+    Column("recorded_by", String(200), nullable=True),
+)
+
+
+class SchemaMismatch(RuntimeError):
+    """The database was migrated by a build whose migration history this build does not share."""
 
 
 def alembic_config(database_url: str) -> Config:
@@ -20,6 +48,11 @@ def alembic_config(database_url: str) -> Config:
     config.set_main_option("script_location", "thingprism:migrations")
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     return config
+
+
+def include_name(name: str | None, type_: str, _parent_names: object) -> bool:
+    """Autogenerate filter: the migration history table is ours, not a model's."""
+    return not (type_ == "table" and name == HISTORY)
 
 
 def head_revision(database_url: str) -> str | None:
@@ -31,16 +64,33 @@ def current_revision(engine: Engine) -> str | None:
         return MigrationContext.configure(connection).get_current_revision()
 
 
-def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
-    """Upgrade to head. Returns the backup path (as str) when one was taken."""
+def migration_names(scripts: ScriptDirectory) -> dict[str, str]:
+    """This build's migrations: revision -> file name without ``.py`` (``0008_login_checks``)."""
+    return {script.revision: Path(script.path).stem for script in scripts.walk_revisions()}
+
+
+def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None = None) -> str | None:
+    """Upgrade to head. Returns the path of the backup taken (SQLite) before upgrading, if any.
+
+    ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
+    cannot read the database can say which image migrated it. Raises ``SchemaMismatch``.
+    """
     url = engine.url.render_as_string(hide_password=False)
-    current, head = current_revision(engine), head_revision(url)
+    scripts = ScriptDirectory.from_config(alembic_config(url))
+    names = migration_names(scripts)
+    head = scripts.get_current_head()
+    with engine.connect() as connection:
+        current = MigrationContext.configure(connection).get_current_revision()
+        recorded = _recorded(connection)
+    _check(engine, current, recorded, names, head, backup_dir)
     if current == head:
+        if names.keys() - recorded.keys():
+            with engine.begin() as connection:
+                _record(connection, scripts, recorded, build)
         return None
     backup: str | None = None
     if current is not None and engine.dialect.name == "sqlite" and backup_dir is not None:
         backup = str(_backup_sqlite(url, backup_dir, current))
-        log.info("Backed up database before migration: %s", backup)
     log.info("Migrating schema %s -> %s", current or "(empty)", head)
     with engine.connect() as connection:
         sqlite = connection.dialect.name == "sqlite"
@@ -60,6 +110,7 @@ def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
                 broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
                 if broken:
                     raise RuntimeError(f"migration left {len(broken)} broken foreign keys, e.g. {broken[0]}")
+            _record(connection, scripts, recorded, build)
             connection.commit()
         finally:
             if sqlite:
@@ -67,6 +118,105 @@ def upgrade(engine: Engine, backup_dir: Path | None = None) -> str | None:
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
                 connection.commit()
     return backup
+
+
+def _recorded(connection: Connection) -> dict[str, tuple[str, str | None]]:
+    """revision -> (name, recorded_by) from the history table, empty when there is none yet."""
+    if not inspect(connection).has_table(HISTORY):
+        return {}
+    rows = connection.execute(select(_history.c.revision, _history.c.name, _history.c.recorded_by))
+    return {revision: (name, by) for revision, name, by in rows}
+
+
+def _record(
+    connection: Connection,
+    scripts: ScriptDirectory,
+    recorded: dict[str, tuple[str, str | None]],
+    build: str | None,
+) -> None:
+    """Record every migration up to the database's revision that is not recorded yet.
+
+    A database migrated before the table existed gets this build's names for its revisions: until
+    then only the sign-in preview reused numbers, and ``_adopt_sign_in_preview`` moves it onto these.
+    """
+    _history.create(connection, checkfirst=True)
+    current = MigrationContext.configure(connection).get_current_revision()
+    if current is None:
+        return
+    now = datetime.now(UTC)
+    rows = [
+        {
+            "revision": script.revision,
+            "name": Path(script.path).stem,
+            "recorded_at": now,
+            "recorded_by": build,
+        }
+        for script in scripts.walk_revisions("base", current)
+        if script.revision not in recorded
+    ]
+    if rows:
+        connection.execute(_history.insert(), rows)
+
+
+def _check(
+    engine: Engine,
+    current: str | None,
+    recorded: dict[str, tuple[str, str | None]],
+    names: dict[str, str],
+    head: str | None,
+    backup_dir: Path | None,
+) -> None:
+    clashes = [(rev, name) for rev, (name, _by) in sorted(recorded.items()) if names.get(rev, name) != name]
+    if clashes:
+        revision, theirs = clashes[0]
+        problem = (
+            f"Database schema revision {revision} was applied as '{theirs}', "
+            f"but this build's {revision} is '{names[revision]}'."
+        )
+        origin = "a build from another line of development"
+    elif current is not None and current not in names:
+        problem = (
+            f"Database schema revision '{current}' is not part of this build's migration history "
+            f"(head {head})."
+        )
+        known = {rev: name for rev, (name, _by) in recorded.items()}
+        if known and all(known.get(rev) == name for rev, name in names.items()):
+            origin = "a newer build"
+        elif known:
+            origin = "a build from another line of development"
+        else:
+            origin = "a different or newer build"
+    else:
+        return
+    location = engine.url.render_as_string(hide_password=True)
+    last = recorded[max(recorded)][1] if recorded else None
+    run = (
+        f"ThingPrism {last} (the build that last migrated this database)"
+        if last
+        else "the image that migrated this database"
+    )
+    raise SchemaMismatch(
+        "\n".join(
+            [
+                problem,
+                f"The database ({location}) was migrated by {origin}.",
+                "ThingPrism is not starting, to protect your data. Downgrades are not supported. Either:",
+                f"  - run {run}; or",
+                f"  - restore a backup from before that build migrated it: {_backups(backup_dir)}",
+            ]
+        )
+    )
+
+
+def _backups(backup_dir: Path | None) -> str:
+    found = (
+        sorted(backup_dir.glob("*.sqlite3"), key=lambda p: p.stat().st_mtime)
+        if backup_dir is not None and backup_dir.is_dir()
+        else []
+    )
+    if not found:
+        return "your own backup of the data volume (no automatic backups found)."
+    return f"{found[-1]} (newest of {len(found)} in {backup_dir})."
 
 
 def _adopt_sign_in_preview(connection: Connection) -> None:
@@ -86,12 +236,42 @@ def _adopt_sign_in_preview(connection: Connection) -> None:
 
 
 def _backup_sqlite(url: str, backup_dir: Path, revision: str) -> Path:
+    """Copy the database with SQLite's backup API to ``<backup_dir>/<time>-<revision>.sqlite3``.
+
+    When the newest backup of the same revision holds the same bytes, that one is returned and no
+    copy is kept: a server whose migration fails restarts in a loop, and would fill the disk.
+    """
     source_path = make_url(url).database
     if not source_path:
         raise RuntimeError("in-memory SQLite databases cannot be backed up")
     backup_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for stale in backup_dir.glob(".*.partial"):  # left by a process killed while copying
+        stale.unlink(missing_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = backup_dir / f"{stamp}-{revision}.sqlite3"
-    with sqlite3.connect(source_path) as source, sqlite3.connect(target) as dest:
+    for n in range(2, 1000):  # two backups within one second keep both
+        if not target.exists():
+            break
+        target = backup_dir / f"{stamp}.{n}-{revision}.sqlite3"
+    partial = backup_dir / f".{stamp}-{revision}.partial"
+    with (
+        contextlib.closing(sqlite3.connect(source_path)) as source,
+        contextlib.closing(sqlite3.connect(partial)) as dest,
+    ):
         source.backup(dest)
+    previous = max(backup_dir.glob(f"*-{revision}.sqlite3"), key=lambda p: p.stat().st_mtime, default=None)
+    if previous is not None and _sha256(previous) == _sha256(partial):
+        partial.unlink()
+        log.info("Database unchanged since the backup taken before an earlier attempt: %s", previous)
+        return previous
+    partial.replace(target)
+    log.info("Backed up database before migration: %s", target)
     return target
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()

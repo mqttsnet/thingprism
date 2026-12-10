@@ -202,7 +202,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会用上一个版本（SQLite 和 PostgreSQL）以及所有更早发布过的镜像做升级演练。详见[更新与维护](docs/release-maintenance.md)。
 
 ### 桌面应用（macOS、Windows、Linux）
 
@@ -220,7 +220,7 @@ make dev       # API 热重载 + Vite，访问 http://127.0.0.1:5173（初始化
 make dev-mock  # 同上，账号登录和发布对接模拟平台页面
 make check     # 格式、lint、类型、单元测试、OpenAPI 契约、版本一致性
 make test-pg   # 后端测试跑在 PostgreSQL 上
-make image && make smoke && make upgrade && make e2e   # 镜像冒烟测试、升级演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
+make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测试、从已发布镜像升级的演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
 ```
 
 运行 `make help` 查看全部命令。

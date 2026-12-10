@@ -12,13 +12,16 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 | `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `migrations/` (Alembic), `cli.py`, `app.py`, `runner/` (the runner), `integrations/` (browser, platforms, official, llm, web). The old app's importer is `modules/legacy/`. |
 | `contracts/` | `openapi.json` generated from the server. Never edit it by hand: run `make openapi`. |
 | `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
-| `scripts/` | Version sync, image smoke test. |
+| `scripts/` | Version sync, image smoke test, upgrade rehearsals (`upgrade.sh`, `upgrade-release.sh` with the published images in `upgrade-from.txt`), released-migration check. |
 | `docs/` | Product, architecture, release, and handoff docs (Chinese). |
 
 ## Rules that tests enforce
 
 - **Module boundaries** (`server/tests/test_architecture.py`): a module imports another module only through its `service` or `schemas`. `core/`, `integrations/` and `runner/` never import `modules/`.
 - **Models match migrations** (`test_models_match_migrations`): every model change ships with an Alembic migration in `server/src/thingprism/migrations/versions/`. Migrations are forward-only.
+- **One migration history** (`server/tests/test_migrations.py`): revisions are numbered `0001`, `0002`, … with one file per number and a single head. Two branches that each add a migration both take the next number, so the one merged second must move its migration after the other's and renumber it (file name, `revision`, `down_revision`) before merging. Never reuse a number for something else.
+- **Released migrations never change** (`migrations/released.txt`): the migrations of a published image are listed there with their SHA-256. Never edit, rename or delete one; change the schema with a new migration. `make release-migrations` adds the new ones before a release, and the Release workflow refuses to publish unlisted ones.
+- **Releases come from main** (`.github/workflows/release.yml`): every release has a new `VERSION`, and `latest` only moves forward along main. Never push `X.Y.Z`, `X.Y` or `latest` to Docker Hub by hand or from another branch: users on `latest` would get a build that cannot read their data.
 - **Contract is current** (`make check-contracts`): after changing any route or schema, run `make openapi` and commit `contracts/openapi.json` together with `apps/web/src/shared/api/generated/schema.d.ts`.
 - **Version is in sync**: `VERSION` is the single source of truth. Run `make version-sync` after editing it.
 - **Commit before responding** (`test_sessions_commit_before_the_response_is_sent`): routes take the database session as `thingprism.core.db.DB`, never `Depends(get_session)`. FastAPI's default dependency scope would commit after the response is sent.
@@ -40,4 +43,4 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 
 ## Commands
 
-`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).
+`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade-release && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).

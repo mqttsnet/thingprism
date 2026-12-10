@@ -106,7 +106,7 @@ Overseas platforms send the browser back to `https://<your address>/api/channels
 
 ## Upgrading
 
-Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first, on PostgreSQL take a `pg_dump` before you upgrade. Back up `/data` (including `secret-key`) together with the database. A database from the earlier 0.0.1 build that only added Google/GitHub sign-in is recognised and upgraded too.
+Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first, on PostgreSQL take a `pg_dump` before you upgrade. Back up `/data` (including `secret-key`) together with the database. A database from the earlier 0.0.1 build that only added Google/GitHub sign-in is recognised and upgraded too. Downgrades are not supported: a database migrated by a newer build is refused with a message that names that build and the newest backup.
 
 ## Use
 
@@ -139,7 +139,7 @@ docker exec thingprism cat /data/setup-token
 
 **登录与注册**：第一个管理员是超级管理员，在「设置 → 系统」里管理所有用户、决定是否开放注册。以下由部署方选择开启：Google、GitHub 登录（在对应平台登记回调地址 `https://<你的地址>/api/auth/oauth/google/callback` 或 `…/github/callback`，再设置 `THINGPRISM_PUBLIC_URL` 和客户端 ID、密钥；已验证邮箱与用户一致时直接登录，其余在「设置 → 登录方式」绑定，第三方账号不会自动创建用户）；邮箱验证码注册（设置 `THINGPRISM_SMTP_*` 和 `THINGPRISM_MAIL_FROM` 后开放，可限定邮箱域名，新用户得到自己的工作区；这个发信服务只发注册验证码，邀请和通知走各工作区在设置里配置的邮箱）。
 
-**数据与升级**：所有数据在 `/data` 卷（数据库、素材、浏览器资料、服务密钥、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 会在迁移前自动备份到 `/data/backups/`，PostgreSQL 请先用 `pg_dump` 备份。之前只带了 Google、GitHub 登录的那版 0.0.1 建的数据库也能直接升级。
+**数据与升级**：所有数据在 `/data` 卷（数据库、素材、浏览器资料、服务密钥、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 会在迁移前自动备份到 `/data/backups/`，PostgreSQL 请先用 `pg_dump` 备份。之前只带了 Google、GitHub 登录的那版 0.0.1 建的数据库也能直接升级。不支持降级：被更新版本迁移过的数据库，旧镜像会拒绝启动，并说明是哪个版本迁移的、最新备份在哪。
 
 **使用边界**：只用于你拥有或获授权运营的账号，遵守各平台条款。不提供指纹伪装、反检测、验证码破解或平台采集。
 
