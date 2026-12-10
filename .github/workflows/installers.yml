@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # Only smoke.mjs runs, with no dependencies: no pnpm and no cache.
+          package-manager-cache: false
 
       - name: Download the package
         shell: bash
