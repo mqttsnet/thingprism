@@ -11,6 +11,7 @@ import {
   IconPhoto,
   IconSend,
   IconSparkles,
+  IconTrash,
   IconVideo,
   IconX,
 } from '@tabler/icons-vue'
@@ -49,6 +50,7 @@ import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { platformById, usePlatforms } from '../api'
+import { DELETE_CONFIRM, useDeleteVariant } from '../composables/useDeleteVariant'
 import { useVariantBridge } from '../composables/useVariantBridge'
 import { charCount, cleanTags, composeBody, pictures, postText, type Picture } from '../post'
 import CoverCropper from './CoverCropper.vue'
@@ -251,6 +253,29 @@ async function exportAs(key: string) {
   download(exportUrl(props.workspaceId, sync.headRevisionId.value, key as 'text' | 'package'))
 }
 
+// ---------------------------------------------------------------- deleting
+
+const { remove } = useDeleteVariant(() => props.workspaceId)
+/** Set once the server deleted this version: leaving saves nothing and asks nothing. */
+let deleted = false
+
+function confirmDelete() {
+  dialog.warning({
+    title: `删除这份${platform.value?.name ?? ''}平台稿？`,
+    content: DELETE_CONFIRM,
+    positiveText: '删除',
+    negativeText: '取消',
+    positiveButtonProps: { type: 'error' },
+    onPositiveClick: async () => {
+      await remove(props.workId, props.documentId, async () => {
+        deleted = true
+        sync.discard()
+        await router.replace({ name: 'work', params: { workspaceId: props.workspaceId, workId: props.workId } })
+      })
+    },
+  })
+}
+
 // ---------------------------------------------------------------- master updates
 
 const upstreamOpen = ref(false)
@@ -318,7 +343,7 @@ function confirmLeave(content: string): Promise<boolean> {
 }
 
 async function beforeLeave(): Promise<boolean> {
-  if (loadError.value || sync.status.value === 'loading' || !props.canEdit) return true
+  if (deleted || loadError.value || sync.status.value === 'loading' || !props.canEdit) return true
   if (sync.conflict.value) return confirmLeave('还有一处冲突没有选择保留哪一边。内容已暂存在本机，下次打开时会再次请你对照。')
   if ((await sync.commit('close')) !== 'failed') return true
   return confirmLeave('修改已暂存在这台设备的浏览器里，下次打开时会继续同步。')
@@ -362,6 +387,9 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
           导出
         </NButton>
       </NDropdown>
+      <NButton v-if="canEdit" secondary aria-label="删除平台稿" title="删除平台稿" data-testid="variant-delete" @click="confirmDelete">
+        <template #icon><IconTrash :size="18" stroke="1.7" /></template>
+      </NButton>
       <NButton v-if="canEdit" :type="can('operator') ? 'default' : 'primary'" :secondary="can('operator')" :disabled="!ready" @click="save">
         <template #icon><IconDeviceFloppy :size="18" stroke="1.7" /></template>
         保存

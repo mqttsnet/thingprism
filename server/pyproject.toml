@@ -1,6 +1,6 @@
 [project]
 name = "thingprism"
-version = "0.0.2"
+version = "0.0.3"
 description = "ThingPrism server: content studio API, scheduler and browser runner"
 readme = "README.md"
 license = "Apache-2.0"

@@ -82,6 +82,8 @@ export function useDraftSync(options: DraftSyncOptions) {
   const latest = shallowRef<Draft | null>(null)
 
   let edits = 0
+  /** The document was deleted: nothing is saved or kept for it any more. */
+  let discarded = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let retryDelay = 0
   let inFlight: Promise<unknown> | null = null
@@ -108,6 +110,7 @@ export function useDraftSync(options: DraftSyncOptions) {
 
   function schedule(delay = AUTOSAVE_MS) {
     clearTimeout(timer)
+    if (discarded) return
     timer = setTimeout(() => void flush(), delay)
   }
 
@@ -117,6 +120,7 @@ export function useDraftSync(options: DraftSyncOptions) {
   }
 
   function fail(error: unknown) {
+    if (discarded) return
     if (error instanceof ApiError && error.code === 'draft_conflict') {
       const theirs = error.details as Draft
       const mine = options.read()
@@ -168,6 +172,7 @@ export function useDraftSync(options: DraftSyncOptions) {
 
   /** Call on every edit. */
   function touch() {
+    if (discarded) return
     edits += 1
     dirty.value = true
     if (conflict.value) return
@@ -178,6 +183,7 @@ export function useDraftSync(options: DraftSyncOptions) {
   /** Send unsaved edits now. Resolves once the server has them or the attempt failed. */
   async function flush(): Promise<void> {
     clearTimeout(timer)
+    if (discarded) return
     if (inFlight) {
       await inFlight
       if (dirty.value && !conflict.value && status.value !== 'error') return flush()
@@ -211,6 +217,7 @@ export function useDraftSync(options: DraftSyncOptions) {
   async function commit(reason: Exclude<RevisionReason, 'conflict'>): Promise<CommitResult> {
     clearTimeout(timer)
     if (inFlight) await inFlight
+    if (discarded) return 'unchanged'
     if (conflict.value) return 'failed'
     if (!dirty.value && saved.value) return 'unchanged'
     const sentEdits = edits
@@ -267,7 +274,7 @@ export function useDraftSync(options: DraftSyncOptions) {
 
   /** Load newer remote content if there are no local edits. Returns whether anything changed. */
   async function refresh(): Promise<boolean> {
-    if (dirty.value || inFlight || conflict.value || status.value === 'loading') return false
+    if (discarded || dirty.value || inFlight || conflict.value || status.value === 'loading') return false
     try {
       const draft = await getDraft(workspaceId, documentId)
       if (dirty.value || inFlight || conflict.value) return false
@@ -292,10 +299,25 @@ export function useDraftSync(options: DraftSyncOptions) {
     settled(edits)
   }
 
+  /**
+   * The document was deleted: stop saving (a request already on its way is ignored when it
+   * fails) and forget the copy kept in this browser.
+   */
+  function discard() {
+    discarded = true
+    clearTimeout(timer)
+    dirty.value = false
+    saved.value = true
+    conflict.value = null
+    errorMessage.value = ''
+    status.value = 'saved'
+    void idbDelete(storageKey).catch(() => undefined)
+  }
+
   // Leaving the page: hand the latest content to the server in a request that outlives the page,
   // and keep a local copy in case that fails. Saving a revision here matches leaving in-app.
   function onPageHide() {
-    if (status.value === 'loading' || (!dirty.value && saved.value)) return
+    if (discarded || status.value === 'loading' || (!dirty.value && saved.value)) return
     const snapshot = options.read()
     void remember(snapshot)
     if (conflict.value || (!headRevisionId.value && isBlank(snapshot))) return
@@ -305,6 +327,7 @@ export function useDraftSync(options: DraftSyncOptions) {
   }
 
   function onBeforeUnload(event: BeforeUnloadEvent) {
+    if (discarded) return
     const stuck = ['offline', 'error', 'conflict'].includes(status.value)
     const tooLarge = dirty.value && JSON.stringify(options.read()).length >= KEEPALIVE_LIMIT
     if (stuck || tooLarge) event.preventDefault()
@@ -358,6 +381,7 @@ export function useDraftSync(options: DraftSyncOptions) {
     resolve,
     refresh,
     replace,
+    discard,
   }
 }
 

@@ -10299,7 +10299,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.0.2"
+    "version": "0.0.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23795,7 +23795,7 @@
     },
     "/api/workspaces/{workspace_id}/documents/{document_id}": {
       "delete": {
-        "description": "Delete a platform version with its history. The master cannot be deleted this way.",
+        "description": "Delete a platform version with its history. The master cannot be deleted this way.\n\nA version with publications still to finish is kept until they are cancelled or done: each\npublishes its own snapshot and would go out anyway. Finished publications keep their record.",
         "operationId": "deleteVariant",
         "parameters": [
           {

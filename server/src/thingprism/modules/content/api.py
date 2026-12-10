@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.core.errors import ERROR_RESPONSES, Conflict
 from thingprism.integrations.storage import LocalBlobStore
+from thingprism.modules.publishing import service as publishing
 from thingprism.modules.workspace.schemas import Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role
 
@@ -91,7 +92,19 @@ def list_variants(
 
 @router.delete("/documents/{document_id}", status_code=204, operation_id="deleteVariant")
 def delete_variant(document_id: uuid.UUID, ctx: Editor, session: DB) -> None:
-    """Delete a platform version with its history. The master cannot be deleted this way."""
+    """Delete a platform version with its history. The master cannot be deleted this way.
+
+    A version with publications still to finish is kept until they are cancelled or done: each
+    publishes its own snapshot and would go out anyway. Finished publications keep their record.
+    """
+    unfinished = publishing.unfinished_for_document(session, ctx, document_id)
+    if unfinished:
+        raise Conflict(
+            f"这份平台稿还有 {unfinished} 条发布没有完成（定时、排队、发布中或待确认），"
+            "删除后它们照样会发出。先在「发布」里取消或处理完，再删除。",
+            code="variant_has_unfinished_publications",
+            details={"unfinished": unfinished},
+        )
     service.delete_variant(session, ctx, document_id)
 
 
