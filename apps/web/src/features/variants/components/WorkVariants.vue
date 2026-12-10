@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { useQueryClient } from '@tanstack/vue-query'
 import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-vue'
-import { NButton, NCard, NEmpty, NPopconfirm, useMessage } from 'naive-ui'
+import { NButton, NCard, NEmpty, NPopconfirm } from 'naive-ui'
 import { computed, ref } from 'vue'
 
 import type { WorkDetail } from '@/features/library/api'
 import { assetUrl } from '@/features/media/api'
-import { ApiError } from '@/shared/api/client'
 import { formatTime } from '@/shared/lib/format'
 
-import { deleteVariant, platformById, usePlatforms } from '../api'
+import { platformById, usePlatforms } from '../api'
+import { DELETE_CONFIRM, useDeleteVariant } from '../composables/useDeleteVariant'
 import CreateVariantsDialog from './CreateVariantsDialog.vue'
 import PlatformBadge from './PlatformBadge.vue'
 import VariantStatus from './VariantStatus.vue'
 
 /** The 平台稿 card on a work's page: every platform version with its state, and the way to add more. */
 const props = defineProps<{ workspaceId: string; work: WorkDetail; canEdit: boolean }>()
-const message = useMessage()
-const queryClient = useQueryClient()
 const platforms = usePlatforms(() => props.workspaceId)
 const creating = ref(false)
 
@@ -26,18 +23,7 @@ const existing = computed(() => variants.value.map((d) => d.platform ?? ''))
 const formatLabel = (platform: string | null, kind: string | null) =>
   platformById(platforms.data.value, platform)?.formats.find((f) => f.kind === kind)?.label ?? ''
 
-async function remove(documentId: string) {
-  try {
-    await deleteVariant(props.workspaceId, documentId)
-    message.success('已删除平台稿')
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['work', props.workspaceId, props.work.id] }),
-      queryClient.invalidateQueries({ queryKey: ['variants', props.workspaceId] }),
-    ])
-  } catch (error) {
-    message.error(error instanceof ApiError ? error.message : '删除失败')
-  }
-}
+const { remove } = useDeleteVariant(() => props.workspaceId)
 </script>
 
 <template>
@@ -77,13 +63,20 @@ async function remove(documentId: string) {
               {{ canEdit ? '编辑' : '查看' }}
             </NButton>
           </RouterLink>
-          <NPopconfirm v-if="canEdit" @positive-click="remove(doc.id)">
+          <NPopconfirm
+            v-if="canEdit"
+            positive-text="删除"
+            negative-text="取消"
+            :positive-button-props="{ type: 'error' }"
+            @positive-click="remove(work.id, doc.id)"
+          >
             <template #trigger>
               <NButton size="small" quaternary :aria-label="`删除${platformById(platforms.data.value, doc.platform)?.name ?? ''}平台稿`">
                 <template #icon><IconTrash :size="16" /></template>
               </NButton>
             </template>
-            删除这份平台稿和它的修订历史？母稿不受影响。
+            <p class="confirm">删除这份平台稿？</p>
+            <p class="confirm tp-muted">{{ DELETE_CONFIRM }}</p>
           </NPopconfirm>
         </div>
       </li>
@@ -151,5 +144,15 @@ async function remove(documentId: string) {
 .actions {
   display: flex;
   gap: 4px;
+}
+
+.confirm {
+  max-width: 280px;
+  margin: 0;
+}
+
+.confirm + .confirm {
+  margin-top: 4px;
+  font-size: 12px;
 }
 </style>

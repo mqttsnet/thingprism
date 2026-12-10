@@ -1585,6 +1585,9 @@ export interface paths {
         /**
          * Delete Variant
          * @description Delete a platform version with its history. The master cannot be deleted this way.
+         *
+         *     A version with publications still to finish is kept until they are cancelled or done: each
+         *     publishes its own snapshot and would go out anyway. Finished publications keep their record.
          */
         delete: operations["deleteVariant"];
         options?: never;
