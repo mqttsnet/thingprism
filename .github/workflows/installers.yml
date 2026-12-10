@@ -1,0 +1,76 @@
+name: Installers
+
+# Install each published desktop package the way a user does, on a clean runner, then start the
+# installed app with apps/desktop/scripts/smoke.mjs: its bundled server must answer and its window
+# must load the web UI. The Desktop workflow only smoke-tests the binary in the build folder.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to test (vX.Y.Z). Empty: the latest release."
+        type: string
+        default: ""
+  pull_request:
+    paths:
+      - ".github/workflows/installers.yml"
+      - "apps/desktop/scripts/smoke.mjs"
+      - "apps/desktop/scripts/installed.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "macOS (Apple silicon) dmg", os: macos-15, pattern: "*_aarch64.dmg" }
+          - { name: "macOS (Intel) dmg", os: macos-15-intel, pattern: "*_x64.dmg" }
+          - { name: "Windows setup.exe", os: windows-latest, pattern: "*_x64-setup.exe" }
+          - { name: "Windows msi", os: windows-latest, pattern: "*_x64_*.msi" }
+          - { name: "Linux (x64) deb", os: ubuntu-24.04, pattern: "*_amd64.deb" }
+          - { name: "Linux (x64) rpm", os: ubuntu-24.04, pattern: "*.x86_64.rpm" }
+          - { name: "Linux (x64) AppImage", os: ubuntu-24.04, pattern: "*_amd64.AppImage" }
+          - { name: "Linux (arm64) deb", os: ubuntu-24.04-arm, pattern: "*_arm64.deb" }
+          - { name: "Linux (arm64) rpm", os: ubuntu-24.04-arm, pattern: "*.aarch64.rpm" }
+          - { name: "Linux (arm64) AppImage", os: ubuntu-24.04-arm, pattern: "*_aarch64.AppImage" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download the package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p pkg
+          for attempt in 1 2 3 4 5; do
+            gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --dir pkg --pattern '${{ matrix.pattern }}' --pattern SHA256SUMS.txt --clobber && break
+            sleep $((attempt * 10))
+          done
+          cd pkg && ls -l
+          if command -v sha256sum >/dev/null; then sha256sum --check --ignore-missing SHA256SUMS.txt; else shasum -a 256 --check --ignore-missing SHA256SUMS.txt; fi
+
+      - name: Install and start it
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(pkg/${{ matrix.pattern }})
+          bash apps/desktop/scripts/installed.sh "${files[0]}"
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ strategy.job-index }}
+          path: |
+            installed-logs/
+          if-no-files-found: ignore
