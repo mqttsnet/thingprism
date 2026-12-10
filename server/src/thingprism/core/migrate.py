@@ -2,13 +2,13 @@
 
 Before touching a database, ``upgrade`` checks that this build knows it: its revision must be one of
 this build's migrations, and every migration recorded in it must be the one this build has under that
-number. A database from another line of development or a newer build is refused with a message that
-says what to do, before anything is written or backed up. SQLite is backed up before it is upgraded;
-an unchanged database is not backed up twice.
+number, file for file. A database from another line of development or a newer build is refused with a
+message that says what to do, before anything is written or backed up. SQLite is backed up before it
+is upgraded; an unchanged database is not backed up twice.
 
 Which migration each revision was is recorded in ``thingprism_migrations`` (revision, file name, the
-build that recorded it). Alembic itself keeps only the current revision number, which two branches
-can both use for different changes.
+file's SHA-256, the build that recorded it). Alembic itself keeps only the current revision number,
+which two branches can both use for different changes.
 """
 
 import contextlib
@@ -17,11 +17,12 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
+from alembic.script import Script, ScriptDirectory
 from sqlalchemy import Column, Connection, DateTime, Engine, MetaData, String, Table, inspect, select, text
 from sqlalchemy.engine import make_url
 
@@ -34,6 +35,7 @@ _history = Table(
     MetaData(),
     Column("revision", String(32), primary_key=True),
     Column("name", String(200), nullable=False),
+    Column("sha256", String(64), nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=False),
     Column("recorded_by", String(200), nullable=True),
 )
@@ -41,6 +43,16 @@ _history = Table(
 
 class SchemaMismatch(RuntimeError):
     """The database was migrated by a build whose migration history this build does not share."""
+
+
+class Migration(NamedTuple):
+    name: str  # file name without ``.py``: ``0008_login_checks``
+    sha256: str  # of the file, as ``migrations/released.txt`` lists it
+
+
+class _Applied(NamedTuple):
+    migration: Migration
+    by: str | None  # the build that recorded it: ``"0.0.2, commit 1a2b3c4"``
 
 
 def alembic_config(database_url: str) -> Config:
@@ -64,9 +76,15 @@ def current_revision(engine: Engine) -> str | None:
         return MigrationContext.configure(connection).get_current_revision()
 
 
-def migration_names(scripts: ScriptDirectory) -> dict[str, str]:
-    """This build's migrations: revision -> file name without ``.py`` (``0008_login_checks``)."""
-    return {script.revision: Path(script.path).stem for script in scripts.walk_revisions()}
+def migrations(scripts: ScriptDirectory) -> dict[str, Migration]:
+    """This build's migrations by revision."""
+    return {script.revision: _migration(script) for script in scripts.walk_revisions()}
+
+
+def _migration(script: Script) -> Migration:
+    path = Path(script.path)
+    # CRLF is read as LF, so a Windows checkout (desktop build) records the digest released.txt lists.
+    return Migration(path.stem, hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
 
 
 def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None = None) -> str | None:
@@ -77,16 +95,16 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
     """
     url = engine.url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(alembic_config(url))
-    names = migration_names(scripts)
+    ours = migrations(scripts)
     head = scripts.get_current_head()
     with engine.connect() as connection:
         current = MigrationContext.configure(connection).get_current_revision()
         recorded = _recorded(connection)
-    _check(engine, current, recorded, names, head, backup_dir)
+    _check(engine, current, recorded, ours, head, backup_dir)
     if current == head:
-        if names.keys() - recorded.keys():
+        if ours.keys() - recorded.keys():
             with engine.begin() as connection:
-                _record(connection, scripts, recorded, build)
+                _record(connection, scripts, ours, recorded, build)
         return None
     backup: str | None = None
     if current is not None and engine.dialect.name == "sqlite" and backup_dir is not None:
@@ -110,7 +128,7 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
                 broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
                 if broken:
                     raise RuntimeError(f"migration left {len(broken)} broken foreign keys, e.g. {broken[0]}")
-            _record(connection, scripts, recorded, build)
+            _record(connection, scripts, ours, recorded, build)
             connection.commit()
         finally:
             if sqlite:
@@ -120,24 +138,27 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
     return backup
 
 
-def _recorded(connection: Connection) -> dict[str, tuple[str, str | None]]:
-    """revision -> (name, recorded_by) from the history table, empty when there is none yet."""
+def _recorded(connection: Connection) -> dict[str, _Applied]:
+    """The history table by revision, empty when there is none yet."""
     if not inspect(connection).has_table(HISTORY):
         return {}
-    rows = connection.execute(select(_history.c.revision, _history.c.name, _history.c.recorded_by))
-    return {revision: (name, by) for revision, name, by in rows}
+    h = _history.c
+    rows = connection.execute(select(h.revision, h.name, h.sha256, h.recorded_by))
+    return {revision: _Applied(Migration(name, digest), by) for revision, name, digest, by in rows}
 
 
 def _record(
     connection: Connection,
     scripts: ScriptDirectory,
-    recorded: dict[str, tuple[str, str | None]],
+    ours: dict[str, Migration],
+    recorded: dict[str, _Applied],
     build: str | None,
 ) -> None:
     """Record every migration up to the database's revision that is not recorded yet.
 
-    A database migrated before the table existed gets this build's names for its revisions: until
-    then only the sign-in preview reused numbers, and ``_adopt_sign_in_preview`` moves it onto these.
+    A database migrated before the table existed gets this build's migrations for its revisions:
+    until then only the sign-in preview reused numbers, and ``_adopt_sign_in_preview`` moves it
+    onto these.
     """
     _history.create(connection, checkfirst=True)
     current = MigrationContext.configure(connection).get_current_revision()
@@ -147,7 +168,8 @@ def _record(
     rows = [
         {
             "revision": script.revision,
-            "name": Path(script.path).stem,
+            "name": ours[script.revision].name,
+            "sha256": ours[script.revision].sha256,
             "recorded_at": now,
             "recorded_by": build,
         }
@@ -161,26 +183,37 @@ def _record(
 def _check(
     engine: Engine,
     current: str | None,
-    recorded: dict[str, tuple[str, str | None]],
-    names: dict[str, str],
+    recorded: dict[str, _Applied],
+    ours: dict[str, Migration],
     head: str | None,
     backup_dir: Path | None,
 ) -> None:
-    clashes = [(rev, name) for rev, (name, _by) in sorted(recorded.items()) if names.get(rev, name) != name]
+    clashes = [
+        (rev, applied.migration)
+        for rev, applied in sorted(recorded.items())
+        if rev in ours and applied.migration != ours[rev]
+    ]
     if clashes:
         revision, theirs = clashes[0]
-        problem = (
-            f"Database schema revision {revision} was applied as '{theirs}', "
-            f"but this build's {revision} is '{names[revision]}'."
-        )
-        origin = "a build from another line of development"
-    elif current is not None and current not in names:
+        if theirs.name != ours[revision].name:
+            problem = (
+                f"Database schema revision {revision} was applied as '{theirs.name}', "
+                f"but this build's {revision} is '{ours[revision].name}'."
+            )
+            origin = "a build from another line of development"
+        else:
+            problem = (
+                f"Database schema revision {revision} was applied from a different '{theirs.name}' "
+                "than this build's: the migration files differ."
+            )
+            origin = "a build with another version of that migration (another branch, or it was edited)"
+    elif current is not None and current not in ours:
         problem = (
             f"Database schema revision '{current}' is not part of this build's migration history "
             f"(head {head})."
         )
-        known = {rev: name for rev, (name, _by) in recorded.items()}
-        if known and all(known.get(rev) == name for rev, name in names.items()):
+        known = {rev: applied.migration for rev, applied in recorded.items()}
+        if known and all(known.get(rev) == migration for rev, migration in ours.items()):
             origin = "a newer build"
         elif known:
             origin = "a build from another line of development"
@@ -189,7 +222,7 @@ def _check(
     else:
         return
     location = engine.url.render_as_string(hide_password=True)
-    last = recorded[max(recorded)][1] if recorded else None
+    last = recorded[max(recorded)].by if recorded else None
     run = (
         f"ThingPrism {last} (the build that last migrated this database)"
         if last

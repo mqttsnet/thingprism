@@ -93,7 +93,7 @@ jobs:
           revision() {
             local out
             if ! out="$(docker buildx imagetools inspect "$IMAGE:$1" --format '{{json .Image}}' 2>&1)"; then
-              if grep -qi 'not found' <<<"$out"; then return 0; fi
+              if grep -qiE 'not found|manifest unknown' <<<"$out"; then return 0; fi
               echo "$out" >&2
               return 1
             fi

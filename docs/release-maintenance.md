@@ -76,7 +76,7 @@ docker compose pull && docker compose up -d
      - restore a backup from before that build migrated it: /data/backups/20261210T020000Z-0013.sqlite3 (newest of 2 in /data/backups).
    ```
 
-2. 数据库在 `thingprism_migrations` 表里记着每个 revision 当初执行的是哪个迁移文件，以及是哪个版本记录的。同一个编号在本镜像里是另一个迁移（「同号不同内容」），同样拒绝启动并说明，不会悄悄当成同一个迁移继续。这张表由迁移程序维护，不属于模型；在它出现之前建的库，第一次由新版本启动时补记。
+2. 数据库在 `thingprism_migrations` 表里记着每个 revision 当初执行的是哪个迁移文件、文件的 SHA-256（和 `released.txt` 的算法相同，换行统一按 LF 算），以及是哪个版本记录的。同一个编号在本镜像里是另一个迁移，或者文件名相同但内容不同（「同号不同内容」），同样拒绝启动并说明，不会悄悄当成同一个迁移继续。这张表由迁移程序维护，不属于模型；在它出现之前建的库，第一次由新版本启动时补记。
 
 compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每次都只是输出同一段说明，不写数据、不做备份。按提示换回对应的镜像，或恢复备份即可。
 
@@ -103,6 +103,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - **编号连续，只有一个 head。** 迁移文件按 `0001_…`、`0002_…` 编号，一个编号一个文件。两个分支各自加了迁移、都用了下一个号时，后合并的那个要先把自己的迁移挪到对方之后、重新编号（文件名、`revision`、`down_revision`），再合并。`server/tests/test_migrations.py` 检查单一 head 和连续编号，CI 在每个 PR 上运行。
 - **已发布的迁移不可改。** `server/src/thingprism/migrations/released.txt` 列出所有已发布镜像里的迁移文件和 SHA-256。列在里面的文件不能修改、改名或删除，编号也不能挪作他用；要改 schema 就加新的迁移。测试会比对哈希。发布前 `make release-migrations` 把新迁移追加进去并提交；Release 工作流发现有没记入的迁移就拒绝发布，还会和当前 `latest` 镜像里的迁移文件逐个比对。
 - **不要用特性分支的镜像去跑真实数据。** 特性分支的迁移编号在合并前还可能变；它建的库会被 `main` 的镜像识别为「另一条线」而拒绝启动。
+- **开发中改了已经执行过的迁移，要重建本地库。** 数据库记着迁移文件的 SHA-256，迁移在本地库上执行后再改它，本地服务会按「同号不同内容」拒绝启动：那个库的 schema 是按旧内容建的。删掉开发库重新迁移即可。
 
 ### 从旧版导入
 
