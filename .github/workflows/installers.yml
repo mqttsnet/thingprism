@@ -1,0 +1,93 @@
+name: Installers
+
+# Install each desktop package the way a user does, on a clean runner, then start the installed app
+# with apps/desktop/scripts/smoke.mjs: its bundled server must answer, its window must load the web
+# UI, and its server process must exit when the app is killed.
+#
+# The Desktop workflow calls this one with artifacts: true to test the packages it just built, so a
+# pull request, main and every release are checked this way before anything is published. Run it
+# by hand to test a published release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to test (vX.Y.Z). Empty: the latest release."
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      artifacts:
+        description: "Test the desktop-<target> artifacts of the calling run instead of a release."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # A hang (a server that never exits holds the step's output open) must not take six hours.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "macOS (Apple silicon) dmg", os: macos-15, target: macos-aarch64, pattern: "*_aarch64.dmg" }
+          - { name: "macOS (Intel) dmg", os: macos-15-intel, target: macos-x64, pattern: "*_x64.dmg" }
+          - { name: "Windows setup.exe", os: windows-latest, target: windows-x64, pattern: "*_x64-setup.exe" }
+          - { name: "Windows msi", os: windows-latest, target: windows-x64, pattern: "*_x64_*.msi" }
+          - { name: "Linux (x64) deb", os: ubuntu-24.04, target: linux-x64, pattern: "*_amd64.deb" }
+          - { name: "Linux (x64) rpm", os: ubuntu-24.04, target: linux-x64, pattern: "*.x86_64.rpm" }
+          - { name: "Linux (x64) AppImage", os: ubuntu-24.04, target: linux-x64, pattern: "*_amd64.AppImage" }
+          - { name: "Linux (arm64) deb", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*_arm64.deb" }
+          - { name: "Linux (arm64) rpm", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*.aarch64.rpm" }
+          - { name: "Linux (arm64) AppImage", os: ubuntu-24.04-arm, target: linux-arm64, pattern: "*_aarch64.AppImage" }
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          # Only smoke.mjs runs, with no dependencies: no pnpm and no cache.
+          package-manager-cache: false
+
+      - name: Download the package
+        if: ${{ !inputs.artifacts }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p pkg
+          for attempt in 1 2 3 4 5; do
+            gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --dir pkg --pattern '${{ matrix.pattern }}' --pattern SHA256SUMS.txt --clobber && break
+            sleep $((attempt * 10))
+          done
+          cd pkg && ls -l
+          if command -v sha256sum >/dev/null; then sha256sum --check --ignore-missing SHA256SUMS.txt; else shasum -a 256 --check --ignore-missing SHA256SUMS.txt; fi
+
+      - name: Download the build
+        if: ${{ inputs.artifacts }}
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: pkg
+
+      - name: Install and start it
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(pkg/${{ matrix.pattern }})
+          bash apps/desktop/scripts/installed.sh "${files[0]}"
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-logs-${{ strategy.job-index }}
+          path: |
+            installed-logs/
+          if-no-files-found: ignore

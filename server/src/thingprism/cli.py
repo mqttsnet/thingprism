@@ -7,12 +7,14 @@ server with a token. ``import-legacy`` brings in the previous desktop app's data
 
 import argparse
 import contextlib
+import faulthandler
 import json
 import logging
 import os
 import signal
 import sys
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -110,6 +112,11 @@ def _run(args: argparse.Namespace) -> None:
 
 APP = "thingprism.app:create_app"
 STARTUP_FAILURE = 3
+# Once the parent is gone nobody else can stop the server: a shutdown that hangs would leave it
+# running, holding the database. It gets this long, then the process exits anyway.
+LIFELINE_GRACE = 15.0
+# Written to the data folder when that happens, with every thread's stack.
+LIFELINE_REPORT = "shutdown-timeout.txt"
 
 
 def _serve(args: argparse.Namespace) -> None:
@@ -119,9 +126,18 @@ def _serve(args: argparse.Namespace) -> None:
     if args.reload:
         uvicorn.run(APP, factory=True, host=host, port=port, reload=True, proxy_headers=True)
         return
-    server = uvicorn.Server(uvicorn.Config(APP, factory=True, host=host, port=port, proxy_headers=True))
+    config = uvicorn.Config(
+        APP,
+        factory=True,
+        host=host,
+        port=port,
+        proxy_headers=True,
+        # Without a parent, a request still open has nobody to answer: do not wait for it forever.
+        timeout_graceful_shutdown=5 if args.exit_on_stdin_close else None,
+    )
+    server = uvicorn.Server(config)
     if args.exit_on_stdin_close:
-        _stop_when_stdin_closes(server)
+        _stop_when_stdin_closes(server, settings.data_dir / LIFELINE_REPORT)
     with contextlib.suppress(KeyboardInterrupt):
         server.run()
     if not server.started:
@@ -196,8 +212,12 @@ def _import_legacy(args: argparse.Namespace) -> None:
     print("\n".join(report.lines()))
 
 
-def _stop_when_stdin_closes(server: uvicorn.Server) -> None:
-    """The parent keeps our stdin open for as long as it lives; end-of-file means it is gone."""
+def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:
+    """The parent keeps our stdin open for as long as it lives; end-of-file means it is gone.
+
+    The server then shuts down as usual. If that has not finished after ``grace`` seconds, every
+    thread's stack is written to ``report`` and the process exits without waiting any longer.
+    """
     stdin = sys.stdin
     if stdin is None:
         raise SystemExit("--exit-on-stdin-close needs a standard input")
@@ -210,6 +230,15 @@ def _stop_when_stdin_closes(server: uvicorn.Server) -> None:
             pass
         logging.getLogger("thingprism").info("Standard input closed; shutting down")
         server.should_exit = True
+        # A daemon thread: it ends with the process when the shutdown finishes in time.
+        time.sleep(grace)
+        with contextlib.suppress(OSError), report.open("w", encoding="utf-8") as out:
+            out.write(
+                f"The server had not shut down {grace:g} s after its parent was gone; it exited anyway.\n\n"
+            )
+            out.flush()
+            faulthandler.dump_traceback(out, all_threads=True)
+        os._exit(1)
 
     threading.Thread(target=watch, name="stdin-lifeline", daemon=True).start()
 

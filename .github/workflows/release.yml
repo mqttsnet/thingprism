@@ -318,7 +318,15 @@ jobs:
             echo
             cat dist/downloads.md
             echo
-            echo "The desktop apps are not code-signed yet. On macOS, open the app once, then allow it under **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **More info → Run anyway** when SmartScreen warns. Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder."
+            echo "Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder. Every package was installed and started on a clean machine before this release was published. The apps are not code-signed yet, so the system stops them once:"
+            echo
+            cat <<'INSTALL'
+          - **macOS**: drag ThingPrism into Applications and open it. When macOS says it cannot verify the app, choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway** next to ThingPrism. Or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once in Terminal. The first start can take up to a minute while macOS checks the app.
+          - **Windows**: when SmartScreen warns, choose **More info → Run anyway**.
+          - **Linux**: the `.AppImage` needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on Ubuntu 22.04 and Debian, `fuse-libs` on Fedora) and `chmod +x`. The `.deb` and `.rpm` install what they need.
+
+          安装包暂未签名，第一次打开时系统会拦一下。**macOS**：拖进「应用程序」后打开，提示无法验证时点「完成」，再到「系统设置 → 隐私与安全性」点 ThingPrism 旁边的「仍要打开」；或者在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动最长可能要一分钟。**Windows**：SmartScreen 提示时选「更多信息 → 仍要运行」。**Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`），`.deb` 和 `.rpm` 不需要。
+          INSTALL
             echo
             echo "Check a download against \`SHA256SUMS.txt\`: \`sha256sum --check --ignore-missing SHA256SUMS.txt\` on Linux, \`shasum -a 256 --check --ignore-missing SHA256SUMS.txt\` on macOS, \`Get-FileHash <file>\` on Windows."
             echo

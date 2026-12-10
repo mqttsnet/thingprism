@@ -1,11 +1,18 @@
+import io
 import os
 import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from thingprism import cli
 
 
 def _free_port() -> int:
@@ -51,6 +58,34 @@ def test_server_stops_when_stdin_closes(tmp_path: Path) -> None:
         if server.poll() is None:
             server.kill()
             server.wait()
+
+
+def test_a_shutdown_that_hangs_after_the_parent_is_gone_ends_the_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without the parent nobody else would stop a server whose shutdown hangs, and it would keep
+    the database open: the lifeline exits the process anyway and leaves the stacks behind."""
+    read, write = os.pipe()
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.FileIO(read, "r")))
+    exited = threading.Event()
+    codes: list[int] = []
+
+    def fake_exit(code: int) -> None:
+        codes.append(code)
+        exited.set()
+
+    monkeypatch.setattr(cli.os, "_exit", fake_exit)
+    server = SimpleNamespace(should_exit=False)
+    report = tmp_path / cli.LIFELINE_REPORT
+
+    cli._stop_when_stdin_closes(server, report, grace=0.2)  # type: ignore[arg-type]
+    os.close(write)
+    assert exited.wait(10)
+    assert server.should_exit
+    assert codes == [1]
+    text = report.read_text()
+    assert "had not shut down" in text
+    assert "stdin-lifeline" in text or "most recent call first" in text
 
 
 def test_the_image_installs_the_browser_for_the_locked_playwright() -> None:

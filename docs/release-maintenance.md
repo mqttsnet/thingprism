@@ -188,9 +188,10 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 ### 现状（M0 起）
 
 - `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- 每次构建之后，`.github/workflows/installers.yml` 把每个安装包按用户的方式装到干净的机器上再启动（`apps/desktop/scripts/installed.sh`）：dmg 拷进 `/Applications` 并按下载文件过一遍 Gatekeeper，Windows 两种安装包静默安装，deb 和 rpm 在干净的 Ubuntu 24.04、Debian 12、Fedora 42 容器里安装，AppImage 直接运行。冒烟还要求强杀壳之后服务端进程真正退出；服务端在壳消失后最多给关闭流程 15 秒，超时就把各线程调用栈写到数据目录的 `shutdown-timeout.txt` 并直接退出。发版只会带上装得上、启动得了的安装包。要检查已经发布的版本，手动运行 Installers 工作流并填版本号。
 - 发版时 Release 工作流调用同一个 Desktop 工作流，把各平台安装包和 `SHA256SUMS.txt` 挂到 GitHub Release 上（见第一部分「发版流程」）。
 - 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
-- 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，首次打开需要在「系统设置 → 隐私与安全性」中放行；Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
+- 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下：第一次打开失败后，到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。安装测试对 ad-hoc 签名的包只给警告；包一旦用 Developer ID 签名，就要求 Gatekeeper 接受并且公证票据已装订。Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
 
 以下是首个桌面正式版之前要落地的设计约定。

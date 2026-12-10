@@ -1,13 +1,16 @@
 name: Desktop
 
-# Unsigned desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux (x64 and arm64),
-# each smoke-tested: the app must start its bundled server, open the web UI, and take the server down
+# Desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux (x64 and arm64), each
+# smoke-tested: the app must start its bundled server, open the web UI, and take the server down
 # when it is killed. Each target uploads its installers as the artifact desktop-<target>, named as
-# they are on the GitHub release; scripts/release/desktop-assets.mjs decides which ones.
+# they are on the GitHub release; scripts/release/desktop-assets.mjs decides which ones. Then the
+# Installers workflow installs every one of those packages on a clean runner, the way a user does,
+# and starts the installed app.
 #
 # The Release workflow calls this one on the release commit and attaches those installers to the
-# release. Code signing, notarization and the updater are added before the first public desktop
-# release.
+# release, so only packages that installed and started are published. The builds are not signed
+# with an Apple Developer ID or a Windows certificate yet: macOS blocks a downloaded copy until the
+# user allows it, and Windows shows SmartScreen. The release notes explain both.
 
 on:
   pull_request:
@@ -19,6 +22,7 @@ on:
       - VERSION
       - scripts/release/**
       - .github/workflows/desktop.yml
+      - .github/workflows/installers.yml
   push:
     branches: [main]
   workflow_dispatch:
@@ -37,6 +41,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -153,3 +158,10 @@ jobs:
           if-no-files-found: error
           # Installers are compressed already.
           compression-level: 0
+
+  installed:
+    name: Installed
+    needs: build
+    uses: ./.github/workflows/installers.yml
+    with:
+      artifacts: true
