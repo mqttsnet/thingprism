@@ -80,9 +80,30 @@ jobs:
           # PyInstaller needs a CPython with a shared libpython: use the runner's, not a uv download.
           UV_PYTHON: ${{ steps.python.outputs.python-path }}
 
+      # bundle_dmg.sh mounts a scratch disk image and ejects it when done. On the hosted macOS
+      # runners Spotlight sometimes still holds the volume, and the eject fails with "Resource busy".
+      - name: Keep Spotlight off the scratch disk images
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
+
       - name: Build the app
         working-directory: apps/desktop
-        run: pnpm exec tauri build --ci --bundles ${{ matrix.bundles }} -- --locked
+        shell: bash
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec tauri build --ci --bundles "$BUNDLES" -- --locked && exit 0
+            if [ "$RUNNER_OS" != macOS ] || [ "$attempt" = 3 ]; then exit 1; fi
+            # Only the DMG step is flaky here, and a retry reuses the compiled app. Detach the scratch
+            # images this build left mounted (not the runner's own, such as simulator runtimes) first.
+            echo "::warning::tauri build failed on attempt $attempt; retrying after detaching its disk images"
+            hdiutil info \
+              | awk '/^image-path/ { ours = index($0, "/src-tauri/target/") > 0 }
+                     ours && /^\/dev\/disk[0-9]+[ \t]/ { print $1; ours = 0 }' \
+              | while read -r disk; do hdiutil detach -force "$disk" || true; done
+            sleep 15
+          done
 
       - name: Smoke test
         shell: bash
