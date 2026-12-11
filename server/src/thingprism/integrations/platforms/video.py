@@ -78,7 +78,7 @@ class VideoAdapter(Adapter):
             verify_text(body, text, "描述")
 
         hooks.progress("提交")
-        return submit(page, button.first, hooks, check=check, seconds=self.receipt_seconds)
+        return submit(page, button.first, hooks, check=check, hold=post.hold, seconds=self.receipt_seconds)
 
 
 class Douyin(VideoAdapter):

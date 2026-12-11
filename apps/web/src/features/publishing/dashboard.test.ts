@@ -4,10 +4,11 @@ import type { PublishSummary } from './api'
 import { dailyPublished, publishAttention } from './dashboard'
 import { dayLabel, timeLabel } from './upcoming'
 
-function summary(awaiting: number, attention: number): PublishSummary {
+function summary(awaiting: number, attention: number, ready = 0): PublishSummary {
   return {
     counts: { scheduled: 0, queued: 0, running: 0, awaiting_confirmation: awaiting, succeeded: 0, failed: 0, cancelled: 0 },
     attention,
+    ready,
     today_succeeded: 0,
     next_scheduled_at: null,
   }
@@ -21,6 +22,14 @@ describe('publishing on the 工作台', () => {
     ])
     expect(publishAttention(summary(0, 1), 'w1').map((i) => i.label)).toEqual(['1 条发布失败'])
     expect(publishAttention(summary(0, 0), 'w1')).toEqual([])
+  })
+
+  it('lists semi-automatic posts waiting to be published apart from unconfirmed ones', () => {
+    expect(publishAttention(summary(3, 4, 2), 'w1').map((i) => [i.label, i.action])).toEqual([
+      ['2 条已填好，等你发布', '去发布'],
+      ['1 条发布结果待确认', '去确认'],
+      ['1 条发布失败', '去处理'],
+    ])
   })
 
   it('adds the platforms together for each of the last days, with the days without posts as 0', () => {

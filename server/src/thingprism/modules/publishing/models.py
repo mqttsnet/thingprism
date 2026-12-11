@@ -78,6 +78,9 @@ class PublishJob(Base):
     platform: Mapped[str] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(24))
     phase: Mapped[str] = mapped_column(String(16), default="ready")
+    mode: Mapped[str] = mapped_column(String(8), default="auto")
+    """``auto``: the runner clicks the final publish button. ``semi``: it fills the post in and stops
+    there; a member checks the page and publishes it themselves."""
     scheduled_at: Mapped[datetime | None]
     attempts: Mapped[int] = mapped_column(default=0)
     reviewed_attempt: Mapped[int | None]
