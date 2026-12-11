@@ -109,7 +109,7 @@ def continue_task(ctx: Editor, session: DB, task_id: uuid.UUID, data: FollowUp, 
 def decide(
     ctx: Editor, session: DB, task_id: uuid.UUID, step_id: uuid.UUID, data: Decision, run: Run
 ) -> TaskDetail:
-    task = service.decide(session, ctx, task_id, step_id, data)
+    task = service.decide(session, ctx, task_id, step_id, data, run.deps)
     _kick(session, run)
     return task
 

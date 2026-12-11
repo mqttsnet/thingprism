@@ -18,6 +18,15 @@ class AuditGroup(enum.StrEnum):
     SETTINGS = "settings"
 
 
+class AuditSource(enum.StrEnum):
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them."""
+
+    MEMBER = "member"
+    AGENT = "agent"
+    SCHEDULE = "schedule"
+    MCP = "mcp"
+
+
 ACTION_LABELS: dict[str, str] = {
     "member.invited": "邀请成员",
     "member.invitation_revoked": "撤销邀请",
@@ -101,6 +110,10 @@ class AuditEventOut(BaseModel):
     account_id: uuid.UUID | None
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
+    via: str | None
+    """``agent:<task>``, ``schedule:<schedule>`` or ``mcp:<token>``; empty when a member acted on a page."""
+    via_label: str | None
+    """「AI 助手 · 本周复盘」, 「MCP · Claude Desktop」…"""
     created_at: datetime
 
 

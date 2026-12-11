@@ -60,7 +60,10 @@ def mcp(
     caller = service.authenticate(session, workspace_id, authorization)
     state = request.app.state
     deps = service.Deps(
-        box=state.secret_box, outbound=state.outbound, embedded=bool(state.settings.embedded_runner)
+        box=state.secret_box,
+        outbound=state.outbound,
+        embedded=bool(state.settings.embedded_runner),
+        site=(state.settings.public_url or str(request.base_url)).rstrip("/"),
     )
     answer = service.handle(session, caller, payload, deps)
     if answer is None:

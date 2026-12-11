@@ -8,15 +8,15 @@ A task is a small state machine kept in the database, so it survives restarts:
                          └──(model answers in text)──▶ done / failed / stopped
 
 ``runner.py`` claims queued tasks and calls ``advance`` until the task waits or ends. Each call
-either runs one pending tool call or asks the model for the next step.
+either runs one pending tool call or asks the model for the next step. Tool calls run through
+``gateway.invoke``, the same path MCP clients take (``mcp_call``).
 """
 
-import json
 import logging
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
+from thingprism.core.invocation import Via, ViaKind
 from thingprism.integrations.llm import Endpoint
 from thingprism.integrations.llm.tools import Answer, ToolSpec
 from thingprism.integrations.web import Outbound
@@ -38,7 +39,9 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from . import gateway
 from . import templates as builtin
+from .gateway import Entry, Outcome
 from .models import AgentSchedule, AgentStep, AgentTask
 from .schemas import (
     ACTIVE,
@@ -58,13 +61,14 @@ from .schemas import (
     TaskCreate,
     TaskDetail,
     TaskPage,
+    TaskSource,
     TaskStatus,
     TaskSummary,
     TemplateOut,
     ToolInfo,
     ToolResult,
 )
-from .tools import TOOLS, Budget, Tool, ToolContext, as_text, parse, summarize
+from .tools import TOOLS, Budget, Tool, as_text
 
 log = logging.getLogger(__name__)
 
@@ -107,45 +111,170 @@ def tool_infos(role: Role | None = None) -> list[ToolInfo]:
     ]
 
 
-def tools_for(role: Role, risks: Iterable[Risk]) -> list[Tool]:
-    allowed = set(risks)
-    return [t for t in TOOLS.values() if t.risk in allowed and t.allowed(role)]
+def output_text(output: dict[str, Any]) -> str:
+    """A tool's output as text for a client that reads text."""
+    return as_text(output, 20_000)
 
 
-def call_tool(
+# ---------------------------------------------------------------- MCP
+
+MCP_TIMEZONE = "Asia/Shanghai"
+MCP_DAY = timezone(timedelta(hours=8), MCP_TIMEZONE)
+"""The calendar an MCP client's record is kept by: one task per token and day. China keeps UTC+8 all
+year, so a fixed offset is exact and needs no time-zone database (the desktop build has none)."""
+
+
+def mcp_tools(ctx: WorkspaceContext, risks: Iterable[Risk]) -> list[Tool]:
+    """What an MCP client may call with a token of this access: the tools AI tasks get, and
+    ``get_approval``."""
+    return gateway.available(ctx, risks=frozenset(risks), entry=Entry.MCP)
+
+
+def _mcp_task(session: Session, ctx: WorkspaceContext, token_id: uuid.UUID, label: str) -> AgentTask:
+    """Today's record of what one token changed, created on its first change of the day."""
+    now = utcnow()
+    today = now.astimezone(MCP_DAY).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    task = session.scalar(
+        select(AgentTask)
+        .where(
+            AgentTask.workspace_id == ctx.workspace_id,
+            AgentTask.created_by == ctx.user.id,
+            AgentTask.source == TaskSource.MCP.value,
+            AgentTask.source_ref == token_id,
+            AgentTask.created_at >= today,
+        )
+        .order_by(AgentTask.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if task is None:
+        task = AgentTask(
+            workspace_id=ctx.workspace_id,
+            created_by=ctx.user.id,
+            source=TaskSource.MCP.value,
+            source_ref=token_id,
+            title=label[:120],
+            goal="",
+            approval=Approval.PUBLISH.value,
+            timezone=MCP_TIMEZONE,
+            status=TaskStatus.DONE.value,
+            transcript=[],
+            started_at=now,
+            finished_at=now,
+        )
+        session.add(task)
+        session.flush()
+    return task
+
+
+def mcp_call(
     session: Session,
     ctx: WorkspaceContext,
     name: str,
     arguments: dict[str, Any] | None,
     *,
     risks: Iterable[Risk],
+    token_id: uuid.UUID,
+    token_name: str,
     box: SecretBox,
     outbound: Outbound,
     embedded: bool,
-    key: str,
-    origin: str,
+    site: str = "",
 ) -> ToolResult:
-    """Run one tool for an outside client (MCP) as ``ctx``. Errors come back as text, not exceptions."""
-    tool = TOOLS.get(name)
-    if tool is None or tool.risk not in set(risks) or not tool.allowed(ctx.role):
-        return ToolResult(ok=False, error=f"没有这个工具，或当前令牌和角色不能使用：{name}")
-    t = ToolContext(session, ctx, box, outbound, embedded, key=key, origin=origin)
-    try:
-        args = parse(tool, arguments)
-        with session.begin_nested():
-            output = tool.run(t, args)
-    except AppError as exc:
-        return ToolResult(ok=False, error=exc.message)
-    return ToolResult(ok=True, output=_jsonable(output))
-
-
-def output_text(output: dict[str, Any]) -> str:
-    """A tool's output as text for a client that reads text."""
-    return as_text(output, 20_000)
-
-
-def _jsonable(output: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(json.dumps(output, ensure_ascii=False, default=str))
+    """Run one tool for an MCP client as ``ctx``, through the gateway. A call that changes something is
+    kept as a step of the token's record for the day, so the member sees it under AI 任务; a publishing
+    call waits there until a member approves it in ThingPrism, and the client reads the outcome with
+    ``get_approval``. Errors come back as text, not exceptions."""
+    label = f"MCP · {token_name}"
+    call = gateway.Call(
+        session,
+        ctx,
+        Entry.MCP,
+        Via(ViaKind.MCP, token_id, label[:120]),
+        box,
+        outbound,
+        embedded,
+        key=f"mcp:{uuid.uuid4()}",
+        origin=label[:80],
+        risks=frozenset(risks),
+        approval=Approval.PUBLISH,
+    )
+    tool = gateway.find(name, ctx, risks=call.risks, entry=Entry.MCP)
+    if tool is None or tool.risk == Risk.READ:
+        result = gateway.invoke(call, name, arguments)
+        if result.outcome != Outcome.DONE:
+            return ToolResult(ok=False, error=result.error)
+        output = result.output or {}
+        if site and str(output.get("link", "")).startswith("/") and name == "get_approval":
+            output["url"] = site + output["link"]
+        return ToolResult(ok=True, output=output)
+    task = _mcp_task(session, ctx, token_id, label)
+    now = utcnow()
+    step = AgentStep(
+        workspace_id=task.workspace_id,
+        task_id=task.id,
+        seq=_next_seq(session, task),
+        kind=StepKind.TOOL.value,
+        tool=tool.name,
+        arguments=arguments,
+        risk=tool.risk.value,
+        summary=tool.title,
+        status=StepStatus.QUEUED.value,
+        answered=False,
+    )
+    session.add(step)
+    session.flush()
+    step.call_id = call.key = str(step.id)
+    result = gateway.invoke(call, name, arguments)
+    task.tool_calls += 1
+    task.updated_at = now
+    if result.outcome == Outcome.WAITING:
+        step.summary = result.summary
+        step.status = StepStatus.WAITING.value
+        task.status = TaskStatus.WAITING.value
+        task.finished_at = None
+        link = _link(task)
+        notifications.notify(
+            session,
+            task.workspace_id,
+            [task.created_by],
+            Category.AGENT_APPROVAL,
+            title=f"「{label}」有操作等你确认",
+            detail=step.summary,
+            link=link,
+            ref_id=task.id,
+        )
+        session.flush()
+        return ToolResult(
+            ok=True,
+            output={
+                "status": "waiting_approval",
+                "step_id": str(step.id),
+                "summary": step.summary,
+                "message": (
+                    "这个操作要成员在 ThingPrism 里确认后才会执行，现在还没有执行。"
+                    "请把确认页面（url）告诉用户，用户确认后，用 get_approval 和 step_id 查看结果。"
+                    "不要换个方式重试。"
+                ),
+                "link": link,
+                "url": site + link if site else None,
+            },
+        )
+    step.answered = True
+    step.finished_at = now
+    if result.outcome == Outcome.DONE:
+        step.status = StepStatus.DONE.value
+        step.output = result.output
+    else:
+        step.status = StepStatus.FAILED.value
+        step.error = (result.error or "")[:500]
+    if not _waiting_counts(session, [task.id]):
+        task.status = TaskStatus.DONE.value
+        task.finished_at = now
+    session.flush()
+    if result.outcome != Outcome.DONE:
+        return ToolResult(ok=False, error=result.error)
+    return ToolResult(ok=True, output=result.output)
 
 
 # ---------------------------------------------------------------- tasks: reading
@@ -195,6 +324,7 @@ def _summaries(session: Session, tasks: list[AgentTask]) -> list[TaskSummary]:
             status_label=TASK_STATUS_LABELS[TaskStatus(t.status)],
             template=t.template,
             approval=Approval(t.approval),
+            source=TaskSource(t.source),
             schedule_id=t.schedule_id,
             schedule_name=schedules.get(t.schedule_id) if t.schedule_id else None,
             created_by=t.created_by,
@@ -327,6 +457,7 @@ def _new_task(
         workspace_id=ctx.workspace_id,
         created_by=ctx.user.id,
         request_id=request_id,
+        source=(TaskSource.SCHEDULE if schedule_id else TaskSource.APP).value,
         schedule_id=schedule_id,
         title=title,
         goal=goal,
@@ -412,6 +543,8 @@ def _answer_step(task: AgentTask, step: AgentStep, status: StepStatus, content: 
     step.status = status.value
     step.answered = True
     step.finished_at = utcnow()
+    if task.source == TaskSource.MCP.value:
+        return  # no model reads an MCP record
     _append(
         task,
         {
@@ -457,6 +590,8 @@ def follow_up(session: Session, ctx: WorkspaceContext, task_id: uuid.UUID, data:
     task = _task(session, ctx, task_id, lock=True)
     if task.created_by != ctx.user.id:
         raise Forbidden("只有发起人可以继续这个任务")
+    if task.source == TaskSource.MCP.value:
+        raise Conflict("这是 MCP 客户端的操作记录，请在客户端里继续", code="agent_task_mcp")
     if TaskStatus(task.status) in ACTIVE:
         raise Conflict("任务还在进行，等它结束或停止后再追加要求", code="agent_task_busy")
     _append(task, {"role": "user", "content": data.text.strip()})
@@ -479,9 +614,15 @@ def follow_up(session: Session, ctx: WorkspaceContext, task_id: uuid.UUID, data:
 
 
 def decide(
-    session: Session, ctx: WorkspaceContext, task_id: uuid.UUID, step_id: uuid.UUID, data: Decision
+    session: Session,
+    ctx: WorkspaceContext,
+    task_id: uuid.UUID,
+    step_id: uuid.UUID,
+    data: Decision,
+    deps: "Deps",
 ) -> TaskDetail:
-    """Approve or decline a waiting step. Approved steps run as the member who approved them."""
+    """Approve or decline a waiting step. Approved steps run as the member who approved them: in an AI
+    task when the runner picks the task up again, in an MCP record right away."""
     task = _task(session, ctx, task_id, lock=True)
     step = session.get(AgentStep, step_id)
     if step is None or step.task_id != task.id:
@@ -497,10 +638,37 @@ def decide(
     step.decided_by = ctx.user.id
     step.decided_at = utcnow()
     step.note = data.note.strip() or None
-    task.status = TaskStatus.QUEUED.value
     task.updated_at = utcnow()
+    if task.source == TaskSource.MCP.value:
+        _decide_mcp(session, ctx, task, step, deps)
+    else:
+        task.status = TaskStatus.QUEUED.value
     session.flush()
     return get_task(session, ctx, task.id)
+
+
+def _decide_mcp(
+    session: Session, ctx: WorkspaceContext, task: AgentTask, step: AgentStep, deps: "Deps"
+) -> None:
+    """No runner works on an MCP record: an approved call runs now, once, as the member who approved it;
+    the client reads the outcome with ``get_approval``."""
+    if step.status == StepStatus.DECLINED.value:
+        step.status = StepStatus.REJECTED.value
+    else:
+        call = _call(session, task, step, deps, actor=ctx, approved=True)
+        result = gateway.invoke(call, step.tool or "", step.arguments)
+        if result.outcome == Outcome.DONE:
+            step.status = StepStatus.DONE.value
+            step.output = result.output
+        else:
+            step.status = StepStatus.FAILED.value
+            step.error = (result.error or "")[:500]
+    step.answered = True
+    step.finished_at = utcnow()
+    session.flush()
+    if not _waiting_counts(session, [task.id]):
+        task.status = TaskStatus.DONE.value
+        task.finished_at = utcnow()
 
 
 def delete_task(session: Session, ctx: WorkspaceContext, task_id: uuid.UUID) -> None:
@@ -598,12 +766,6 @@ def _actor(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> Wor
     return WorkspaceContext(workspace_id=workspace_id, user=users[user_id], role=role)
 
 
-def _needs_approval(tool: Tool, approval: str) -> bool:
-    if tool.risk == Risk.PUBLISH:
-        return True
-    return tool.risk == Risk.WRITE and approval == Approval.WRITE.value
-
-
 def _failures_in_a_row(session: Session, task: AgentTask) -> int:
     statuses = session.scalars(
         select(AgentStep.status)
@@ -625,9 +787,48 @@ def _link(task: AgentTask) -> str:
     return f"/w/{task.workspace_id}/agent/{task.id}"
 
 
+def _via(task: AgentTask) -> Via:
+    """How the audit log names what a task's tool calls change."""
+    if task.source == TaskSource.MCP.value:
+        return Via(ViaKind.MCP, task.source_ref, task.title)
+    if task.source == TaskSource.SCHEDULE.value:
+        return Via(ViaKind.SCHEDULE, task.schedule_id, f"定时任务 · {task.title}"[:120])
+    return Via(ViaKind.AGENT, task.id, f"AI 助手 · {task.title}"[:120])
+
+
+def _call(
+    session: Session,
+    task: AgentTask,
+    step: AgentStep,
+    deps: Deps,
+    *,
+    actor: WorkspaceContext,
+    approved: bool,
+    requester: WorkspaceContext | None = None,
+) -> gateway.Call:
+    if requester is None and actor.user.id != task.created_by:
+        requester = _actor(session, task.workspace_id, task.created_by)
+    mcp = task.source == TaskSource.MCP.value
+    return gateway.Call(
+        session,
+        actor,
+        Entry(task.source),
+        _via(task),
+        deps.box,
+        deps.outbound,
+        deps.embedded,
+        key=str(step.id),
+        origin=task.title[:80] if mcp else "AI 任务",
+        approval=Approval(task.approval),
+        requester=requester if requester is not None and requester.user.id != actor.user.id else None,
+        approved=approved,
+        timezone=task.timezone,
+        budget=None if mcp else Budget(published=task.published),
+    )
+
+
 def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) -> bool:
     """Handle one pending tool call. Returns False when the task now waits for a member."""
-    tool = TOOLS.get(step.tool or "")
     if step.status == StepStatus.DECLINED.value:
         note = f"：{step.note}" if step.note else ""
         _answer_step(
@@ -635,30 +836,12 @@ def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) ->
         )
         return True
     creator = _actor(session, task.workspace_id, task.created_by)
-    if tool is None or not tool.allowed(creator.role):
-        message = f"没有这个工具，或发起人的角色不能使用：{step.tool}"
-        step.error = message
-        _answer_step(task, step, StepStatus.FAILED, message, error=True)
-        return True
-    t = ToolContext(
-        session,
-        creator,
-        deps.box,
-        deps.outbound,
-        deps.embedded,
-        timezone=task.timezone,
-        key=str(step.id),
-        budget=Budget(published=task.published),
-        origin="AI 任务",
-    )
-    try:
-        args = parse(tool, step.arguments)
-    except AppError as exc:
-        step.error = exc.message
-        _answer_step(task, step, StepStatus.FAILED, exc.message, error=True)
-        return True
-    if step.status == StepStatus.QUEUED.value and _needs_approval(tool, task.approval):
-        step.summary = summarize(tool, t, args)
+    approved = step.status == StepStatus.APPROVED.value
+    actor = _actor(session, task.workspace_id, step.decided_by) if approved and step.decided_by else creator
+    call = _call(session, task, step, deps, actor=actor, approved=approved, requester=creator)
+    result = gateway.invoke(call, step.tool or "", step.arguments)
+    if result.outcome == Outcome.WAITING:
+        step.summary = result.summary
         step.status = StepStatus.WAITING.value
         task.status = TaskStatus.WAITING.value
         task.updated_at = utcnow()
@@ -674,23 +857,15 @@ def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) ->
             level="warning",
         )
         return False
-    if step.status == StepStatus.APPROVED.value and step.decided_by:
-        t.ctx = _actor(session, task.workspace_id, step.decided_by)
-    try:
-        with session.begin_nested():
-            output = tool.run(t, args)
-    except AppError as exc:
-        step.error = exc.message[:500]
-        _answer_step(task, step, StepStatus.FAILED, exc.message, error=True)
+    if result.outcome == Outcome.FAILED:
+        message = result.error or "执行时出现意外错误"
+        step.error = message[:500]
+        _answer_step(task, step, StepStatus.FAILED, message, error=True)
         return True
-    except Exception:
-        log.exception("agent tool %s failed", tool.name)
-        step.error = "执行时出现意外错误"
-        _answer_step(task, step, StepStatus.FAILED, "执行时出现意外错误", error=True)
-        return True
-    task.published = t.budget.published if t.budget else task.published
-    step.output = _jsonable(output)
-    _answer_step(task, step, StepStatus.DONE, as_text(output, tool.limit), error=False)
+    task.published = call.budget.published if call.budget else task.published
+    step.output = result.output
+    limit = result.tool.limit if result.tool else 8_000
+    _answer_step(task, step, StepStatus.DONE, as_text(result.output or {}, limit), error=False)
     return True
 
 
@@ -784,14 +959,13 @@ def advance(session: Session, task_id: uuid.UUID, deps: Deps) -> ModelRequest | 
         _end(task, TaskStatus.FAILED, code=exc.code, message=exc.message)
         _notify_end(session, task)
         return None
-    risks = {Risk.READ, Risk.WRITE, Risk.PUBLISH}
     return ModelRequest(
         endpoint=endpoint,
         messages=[
             {"role": "system", "content": _system_prompt(session, task, creator)},
             *_for_model(task.transcript or []),
         ],
-        tools=[t.spec() for t in tools_for(creator.role, risks)],
+        tools=[t.spec() for t in gateway.available(creator)],
     )
 
 
@@ -1057,6 +1231,7 @@ def _start_from(session: Session, row: AgentSchedule, box: SecretBox, now: datet
         task = AgentTask(
             workspace_id=row.workspace_id,
             created_by=row.created_by,
+            source=TaskSource.SCHEDULE.value,
             schedule_id=row.id,
             title=title,
             goal=row.goal,

@@ -193,7 +193,13 @@
 
 ### AI 助手成为平台核心（分期）
 
-**状态（2026-12-11）**：方案已确认，见 docs/ai-core.md。第 0 期（方案文档）完成；第 1 期（能力注册表、调用网关、MCP 发布改为在 ThingPrism 里确认、操作记录标来源）排在「平台用户与权限」的权限点目录（`modules/workspace/permissions.py`）和路由换权限点两个 PR 之后，两边已约定：路由和前端 `minRole` 归那一轮，AI 工具归本方案第 1 期，不同时改同一个文件。
+**状态（2026-12-12）**：方案已确认，见 docs/ai-core.md。第 0 期（方案文档）完成。第 1 期分两个 PR：
+
+- **1a（本 PR）**：调用网关、MCP 发布在 ThingPrism 里确认、操作记录标来源。
+  - 后端：`core/invocation.py`（`Via`、`acting_via`、`current_via`）；`agent/gateway.py`（`available`、`invoke`、`needs_approval`），站内任务的 `_run_step` 和 MCP 的 `mcp_call` 都经它；`agent/approvals.py` 是只给 MCP 的 `get_approval`；`agent_tasks.source`/`source_ref` 和 `audit_events.via`/`via_label`，迁移 `0021_invocation_source`；`GET /audit?source=member|agent|schedule|mcp`。MCP 的查看级调用不记步骤；修改级和发布级记在「MCP · 令牌名」的当天记录里，发布级等确认，批准时立即执行（`decide` 拿 runner 的 `deps`）。
+  - 前端：AI 任务列表和详情认出 MCP 记录（插头图标、不显示模型、不能追加要求）；操作记录页显示「经 …」标签并能按来源筛选；令牌「可发布」的说明改为要在 AI 任务里确认。
+  - 测试：`server/tests/test_gateway.py`（工具命名、中文说明、不要密钥字段、发布级有确认文案；站内与 MCP 提供的工具和参数一致；MCP 发布等确认、批准后执行一次、拒绝、别人的令牌查不到；MCP 只记改动；AI 任务的操作记录带来源）。现有 `test_agent.py`、`test_mcp.py`、`zzzz-agent.spec.ts` 未改。
+- **1b（待做）**：`agent/tools.py` 按域拆成 `agent/capabilities/`，每个能力声明权限点和结果模型。排在「平台用户与权限」（权限点目录 `modules/workspace/permissions.py`，以及它对 `Tool.feature`、`allowed(ctx)` 的改动）和「半自动发布」（也改 `agent/tools.py`）合并之后，两边已约定不同时改同一个文件。网关里按角色过滤只有 `gateway.available` 一处，接权限点时改这里。
 
 **总体设计（2026-12-11 已确认）**：docs/ai-hub.md 把 AI 做成一级分组「AI 中枢」（对话、智能体、技能、连接、自动化、运行记录、策略与用量），在核心方案之上加了多智能体委派、Agent Skills 格式的技能、外部 MCP 连接、按 DeepSeek Harness 轨迹视图设计的运行记录、`core/hooks.py` 钩子，以及输入框的附件、粘贴、链接解析、深度思考、语音转文字等通用能力。两份方案的分期合并在 ai-hub.md 第 16 节。和其他会话的约定：拆分 `agent/tools.py` 排在「登录与注册」「半自动发布」两个分支合并之后；发布配额（每账号每日上限、最短间隔、不发布时段）只在 `publishing` 做一套，AI 策略引用它；执行节点用视觉模型定位单个元素是发布适配器的另一条路径，不经网关（ai-core.md 第 4 节）；第 17 节的七项决定已按推荐确认，产品蓝图的一级入口表已改成「AI 中枢」，界面结构表在第 2 期上线时再改。
 

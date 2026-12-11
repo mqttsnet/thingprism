@@ -52,7 +52,7 @@ export function repeatLabel(s: Pick<Schedule, 'repeat' | 'weekday' | 'time'>): s
 export const ACCESS: { value: Access; label: string; hint: string }[] = [
   { value: 'read', label: '只读', hint: '查看作品、平台稿、账号、发布和复盘' },
   { value: 'write', label: '可修改', hint: '再加上新建作品、生成平台稿、写建议、保存笔记、检查登录' },
-  { value: 'publish', label: '可发布', hint: '再加上发布、重试、取消和改时间。客户端调用前应向你确认' },
+  { value: 'publish', label: '可发布', hint: '再加上发布、重试、取消和改时间：每次都要你在「AI 任务」里确认后才执行' },
 ]
 
 export function browserTimezone(): string {
