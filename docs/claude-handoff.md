@@ -175,6 +175,14 @@
 - 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
 - 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
 
+### 批量添加账号：模板和逐行检查
+
+**状态（2026-12-11）**：已完成。取舍见 docs/design-review.md 第 3 节「第四轮借鉴」，接口见 docs/architecture.md「账号、环境与代理」的批量操作。
+
+- 后端：`AccountImport.accounts` 的每一项是 `AccountImportRow`（`AccountIn` 加可选的 `row`），`AccountSkip.row` 原样返回；旧的调用不带 `row` 照常工作。没有改表，不需要迁移。`server/tests/test_account_import.py` 覆盖跳过的行带回行号、不带行号的也能用、行号从 1 开始。
+- 前端：`features/accounts/accountTemplate.ts`（模板和列说明 `COLUMN_HELP`），`accountLines.ts` 返回出错的格（`field`）、原来的单元格、说明行数和读不到的列，检查科学计数法和超长的值；`accountExport.ts` 的 `problemsCsv`（带「行号」「问题」的有问题的行）；`shared/lib/csv.ts` 的 `parseRows`（按表格的算法数行号）；`components/AccountImportDialog.vue` 改成准备、检查、结果三步。
+- 测试：`accountTemplate.test.ts`（除标题外都以 # 开头、只有占位内容、没有登录信息列、原样导入添加 0 行）、`accountLines.test.ts`（出错的格、行号、科学计数法、超长、读不到的列、有问题的行再导入）。浏览器测试 `e2e/tests/zzz-accounts.spec.ts` 下载模板、填两行（一行代理不存在）、只看有问题的行、下载有问题的行、添加好的那行，结果页的行号正确。
+
 ### AI 任务和 MCP（借鉴 RoxyBrowser）
 
 **状态（2026-12-09）**：已完成，模型用测试中的模拟服务验证；没有接真实模型跑过。取舍见 docs/design-review.md 第 3 节「第五轮借鉴」，流程见 docs/architecture.md「AI 任务」「MCP」。
