@@ -376,9 +376,7 @@ test('@fresh a service on the Anthropic protocol lists its models and answers wh
     await search.fill('mini')
     await source.locator('.n-transfer-list-item').filter({ hasText: 'mock-writer-mini' }).click()
     // The first model chosen becomes the service's default model.
-    await expect(form.locator('.n-form-item').filter({ has: form.getByLabel('默认模型', { exact: true }) })).toContainText(
-      'mock-claude',
-    )
+    await expect(form.locator('.n-form-item').filter({ hasText: '默认模型' })).toContainText('mock-claude')
 
     await form.getByRole('button', { name: '保存并测试' }).click()
     await expect(claude).toContainText('Anthropic 协议')
