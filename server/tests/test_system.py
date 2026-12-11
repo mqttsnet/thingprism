@@ -207,6 +207,9 @@ def test_uuid7_layout_and_order() -> None:
     assert first.version == 7
     assert first.variant == uuid.RFC_4122
     assert first < second
+    burst = [uuid7() for _ in range(2000)]  # many within one millisecond
+    assert burst == sorted(burst) and len(set(burst)) == len(burst)
+    assert all(u.version == 7 and u.variant == uuid.RFC_4122 for u in burst)
 
 
 def test_spa_fallback_and_api_404(tmp_path: Path, settings: Settings) -> None:
