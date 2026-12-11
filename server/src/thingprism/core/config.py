@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     """Mark session cookies ``Secure``. Enable when serving over HTTPS."""
 
+    forwarded_allow_ips: str = "127.0.0.1"
+    """Proxies whose ``X-Forwarded-For`` and ``X-Forwarded-Proto`` are believed (comma-separated
+    addresses or networks, ``*`` for any). Behind nginx on the Docker host, set the Docker network
+    here; otherwise the security log records the proxy's address and per-address sign-in limits
+    count every visitor as one."""
+
     session_days: int = 30
 
     setup_token: str | None = None

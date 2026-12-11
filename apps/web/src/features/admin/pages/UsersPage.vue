@@ -25,6 +25,7 @@ import { formatDateTime, formatTime } from '@/shared/lib/format'
 
 import {
   createUser,
+  resetUserMfa,
   setUserPassword,
   updateUser,
   useUsers,
@@ -91,6 +92,21 @@ async function saveNewUser() {
   }
 }
 
+// ---------------------------------------------------------------- two-step sign-in
+
+async function resetMfa(user: UserSummary) {
+  busy.value = user.id
+  try {
+    await resetUserMfa(user.id)
+    await reload()
+    message.success(`已重置 ${user.display_name} 的两步验证，对方需要重新登录，之后可以重新开启`)
+  } catch (error) {
+    fail(error, '重置失败')
+  } finally {
+    busy.value = null
+  }
+}
+
 // ---------------------------------------------------------------- password
 
 const resetting = ref<UserSummary | null>(null)
@@ -135,6 +151,7 @@ async function savePassword() {
             <NTag v-if="user.id === session.user?.id" size="small" :bordered="false">你</NTag>
             <NTag v-if="user.is_superadmin" size="small" type="primary" :bordered="false">超级管理员</NTag>
             <NTag v-if="!user.is_active" size="small" type="error" :bordered="false">已停用</NTag>
+            <NTag v-if="user.mfa_enabled" size="small" type="success" :bordered="false">两步验证</NTag>
             <component
               :is="PROVIDER_ICONS[provider]"
               v-for="provider in user.providers"
@@ -175,6 +192,10 @@ async function savePassword() {
             {{ user.is_superadmin ? `${user.display_name} 将不能再管理用户和注册设置。` : `${user.display_name} 将可以管理所有用户和注册设置。` }}
           </NPopconfirm>
           <NButton size="small" quaternary @click="resetting = user">重置密码</NButton>
+          <NPopconfirm v-if="user.mfa_enabled" @positive-click="resetMfa(user)">
+            <template #trigger><NButton size="small" quaternary :loading="busy === user.id">重置两步验证</NButton></template>
+            {{ user.display_name }} 丢失了验证器和恢复码时使用。重置后对方会退出所有设备，用密码登录后可以重新开启。
+          </NPopconfirm>
         </div>
       </li>
     </ul>
