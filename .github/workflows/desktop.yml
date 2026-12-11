@@ -142,6 +142,24 @@ jobs:
           fi
           bash apps/desktop/scripts/macos-signing.sh import
 
+      # TEMPORARY (reverted before merge): a self-signed "Developer ID Application" identity, to test
+      # the keychain import and Tauri signing with it. Apple cannot notarize it.
+      - name: TEMP self-signed identity
+        if: matrix.target == 'macos-aarch64'
+        timeout-minutes: 5
+        run: |
+          work="$RUNNER_TEMP/selfsigned"; mkdir -p "$work"; cd "$work"
+          printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' \
+            '[dn]' 'CN = Developer ID Application: ThingPrism CI Test (TEST000000)' 'OU = TEST000000' \
+            '[ext]' 'basicConstraints = critical,CA:false' 'keyUsage = critical,digitalSignature' \
+            'extendedKeyUsage = critical,codeSigning' > openssl.cnf
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -config openssl.cnf
+          /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out cert.p12 -passout pass:test1234
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
+          APPLE_CERTIFICATE="$(base64 -i cert.p12)" APPLE_CERTIFICATE_PASSWORD=test1234 \
+            bash "$GITHUB_WORKSPACE/apps/desktop/scripts/macos-signing.sh" import
+          security list-keychains -d user
+
       - name: Build the app
         working-directory: apps/desktop
         shell: bash
@@ -151,7 +169,7 @@ jobs:
           NOTARY_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
           NOTARY_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: |
-          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "$NOTARY_APPLE_ID" ]; then
             # Tauri signs the app with the imported Developer ID instead of ad hoc, then has it
             # notarized and staples the ticket.
             export APPLE_ID="$NOTARY_APPLE_ID" APPLE_PASSWORD="$NOTARY_PASSWORD" APPLE_TEAM_ID="$NOTARY_TEAM_ID"
@@ -183,8 +201,23 @@ jobs:
             node apps/desktop/scripts/smoke.mjs "$app"
           fi
 
+      - name: TEMP check the signed app
+        if: matrix.target == 'macos-aarch64'
+        continue-on-error: true
+        run: |
+          app=apps/desktop/src-tauri/target/release/bundle/macos/ThingPrism.app
+          codesign -dvv --entitlements - "$app" 2>&1
+          codesign -dvv "$app/Contents/MacOS/thingprism-server" 2>&1
+          codesign --verify --deep --strict --verbose=2 "$app"
+          node apps/desktop/scripts/smoke.mjs "$app/Contents/MacOS/thingprism-desktop"
+          dmg="$(ls apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)"
+          codesign -dvv "$dmg" 2>&1 || true
+          codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
+          codesign -dvv "$dmg" 2>&1
+          spctl --assess --type open --context context:primary-signature -vvv "$dmg" || true
+
       - name: Notarize the disk image
-        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != '' && env.NOTARY_TEMP_SKIP != 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
