@@ -5,7 +5,7 @@ The desktop app packages the ThingPrism server and web UI for macOS, Windows and
 Installers for every release are on the [GitHub releases page](https://github.com/mqttsnet/thingprism/releases/latest), with a `SHA256SUMS.txt`.
 
 > [!IMPORTANT]
-> Desktop builds are not code-signed yet. macOS builds have an ad-hoc signature only, so Gatekeeper blocks a downloaded copy: after the first attempt to open it, choose **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once. Windows shows a SmartScreen prompt. Signing, notarization and automatic updates will be added before the first desktop release.
+> macOS builds are signed with a Developer ID and notarized when the repository has the Apple secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; setup in [docs/release-maintenance.md](../../docs/release-maintenance.md)), through `scripts/macos-signing.sh`. Without them a build has an ad-hoc signature only and Gatekeeper blocks a downloaded copy: after the first attempt to open it, choose **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once. The Release workflow refuses to publish such a build. Windows builds are not signed and show a SmartScreen prompt. Automatic updates will be added later.
 
 ## How it works
 
@@ -23,7 +23,7 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 - Only one instance runs at a time. Opening the app again focuses the existing window.
 - The pages served by the sidecar get exactly four Tauri permissions, and only in the main window and from `http://127.0.0.1:<port>`: post a system notification, ask for and check the notification permission (`tauri-plugin-notification`, which replaces the page's `window.Notification`), and set the badge on the Dock or taskbar icon. Nothing else: no shell, no files. The capability is added at run time in `src-tauri/src/main.rs` (`allow_web_ui`), because the port is only known then.
 - System notifications show as ThingPrism in macOS Notification Center, Windows notifications and the Linux desktop's notification daemon. Whether they appear, and how, is set in the system: on macOS in System Settings → Notifications → ThingPrism. On macOS, clicking one brings ThingPrism to the front; it does not open the page the notice is about yet.
-- On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement when Developer ID signing is added.
+- On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement: the Developer ID signed app needs it just the same.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|

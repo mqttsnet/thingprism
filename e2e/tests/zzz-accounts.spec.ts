@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { type Page } from '@playwright/test'
 
@@ -10,7 +11,8 @@ import { expect, mock, nav, openWorkspace, test } from './support'
  * checked and cleaned up.
  *
  * Then logins checked in the background, by hand and for several accounts, and the account drawer
- * with its timeline; and accounts added from a pasted table and exported for a spreadsheet.
+ * with its timeline; and accounts added from a pasted table and from the filled-in template, and
+ * exported for a spreadsheet.
  *
  * Named to run after zz-publishing.spec.ts, whose publish dialog expects the only 小红书 account;
  * the accounts made here are on other platforms and are deleted again at the end. The login checks
@@ -172,6 +174,7 @@ test('@fresh accounts are added from a pasted table and exported for a spreadshe
       .getByTestId('account-import-text')
       .locator('textarea')
       .fill(['平台\t名称\t平台 ID\t标签', '抖音\t导入·美食号\tdy_e2e_1\t美食、导入', '快手\t导入·家居号\t\t导入', '小红书\t樱花主号', '微博\t微博号'].join('\n'))
+    await page.getByTestId('account-import-check').click()
     const preview = page.getByTestId('account-import-preview')
     await expect(preview.locator('tbody tr')).toHaveCount(4)
     await expect(preview).toContainText('已经有同名的账号')
@@ -221,10 +224,62 @@ test('@fresh accounts are added from a pasted table and exported for a spreadshe
     await page.keyboard.press('Escape')
   })
 
+  await test.step('the template is filled in, the problem rows are downloaded and the good row is added', async () => {
+    await page.getByTestId('import-accounts').click()
+    const downloading = page.waitForEvent('download')
+    await page.getByTestId('account-import-template').click()
+    const template = await downloading
+    expect(template.suggestedFilename()).toBe('批量添加平台账号-模板.csv')
+    const text = await readFile((await template.path())!, 'utf-8')
+    const lines = text.trimEnd().split('\r\n')
+    expect(lines[0]).toBe('\uFEFF平台,名称,平台 ID,标签,备注,代理,负责人,执行节点')
+    expect(lines.slice(1).every((line) => /^"?#/.test(line))).toBe(true)
+
+    // Two rows filled in under the examples; the first names a proxy that does not exist.
+    const bad = lines.length + 1
+    const good = lines.length + 2
+    const filled = join(test.info().outputDir, 'filled-template.csv')
+    await mkdir(test.info().outputDir, { recursive: true })
+    await writeFile(filled, `${text}抖音,导入·没有代理的号,,,,不存在的代理,,\r\n快手,导入·模板号,ks_e2e_1,模板,,直连,,\r\n`)
+    await page.getByTestId('account-import-file').setInputFiles(filled)
+
+    const summary = page.getByTestId('account-import-summary')
+    await expect(summary).toContainText('1 行可以添加')
+    await expect(summary).toContainText('1 行有问题')
+    await expect(summary).toContainText(`${lines.length - 1} 行说明和示例已跳过`)
+    await expect(page.getByTestId('account-import-unknown')).toHaveCount(0)
+    const preview = page.getByTestId('account-import-preview')
+    await expect(preview.locator('tbody tr')).toHaveCount(2)
+    await page.getByTestId('account-import-only-problems').click()
+    await expect(preview.locator('tbody tr')).toHaveCount(1)
+    const problem = preview.locator(`tr[data-row="${bad}"]`)
+    await expect(problem).toContainText('没有叫「不存在的代理」的代理')
+    await expect(problem.locator('td.bad')).toHaveText('不存在的代理')
+
+    const downloadingProblems = page.waitForEvent('download')
+    await page.getByTestId('account-import-download-problems').click()
+    const problems = await readFile((await (await downloadingProblems).path())!, 'utf-8')
+    expect(problems.split('\r\n')[0]).toBe('\uFEFF行号,问题,平台,名称,平台 ID,标签,备注,代理,负责人,执行节点')
+    expect(problems).toContain(`\r\n${bad},没有叫「不存在的代理」的代理，先在「代理」里添加,抖音,导入·没有代理的号,,,,不存在的代理,,\r\n`)
+    expect(problems.trimEnd().split('\r\n')).toHaveLength(2)
+
+    await page.getByTestId('account-import-save').click()
+    await expect(page.getByTestId('account-import-done')).toContainText('已添加 1 个账号，1 行没有添加')
+    const added = page.getByTestId('account-import-added')
+    await expect(added.locator('tbody tr')).toHaveCount(1)
+    await expect(added.locator(`tr[data-row="${good}"]`)).toContainText('导入·模板号')
+    const notAdded = page.getByTestId('account-import-not-added')
+    await expect(notAdded.locator('tbody tr')).toHaveCount(1)
+    await expect(notAdded.locator(`tr[data-row="${bad}"]`)).toContainText('没有叫「不存在的代理」的代理')
+    await page.getByRole('button', { name: '完成' }).click()
+    await expect(row(page, '导入·模板号')).toContainText('未登录')
+  })
+
   await test.step('the added accounts are removed again', async () => {
+    await expect(rows(page)).toHaveCount(3)
     await page.locator('.accounts thead .n-checkbox').click()
     await page.getByTestId('batch-bar').getByRole('button', { name: '删除' }).click()
     await page.locator('.n-dialog').getByRole('button', { name: '删除' }).click()
-    await expect(page.locator('.n-message').filter({ hasText: '已删除 2 个账号' })).toBeVisible()
+    await expect(page.locator('.n-message').filter({ hasText: '已删除 3 个账号' })).toBeVisible()
   })
 })

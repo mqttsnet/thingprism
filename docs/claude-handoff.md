@@ -12,6 +12,8 @@
 - [架构](architecture.md)：运行形态、进程与协议、技术栈、本地验证
 - [更新与维护](release-maintenance.md)：镜像发布、升级与恢复
 - [方案评审](design-review.md)：各项取舍的依据（2026-12-08 已确认）
+- [AI 助手：平台的 Agent 核心与 MCP 入口](ai-core.md)：能力注册表、调用网关、AI 与 MCP 的权限和确认、分期（2026-12-11 已确认）
+- [AI 中枢：平台级 AI 能力总体设计](ai-hub.md)：命名与一级分组、多智能体、技能、外部 MCP 连接、轨迹、钩子、模型能力档案、对话的通用交互能力、合并后的分期（2026-12-11 已确认）
 
 蓝图里标为「之后」的方向只作记录，不属于当前验收范围。
 
@@ -173,6 +175,14 @@
 - 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
 - 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
 
+### 批量添加账号：模板和逐行检查
+
+**状态（2026-12-11）**：已完成。取舍见 docs/design-review.md 第 3 节「第四轮借鉴」，接口见 docs/architecture.md「账号、环境与代理」的批量操作。
+
+- 后端：`AccountImport.accounts` 的每一项是 `AccountImportRow`（`AccountIn` 加可选的 `row`），`AccountSkip.row` 原样返回；旧的调用不带 `row` 照常工作。没有改表，不需要迁移。`server/tests/test_account_import.py` 覆盖跳过的行带回行号、不带行号的也能用、行号从 1 开始。
+- 前端：`features/accounts/accountTemplate.ts`（模板和列说明 `COLUMN_HELP`），`accountLines.ts` 返回出错的格（`field`）、原来的单元格、说明行数和读不到的列，检查科学计数法和超长的值；`accountExport.ts` 的 `problemsCsv`（带「行号」「问题」的有问题的行）；`shared/lib/csv.ts` 的 `parseRows`（按表格的算法数行号）；`components/AccountImportDialog.vue` 改成准备、检查、结果三步。
+- 测试：`accountTemplate.test.ts`（除标题外都以 # 开头、只有占位内容、没有登录信息列、原样导入添加 0 行）、`accountLines.test.ts`（出错的格、行号、科学计数法、超长、读不到的列、有问题的行再导入）。浏览器测试 `e2e/tests/zzz-accounts.spec.ts` 下载模板、填两行（一行代理不存在）、只看有问题的行、下载有问题的行、添加好的那行，结果页的行号正确。
+
 ### AI 任务和 MCP（借鉴 RoxyBrowser）
 
 **状态（2026-12-09）**：已完成，模型用测试中的模拟服务验证；没有接真实模型跑过。取舍见 docs/design-review.md 第 3 节「第五轮借鉴」，流程见 docs/architecture.md「AI 任务」「MCP」。
@@ -181,6 +191,12 @@
 - 测试：`server/tests/test_agent.py` 覆盖两种协议的往返、参数错误、查看后报告、幂等创建、没有模型、发布等确认并以批准人身份执行、拒绝、发布数量上限、写成建议、未知工具和出错、连续出错和步数上限、停止后追加要求、可见范围和角色、重启恢复、定时计算和跳过；`test_mcp.py` 覆盖令牌只显示一次、撤销和操作记录、认证（无令牌、错令牌、别的工作区、外站 Origin、过期）、完整会话、角色与令牌权限组合、写作类工具留下建议并跟随角色变化。`tests/fakes.py` 的模拟模型可以按脚本调用工具。
 - 前端：`features/agent/`：「AI 任务」分组（全部任务、定时任务）、任务详情（步骤、确认卡片、停止、追加要求、报告里的站内链接）、「设置 → MCP 与令牌」（创建令牌、客户端配置、工具清单），工作台「需要处理」的等你确认，「新建 AI 任务」。`renderLight` 支持 `/w/…` 站内链接。
 - 浏览器测试：`e2e/tests/zzzz-agent.spec.ts` 覆盖发起任务、先查看再停下等确认、工作台提醒、批准后完成并打开报告里的链接、追加要求取消发布再次确认、定时任务立即运行、只读令牌通过 MCP 只看到查看类工具、撤销后 401，以及容器重建后任务和定时任务还在。`e2e/tests/mock-services.ts` 的模拟模型支持非流式的工具调用。
+
+### AI 助手成为平台核心（分期）
+
+**状态（2026-12-11）**：方案已确认，见 docs/ai-core.md。第 0 期（方案文档）完成；第 1 期（能力注册表、调用网关、MCP 发布改为在 ThingPrism 里确认、操作记录标来源）排在「平台用户与权限」的权限点目录（`modules/workspace/permissions.py`）和路由换权限点两个 PR 之后，两边已约定：路由和前端 `minRole` 归那一轮，AI 工具归本方案第 1 期，不同时改同一个文件。
+
+**总体设计（2026-12-11 已确认）**：docs/ai-hub.md 把 AI 做成一级分组「AI 中枢」（对话、智能体、技能、连接、自动化、运行记录、策略与用量），在核心方案之上加了多智能体委派、Agent Skills 格式的技能、外部 MCP 连接、按 DeepSeek Harness 轨迹视图设计的运行记录、`core/hooks.py` 钩子，以及输入框的附件、粘贴、链接解析、深度思考、语音转文字等通用能力。两份方案的分期合并在 ai-hub.md 第 16 节。和其他会话的约定：拆分 `agent/tools.py` 排在「登录与注册」「半自动发布」两个分支合并之后；发布配额（每账号每日上限、最短间隔、不发布时段）只在 `publishing` 做一套，AI 策略引用它；执行节点用视觉模型定位单个元素是发布适配器的另一条路径，不经网关（ai-core.md 第 4 节）；第 17 节的七项决定已按推荐确认，产品蓝图的一级入口表已改成「AI 中枢」，界面结构表在第 2 期上线时再改。
 
 ### 海外平台（官方接口）
 

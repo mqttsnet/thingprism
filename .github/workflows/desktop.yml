@@ -8,9 +8,14 @@ name: Desktop
 # and starts the installed app.
 #
 # The Release workflow calls this one on the release commit and attaches those installers to the
-# release, so only packages that installed and started are published. The builds are not signed
-# with an Apple Developer ID or a Windows certificate yet: macOS blocks a downloaded copy until the
-# user allows it, and Windows shows SmartScreen. The release notes explain both.
+# release, so only packages that installed and started are published.
+#
+# macOS: with the repository secrets APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_ID,
+# APPLE_PASSWORD and APPLE_TEAM_ID (docs/release-maintenance.md), the app is signed with that
+# Developer ID and notarized, and so is its disk image (apps/desktop/scripts/macos-signing.sh); the
+# install test then requires Gatekeeper to accept the download. Without them the app is ad-hoc
+# signed, which Gatekeeper blocks until the user allows it, and a release refuses to publish it.
+# Windows builds are not signed: SmartScreen warns once.
 
 on:
   pull_request:
@@ -27,6 +32,17 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      require-signed:
+        description: "Fail unless the macOS apps are signed with a Developer ID and notarized."
+        type: boolean
+        default: false
+    secrets:
+      APPLE_CERTIFICATE: { required: false }
+      APPLE_CERTIFICATE_PASSWORD: { required: false }
+      APPLE_ID: { required: false }
+      APPLE_PASSWORD: { required: false }
+      APPLE_TEAM_ID: { required: false }
 
 permissions:
   contents: read
@@ -103,12 +119,43 @@ jobs:
         if: runner.os == 'macOS'
         run: sudo mdutil -a -i off
 
+      - name: Developer ID certificate
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          names=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
+          missing=()
+          for name in "${names[@]}"; do [ -n "${!name}" ] || missing+=("$name"); done
+          if [ "${#missing[@]}" = "${#names[@]}" ]; then
+            echo "::notice::No Apple signing secrets: the macOS app is ad-hoc signed, and Gatekeeper blocks a downloaded copy until the user allows it"
+            exit 0
+          fi
+          # A signed app that is not notarized is blocked just the same: all five, or none.
+          if [ "${#missing[@]}" != 0 ]; then
+            echo "::error::Signing and notarizing the macOS app needs every Apple secret; missing: ${missing[*]}"
+            exit 1
+          fi
+          bash apps/desktop/scripts/macos-signing.sh import
+
       - name: Build the app
         working-directory: apps/desktop
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          NOTARY_APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          NOTARY_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          NOTARY_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: |
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            # Tauri signs the app with the imported Developer ID instead of ad hoc, then has it
+            # notarized and staples the ticket.
+            export APPLE_ID="$NOTARY_APPLE_ID" APPLE_PASSWORD="$NOTARY_PASSWORD" APPLE_TEAM_ID="$NOTARY_TEAM_ID"
+          fi
           bundles="$(node ../../scripts/release/desktop-assets.mjs bundles "$TARGET")"
           # Only this build's installers may end up in the release.
           rm -rf src-tauri/target/release/bundle
@@ -136,6 +183,18 @@ jobs:
             node apps/desktop/scripts/smoke.mjs "$app"
           fi
 
+      - name: Notarize the disk image
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          shopt -s nullglob
+          dmgs=(apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg)
+          [ "${#dmgs[@]}" = 1 ] || { echo "::error::expected one disk image, found ${#dmgs[@]}"; exit 1; }
+          bash apps/desktop/scripts/macos-signing.sh notarize "${dmgs[0]}"
+
       - name: Stage the installers
         shell: bash
         env:
@@ -159,9 +218,14 @@ jobs:
           # Installers are compressed already.
           compression-level: 0
 
+      - name: Remove the signing keychain
+        if: always() && runner.os == 'macOS'
+        run: bash apps/desktop/scripts/macos-signing.sh cleanup
+
   installed:
     name: Installed
     needs: build
     uses: ./.github/workflows/installers.yml
     with:
       artifacts: true
+      require-signed: ${{ inputs.require-signed || false }}

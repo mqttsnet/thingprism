@@ -21,6 +21,10 @@ on:
         description: "Test the desktop-<target> artifacts of the calling run instead of a release."
         type: boolean
         default: false
+      require-signed:
+        description: "Fail unless the macOS apps are signed with a Developer ID and notarized."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +82,8 @@ jobs:
 
       - name: Install and start it
         shell: bash
+        env:
+          REQUIRE_SIGNED: ${{ inputs.require-signed && 'true' || 'false' }}
         run: |
           shopt -s nullglob
           files=(pkg/${{ matrix.pattern }})
