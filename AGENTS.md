@@ -1,6 +1,6 @@
 # ThingPrism — notes for contributors and coding agents
 
-Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md).
+Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md). Security design (encryption at rest, audit and security logs, two-factor sign-in) is in [docs/security.md](docs/security.md). File storage (local encryption, S3-compatible stores) and reusable material across workspace, personal and system scopes are in [docs/storage-and-library.md](docs/storage-and-library.md).
 
 ## Layout
 
