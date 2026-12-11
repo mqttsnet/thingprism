@@ -3,6 +3,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
+from thingprism.modules.metrics.schemas import MetricSum
+
 
 class InsightTotals(BaseModel):
     works: int
@@ -30,6 +32,25 @@ class DayCount(BaseModel):
     """Jobs that ended as published, in review or confirmed by a member on that day."""
 
 
+class PostMetrics(BaseModel):
+    """One published post (job) of a platform version, on one account."""
+
+    job_id: uuid.UUID
+    account_id: uuid.UUID | None
+    account_name: str
+    finished_at: datetime | None
+    metrics: list[MetricSum]
+
+
+class VariantMetrics(BaseModel):
+    """A work's platform version: its posts' metrics summed, and each post (account)."""
+
+    document_id: uuid.UUID | None
+    platform: str
+    metrics: list[MetricSum]
+    posts: list[PostMetrics]
+
+
 class WorkInsight(BaseModel):
     work_id: uuid.UUID | None
     """None when the work has been deleted since."""
@@ -42,6 +63,11 @@ class WorkInsight(BaseModel):
     attention: int
     pending: int
     last_at: datetime
+    published: int
+    """Posts out on a platform (succeeded jobs): what metrics can exist for."""
+    metrics: list[MetricSum]
+    variants: list[VariantMetrics]
+    """Published posts per platform version, newest first."""
 
 
 class AccountInsight(BaseModel):
@@ -58,6 +84,7 @@ class AccountInsight(BaseModel):
     last_problem: str | None
     """What went wrong last (label and message), if anything went wrong in the period."""
     last_problem_at: datetime | None
+    metrics: list[MetricSum]
 
 
 class ProblemCount(BaseModel):
@@ -80,5 +107,9 @@ class InsightsOut(BaseModel):
     accounts: list[AccountInsight]
     """Every account (matching the filters), busiest first; idle ones included."""
     problems: list[ProblemCount]
+    metrics: list[MetricSum]
+    """Platform metrics over the period's published posts; each says how many posts have a value."""
+    metric_posts: int
+    """Published posts in the period."""
     truncated: bool
     """The period had more jobs than one request reads; counts cover the most recent ones."""

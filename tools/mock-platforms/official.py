@@ -15,8 +15,12 @@ wrong client secret (``wrong``), unknown or revoked tokens, and empty posts. It 
 the real services beyond the documented request shapes.
 
 Modes per platform (``set_mode``): ``normal``; ``reject`` (the publishing request is refused, 400);
-``down`` (the publishing request fails with 500: the outcome is unknown); ``revoked`` (every token
-is refused, 401).
+``down`` (the publishing request fails with 500: the outcome is unknown; reading metrics fails with
+503); ``revoked`` (every token is refused, 401).
+
+Post metrics (read-only): YouTube's ``videos.list`` with ``part=statistics`` and Bluesky's public
+AppView ``app.bsky.feed.getPosts``. They start at zero; ``set_stats`` sets them, in the platform's
+own field names (``viewCount``… for YouTube, ``likeCount``… for Bluesky).
 """
 
 import base64
@@ -35,6 +39,10 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 PLATFORMS = ("instagram", "facebook", "threads", "x", "linkedin", "tiktok", "youtube", "pinterest", "bluesky")
 MODES = ("normal", "reject", "down", "revoked")
+STATS = {
+    "youtube": {"viewCount": "0", "likeCount": "0", "favoriteCount": "0", "commentCount": "0"},
+    "bluesky": {"likeCount": 0, "replyCount": 0, "repostCount": 0, "quoteCount": 0, "bookmarkCount": 0},
+}
 NAMES = {
     "instagram": "Instagram",
     "facebook": "Facebook",
@@ -72,6 +80,11 @@ class Request:
     body: bytes
     origin: str
     """``scheme://host[:port]`` this stand-in is reached at, for upload links it hands out."""
+    multi: dict[str, list[str]] = field(default_factory=dict)
+    """Every value of each query parameter (``uris=…&uris=…``); ``query`` keeps the first."""
+
+    def values(self, name: str) -> list[str]:
+        return self.multi.get(name) or ([self.query[name]] if name in self.query else [])
 
 
 @dataclass
@@ -118,10 +131,33 @@ class OfficialApis:
         self.containers: dict[str, dict[str, Any]] = {}
         self.uploads: dict[str, dict[str, Any]] = {}
         self.authorized: dict[str, int] = dict.fromkeys(PLATFORMS, 0)
+        self.stats: dict[tuple[str, str], dict[str, Any]] = {}
+        self.stats_reads: dict[str, int] = dict.fromkeys(STATS, 0)
 
     def state(self) -> dict[str, Any]:
         with self.lock:
-            return {"posts": self.posts, "modes": self.modes, "authorized": self.authorized}
+            return {
+                "posts": self.posts,
+                "modes": self.modes,
+                "authorized": self.authorized,
+                "stats_reads": self.stats_reads,
+            }
+
+    def set_stats(self, platform: str, stats: dict[str, Any], post_id: str | None = None) -> str:
+        """Set a post's metrics (the platform's field names); without ``post_id``, its latest post.
+        Returns the post's ID."""
+        with self.lock:
+            if platform not in STATS:
+                raise ValueError(platform)
+            known = [p["post_id"] for p in self.posts[platform] if p.get("post_id")]
+            post = post_id or (known[-1] if known else None)
+            if post not in known:
+                raise ValueError(f"no post {post_id}")
+            self.stats[(platform, str(post))] = {**STATS[platform], **self.stats.get((platform, str(post)), {}), **stats}
+            return str(post)
+
+    def _stats(self, platform: str, post_id: str) -> dict[str, Any]:
+        return self.stats.get((platform, post_id)) or dict(STATS[platform])
 
     def set_mode(self, platform: str, mode: str) -> None:
         if platform not in PLATFORMS or mode not in MODES:
@@ -605,7 +641,22 @@ class OfficialApis:
                 privacy=meta["status"]["privacyStatus"],
                 video=True,
             )
-            return _json({"id": f"vid{post['id']}", "snippet": meta["snippet"], "status": meta["status"]})
+            post["post_id"] = f"vid{post['id']}"
+            return _json({"id": post["post_id"], "snippet": meta["snippet"], "status": meta["status"]})
+        if rest == "/youtube/v3/videos" and req.method == "GET":
+            if req.query.get("part") != "statistics":
+                return _json({"error": {"code": 400, "message": "part must be statistics"}}, 400)
+            if self.modes[p] == "down":
+                return _json({"error": {"code": 503, "message": "Backend Error"}}, 503)
+            self.stats_reads[p] += 1
+            known = {post["post_id"] for post in self.posts[p] if post.get("post_id")}
+            wanted = [i for i in req.query.get("id", "").split(",") if i]
+            if len(wanted) > 50:
+                return _json({"error": {"code": 400, "message": "too many ids"}}, 400)
+            items = [
+                {"kind": "youtube#video", "id": vid, "statistics": self._stats(p, vid)} for vid in wanted if vid in known
+            ]
+            return _json({"kind": "youtube#videoListResponse", "items": items, "pageInfo": {"totalResults": len(items)}})
         if rest == "/upload/youtube/v3/thumbnails/set":
             return _json({"error": {"code": 403, "message": "The authenticated user doesnt have permissions to upload and set custom video thumbnails."}}, 403)
         return Reply(404)
@@ -655,9 +706,11 @@ class OfficialApis:
 
     def _bluesky(self, req: Request, host: str, rest: str) -> Reply:
         p = "bluesky"
+        profile = PROFILES[p]
+        if host == "appview":
+            return self._bluesky_appview(req, rest)
         if host != "pds":
             return Reply(404)
-        profile = PROFILES[p]
         if rest == "/xrpc/com.atproto.server.createSession":
             data = json.loads(req.body)
             if data.get("password") == "wrong" or not data.get("identifier"):
@@ -696,8 +749,36 @@ class OfficialApis:
                 return final
             post = self._post(p, text=record["text"], images=len(images), tags=[f["features"][0]["tag"] for f in record.get("facets", [])])
             rkey = f"3k{post['id']}"
-            return _json({"uri": f"at://{profile['uid']}/app.bsky.feed.post/{rkey}", "cid": f"bafyrei{rkey}"})
+            post["post_id"] = f"at://{profile['uid']}/app.bsky.feed.post/{rkey}"
+            return _json({"uri": post["post_id"], "cid": f"bafyrei{rkey}"})
         return Reply(404)
+
+    def _bluesky_appview(self, req: Request, rest: str) -> Reply:
+        """The public AppView: anyone may read posts, no token."""
+        p = "bluesky"
+        if rest != "/xrpc/app.bsky.feed.getPosts" or req.method != "GET":
+            return Reply(404)
+        if self.modes[p] == "down":
+            return _json({"error": "InternalServerError", "message": "Internal Server Error"}, 502)
+        uris = req.values("uris")
+        if not uris or len(uris) > 25:
+            return _json({"error": "InvalidRequest", "message": "uris: 1 to 25"}, 400)
+        self.stats_reads[p] += 1
+        posts = {post["post_id"]: post for post in self.posts[p] if post.get("post_id")}
+        profile = PROFILES[p]
+        out = [
+            {
+                "uri": uri,
+                "cid": f"bafyrei{uri.rsplit('/', 1)[-1]}",
+                "author": {"did": profile["uid"], "handle": profile["name"]},
+                "record": {"$type": "app.bsky.feed.post", "text": posts[uri]["text"]},
+                **self._stats(p, uri),
+                "indexedAt": "2026-12-10T00:00:00.000Z",
+            }
+            for uri in uris
+            if uri in posts
+        ]
+        return _json({"posts": out})
 
 
 def split(url: str) -> tuple[str, str, dict[str, str]]:

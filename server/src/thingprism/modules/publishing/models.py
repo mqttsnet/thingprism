@@ -60,6 +60,7 @@ class PublishJob(Base):
         Index("ix_publish_jobs_workspace_id_created_at", "workspace_id", "created_at"),
         Index("ix_publish_jobs_account_id_status", "account_id", "status"),
         Index("ix_publish_jobs_status_scheduled_at", "status", "scheduled_at"),
+        Index("ix_publish_jobs_workspace_id_post_id", "workspace_id", "post_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -83,6 +84,10 @@ class PublishJob(Base):
     completed_by: Mapped[str | None] = mapped_column(String(8))
     message: Mapped[str] = mapped_column(String(500), default="")
     receipt_url: Mapped[str | None] = mapped_column(String(2048))
+    post_id: Mapped[str | None] = mapped_column(String(512))
+    """The post's ID on the platform: from an official API's receipt, or confirmed in a metrics import."""
+    post_url: Mapped[str | None] = mapped_column(String(2048))
+    """The post's own link (not a "published" page): an official receipt, or confirmed in an import."""
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)

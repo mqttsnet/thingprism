@@ -68,6 +68,7 @@ def transport(apis: Any) -> httpx2.MockTransport:
                 headers={k.lower(): v for k, v in request.headers.items()},
                 body=request.read(),
                 origin="http://mock",
+                multi={k: request.url.params.get_list(k) for k in request.url.params},
             )
         )
         return httpx2.Response(reply.status, content=reply.body, headers=reply.headers)

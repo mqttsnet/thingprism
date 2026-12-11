@@ -177,8 +177,8 @@ test('@fresh an account logs in through its browser and a platform version is pu
     await expect(page.getByTestId('insight-work')).toContainText(TITLE)
     await expect(page.getByTestId('insight-problem')).toContainText(['需要人工'])
     await expect(page.getByTestId('insight-account').filter({ hasText: ACCOUNT })).toContainText('需要人工')
-    // Views and likes are not fetched from the platforms, and the page says so.
-    await expect(page.getByTestId('metrics-not-connected')).toContainText('未接入')
+    // No platform numbers yet (zzzzzz-metrics adds them): every metric says 未接入, nothing is estimated.
+    await expect(page.getByTestId('insight-metrics').getByTestId('metric-missing')).toHaveCount(5)
   })
 
   await test.step('an admin exports a diagnostics package', async () => {

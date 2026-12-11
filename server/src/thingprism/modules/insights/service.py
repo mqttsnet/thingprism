@@ -1,4 +1,5 @@
-"""Statistics for the 复盘 page, computed from publishing facts. Nothing here writes."""
+"""Statistics for the 复盘 page, computed from publishing facts and the posts' platform metrics
+(each with its source). Nothing here writes, estimates or fills in missing metrics."""
 
 import uuid
 from collections import Counter, defaultdict
@@ -8,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.metrics import service as metrics
+from thingprism.modules.metrics.schemas import Metric, MetricPoint
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import AttemptFact, JobFact, JobStatus
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -17,9 +20,13 @@ from .schemas import (
     DayCount,
     InsightsOut,
     InsightTotals,
+    PostMetrics,
     ProblemCount,
+    VariantMetrics,
     WorkInsight,
 )
+
+Points = dict[uuid.UUID, dict[Metric, MetricPoint]]
 
 PROBLEMS: dict[str, tuple[str, str]] = {
     "failed": ("发布失败", "提交之前出错，没有发出去，可以直接重试。"),
@@ -59,14 +66,18 @@ def overview(
     jobs, attempts = publishing.facts(
         session, ctx, since=since, until=until, platform=platform, account_id=account_id
     )
+    published = [j for j in jobs if j.status == JobStatus.SUCCEEDED]
+    points = metrics.latest(session, ctx.workspace_id, [j.id for j in published])
     return InsightsOut(
         since=since,
         until=until,
         totals=_totals(jobs),
         daily=_daily(jobs, offset),
-        works=_works(jobs),
-        accounts=_accounts(session, ctx, jobs, attempts, platform=platform, account_id=account_id),
+        works=_works(jobs, points),
+        accounts=_accounts(session, ctx, jobs, attempts, points, platform=platform, account_id=account_id),
         problems=_problems(attempts),
+        metrics=metrics.sums(points.get(j.id, {}) for j in published),
+        metric_posts=len(published),
         truncated=max(len(jobs), len(attempts)) >= publishing.FACTS_LIMIT,
     )
 
@@ -101,7 +112,31 @@ def _daily(jobs: list[JobFact], offset: timedelta) -> list[DayCount]:
     ]
 
 
-def _works(jobs: list[JobFact]) -> list[WorkInsight]:
+def _variants(published: list[JobFact], points: Points) -> list[VariantMetrics]:
+    by_variant: dict[tuple[uuid.UUID | None, str], list[JobFact]] = defaultdict(list)
+    for job in published:  # newest first
+        by_variant[(job.document_id, job.platform)].append(job)
+    return [
+        VariantMetrics(
+            document_id=document_id,
+            platform=platform,
+            metrics=metrics.sums(points.get(j.id, {}) for j in group),
+            posts=[
+                PostMetrics(
+                    job_id=j.id,
+                    account_id=j.account_id,
+                    account_name=j.account_name,
+                    finished_at=j.finished_at,
+                    metrics=metrics.sums([points.get(j.id, {})]),
+                )
+                for j in group
+            ],
+        )
+        for (document_id, platform), group in by_variant.items()
+    ]
+
+
+def _works(jobs: list[JobFact], points: Points) -> list[WorkInsight]:
     groups: dict[uuid.UUID | str, list[JobFact]] = defaultdict(list)
     for job in jobs:
         groups[job.work_id or f"deleted:{job.work_title}"].append(job)
@@ -109,6 +144,7 @@ def _works(jobs: list[JobFact]) -> list[WorkInsight]:
     for group in groups.values():
         statuses = Counter(j.status for j in group)
         latest = max(group, key=lambda j: j.finished_at or j.created_at)
+        published = [j for j in group if j.status == JobStatus.SUCCEEDED]
         rows.append(
             WorkInsight(
                 work_id=latest.work_id,
@@ -121,6 +157,9 @@ def _works(jobs: list[JobFact]) -> list[WorkInsight]:
                 attention=statuses[JobStatus.AWAITING_CONFIRMATION],
                 pending=sum(statuses[s] for s in PENDING),
                 last_at=latest.finished_at or latest.created_at,
+                published=len(published),
+                metrics=metrics.sums(points.get(j.id, {}) for j in published),
+                variants=_variants(published, points),
             )
         )
     rows.sort(key=lambda r: r.last_at, reverse=True)
@@ -132,6 +171,7 @@ def _accounts(
     ctx: WorkspaceContext,
     jobs: list[JobFact],
     attempts: list[AttemptFact],
+    points: Points,
     *,
     platform: str | None,
     account_id: uuid.UUID | None,
@@ -167,6 +207,7 @@ def _accounts(
                 last_published_at=max(published, default=None),
                 last_problem=_problem_text(problem) if problem else None,
                 last_problem_at=problem.ended_at if problem else None,
+                metrics=metrics.sums(points.get(j.id, {}) for j in group if j.status == JobStatus.SUCCEEDED),
             )
         )
     rows.sort(key=lambda r: (-r.jobs, r.platform, r.name))

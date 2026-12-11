@@ -14,6 +14,7 @@ from thingprism.modules.identity import models as identity_models
 from thingprism.modules.legacy import models as legacy_models
 from thingprism.modules.mcp import models as mcp_models
 from thingprism.modules.media import models as media_models
+from thingprism.modules.metrics import models as metrics_models
 from thingprism.modules.notifications import models as notifications_models
 from thingprism.modules.publishing import models as publishing_models
 from thingprism.modules.research import models as research_models
@@ -31,6 +32,7 @@ __all__ = [
     "legacy_models",
     "mcp_models",
     "media_models",
+    "metrics_models",
     "notifications_models",
     "publishing_models",
     "research_models",

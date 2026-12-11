@@ -229,7 +229,9 @@ test('@fresh an AI client connects over MCP with a read-only token until it is r
 test('@persisted AI tasks and schedules survive a container rebuild', async ({ page }) => {
   await openWorkspace(page)
   await nav(page, '全部任务')
-  await expect(page.locator('[data-testid=agent-task-row][data-status=done]')).toHaveCount(2)
+  // Only this file's tasks: zzzzzz-metrics runs a weekly review (复盘最近 7 天…) of its own.
+  const done = page.locator('[data-testid=agent-task-row][data-status=done]').filter({ hasNotText: '复盘最近 7 天' })
+  await expect(done).toHaveCount(2)
   await nav(page, '定时任务')
   await expect(page.getByTestId('schedule-row').filter({ hasText: '每日巡检' })).toContainText('上次：已完成')
 })

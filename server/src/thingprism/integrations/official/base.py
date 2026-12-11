@@ -50,6 +50,28 @@ class Failed(OfficialError):
     """The platform took the post and then reported that publishing it failed."""
 
 
+class NotConnected(OfficialError):
+    """ThingPrism does not read this platform's post metrics (yet). Nothing was requested."""
+
+
+METRICS = ("views", "likes", "comments", "shares", "saves")
+"""Post metrics, in the order pages show them: views or plays, likes, comments, shares, saves."""
+
+Counts = dict[str, int | None]
+"""One post's metrics by name (``METRICS``). ``None``: the platform does not give that one."""
+
+
+def count(value: Any) -> int | None:
+    """A count as platforms send it (a number, or a string of digits for YouTube); ``None`` when absent."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
 @dataclass(frozen=True, slots=True)
 class App:
     """The developer app a workspace registered on the platform."""
@@ -202,7 +224,8 @@ class Http:
         self._transport = transport
         self.sleep = sleep
 
-    def url(self, host: str, path: str, params: dict[str, Any] | None = None) -> str:
+    def url(self, host: str, path: str, params: dict[str, Any] | list[tuple[str, str]] | None = None) -> str:
+        """``params`` as pairs repeats a name (``uris=…&uris=…``)."""
         root = f"{self._base}/{host}" if self._base else self._hosts[host]
         query = f"?{urlencode(params)}" if params else ""
         return f"{root}{path}{query}"
@@ -266,6 +289,12 @@ class Connector:
     targets: ClassVar[str | None] = None
     """What the account posts to when it has several places (``主页``, ``画板``)."""
     pkce: ClassVar[bool] = False
+    metrics_read: ClassVar[tuple[str, ...]] = ()
+    """The post metrics ``metrics`` reads (names from ``METRICS``); empty: not connected."""
+    metrics_need_auth: ClassVar[bool] = True
+    """Reading metrics needs the account's tokens (False: the platform shows them publicly)."""
+    metrics_batch: ClassVar[int] = 50
+    """Most posts one ``metrics`` call asks about."""
 
     def __init__(self, http: Http) -> None:
         self.http = http
@@ -285,6 +314,11 @@ class Connector:
 
     def publish(self, app: App | None, cred: Credential, post: Post, submitting: Submitting) -> Receipt:
         raise NotImplementedError
+
+    def metrics(self, app: App | None, cred: Credential | None, post_ids: list[str]) -> dict[str, Counts]:
+        """Current metrics of the account's posts (``Receipt.post_id``s, at most ``metrics_batch``).
+        Posts the platform does not return (deleted, not visible) are left out. Read-only."""
+        raise NotConnected(f"{self.name}的帖子数据还没有接入")
 
     def need_urls(self, media: list[Media]) -> list[str]:
         urls = [m.url for m in media if m.url]

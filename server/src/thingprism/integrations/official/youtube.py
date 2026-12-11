@@ -1,6 +1,8 @@
-"""YouTube Data API: a resumable video upload with the title, description and tags.
+"""YouTube Data API: a resumable video upload with the title, description and tags, and the
+views, likes and comments of uploaded videos (``videos.list``, statistics).
 
-Videos uploaded by an API project that Google has not verified are kept private by YouTube.
+Videos uploaded by an API project that Google has not verified are kept private by YouTube. Shares
+and watch time are in the YouTube Analytics API, which needs another scope; they are not read.
 """
 
 import contextlib
@@ -8,7 +10,9 @@ from typing import ClassVar
 
 from .base import (
     App,
+    AuthExpired,
     Connector,
+    Counts,
     Credential,
     Grant,
     OfficialError,
@@ -19,6 +23,7 @@ from .base import (
     Tokens,
     Unknown,
     body,
+    count,
     expires_in,
 )
 
@@ -38,6 +43,7 @@ class YouTube(Connector):
         "https://www.googleapis.com/auth/youtube.readonly",
     )
     console = "https://console.cloud.google.com/apis/credentials"
+    metrics_read = ("views", "likes", "comments")
 
     def authorize_url(self, app: App, redirect_uri: str, state: str, challenge: str) -> str:
         return self.http.url(
@@ -141,3 +147,28 @@ class YouTube(Connector):
                     headers={"Content-Type": post.cover.media_type},
                 )
         return Receipt(post_id=video_id, url=f"https://www.youtube.com/watch?v={video_id}")
+
+    def metrics(self, app: App | None, cred: Credential | None, post_ids: list[str]) -> dict[str, Counts]:
+        if cred is None:
+            raise AuthExpired("YouTube 账号还没有授权")
+        data = self.http.json(
+            "GET",
+            self.http.url(
+                "api",
+                "/youtube/v3/videos",
+                {"part": "statistics", "id": ",".join(post_ids[: self.metrics_batch])},
+            ),
+            token=cred.tokens.access,
+        )
+        out: dict[str, Counts] = {}
+        for item in data.get("items") or []:
+            stats = item.get("statistics") or {}
+            # A hidden like count or turned-off comments are absent: not known, rather than zero.
+            out[str(item.get("id"))] = {
+                "views": count(stats.get("viewCount")),
+                "likes": count(stats.get("likeCount")),
+                "comments": count(stats.get("commentCount")),
+                "shares": None,
+                "saves": None,
+            }
+        return out
