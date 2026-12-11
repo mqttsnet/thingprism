@@ -36,6 +36,7 @@ import BrandLogo from './BrandLogo.vue'
 import CommandPalette from './CommandPalette.vue'
 import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
+import { enabled } from './workspaceFeatures'
 import { pickFiles } from './pickFiles'
 
 const session = useSession()
@@ -59,7 +60,7 @@ function icon(component: Component, size = 20) {
 
 // ---------------------------------------------------------------- navigation
 
-const tree = computed(() => navTree(router.getRoutes(), role.value))
+const tree = computed(() => navTree(router.getRoutes(), role.value, workspace.value?.features))
 
 const menuOptions = computed<MenuOption[]>(() =>
   tree.value.map((section) =>
@@ -122,7 +123,9 @@ function switchWorkspace(id: string) {
 
 const context = computed<CommandContext>(() => ({ workspaceId: workspaceId.value, router, pickFiles }))
 const createCommands = computed(() =>
-  featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole)),
+  featureCommands.filter(
+    (c) => c.group === 'create' && atLeast(role.value, c.minRole) && enabled(c.feature, workspace.value?.features),
+  ),
 )
 const createOptions = computed<DropdownOption[]>(() =>
   createCommands.value.map((c) => ({
@@ -295,7 +298,7 @@ async function onAccount(key: string) {
       </NLayoutContent>
     </NLayout>
 
-    <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
+    <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :features="workspace.features" :context="context" />
   </NLayout>
 </template>
 

@@ -79,3 +79,10 @@ export function getInvitation(token: string) {
 export function acceptInvitation(token: string, body: Schemas['InvitationAccept']) {
   return unwrap(api.POST('/api/invitations/{token}/accept', { params: { path: { token } }, body }))
 }
+
+export type Permission = Schemas['PermissionOut']
+
+/** The permission catalogue and which roles hold each permission; the same for every workspace. */
+export function usePermissions() {
+  return useQuery({ queryKey: ['permissions'], queryFn: () => unwrap(api.GET('/api/roles')), staleTime: Infinity })
+}

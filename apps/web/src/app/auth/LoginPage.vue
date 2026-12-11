@@ -103,8 +103,11 @@ async function signInWith(provider: OAuthProvider) {
       </div>
     </template>
 
-    <p v-if="registration.data.value?.open" class="switch tp-muted">
+    <p v-if="registration.data.value?.mode === 'open'" class="switch tp-muted">
       还没有账号？<RouterLink :to="{ name: 'register' }">注册</RouterLink>
+    </p>
+    <p v-else-if="registration.data.value?.mode === 'invite'" class="switch tp-muted">
+      有注册码？<RouterLink :to="{ name: 'register' }">用注册码注册</RouterLink>
     </p>
   </AuthLayout>
 </template>

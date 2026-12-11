@@ -5,6 +5,7 @@ import { NButton, NCheckbox, NModal, NSpin, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useWorkspace } from '@/app/useWorkspace'
 import { useAIStatus } from '@/features/ai/api'
 import { ApiError } from '@/shared/api/client'
 
@@ -22,7 +23,9 @@ const router = useRouter()
 const message = useMessage()
 const queryClient = useQueryClient()
 const platforms = usePlatforms(() => props.workspaceId)
-const ai = useAIStatus(() => props.workspaceId)
+const { has } = useWorkspace()
+const hasAI = computed(() => has('ai'))
+const ai = useAIStatus(() => props.workspaceId, hasAI)
 
 const chosen = ref<string[]>([])
 const adapt = ref(false)
@@ -121,10 +124,10 @@ async function create() {
         </button>
       </div>
     </NSpin>
-    <NCheckbox v-model:checked="adapt" :disabled="!ai.data.value?.available" class="adapt">
+    <NCheckbox v-if="hasAI" v-model:checked="adapt" :disabled="!ai.data.value?.available" class="adapt">
       <IconSparkles :size="14" /> 创建后让 AI 按平台规则改写第一份（生成建议，确认后才替换）
     </NCheckbox>
-    <p v-if="ai.data.value && !ai.data.value.available" class="tp-muted small">AI 暂不可用：{{ ai.data.value.message }}</p>
+    <p v-if="hasAI && ai.data.value && !ai.data.value.available" class="tp-muted small">AI 暂不可用：{{ ai.data.value.message }}</p>
     <template #footer>
       <div class="footer">
         <NButton secondary @click="emit('update:show', false)">取消</NButton>
