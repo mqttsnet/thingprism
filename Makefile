@@ -31,7 +31,7 @@ else
 PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
 endif
 
-.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image up smoke upgrade upgrade-release release-migrations e2e desktop-linux version-sync screenshots
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image update up smoke upgrade upgrade-release release-migrations e2e desktop-linux version-sync screenshots
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -82,7 +82,10 @@ lock: ## Re-resolve backend dependencies (server/uv.lock)
 	$(DEV) run --rm --no-deps -T api uv lock
 
 image: ## Build the runtime image ($(IMAGE))
-	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DEPLOYMENT=source -t $(IMAGE) .
+
+update: ## Update this checkout to the newest release, rebuild and restart (TAG=v0.0.6 for another)
+	./scripts/update-source.sh $(TAG)
 
 up: ## Run the built image in personal mode (deploy/compose/compose.yaml)
 	THINGPRISM_IMAGE=$(IMAGE) docker compose -f deploy/compose/compose.yaml up -d

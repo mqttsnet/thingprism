@@ -135,6 +135,19 @@ def offline_runners(
     return [(r.id, r.name, r.last_seen_at) for r in rows if r.last_seen_at and not runner_online(r, now)]
 
 
+def count_remote_runners(session: Session) -> int:
+    """Remote runners that have connected at least once, in every workspace. They are updated
+    separately from the server (see the update check)."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(Runner)
+            .where(Runner.kind == RunnerKind.REMOTE.value, Runner.last_seen_at.is_not(None))
+        )
+        or 0
+    )
+
+
 def runner_online(runner: Runner, now: datetime | None = None) -> bool:
     if runner.last_seen_at is None:
         return False
