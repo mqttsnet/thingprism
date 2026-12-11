@@ -43,6 +43,7 @@ from .models import (
 from .schemas import (
     ACCOUNT_STATUS_LABELS,
     AccountImportResult,
+    AccountImportRow,
     AccountIn,
     AccountOut,
     AccountSkip,
@@ -766,11 +767,12 @@ def create_account(session: Session, ctx: WorkspaceContext, data: AccountIn, *, 
 
 
 def import_accounts(
-    session: Session, ctx: WorkspaceContext, items: list[AccountIn], *, embedded: bool
+    session: Session, ctx: WorkspaceContext, items: list[AccountImportRow], *, embedded: bool
 ) -> AccountImportResult:
     """Add a pasted list of accounts. One already in the workspace (same platform and name, or same
     platform ID) or repeated in the list is skipped, as is one the rules refuse (unknown platform,
-    proxy or runner, owner not a member); the others are added, logged out."""
+    proxy or runner, owner not a member), each with the row number it was sent with; the others are
+    added, logged out."""
     names: set[tuple[str, str]] = set()
     uids: set[tuple[str, str]] = set()
     for platform, name, uid in session.execute(
@@ -786,17 +788,19 @@ def import_accounts(
     for item in items:
         name = item.name.strip()
         uid = (item.platform_uid or "").strip()
+        reason: str | None = None
         if uid and (item.platform, uid) in uids:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有平台 ID 相同的账号"))
-            continue
-        if (item.platform, name.casefold()) in names:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有同名的账号"))
-            continue
-        try:
-            with session.begin_nested():
-                created.append(_new_account(session, ctx, item, embedded=embedded))
-        except AppError as exc:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason=exc.message))
+            reason = "已经有平台 ID 相同的账号"
+        elif (item.platform, name.casefold()) in names:
+            reason = "已经有同名的账号"
+        else:
+            try:
+                with session.begin_nested():
+                    created.append(_new_account(session, ctx, item, embedded=embedded))
+            except AppError as exc:
+                reason = exc.message
+        if reason:
+            skipped.append(AccountSkip(platform=item.platform, name=name, reason=reason, row=item.row))
             continue
         names.add((item.platform, name.casefold()))
         if uid:
