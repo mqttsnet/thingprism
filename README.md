@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-# ThingPrism Content Workbench
+# ThingPrism
 
-**Self-hosted content operations workbench: Works & Revisions · Platform Variants · Isolated Accounts · Safe Publishing**
+**Self-hosted AI operations automation platform: AI Tasks & MCP · Isolated Accounts · Content Creation & Distribution · Users, Workspaces & Permissions**
 
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -38,7 +38,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 
 ## About
 
-ThingPrism is a self-hosted workbench for individuals and small teams who publish text-and-image content on several platforms.
+ThingPrism is a self-hosted platform where AI and automation do a team's recurring operations work across platforms, while people authorize, confirm and take over. Users and sign-up, workspaces (each team's data kept apart), roles and permissions, platform accounts with isolated environments, AI tasks and MCP are shared by every module, and a platform admin decides which modules each workspace gets. The first module is content creation and distribution, for individuals and teams who publish text-and-image content on several platforms.
 
 **Supported platforms**, published through each platform's website:
 
@@ -183,7 +183,7 @@ Model and search API keys are stored encrypted with a service key. Without `THIN
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 设置 → 登录方式 (Settings → Sign-in methods).
 
-Optional: let people sign up with an email code. Configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. The first administrator is the super admin. Under 设置 → 系统 → 注册与登录 (Settings → System → Sign-up and sign-in) they send a test email, open registration and can limit it to some email domains; each new user gets a workspace of their own. Under 设置 → 系统 → 用户 (Users) the super admin creates and disables users, resets passwords and grants super admin. This mail server only sends sign-up codes and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service).
+Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 平台管理 → 注册与登录 (Settings → Platform → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区与功能 (Workspaces and features) which modules each workspace gets and how many members and platform accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`. See [platform users and permissions](docs/platform-users.md) (Chinese).
 
 ### Runners on other computers
 

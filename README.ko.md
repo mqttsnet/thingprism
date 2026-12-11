@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-# ThingPrism 콘텐츠 운영 워크벤치
+# ThingPrism
 
-**셀프 호스팅 콘텐츠 운영 워크벤치: 작품과 리비전 · 플랫폼별 원고 · 계정 격리 · 중복 발행 방지**
+**셀프 호스팅 AI 운영 자동화 플랫폼: AI 작업과 MCP · 계정 격리 · 콘텐츠 제작과 배포 · 사용자, 워크스페이스와 권한**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | 한국어
 
@@ -38,7 +38,7 @@
 
 ## 소개
 
-ThingPrism은 여러 플랫폼에 이미지와 글을 함께 발행하는 개인과 소규모 팀을 위한 셀프 호스팅 워크벤치입니다.
+ThingPrism은 팀이 여러 플랫폼에서 반복하는 운영 업무를 AI 작업과 자동화에 맡기고, 사람은 승인과 확인, 인수를 맡는 셀프 호스팅 플랫폼입니다. 사용자와 가입, 워크스페이스(팀마다 데이터 분리), 역할과 권한, 독립된 환경을 가진 플랫폼 계정, AI 작업과 MCP는 모든 모듈이 함께 쓰는 기반이며, 각 워크스페이스가 어떤 모듈을 쓸지는 플랫폼 관리자가 정합니다. 첫 번째 모듈은 콘텐츠 제작과 배포로, 여러 플랫폼에 이미지와 글을 함께 발행하는 개인과 팀을 위한 것입니다.
 
 **지원 플랫폼**(각 플랫폼의 웹 버전으로 발행):
 
@@ -183,7 +183,7 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 「设置 → 登录方式」에서 연결하세요.
 
-선택 사항: 이메일 인증 코드로 가입을 열 수 있습니다. 메일 발송은 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 설정합니다. 첫 관리자가 슈퍼 관리자입니다. 「设置 → 系统 → 注册与登录」에서 테스트 메일을 보내고, 가입을 열고, 이메일 도메인을 제한할 수 있습니다. 새 사용자는 자기 워크스페이스를 받습니다. 「设置 → 系统 → 用户」에서 사용자 생성과 비활성화, 비밀번호 재설정, 슈퍼 관리자 지정을 할 수 있습니다. 이 메일 설정은 가입 코드와 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 邮件服务」에서 설정한 메일 서버로 보냅니다.
+선택 사항: 가입을 열 수 있습니다. 첫 관리자가 슈퍼 관리자입니다. 최초 설정 때, 그리고 이후 「设置 → 平台管理 → 注册与登录」에서 누가 가입할 수 있는지 고릅니다: 열지 않음(계정은 관리자가 만들고 멤버는 워크스페이스가 초대), 가입 링크가 있는 사람만, 또는 누구나(관리자 승인을 요구할 수 있음). 플랫폼 관리자는 「注册链接」에서 인원과 유효 기간을 제한한 가입 링크를 만들고, 「用户」에서 사용자를 승인·비활성화하거나 비밀번호를 재설정하며, 「工作区与功能」에서 워크스페이스마다 쓸 모듈과 멤버·플랫폼 계정 수 상한을 정합니다. 관리자에게는 워크스페이스의 소유자와 규모만 보이고 내용은 보이지 않습니다. 이메일 인증 코드로 주소를 확인하려면 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 메일 발송을 설정합니다. 이 메일 설정은 가입 코드, 승인 알림, 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 邮件服务」에서 설정한 메일 서버로 보냅니다. 유일한 슈퍼 관리자가 로그인할 수 없게 되면 `docker compose exec thingprism thingprism users reset-password <이메일> --stdin` 또는 `users set-role <이메일> superadmin`을 실행하세요. 자세한 내용은 [플랫폼 사용자와 권한](docs/platform-users.md)(중국어)을 참고하세요.
 
 ### 다른 컴퓨터에서 실행 노드 실행
 
