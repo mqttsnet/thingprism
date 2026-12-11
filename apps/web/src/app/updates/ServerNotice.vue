@@ -2,6 +2,7 @@
 import { IconPlugConnected, IconRefresh } from '@tabler/icons-vue'
 import { NButton, useNotification } from 'naive-ui'
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { BUILD_VERSION, releaseUrl } from '@/app/about'
 import { probe, server } from '@/shared/api/server'
@@ -53,6 +54,7 @@ function onVisible() {
 }
 
 const notification = useNotification()
+const { t } = useI18n()
 
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisible)
@@ -60,15 +62,15 @@ onMounted(() => {
   const previous = versionJump(BUILD_VERSION, globalThis.localStorage)
   if (previous) {
     notification.success({
-      title: 'ThingPrism 已更新',
-      content: `已从 v${previous} 更新到 v${BUILD_VERSION}，数据已随新版本迁移，可以照常使用。`,
+      title: t('updates.server.jumpTitle'),
+      content: t('updates.server.jumpText', { from: previous, to: BUILD_VERSION }),
       duration: 12000,
       keepAliveOnHover: true,
       action: () =>
         h(
           NButton,
           { text: true, type: 'primary', tag: 'a', href: releaseUrl(BUILD_VERSION), target: '_blank', rel: 'noopener noreferrer' },
-          { default: () => '查看更新内容' },
+          { default: () => t('updates.server.jumpNotes') },
         ),
     })
   }
@@ -85,12 +87,12 @@ onBeforeUnmount(() => {
   <Transition name="notice">
     <div v-if="updated" class="server-notice" role="status" data-testid="server-updated">
       <IconRefresh :size="18" stroke="1.8" class="icon" />
-      <span>ThingPrism 已更新到 v{{ server.version }}，刷新页面后使用新版本。</span>
-      <NButton size="small" type="primary" @click="reload">刷新页面</NButton>
+      <span>{{ t('updates.server.updated', { version: server.version }) }}</span>
+      <NButton size="small" type="primary" @click="reload">{{ t('updates.server.reload') }}</NButton>
     </div>
     <div v-else-if="offline" class="server-notice warning" role="status" data-testid="server-offline">
       <IconPlugConnected :size="18" stroke="1.8" class="icon" />
-      <span>暂时连不上 ThingPrism 服务，可能正在更新或重启。连上后页面会自动继续。</span>
+      <span>{{ t('updates.server.offline') }}</span>
     </div>
   </Transition>
 </template>

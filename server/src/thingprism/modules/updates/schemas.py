@@ -21,25 +21,36 @@ class UpdateRelease(BaseModel):
     version: str
     name: str
     notes: str
-    """The release notes (Markdown), as published."""
+    """The release notes (Markdown) without the install steps, every language part included."""
+    notes_by_language: dict[str, str] = Field(default_factory=dict)
+    """The notes for each language they are written in, by BCP 47 tag (``zh-CN``, ``en`` …): the text
+    for every language plus that language's parts. Empty when the notes have no language parts; then
+    ``notes`` is for everyone."""
     url: str
     """The release page."""
     published_at: datetime | None
     prerelease: bool
 
 
+InstallerKind = Literal["dmg", "setup-exe", "msi", "appimage", "deb", "rpm"]
+
+
 class UpdateDownload(BaseModel):
     """An installer of the release for the system this desktop app runs on."""
 
     name: str
-    label: str
+    kind: InstallerKind
+    """The package type; the client names it in the reader's language."""
     url: str
     size: int
 
 
 class UpdateError(BaseModel):
     code: str
+    """``timeout``, ``unreachable``, ``rate_limited``, ``unavailable`` or ``bad_response``; the client
+    says it in the reader's language."""
     message: str
+    """The reason in Chinese, for clients that do not know the code."""
 
 
 class UpdateStatus(BaseModel):

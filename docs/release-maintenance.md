@@ -45,6 +45,21 @@
 
 文件名沿用 Tauri 的命名（`产品名_版本_架构`），哪个目标出哪些包由 `scripts/release/desktop-assets.mjs` 统一定义；预发布版本（`X.Y.Z-rc.N`）没有 MSI，WiX 只接受数字的预发布号。
 
+**发行说明是中英双语的。** Release 工作流写的安装说明、Docker 镜像和升级方式两种语言都有；GitHub 按合并的 PR 生成的变更列表是英文。版本亮点写在 `docs/releases/X.Y.Z.md`，在 release/X.Y.Z 的版本号 PR 里一起提交，工作流把它放在最前面（没有这个文件就只有上面这些）。单独一行的 HTML 注释标出各部分，GitHub 页面上看不到注释，两种语言都显示；ThingPrism 的「发现新版本」只显示读者语言的部分和不分语言的部分，不显示安装说明（它按这台服务的安装方式给出自己的步骤）：
+
+```markdown
+<!-- lang:zh-CN -->
+## 亮点
+
+- 版本更新提醒：自动检查新版本，按安装方式给出更新步骤
+<!-- lang:en -->
+## Highlights
+
+- Update reminders: checks for new versions and shows how to update this installation
+```
+
+`<!-- lang:<语言标签> -->` 开始一种语言（`zh-CN`、`en`，以后加别的语言照此写），`<!-- lang:* -->` 回到不分语言的部分，`<!-- install -->` 到 `<!-- /install -->` 是安装说明。界面没有的语言按同语种（`zh-TW` 读 `zh-CN`）选，再没有就显示全部。解析在 `integrations/web/releases.py` 的 `split_notes`。
+
 **触发方式（都只认 `main`）：**
 
 - 在 `main` 的提交上推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`）；
@@ -108,6 +123,7 @@ docker compose pull && docker compose up -d
 
 服务端按超级管理员设置的周期（每天、每周或只手动）读取 GitHub Releases（`https://api.github.com/repos/mqttsnet/thingprism/releases`），找出所选渠道（正式版，或包括 `-rc` 的预览版）上最新的版本，和自己的版本比较。服务端从不自己安装更新：不需要也不获取宿主机的 Docker socket，桌面版也不替用户运行安装包。
 
+- **语言**：这些界面按浏览器（桌面版是系统）的语言显示中文或英文，发行说明按上文「发行说明是中英双语的」挑读者语言的部分。
 - **在哪里看到**：有新版本时，超级管理员在侧边栏底部看到「有新版本」，每个版本在每个浏览器里自动弹出一次「发现新版本」，里面有发行说明、这台服务对应的更新命令或安装包（桌面版按系统和架构挑出 dmg、exe/msi、deb/rpm/AppImage）、数据如何保留，以及「跳过此版本」「稍后」。「设置 → 关于与诊断」可以立即检查、改周期和渠道、恢复被跳过的版本。系统通知订阅 `updates.service.on_new_release`，每个更新的版本只通知一次（记在 `update_state.announced_version`），跳过的版本不通知。
 - **周期与多进程**：检查结果和设置存在 `update_state` 单行表里。到期的检查由一个进程用条件更新领取（5 分钟租约），团队模式多个进程也只请求一次。新装的服务启动 1 分钟后第一次检查；失败的检查 1 小时后重试，界面显示原因（网络不通、GitHub 限流等），保留上一次的结果。手动检查 10 秒内重复点只返回刚才的结果。
 - **请求的内容**：只发一个带 `User-Agent: ThingPrism/<版本>` 的 GET，不带任何安装或用户信息。

@@ -81,6 +81,46 @@ def test_versions_order_like_semantic_versioning() -> None:
     assert releases.version_key("1.2") is None
 
 
+BILINGUAL = """<!-- install -->
+## Desktop apps
+
+| Platform | File |
+| --- | --- |
+| macOS | ThingPrism_0.0.5_aarch64.dmg |
+<!-- /install -->
+
+<!-- lang:zh-CN -->
+## 更新内容
+
+- 版本更新提醒
+<!-- lang:en -->
+## What's new
+
+- Update reminders
+<!-- lang:* -->
+
+## What's Changed
+* updates: tell super admins about new releases by @someone in #37
+"""
+
+
+def test_release_notes_are_split_by_language() -> None:
+    notes, by_language = releases.split_notes(BILINGUAL)
+    assert list(by_language) == ["zh-CN", "en"]
+    changes = "## What's Changed\n* updates: tell super admins about new releases by @someone in #37"
+    assert by_language["zh-CN"] == f"## 更新内容\n\n- 版本更新提醒\n\n{changes}"
+    assert "What's new" not in by_language["zh-CN"] and "更新内容" not in by_language["en"]
+    assert by_language["en"].startswith("## What's new") and by_language["en"].endswith("in #37")
+    # Without a language: every part, never the install steps or the markers.
+    assert "更新内容" in notes and "What's new" in notes and "What's Changed" in notes
+    assert "Desktop apps" not in notes and "<!--" not in notes
+
+    # Notes without markers are for everyone, as published.
+    assert releases.split_notes("## Fixes\r\n\r\n- one") == ("## Fixes\n\n- one", {})
+    # An inline comment is text, not a marker.
+    assert releases.split_notes("see <!-- lang:en --> here") == ("see <!-- lang:en --> here", {})
+
+
 def test_owner_checks_for_a_new_release(client: TestClient, owner: dict, github: FakeGitHub) -> None:
     status = client.get("/api/updates").json()
     assert status["current_version"] == "0.0.4"
@@ -130,6 +170,14 @@ def test_skipping_a_version_waits_for_the_next(
     status = client.post("/api/updates/check").json()
     assert status["latest"]["version"] == "0.0.6"
     assert status["update_available"] and not status["skipped"]
+
+
+def test_the_notes_come_in_each_language(client: TestClient, owner: dict, github: FakeGitHub) -> None:
+    github.releases = [{**_release("v0.0.5"), "body": BILINGUAL}]
+    latest = client.post("/api/updates/check").json()["latest"]
+    assert set(latest["notes_by_language"]) == {"zh-CN", "en"}
+    assert latest["notes_by_language"]["en"].startswith("## What's new")
+    assert "Desktop apps" not in latest["notes"]
 
 
 def test_preview_channel_offers_release_candidates(
@@ -369,7 +417,16 @@ def test_the_desktop_app_is_offered_its_installers(
     app.state.update_context = _context(app, deployment="desktop", system=system, machine=machine)
     status = client.post("/api/updates/check").json()
     assert [d["name"] for d in status["downloads"]] == expected
-    assert all(d["url"].startswith("https://github.com/") and d["label"] for d in status["downloads"])
+    assert all(d["url"].startswith("https://github.com/") for d in status["downloads"])
+    kinds = {
+        "dmg": ".dmg",
+        "setup-exe": "-setup.exe",
+        "msi": ".msi",
+        "appimage": ".AppImage",
+        "deb": ".deb",
+        "rpm": ".rpm",
+    }
+    assert all(d["name"].endswith(kinds[d["kind"]]) for d in status["downloads"])
 
 
 def _forget_last_check(app: FastAPI) -> None:

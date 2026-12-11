@@ -22,6 +22,7 @@ from thingprism.modules.identity.schemas import UserOut
 from .models import UpdateState
 from .schemas import (
     Deployment,
+    InstallerKind,
     UpdateDownload,
     UpdateError,
     UpdateRelease,
@@ -254,6 +255,7 @@ def _stored(release: Release) -> dict:
         "version": release.version,
         "name": release.name,
         "notes": release.notes,
+        "notes_by_language": release.notes_by_language,
         "url": release.url,
         "published_at": release.published_at.isoformat() if release.published_at else None,
         "prerelease": release.prerelease,
@@ -269,22 +271,19 @@ def _release(stored: dict | None) -> UpdateRelease | None:
 
 # The desktop installers of a release (scripts/release/desktop-assets.mjs names them), per system
 # and architecture as Python reports them, in the order they are offered.
-_INSTALLERS: dict[tuple[str, str], list[tuple[str, str]]] = {
-    ("Darwin", "arm64"): [(r"_aarch64\.dmg$", "macOS（Apple 芯片）磁盘映像")],
-    ("Darwin", "x86_64"): [(r"_x64\.dmg$", "macOS（Intel）磁盘映像")],
-    ("Windows", "AMD64"): [
-        (r"_x64-setup\.exe$", "Windows 安装程序"),
-        (r"_x64_[a-z]{2}-[A-Z]{2}\.msi$", "Windows MSI 安装包"),
-    ],
+_INSTALLERS: dict[tuple[str, str], list[tuple[str, InstallerKind]]] = {
+    ("Darwin", "arm64"): [(r"_aarch64\.dmg$", "dmg")],
+    ("Darwin", "x86_64"): [(r"_x64\.dmg$", "dmg")],
+    ("Windows", "AMD64"): [(r"_x64-setup\.exe$", "setup-exe"), (r"_x64_[a-z]{2}-[A-Z]{2}\.msi$", "msi")],
     ("Linux", "x86_64"): [
-        (r"_amd64\.AppImage$", "AppImage"),
-        (r"_amd64\.deb$", "deb（Debian、Ubuntu）"),
-        (r"\.x86_64\.rpm$", "rpm（Fedora、RHEL、openSUSE）"),
+        (r"_amd64\.AppImage$", "appimage"),
+        (r"_amd64\.deb$", "deb"),
+        (r"\.x86_64\.rpm$", "rpm"),
     ],
     ("Linux", "aarch64"): [
-        (r"_aarch64\.AppImage$", "AppImage"),
-        (r"_arm64\.deb$", "deb（Debian、Ubuntu）"),
-        (r"\.aarch64\.rpm$", "rpm（Fedora、RHEL、openSUSE）"),
+        (r"_aarch64\.AppImage$", "appimage"),
+        (r"_arm64\.deb$", "deb"),
+        (r"\.aarch64\.rpm$", "rpm"),
     ],
 }
 
@@ -292,11 +291,11 @@ _INSTALLERS: dict[tuple[str, str], list[tuple[str, str]]] = {
 def _downloads(stored: dict | None, ctx: Context) -> list[UpdateDownload]:
     assets = (stored or {}).get("assets") or []
     found: list[UpdateDownload] = []
-    for pattern, label in _INSTALLERS.get((ctx.system, ctx.machine), []):
+    for pattern, kind in _INSTALLERS.get((ctx.system, ctx.machine), []):
         for asset in assets:
             if re.search(pattern, asset["name"]):
                 found.append(
-                    UpdateDownload(name=asset["name"], label=label, url=asset["url"], size=asset["size"])
+                    UpdateDownload(name=asset["name"], kind=kind, url=asset["url"], size=asset["size"])
                 )
                 break
     return found

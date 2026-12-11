@@ -2,6 +2,7 @@
 import { IconArrowBigUpLines } from '@tabler/icons-vue'
 import { NTooltip } from 'naive-ui'
 import { watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { promptOnce, useUpdateDialog, useUpdates } from './useUpdates'
 
@@ -12,6 +13,7 @@ import { promptOnce, useUpdateDialog, useUpdates } from './useUpdates'
 defineProps<{ collapsed: boolean }>()
 
 const { status, available } = useUpdates()
+const { t } = useI18n()
 const dialog = useUpdateDialog()
 
 watch(
@@ -29,12 +31,12 @@ watch(
       <template #trigger>
         <button type="button" class="entry" data-testid="update-entry" @click="dialog.show()">
           <IconArrowBigUpLines :size="20" stroke="1.7" />
-          <span v-if="!collapsed" class="label">有新版本</span>
+          <span v-if="!collapsed" class="label">{{ t('updates.entry.label') }}</span>
           <span v-if="!collapsed" class="version">v{{ status.latest.version }}</span>
           <span class="dot" aria-hidden="true" />
         </button>
       </template>
-      有新版本 v{{ status.latest.version }}
+      {{ t('updates.entry.tooltip', { version: status.latest.version }) }}
     </NTooltip>
   </div>
 </template>

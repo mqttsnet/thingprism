@@ -10,16 +10,12 @@ export type UpdateSettings = Schemas['UpdateSettingsIn']
 
 const KEY = ['updates'] as const
 
-export const INTERVAL_LABELS: Record<UpdateSettings['interval'], string> = {
-  daily: '每天',
-  weekly: '每周',
-  off: '不自动检查',
-}
+export const INTERVALS: UpdateSettings['interval'][] = ['daily', 'weekly', 'off']
 
-export const DEPLOYMENT_LABELS: Record<UpdateStatus['deployment'], string> = {
-  docker: 'Docker',
-  desktop: '桌面版',
-  source: '源码构建',
+/** A failed check in the reader's language (the server's message is Chinese). */
+export function updateErrorText(t: (key: string) => string, te: (key: string) => boolean, error: Schemas['UpdateError']) {
+  const key = `updates.error.${error.code}`
+  return te(key) ? t(key) : error.message
 }
 
 /**

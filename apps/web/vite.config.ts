@@ -11,7 +11,15 @@ const version: string = JSON.parse(readFileSync(new URL('./package.json', import
 
 export default defineConfig({
   plugins: [vue()],
-  define: { __THINGPRISM_VERSION__: JSON.stringify(version) },
+  define: {
+    __THINGPRISM_VERSION__: JSON.stringify(version),
+    // vue-i18n feature flags: Composition API only, messages compiled without eval, no devtools.
+    __VUE_I18N_FULL_INSTALL__: true,
+    __VUE_I18N_LEGACY_API__: false,
+    __INTLIFY_JIT_COMPILATION__: true,
+    __INTLIFY_DROP_MESSAGE_COMPILER__: false,
+    __INTLIFY_PROD_DEVTOOLS__: false,
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

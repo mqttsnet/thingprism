@@ -6246,8 +6246,11 @@ export interface components {
          * @description An installer of the release for the system this desktop app runs on.
          */
         UpdateDownload: {
-            /** Label */
-            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dmg" | "setup-exe" | "msi" | "appimage" | "deb" | "rpm";
             /** Name */
             name: string;
             /** Size */
@@ -6268,6 +6271,10 @@ export interface components {
             name: string;
             /** Notes */
             notes: string;
+            /** Notes By Language */
+            notes_by_language?: {
+                [key: string]: string;
+            };
             /** Prerelease */
             prerelease: boolean;
             /** Published At */

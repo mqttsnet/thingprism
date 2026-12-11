@@ -10318,8 +10318,16 @@
       "UpdateDownload": {
         "description": "An installer of the release for the system this desktop app runs on.",
         "properties": {
-          "label": {
-            "title": "Label",
+          "kind": {
+            "enum": [
+              "dmg",
+              "setup-exe",
+              "msi",
+              "appimage",
+              "deb",
+              "rpm"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "name": {
@@ -10337,7 +10345,7 @@
         },
         "required": [
           "name",
-          "label",
+          "kind",
           "url",
           "size"
         ],
@@ -10371,6 +10379,13 @@
           "notes": {
             "title": "Notes",
             "type": "string"
+          },
+          "notes_by_language": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Notes By Language",
+            "type": "object"
           },
           "prerelease": {
             "title": "Prerelease",
