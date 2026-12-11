@@ -4,13 +4,15 @@ import math
 import secrets
 import uuid
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request, Response
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
 from thingprism.core.security import (
@@ -25,16 +27,25 @@ from thingprism.core.security import (
 from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
 
-from .models import AuthSession, EmailCode, SystemSettings, User, UserIdentity
+from .models import AuthSession, EmailCode, SignupLink, SystemSettings, User, UserIdentity
 from .schemas import (
+    PLATFORM_ROLE_LABELS,
+    PLATFORM_ROLE_RANK,
     IdentityOut,
     NewUser,
     PasswordChange,
+    PlatformRole,
     ProfileUpdate,
     RegisterIn,
+    RegistrationMode,
     RegistrationSettings,
+    RegistrationStatus,
+    SignupLinkIn,
+    SignupLinkOut,
+    SignupLinkStatus,
     UserOut,
     UserPage,
+    UserStatus,
     UserSummary,
     UserUpdate,
 )
@@ -99,7 +110,14 @@ def change_password(session: Session, user: UserOut, data: PasswordChange, keep_
     session.flush()
 
 
-def create_user(session: Session, data: NewUser, *, is_superadmin: bool = False) -> UserOut:
+def create_user(
+    session: Session,
+    data: NewUser,
+    *,
+    platform_role: PlatformRole = PlatformRole.USER,
+    status: UserStatus = UserStatus.ACTIVE,
+    signup_link_id: uuid.UUID | None = None,
+) -> UserOut:
     email = normalize_email(data.email)
     if session.scalar(select(func.count()).select_from(User).where(User.email == email)):
         raise Conflict("该邮箱已被使用", code="email_taken")
@@ -107,20 +125,32 @@ def create_user(session: Session, data: NewUser, *, is_superadmin: bool = False)
         email=email,
         display_name=data.display_name.strip(),
         password_hash=hash_password(data.password),
-        is_superadmin=is_superadmin,
+        platform_role=platform_role,
+        status=status,
+        signup_link_id=signup_link_id,
     )
     session.add(user)
     session.flush()
     return UserOut.model_validate(user)
 
 
+class AccountUnavailable(Forbidden):
+    """The password is right but the account cannot sign in (yet)."""
+
+
 def authenticate(session: Session, email: str, password: str) -> UserOut | None:
+    """The user, or None when the address or password is wrong. A right password for an account
+    that waits for approval or is disabled raises ``AccountUnavailable`` saying so."""
     user = session.scalar(select(User).where(User.email == normalize_email(email)))
     if user is None:
         verify_password(_DUMMY_HASH, password)
         return None
-    if not user.is_active or not verify_password(user.password_hash, password):
+    if not verify_password(user.password_hash, password):
         return None
+    if user.status == UserStatus.PENDING:
+        raise AccountUnavailable("账号正在等待管理员审核，通过后就可以登录", code="account_pending")
+    if user.status != UserStatus.ACTIVE:
+        raise AccountUnavailable("账号已停用，请联系管理员", code="account_disabled")
     return UserOut.model_validate(user)
 
 
@@ -150,7 +180,7 @@ def user_for_token(session: Session, token: str) -> UserOut | None:
     if row is None:
         return None
     user, auth = row
-    if auth.expires_at <= utcnow() or not user.is_active:
+    if auth.expires_at <= utcnow() or user.status != UserStatus.ACTIVE:
         return None
     return UserOut.model_validate(user)
 
@@ -191,13 +221,25 @@ CurrentUser = Annotated[UserOut, Depends(current_user)]
 OptionalUser = Annotated[UserOut | None, Depends(optional_user)]
 
 
+def at_least(user: UserOut, minimum: PlatformRole) -> bool:
+    return PLATFORM_ROLE_RANK[user.platform_role] >= PLATFORM_ROLE_RANK[minimum]
+
+
+def require_platform_admin(user: CurrentUser) -> UserOut:
+    """FastAPI dependency: the logged-in user if they are a platform admin or super admin, else 403."""
+    if not at_least(user, PlatformRole.ADMIN):
+        raise Forbidden("需要平台管理员权限", code="platform_admin_required")
+    return user
+
+
 def require_superadmin(user: CurrentUser) -> UserOut:
     """FastAPI dependency: the logged-in user if they are a super admin, else 403."""
-    if not user.is_superadmin:
+    if not at_least(user, PlatformRole.SUPERADMIN):
         raise Forbidden("需要超级管理员权限", code="superadmin_required")
     return user
 
 
+PlatformAdmin = Annotated[UserOut, Depends(require_platform_admin)]
 SuperAdmin = Annotated[UserOut, Depends(require_superadmin)]
 
 
@@ -210,6 +252,7 @@ class OAuthRefused(Exception):
     ``no_account``: no user has one of the account's verified addresses, and it is not linked.
     ``no_verified_email``: the account has no verified address to match and is not linked.
     ``account_disabled``: the matching user is deactivated.
+    ``account_pending``: the matching user signed up and waits for approval.
     ``identity_taken``: the account is linked to another user.
     ``other_account_linked``: the user already linked another account of this provider.
     """
@@ -224,7 +267,7 @@ def user_for_profile(session: Session, provider: OAuthProvider, profile: Profile
 
     A linked account signs in as its user. Otherwise the account is matched by its verified
     addresses (primary first) to an existing user and linked to it. Users are never created here:
-    people join a workspace through setup or, later, an invitation.
+    people sign up, are created by a platform admin, or accept an invitation.
     """
     # Every refusal comes before the first write: the callback commits even when it refuses.
     identity = _identity(session, provider, profile.subject)
@@ -237,7 +280,9 @@ def user_for_profile(session: Session, provider: OAuthProvider, profile: Profile
         user = next((found[e] for e in profile.emails if e in found), None)
         if user is None:
             raise OAuthRefused("no_account")
-    if user is None or not user.is_active:
+    if user is not None and user.status == UserStatus.PENDING:
+        raise OAuthRefused("account_pending")
+    if user is None or user.status != UserStatus.ACTIVE:
         raise OAuthRefused("account_disabled")
     if identity is None:
         if _user_identity(session, user.id, provider) is not None:
@@ -303,8 +348,15 @@ _REGISTER = "register"
 def registration_settings(session: Session) -> RegistrationSettings:
     row = session.get(SystemSettings, 1)
     if row is None:
-        return RegistrationSettings(open=False, domains=[])
-    return RegistrationSettings(open=row.registration_open, domains=list(row.registration_domains))
+        return RegistrationSettings(
+            mode=RegistrationMode.CLOSED, email_verification=True, approval_required=False, domains=[]
+        )
+    return RegistrationSettings(
+        mode=row.registration_mode,
+        email_verification=row.email_verification,
+        approval_required=row.approval_required,
+        domains=list(row.registration_domains),
+    )
 
 
 def save_registration_settings(session: Session, actor: UserOut, data: RegistrationSettings) -> None:
@@ -312,18 +364,50 @@ def save_registration_settings(session: Session, actor: UserOut, data: Registrat
     if row is None:
         row = SystemSettings(id=1, updated_at=utcnow())
         session.add(row)
-    row.registration_open = data.open
+    row.registration_mode = data.mode
+    row.email_verification = data.email_verification
+    row.approval_required = data.approval_required
     row.registration_domains = list(data.domains)
     row.updated_at = utcnow()
     row.updated_by = actor.id
     session.flush()
 
 
-def registration_check(session: Session, email: str) -> str:
-    """The normalized address, if a new user may register with it now."""
+def registration_status(session: Session, invite: str | None) -> RegistrationStatus:
+    """What a visitor may do on the sign-up page, with the link code they came with, if any."""
     settings = registration_settings(session)
-    if not settings.open:
+    link = _usable_link(session, invite) if invite and settings.mode != RegistrationMode.CLOSED else None
+    available = settings.mode == RegistrationMode.OPEN or link is not None
+    return RegistrationStatus(
+        mode=settings.mode,
+        available=available,
+        invite=(link is not None) if invite else None,
+        email_verification=settings.email_verification,
+        approval=available and link is None and settings.approval_required,
+        domains=settings.domains,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SignUp:
+    """Who may register now, and how: the address, the link they used, whether they wait."""
+
+    email: str
+    link_id: uuid.UUID | None
+    pending: bool
+    email_verification: bool
+
+
+def registration_check(session: Session, email: str, invite: str | None) -> SignUp:
+    """Whether a new user may register with ``email`` (and link code ``invite``) now."""
+    settings = registration_settings(session)
+    if settings.mode == RegistrationMode.CLOSED:
         raise Forbidden("暂未开放注册，请联系管理员", code="registration_closed")
+    link = _usable_link(session, invite) if invite else None
+    if invite and link is None:
+        raise Forbidden("注册链接无效、已过期或已用完，请向管理员要一个新的", code="invite_invalid")
+    if settings.mode == RegistrationMode.INVITE and link is None:
+        raise Forbidden("需要注册链接或注册码才能注册，请向管理员索取", code="invite_required")
     email = normalize_email(email)
     if settings.domains and email.rpartition("@")[2] not in settings.domains:
         allowed = "、".join(f"@{d}" for d in settings.domains)
@@ -332,7 +416,12 @@ def registration_check(session: Session, email: str) -> str:
         )
     if session.scalar(select(User.id).where(User.email == email)) is not None:
         raise Conflict("该邮箱已注册，请直接登录", code="email_taken")
-    return email
+    return SignUp(
+        email=email,
+        link_id=link.id if link else None,
+        pending=link is None and settings.approval_required,
+        email_verification=settings.email_verification,
+    )
 
 
 def new_code(session: Session, email: str) -> str:
@@ -386,11 +475,129 @@ def store_code(session: Session, email: str, code: str) -> None:
     session.flush()
 
 
-def register(session: Session, data: RegisterIn) -> UserOut:
-    """Create a user from a registration form whose email code checks out."""
-    email = registration_check(session, data.email)
-    _use_code(session, email, data.code)
-    return create_user(session, NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))))
+def register(session: Session, data: RegisterIn) -> tuple[UserOut, bool]:
+    """Create a user from a sign-up form that the current settings allow (and whose email code
+    checks out, when one is required). Returns the user and whether they wait for approval."""
+    signup = registration_check(session, data.email, data.invite)
+    if signup.email_verification:
+        if not data.code:
+            raise AppError("请填写邮箱验证码", code="code_required")
+        _use_code(session, signup.email, data.code)
+    if signup.link_id is not None:
+        _use_link(session, signup.link_id)
+    user = create_user(
+        session,
+        NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))),
+        status=UserStatus.PENDING if signup.pending else UserStatus.ACTIVE,
+        signup_link_id=signup.link_id,
+    )
+    return user, signup.pending
+
+
+# ---------------------------------------------------------------- sign-up links
+
+# No 0/O, 1/I/L: people read these aloud and type them into an app.
+_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+_CODE_LENGTH = 10
+
+
+def _normalize_code(code: str) -> str:
+    return "".join(ch for ch in code.upper() if ch.isascii() and ch.isalnum())
+
+
+def _link_digest(code: str) -> str:
+    return token_digest(f"signup-link:{_normalize_code(code)}")
+
+
+def _link_status(link: SignupLink) -> SignupLinkStatus:
+    if link.revoked_at:
+        return "revoked"
+    if link.expires_at is not None and link.expires_at <= utcnow():
+        return "expired"
+    if link.max_uses is not None and link.used_count >= link.max_uses:
+        return "used_up"
+    return "active"
+
+
+def _usable_link(session: Session, code: str) -> SignupLink | None:
+    if not _normalize_code(code):
+        return None
+    link = session.scalar(select(SignupLink).where(SignupLink.code_digest == _link_digest(code)))
+    return link if link is not None and _link_status(link) == "active" else None
+
+
+def _use_link(session: Session, link_id: uuid.UUID) -> None:
+    """Count one sign-up. The guard in the update keeps two sign-ups from both taking the last use."""
+    now = utcnow()
+    used = session.execute(
+        update(SignupLink)
+        .where(
+            SignupLink.id == link_id,
+            SignupLink.revoked_at.is_(None),
+            or_(SignupLink.max_uses.is_(None), SignupLink.used_count < SignupLink.max_uses),
+            or_(SignupLink.expires_at.is_(None), SignupLink.expires_at > now),
+        )
+        .values(used_count=SignupLink.used_count + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if used.rowcount != 1:  # type: ignore[attr-defined]
+        raise Forbidden("注册链接无效、已过期或已用完，请向管理员要一个新的", code="invite_invalid")
+
+
+def _link_context(link_id: uuid.UUID) -> str:
+    return f"signup-link:{link_id}"
+
+
+def _link_out(link: SignupLink, box: SecretBox, names: dict[uuid.UUID, str]) -> SignupLinkOut:
+    try:
+        code: str | None = box.open(link.code_sealed, context=_link_context(link.id))
+    except SecretUnreadable:
+        code = None
+    return SignupLinkOut(
+        id=link.id,
+        code=code,
+        note=link.note,
+        max_uses=link.max_uses,
+        used_count=link.used_count,
+        expires_at=link.expires_at,
+        created_at=link.created_at,
+        created_by_name=names.get(link.created_by) if link.created_by else None,
+        status=_link_status(link),
+    )
+
+
+def create_signup_link(session: Session, box: SecretBox, actor: UserOut, data: SignupLinkIn) -> SignupLinkOut:
+    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(_CODE_LENGTH))
+    code = f"{raw[:5]}-{raw[5:]}"
+    link = SignupLink(
+        code_digest=_link_digest(code),
+        code_sealed="",
+        note=data.note.strip(),
+        max_uses=data.max_uses,
+        expires_at=utcnow() + timedelta(days=data.days) if data.days else None,
+        created_by=actor.id,
+    )
+    session.add(link)
+    session.flush()
+    link.code_sealed = box.seal(code, context=_link_context(link.id))
+    session.flush()
+    return _link_out(link, box, {actor.id: actor.display_name})
+
+
+def list_signup_links(session: Session, box: SecretBox) -> list[SignupLinkOut]:
+    links = session.scalars(select(SignupLink).order_by(SignupLink.created_at.desc()).limit(200)).all()
+    names = display_names(session, [link.created_by for link in links])
+    return [_link_out(link, box, names) for link in links]
+
+
+def revoke_signup_link(session: Session, box: SecretBox, link_id: uuid.UUID) -> SignupLinkOut:
+    link = session.get(SignupLink, link_id)
+    if link is None:
+        raise NotFound("注册链接不存在", code="signup_link_not_found")
+    if link.revoked_at is None:
+        link.revoked_at = utcnow()
+        session.flush()
+    return _link_out(link, box, display_names(session, [link.created_by]))
 
 
 def _use_code(session: Session, email: str, code: str) -> None:
@@ -418,48 +625,157 @@ def _code_digest(email: str, code: str) -> str:
 
 
 # ---------------------------------------------------------------- user administration
+# Super admins manage everyone. Platform admins manage users with the ``user`` role only and never
+# change platform roles. Nobody disables, demotes or resets themselves here.
 
 
-def list_users(session: Session, *, q: str | None, limit: int, offset: int) -> UserPage:
+def list_users(
+    session: Session,
+    *,
+    q: str | None,
+    status: UserStatus | None = None,
+    role: PlatformRole | None = None,
+    link_id: uuid.UUID | None = None,
+    limit: int,
+    offset: int,
+) -> UserPage:
     query = select(User)
     if q and q.strip():
-        pattern = f"%{q.strip().lower()}%"
-        query = query.where(
-            or_(func.lower(User.email).like(pattern), func.lower(User.display_name).like(pattern))
-        )
+        query = query.where(User.id.in_(user_ids_matching(session, q)))
+    if status is not None:
+        query = query.where(User.status == status)
+    if role is not None:
+        query = query.where(User.platform_role == role)
+    if link_id is not None:
+        query = query.where(User.signup_link_id == link_id)
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
-    users = session.scalars(query.order_by(User.created_at, User.id).limit(limit).offset(offset)).all()
-    return UserPage(items=_summaries(session, users), total=total)
+    # Sign-ups waiting for approval first, then the newest.
+    pending_first = case((User.status == UserStatus.PENDING, 0), else_=1)
+    users = session.scalars(
+        query.order_by(pending_first, User.created_at.desc(), User.id).limit(limit).offset(offset)
+    ).all()
+    pending = session.scalar(select(func.count()).select_from(User).where(User.status == UserStatus.PENDING))
+    return UserPage(items=_summaries(session, users), total=total, pending=pending or 0)
+
+
+def user_ids_matching(session: Session, q: str) -> list[uuid.UUID]:
+    """Users whose name or address contains ``q``."""
+    pattern = f"%{q.strip().lower()}%"
+    return list(
+        session.scalars(
+            select(User.id).where(
+                or_(func.lower(User.email).like(pattern), func.lower(User.display_name).like(pattern))
+            )
+        )
+    )
 
 
 def user_summary(session: Session, user_id: uuid.UUID) -> UserSummary:
     return _summaries(session, [_user(session, user_id)])[0]
 
 
+def _check_manage(actor: UserOut, user: User) -> None:
+    if user.id == actor.id:
+        raise Forbidden("不能在这里修改自己的状态、角色或密码", code="cannot_change_self")
+    if not at_least(actor, PlatformRole.SUPERADMIN) and user.platform_role != PlatformRole.USER:
+        label = PLATFORM_ROLE_LABELS[user.platform_role]
+        raise Forbidden(f"只有超级管理员可以管理{label}", code="superadmin_required")
+
+
+def check_new_user_role(actor: UserOut, role: PlatformRole) -> None:
+    if role != PlatformRole.USER and not at_least(actor, PlatformRole.SUPERADMIN):
+        raise Forbidden("只有超级管理员可以设置平台角色", code="superadmin_required")
+
+
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
     user = _user(session, user_id)
-    if user.id == actor.id and (data.is_active is False or data.is_superadmin is False):
-        raise Forbidden("不能停用自己，也不能取消自己的超级管理员", code="cannot_change_self")
+    if not (user.id == actor.id and data.status is None and data.platform_role is None):
+        _check_manage(actor, user)  # renaming oneself is fine
+    if data.platform_role is not None and data.platform_role != user.platform_role:
+        check_new_user_role(actor, data.platform_role)
+        user.platform_role = data.platform_role
+    if data.status is not None and data.status != user.status:
+        if UserStatus.PENDING in (user.status, data.status):
+            raise AppError("待审核的用户请用「通过」或「拒绝」处理", code="user_pending")
+        user.status = data.status
+        if data.status == UserStatus.DISABLED:
+            session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     if data.display_name is not None:
         user.display_name = data.display_name.strip()
-    if data.is_superadmin is not None:
-        user.is_superadmin = data.is_superadmin
-    if data.is_active is not None:
-        user.is_active = data.is_active
-        if not data.is_active:
-            session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     session.flush()
     return user_summary(session, user.id)
+
+
+def approve_user(session: Session, actor: UserOut, user_id: uuid.UUID) -> UserOut:
+    """Let a pending sign-up in. The caller gives them their own workspace."""
+    user = _pending(session, actor, user_id)
+    user.status = UserStatus.ACTIVE
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def reject_user(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
+    """Delete a pending sign-up. Nothing else exists for them yet; the address may sign up again."""
+    session.delete(_pending(session, actor, user_id))
+    session.flush()
+
+
+def _pending(session: Session, actor: UserOut, user_id: uuid.UUID) -> User:
+    user = _user(session, user_id)
+    _check_manage(actor, user)
+    if user.status != UserStatus.PENDING:
+        raise Conflict("这个用户不在待审核状态", code="user_not_pending")
+    return user
+
+
+def approval_message(user: UserOut, login_url: str | None) -> Mail:
+    where = f"\n\n登录地址：{login_url}" if login_url else ""
+    return Mail(
+        to=user.email,
+        subject="ThingPrism 账号已通过审核",
+        text=f"{user.display_name}，你好：\n\n你的 ThingPrism 账号已通过审核，现在可以登录了。{where}\n",
+    )
 
 
 def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password: str) -> None:
     """Set another user's password and sign them out everywhere."""
     user = _user(session, user_id)
-    if user.id == actor.id:
-        raise Forbidden("不能在这里重置自己的密码", code="cannot_change_self")
+    _check_manage(actor, user)
     user.password_hash = hash_password(password)
     session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     session.flush()
+
+
+# ---------------------------------------------------------------- command line (recovery)
+
+
+def reset_password(session: Session, email: str, password: str) -> UserOut:
+    """Set a password and sign the user out everywhere. A disabled or pending account is activated,
+    so whoever runs this on the server can always get back in."""
+    user = _by_email(session, email)
+    user.password_hash = hash_password(password)
+    user.status = UserStatus.ACTIVE
+    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def set_platform_role(session: Session, email: str, role: PlatformRole) -> UserOut:
+    user = _by_email(session, email)
+    user.platform_role = role
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def all_users(session: Session) -> list[UserSummary]:
+    return _summaries(session, session.scalars(select(User).order_by(User.created_at, User.id)).all())
+
+
+def _by_email(session: Session, email: str) -> User:
+    user = session.scalar(select(User).where(User.email == normalize_email(email)))
+    if user is None:
+        raise NotFound(f"没有这个用户：{email}", code="user_not_found")
+    return user
 
 
 def _user(session: Session, user_id: uuid.UUID) -> User:
@@ -484,11 +800,12 @@ def _summaries(session: Session, users: Collection[User]) -> list[UserSummary]:
             id=u.id,
             email=u.email,
             display_name=u.display_name,
-            is_active=u.is_active,
-            is_superadmin=u.is_superadmin,
+            platform_role=u.platform_role,
+            status=u.status,
             created_at=u.created_at,
             last_login_at=u.last_login_at,
             providers=linked.get(u.id, []),
+            signup_link_id=u.signup_link_id,
         )
         for u in users
     ]

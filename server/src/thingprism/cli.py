@@ -1,8 +1,10 @@
-"""Command line: ``thingprism api | all | runner | migrate | openapi``.
+"""Command line: ``thingprism api | all | runner | migrate | users | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
 process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
 server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
+``users`` lists users and gets an administrator back in (a new password, a platform role) from the
+server's own shell, e.g. ``docker exec -it thingprism thingprism users reset-password me@example.com``.
 """
 
 import argparse
@@ -74,6 +76,19 @@ def main(argv: list[str] | None = None) -> None:
     legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
     legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
+    users = commands.add_parser("users", help="list users, reset a password, set a platform role")
+    user_commands = users.add_subparsers(dest="action", required=True)
+    user_commands.add_parser("list", help="every user with platform role and status")
+    reset = user_commands.add_parser(
+        "reset-password",
+        help="set a new password (generated unless --stdin), sign the user out, make the account active",
+    )
+    reset.add_argument("email")
+    reset.add_argument("--stdin", action="store_true", help="read the new password from standard input")
+    role = user_commands.add_parser("set-role", help="give a user a platform role")
+    role.add_argument("email")
+    role.add_argument("role", choices=["superadmin", "admin", "user"])
+
     openapi = commands.add_parser("openapi", help="write the OpenAPI document")
     openapi.add_argument("--output", type=Path, default=None)
 
@@ -108,6 +123,8 @@ def _run(args: argparse.Namespace) -> None:
         _write_openapi(args.output)
     elif args.command == "import-legacy":
         _import_legacy(args)
+    elif args.command == "users":
+        _users(args)
 
 
 APP = "thingprism.app:create_app"
@@ -210,6 +227,45 @@ def _import_legacy(args: argparse.Namespace) -> None:
             session.rollback()
             raise SystemExit(exc.message) from None
     print("\n".join(report.lines()))
+
+
+def _users(args: argparse.Namespace) -> None:
+    import secrets
+
+    from thingprism.core.db import create_session_factory
+    from thingprism.core.errors import AppError
+    from thingprism.modules.identity import service as identity
+    from thingprism.modules.identity.schemas import PLATFORM_ROLE_LABELS, PlatformRole
+
+    settings = Settings()
+    settings.ensure_data_dir()
+    engine = create_db_engine(settings.resolved_database_url)
+    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
+    with create_session_factory(engine)() as session:
+        try:
+            if args.action == "list":
+                for u in identity.all_users(session):
+                    print(
+                        f"{u.email}\t{u.display_name}\t{PLATFORM_ROLE_LABELS[u.platform_role]}\t{u.status.value}"
+                    )
+                return
+            if args.action == "reset-password":
+                generated = not args.stdin
+                password = secrets.token_urlsafe(12) if generated else sys.stdin.readline().rstrip("\n")
+                if len(password) < 10:
+                    raise SystemExit("密码至少 10 个字符")
+                user = identity.reset_password(session, args.email, password)
+                session.commit()
+                print(f"已重置 {user.email} 的密码，原有登录已全部退出，账号可以登录。")
+                if generated:
+                    print(f"新密码：{password}")
+                return
+            user = identity.set_platform_role(session, args.email, PlatformRole(args.role))
+            session.commit()
+            print(f"{user.email} 现在是{PLATFORM_ROLE_LABELS[user.platform_role]}。")
+        except AppError as exc:
+            session.rollback()
+            raise SystemExit(exc.message) from None
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:

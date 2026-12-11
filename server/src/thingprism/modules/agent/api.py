@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .runner import AgentRunner
@@ -25,7 +25,12 @@ from .schemas import (
     ToolInfo,
 )
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}/agent", tags=["agent"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.AI))],
+    prefix="/api/workspaces/{workspace_id}/agent",
+    tags=["agent"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
 
@@ -56,7 +61,7 @@ def list_templates(ctx: Viewer) -> list[TemplateOut]:
 @router.get("/tools", operation_id="listAgentTools")
 def list_tools(ctx: Viewer) -> list[ToolInfo]:
     """Every tool, with the role it needs (the same tools are offered over MCP)."""
-    return service.tool_infos()
+    return service.tool_infos(ctx)
 
 
 @router.get("/tasks", operation_id="listAgentTasks")

@@ -301,7 +301,7 @@ def test_a_disabled_user_cannot_sign_in(
 ) -> None:
     logged_out(client)
     with client.app.state.engine.begin() as conn:  # type: ignore[attr-defined]
-        conn.execute(text("UPDATE users SET is_active = :off"), {"off": False})
+        conn.execute(text("UPDATE users SET status = 'disabled'"))
 
     response = sign_in(client, providers, "github", owner_on_github((OWNER["email"], True)))
 

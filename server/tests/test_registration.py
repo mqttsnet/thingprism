@@ -1,4 +1,6 @@
-"""Signing up with an email code, under the registration settings super admins control."""
+"""Signing up with an email code, under the registration settings super admins control.
+
+Sign-up links, approval and sign-up without email are in ``test_platform_users.py``."""
 
 from datetime import timedelta
 
@@ -15,10 +17,32 @@ from .fakes import FakeMailer
 NEW = {"email": "new.person@example.com", "display_name": "New Person", "password": "new person password"}
 
 
-def set_registration(client: TestClient, open: bool = True, domains: list[str] | None = None) -> dict:
-    response = client.put("/api/admin/system/registration", json={"open": open, "domains": domains or []})
+def registration(
+    mode: str = "open", *, verify: bool = True, approval: bool = False, domains: list[str] | None = None
+) -> dict:
+    return {
+        "mode": mode,
+        "email_verification": verify,
+        "approval_required": approval,
+        "domains": domains or [],
+    }
+
+
+def set_registration(client: TestClient, open: bool = True, domains: list[str] | None = None, **kw) -> dict:
+    body = registration("open" if open else "closed", domains=domains, **kw)
+    response = client.put("/api/admin/system/registration", json=body)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+OPEN = {
+    "mode": "open",
+    "available": True,
+    "invite": None,
+    "email_verification": True,
+    "approval": False,
+    "domains": [],
+}
 
 
 def visitor(app: FastAPI) -> TestClient:
@@ -36,7 +60,7 @@ def age_codes(app: FastAPI, seconds: int) -> None:
 
 def test_registration_is_closed_by_default(client: TestClient, owner: dict, mailer: FakeMailer) -> None:
     guest = visitor(client.app)  # type: ignore[arg-type]
-    assert guest.get("/api/register").json() == {"open": False, "domains": []}
+    assert guest.get("/api/register").json() == {**OPEN, "mode": "closed", "available": False}
 
     response = guest.post("/api/register/code", json={"email": NEW["email"]})
 
@@ -46,10 +70,12 @@ def test_registration_is_closed_by_default(client: TestClient, owner: dict, mail
 
 
 def test_opening_registration_needs_mail(client: TestClient, owner: dict) -> None:
-    response = client.put("/api/admin/system/registration", json={"open": True, "domains": []})
+    response = client.put("/api/admin/system/registration", json=registration())
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "mail_not_configured"
+    # Without email verification it needs no mail server.
+    assert client.put("/api/admin/system/registration", json=registration(verify=False)).status_code == 200
 
 
 def test_sign_up_with_an_email_code(
@@ -57,7 +83,7 @@ def test_sign_up_with_an_email_code(
 ) -> None:
     set_registration(client)
     guest = visitor(app)
-    assert guest.get("/api/register").json() == {"open": True, "domains": []}
+    assert guest.get("/api/register").json() == OPEN
 
     sent = guest.post("/api/register/code", json={"email": " New.Person@Example.com "})
     assert sent.status_code == 202, sent.text
@@ -69,7 +95,8 @@ def test_sign_up_with_an_email_code(
     response = guest.post("/api/register", json={**NEW, "code": code})
 
     assert response.status_code == 200, response.text
-    assert response.json()["is_superadmin"] is False
+    assert response.json()["pending"] is False
+    assert response.json()["user"]["platform_role"] == "user"
     assert guest.get("/api/auth/me").json()["email"] == NEW["email"]
     workspaces = guest.get("/api/workspaces").json()
     assert [(w["name"], w["role"]) for w in workspaces] == [("New Person 的工作区", "owner")]
@@ -160,7 +187,7 @@ def test_allowed_domains(client: TestClient, app: FastAPI, owner: dict, mailer: 
     assert "@example.com" in refused.json()["error"]["message"]
     assert guest.post("/api/register/code", json={"email": "a@corp.example.org"}).status_code == 202
 
-    bad = client.put("/api/admin/system/registration", json={"open": True, "domains": ["not a domain"]})
+    bad = client.put("/api/admin/system/registration", json=registration(domains=["not a domain"]))
     assert bad.status_code == 422
 
 

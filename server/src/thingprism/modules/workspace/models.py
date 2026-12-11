@@ -1,13 +1,14 @@
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import Enum, ForeignKey, String
+from sqlalchemy import JSON, Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped
 from thingprism.core.ids import uuid7
 
-from .schemas import Role
+from .schemas import Feature, Role
 
 
 class Workspace(Timestamped, Base):
@@ -15,6 +16,25 @@ class Workspace(Timestamped, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     name: Mapped[str] = mapped_column(String(80))
+    features: Mapped[list[Any]] = mapped_column(JSON, default=lambda: [f.value for f in Feature])
+    """``Feature`` values this workspace may use (set by platform admins). ``create_workspace`` sets
+    them from the defaults for new workspaces."""
+    max_members: Mapped[int | None]
+    max_accounts: Mapped[int | None]
+
+
+class WorkspaceDefaults(Base):
+    """Features and limits new workspaces start with. A single row, ``id = 1``; none means all
+    features and no limits."""
+
+    __tablename__ = "workspace_defaults"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    features: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    max_members: Mapped[int | None]
+    max_accounts: Mapped[int | None]
+    updated_at: Mapped[datetime]
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class Membership(Timestamped, Base):

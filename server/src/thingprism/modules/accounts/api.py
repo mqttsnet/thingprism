@@ -9,8 +9,8 @@ from thingprism.core.errors import ERROR_RESPONSES, AppError, Forbidden
 from thingprism.integrations import proxies as proxy_check
 from thingprism.modules.audit.schemas import AuditPage
 from thingprism.modules.publishing import service as publishing
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 from thingprism.runner.protocol import ALLOWED_KEYS
 
 from . import service
@@ -51,7 +51,12 @@ from .schemas import (
     SessionStart,
 )
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["accounts"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["accounts"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
 Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]

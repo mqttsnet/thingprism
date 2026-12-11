@@ -791,11 +791,30 @@ def import_accounts(
     return AccountImportResult(created=_accounts_out(session, ctx, created), skipped=skipped)
 
 
+def account_counts(session: Session, workspace_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Platform accounts per workspace (for platform admins and limits)."""
+    if not workspace_ids:
+        return {}
+    rows = session.execute(
+        select(PlatformAccount.workspace_id, func.count())
+        .where(PlatformAccount.workspace_id.in_(workspace_ids))
+        .group_by(PlatformAccount.workspace_id)
+    )
+    return {workspace_id: count for workspace_id, count in rows}
+
+
+def _check_account_limit(session: Session, ctx: WorkspaceContext) -> None:
+    limit = workspace.account_limit(session, ctx.workspace_id)
+    if limit is not None and account_counts(session, [ctx.workspace_id]).get(ctx.workspace_id, 0) >= limit:
+        raise Conflict(f"这个工作区最多 {limit} 个平台账号，已经满了。请联系平台管理员", code="account_limit")
+
+
 def _new_account(
     session: Session, ctx: WorkspaceContext, data: AccountIn, *, embedded: bool
 ) -> PlatformAccount:
     if not data.name.strip():
         raise AppError("账号名称不能为空", code="name_required")
+    _check_account_limit(session, ctx)
     platforms.platform(data.platform)
     _check_owner(session, ctx, data.owner_id)
     official = platforms.is_official(data.platform)

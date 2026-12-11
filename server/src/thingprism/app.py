@@ -20,6 +20,7 @@ from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
+from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import CSRFMiddleware, new_token
 from thingprism.integrations.mail import Server, SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
@@ -142,6 +143,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
     app.state.system_mailer = _system_mailer(settings)
+    # Per client address: sign-ups and emailed codes (each code request also counts per address).
+    app.state.signup_limits = {"register": RateLimit(10, 3600), "code": RateLimit(20, 3600)}
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
@@ -167,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(channels_api.router)
     app.include_router(channels_api.public)
     app.include_router(mcp_api.router)
+    app.include_router(mcp_api.protocol)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

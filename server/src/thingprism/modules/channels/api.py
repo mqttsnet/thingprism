@@ -8,8 +8,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity.service import OptionalUser
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import (
@@ -23,7 +23,12 @@ from .schemas import (
     TargetIn,
 )
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["channels"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["channels"],
+    responses=ERROR_RESPONSES,
+)
 public = APIRouter(prefix="/api/channels", tags=["channels"], responses=ERROR_RESPONSES)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]

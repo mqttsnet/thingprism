@@ -8,8 +8,8 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import BrowserSessionOut, SessionKind
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import (
@@ -26,7 +26,10 @@ from .schemas import (
 )
 
 router = APIRouter(
-    prefix="/api/workspaces/{workspace_id}/publish", tags=["publishing"], responses=ERROR_RESPONSES
+    dependencies=[Depends(requires_feature(Feature.PUBLISHING))],
+    prefix="/api/workspaces/{workspace_id}/publish",
+    tags=["publishing"],
+    responses=ERROR_RESPONSES,
 )
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]

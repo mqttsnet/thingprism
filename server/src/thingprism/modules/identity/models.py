@@ -1,12 +1,19 @@
+import enum
 import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint, false
+from sqlalchemy import JSON, Enum, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped
 from thingprism.core.ids import uuid7
+
+from .schemas import PlatformRole, RegistrationMode, UserStatus
+
+
+def _enum(kind: type[enum.StrEnum], name: str) -> Enum:
+    return Enum(kind, name=name, native_enum=False, length=16, values_callable=lambda e: [m.value for m in e])
 
 
 class User(Timestamped, Base):
@@ -16,9 +23,17 @@ class User(Timestamped, Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)
     display_name: Mapped[str] = mapped_column(String(80))
     password_hash: Mapped[str] = mapped_column(String(255))
-    is_active: Mapped[bool] = mapped_column(default=True)
-    is_superadmin: Mapped[bool] = mapped_column(default=False, server_default=false())
-    """Manages users and registration for the whole installation, beyond any workspace role."""
+    platform_role: Mapped[PlatformRole] = mapped_column(
+        _enum(PlatformRole, "platform_role"),
+        default=PlatformRole.USER,
+        server_default=PlatformRole.USER.value,
+    )
+    """What the user may manage on this installation, beyond any workspace role."""
+    status: Mapped[UserStatus] = mapped_column(
+        _enum(UserStatus, "user_status"), default=UserStatus.ACTIVE, server_default=UserStatus.ACTIVE.value
+    )
+    signup_link_id: Mapped[uuid.UUID | None]
+    """The sign-up link the user registered with. Links are revoked, never deleted."""
     last_login_at: Mapped[datetime | None]
 
 
@@ -70,8 +85,30 @@ class SystemSettings(Base):
     __tablename__ = "system_settings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    registration_open: Mapped[bool] = mapped_column(default=False)
+    registration_mode: Mapped[RegistrationMode] = mapped_column(
+        _enum(RegistrationMode, "registration_mode"), default=RegistrationMode.CLOSED
+    )
+    email_verification: Mapped[bool] = mapped_column(default=True)
+    approval_required: Mapped[bool] = mapped_column(default=False)
     registration_domains: Mapped[list[Any]] = mapped_column(JSON, default=list)
     """Lowercase domains new users' addresses must be under; empty allows any."""
     updated_at: Mapped[datetime]
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class SignupLink(Timestamped, Base):
+    """A link (or the code in it) that lets people sign up while registration is by link only,
+    and skips approval while it is open. Revoked, never deleted: users keep pointing at it."""
+
+    __tablename__ = "signup_links"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    code_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    code_sealed: Mapped[str] = mapped_column(String(255))
+    """The code sealed with the server's secret key, so admins can copy the link again."""
+    note: Mapped[str] = mapped_column(String(80), default="")
+    max_uses: Mapped[int | None]
+    used_count: Mapped[int] = mapped_column(default=0)
+    expires_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None]

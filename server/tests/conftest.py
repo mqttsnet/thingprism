@@ -74,6 +74,8 @@ def clean_database(app: FastAPI) -> Iterator[None]:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
     app.state.setup_token = SETUP_TOKEN
+    for limit in app.state.signup_limits.values():
+        limit.reset()
 
 
 @pytest.fixture

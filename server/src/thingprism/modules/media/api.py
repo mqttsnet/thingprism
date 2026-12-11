@@ -12,13 +12,18 @@ from thingprism.core.config import Settings
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, AppError, PayloadTooLarge, UnsupportedMediaType
 from thingprism.integrations.storage import LocalBlobStore
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import AssetKind, AssetOut, AssetPage, AssetUpdate
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}/assets", tags=["media"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.CONTENT))],
+    prefix="/api/workspaces/{workspace_id}/assets",
+    tags=["media"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
 

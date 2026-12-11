@@ -7,14 +7,22 @@ from fastapi.responses import JSONResponse, Response
 
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, Forbidden
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import McpInfo, TokenCreate, TokenCreated, TokenOut
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["mcp"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.AI))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["mcp"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
+# The MCP endpoint itself authenticates with a personal access token, not the session cookie, so it
+# lives on its own router; ``service.authenticate`` refuses workspaces without the AI feature.
+protocol = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["mcp"], responses=ERROR_RESPONSES)
 
 
 @router.get("/mcp/info", operation_id="getMcpInfo")
@@ -45,7 +53,7 @@ def _same_origin(request: Request, origin: str | None) -> bool:
     return urlsplit(origin).netloc == request.headers.get("host", "")
 
 
-@router.post("/mcp", include_in_schema=False)
+@protocol.post("/mcp", include_in_schema=False)
 def mcp(
     request: Request,
     workspace_id: uuid.UUID,
