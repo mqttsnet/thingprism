@@ -3,6 +3,7 @@ import {
   IconBuildingStore,
   IconChevronDown,
   IconDeviceDesktop,
+  IconInfoCircle,
   IconLogout,
   IconMenu2,
   IconMoon,
@@ -38,6 +39,8 @@ import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
 import { pickFiles } from './pickFiles'
 import { shellBackground, shellBanners, shellHeader } from './shell'
+import UpdateDialog from './updates/UpdateDialog.vue'
+import UpdateEntry from './updates/UpdateEntry.vue'
 
 const session = useSession()
 const appearance = useAppearance()
@@ -170,6 +173,7 @@ const accountOptions = computed<DropdownOption[]>(() => [
   { key: 'divider', type: 'divider' },
   { key: 'settings-appearance', label: '个人设置', icon: icon(IconUser, 18) },
   { key: 'settings', label: '全部设置', icon: icon(IconSettings, 18) },
+  { key: 'settings-about', label: '关于 ThingPrism', icon: icon(IconInfoCircle, 18) },
   { key: 'divider-2', type: 'divider' },
   { key: 'logout', label: '退出登录', icon: icon(IconLogout, 18) },
 ])
@@ -228,6 +232,7 @@ async function onAccount(key: string) {
       />
 
       <div class="nav-footer">
+        <UpdateEntry v-if="session.user?.is_superadmin" :collapsed="collapsed" />
         <NMenu
           :class="['nav', { collapsed }]"
           :value="inSettings ? 'settings' : null"
@@ -302,6 +307,7 @@ async function onAccount(key: string) {
       </NLayoutContent>
     </NLayout>
 
+    <UpdateDialog v-if="session.user?.is_superadmin" />
     <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
     <template v-if="workspace">
       <component :is="part.component" v-for="part in shellBackground" :key="part.id" :workspace-id="workspaceId" />

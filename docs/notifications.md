@@ -57,7 +57,7 @@
 
 同一页顶部是**这台设备**：是否用系统通知提醒、系统权限状态、发一条测试通知。这项存在浏览器本地，因为系统权限本来就按设备授予。
 
-## 3. 数据模型（迁移 0015）
+## 3. 数据模型（迁移 0016）
 
 ```
 notifications           id · workspace_id? · user_id · category · level · title · detail · link · ref_id · read_at · created_at

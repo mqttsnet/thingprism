@@ -2,10 +2,13 @@
 import { IconCopy, IconPlus } from '@tabler/icons-vue'
 import { NAlert, NButton, NCard, NEmpty, NInput, NModal, NSpin, NTag, useDialog, useMessage } from 'naive-ui'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
+import { BUILD_VERSION } from '@/app/about'
 import { useWorkspace } from '@/app/useWorkspace'
 import { usePlatforms } from '@/features/variants/api'
 import { errorText } from '@/shared/api/client'
+import { server } from '@/shared/api/server'
 import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
@@ -34,6 +37,13 @@ const dockerCommand = computed(() =>
     ? `docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server ${serverUrl} --token ${token.value.token}`
     : '',
 )
+
+/** Runners are updated apart from the server and have to run the same version (runner protocol). */
+const serverVersion = computed(() => server.version ?? BUILD_VERSION)
+const { t } = useI18n()
+function outdated(runner: Runner) {
+  return runner.kind === 'remote' && !!runner.version && runner.version !== serverVersion.value
+}
 
 function platformNames(ids: string[]) {
   return ids.map((id) => platforms.data.value?.find((p) => p.id === id)?.name ?? id).join('、')
@@ -125,6 +135,7 @@ async function copy(text: string) {
             <NTag size="tiny" :bordered="false">{{ r.kind === 'embedded' ? '本机' : '远程' }}</NTag>
             <NTag v-if="r.online" type="success" size="tiny" round>在线</NTag>
             <NTag v-else size="tiny" round>离线</NTag>
+            <NTag v-if="outdated(r)" type="warning" size="tiny" round data-testid="runner-outdated">{{ t('runners.outdated.tag') }}</NTag>
           </div>
           <div class="tp-muted small">
             {{ r.browser ?? '没有检测到浏览器' }}
@@ -133,6 +144,13 @@ async function copy(text: string) {
             <template v-if="r.last_seen_at"> · {{ formatTime(r.last_seen_at) }}联系过</template>
           </div>
           <div v-if="r.platforms.length" class="tp-muted small">支持：{{ platformNames(r.platforms) }}</div>
+          <NAlert v-if="outdated(r)" type="warning" :show-icon="false" class="small">
+            <i18n-t keypath="runners.outdated.text" scope="global">
+              <template #runner>{{ r.version }}</template>
+              <template #server>{{ serverVersion }}</template>
+              <template #pull><code>docker pull mqttsnet/thingprism:latest</code></template>
+            </i18n-t>
+          </NAlert>
           <NAlert v-if="r.online && !r.browser" type="warning" :show-icon="false" class="small">
             这台机器上没有找到浏览器。在它上面运行 <code>playwright install --with-deps --no-shell chromium</code> 后重启执行节点。
           </NAlert>

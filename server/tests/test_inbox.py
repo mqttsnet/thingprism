@@ -15,6 +15,8 @@ from thingprism.modules.identity.models import User
 from thingprism.modules.notifications import service
 from thingprism.modules.notifications.models import Notification, NotificationEvent
 from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.updates import service as updates
+from thingprism.modules.updates.schemas import UpdateRelease
 
 from .conftest import OWNER, add_member, login_as, use_csrf
 from .test_notifications import configure
@@ -259,6 +261,29 @@ def test_server_wide_notices_reach_super_admins_in_every_workspace(
     assert inbox(client, workspace_id)["items"] == []
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
     assert "system_update" not in [c["key"] for c in prefs["categories"]]
+
+
+def test_the_update_check_tells_super_admins_about_a_new_release(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    release = UpdateRelease(
+        version="0.0.9",
+        name="ThingPrism 0.0.9",
+        notes="- 通知中心",
+        url="https://github.com/mqttsnet/thingprism/releases/tag/v0.0.9",
+        published_at=None,
+        prerelease=False,
+    )
+    assert service.on_new_release in updates._announcers  # pyright: ignore[reportPrivateUsage]
+    with app.state.session_factory.begin() as session:
+        service.on_new_release(session, release)
+
+    [item] = inbox(client, workspace_id)["items"]
+    assert (item["category"], item["title"], item["link"]) == (
+        "system_update",
+        "ThingPrism 0.0.9 可以更新了",
+        "/w/-/settings/about",
+    )
 
 
 # ---------------------------------------------------------------- preferences

@@ -33,6 +33,8 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
+from thingprism.modules.updates import service as updates
+from thingprism.modules.updates.schemas import UpdateRelease
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -620,6 +622,21 @@ WATCHED = {
 }
 
 audit.subscribe(on_audit)
+
+
+def on_new_release(session: Session, release: UpdateRelease) -> None:
+    """A newer ThingPrism is out: tell the super admins, in every workspace. The update check
+    announces each release once and leaves out the ones they chose to skip."""
+    notify_superadmins(
+        session,
+        Category.SYSTEM_UPDATE,
+        title=f"ThingPrism {release.version} 可以更新了",
+        detail="到「设置 → 关于与诊断」看更新内容和升级方法",
+        link="/w/-/settings/about",
+    )
+
+
+updates.on_new_release(on_new_release)
 
 
 def check_runners(session: Session, now: datetime) -> int:

@@ -13,6 +13,7 @@ import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
 import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
+import ServerNotice from './updates/ServerNotice.vue'
 
 const appearance = useAppearance()
 const palette = computed(() => (appearance.dark ? darkPalette : lightPalette))
@@ -35,10 +36,12 @@ watchEffect(() => {
   >
     <NGlobalStyle />
     <NMessageProvider>
-      <!-- Toasts start under the 64px header, so the bell and the account menu stay reachable. -->
+      <!-- Toasts (new notifications, a server update) start under the 64px header, so the bell and the
+           account menu stay reachable. -->
       <NNotificationProvider placement="top-right" :max="4" :container-style="{ top: '72px' }">
         <NDialogProvider>
           <RouterView />
+          <ServerNotice />
         </NDialogProvider>
       </NNotificationProvider>
     </NMessageProvider>

@@ -68,6 +68,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM browser AS runtime
 ARG VERSION=0.0.0
 ARG COMMIT=unknown
+# How the update dialog tells the deployer to update: `docker` (pull the published image) or
+# `source` (`make image` passes it: rebuild from the checkout with scripts/update-source.sh).
+ARG DEPLOYMENT=docker
 LABEL org.opencontainers.image.title="ThingPrism" \
       org.opencontainers.image.description="Self-hosted AI content operations workbench" \
       org.opencontainers.image.source="https://github.com/mqttsnet/thingprism" \
@@ -81,6 +84,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     THINGPRISM_HOST=0.0.0.0 \
     THINGPRISM_PORT=8736 \
     THINGPRISM_WEB_DIST=/opt/thingprism/web \
+    THINGPRISM_DEPLOYMENT=${DEPLOYMENT} \
     THINGPRISM_COMMIT=${COMMIT}
 RUN groupadd --system --gid 10001 thingprism \
  && useradd --system --uid 10001 --gid thingprism --home-dir /data --shell /usr/sbin/nologin thingprism \
