@@ -18,6 +18,7 @@ from thingprism.modules.metrics import models as metrics_models
 from thingprism.modules.notifications import models as notifications_models
 from thingprism.modules.publishing import models as publishing_models
 from thingprism.modules.research import models as research_models
+from thingprism.modules.updates import models as updates_models
 from thingprism.modules.workspace import models as workspace_models
 
 __all__ = [
@@ -36,5 +37,6 @@ __all__ = [
     "notifications_models",
     "publishing_models",
     "research_models",
+    "updates_models",
     "workspace_models",
 ]

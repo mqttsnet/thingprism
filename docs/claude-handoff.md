@@ -258,6 +258,18 @@
 - 复盘按每条帖子的最新值相加，不按「发布后第 N 天」对齐，所以发得早的帖子数值通常更大。AI 工具和页面都提示了这一点，但没有做对齐的比较。
 - 没有导出指标、没有删除或更正已写入的值（只追加；更正就是写一条更新的观测值）。
 
+### 版本更新提醒（借鉴 Cockpit Tools）
+
+**状态（2026-12-11）**：已完成，GitHub Releases 只在测试中模拟；没有对真实 Release 跑过自动检查。服务端从不自己安装更新。设计见 docs/release-maintenance.md「升级」「更新检查与提醒」。
+
+- 后端：`integrations/web/releases.py`（读取 GitHub Releases、语义化版本比较），新模块 `modules/updates`（`update_state` 单行表，迁移 `0015`；`GET /api/updates`、`POST /api/updates/check`、`PUT /api/updates/settings`，只给超级管理员；`checker.py` 的后台线程按周期检查，多进程用条件更新领取；`on_new_release` 让系统通知每个版本只发一次）。`core/health.py` 的中间件给每个响应加 `X-ThingPrism-Version`。设置项 `THINGPRISM_UPDATE_CHECK`、`THINGPRISM_UPDATE_URL`、`THINGPRISM_DEPLOYMENT`（镜像设 `docker`，`make image` 设 `source`，桌面 sidecar 设 `desktop`）。`accounts.service` 新增 `count_remote_runners`。
+- 源码更新：`scripts/update-source.sh`（`make update`）只沿发布标签往前走，本地有改动、已经比目标新、或有发布里没有的提交时拒绝；`--native` 用 uv 和 pnpm 重建，`--preview` 包括预览版。
+- 测试：`server/tests/test_updates.py` 覆盖版本排序、检查和渠道、跳过此版本、已是最新、失败保留上次结果并说明原因、部署者关闭、只有超级管理员、多进程只检查一次、周期和失败重试、每个版本只通知一次且跳过的不通知、通知出错不影响检查、桌面版按系统和架构挑安装包；`test_system.py` 检查版本响应头；`apps/web/src/app/updates/versions.test.ts` 覆盖前端版本比较和「已从 vA 更新到 vB」。
+- 前端：`app/updates/`：侧边栏「有新版本」、「发现新版本」弹窗（发行说明、按部署方式给出更新命令或安装包、数据安全说明、跳过此版本、稍后）、顶部「已更新，刷新页面」和「正在重新连接」横幅、旧页面的按需文件失效时自动刷新一次。「关于与诊断」重做：版本与检查、更新设置、开源仓库和问题反馈、MqttsNet 社区、版权。登录页底部显示版本、仓库和版权。「执行节点」页标出版本和服务端不同的远端节点。
+- 国际化：`shared/i18n`（vue-i18n，`zh-CN` 和 `en`，按浏览器语言）是界面翻译的基础，各区域的文字放在旁边的 `messages.ts`。更新相关的界面（弹窗、侧边栏入口、顶部提示、关于与诊断、执行节点的升级提示）都有中英文；服务端返回安装包类型和错误代码，由前端翻译。发行说明用 `<!-- lang:… -->` 分语言（`docs/releases/X.Y.Z.md` 写亮点），弹窗显示读者语言的部分。其余页面还是中文。
+- 和系统通知对接：通知模块合并后，在 `notifications` 里 `updates.on_new_release(...)` 调 `notify_superadmins(session, Category.SYSTEM_UPDATE, …)`；两个分支都用了迁移 0015，后合并的顺延到 0016。
+- 还没做：桌面应用内下载并覆盖安装（Tauri updater，需要单独的更新签名密钥、`latest.json` 清单和发版流程改动）；移动端的 `api_level`、`min_app_version`（docs/mobile-apps.md 4.8，和 App 一起做）；没有浏览器测试。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。

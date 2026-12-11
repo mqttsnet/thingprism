@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 
 import type { components, paths } from './generated/schema'
+import { serverMiddleware } from './server'
 
 export type Schemas = components['schemas']
 
@@ -51,7 +52,7 @@ export function toApiError(status: number, body: unknown): ApiError {
 }
 
 export const api = createClient<paths>({ baseUrl: '/', credentials: 'same-origin' })
-api.use(csrfMiddleware)
+api.use(csrfMiddleware, serverMiddleware)
 
 /** Unwrap an openapi-fetch result: return data or throw ApiError. */
 export async function unwrap<T>(
