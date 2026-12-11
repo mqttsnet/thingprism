@@ -235,6 +235,19 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
     return dependency
 
 
+# The permission catalogue, for other modules: they reach this module only through its service and
+# schemas (test_architecture), so the catalogue's types and lookups are offered here.
+Permission = permissions.Permission
+Risk = permissions.Risk
+PERMISSIONS = permissions.PERMISSIONS
+
+
+def permission(key: str) -> Permission:
+    """The catalogue entry for ``key`` (label, risk, domain, feature, least role); ``KeyError`` if
+    the catalogue has no such key."""
+    return permissions.BY_KEY[key]
+
+
 class FeatureDisabled(Forbidden):
     code = "feature_disabled"
 

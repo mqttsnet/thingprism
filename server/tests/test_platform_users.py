@@ -430,6 +430,18 @@ def test_require_permission() -> None:
         workspace.require_permission("nothing.here")
     assert callable(workspace.require_permission("content.write"))
 
+    # What other modules (AI capabilities, MCP) read through the service.
+    publish = workspace.permission("publishing.publish")
+    assert (publish.risk, publish.domain, publish.feature) == (
+        workspace.Risk.PUBLISH,
+        "publishing",
+        Feature.PUBLISHING,
+    )
+    assert publish in workspace.PERMISSIONS
+    assert workspace.permissions_of(ctx) == permissions.permissions_for(
+        Role.EDITOR, frozenset({Feature.CONTENT})
+    )
+
 
 def test_roles_endpoint(client: TestClient, owner: dict) -> None:
     catalogue = {p["key"]: p for p in client.get("/api/roles").json()}

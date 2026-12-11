@@ -37,6 +37,11 @@ class Permission:
     def domain(self) -> str:
         return self.key.partition(".")[0]
 
+    @property
+    def feature(self) -> Feature | None:
+        """The workspace feature it belongs to; ``None`` for what every workspace has."""
+        return FEATURE_OF_DOMAIN[self.domain]
+
 
 FEATURE_OF_DOMAIN: dict[str, Feature | None] = {
     "content": Feature.CONTENT,
@@ -97,7 +102,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
 
 
 def feature_of(key: str) -> Feature | None:
-    return FEATURE_OF_DOMAIN[BY_KEY[key].domain]
+    return BY_KEY[key].feature
 
 
 def permissions_for(role: Role, features: frozenset[Feature]) -> frozenset[str]:
