@@ -111,7 +111,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 数据与安全
 
-安全设计（存储加密、审计与安全日志、两步验证、登录防护）和分期见[平台安全设计](security.md)。
+安全设计（存储加密、审计与安全日志、两步验证、登录防护）和分期见[平台安全设计](security.md)。文件存储（默认本地加密、S3 兼容云存储）和素材复用（工作区、我的、系统三层）见[文件存储与素材库](storage-and-library.md)。
 
 - **数据库**：SQLAlchemy 2 + Alembic，SQLite 与 PostgreSQL 双目标，CI 两种都测。所有业务表带 `workspace_id`，写操作记录操作人。ID 使用 UUIDv7。
 - **文件**：素材按 sha256 存放在 `/data/blobs/ab/cd/<sha256>`，上传先写临时文件再原子改名，按文件头识别类型（不接受 SVG 和 HTML）。草稿和修订通过 `asset_references` 引用素材，被引用的素材不能删除，只能归档；没有素材再指向的文件在事务提交后清理。执行节点的浏览器资料在 `/data/environments/`。仓库只保存匿名样本。
