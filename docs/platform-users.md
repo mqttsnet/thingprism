@@ -75,7 +75,8 @@ Docker 部署在命令前加 `docker compose exec thingprism`。
 
 | 权限点 | 说明 | 风险 | 最低预设 |
 | --- | --- | --- | --- |
-| `content.read` / `content.write` | 查看 / 编辑作品和平台稿 | 查看 / 编辑 | 只读 / 编辑 |
+| `content.read` / `content.write` | 查看作品、平台稿、素材和资料 / 创作和修改作品 | 查看 / 编辑 | 只读 / 编辑 |
+| `variants.write` | 派生和修改平台稿 | 编辑 | 编辑 |
 | `media.write`、`research.write` | 管理素材、资料 | 编辑 | 编辑 |
 | `research.configure` | 联网搜索设置 | 管理 | 管理员 |
 | `ai.read` / `ai.use` | 查看 / 使用 AI 助手和 AI 任务 | 查看 / 编辑 | 只读 / 编辑 |
@@ -83,13 +84,13 @@ Docker 部署在命令前加 `docker compose exec thingprism`。
 | `ai.configure` | AI 模型设置 | 管理 | 管理员 |
 | `mcp.connect` | 为自己创建 MCP 令牌（不超过自己的权限） | 查看 | 只读 |
 | `accounts.read` / `accounts.use` / `accounts.manage` | 查看账号 / 用授权给自己的账号登录和接管 / 管理账号、环境、代理、执行节点 | 查看 / 编辑 / 管理 | 只读 / 运营 / 管理员 |
-| `publishing.read` | 查看发布任务和复盘 | 查看 | 只读 |
+| `publishing.read`、`insights.read` | 查看发布任务和排期、查看复盘和帖子数据 | 查看 | 只读 |
 | `publishing.publish` / `publishing.manage` | 发布 / 核对、重试、取消发布任务 | 对外发布 | 运营 |
 | `metrics.write` | 录入、导入平台数据 | 编辑 | 运营 |
 | `workspace.read` / `workspace.members` / `workspace.settings` / `audit.read` | 工作区概况 / 成员与邀请 / 工作区设置 / 操作记录 | 查看 / 管理 | 只读 / 管理员 |
 | `workspace.owner` | 设置管理员和所有者、删除工作区 | 管理 | 所有者 |
 
-权限点按领域归属功能（`content`、`media`、`research` 属于内容创作，`ai`、`agent`、`mcp` 属于 AI，`accounts` 属于账号与环境，`publishing`、`metrics` 属于分发与复盘）。工作区没开通的功能，对应权限点对任何角色都不生效。`WorkspaceOut.permissions` 是当前成员在这个工作区实际拥有的权限点，前端用 `useWorkspace().allowed(key)` 判断。
+权限点按领域归属功能（`content`、`variants`、`media`、`research` 属于内容创作，`ai`、`agent`、`mcp` 属于 AI，`accounts`、`channels` 属于账号与环境，`publishing`、`insights`、`metrics` 属于分发与复盘），与 [AI 助手方案](ai-core.md)第 6.1 节的能力组一致：AI 和 MCP 的每个能力声明一个权限点，页面、站内 AI、MCP 用同一套判断。路由和能力用 `workspace.service.require(ctx, key)` 或依赖 `require_permission(key)` 检查，没有权限时返回 403 `permission_denied`，功能没开通时返回 `feature_disabled`。工作区没开通的功能，对应权限点对任何角色都不生效。`WorkspaceOut.permissions` 是当前成员在这个工作区实际拥有的权限点，前端用 `useWorkspace().allowed(key)` 判断。
 
 ## 3. 首次部署与注册
 

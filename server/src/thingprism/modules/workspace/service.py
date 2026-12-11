@@ -8,8 +8,9 @@ import uuid
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -236,6 +237,36 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
 
 class FeatureDisabled(Forbidden):
     code = "feature_disabled"
+
+
+class PermissionDenied(Forbidden):
+    code = "permission_denied"
+
+
+def require(ctx: WorkspaceContext, key: str) -> None:
+    """Refuse unless the member holds permission ``key`` here: their role's preset, limited to the
+    features the workspace has (``feature_disabled`` when the feature is the reason)."""
+    if key in permissions_of(ctx):
+        return
+    feature = permissions.feature_of(key)
+    if feature is not None:
+        require_feature(ctx, feature)
+    raise PermissionDenied(
+        f"你在这个工作区的角色不能{permissions.BY_KEY[key].label}", details={"permission": key}
+    )
+
+
+def require_permission(key: str) -> Callable[..., WorkspaceContext]:
+    """Dependency factory like ``require_role``, for a permission of the catalogue."""
+    if key not in permissions.BY_KEY:
+        raise KeyError(f"Unknown permission {key!r}: add it to workspace/permissions.py")
+    member = require_role(Role.VIEWER)
+
+    def dependency(ctx: Annotated[WorkspaceContext, Depends(member)]) -> WorkspaceContext:
+        require(ctx, key)
+        return ctx
+
+    return dependency
 
 
 def require_feature(ctx: WorkspaceContext, feature: Feature) -> None:

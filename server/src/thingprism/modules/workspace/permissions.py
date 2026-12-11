@@ -5,8 +5,9 @@ A permission is ``<domain>.<action>``. Its domain decides which workspace featur
 whatever the role. The five roles are fixed presets over this catalogue (docs/platform-users.md).
 
 Routes still check roles with ``require_role``; the presets here describe the same rules and are
-what the members page shows. Moving routes, AI capabilities and the web app's ``minRole`` over to
-permissions is the next step, after which this catalogue is the single source.
+what the members page shows. ``workspace.service.require`` and ``require_permission`` check a key;
+moving routes, AI capabilities (docs/ai-core.md) and the web app's ``minRole`` over to them is the
+next step, after which this catalogue is the single source.
 """
 
 import enum
@@ -39,13 +40,16 @@ class Permission:
 
 FEATURE_OF_DOMAIN: dict[str, Feature | None] = {
     "content": Feature.CONTENT,
+    "variants": Feature.CONTENT,
     "media": Feature.CONTENT,
     "research": Feature.CONTENT,
     "ai": Feature.AI,
     "agent": Feature.AI,
     "mcp": Feature.AI,
     "accounts": Feature.ACCOUNTS,
+    "channels": Feature.ACCOUNTS,
     "publishing": Feature.PUBLISHING,
+    "insights": Feature.PUBLISHING,
     "metrics": Feature.PUBLISHING,
     "workspace": None,
     "audit": None,
@@ -54,7 +58,8 @@ FEATURE_OF_DOMAIN: dict[str, Feature | None] = {
 
 PERMISSIONS: tuple[Permission, ...] = (
     Permission("content.read", "查看作品、平台稿、素材和资料", Risk.READ, Role.VIEWER),
-    Permission("content.write", "创作和修改作品、平台稿", Risk.WRITE, Role.EDITOR),
+    Permission("content.write", "创作和修改作品", Risk.WRITE, Role.EDITOR),
+    Permission("variants.write", "派生和修改平台稿", Risk.WRITE, Role.EDITOR),
     Permission("media.write", "上传和整理素材", Risk.WRITE, Role.EDITOR),
     Permission("research.write", "保存资料、联网搜索", Risk.WRITE, Role.EDITOR),
     Permission("research.configure", "配置联网搜索服务", Risk.ADMIN, Role.ADMIN),
@@ -71,9 +76,10 @@ PERMISSIONS: tuple[Permission, ...] = (
         Risk.ADMIN,
         Role.ADMIN,
     ),
-    Permission("publishing.read", "查看发布任务、排期和复盘", Risk.READ, Role.VIEWER),
+    Permission("publishing.read", "查看发布任务和排期", Risk.READ, Role.VIEWER),
     Permission("publishing.publish", "在授权给自己的账号上发布", Risk.PUBLISH, Role.OPERATOR),
     Permission("publishing.manage", "重试、取消、改时间、确认发布结果", Risk.PUBLISH, Role.OPERATOR),
+    Permission("insights.read", "查看复盘和帖子数据", Risk.READ, Role.VIEWER),
     Permission("metrics.write", "手填、导入和更新帖子数据", Risk.WRITE, Role.OPERATOR),
     Permission("workspace.read", "查看工作区和成员", Risk.READ, Role.VIEWER),
     Permission("workspace.members", "邀请和移出运营、编辑、只读成员", Risk.ADMIN, Role.ADMIN),

@@ -3,6 +3,7 @@ features and limits, the permission catalogue, and the recovery command line."""
 
 import io
 import itertools
+import uuid
 from pathlib import Path
 
 import pytest
@@ -13,8 +14,9 @@ from thingprism import cli
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.modules.identity import service as identity
-from thingprism.modules.identity.schemas import NewUser
+from thingprism.modules.identity.schemas import NewUser, PlatformRole, UserOut
 from thingprism.modules.workspace import permissions
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature, Role
 
 from .conftest import MEMBER_PASSWORD, OWNER, SETUP_TOKEN, add_member, use_csrf
@@ -411,6 +413,24 @@ def test_role_presets_nest() -> None:
     assert "workspace.members" in permissions.permissions_for(Role.ADMIN, frozenset())
 
 
+def test_require_permission() -> None:
+    """``require`` checks a key against the role and the workspace's features; ``require_permission``
+    is the route dependency, and refuses an unknown key when the route is declared."""
+    user = UserOut(id=uuid.uuid4(), email="e@example.com", display_name="E", platform_role=PlatformRole.USER)
+    ctx = workspace.WorkspaceContext(
+        workspace_id=uuid.uuid4(), user=user, role=Role.EDITOR, features=frozenset({Feature.CONTENT})
+    )
+    workspace.require(ctx, "variants.write")
+    with pytest.raises(workspace.PermissionDenied) as denied:
+        workspace.require(ctx, "workspace.members")
+    assert denied.value.details == {"permission": "workspace.members"}
+    with pytest.raises(workspace.FeatureDisabled):
+        workspace.require(ctx, "ai.use")
+    with pytest.raises(KeyError):
+        workspace.require_permission("nothing.here")
+    assert callable(workspace.require_permission("content.write"))
+
+
 def test_roles_endpoint(client: TestClient, owner: dict) -> None:
     catalogue = {p["key"]: p for p in client.get("/api/roles").json()}
 
@@ -418,6 +438,9 @@ def test_roles_endpoint(client: TestClient, owner: dict) -> None:
     assert catalogue["publishing.publish"]["feature"] == "publishing"
     assert catalogue["workspace.owner"]["roles"] == ["owner"]
     assert catalogue["audit.read"]["feature"] is None
+    # The keys docs/ai-core.md builds its capabilities on.
+    assert {"variants.write", "insights.read", "metrics.write"} <= catalogue.keys()
+    assert catalogue["insights.read"]["feature"] == "publishing"
 
 
 # ---------------------------------------------------------------- command line
