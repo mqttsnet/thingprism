@@ -20,6 +20,6 @@ services:
 
   mock-platforms:
     image: ${THINGPRISM_IMAGE:-thingprism:local}
-    entrypoint: ["python", "/mock/server.py", "--port", "9100", "--smtp-port", "2525"]
+    entrypoint: ["python", "/mock/server.py", "--port", "9100", "--smtp-port", "2525", "--socks-port", "1080"]
     volumes:
       - ../../tools/mock-platforms:/mock:ro

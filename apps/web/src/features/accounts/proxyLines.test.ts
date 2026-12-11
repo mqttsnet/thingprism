@@ -20,13 +20,14 @@ describe('pasted proxies', () => {
     expect(proxy('[2001:db8::1]:8080:u1:p1')).toEqual({ kind: 'http', host: '2001:db8::1', port: 8080, username: 'u1', password: 'p1' })
     expect(proxy('u1:p1@[2001:db8::1]:8080')).toEqual({ kind: 'http', host: '2001:db8::1', port: 8080, username: 'u1', password: 'p1' })
     expect(proxy('198.51.100.2:1080', 'socks5').kind).toBe('socks5')
+    expect(proxy('socks5://u:p@198.51.100.2:1080')).toEqual({ kind: 'socks5', host: '198.51.100.2', port: 1080, username: 'u', password: 'p' })
+    expect(proxy('198.51.100.2:1080:u:p', 'socks5')).toEqual({ kind: 'socks5', host: '198.51.100.2', port: 1080, username: 'u', password: 'p' })
   })
 
   it('says what is wrong with a line', () => {
     expect(parseProxy('proxy.example')).toEqual({ error: '端口要是 1–65535 之间的数字' })
     expect(parseProxy('proxy.example:99999')).toEqual({ error: '端口要是 1–65535 之间的数字' })
     expect(parseProxy('ftp://proxy.example:21')).toEqual({ error: '不认识的代理类型「ftp」，支持 http、https、socks5' })
-    expect(parseProxy('socks5://u:p@198.51.100.2:1080')).toEqual({ error: '浏览器不支持带用户名密码的 SOCKS5 代理，请改用 HTTP' })
     expect(parseProxy('bad_host:80')).toEqual({ error: '没有认出主机地址' })
   })
 

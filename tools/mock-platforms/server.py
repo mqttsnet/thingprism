@@ -14,12 +14,20 @@ Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky (``official.py``), 
 authorization pages; point ThingPrism at it with ``THINGPRISM_OFFICIAL_ORIGINS``.
 
 It also answers ``GET /ipinfo`` (an exit-address lookup) and works as a plain HTTP forward proxy
-for ``http://`` URLs, so proxy settings can be exercised end to end. With ``--smtp-port`` it also
-catches mail: a minimal SMTP server (no encryption, any or no login) that keeps every message.
+for ``http://`` URLs, so proxy settings can be exercised end to end. With ``--socks-port`` it is
+also a SOCKS5 proxy with a username and password (``--socks-user``, ``--socks-password``) whose
+every destination is this server. With ``--smtp-port`` it also catches mail: a minimal SMTP server
+(no encryption, any or no login) that keeps every message.
+
+``GET /selfcheck`` is an environment self-check page: ``selfcheck({stun, probes})`` collects the
+addresses WebRTC finds through a STUN server, tries to reach each probe URL, and reads the time
+zone, language, permissions and ``navigator.webdriver``. The server answers STUN binding requests
+on its own port over UDP and counts them, so a test can tell whether WebRTC went around a proxy.
 
 Tests control it over HTTP:
 
-    GET  /_mock/state                    posts, login and mode per site, proxied request count
+    GET  /_mock/state                    posts, login and mode per site, proxied request count,
+                                         STUN requests and SOCKS5 connections
     POST /_mock/reset
     POST /_mock/mode    {"platform", "mode"}   normal | challenge | no-receipt | upload-fails
     POST /_mock/login   {"platform"}           every browser counts as signed in
@@ -33,12 +41,15 @@ Run it: ``python tools/mock-platforms/server.py --port 9100 --smtp-port 2525``.
 """
 
 import argparse
+import contextlib
 import email
 import email.policy
 import json
 import mimetypes
 import secrets
+import socket
 import socketserver
+import struct
 import sys
 import threading
 import urllib.request
@@ -80,6 +91,8 @@ class State:
         self.open_login: dict[str, bool] = dict.fromkeys(PLATFORMS, False)
         self.modes: dict[str, str] = dict.fromkeys(PLATFORMS, "normal")
         self.proxied = 0
+        self.stun = 0
+        self.socks = 0
         self.mail: list[dict[str, Any]] = []
         if not hasattr(self, "official"):
             self.official = official.OfficialApis(_download)
@@ -92,6 +105,8 @@ class State:
             "logged_in": {p: self.open_login[p] or bool(self.tokens[p]) for p in PLATFORMS},
             "modes": self.modes,
             "proxied": self.proxied,
+            "stun": self.stun,
+            "socks": self.socks,
         }
 
 
@@ -196,6 +211,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_mock/mail":
             with self.state.lock:
                 return self._json(self.state.mail)
+        if path == "/selfcheck":
+            html = (
+                "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>环境自检</title></head>"
+                "<body><p>环境自检</p><script src='/static/selfcheck.js'></script></body></html>"
+            )
+            return self._send(HTTPStatus.OK, html.encode(), "text/html; charset=utf-8")
         if path.startswith("/static/"):
             file = (STATIC / path.removeprefix("/static/")).resolve()
             if file.parent != STATIC or not file.is_file():
@@ -344,6 +365,103 @@ def serve_smtp(state: State, host: str, port: int) -> socketserver.ThreadingTCPS
     return server
 
 
+def serve_stun(state: State, host: str, port: int) -> socket.socket:
+    """Answer STUN binding requests (RFC 5389) with the address they came from, and count them."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((host, port))
+
+    def answer() -> None:
+        while True:
+            try:
+                data, (address, source_port) = sock.recvfrom(2048)
+            except OSError:
+                return
+            if len(data) < 20 or data[:2] != b"\x00\x01" or data[4:8] != b"\x21\x12\xa4\x42":
+                continue
+            with state.lock:
+                state.stun += 1
+            ip = struct.unpack("!I", socket.inet_aton(address))[0] ^ 0x2112A442
+            mapped = struct.pack("!HHBBHI", 0x0020, 8, 0, 1, source_port ^ 0x2112, ip)
+            reply = struct.pack("!HH", 0x0101, len(mapped)) + data[4:20] + mapped
+            with contextlib.suppress(OSError):
+                sock.sendto(reply, (address, source_port))
+
+    threading.Thread(target=answer, name="mock-stun", daemon=True).start()
+    return sock
+
+
+class SocksHandler(socketserver.BaseRequestHandler):
+    """SOCKS5 with a username and password (RFC 1928, 1929); every destination is the web server."""
+
+    state: State
+    target: tuple[str, int]
+    username: str
+    password: str
+
+    def read(self, size: int) -> bytes:
+        data = b""
+        while len(data) < size:
+            chunk = self.request.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError("closed")
+            data += chunk
+        return data
+
+    def handle(self) -> None:
+        sock: socket.socket = self.request
+        with contextlib.suppress(OSError):
+            _, count = self.read(2)
+            if 2 not in self.read(count):
+                sock.sendall(b"\x05\xff")
+                return
+            sock.sendall(b"\x05\x02")
+            _, size = self.read(2)
+            user = self.read(size).decode()
+            password = self.read(self.read(1)[0]).decode()
+            if (user, password) != (self.username, self.password):
+                sock.sendall(b"\x01\x01")
+                return
+            sock.sendall(b"\x01\x00")
+            _, command, _, kind = self.read(4)
+            self.read({1: 4, 4: 16}.get(kind) or self.read(1)[0])
+            self.read(2)
+            if command != 1:
+                sock.sendall(b"\x05\x07\x00\x01" + bytes(6))
+                return
+            upstream = socket.create_connection(self.target, timeout=10)
+            with self.state.lock:
+                self.state.socks += 1
+            sock.sendall(b"\x05\x00\x00\x01" + bytes(6))
+            upstream.settimeout(None)
+            back = threading.Thread(target=_copy, args=(upstream, sock), daemon=True)
+            back.start()
+            _copy(sock, upstream)
+            back.join()
+            upstream.close()
+
+
+def _copy(source: socket.socket, target: socket.socket) -> None:
+    with contextlib.suppress(OSError):
+        while data := source.recv(65536):
+            target.sendall(data)
+    with contextlib.suppress(OSError):
+        target.shutdown(socket.SHUT_WR)
+
+
+def serve_socks(
+    state: State, host: str, port: int, target: tuple[str, int], username: str, password: str
+) -> socketserver.ThreadingTCPServer:
+    handler = type(
+        "BoundSocksHandler",
+        (SocksHandler,),
+        {"state": state, "target": target, "username": username, "password": password},
+    )
+    server = socketserver.ThreadingTCPServer((host, port), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, name="mock-socks", daemon=True).start()
+    return server
+
+
 def serve(host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, State]:
     """Start in a background thread (for tests). Returns the server and its state."""
     state = State()
@@ -351,6 +469,7 @@ def serve(host: str = "127.0.0.1", port: int = 0) -> tuple[ThreadingHTTPServer, 
     server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="mock-platforms", daemon=True).start()
+    serve_stun(state, host, server.server_address[1])
     return server, state
 
 
@@ -359,11 +478,19 @@ def main() -> None:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=9100)
     parser.add_argument("--smtp-port", type=int, default=0, help="also catch mail on this port")
+    parser.add_argument("--socks-port", type=int, default=0, help="also be a SOCKS5 proxy on this port")
+    parser.add_argument("--socks-user", default="u")
+    parser.add_argument("--socks-password", default="p")
     args = parser.parse_args()
     state = State()
     if args.smtp_port:
         serve_smtp(state, args.host, args.smtp_port)
         print(f"mock mail on smtp://{args.host}:{args.smtp_port}", flush=True)
+    if args.socks_port:
+        target = ("127.0.0.1", args.port)
+        serve_socks(state, args.host, args.socks_port, target, args.socks_user, args.socks_password)
+        print(f"mock SOCKS5 proxy on {args.host}:{args.socks_port}", flush=True)
+    serve_stun(state, args.host, args.port)
     handler = type("BoundHandler", (Handler,), {"state": state})
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print(f"mock platforms on http://{args.host}:{args.port}", flush=True)
