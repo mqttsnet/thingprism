@@ -159,6 +159,7 @@ jobs:
           APPLE_CERTIFICATE="$(base64 -i cert.p12)" APPLE_CERTIFICATE_PASSWORD=test1234 \
             bash "$GITHUB_WORKSPACE/apps/desktop/scripts/macos-signing.sh" import
           security list-keychains -d user
+          echo NOTARY_TEMP_SKIP=true >> "$GITHUB_ENV"
 
       - name: Build the app
         working-directory: apps/desktop
