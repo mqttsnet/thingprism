@@ -30,10 +30,15 @@ export function unguard(cell: string): string {
  * spaces. Quoted cells may hold the separator, doubled quotes and line breaks. Empty rows are left out.
  */
 export function parseTable(text: string): string[][] {
+  return parseRows(text).map((r) => r.cells)
+}
+
+/** ``parseTable`` with each row's number, counting the empty rows left out, as a spreadsheet numbers them. */
+export function parseRows(text: string): { row: number; cells: string[] }[] {
   const body = text.startsWith(BOM) ? text.slice(1) : text
   const separator = body.includes('\t') ? '\t' : body.includes(',') ? ',' : body.includes('，') ? '，' : null
   const rows = separator ? split(body, separator) : body.split(/\r?\n/).map((line) => line.trim().split(/\s+/))
-  return rows.map((row) => row.map((cell) => cell.trim())).filter((row) => row.some(Boolean))
+  return rows.map((row, index) => ({ row: index + 1, cells: row.map((cell) => cell.trim()) })).filter((r) => r.cells.some(Boolean))
 }
 
 function split(body: string, separator: string): string[][] {

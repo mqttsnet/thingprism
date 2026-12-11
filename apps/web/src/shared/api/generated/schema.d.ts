@@ -2664,7 +2664,7 @@ export interface components {
         /** AccountImport */
         AccountImport: {
             /** Accounts */
-            accounts: components["schemas"]["AccountIn"][];
+            accounts: components["schemas"]["AccountImportRow"][];
         };
         /** AccountImportResult */
         AccountImportResult: {
@@ -2672,6 +2672,30 @@ export interface components {
             created: components["schemas"]["AccountOut"][];
             /** Skipped */
             skipped: components["schemas"]["AccountSkip"][];
+        };
+        /** AccountImportRow */
+        AccountImportRow: {
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Platform */
+            platform: string;
+            /** Platform Uid */
+            platform_uid?: string | null;
+            /** Proxy Id */
+            proxy_id?: string | null;
+            /** Row */
+            row?: number | null;
+            /** Runner Id */
+            runner_id?: string | null;
+            /** Tags */
+            tags?: string[];
         };
         /** AccountIn */
         AccountIn: {
@@ -2785,6 +2809,8 @@ export interface components {
             platform: string;
             /** Reason */
             reason: string;
+            /** Row */
+            row?: number | null;
         };
         /**
          * AccountStatus
