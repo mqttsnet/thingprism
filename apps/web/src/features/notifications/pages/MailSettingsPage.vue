@@ -158,7 +158,7 @@ async function test() {
     <NCard data-testid="mail-settings">
       <p class="tp-muted intro">
         ThingPrism 用这里的邮箱发送成员邀请和重要通知：发布失败、结果待确认、账号需要登录或验证、执行节点离线、有人加入。
-        几分钟内的通知合成一封，每个人可以在「设置 → 邮件通知」里关掉不想收的。
+        几分钟内的通知合成一封，每个人可以在「设置 → 通知」里关掉不想收的。
       </p>
       <NForm label-placement="top" class="form" @submit.prevent="save">
         <NFormItem label="常用邮箱">

@@ -21,7 +21,8 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 - On first run the shell opens the setup page with the setup token already filled in.
 - The server stops by itself when its standard input closes. This happens whenever the shell exits, including when it crashes or is killed, so no server is left holding the database.
 - Only one instance runs at a time. Opening the app again focuses the existing window.
-- The pages served by the sidecar get no Tauri permissions.
+- The pages served by the sidecar get exactly four Tauri permissions, and only in the main window and from `http://127.0.0.1:<port>`: post a system notification, ask for and check the notification permission (`tauri-plugin-notification`, which replaces the page's `window.Notification`), and set the badge on the Dock or taskbar icon. Nothing else: no shell, no files. The capability is added at run time in `src-tauri/src/main.rs` (`allow_web_ui`), because the port is only known then.
+- System notifications show as ThingPrism in macOS Notification Center, Windows notifications and the Linux desktop's notification daemon. Whether they appear, and how, is set in the system: on macOS in System Settings → Notifications → ThingPrism. On macOS, clicking one brings ThingPrism to the front; it does not open the page the notice is about yet.
 - On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement when Developer ID signing is added.
 
 | | macOS | Windows | Linux |

@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { addModelService, addToSelect, captions, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png, unzip } from './support'
+import { addModelService, addToSelect, captions, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test, unzip } from './support'
 
 /**
  * M3 acceptance (docs/claude-handoff.md): one work becomes platform versions that are edited on

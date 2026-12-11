@@ -1,0 +1,149 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { IconSpeakerphone } from '@tabler/icons-vue'
+import { NButton, NSkeleton } from 'naive-ui'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+
+import { useWorkspace } from '@/app/useWorkspace'
+import { formatTime } from '@/shared/lib/format'
+
+import { fetchNotifications, openLink, type NotificationItem } from '../api'
+import { LEVEL_ICON, levelColor } from '../levels'
+import { useLiveNotifications } from '../live'
+import AnnouncementItem from './AnnouncementItem.vue'
+
+/** 工作台 card: announcements in effect (pinned first) and the latest unread notifications. */
+const props = defineProps<{ workspaceId: string }>()
+const live = useLiveNotifications()
+const router = useRouter()
+const { isAdmin } = useWorkspace()
+
+const unread = useQuery({
+  queryKey: computed(() => ['notifications-unread-panel', props.workspaceId, live.version]),
+  queryFn: () => fetchNotifications(props.workspaceId, { unread_only: true, limit: 4 }),
+  staleTime: 5_000,
+})
+
+const shown = computed(() => live.announcements.slice(0, 3))
+
+function pick(item: NotificationItem) {
+  void live.markRead([item.id])
+  if (item.link) openLink(router, item.link, props.workspaceId)
+}
+</script>
+
+<template>
+  <div class="panel" data-testid="announcements-panel">
+    <NSkeleton v-if="!live.ready" text :repeat="3" />
+    <template v-else>
+      <AnnouncementItem v-for="a in shown" :key="a.id" :announcement="a" :workspace-id="workspaceId" clamp />
+      <ul v-if="unread.data.value?.items.length" class="unread">
+        <li v-for="item in unread.data.value.items" :key="item.id">
+          <button type="button" @click="pick(item)">
+            <component :is="LEVEL_ICON[item.level]" :size="16" stroke="1.8" :style="{ color: levelColor(item.level) }" />
+            <span class="title">{{ item.title }}</span>
+            <span class="tp-muted time">{{ formatTime(item.created_at) }}</span>
+          </button>
+        </li>
+      </ul>
+      <div v-if="!shown.length && !unread.data.value?.items.length" class="empty">
+        <span class="badge"><IconSpeakerphone :size="22" stroke="1.6" /></span>
+        <div>
+          <strong>暂时没有公告和新提醒</strong>
+          <p class="tp-muted small">
+            发布失败、账号要登录、AI 任务等你确认时会出现在这里。
+            <template v-if="isAdmin">要通知全体成员，可以发布公告。</template>
+          </p>
+        </div>
+      </div>
+      <div class="more">
+        <NButton
+          v-if="isAdmin"
+          text
+          size="small"
+          @click="router.push({ name: 'settings-announcements', params: { workspaceId }, query: { new: '1' } })"
+        >
+          发布公告
+        </NButton>
+        <NButton text size="small" @click="router.push({ name: 'notifications', params: { workspaceId } })">查看全部</NButton>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.panel {
+  display: grid;
+  gap: 10px;
+}
+
+.unread {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unread button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--tp-border);
+  background: transparent;
+  color: var(--tp-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.unread li:last-child button {
+  border-bottom: 0;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.time {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--tp-secondary-soft);
+  color: var(--tp-secondary);
+  flex: none;
+}
+
+.small {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.more {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+}
+</style>

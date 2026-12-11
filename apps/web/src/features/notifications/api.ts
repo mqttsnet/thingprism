@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import type { Router } from 'vue-router'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 
@@ -67,4 +68,133 @@ export function savePreferences(workspaceId: string, muted: Category[]) {
   return unwrap(
     api.PUT('/api/workspaces/{workspace_id}/notifications/preferences', { params: { path: ws(workspaceId) }, body: { muted } }),
   )
+}
+
+// ---------------------------------------------------------------- inbox and announcements
+
+export type NotificationItem = Schemas['NotificationOut']
+export type NotificationLevel = NotificationItem['level']
+export type Announcement = Schemas['AnnouncementOut']
+export type ManagedAnnouncement = Schemas['AnnouncementAdminOut']
+export type AnnouncementIn = Schemas['AnnouncementIn']
+export type Pulse = Schemas['Pulse']
+export type AnnouncementScope = 'workspace' | 'system'
+
+export const LEVELS: Record<NotificationLevel, { label: string; tone: 'info' | 'success' | 'warning' | 'error' }> = {
+  info: { label: '通知', tone: 'info' },
+  success: { label: '好消息', tone: 'success' },
+  warning: { label: '提醒', tone: 'warning' },
+  error: { label: '紧急', tone: 'error' },
+}
+
+export const DISPLAYS: Record<Announcement['display'], { label: string; hint: string }> = {
+  panel: { label: '工作台公告栏', hint: '出现在工作台的「公告与提醒」和通知中心里' },
+  banner: { label: '页面顶部横幅', hint: '另外在每个页面顶部显示，关掉即已读' },
+  popup: { label: '打开时弹窗', hint: '另外在打开 ThingPrism 时弹出，点「知道了」才算已读' },
+}
+
+export const ANNOUNCEMENT_STATUS: Record<ManagedAnnouncement['status'], { label: string; tone: 'info' | 'success' | 'default' }> = {
+  scheduled: { label: '待发布', tone: 'info' },
+  active: { label: '展示中', tone: 'success' },
+  ended: { label: '已结束', tone: 'default' },
+}
+
+export function fetchNotifications(
+  workspaceId: string,
+  query: { unread_only?: boolean; category?: Category | null; before?: string | null; limit?: number } = {},
+) {
+  return unwrap(
+    api.GET('/api/workspaces/{workspace_id}/notifications', {
+      params: { path: ws(workspaceId), query: { ...query, category: query.category ?? undefined, before: query.before ?? undefined } },
+    }),
+  )
+}
+
+export function fetchPulse(workspaceId: string, after: string | null) {
+  return unwrap(
+    api.GET('/api/workspaces/{workspace_id}/notifications/pulse', {
+      params: { path: ws(workspaceId), query: { after: after ?? undefined } },
+    }),
+  )
+}
+
+export function markNotificationsRead(workspaceId: string, body: { ids?: string[]; all: boolean }) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/notifications/read', { params: { path: ws(workspaceId) }, body }))
+}
+
+export function deleteNotification(workspaceId: string, notificationId: string) {
+  return unwrap(
+    api.DELETE('/api/workspaces/{workspace_id}/notifications/{notification_id}', {
+      params: { path: { ...ws(workspaceId), notification_id: notificationId } },
+    }),
+  )
+}
+
+export function markAnnouncementRead(workspaceId: string, announcementId: string) {
+  return unwrap(
+    api.POST('/api/workspaces/{workspace_id}/announcements/{announcement_id}/read', {
+      params: { path: { ...ws(workspaceId), announcement_id: announcementId } },
+    }),
+  )
+}
+
+export function savePushPreferences(workspaceId: string, mutedPush: Category[]) {
+  return unwrap(
+    api.PUT('/api/workspaces/{workspace_id}/notifications/preferences', {
+      params: { path: ws(workspaceId) },
+      body: { muted_push: mutedPush },
+    }),
+  )
+}
+
+/** Announcements an admin manages: the workspace's, or (super admins) the server's. */
+export function useManagedAnnouncements(scope: AnnouncementScope, workspaceId: MaybeRefOrGetter<string>) {
+  return useQuery({
+    queryKey: computed(() => ['managed-announcements', scope, scope === 'workspace' ? toValue(workspaceId) : null]),
+    queryFn: () =>
+      scope === 'workspace'
+        ? unwrap(
+            api.GET('/api/workspaces/{workspace_id}/announcements/manage', { params: { path: ws(toValue(workspaceId)) } }),
+          )
+        : unwrap(api.GET('/api/admin/announcements')),
+  })
+}
+
+export function saveAnnouncement(scope: AnnouncementScope, workspaceId: string, body: AnnouncementIn, id?: string) {
+  if (scope === 'system') {
+    return id
+      ? unwrap(api.PUT('/api/admin/announcements/{announcement_id}', { params: { path: { announcement_id: id } }, body }))
+      : unwrap(api.POST('/api/admin/announcements', { body }))
+  }
+  return id
+    ? unwrap(
+        api.PUT('/api/workspaces/{workspace_id}/announcements/manage/{announcement_id}', {
+          params: { path: { ...ws(workspaceId), announcement_id: id } },
+          body,
+        }),
+      )
+    : unwrap(api.POST('/api/workspaces/{workspace_id}/announcements/manage', { params: { path: ws(workspaceId) }, body }))
+}
+
+export function deleteAnnouncement(scope: AnnouncementScope, workspaceId: string, id: string) {
+  return scope === 'system'
+    ? unwrap(api.DELETE('/api/admin/announcements/{announcement_id}', { params: { path: { announcement_id: id } } }))
+    : unwrap(
+        api.DELETE('/api/workspaces/{workspace_id}/announcements/manage/{announcement_id}', {
+          params: { path: { ...ws(workspaceId), announcement_id: id } },
+        }),
+      )
+}
+
+/**
+ * Follow a notification's or announcement's link. `/w/-/…` means that page in the open workspace
+ * (notices about the whole server use it); `http(s)` links open in a new tab.
+ */
+export function openLink(router: Router, link: string, workspaceId: string): void {
+  if (!link) return
+  if (/^https?:\/\//.test(link)) {
+    globalThis.open(link, '_blank', 'noopener')
+    return
+  }
+  void router.push(link.startsWith('/w/-/') ? `/w/${workspaceId}/${link.slice(5)}` : link)
 }

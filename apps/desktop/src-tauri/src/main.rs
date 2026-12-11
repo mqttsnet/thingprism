@@ -4,6 +4,10 @@
 //! the OS app-data directory, shows a splash page until the server answers, then loads the web UI from
 //! it. The server watches its standard input: when this process exits, even by crashing, the pipe
 //! closes and the server shuts down by itself.
+//!
+//! The web UI gets exactly the system features it needs and nothing else: system notifications (the
+//! notification plugin replaces the page's `window.Notification`) and the Dock/taskbar badge. See
+//! `allow_web_ui`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -15,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -36,6 +41,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Server(Mutex::new(None)))
         .setup(|app| {
             start_server(app.handle())?;
@@ -123,6 +129,10 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
         std::thread::sleep(Duration::from_millis(200));
     }
     eprintln!("ThingPrism is ready at http://127.0.0.1:{port}/");
+    if let Err(error) = allow_web_ui(window.app_handle(), port) {
+        // Notifications are a convenience: without them the app still works.
+        eprintln!("system notifications are unavailable: {error}");
+    }
     // Replace the splash in the history rather than navigating past it. Otherwise Back, which
     // WebKit also binds to the Backspace key outside text fields, returns to a splash that never
     // moves on again.
@@ -130,6 +140,21 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     if let Err(error) = window.eval(format!("window.location.replace({url})")) {
         eprintln!("cannot open the web UI: {error}");
     }
+}
+
+/// Lets the web UI served by the sidecar, in the main window and on this port only, post system
+/// notifications and set the badge. Pages get no other Tauri permission, and other origins none.
+fn allow_web_ui(app: &AppHandle, port: u16) -> tauri::Result<()> {
+    app.add_capability(
+        CapabilityBuilder::new("web-ui")
+            .remote(format!("http://127.0.0.1:{port}/*"))
+            .local(false)
+            .window("main")
+            .permission("notification:allow-notify")
+            .permission("notification:allow-is-permission-granted")
+            .permission("notification:allow-request-permission")
+            .permission("core:window:allow-set-badge-count"),
+    )
 }
 
 /// On first run, open setup with the one-time token so the owner never has to look for the file.

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { darkTheme, dateZhCN, NConfigProvider, NDialogProvider, NGlobalStyle, NMessageProvider, zhCN } from 'naive-ui'
+import {
+  darkTheme,
+  dateZhCN,
+  NConfigProvider,
+  NDialogProvider,
+  NGlobalStyle,
+  NMessageProvider,
+  NNotificationProvider,
+  zhCN,
+} from 'naive-ui'
 import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
@@ -26,9 +35,12 @@ watchEffect(() => {
   >
     <NGlobalStyle />
     <NMessageProvider>
-      <NDialogProvider>
-        <RouterView />
-      </NDialogProvider>
+      <!-- Toasts start under the 64px header, so the bell and the account menu stay reachable. -->
+      <NNotificationProvider placement="top-right" :max="4" :container-style="{ top: '72px' }">
+        <NDialogProvider>
+          <RouterView />
+        </NDialogProvider>
+      </NNotificationProvider>
     </NMessageProvider>
   </NConfigProvider>
 </template>

@@ -215,7 +215,7 @@ function remove(s: Schedule) {
     </PageHeader>
 
     <NAlert type="info" :bordered="false" class="block">
-      定时任务以创建人的身份运行。需要确认的操作（例如发布）会停下来等创建人确认；结果会按「设置 → 邮件通知」发邮件给创建人。
+      定时任务以创建人的身份运行。需要确认的操作（例如发布）会停下来等创建人确认；结果会通知创建人（站内一定收到，实时提醒和邮件按「设置 → 通知」）。
     </NAlert>
 
     <NCard :content-style="{ padding: 0 }">
