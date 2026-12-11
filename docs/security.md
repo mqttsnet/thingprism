@@ -1,6 +1,6 @@
 # 平台安全设计
 
-> 状态：设计稿，2026-12-11。阶段一随本 PR 实现，阶段二、三在阶段一合并后再排期。
+> 状态：阶段一已实现（2026-12-11）；阶段二、三在阶段一合并后再排期。
 > 相关文档：[架构 · 数据与安全](architecture.md#数据与安全)、[方案评审](design-review.md) §9、[文件存储与素材库](storage-and-library.md)。
 
 本文回答三个问题：数据存储怎么加密、审计日志放在哪里、两步验证怎么接入。另外补齐和它们相关的登录防护与会话管理。
@@ -300,7 +300,7 @@ MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作
 
 ## 8. 分期
 
-### 阶段一（本 PR）：登录安全、两步验证、安全日志
+### 阶段一（已实现）：登录安全、两步验证、安全日志
 
 - 迁移：`users.mfa_enabled_at`；新表 `user_totp`、`recovery_codes`、`security_events`；`auth_sessions` 增加 `ip`、`user_agent`、`method`、`mfa`、`last_seen_at`。
 - 后端：TOTP 与恢复码（不引入新依赖，TOTP 用标准库 `hmac` 实现，按 RFC 6238 附录的测试向量测试）；登录第二步（密码登录和 Google、GitHub 登录都要过）；按邮箱和 IP 限速；会话列表和下线；超级管理员重置两步验证；`thingprism users reset-mfa`；记录 §6.3 的全部安全事件；超级管理员查安全日志，用户查自己的登录活动；安全响应头和 CSP；`THINGPRISM_FORWARDED_ALLOW_IPS`。
@@ -312,7 +312,7 @@ MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作
   - 下线某台设备后，那台设备下一次请求返回 401。
   - 超级管理员的每一个用户管理操作在安全日志里都有记录；普通用户看不到安全日志，也看不到别人的登录活动。
   - 网页带 CSP，个人模式、团队模式和桌面版的端到端测试都能通过。
-- 测试：`server/tests/test_mfa.py`、`test_security_events.py`，扩充 `test_auth.py`、`test_oauth.py`、`test_admin.py`；新增 `e2e/tests/two-factor.spec.ts`（在测试里按 RFC 6238 计算验证码）。
+- 测试：`server/tests/test_totp.py`（RFC 4226、6238 测试向量）、`test_mfa.py`、`test_security_events.py`（限速、安全日志、设备、响应头），扩充 `test_oauth.py`；前端 `securityEvents.test.ts`、`userAgent.test.ts`；端到端 `e2e/tests/workspace-two-factor.spec.ts`（在测试里按 RFC 6238 计算验证码，覆盖开启、验证码和恢复码登录、超级管理员重置、安全日志和响应头）。
 
 ### 阶段二：策略与审计加固
 
