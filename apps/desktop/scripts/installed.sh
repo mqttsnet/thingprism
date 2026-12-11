@@ -4,8 +4,9 @@
 #   bash apps/desktop/scripts/installed.sh <package>
 #
 #   .dmg          macOS: copied to /Applications from the mounted image and checked by Gatekeeper as
-#                 a browser download would be. A Developer ID build must be accepted; an ad-hoc
-#                 signed one only gets a warning, since Gatekeeper always blocks those.
+#                 a browser download would be. A Developer ID build must be accepted, the disk image
+#                 and the app with their notarization tickets stapled. An ad-hoc signed one, which
+#                 Gatekeeper always blocks, gets a warning, or fails with REQUIRE_SIGNED=true.
 #   .exe / .msi   Windows: silent install (NSIS for the current user, MSI for the machine).
 #   .deb / .rpm   Linux: installed with apt or dnf in a clean container (Ubuntu 24.04, Debian 12,
 #                 Fedora 42), so a missing dependency is not hidden by what the runner has.
@@ -61,6 +62,11 @@ case "$pkg" in
         exit 1
       fi
       xcrun stapler validate "$app"
+      spctl --assess --type open --context context:primary-signature -vvv "$pkg"
+      xcrun stapler validate "$pkg"
+    elif [ "${REQUIRE_SIGNED:-false}" = true ]; then
+      echo "::error::ThingPrism.app is not signed with a Developer ID, and this build must be (set the Apple secrets, see docs/release-maintenance.md)"
+      exit 1
     else
       # Ad-hoc signed (no Apple developer certificate): Gatekeeper blocks a downloaded copy until the
       # user allows it in Privacy & Security, or clears the quarantine flag as the release notes say.

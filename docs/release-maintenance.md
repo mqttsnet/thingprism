@@ -191,8 +191,31 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - 每次构建之后，`.github/workflows/installers.yml` 把每个安装包按用户的方式装到干净的机器上再启动（`apps/desktop/scripts/installed.sh`）：dmg 拷进 `/Applications` 并按下载文件过一遍 Gatekeeper，Windows 两种安装包静默安装，deb 和 rpm 在干净的 Ubuntu 24.04、Debian 12、Fedora 42 容器里安装，AppImage 直接运行。冒烟还要求强杀壳之后服务端进程真正退出；服务端在壳消失后最多给关闭流程 15 秒，超时就把各线程调用栈写到数据目录的 `shutdown-timeout.txt` 并直接退出。发版只会带上装得上、启动得了的安装包。要检查已经发布的版本，手动运行 Installers 工作流并填版本号。
 - 发版时 Release 工作流调用同一个 Desktop 工作流，把各平台安装包和 `SHA256SUMS.txt` 挂到 GitHub Release 上（见第一部分「发版流程」）。
 - 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
-- 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下：第一次打开失败后，到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。安装测试对 ad-hoc 签名的包只给警告；包一旦用 Developer ID 签名，就要求 Gatekeeper 接受并且公证票据已装订。Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
+- **macOS 签名和公证**。仓库配好下面五个 Apple secrets 后，Desktop 工作流用 Developer ID 给应用签名，由 Tauri 提交公证并装订票据，再对 dmg 签名、公证、装订（`apps/desktop/scripts/macos-signing.sh`）；安装测试随即要求 Gatekeeper 接受下载的 dmg 和应用，票据都已装订。没配时应用只有 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下，要到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`；这种包安装测试只给警告，**Release 工作流拒绝发布**（`require-signed`），排练不受限。五个 secrets 只配一部分会直接报错，因为签了名但没公证的应用照样被拦。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载，签名后也要保留这一项。
+- Windows 安装包**没有代码签名**，会出现 SmartScreen 提示。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
+
+### 配置 macOS 签名（仓库管理员操作一次）
+
+前提是加入 Apple Developer Program（个人或组织，每年 99 美元）。证书和密码只存进 GitHub Actions secrets，不进代码、不发给别人。
+
+1. **证书**：在装了 Xcode 的 Mac 上打开 Xcode → Settings → Accounts，登录开发者账号，选中团队后点 Manage Certificates，用「+」新建 **Developer ID Application**。也可以在 developer.apple.com 的 Certificates 页面用 CSR 创建后双击安装。
+2. **导出**：打开「钥匙串访问」，在「我的证书」里找到 `Developer ID Application: …`，连同下面的私钥一起导出为 `.p12`，设一个导出密码。
+3. **App 专用密码**：在 account.apple.com → 登录与安全 → App 专用密码 生成一个，公证用它登录，不用 Apple ID 本身的密码。
+4. **Team ID**：developer.apple.com/account → Membership details 里的 10 位团队 ID。
+5. **写入 secrets**：在仓库目录执行下面的命令。`gh secret set` 不带值时会提示输入，值不会留在命令历史里。也可以在 GitHub 仓库的 Settings → Secrets and variables → Actions 页面手动添加。
+
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE
+   gh secret set APPLE_CERTIFICATE_PASSWORD   # .p12 的导出密码
+   gh secret set APPLE_ID                     # 开发者账号的 Apple ID 邮箱
+   gh secret set APPLE_PASSWORD               # 第 3 步的 App 专用密码
+   gh secret set APPLE_TEAM_ID                # 第 4 步的 Team ID
+   ```
+
+6. **验证**：在任意分支手动运行一次 Release（不勾 publish）或 Desktop 工作流。两个 macOS 构建日志里出现 `Signing as: Developer ID Application: …` 和 dmg 的 `status: Accepted`，Installed 里两个 dmg 任务通过，说明签名和公证都生效了。之后发版时 Release 会强制检查这一点。
+
+证书过期（5 年）或换团队时，按 1–5 重新生成并覆盖 secrets 即可。
 
 以下是首个桌面正式版之前要落地的设计约定。
 
