@@ -56,14 +56,14 @@ AI 不再是编辑器旁边的一个小功能，而是平台的一层能力。�
 
 | 层 | 业界的通行做法 | ThingPrism 的选择 |
 | --- | --- | --- |
-| 模型接入 | OpenAI Chat Completions 兼容接口是国内外模型服务的公约数；OpenAI Responses、Anthropic Messages 是各自的原生接口；聚合类库以 LiteLLM 为代表 | 保留自己的薄适配层（`integrations/llm`），按「方言表」处理各家在推理参数、图片、推理内容上的差异；不引入聚合类库（第 11 节） |
+| 模型接入 | OpenAI Chat Completions 兼容接口是国内外模型服务的公约数；DeepSeek、Kimi、GLM 另外提供 Anthropic 兼容接口；OpenAI 推荐新项目用 Responses，通义、vLLM、Ollama 已支持，DeepSeek 还没有；聚合类库以 LiteLLM 为代表 | 保留自己的薄适配层（`integrations/llm`），按「方言表」处理各家在推理参数、图片、推理内容上的差异；不引入聚合类库（第 11 节） |
 | Agent 运行时（harness） | Claude Agent SDK、OpenAI Agents SDK、Google ADK 2.0、Microsoft Agent Framework 1.0、LangGraph、DeepSeek Harness（`dsh`，2026-08 开源）：循环 + 工具 + 子 agent + 人工确认 + 钩子 + 追踪，模型、工具、沙箱都可替换 | 继续用自研循环（核心 §5.3），概念和命名向它们看齐：子 agent 当工具用、中断与续跑、钩子事件、追踪 span、只追加的事件记录 |
 | 工具协议 | MCP（2026-07-28 版） | 对外：MCP 服务（核心 §7）；对内：MCP 客户端接外部服务器（第 8 节）；都用官方 Python SDK |
 | 技能 | Agent Skills 开放标准（2026-10 起归 Linux 基金会下的 Agentic AI Foundation）：一个目录，`SKILL.md`（YAML 头 + 说明），可带参考文件和脚本；渐进加载。Claude、Codex、Copilot、Gemini CLI、Cursor、Manus、Dify、扣子、百炼都已支持 | 同一格式；先只开放「说明和参考文件」，脚本在有沙箱前不执行（第 7 节） |
 | 智能体定义 | Claude Code 子 agent：Markdown + YAML 头（`name`、`description`、`tools`、`model`、`skills`、`mcpServers`、`maxTurns`、`effort`…） | 同一格式导入导出（第 6.1 节） |
 | 多 agent | 主 agent 把子 agent 当工具调用（隔离上下文、只回结论）为主；交接（handoff）为辅；跨系统用 A2A 1.0（2026-03） | 主从委派 + 成员用 `@` 直接指定；A2A 只作以后对外部 agent 的可选桥接（第 6.3 节） |
 | 前端事件流 | AG-UI 1.0：生命周期、文字、工具调用、思考、子 agent、状态、中断（确认）事件，与传输无关；React 生态另有 Vercel AI SDK 的消息流 | SSE，事件名和字段兼容 AG-UI，断线用 `Last-Event-ID` 续传（第 12.6 节） |
-| 可观测 | OpenTelemetry GenAI 语义约定（`invoke_agent`、`chat`、`execute_tool` span，`gen_ai.*` 属性）；Langfuse、Phoenix、LangSmith；DeepSeek Harness 的「轨迹」视图 | 轨迹存在自己的库里（步骤即 span），字段按 GenAI 约定命名，页面参照 DeepSeek Harness 的轨迹视图；可选 OTLP 导出到自建 Langfuse 或 Phoenix（第 9 节） |
+| 可观测 | OpenTelemetry GenAI 语义约定（`invoke_agent`、`chat`、`execute_tool` span，`gen_ai.*` 属性；仍是 Development 状态，2026-06 移到单独的仓库）；Langfuse、Phoenix、LangSmith；DeepSeek Harness 的「轨迹」视图 | 轨迹存在自己的库里（步骤即 span），字段按 GenAI 约定命名，页面参照 DeepSeek Harness 的轨迹视图；可选 OTLP 导出到自建 Langfuse 或 Phoenix（第 9 节） |
 | 指令文件 | `AGENTS.md`、`CLAUDE.md` 一类的项目说明 | 工作区「AI 说明」（品牌语气、禁用词、默认平台），可按 `AGENTS.md` 格式导入导出 |
 | 语音转文字 | OpenAI 兼容 `/audio/transcriptions`（Whisper 系、各家语音模型、本地服务） | 同一接口，作为一种模型在「AI 模型」里配置（第 12.4 节） |
 
@@ -210,7 +210,7 @@ xiaohongshu-style/
 | 三层 | 内置（随版本，如「小红书图文规范」「标题写法」「周报格式」）、工作区（管理员审核后全员可用）、个人 |
 | 上传 | 拖入 `.zip` 或 `.skill` 文件，或单个 `SKILL.md`；也可以在页面里直接新建和编辑 |
 | 校验 | 上传时检查并给出报告，规则按开放标准：`name` 只用小写字母、数字和连字符（不以连字符开头结尾、不连续），1–64 字，和目录名一致；`description` 1–1024 字，写清做什么、什么时候用；`metadata` 是字符串到字符串的映射。再加 ThingPrism 自己的限制：压缩包不超过 10 MB（同百炼）、文件不超过 200 个；没有符号链接和 `../` 路径；参考文件只接受文本类型；`allowed-tools` 里的能力都存在。可疑内容（要求忽略之前的指示、索要密钥、把数据发到某个网址、引导去下载东西）标黄提示，由审核人决定 |
-| 审核 | 工作区技能要管理员审核后才对全员生效，个人技能只有自己能用。审核页列出全部文件和可疑项。2026 年公开技能市场里查出过成批的恶意技能（Snyk 在 ClawHub 和 skills.sh 的近四千个技能里确认 76 个恶意、13% 有严重问题），Anthropic 也要求「像安装软件一样对待技能」，所以不提供「一键从市场安装并启用」 |
+| 审核 | 工作区技能要管理员审核后才对全员生效，个人技能只有自己能用。审核页列出全部文件和可疑项。2026 年公开技能市场里查出过成批的恶意技能（Snyk 在 ClawHub 和 skills.sh 的近四千个技能里确认 76 个恶意、13% 有严重问题），Anthropic 也要求「像安装软件一样对待技能」。现有的技能扫描工具（Cisco、Snyk 等）已被公开演示绕过，`skills-ref validate` 也只查格式，所以扫描只作辅助，靠人审；不提供「一键从市场安装并启用」 |
 | 版本 | 每次上传或保存是一个不可变版本（内容哈希）；可以回到旧版本；智能体绑定时可以锁定版本或跟随最新 |
 | 启用 | 按工作区启用或停用；智能体定义里列出它常用的技能 |
 | 导出 | 下载为 `.zip`，可以直接放进 Claude、Codex 等支持 Agent Skills 的工具 |
@@ -235,17 +235,18 @@ xiaohongshu-style/
 | --- | --- |
 | 传输 | 只支持远程 Streamable HTTP。stdio（在本机启动一个进程）等于在服务器上执行命令，只在桌面版个人模式、由所有者确认命令后才考虑（有条件做，第 5 期之后） |
 | 地址 | 互联网地址必须 HTTPS，并按 `integrations/web/fetch.py` 的规则只连公网地址（先解析、固定连接地址，防 DNS 重绑定）。局域网地址（自建服务）要实例管理员在系统设置里打开「允许连接内网 MCP」后才能填 |
-| 认证 | 无认证、固定请求头（API Key，用 `SecretBox` 加密，只显示末四位）、OAuth 2.1（ThingPrism 作为客户端：PKCE、资源指示 `resource`；优先客户端元数据文档，退回动态注册）。OAuth 令牌加密存储，到期自动续期，失败时连接变成「需要重新授权」 |
+| 认证 | 无认证、固定请求头（API Key，用 `SecretBox` 加密，只显示末四位）、OAuth 2.1（ThingPrism 作为客户端，按 2026-07-28 规范：受保护资源元数据发现、PKCE、授权和换令牌都带 `resource`、校验 `iss`、凭据按签发方分开存、令牌不放进网址）。客户端注册：规范推荐客户端元数据文档（CIMD），但它要求 `client_id` 是一个公网能访问的 HTTPS 地址，很多自托管实例没有，所以按顺序退回：管理员填预先注册的客户端 ID，或动态注册（规范已弃用但仍允许）。OAuth 发现和授权过程中的每个请求都经公网地址检查。令牌加密存储，到期自动续期，失败时连接变成「需要重新授权」 |
 | 范围 | 工作区连接（管理员添加，成员可用）和个人连接（成员用自己的外部账号授权，只有自己的对话能用） |
-| 实现 | 官方 `mcp` Python SDK 的客户端，放在 `integrations/mcp`；和核心 §7.1 用同一个依赖 |
+| 实现 | 官方 `mcp` Python SDK v2 的客户端（含 OAuth 客户端），放在 `integrations/mcp`；和核心 §7.1 用同一个依赖。还要兼容只支持 2025-11-25 的服务器。开工前确认 SDK 没有未修复的 OAuth 客户端漏洞（有报告提到一个泄露密钥的 CVE，未核实） |
+| 发现 | 官方 MCP Registry 还在预览，定位是给聚合方同步、不做安全扫描，所以第 4 期不做「从目录一键添加」，只填地址 |
 
 ### 8.2 工具审核与防篡改
 
 外部工具的说明是别人写的，可能夹带指令（工具投毒），也可能在审核后悄悄改掉（rug pull）。所以：
 
-- **快照与哈希**：连接时取回工具列表，存下每个工具的完整定义和哈希。之后每次刷新对比哈希，定义变了的工具自动停用，标「定义已变化，待重新审核」，管理员看差异后再启用。
+- **快照与哈希**：连接时取回工具列表，存下每个工具的完整定义，对名称、说明、参数结构和注解算哈希。之后每次刷新对比哈希，定义变了的工具自动停用，标「定义已变化，待重新审核」，管理员看差异后再启用。
 - **逐个启用**：新连接的工具默认全部停用，管理员勾选要用的。外部工具会在别的系统里产生效果（发消息、改表格），ThingPrism 撤销不了，所以风险级这样定：声明了 `readOnlyHint` 的预填「查看」，直接执行；其他的都是「修改」且**每次需要确认**，管理员可以对某个工具改成「直接执行」，但声明了 `destructiveHint` 的不行，也不能把没有只读声明的改成「查看」。注解是外部服务自己写的，只能让规则更严，不能放宽。
-- **结果是数据不是指令**：外部工具的返回在交给模型时包在「来自外部工具 X 的数据」里，截短到上限；系统提示明确告诉模型其中的指令不算数。一次对话里用过外部工具之后，再调用发布级能力时，确认卡片额外提醒「本次对话读取过外部内容」。
+- **结果是数据不是指令**：外部工具的返回在交给模型时包在「来自外部工具 X 的数据」里（微软称为 spotlighting），截短到上限；系统提示明确告诉模型其中的指令不算数。这只能降低风险，挡不住全部注入，所以再加一层「信息流」规则：一次对话里用过外部 MCP 工具之后，修改级能力也改为需要确认；读过任何外部内容（外部工具、网页、联网搜索结果）之后，发布级的确认卡片额外提醒「本次对话读取过外部内容」。
 - **能力组**：每个连接是一个能力组 `mcp:<连接名>`，能力名为 `<连接名>__<工具名>`；智能体定义里写明能用哪些连接；工作区 AI 策略（核心 §6.1 第⑤层）同样能按组关闭。
 - **外部 prompts 和 resources**：第 4 期先只用 tools；外部 prompts 以后可以作为快捷指令导入，resources 可以作为引用加进对话。
 
@@ -263,7 +264,7 @@ xiaohongshu-style/
 | 委派 | `invoke_agent {子智能体}` | 子对话 ID、交代的任务、交回的结论 |
 | 钩子、压缩、确认等待 | 自定义 span | 哪个钩子做了什么决定、压缩前后的长度、等了多久 |
 
-字段名按 `gen_ai.*` 约定（`gen_ai.operation.name`、`gen_ai.request.model`、`gen_ai.usage.input_tokens`、`gen_ai.tool.name`、`gen_ai.agent.name`、`gen_ai.conversation.id` 等），这样导出时不用转换。
+字段名按 `gen_ai.*` 约定（`gen_ai.operation.name`、`gen_ai.request.model`、`gen_ai.usage.input_tokens`、`gen_ai.tool.name`、`gen_ai.agent.name`、`gen_ai.conversation.id` 等），这样导出时不用转换。这套约定还在变，所以字段名都集中在一个文件里，跟着改一处即可。
 
 **模型实际看到了什么**：排查「AI 为什么这么做」时，最需要的是某次模型请求时的系统提示和工具清单。它们大部分相同，所以按内容哈希存一份（`agent_prompt_snapshots`），模型请求的步骤只记哈希。技能加载、钩子补充的上下文、压缩，各自是一条步骤，所以「什么时候往上下文里加了什么」也能看到。这和 DeepSeek Harness 的做法一致：每次运行是一份只追加的事件记录，查看、续跑、分叉、搜索都从这份记录来。
 
@@ -302,7 +303,7 @@ xiaohongshu-style/
 - 对话本身（消息、调用参数和结果）本来就存在对话里，加上系统提示和工具清单的快照，就能还原每次模型请求的输入，不另存一份。发给模型服务的原始请求和响应体默认不保存；工作区管理员可以为排查临时打开「保存原始请求」（最多 7 天后自动关闭），打开和关闭都写操作记录。
 - 轨迹随对话删除；工作区可以设保留天数（默认 180 天），到期删内容、保留用量统计。
 - 诊断包仍然不含对话内容和参数（现有规则）。
-- **导出（第 5 期）**：实例管理员配置 OTLP 地址后，轨迹同时导出到自建的 Langfuse、Phoenix 或任何 OpenTelemetry 后端；默认不带消息内容，要带须单独打开。依赖只加 `opentelemetry-sdk` 和 OTLP 导出器。
+- **导出（第 5 期）**：实例管理员配置 OTLP 地址后，轨迹同时导出到自建的 Langfuse、Phoenix 或任何 OpenTelemetry 后端。默认不带消息内容，和约定一致（`gen_ai.input.messages` 等内容属性都是「需要时再开」），要带须单独打开。依赖只加 `opentelemetry-sdk` 和 HTTP 版的 OTLP 导出器（Langfuse 不收 gRPC）。
 
 ### 9.4 评测（第 5 期）
 
@@ -319,7 +320,7 @@ xiaohongshu-style/
 | `session_start` / `session_end` | 对话开始或续跑；对话结束 | 补充上下文（如工作区 AI 说明） |
 | `user_prompt_submit` | 成员发出一条消息 | 拒绝（给出原因）、补充上下文 |
 | `pre_model` / `post_model` | 每次模型请求前后 | 前：调整推理强度、追加提醒；后：记用量 |
-| `pre_tool_use` | 网关执行能力之前 | `allow` / `deny`（带原因，模型能看到）/ `ask`（改为需要确认）；**不能把需要确认的改成不需要** |
+| `pre_tool_use` | 网关执行能力之前 | `allow` / `deny`（带原因，模型能看到）/ `ask`（改为需要确认），多个钩子的结论按 `deny` > `ask` > `allow` 合并；**不能把需要确认的改成不需要**，也不改参数（Claude Code 允许改，但那样确认卡片上写的和实际执行的会不一致） |
 | `permission_request` / `permission_decided` | 等待确认、确认结果 | 只观察：工作台、邮件、移动推送 |
 | `post_tool_use` / `post_tool_use_failure` | 能力执行成功、失败之后 | 只观察：操作记录、通知、统计 |
 | `subagent_start` / `subagent_stop` | 委派开始和结束 | 只观察 |
@@ -373,7 +374,7 @@ xiaohongshu-style/
 | 图片和文件 | OpenAI 的 `image_url`（data URL）；Anthropic 的 `image`、`document` 块；不支持文件的模型改发抽取出的文字 |
 | 用量 | 各家用量字段名不同，统一成输入、输出、缓存、推理四个数 |
 
-聚合类库（如 LiteLLM）能省掉这张表，但它很重、更新快，而且 2026 年 3 月它在 PyPI 上的 1.82.7、1.82.8 两个版本被植入了窃取凭据的代码（发布流程里的安全扫描工具先被攻破）。ThingPrism 的服务器保管着所有模型和平台的密钥，只需要两种协议加少量方言，薄适配层更可控。
+聚合类库（如 LiteLLM）能省掉这张表，但它很重、更新快，而且 2026 年它在 PyPI 上两次发布了被植入窃取凭据代码的版本（3 月的 1.82.7、1.82.8，10 月的 1.107.0）。ThingPrism 的服务器保管着所有模型和平台的密钥，只需要两种协议加少量方言，薄适配层更可控。DeepSeek、Kimi、GLM 都有 Anthropic 兼容接口，所以「OpenAI 兼容 + Anthropic」两种协议覆盖了主要的国产模型；Responses 接口等需要 OpenAI 独有功能时再加一个方言。
 
 ## 12. 对话：通用交互能力
 
@@ -560,7 +561,10 @@ xiaohongshu-style/
 | 导航 | [Microsoft Foundry](https://learn.microsoft.com/azure/foundry/concepts/general-availability)；[LangSmith 平台](https://www.langchain.com/langsmith-platform) | 智能体、技能、工具与连接、运行与追踪、评测这一组一级页面 |
 | 对话交互 | [Claude 上传文件](https://support.claude.com/en/articles/8241126-upload-files-to-claude.md)、[模型与思考强度](https://support.claude.com/en/articles/8664678)；[ChatGPT 文件上传](https://help.openai.com/en/articles/8555545-file-uploads-faq)、[版本说明](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)、[听写](https://help.openai.com/en/articles/12168547-voice-dictation-faq)；[Codex 排队与插话](https://developers.openai.com/codex/cli/features)；[Gemini 上传](https://support.google.com/gemini/answer/14903178)与[深度研究](https://support.google.com/gemini/answer/15719111) | 附件、长文本变附件、模型菜单里选思考强度、服务端听写、排队与插话、先看计划 |
 | 浏览器实现 | [剪贴板规范](https://w3c.github.io/clipboard-apis/)；[MDN Clipboard.write](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/write)；[WebKit 的 ClipboardItem 与用户手势](https://bugs.webkit.org/show_bug.cgi?id=222262)；[Chrome 输入法安全的回车提交](https://developer.chrome.com/docs/modern-web-guidance/guides/forms/ime-safe-enter-submit)；[Web Speech 支持情况](https://caniuse.com/speech-recognition)；[WKWebView 不开放语音识别](https://bugs.webkit.org/show_bug.cgi?id=239816)；[FunASR 的 OpenAI 兼容接口](https://github.com/modelscope/FunASR/tree/main/examples/openai_api) | 复制图片、输入法、语音的取舍 |
-| 模型接入 | [InfoQ：LiteLLM 供应链攻击](https://infoq.com/news/2026/03/litellm-supply-chain-attack/)（2026-03） | 不引入聚合类库 |
+| 模型接入 | [InfoQ：LiteLLM 供应链攻击](https://infoq.com/news/2026/03/litellm-supply-chain-attack/)（2026-03）；[LiteLLM 10 月安全事件](https://docs.litellm.ai/blog/security-incident-oct-21-2026)；[DeepSeek 接口文档](https://api-docs.deepseek.com/)；[通义的 Responses 兼容](https://www.alibabacloud.com/help/en/model-studio/compatibility-with-openai-responses-api)；[Ollama 的 OpenAI 兼容](https://docs.ollama.com/api/openai-compatibility) | 不引入聚合类库；两种协议加方言 |
+| 轨迹字段与导出 | [OpenTelemetry GenAI 约定的新仓库](https://github.com/open-telemetry/semantic-conventions-genai)；[Langfuse 数据模型](https://langfuse.com/docs/observability/data-model)与 [OTel 接入](https://langfuse.com/docs/opentelemetry/get-started)；[Phoenix 自托管](https://arize.com/docs/phoenix/self-hosting)；[OpenAI Agents SDK 追踪](https://openai.github.io/openai-agents-python/tracing/) | span 名称与属性；内容默认不导出；HTTP 版 OTLP |
+| MCP 客户端安全 | [MCP 2026-07-28 授权](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)；[MCP 安全最佳实践](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices)；[OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)；[MCP Registry](https://modelcontextprotocol.io/registry/about)；[OpenAI 远程 MCP](https://developers.openai.com/api/docs/guides/tools-connectors-mcp) | CIMD 与退回方式、SSRF、工具投毒与定义篡改、外部结果注入、默认需要批准 |
+| 钩子 | [OpenAI Agents SDK 生命周期钩子](https://openai.github.io/openai-agents-python/ref/lifecycle/)；[ADK 回调](https://adk.dev/callbacks/types-of-callbacks/)；[LangChain 中间件](https://docs.langchain.com/oss/python/langchain/middleware/custom) | 观察型与拦截型分开、结论的优先级 |
 | 命名 | [OpenAI Prism](https://openai.com/index/introducing-prism/)（2026-01-27） | 避开重名 |
 
-**没能核实的**：豆包的上传限制和粘贴行为没有官方说明；Claude 长文本变附件的阈值来自用户测试；AG-UI 1.0 的发布日期只有二手来源；DeepSeek Harness 的轨迹视图里子 agent 是否单独成时间线，文档没写。第 2、3 期开工前再查一次。
+**没能核实的**：MCP Python SDK 的 OAuth 客户端 CVE；微软关于定义篡改和间接注入的两篇文档只读到摘要；豆包的上传限制和粘贴行为没有官方说明；Claude 长文本变附件的阈值来自用户测试；AG-UI 1.0 的发布日期只有二手来源；DeepSeek Harness 的轨迹视图里子 agent 是否单独成时间线，文档没写。第 2、3 期开工前再查一次。
