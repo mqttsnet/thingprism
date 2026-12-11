@@ -12,6 +12,8 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | **团队模式** | `api`（可多副本）、`worker`（同时只有一个在调度）、`runner`（一个或多个，可在远端） | PostgreSQL + `/data` 卷（之后可选 S3） | 团队共享账号与环境 |
 | **桌面应用** | Tauri 2 壳 + sidecar：壳启动内置的 `thingprism all`，WebView 加载它提供的界面 | SQLite + 系统应用数据目录 | 不想装 Docker 的个人用户 |
 
+移动 App（iOS、Android）在规划中：它只做客户端，连接上面任意一种形态的服务端，不在手机上运行服务端。草案见[移动 App 方案](mobile-apps.md)。
+
 **桌面应用的进程模型**（`apps/desktop/`）：
 
 - 服务端和构建好的前端用 PyInstaller 冻结成一个可执行文件（sidecar），随安装包分发。壳在 `127.0.0.1` 的空闲端口上启动它，数据目录取系统应用数据目录，日志写到系统日志目录的 `server.log`。
