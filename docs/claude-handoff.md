@@ -100,7 +100,6 @@
 没有做的部分：
 
 - 账号级的字段覆盖。一篇作品每个平台一份平台稿，同一份平台稿发给多个账号时内容相同。
-- 带用户名密码的 SOCKS5 代理。保存时会拒绝并说明原因，请改用 HTTP 代理。
 - 状态推送。前端目前轮询。
 - 官方发布 API 通道。
 
@@ -174,6 +173,14 @@
 - 后端：`POST /accounts/import`（`importAccounts`），`service.import_accounts`；新建账号的公共部分抽成 `_new_account`，名称只有空格时拒绝。`server/tests/test_account_import.py` 覆盖各列写入、列表内重复、同名和同平台 ID 跳过、同名不同平台照常添加、未知平台、代理、节点和非成员负责人逐行跳过、再次粘贴不新增、操作记录、数量上限和权限。
 - 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
 - 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
+
+### 批量添加账号：模板和逐行检查
+
+**状态（2026-12-11）**：已完成。取舍见 docs/design-review.md 第 3 节「第四轮借鉴」，接口见 docs/architecture.md「账号、环境与代理」的批量操作。
+
+- 后端：`AccountImport.accounts` 的每一项是 `AccountImportRow`（`AccountIn` 加可选的 `row`），`AccountSkip.row` 原样返回；旧的调用不带 `row` 照常工作。没有改表，不需要迁移。`server/tests/test_account_import.py` 覆盖跳过的行带回行号、不带行号的也能用、行号从 1 开始。
+- 前端：`features/accounts/accountTemplate.ts`（模板和列说明 `COLUMN_HELP`），`accountLines.ts` 返回出错的格（`field`）、原来的单元格、说明行数和读不到的列，检查科学计数法和超长的值；`accountExport.ts` 的 `problemsCsv`（带「行号」「问题」的有问题的行）；`shared/lib/csv.ts` 的 `parseRows`（按表格的算法数行号）；`components/AccountImportDialog.vue` 改成准备、检查、结果三步。
+- 测试：`accountTemplate.test.ts`（除标题外都以 # 开头、只有占位内容、没有登录信息列、原样导入添加 0 行）、`accountLines.test.ts`（出错的格、行号、科学计数法、超长、读不到的列、有问题的行再导入）。浏览器测试 `e2e/tests/zzz-accounts.spec.ts` 下载模板、填两行（一行代理不存在）、只看有问题的行、下载有问题的行、添加好的那行，结果页的行号正确。
 
 ### AI 任务和 MCP（借鉴 RoxyBrowser）
 
@@ -249,6 +256,18 @@
 - 导入的帖子 ID 只认 ThingPrism 记下的 ID 或链接里像 ID 的一段。浏览器发布的国内帖子回执里通常没有帖子链接，第一次导入多半要按标题由人选定，选定后才记住 ID。
 - 复盘按每条帖子的最新值相加，不按「发布后第 N 天」对齐，所以发得早的帖子数值通常更大。AI 工具和页面都提示了这一点，但没有做对齐的比较。
 - 没有导出指标、没有删除或更正已写入的值（只追加；更正就是写一条更新的观测值）。
+
+### 版本更新提醒（借鉴 Cockpit Tools）
+
+**状态（2026-12-11）**：已完成，GitHub Releases 只在测试中模拟；没有对真实 Release 跑过自动检查。服务端从不自己安装更新。设计见 docs/release-maintenance.md「升级」「更新检查与提醒」。
+
+- 后端：`integrations/web/releases.py`（读取 GitHub Releases、语义化版本比较），新模块 `modules/updates`（`update_state` 单行表，迁移 `0015`；`GET /api/updates`、`POST /api/updates/check`、`PUT /api/updates/settings`，只给超级管理员；`checker.py` 的后台线程按周期检查，多进程用条件更新领取；`on_new_release` 让系统通知每个版本只发一次）。`core/health.py` 的中间件给每个响应加 `X-ThingPrism-Version`。设置项 `THINGPRISM_UPDATE_CHECK`、`THINGPRISM_UPDATE_URL`、`THINGPRISM_DEPLOYMENT`（镜像设 `docker`，`make image` 设 `source`，桌面 sidecar 设 `desktop`）。`accounts.service` 新增 `count_remote_runners`。
+- 源码更新：`scripts/update-source.sh`（`make update`）只沿发布标签往前走，本地有改动、已经比目标新、或有发布里没有的提交时拒绝；`--native` 用 uv 和 pnpm 重建，`--preview` 包括预览版。
+- 测试：`server/tests/test_updates.py` 覆盖版本排序、检查和渠道、跳过此版本、已是最新、失败保留上次结果并说明原因、部署者关闭、只有超级管理员、多进程只检查一次、周期和失败重试、每个版本只通知一次且跳过的不通知、通知出错不影响检查、桌面版按系统和架构挑安装包；`test_system.py` 检查版本响应头；`apps/web/src/app/updates/versions.test.ts` 覆盖前端版本比较和「已从 vA 更新到 vB」。
+- 前端：`app/updates/`：侧边栏「有新版本」、「发现新版本」弹窗（发行说明、按部署方式给出更新命令或安装包、数据安全说明、跳过此版本、稍后）、顶部「已更新，刷新页面」和「正在重新连接」横幅、旧页面的按需文件失效时自动刷新一次。「关于与诊断」重做：版本与检查、更新设置、开源仓库和问题反馈、MqttsNet 社区、版权。登录页底部显示版本、仓库和版权。「执行节点」页标出版本和服务端不同的远端节点。
+- 国际化：`shared/i18n`（vue-i18n，`zh-CN` 和 `en`，按浏览器语言）是界面翻译的基础，各区域的文字放在旁边的 `messages.ts`。更新相关的界面（弹窗、侧边栏入口、顶部提示、关于与诊断、执行节点的升级提示）都有中英文；服务端返回安装包类型和错误代码，由前端翻译。发行说明用 `<!-- lang:… -->` 分语言（`docs/releases/X.Y.Z.md` 写亮点），弹窗显示读者语言的部分。其余页面还是中文。
+- 和系统通知对接：通知模块合并后，在 `notifications` 里 `updates.on_new_release(...)` 调 `notify_superadmins(session, Category.SYSTEM_UPDATE, …)`；两个分支都用了迁移 0015，后合并的顺延到 0016。
+- 还没做：桌面应用内下载并覆盖安装（Tauri updater，需要单独的更新签名密钥、`latest.json` 清单和发版流程改动）；移动端的 `api_level`、`min_app_version`（docs/mobile-apps.md 4.8，和 App 一起做）；没有浏览器测试。
 
 ## 旧系统回归依据
 

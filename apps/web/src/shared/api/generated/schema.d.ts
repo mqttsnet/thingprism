@@ -692,6 +692,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Updates */
+        get: operations["getUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Updates
+         * @description Look for a new release now. Answers within about ten seconds, also when GitHub cannot be
+         *     reached (``error`` says why).
+         */
+        post: operations["checkUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Update Settings */
+        put: operations["putUpdateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -2837,7 +2892,7 @@ export interface components {
         /** AccountImport */
         AccountImport: {
             /** Accounts */
-            accounts: components["schemas"]["AccountIn"][];
+            accounts: components["schemas"]["AccountImportRow"][];
         };
         /** AccountImportResult */
         AccountImportResult: {
@@ -2845,6 +2900,30 @@ export interface components {
             created: components["schemas"]["AccountOut"][];
             /** Skipped */
             skipped: components["schemas"]["AccountSkip"][];
+        };
+        /** AccountImportRow */
+        AccountImportRow: {
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Platform */
+            platform: string;
+            /** Platform Uid */
+            platform_uid?: string | null;
+            /** Proxy Id */
+            proxy_id?: string | null;
+            /** Row */
+            row?: number | null;
+            /** Runner Id */
+            runner_id?: string | null;
+            /** Tags */
+            tags?: string[];
         };
         /** AccountIn */
         AccountIn: {
@@ -2958,6 +3037,8 @@ export interface components {
             platform: string;
             /** Reason */
             reason: string;
+            /** Row */
+            row?: number | null;
         };
         /**
          * AccountStatus
@@ -3343,7 +3424,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "publish_problem" | "account_problem" | "runner_offline" | "member_joined" | "agent_approval" | "agent_report";
+        Category: "publish_problem" | "publish_ready" | "account_problem" | "runner_offline" | "member_joined" | "agent_approval" | "agent_report";
         /** CategoryPreference */
         CategoryPreference: {
             /** Description */
@@ -3880,7 +3961,7 @@ export interface components {
             platforms: string[];
             /**
              * Protocol
-             * @default 2
+             * @default 3
              */
             protocol: number;
             /** Version */
@@ -4254,6 +4335,7 @@ export interface components {
             id: string;
             /** Message */
             message: string;
+            mode: components["schemas"]["PublishMode"];
             /** Needs Review */
             needs_review: boolean;
             phase: components["schemas"]["Phase"];
@@ -4348,6 +4430,7 @@ export interface components {
             id: string;
             /** Message */
             message: string;
+            mode: components["schemas"]["PublishMode"];
             /** Needs Review */
             needs_review: boolean;
             phase: components["schemas"]["Phase"];
@@ -5105,6 +5188,11 @@ export interface components {
             cover?: components["schemas"]["MediaFile"] | null;
             /** Format */
             format: string;
+            /**
+             * Hold
+             * @default false
+             */
+            hold: boolean;
             /** Images */
             images?: components["schemas"]["MediaFile"][];
             /** Options */
@@ -5325,6 +5413,8 @@ export interface components {
             interval_minutes: number;
             /** Items */
             items: components["schemas"]["PublishItem"][];
+            /** @default auto */
+            mode: components["schemas"]["PublishMode"];
             /** Request Key */
             request_key: string;
             /** Start At */
@@ -5340,6 +5430,12 @@ export interface components {
              */
             variant_id: string;
         };
+        /**
+         * PublishMode
+         * @description Who clicks the platform's final publish button.
+         * @enum {string}
+         */
+        PublishMode: "auto" | "semi";
         /** PublishResult */
         PublishResult: {
             /**
@@ -5359,6 +5455,11 @@ export interface components {
             counts: components["schemas"]["JobCounts"];
             /** Next Scheduled At */
             next_scheduled_at: string | null;
+            /**
+             * Ready
+             * @default 0
+             */
+            ready: number;
             /** Today Succeeded */
             today_succeeded: number;
         };
@@ -6542,6 +6643,108 @@ export interface components {
             risk_label: string;
             /** Title */
             title: string;
+        };
+        /**
+         * UpdateDownload
+         * @description An installer of the release for the system this desktop app runs on.
+         */
+        UpdateDownload: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dmg" | "setup-exe" | "msi" | "appimage" | "deb" | "rpm";
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Url */
+            url: string;
+        };
+        /** UpdateError */
+        UpdateError: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** UpdateRelease */
+        UpdateRelease: {
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /** Notes By Language */
+            notes_by_language?: {
+                [key: string]: string;
+            };
+            /** Prerelease */
+            prerelease: boolean;
+            /** Published At */
+            published_at: string | null;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
+        /** UpdateSettingsIn */
+        UpdateSettingsIn: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "stable" | "preview";
+            /**
+             * Interval
+             * @enum {string}
+             */
+            interval: "daily" | "weekly" | "off";
+            /** Skipped Version */
+            skipped_version?: string | null;
+        };
+        /** UpdateStatus */
+        UpdateStatus: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "stable" | "preview";
+            /** Checked At */
+            checked_at: string | null;
+            /** Current Version */
+            current_version: string;
+            /** Database */
+            database: string;
+            /**
+             * Deployment
+             * @enum {string}
+             */
+            deployment: "docker" | "desktop" | "source";
+            /** Downloads */
+            downloads: components["schemas"]["UpdateDownload"][];
+            /** Enabled */
+            enabled: boolean;
+            error: components["schemas"]["UpdateError"] | null;
+            /**
+             * Interval
+             * @enum {string}
+             */
+            interval: "daily" | "weekly" | "off";
+            latest: components["schemas"]["UpdateRelease"] | null;
+            /** Next Check At */
+            next_check_at: string | null;
+            /** Platform */
+            platform: string;
+            /** Release Page */
+            release_page: string;
+            /** Remote Runners */
+            remote_runners: number;
+            /** Skipped */
+            skipped: boolean;
+            /** Skipped Version */
+            skipped_version: string | null;
+            /** Update Available */
+            update_available: boolean;
         };
         /**
          * Upstream
@@ -11080,6 +11283,313 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putUpdateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatus"];
                 };
             };
             /** @description Bad Request */

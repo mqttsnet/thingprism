@@ -43,6 +43,7 @@ from .models import (
 from .schemas import (
     ACCOUNT_STATUS_LABELS,
     AccountImportResult,
+    AccountImportRow,
     AccountIn,
     AccountOut,
     AccountSkip,
@@ -135,6 +136,19 @@ def offline_runners(
     return [(r.id, r.name, r.last_seen_at) for r in rows if r.last_seen_at and not runner_online(r, now)]
 
 
+def count_remote_runners(session: Session) -> int:
+    """Remote runners that have connected at least once, in every workspace. They are updated
+    separately from the server (see the update check)."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(Runner)
+            .where(Runner.kind == RunnerKind.REMOTE.value, Runner.last_seen_at.is_not(None))
+        )
+        or 0
+    )
+
+
 def runner_online(runner: Runner, now: datetime | None = None) -> bool:
     if runner.last_seen_at is None:
         return False
@@ -215,14 +229,6 @@ def list_proxies(session: Session, ctx: WorkspaceContext) -> list[ProxyOut]:
     return [_proxy_out(p, usage.get(p.id, 0)) for p in proxies]
 
 
-def _validate_proxy(data: ProxyIn) -> None:
-    if data.kind == ProxyKind.SOCKS5 and (data.username or data.password):
-        raise AppError(
-            "浏览器不支持带用户名密码的 SOCKS5 代理，请改用 HTTP 代理或去掉认证",
-            code="socks5_auth_unsupported",
-        )
-
-
 def _seal_password(proxy: Proxy, password: str | None, box: SecretBox) -> None:
     if password is None:
         return
@@ -235,7 +241,6 @@ def _seal_password(proxy: Proxy, password: str | None, box: SecretBox) -> None:
 
 
 def create_proxy(session: Session, ctx: WorkspaceContext, data: ProxyIn, box: SecretBox) -> ProxyOut:
-    _validate_proxy(data)
     proxy = Proxy(
         workspace_id=ctx.workspace_id,
         name=data.name.strip(),
@@ -298,8 +303,6 @@ def update_proxy(
     session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, data: ProxyIn, box: SecretBox
 ) -> ProxyOut:
     proxy = _proxy(session, ctx, proxy_id)
-    keeps_password = data.password is None and proxy.password_sealed is not None
-    _validate_proxy(data.model_copy(update={"password": "kept"}) if keeps_password else data)
     address_changed = (proxy.kind, proxy.host, proxy.port) != (data.kind.value, data.host.strip(), data.port)
     proxy.name = data.name.strip()
     proxy.kind = data.kind.value
@@ -753,11 +756,12 @@ def create_account(session: Session, ctx: WorkspaceContext, data: AccountIn, *, 
 
 
 def import_accounts(
-    session: Session, ctx: WorkspaceContext, items: list[AccountIn], *, embedded: bool
+    session: Session, ctx: WorkspaceContext, items: list[AccountImportRow], *, embedded: bool
 ) -> AccountImportResult:
     """Add a pasted list of accounts. One already in the workspace (same platform and name, or same
     platform ID) or repeated in the list is skipped, as is one the rules refuse (unknown platform,
-    proxy or runner, owner not a member); the others are added, logged out."""
+    proxy or runner, owner not a member), each with the row number it was sent with; the others are
+    added, logged out."""
     names: set[tuple[str, str]] = set()
     uids: set[tuple[str, str]] = set()
     for platform, name, uid in session.execute(
@@ -773,17 +777,19 @@ def import_accounts(
     for item in items:
         name = item.name.strip()
         uid = (item.platform_uid or "").strip()
+        reason: str | None = None
         if uid and (item.platform, uid) in uids:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有平台 ID 相同的账号"))
-            continue
-        if (item.platform, name.casefold()) in names:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason="已经有同名的账号"))
-            continue
-        try:
-            with session.begin_nested():
-                created.append(_new_account(session, ctx, item, embedded=embedded))
-        except AppError as exc:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason=exc.message))
+            reason = "已经有平台 ID 相同的账号"
+        elif (item.platform, name.casefold()) in names:
+            reason = "已经有同名的账号"
+        else:
+            try:
+                with session.begin_nested():
+                    created.append(_new_account(session, ctx, item, embedded=embedded))
+            except AppError as exc:
+                reason = exc.message
+        if reason:
+            skipped.append(AccountSkip(platform=item.platform, name=name, reason=reason, row=item.row))
             continue
         names.add((item.platform, name.casefold()))
         if uid:

@@ -66,7 +66,7 @@ const routes: RouteRecordRaw[] = [
             name: 'settings-about',
             component: () => import('./settings/AboutPage.vue'),
             meta: {
-              settings: { group: 'system', label: '关于与诊断', order: 90, icon: IconInfoCircle, description: '版本、数据库和运行状态。' },
+              settings: { group: 'system', label: '关于与诊断', order: 90, icon: IconInfoCircle, description: '版本与更新、开源仓库和社区、运行状态和诊断包。' },
             },
           },
           ...settingsRoutes,

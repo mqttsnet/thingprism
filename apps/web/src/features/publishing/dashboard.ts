@@ -6,12 +6,27 @@ import { fetchInsights, periodDays, type DayCount } from '@/features/insights/ap
 import { fetchSummary, type PublishSummary } from './api'
 import UpcomingPublishes from './components/UpcomingPublishes.vue'
 
-/** Lines of 需要处理: posts whose outcome a person has to check, and recent failures. */
+/**
+ * Lines of 需要处理: semi-automatic posts filled in and waiting to be published, posts whose
+ * outcome a person has to check, and recent failures.
+ */
 export function publishAttention(summary: PublishSummary, workspaceId: string): AttentionItem[] {
   const to = { name: 'publish', params: { workspaceId } }
-  const unconfirmed = summary.counts.awaiting_confirmation
-  const failed = Math.max(0, summary.attention - unconfirmed)
+  const awaiting = summary.counts.awaiting_confirmation
+  const ready = Math.min(summary.ready ?? 0, awaiting)
+  const unconfirmed = awaiting - ready
+  const failed = Math.max(0, summary.attention - awaiting)
   const lines: AttentionItem[] = []
+  if (ready)
+    lines.push({
+      id: 'publish-ready',
+      label: `${ready} 条已填好，等你发布`,
+      hint: '半自动发布：打开填好的页面核对，自己点发布',
+      count: ready,
+      tone: 'info',
+      action: '去发布',
+      to,
+    })
   if (unconfirmed)
     lines.push({
       id: 'publish-unconfirmed',

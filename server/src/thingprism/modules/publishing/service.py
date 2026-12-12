@@ -10,6 +10,9 @@ Rules (docs/product-blueprint.md §2):
   itself: an interruption or an unclear end becomes ``awaiting_confirmation`` and a member decides.
   A restart turns every running job into ``awaiting_confirmation``.
 - R5 a job sends its snapshot, never the live document.
+
+A semi-automatic job (``mode=semi``) never reaches ``submitting``: the runner fills the post in and
+hands the page to a member, who publishes it on the platform and confirms it here.
 """
 
 import hashlib
@@ -52,6 +55,7 @@ from .schemas import (
     ACTIVE,
     JOB_STATUS_LABELS,
     REVIEW_PHASES,
+    SEMI_READY_LABEL,
     AttemptFact,
     AttemptOut,
     ConfirmIn,
@@ -67,6 +71,7 @@ from .schemas import (
     Phase,
     PostRef,
     PublishIn,
+    PublishMode,
     PublishResult,
     PublishSummary,
     RescheduleIn,
@@ -81,6 +86,7 @@ LOST_RUNNER = timedelta(seconds=accounts.ONLINE_SECONDS * 2)
 STUCK = timedelta(minutes=30)
 """A running job without any report for this long is treated as interrupted."""
 OPTION_KEYS = ("visibility", "allow_download", "declaration")
+SEMI_READY = "内容已经填好，停在了发布前。打开页面核对后在平台上点发布，发完回来点「已在平台发布」"
 
 
 class RequestConflict(Conflict):
@@ -159,6 +165,9 @@ def _signature(data: PublishIn, hashes: dict[uuid.UUID, str]) -> str:
         "start_at": _aware(data.start_at).timestamp() if data.start_at else None,
         "interval": data.interval_minutes,
     }
+    if data.mode != PublishMode.AUTO:
+        # Only when set, so requests stored before modes existed keep their signature.
+        canonical["mode"] = data.mode.value
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 
 
@@ -230,6 +239,11 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
                 )
             if account.status == AccountStatus.DISABLED.value:
                 raise AppError(f"账号「{account.name}」已停用", code="account_disabled")
+        if data.mode == PublishMode.SEMI and platforms.is_official(pub.platform):
+            raise AppError(
+                f"{platforms.platform_name(pub.platform)}通过官方接口发布，没有半自动模式，请选择自动发布",
+                code="semi_auto_unsupported",
+            )
         plans.append((pub, account_ids))
 
     batch_id = uuid.uuid4()
@@ -277,6 +291,7 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
                 platform=pub.platform,
                 status=(JobStatus.SCHEDULED if at else JobStatus.QUEUED).value,
                 phase=Phase.READY.value,
+                mode=data.mode.value,
                 scheduled_at=at,
                 message="",
                 created_by=ctx.user.id,
@@ -299,6 +314,7 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
                 details={
                     "platform": pub.platform,
                     "scheduled_at": job.scheduled_at.isoformat() if job.scheduled_at else None,
+                    "mode": job.mode,
                 },
             )
     request.job_ids = [str(job.id) for job in jobs]
@@ -361,8 +377,9 @@ def _jobs_out(session: Session, ctx: WorkspaceContext, jobs: list[PublishJob]) -
                 id=job.id,
                 batch_id=job.batch_id,
                 status=JobStatus(job.status),
-                status_label=JOB_STATUS_LABELS[JobStatus(job.status)],
+                status_label=_status_label(job),
                 phase=Phase(job.phase),
+                mode=PublishMode(job.mode),
                 platform=job.platform,
                 account_id=job.account_id,
                 account_name=job.account_name,
@@ -387,6 +404,16 @@ def _jobs_out(session: Session, ctx: WorkspaceContext, jobs: list[PublishJob]) -
             )
         )
     return out
+
+
+def _status_label(job: PublishJob) -> str:
+    if (
+        job.mode == PublishMode.SEMI.value
+        and job.status == JobStatus.AWAITING_CONFIRMATION.value
+        and job.phase == Phase.MANUAL.value
+    ):
+        return SEMI_READY_LABEL
+    return JOB_STATUS_LABELS[JobStatus(job.status)]
 
 
 def _needs_review(job: PublishJob) -> bool:
@@ -729,6 +756,16 @@ def summary(session: Session, ctx: WorkspaceContext) -> PublishSummary:
         .select_from(PublishJob)
         .where(PublishJob.workspace_id == ctx.workspace_id, _attention(now))
     )
+    ready = session.scalar(
+        select(func.count())
+        .select_from(PublishJob)
+        .where(
+            PublishJob.workspace_id == ctx.workspace_id,
+            PublishJob.status == JobStatus.AWAITING_CONFIRMATION.value,
+            PublishJob.mode == PublishMode.SEMI.value,
+            PublishJob.phase == Phase.MANUAL.value,
+        )
+    )
     start_of_day = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
     today = session.scalar(
         select(func.count())
@@ -747,7 +784,11 @@ def summary(session: Session, ctx: WorkspaceContext) -> PublishSummary:
         )
     )
     return PublishSummary(
-        counts=counts, attention=attention or 0, today_succeeded=today or 0, next_scheduled_at=upcoming
+        counts=counts,
+        attention=attention or 0,
+        ready=ready or 0,
+        today_succeeded=today or 0,
+        next_scheduled_at=upcoming,
     )
 
 
@@ -1042,6 +1083,7 @@ def _post_spec(session: Session, job: PublishJob) -> PostSpec:
         video=_media_file(snap.video),
         options=dict(snap.options or {}),
         price=snap.price,
+        hold=job.mode == PublishMode.SEMI.value,
     )
 
 
@@ -1147,6 +1189,16 @@ def _apply(session: Session, attempt: PublishAttempt, job: PublishJob, data: Rep
             job.message = message
         return Ack(ok=True)
 
+    if state == ReportState.SUBMITTING and job.mode == PublishMode.SEMI.value:
+        # A semi-automatic post is published by a member, never by the runner. Nothing was
+        # clicked yet: leave it to the member like a filled-in post.
+        job.status = JobStatus.AWAITING_CONFIRMATION.value
+        job.phase = attempt.phase = Phase.MANUAL.value
+        job.message = "执行节点要点发布，已被拦下，没有发出。点「重新填写」再填一次，或打开浏览器自己发布"
+        _end_attempt(attempt, ReportState.NEEDS_ATTENTION.value, job.message, now)
+        _audit(session, None, "publish.unknown", job, actor=actor, state="held")
+        return Ack(ok=False, stop=True, message="半自动任务由成员在平台上发布")
+
     if state == ReportState.SUBMITTING:
         job.phase = attempt.phase = Phase.SUBMITTING.value
         job.message = message or "正在提交到平台"
@@ -1207,11 +1259,14 @@ def _apply(session: Session, attempt: PublishAttempt, job: PublishJob, data: Rep
         job.message = (message or "已点击发布，但没有看到平台的成功提示") + "。请到平台核对是否已经发出"
     else:
         job.phase = Phase.MANUAL.value
-        job.message = message or "需要你在平台上处理"
+        job.message = message or (SEMI_READY if job.mode == PublishMode.SEMI.value else "需要你在平台上处理")
     attempt.phase = job.phase
     _end_attempt(attempt, state.value, job.message, now)
     # The lease stays with the job until a member has looked at it.
-    _audit(session, None, "publish.unknown", job, actor=actor, state=state.value)
+    ready = job.mode == PublishMode.SEMI.value and state == ReportState.NEEDS_ATTENTION and not submitted
+    _audit(
+        session, None, "publish.ready" if ready else "publish.unknown", job, actor=actor, state=state.value
+    )
     return Ack(ok=True, stop=True)
 
 

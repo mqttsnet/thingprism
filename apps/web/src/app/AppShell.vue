@@ -3,6 +3,7 @@ import {
   IconBuildingStore,
   IconChevronDown,
   IconDeviceDesktop,
+  IconInfoCircle,
   IconLogout,
   IconMenu2,
   IconMoon,
@@ -38,6 +39,8 @@ import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
 import { enabled } from './workspaceFeatures'
 import { pickFiles } from './pickFiles'
+import UpdateDialog from './updates/UpdateDialog.vue'
+import UpdateEntry from './updates/UpdateEntry.vue'
 
 const session = useSession()
 const appearance = useAppearance()
@@ -52,6 +55,7 @@ const shortcut = isMac ? '⌘K' : 'Ctrl K'
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(() => session.workspaces.find((w) => w.id === workspaceId.value))
 const role = computed(() => workspace.value?.role)
+const isSuperAdmin = computed(() => session.user?.platform_role === 'superadmin')
 const workspaceOptions = computed(() => session.workspaces.map((w) => ({ label: w.name, value: w.id })))
 
 function icon(component: Component, size = 20) {
@@ -172,6 +176,7 @@ const accountOptions = computed<DropdownOption[]>(() => [
   { key: 'divider', type: 'divider' },
   { key: 'settings-appearance', label: '个人设置', icon: icon(IconUser, 18) },
   { key: 'settings', label: '全部设置', icon: icon(IconSettings, 18) },
+  { key: 'settings-about', label: '关于 ThingPrism', icon: icon(IconInfoCircle, 18) },
   { key: 'divider-2', type: 'divider' },
   { key: 'logout', label: '退出登录', icon: icon(IconLogout, 18) },
 ])
@@ -230,6 +235,7 @@ async function onAccount(key: string) {
       />
 
       <div class="nav-footer">
+        <UpdateEntry v-if="isSuperAdmin" :collapsed="collapsed" />
         <NMenu
           :class="['nav', { collapsed }]"
           :value="inSettings ? 'settings' : null"
@@ -298,6 +304,7 @@ async function onAccount(key: string) {
       </NLayoutContent>
     </NLayout>
 
+    <UpdateDialog v-if="isSuperAdmin" />
     <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :features="workspace.features" :context="context" />
   </NLayout>
 </template>

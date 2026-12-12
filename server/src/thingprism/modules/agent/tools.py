@@ -37,7 +37,14 @@ from thingprism.modules.metrics import service as metrics
 from thingprism.modules.metrics.schemas import METRIC_LABELS, SOURCE_LABELS, Metric, MetricPoint
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
-from thingprism.modules.publishing.schemas import JobRetryIn, JobStatus, PublishIn, PublishItem, RescheduleIn
+from thingprism.modules.publishing.schemas import (
+    JobRetryIn,
+    JobStatus,
+    PublishIn,
+    PublishItem,
+    PublishMode,
+    RescheduleIn,
+)
 from thingprism.modules.research import service as research
 from thingprism.modules.research.schemas import NoteCreate
 from thingprism.modules.workspace.schemas import FEATURE_LABELS, ROLE_LABELS, ROLE_RANK, Feature, Role
@@ -790,6 +797,13 @@ class Publish(Args):
         default="", description="开始时间，ISO 8601 带时区，例如 2026-12-10T10:00:00+08:00；留空表示立即发布"
     )
     interval_minutes: int = Field(default=0, ge=0, le=1440, description="多个账号时，每个之间间隔几分钟")
+    mode: PublishMode = Field(
+        default=PublishMode.SEMI,
+        description=(
+            "semi（默认，半自动）：执行节点把内容填进平台的发布页，停在发布前，由成员核对后自己点发布；"
+            "auto：执行节点直接发布。海外平台通过官方接口发布，只能用 auto"
+        ),
+    )
 
 
 def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
@@ -807,6 +821,7 @@ def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
             items=[PublishItem(variant_id=a.variant_id, account_ids=list(dict.fromkeys(a.account_ids)))],
             start_at=parse_time(t, a.start_at),
             interval_minutes=a.interval_minutes,
+            mode=a.mode,
         ),
     )
     if t.budget is not None and not result.replayed:
@@ -821,6 +836,11 @@ def _publish_summary(t: ToolContext, a: Publish) -> str:
     at = parse_time(t, a.start_at) if a.start_at.strip() else None
     when = f"{at.astimezone(_zone(t.timezone)):%m-%d %H:%M} 开始" if at else "立即"
     gap = f"，每个间隔 {a.interval_minutes} 分钟" if a.interval_minutes and len(a.account_ids) > 1 else ""
+    if a.mode == PublishMode.SEMI:
+        return (
+            f"把「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）填进 {who} 的发布页，"
+            f"{when}{gap}，停在发布前等你点发布"
+        )
     return f"发布「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）到 {who}，{when}{gap}"
 
 
@@ -1083,7 +1103,8 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "publish",
             "发布",
-            "把一份平台稿发布到一个或多个账号，立即或定时。发布前确认平台稿没有错误、账号登录正常。"
+            "把一份平台稿发布到一个或多个账号，立即或定时。默认半自动：填好发布页后由成员自己点发布。"
+            "发布前确认平台稿没有错误、账号登录正常。"
             f"一个任务最多 {MAX_PUBLISH_TARGETS} 个账号。",
             Risk.PUBLISH,
             Role.OPERATOR,

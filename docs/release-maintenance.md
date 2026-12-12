@@ -45,6 +45,21 @@
 
 文件名沿用 Tauri 的命名（`产品名_版本_架构`），哪个目标出哪些包由 `scripts/release/desktop-assets.mjs` 统一定义；预发布版本（`X.Y.Z-rc.N`）没有 MSI，WiX 只接受数字的预发布号。
 
+**发行说明是中英双语的。** Release 工作流写的安装说明、Docker 镜像和升级方式两种语言都有；GitHub 按合并的 PR 生成的变更列表是英文。版本亮点写在 `docs/releases/X.Y.Z.md`，在 release/X.Y.Z 的版本号 PR 里一起提交，工作流把它放在最前面（没有这个文件就只有上面这些）。单独一行的 HTML 注释标出各部分，GitHub 页面上看不到注释，两种语言都显示；ThingPrism 的「发现新版本」只显示读者语言的部分和不分语言的部分，不显示安装说明（它按这台服务的安装方式给出自己的步骤）：
+
+```markdown
+<!-- lang:zh-CN -->
+## 亮点
+
+- 版本更新提醒：自动检查新版本，按安装方式给出更新步骤
+<!-- lang:en -->
+## Highlights
+
+- Update reminders: checks for new versions and shows how to update this installation
+```
+
+`<!-- lang:<语言标签> -->` 开始一种语言（`zh-CN`、`en`，以后加别的语言照此写），`<!-- lang:* -->` 回到不分语言的部分，`<!-- install -->` 到 `<!-- /install -->` 是安装说明。界面没有的语言按同语种（`zh-TW` 读 `zh-CN`）选，再没有就显示全部。解析在 `integrations/web/releases.py` 的 `split_notes`。
+
 **触发方式（都只认 `main`）：**
 
 - 在 `main` 的提交上推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`）；
@@ -92,7 +107,29 @@ docker compose pull && docker compose up -d
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
 
-管理页可以提示有新版本，但不需要也不获取宿主机的 Docker socket。
+**其他安装方式：**
+
+| 安装方式 | 怎么更新 |
+| --- | --- |
+| Docker 镜像（`docker run`） | `docker pull mqttsnet/thingprism:latest`，用原来的参数和同一个数据卷重建容器 |
+| 从源码构建（`make image && make up`） | 在代码目录执行 `make update`（即 `scripts/update-source.sh`）：取回发布标签，切换到最新的正式版（`TAG=vX.Y.Z` 指定版本，脚本加 `--preview` 包括预览版），重新构建镜像，个人模式正在用这个镜像时直接重启 |
+| 源码直接运行（`thingprism all`） | `scripts/update-source.sh --native`：切换版本后 `uv sync` 并重新构建前端，按提示重启 |
+| 桌面版 | 下载对应系统的安装包覆盖安装，数据目录不变（见第二部分） |
+| 远端执行节点 | 在节点所在的电脑上 `docker pull mqttsnet/thingprism:latest`，用添加时的命令重建容器（令牌和数据卷不变） |
+
+`update-source.sh` 只沿发布往前走：本地有未提交的改动、检出的提交已经比目标版本新、或分支上有发布里没有的提交时，它停下并说明原因，不切换（那样的库可能有目标版本不认识的迁移）。数据不在代码目录的受版本管理部分：镜像在数据卷里，直接运行时在 `THINGPRISM_DATA_DIR`（默认是运行目录下的 `.data/`，已被 `.gitignore` 忽略）。用下载的源码压缩包运行的，把新版本解压到新目录，再把旧目录的 `.data/` 移过去，或把 `THINGPRISM_DATA_DIR` 指向原来的位置。`make image` 构建的镜像标记为 `THINGPRISM_DEPLOYMENT=source`，更新提示据此给出 `make update`，Release 工作流发布的镜像是 `docker`。
+
+### 更新检查与提醒
+
+服务端按超级管理员设置的周期（每天、每周或只手动）读取 GitHub Releases（`https://api.github.com/repos/mqttsnet/thingprism/releases`），找出所选渠道（正式版，或包括 `-rc` 的预览版）上最新的版本，和自己的版本比较。服务端从不自己安装更新：不需要也不获取宿主机的 Docker socket，桌面版也不替用户运行安装包。
+
+- **语言**：这些界面按浏览器（桌面版是系统）的语言显示中文或英文，发行说明按上文「发行说明是中英双语的」挑读者语言的部分。
+- **在哪里看到**：有新版本时，超级管理员在侧边栏底部看到「有新版本」，每个版本在每个浏览器里自动弹出一次「发现新版本」，里面有发行说明、这台服务对应的更新命令或安装包（桌面版按系统和架构挑出 dmg、exe/msi、deb/rpm/AppImage）、数据如何保留，以及「跳过此版本」「稍后」。「设置 → 关于与诊断」可以立即检查、改周期和渠道、恢复被跳过的版本。系统通知订阅 `updates.service.on_new_release`，每个更新的版本只通知一次（记在 `update_state.announced_version`），跳过的版本不通知。
+- **周期与多进程**：检查结果和设置存在 `update_state` 单行表里。到期的检查由一个进程用条件更新领取（5 分钟租约），团队模式多个进程也只请求一次。新装的服务启动 1 分钟后第一次检查；失败的检查 1 小时后重试，界面显示原因（网络不通、GitHub 限流等），保留上一次的结果。手动检查 10 秒内重复点只返回刚才的结果。
+- **请求的内容**：只发一个带 `User-Agent: ThingPrism/<版本>` 的 GET，不带任何安装或用户信息。
+- **部署者的开关**：`THINGPRISM_UPDATE_CHECK=false` 完全关闭检查（内网或离线环境），`THINGPRISM_UPDATE_URL` 换成镜像的发行列表（GitHub Releases API 格式）。`THINGPRISM_DEPLOYMENT`（`docker`、`desktop`、`source`）决定给出哪种更新方式，镜像和桌面版自动设置。
+- **更新之后**：每个 API 响应带 `X-ThingPrism-Version`。已经打开的页面发现服务端版本变了，在顶部提示「刷新页面」，不会用旧页面的代码继续调新接口；服务重启的那几秒显示「正在重新连接」并自动探测；旧页面按需加载的文件在新版本里已不存在时自动刷新一次。新版本第一次打开时提示「已从 vA 更新到 vB」，可以查看更新内容。
+- **执行节点**：远端执行节点和服务端版本不同时，「执行节点」页标出「需升级」并给出更新步骤；协议不同的节点连不上，持有的任务等它升级后再执行。
 
 ### 启动时的 schema 检查
 
@@ -194,6 +231,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - **macOS 签名和公证**。仓库配好下面五个 Apple secrets 后，Desktop 工作流用 Developer ID 给应用签名，由 Tauri 提交公证并装订票据，再对 dmg 签名、公证、装订（`apps/desktop/scripts/macos-signing.sh`）；安装测试随即要求 Gatekeeper 接受下载的 dmg 和应用，票据都已装订。没配时应用只有 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下，要到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`；这种包安装测试只给警告，**Release 工作流拒绝发布**（`require-signed`），排练不受限。五个 secrets 只配一部分会直接报错，因为签了名但没公证的应用照样被拦。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载，签名后也要保留这一项。
 - Windows 安装包**没有代码签名**，会出现 SmartScreen 提示。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
+- 更新提醒和服务端共用第一部分的「更新检查与提醒」：sidecar 设置 `THINGPRISM_DEPLOYMENT=desktop`，「发现新版本」按本机系统和架构给出 Release 上对应的安装包，用户下载后覆盖安装。应用内下载并覆盖安装（Tauri updater）还没做：它要另一把更新签名密钥（和 Developer ID 证书无关，私钥只放在发布环境）、Release 上的 `latest.json` 清单和发版流程的改动，约定见下文「桌面安装与更新」。
 
 ### 配置 macOS 签名（仓库管理员操作一次）
 

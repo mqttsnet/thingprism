@@ -59,6 +59,8 @@ def settings(data_dir: Path, database_url: str) -> Settings:
         setup_token=SETUP_TOKEN,
         secret_key=SecretStr(SECRET_KEY),
         embedded_runner=False,
+        # Never GitHub: test_updates.py scripts the releases API.
+        update_url="https://releases.invalid/repos/mqttsnet/thingprism/releases",
     )
 
 
