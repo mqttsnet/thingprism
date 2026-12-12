@@ -31,7 +31,9 @@ import {
   type Task,
 } from '../api'
 import type { AssistantBridge, Located } from '../bridge'
+import { choiceKey } from '../modelChoices'
 import CompareDialog from './CompareDialog.vue'
+import ModelPicker from './ModelPicker.vue'
 import SuggestionCard from './SuggestionCard.vue'
 
 /**
@@ -59,28 +61,10 @@ const available = computed(() => status.data.value?.available ?? false)
 // is remembered per workspace in this browser.
 const MODEL_KEY = computed(() => `thingprism.ai.model.${props.workspaceId}`)
 const choices = computed(() => status.data.value?.choices ?? [])
-const choiceKey = (c: { provider_id: string; model: string }) => `${c.provider_id}|${c.model}`
 const picked = ref<string | null>(globalThis.localStorage?.getItem(MODEL_KEY.value) ?? null)
 const chosen = computed(
   () => choices.value.find((c) => choiceKey(c) === picked.value) ?? choices.value.find((c) => c.is_default) ?? null,
 )
-const modelOptions = computed(() =>
-  choices.value.map((c) => ({
-    label: `${c.model}${c.is_default ? '（默认）' : ''}`,
-    value: choiceKey(c),
-    provider: c.provider_name,
-  })),
-)
-const groupedModelOptions = computed(() => {
-  const groups = new Map<string, { label: string; value: string }[]>()
-  for (const option of modelOptions.value) {
-    groups.set(option.provider, [...(groups.get(option.provider) ?? []), { label: option.label, value: option.value }])
-  }
-  return groups.size > 1
-    ? [...groups].map(([label, children]) => ({ type: 'group' as const, label, key: label, children }))
-    : modelOptions.value
-})
-
 function pickModel(key: string) {
   picked.value = key
   globalThis.localStorage?.setItem(MODEL_KEY.value, key)
@@ -520,18 +504,17 @@ watch(
         <NTag v-for="source in sources" :key="source.id" size="small" closable @close="sources = sources.filter((s) => s.id !== source.id)">
           {{ source.title }}
         </NTag>
-        <NSelect
+        <ModelPicker
           v-if="choices.length > 1"
           class="model-picker"
           size="tiny"
+          :choices="choices"
           :value="chosen ? choiceKey(chosen) : null"
-          :options="groupedModelOptions"
-          :consistent-menu-width="false"
           aria-label="回答使用的模型"
           @update:value="pickModel"
         >
           <template #arrow><IconCpu :size="14" /></template>
-        </NSelect>
+        </ModelPicker>
         <span v-else-if="chosen" class="tp-muted model-name"><IconCpu :size="14" /> {{ chosen.model }}</span>
       </div>
       <div class="input-row">

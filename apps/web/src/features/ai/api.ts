@@ -8,6 +8,7 @@ export type Provider = Schemas['ProviderOut']
 export type ProviderCreate = Schemas['ProviderCreate']
 export type ProviderUpdate = Schemas['ProviderUpdate']
 export type ModelChoice = Schemas['ModelChoice']
+export type ModelCatalog = Schemas['ModelCatalogOut']
 export type ConversationSummary = Schemas['ConversationSummary']
 export type Conversation = Schemas['ConversationOut']
 export type Message = Schemas['MessageOut']
@@ -83,6 +84,24 @@ export function checkProvider(workspaceId: string, providerId: string): Promise<
 export async function listModels(workspaceId: string, body: Schemas['ModelListIn']): Promise<string[]> {
   const result = await unwrap(api.POST('/api/workspaces/{workspace_id}/ai/models', { params: { path: ws(workspaceId) }, body }))
   return result.models
+}
+
+/** The models a saved service listed when last asked (no request to the service). */
+export function getProviderModels(workspaceId: string, providerId: string): Promise<ModelCatalog> {
+  return unwrap(
+    api.GET('/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models', {
+      params: { path: { ...ws(workspaceId), provider_id: providerId } },
+    }),
+  )
+}
+
+/** Ask a saved service again for its models with its saved key; a failure comes back in `error`. */
+export function refreshProviderModels(workspaceId: string, providerId: string): Promise<ModelCatalog> {
+  return unwrap(
+    api.POST('/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models/refresh', {
+      params: { path: { ...ws(workspaceId), provider_id: providerId } },
+    }),
+  )
 }
 
 // ---------------------------------------------------------------- conversations

@@ -17,6 +17,7 @@ import {
   NSkeleton,
   NSwitch,
   NTag,
+  NTransfer,
   useMessage,
 } from 'naive-ui'
 import { computed, reactive, ref, watch } from 'vue'
@@ -29,7 +30,9 @@ import {
   checkProvider,
   createProvider,
   deleteProvider,
+  getProviderModels,
   listModels,
+  refreshProviderModels,
   updateProvider,
   useProviders,
   type Provider,
@@ -38,8 +41,10 @@ import { PRESETS, presetFor, PROTOCOL_HINTS, PROTOCOL_LABELS, THINGROUTE, type P
 
 /**
  * Model services of the workspace. The first visit offers ThingRoute (one key, many models, both
- * protocols); any other OpenAI- or Anthropic-compatible service can be added the same way. One
- * service may offer several models: members pick among them in a conversation.
+ * protocols); any other OpenAI- or Anthropic-compatible service can be added the same way. A service
+ * offers every model it lists (the default) or the ones chosen here; members pick among them in a
+ * conversation. The list a service returned is kept on the server, so editing shows it again at once
+ * and refreshes it in the background when it is more than a day old.
  */
 const { workspaceId, isAdmin } = useWorkspace()
 const message = useMessage()
@@ -67,21 +72,46 @@ const form = reactive({
   api_key: '',
   clear_key: false,
   model: '',
-  models: [] as string[],
+  /** Offer every model the service lists, or only `picked`. */
+  all_models: true,
+  /** The models chosen one by one, the default among them. */
+  picked: [] as string[],
   is_default: false,
 })
-const available = ref<string[]>([])
+/** The models the service lists, as last read. */
+const catalog = ref<string[]>([])
+const catalogAt = ref<string | null>(null)
+/** The list was read in this form with what is typed in it: it is saved with the service. */
+const catalogFromForm = ref(false)
+/** Names typed by hand that the service did not list. */
+const typed = ref<string[]>([])
+const typedName = ref('')
 const fetching = ref(false)
 const fetchError = ref('')
 const saving = ref(false)
 
+function resetCatalog() {
+  catalog.value = []
+  catalogAt.value = null
+  catalogFromForm.value = false
+  fetchError.value = ''
+}
+
 function open(target: Provider | 'new', start: ProviderPreset = THINGROUTE) {
   editing.value = target
-  available.value = []
-  fetchError.value = ''
+  resetCatalog()
+  typed.value = []
+  typedName.value = ''
   if (target === 'new') {
     choosePreset(start)
-    Object.assign(form, { api_key: '', clear_key: false, model: '', models: [], is_default: items.value.length === 0 })
+    Object.assign(form, {
+      api_key: '',
+      clear_key: false,
+      model: '',
+      all_models: true,
+      picked: [],
+      is_default: items.value.length === 0,
+    })
   } else {
     preset.value = presetFor(target.base_url)
     Object.assign(form, {
@@ -91,10 +121,36 @@ function open(target: Provider | 'new', start: ProviderPreset = THINGROUTE) {
       api_key: '',
       clear_key: false,
       model: target.model,
-      models: [...target.models],
+      all_models: target.all_models,
+      picked: [target.model, ...target.selected_models],
       is_default: target.is_default,
     })
+    void loadCatalog(target)
   }
+}
+
+/** Show the saved list at once; read it again with the saved key when it is missing or old. */
+async function loadCatalog(target: Provider) {
+  try {
+    const saved = await getProviderModels(workspaceId.value, target.id)
+    if (editing.value !== target) return
+    showCatalog(saved.models, saved.fetched_at, saved.error)
+    if (!saved.stale) return
+    fetching.value = true
+    const fresh = await refreshProviderModels(workspaceId.value, target.id)
+    if (editing.value !== target || catalogFromForm.value) return
+    showCatalog(fresh.models, fresh.fetched_at, fresh.error)
+  } catch (error) {
+    if (editing.value === target) fetchError.value = error instanceof ApiError ? error.message : '读取模型列表失败'
+  } finally {
+    fetching.value = false
+  }
+}
+
+function showCatalog(models: string[], at: string | null, error: string | null) {
+  catalog.value = models
+  catalogAt.value = at
+  fetchError.value = error ?? ''
 }
 
 function choosePreset(next: ProviderPreset) {
@@ -103,8 +159,7 @@ function choosePreset(next: ProviderPreset) {
   if (!next.protocols.includes(form.protocol)) form.protocol = next.protocols[0]!
   form.base_url = next.baseUrls[form.protocol] ?? ''
   if (!form.name || form.name === previousName) form.name = next.key === 'custom' ? '' : next.name
-  available.value = []
-  fetchError.value = ''
+  resetCatalog()
 }
 
 watch(
@@ -121,31 +176,72 @@ const keyPlaceholder = computed(() => {
   return preset.value.keyRequired ? '粘贴 API Key' : '不需要密钥可以不填'
 })
 
-/** Every model to show in the pickers: fetched ones, chosen ones, and the current default. */
-const modelOptions = computed(() =>
-  [...new Set([...form.models, ...available.value, ...(form.model ? [form.model] : [])])].map((m) => ({ label: m, value: m })),
+/** The saved service, unless the form now points elsewhere or uses another key. */
+const savedService = computed(() => {
+  const target = editing.value
+  if (!target || target === 'new') return null
+  const same =
+    form.base_url.trim() === target.base_url && form.protocol === target.protocol && !form.api_key.trim() && !form.clear_key
+  return same ? target : null
+})
+
+/** Everything that can be chosen: the listed models, names typed by hand, and the chosen ones. */
+const transferOptions = computed(() =>
+  [...new Set([...catalog.value, ...typed.value, ...form.picked])].map((m) => ({ label: m, value: m })),
 )
-const defaultOptions = computed(() => form.models.map((m) => ({ label: m, value: m })))
+const defaultOptions = computed(() => {
+  const names = form.all_models ? [...new Set([...(form.model ? [form.model] : []), ...catalog.value])] : form.picked
+  return names.map((m) => ({ label: m, value: m }))
+})
 
 watch(
-  () => [...form.models],
-  (models) => {
-    if (!models.includes(form.model)) form.model = models[0] ?? ''
+  () => [...form.picked],
+  (picked) => {
+    if (!form.all_models && !picked.includes(form.model)) form.model = picked[0] ?? ''
   },
 )
 
-async function fetchModels() {
+watch(
+  () => form.all_models,
+  (all) => {
+    if (all) return
+    if (form.model && !form.picked.includes(form.model)) form.picked = [form.model, ...form.picked]
+    // Choosing one by one needs the list: read it if it was never read here.
+    if (!catalog.value.length && !fetching.value && form.base_url.trim()) void fetchModels(true)
+  },
+)
+
+function addTyped() {
+  const name = typedName.value.trim()
+  if (!name) return
+  if (!typed.value.includes(name) && !catalog.value.includes(name)) typed.value = [...typed.value, name]
+  if (!form.picked.includes(name)) form.picked = [...form.picked, name]
+  typedName.value = ''
+}
+
+/** Read the service's models: the saved service with its saved key, or what the form says now. */
+async function fetchModels(quiet = false) {
   fetching.value = true
   fetchError.value = ''
   try {
-    available.value = await listModels(workspaceId.value, {
-      protocol: form.protocol,
-      base_url: form.base_url,
-      api_key: form.api_key || null,
-      provider_id: editing.value !== 'new' && editing.value ? editing.value.id : null,
-    })
-    if (!available.value.length) fetchError.value = '服务没有返回任何模型，请直接输入模型名称'
-    else message.success(`找到 ${available.value.length} 个模型，选择要在对话里使用的`)
+    const saved = savedService.value
+    if (saved) {
+      const fresh = await refreshProviderModels(workspaceId.value, saved.id)
+      showCatalog(fresh.models, fresh.fetched_at, fresh.error)
+      catalogFromForm.value = false
+      if (fresh.error) return
+    } else {
+      catalog.value = await listModels(workspaceId.value, {
+        protocol: form.protocol,
+        base_url: form.base_url,
+        api_key: form.api_key || null,
+        provider_id: editing.value !== 'new' && editing.value && !form.clear_key ? editing.value.id : null,
+      })
+      catalogAt.value = new Date().toISOString()
+      catalogFromForm.value = true
+    }
+    if (!catalog.value.length) fetchError.value = '服务没有返回任何模型，请选「指定模型」并手动输入模型名称'
+    else if (!quiet) message.success(`找到 ${catalog.value.length} 个模型`)
   } catch (error) {
     fetchError.value = error instanceof ApiError ? error.message : '获取失败'
   } finally {
@@ -165,14 +261,18 @@ async function save() {
   saving.value = true
   try {
     let saved: Provider
-    const models = form.models.filter((m) => m !== form.model)
+    // Choosing every model keeps the earlier choice for when the administrator switches back.
+    const chosen = form.all_models ? {} : { models: form.picked.filter((m) => m !== form.model) }
+    const listed = catalogFromForm.value ? { catalog: catalog.value } : {}
     if (editing.value === 'new') {
       saved = await createProvider(workspaceId.value, {
         name: form.name,
         protocol: form.protocol,
         base_url: form.base_url,
         model: form.model,
-        models,
+        all_models: form.all_models,
+        ...chosen,
+        ...listed,
         api_key: form.api_key || null,
         is_default: form.is_default,
       })
@@ -182,7 +282,9 @@ async function save() {
         protocol: form.protocol,
         base_url: form.base_url,
         model: form.model,
-        models,
+        all_models: form.all_models,
+        ...chosen,
+        ...listed,
         api_key: form.clear_key ? '' : form.api_key || null,
         ...(form.is_default ? { is_default: true } : {}),
       })
@@ -199,6 +301,9 @@ async function save() {
 }
 
 // ---------------------------------------------------------------- list actions
+
+/** Chosen models shown on a service's card; the rest are counted. */
+const SHOWN_MODELS = 12
 
 const checking = ref<string | null>(null)
 
@@ -286,9 +391,20 @@ async function remove(provider: Provider) {
         </div>
         <div class="tp-muted small">{{ provider.base_url }}</div>
         <div class="models">
-          <NTag v-for="model in provider.models" :key="model" size="small" :type="model === provider.model ? 'info' : 'default'" :bordered="false">
-            {{ model }}<template v-if="model === provider.model"> · 默认</template>
-          </NTag>
+          <NTag size="small" type="info" :bordered="false">{{ provider.model }} · 默认</NTag>
+          <template v-if="provider.all_models">
+            <NTag size="small" :bordered="false">
+              全部模型{{ provider.catalog_count ? ` · ${provider.catalog_count} 个` : '' }}
+            </NTag>
+          </template>
+          <template v-else>
+            <NTag v-for="model in provider.models.slice(1, SHOWN_MODELS + 1)" :key="model" size="small" :bordered="false">
+              {{ model }}
+            </NTag>
+            <span v-if="provider.models.length > SHOWN_MODELS + 1" class="tp-muted small">
+              等 {{ provider.models.length }} 个
+            </span>
+          </template>
         </div>
         <div class="status small">
           <NTag v-if="provider.key_status === 'unreadable'" size="small" type="error" :bordered="false">密钥无法解密，请重新填写</NTag>
@@ -376,20 +492,54 @@ async function remove(provider: Provider) {
       <NCheckbox v-if="editing !== 'new' && editing?.key_status !== 'none'" v-model:checked="form.clear_key" class="check">清除已保存的密钥</NCheckbox>
 
       <NFormItem label="可用模型">
-        <div class="model-row">
-          <NSelect
-            v-model:value="form.models"
-            multiple
-            filterable
-            tag
-            :options="modelOptions"
-            :input-props="{ 'aria-label': '可用模型' }"
-            placeholder="点「获取模型」从服务读取，或直接输入模型名称后回车"
-          />
-          <NButton secondary :loading="fetching" :disabled="!form.base_url.trim()" @click="fetchModels">
-            <template #icon><IconRefresh :size="16" /></template>
-            获取模型
-          </NButton>
+        <div class="models-field">
+          <div class="model-row">
+            <NRadioGroup v-model:value="form.all_models" name="all-models">
+              <NRadioButton :value="true">全部模型</NRadioButton>
+              <NRadioButton :value="false">指定模型</NRadioButton>
+            </NRadioGroup>
+            <NButton secondary :loading="fetching" :disabled="!form.base_url.trim()" @click="fetchModels()">
+              <template #icon><IconRefresh :size="16" /></template>
+              {{ catalog.length ? '刷新列表' : '获取模型' }}
+            </NButton>
+          </div>
+          <p class="tp-muted small catalog-note" data-testid="catalog-note">
+            <template v-if="catalog.length">
+              服务提供 {{ catalog.length }} 个模型<template v-if="catalogAt">，读取于 {{ formatTime(catalogAt) }}</template>。
+            </template>
+            <template v-else-if="fetching">正在读取服务提供的模型…</template>
+            <template v-else>还没有读取模型列表，点「获取模型」从服务读取。</template>
+            <template v-if="form.all_models">
+              成员可以在对话里选用其中任何一个，服务以后新增的模型也会自动出现；服务不提供列表时只能用默认模型。
+            </template>
+          </p>
+          <template v-if="!form.all_models">
+            <NTransfer
+              v-model:value="form.picked"
+              :options="transferOptions"
+              source-filterable
+              target-filterable
+              virtual-scroll
+              source-title="服务提供的模型"
+              target-title="已选"
+              source-filter-placeholder="搜索模型"
+              target-filter-placeholder="搜索已选"
+              select-all-text="全选"
+              clear-text="清空"
+              class="transfer"
+              data-testid="model-transfer"
+            />
+            <div class="model-row">
+              <NInput
+                v-model:value="typedName"
+                :input-props="{ 'aria-label': '手动添加模型' }"
+                placeholder="列表里没有的模型，输入名称后回车"
+                maxlength="200"
+                @keydown.enter.prevent="addTyped"
+              />
+              <NButton secondary :disabled="!typedName.trim()" @click="addTyped">添加</NButton>
+            </div>
+          </template>
         </div>
       </NFormItem>
       <NAlert v-if="fetchError" type="warning" :bordered="false" class="alert">{{ fetchError }}</NAlert>
@@ -397,9 +547,11 @@ async function remove(provider: Provider) {
         <NSelect
           v-model:value="form.model"
           :options="defaultOptions"
+          filterable
+          :tag="form.all_models"
           :input-props="{ 'aria-label': '默认模型' }"
-          placeholder="先在上面选择可用模型"
-          :disabled="!form.models.length"
+          :placeholder="form.all_models ? '搜索或输入模型名称' : '先在上面选择模型'"
+          :disabled="!form.all_models && !form.picked.length"
         />
       </NFormItem>
       <NCheckbox v-if="editing === 'new' || !editing?.is_default" v-model:checked="form.is_default" class="check">
@@ -557,15 +709,32 @@ h2 {
   color: var(--tp-secondary);
 }
 
+.models-field {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
 .model-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   width: 100%;
 }
 
-.model-row > :first-child {
+.model-row > .n-input {
   flex: 1;
   min-width: 0;
+}
+
+.catalog-note {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.transfer {
+  height: 320px;
 }
 
 .alert {
