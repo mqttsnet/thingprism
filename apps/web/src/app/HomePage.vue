@@ -29,6 +29,7 @@ import {
   type SetupStep,
 } from './dashboard'
 import { atLeast } from './navigation'
+import { enabled } from './workspaceFeatures'
 import { pickFiles } from './pickFiles'
 import { useWorkspace } from './useWorkspace'
 
@@ -38,7 +39,10 @@ import { useWorkspace } from './useWorkspace'
  */
 const session = useSession()
 const router = useRouter()
-const { workspaceId, workspace, role } = useWorkspace()
+const { workspaceId, workspace, role, features } = useWorkspace()
+/** Whether a dashboard item is for this member, in this workspace. */
+const shown = (item: { minRole?: Parameters<typeof atLeast>[1]; feature?: Parameters<typeof enabled>[0] }) =>
+  atLeast(role.value, item.minRole) && enabled(item.feature, features.value)
 
 const today = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
 const greeting = (() => {
@@ -52,12 +56,12 @@ const greeting = (() => {
 
 const context = computed(() => ({ workspaceId: workspaceId.value, router, pickFiles }))
 const quickActions = computed(() =>
-  featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole)),
+  featureCommands.filter((c) => c.group === 'create' && shown(c)),
 )
 
 // ---------------------------------------------------------------- 需要处理
 
-const sources = computed(() => attentionSources.filter((s) => atLeast(role.value, s.minRole)))
+const sources = computed(() => attentionSources.filter(shown))
 const attentionQueries = useQueries({
   queries: computed(() =>
     sources.value.map((source) => ({
@@ -78,7 +82,7 @@ const headline = computed(() => (attentionLoading.value ? '今天想做点什么
 
 // ---------------------------------------------------------------- stats
 
-const stats = computed(() => dashboardStats.filter((s) => atLeast(role.value, s.minRole)))
+const stats = computed(() => dashboardStats.filter(shown))
 const statQueries = useQueries({
   queries: computed(() =>
     stats.value.map((stat) => ({
@@ -101,9 +105,10 @@ function sparkline(trend: number[]): string {
 
 const DISMISS_KEY = computed(() => `thingprism.setup.hidden.${workspaceId.value}`)
 const dismissed = ref(globalThis.localStorage?.getItem(DISMISS_KEY.value) === '1')
+const steps = computed(() => setupSteps.filter((step) => enabled(step.feature, features.value)))
 const stepQueries = useQueries({
   queries: computed(() =>
-    setupSteps.map((step) => ({
+    steps.value.map((step) => ({
       queryKey: ['setup-step', step.id, workspaceId.value],
       queryFn: () => step.check(workspaceId.value),
       staleTime: 15_000,
@@ -111,7 +116,7 @@ const stepQueries = useQueries({
   ),
 })
 const stepStates = computed(() =>
-  setupSteps.map((step, index) => ({
+  steps.value.map((step, index) => ({
       step,
       done: stepQueries.value[index]?.data === true,
       loading: stepQueries.value[index]?.isPending ?? true,
@@ -123,7 +128,8 @@ const todo = computed(() => stepStates.value.filter((s) => !s.done))
 const finished = computed(() => stepStates.value.filter((s) => s.done))
 const doneCount = computed(() => stepStates.value.filter((s) => s.done).length)
 const showSetup = computed(
-  () => !dismissed.value && setupSteps.length > 0 && !stepStates.value.some((s) => s.loading) && doneCount.value < setupSteps.length,
+  () =>
+    !dismissed.value && steps.value.length > 0 && !stepStates.value.some((s) => s.loading) && doneCount.value < steps.value.length,
 )
 
 function hideSetup() {
@@ -139,7 +145,7 @@ function act(step: SetupStep) {
 
 // ---------------------------------------------------------------- panels
 
-const panels = computed(() => dashboardPanels.filter((p) => atLeast(role.value, p.minRole)))
+const panels = computed(() => dashboardPanels.filter(shown))
 </script>
 
 <template>
@@ -173,8 +179,8 @@ const panels = computed(() => dashboardPanels.filter((p) => atLeast(role.value, 
         <h3>开始使用</h3>
         <span class="tp-muted small">完成这几步，就能走通从写作到发布的主路径</span>
         <span class="progress">
-          <NProgress type="line" :percentage="Math.round((doneCount / setupSteps.length) * 100)" :show-indicator="false" :height="6" />
-          <span class="small">{{ doneCount }}/{{ setupSteps.length }}</span>
+          <NProgress type="line" :percentage="Math.round((doneCount / steps.length) * 100)" :show-indicator="false" :height="6" />
+          <span class="small">{{ doneCount }}/{{ steps.length }}</span>
         </span>
         <NButton quaternary circle size="small" aria-label="隐藏开始使用" @click="hideSetup">
           <template #icon><IconX :size="16" /></template>

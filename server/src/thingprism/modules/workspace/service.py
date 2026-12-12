@@ -5,11 +5,13 @@ every query in other modules filters by ``ctx.workspace_id`` (rule R6).
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Annotated
 
-from sqlalchemy import func, select
+from fastapi import Depends, Request
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB, utcnow
@@ -17,12 +19,23 @@ from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
-from thingprism.modules.identity.schemas import NewUser, UserOut
+from thingprism.modules.identity.schemas import (
+    NewUser,
+    PlatformRole,
+    RegistrationMode,
+    RegistrationSettings,
+    UserOut,
+)
 
-from .models import Invitation, Membership, Workspace
+from . import permissions
+from .models import Invitation, Membership, Workspace, WorkspaceDefaults
 from .schemas import (
+    FEATURE_LABELS,
     ROLE_LABELS,
     ROLE_RANK,
+    AdminWorkspace,
+    AdminWorkspacePage,
+    Feature,
     InvitationAccept,
     InvitationCreate,
     InvitationCreated,
@@ -32,7 +45,11 @@ from .schemas import (
     Role,
     SetupIn,
     WorkspaceOut,
+    WorkspacePlan,
+    ordered_features,
 )
+
+ALL_FEATURES = frozenset(Feature)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,10 +57,33 @@ class WorkspaceContext:
     workspace_id: uuid.UUID
     user: UserOut
     role: Role
+    features: frozenset[Feature]
+    """What the workspace may use. Code acting for a member checks it before reaching into a
+    feature's data the route did not already gate (AI tools, for one)."""
 
 
-def run_setup(session: Session, data: SetupIn, expected_token: str | None) -> UserOut:
-    """Create the first owner and the default workspace. Only allowed while no user exists."""
+def features_of(workspace: Workspace) -> frozenset[Feature]:
+    return frozenset(ordered_features(workspace.features))
+
+
+def context(session: Session, workspace_id: uuid.UUID, user: UserOut, role: Role) -> WorkspaceContext:
+    """Act in a workspace as ``user`` with ``role`` (background work that already checked both)."""
+    workspace = session.get(Workspace, workspace_id)
+    if workspace is None:
+        raise NotFound("工作区不存在")
+    return WorkspaceContext(workspace_id=workspace_id, user=user, role=role, features=features_of(workspace))
+
+
+def permissions_of(ctx: WorkspaceContext) -> frozenset[str]:
+    """The permissions ``ctx`` holds: the role's preset, less those of features the workspace lacks."""
+    return permissions.permissions_for(ctx.role, ctx.features)
+
+
+def run_setup(
+    session: Session, data: SetupIn, expected_token: str | None, *, mail_configured: bool
+) -> UserOut:
+    """Create the first super admin and the default workspace (every feature, no limits), and set who
+    else may sign up. Only allowed while no user exists."""
     if identity.has_users(session):
         raise Forbidden("工作台已完成初始化", code="setup_done")
     if not expected_token or not tokens_match(expected_token, data.setup_token):
@@ -51,20 +91,52 @@ def run_setup(session: Session, data: SetupIn, expected_token: str | None) -> Us
     user = identity.create_user(
         session,
         NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))),
-        is_superadmin=True,
+        platform_role=PlatformRole.SUPERADMIN,
     )
-    create_workspace(session, user, data.workspace_name)
+    create_workspace(session, user, data.workspace_name, plan=WorkspacePlan(features=list(Feature)))
+    if data.registration != RegistrationMode.CLOSED:
+        identity.save_registration_settings(
+            session,
+            user,
+            RegistrationSettings(
+                mode=data.registration,
+                email_verification=mail_configured,
+                # Strangers wait for a look; people holding a link were let in by an admin.
+                approval_required=data.registration == RegistrationMode.OPEN,
+                domains=[],
+            ),
+        )
     return user
 
 
-def create_workspace(session: Session, owner: UserOut, name: str | None = None) -> uuid.UUID:
-    """A workspace owned by ``owner``. Without a name it is the user's own: "<name> 的工作区"."""
-    workspace = Workspace(name=(name or f"{owner.display_name} 的工作区").strip()[:80])
+def create_workspace(
+    session: Session, owner: UserOut, name: str | None = None, *, plan: WorkspacePlan | None = None
+) -> uuid.UUID:
+    """A workspace owned by ``owner``. Without a name it is the user's own: "<name> 的工作区".
+    Without a plan it gets the defaults for new workspaces."""
+    plan = plan or workspace_defaults(session)
+    workspace = Workspace(
+        name=(name or f"{owner.display_name} 的工作区").strip()[:80],
+        features=[f.value for f in plan.features],
+        max_members=plan.max_members,
+        max_accounts=plan.max_accounts,
+    )
     session.add(workspace)
     session.flush()
     session.add(Membership(workspace_id=workspace.id, user_id=owner.id, role=Role.OWNER))
     session.flush()
     return workspace.id
+
+
+def _workspace_out(workspace: Workspace, role: Role) -> WorkspaceOut:
+    features = features_of(workspace)
+    return WorkspaceOut(
+        id=workspace.id,
+        name=workspace.name,
+        role=role,
+        features=ordered_features(list(features)),
+        permissions=sorted(permissions.permissions_for(role, features)),
+    )
 
 
 def list_workspaces(session: Session, user: UserOut) -> list[WorkspaceOut]:
@@ -74,7 +146,14 @@ def list_workspaces(session: Session, user: UserOut) -> list[WorkspaceOut]:
         .where(Membership.user_id == user.id)
         .order_by(Workspace.created_at)
     ).all()
-    return [WorkspaceOut(id=ws.id, name=ws.name, role=role) for ws, role in rows]
+    return [_workspace_out(ws, role) for ws, role in rows]
+
+
+def has_workspace(session: Session, user_id: uuid.UUID) -> bool:
+    return (
+        session.scalar(select(Membership.workspace_id).where(Membership.user_id == user_id).limit(1))
+        is not None
+    )
 
 
 def workspace_ids(session: Session) -> list[uuid.UUID]:
@@ -112,7 +191,7 @@ def acting_context(
         if membership is None:  # pragma: no cover - every workspace keeps an owner
             raise NotFound("工作区没有所有者", code="member_not_found")
     user = identity.users_by_id(session, [membership.user_id])[membership.user_id]
-    return WorkspaceContext(workspace_id=workspace_id, user=user, role=membership.role)
+    return context(session, workspace_id, user, membership.role)
 
 
 def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
@@ -123,7 +202,19 @@ def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists
         raise NotFound("工作区不存在")
-    return WorkspaceOut(id=workspace.id, name=workspace.name, role=ctx.role)
+    return _workspace_out(workspace, ctx.role)
+
+
+def _membership_of(session: Session, workspace_id: uuid.UUID, user: UserOut) -> tuple[Workspace, Role]:
+    row = session.execute(
+        select(Workspace, Membership.role)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .where(Membership.workspace_id == workspace_id, Membership.user_id == user.id)
+    ).first()
+    # Non-members get 404 so workspace IDs cannot be probed.
+    if row is None:
+        raise NotFound("工作区不存在")
+    return row[0], row[1]
 
 
 def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
@@ -134,19 +225,103 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
         user: identity.CurrentUser,
         session: DB,
     ) -> WorkspaceContext:
-        role = session.scalar(
-            select(Membership.role).where(
-                Membership.workspace_id == workspace_id, Membership.user_id == user.id
-            )
-        )
-        # Non-members get 404 so workspace IDs cannot be probed.
-        if role is None:
-            raise NotFound("工作区不存在")
+        workspace, role = _membership_of(session, workspace_id, user)
         if ROLE_RANK[role] < ROLE_RANK[minimum]:
             raise Forbidden("当前角色无权执行此操作")
-        return WorkspaceContext(workspace_id=workspace_id, user=user, role=role)
+        return WorkspaceContext(
+            workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
+        )
 
     return dependency
+
+
+# The permission catalogue, for other modules: they reach this module only through its service and
+# schemas (test_architecture), so the catalogue's types and lookups are offered here.
+Permission = permissions.Permission
+Risk = permissions.Risk
+PERMISSIONS = permissions.PERMISSIONS
+
+
+def permission(key: str) -> Permission:
+    """The catalogue entry for ``key`` (label, risk, domain, feature, least role); ``KeyError`` if
+    the catalogue has no such key."""
+    return permissions.BY_KEY[key]
+
+
+class FeatureDisabled(Forbidden):
+    code = "feature_disabled"
+
+
+class PermissionDenied(Forbidden):
+    code = "permission_denied"
+
+
+def require(ctx: WorkspaceContext, key: str) -> None:
+    """Refuse unless the member holds permission ``key`` here: their role's preset, limited to the
+    features the workspace has (``feature_disabled`` when the feature is the reason)."""
+    if key in permissions_of(ctx):
+        return
+    feature = permissions.feature_of(key)
+    if feature is not None:
+        require_feature(ctx, feature)
+    raise PermissionDenied(
+        f"你在这个工作区的角色不能{permissions.BY_KEY[key].label}", details={"permission": key}
+    )
+
+
+def require_permission(key: str) -> Callable[..., WorkspaceContext]:
+    """Dependency factory like ``require_role``, for a permission of the catalogue."""
+    if key not in permissions.BY_KEY:
+        raise KeyError(f"Unknown permission {key!r}: add it to workspace/permissions.py")
+    member = require_role(Role.VIEWER)
+
+    def dependency(ctx: Annotated[WorkspaceContext, Depends(member)]) -> WorkspaceContext:
+        require(ctx, key)
+        return ctx
+
+    return dependency
+
+
+def require_feature(ctx: WorkspaceContext, feature: Feature) -> None:
+    if feature not in ctx.features:
+        raise FeatureDisabled(
+            f"这个工作区没有开通「{FEATURE_LABELS[feature]}」，请联系平台管理员",
+            details={"feature": feature.value},
+        )
+
+
+def requires_feature(feature: Feature) -> Callable[..., None]:
+    """Router dependency: every route of a feature's router answers 403 ``feature_disabled`` in a
+    workspace that has not been given the feature (404 for non-members, as ``require_role``).
+
+    ``APIRouter(prefix="/api/workspaces/{workspace_id}", dependencies=[Depends(requires_feature(…))])``
+    """
+
+    def dependency(request: Request, user: identity.CurrentUser, session: DB) -> None:
+        raw = request.path_params.get("workspace_id")
+        try:
+            workspace_id = uuid.UUID(str(raw))
+        except ValueError:
+            raise NotFound("工作区不存在") from None
+        workspace, role = _membership_of(session, workspace_id, user)
+        require_feature(
+            WorkspaceContext(
+                workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
+            ),
+            feature,
+        )
+
+    return dependency
+
+
+def has_feature(session: Session, workspace_id: uuid.UUID, feature: Feature) -> bool:
+    workspace = session.get(Workspace, workspace_id)
+    return workspace is not None and feature in features_of(workspace)
+
+
+def account_limit(session: Session, workspace_id: uuid.UUID) -> int | None:
+    """How many platform accounts the workspace may have; None for no limit."""
+    return session.scalar(select(Workspace.max_accounts).where(Workspace.id == workspace_id))
 
 
 def role_of(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> Role | None:
@@ -382,6 +557,7 @@ def accept_invitation(
             "revoked": "这个邀请已被撤销",
         }
         raise InvitationUnavailable(messages[status], details={"status": status})
+    _check_member_limit(session, invitation.workspace_id)
     created = False
     user = current
     if user is None:
@@ -406,7 +582,7 @@ def accept_invitation(
     invitation.accepted_at = utcnow()
     invitation.accepted_by = user.id
     session.flush()
-    joined = WorkspaceContext(workspace_id=invitation.workspace_id, user=user, role=invitation.role)
+    joined = context(session, invitation.workspace_id, user, invitation.role)
     audit.record(
         session,
         joined,
@@ -417,3 +593,138 @@ def accept_invitation(
         details={"role": invitation.role.value},
     )
     return user, invitation.workspace_id, created
+
+
+def _check_member_limit(session: Session, workspace_id: uuid.UUID) -> None:
+    limit = session.scalar(select(Workspace.max_members).where(Workspace.id == workspace_id))
+    if limit is None:
+        return
+    count = session.scalar(
+        select(func.count()).select_from(Membership).where(Membership.workspace_id == workspace_id)
+    )
+    if (count or 0) >= limit:
+        raise Conflict(f"这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员", code="member_limit")
+
+
+# ---------------------------------------------------------------- platform administration
+# Platform admins set what each workspace may use. They see names, members and counts, never content.
+
+
+def workspace_defaults(session: Session) -> WorkspacePlan:
+    """What new workspaces start with: all features and no limits until a super admin says otherwise."""
+    row = session.get(WorkspaceDefaults, 1)
+    if row is None:
+        return WorkspacePlan(features=list(Feature))
+    return WorkspacePlan(
+        features=ordered_features(row.features), max_members=row.max_members, max_accounts=row.max_accounts
+    )
+
+
+def save_workspace_defaults(session: Session, actor: UserOut, plan: WorkspacePlan) -> WorkspacePlan:
+    row = session.get(WorkspaceDefaults, 1)
+    if row is None:
+        row = WorkspaceDefaults(id=1, updated_at=utcnow())
+        session.add(row)
+    row.features = [f.value for f in plan.features]
+    row.max_members = plan.max_members
+    row.max_accounts = plan.max_accounts
+    row.updated_at = utcnow()
+    row.updated_by = actor.id
+    session.flush()
+    return workspace_defaults(session)
+
+
+def admin_workspaces(
+    session: Session, *, q: str | None, user_id: uuid.UUID | None, limit: int, offset: int
+) -> AdminWorkspacePage:
+    """Workspaces for platform admins, newest first: name, owners, member count, features, limits.
+    ``q`` matches the name or an owner's name or address."""
+    query = select(Workspace)
+    if user_id is not None:
+        query = query.where(
+            Workspace.id.in_(select(Membership.workspace_id).where(Membership.user_id == user_id))
+        )
+    if q and q.strip():
+        pattern = f"%{q.strip().lower()}%"
+        owners = identity.user_ids_matching(session, q)
+        query = query.where(
+            or_(
+                func.lower(Workspace.name).like(pattern),
+                Workspace.id.in_(
+                    select(Membership.workspace_id).where(
+                        Membership.role == Role.OWNER, Membership.user_id.in_(owners)
+                    )
+                ),
+            )
+        )
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = session.scalars(
+        query.order_by(Workspace.created_at.desc(), Workspace.id).limit(limit).offset(offset)
+    ).all()
+    return AdminWorkspacePage(items=_admin_workspaces(session, rows), total=total)
+
+
+def admin_workspace(session: Session, workspace_id: uuid.UUID) -> AdminWorkspace:
+    return _admin_workspaces(session, [_workspace(session, workspace_id)])[0]
+
+
+def update_plan(session: Session, workspace_id: uuid.UUID, plan: WorkspacePlan) -> AdminWorkspace:
+    """Set a workspace's features and limits. Lower limits stop new members and accounts; nobody
+    already there is removed."""
+    workspace = _workspace(session, workspace_id)
+    workspace.features = [f.value for f in plan.features]
+    workspace.max_members = plan.max_members
+    workspace.max_accounts = plan.max_accounts
+    session.flush()
+    return admin_workspace(session, workspace_id)
+
+
+def memberships(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, list[WorkspaceOut]]:
+    """Each user's workspaces with their role, for platform admins."""
+    out: dict[uuid.UUID, list[WorkspaceOut]] = {}
+    if not user_ids:
+        return out
+    rows = session.execute(
+        select(Membership.user_id, Workspace, Membership.role)
+        .join(Workspace, Workspace.id == Membership.workspace_id)
+        .where(Membership.user_id.in_(set(user_ids)))
+        .order_by(Workspace.created_at)
+    ).all()
+    for user_id, workspace, role in rows:
+        out.setdefault(user_id, []).append(_workspace_out(workspace, role))
+    return out
+
+
+def _workspace(session: Session, workspace_id: uuid.UUID) -> Workspace:
+    workspace = session.get(Workspace, workspace_id)
+    if workspace is None:
+        raise NotFound("工作区不存在", code="workspace_not_found")
+    return workspace
+
+
+def _admin_workspaces(session: Session, rows: Collection[Workspace]) -> list[AdminWorkspace]:
+    ids = [w.id for w in rows]
+    members: dict[uuid.UUID, list[tuple[uuid.UUID, Role]]] = {}
+    if ids:
+        for workspace_id, user_id, role in session.execute(
+            select(Membership.workspace_id, Membership.user_id, Membership.role)
+            .where(Membership.workspace_id.in_(ids))
+            .order_by(Membership.created_at)
+        ):
+            members.setdefault(workspace_id, []).append((user_id, role))
+    owner_ids = {u for rows_ in members.values() for u, role in rows_ if role == Role.OWNER}
+    users = identity.users_by_id(session, owner_ids)
+    return [
+        AdminWorkspace(
+            id=w.id,
+            name=w.name,
+            created_at=w.created_at,
+            features=ordered_features(w.features),
+            max_members=w.max_members,
+            max_accounts=w.max_accounts,
+            member_count=len(members.get(w.id, [])),
+            owners=[users[u] for u, role in members.get(w.id, []) if role == Role.OWNER and u in users],
+            account_count=0,
+        )
+        for w in rows
+    ]

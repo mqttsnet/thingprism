@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { RouteLocationRaw, Router } from 'vue-router'
 
 import type { Role } from './navigation'
+import { fromModules, type Feature } from './workspaceFeatures'
 
 /**
  * Actions offered by the 新建 menu and the command palette (⌘K). Each feature lists its own in
@@ -10,7 +11,8 @@ import type { Role } from './navigation'
  *
  * A command either opens a route (`to`) or runs code (`run`). Pages that open a dialog from a
  * command read a query parameter (for example `?new=link` on 资料), so the same action also works
- * from a bookmark or a link.
+ * from a bookmark or a link. Commands and search of a feature the workspace has not been given are
+ * left out (`feature` is set from the folder, see ./workspaceFeatures.ts).
  */
 export interface CommandContext {
   workspaceId: string
@@ -30,6 +32,8 @@ export interface Command {
   /** One short line shown next to the label. */
   hint?: string
   minRole?: Role
+  /** Set from the folder the command comes from. */
+  feature?: Feature
   order?: number
   to?: (ctx: CommandContext) => RouteLocationRaw
   run?: (ctx: CommandContext) => unknown
@@ -49,6 +53,8 @@ export interface SearchProvider {
   label: string
   icon?: Component
   minRole?: Role
+  /** Set from the folder the provider comes from. */
+  feature?: Feature
   order?: number
   search: (workspaceId: string, query: string) => Promise<SearchHit[]>
 }
@@ -59,13 +65,11 @@ const modules = import.meta.glob<{ default?: Command[]; search?: SearchProvider 
 
 const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order ?? 99) - (b.order ?? 99)
 
-export const featureCommands: Command[] = Object.values(modules)
-  .flatMap((module) => module.default ?? [])
-  .sort(byOrder)
+export const featureCommands: Command[] = fromModules(modules, (module) => module.default).sort(byOrder)
 
-export const searchProviders: SearchProvider[] = Object.values(modules)
-  .flatMap((module) => (module.search ? [module.search] : []))
-  .sort(byOrder)
+export const searchProviders: SearchProvider[] = fromModules(modules, (module) =>
+  module.search ? [module.search] : [],
+).sort(byOrder)
 
 export async function runCommand(command: Command, ctx: CommandContext): Promise<void> {
   if (command.to) await ctx.router.push(command.to(ctx))

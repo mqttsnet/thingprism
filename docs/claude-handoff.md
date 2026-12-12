@@ -196,7 +196,7 @@
 **状态（2026-12-12）**：方案已确认，见 docs/ai-core.md。第 0 期（方案文档）完成。第 1 期分两个 PR：
 
 - **1a（本 PR）**：调用网关、MCP 发布在 ThingPrism 里确认、操作记录标来源。
-  - 后端：`core/invocation.py`（`Via`、`acting_via`、`current_via`）；`agent/gateway.py`（`available`、`invoke`、`needs_approval`），站内任务的 `_run_step` 和 MCP 的 `mcp_call` 都经它；`agent/approvals.py` 是只给 MCP 的 `get_approval`；`agent_tasks.source`/`source_ref` 和 `audit_events.via`/`via_label`，迁移 `0021_invocation_source`；`GET /audit?source=member|agent|schedule|mcp`。MCP 的查看级调用不记步骤；修改级和发布级记在「MCP · 令牌名」的当天记录里，发布级等确认，批准时立即执行（`decide` 拿 runner 的 `deps`）。
+  - 后端：`core/invocation.py`（`Via`、`acting_via`、`current_via`）；`agent/gateway.py`（`available`、`invoke`、`needs_approval`），站内任务的 `_run_step` 和 MCP 的 `mcp_call` 都经它；`agent/approvals.py` 是只给 MCP 的 `get_approval`；`agent_tasks.source`/`source_ref` 和 `audit_events.via`/`via_label`，迁移 `0022_invocation_source`；`GET /audit?source=member|agent|schedule|mcp`。MCP 的查看级调用不记步骤；修改级和发布级记在「MCP · 令牌名」的当天记录里，发布级等确认，批准时立即执行（`decide` 拿 runner 的 `deps`）。
   - 前端：AI 任务列表和详情认出 MCP 记录（插头图标、不显示模型、不能追加要求）；操作记录页显示「经 …」标签并能按来源筛选；令牌「可发布」的说明改为要在 AI 任务里确认。
   - 测试：`server/tests/test_gateway.py`（工具命名、中文说明、不要密钥字段、发布级有确认文案；站内与 MCP 提供的工具和参数一致；MCP 发布等确认、批准后执行一次、拒绝、别人的令牌查不到；MCP 只记改动；AI 任务的操作记录带来源）。现有 `test_agent.py`、`test_mcp.py`、`zzzz-agent.spec.ts` 未改。
 - **1b（待做）**：`agent/tools.py` 按域拆成 `agent/capabilities/`，每个能力声明权限点和结果模型。排在「平台用户与权限」（权限点目录 `modules/workspace/permissions.py`，以及它对 `Tool.feature`、`allowed(ctx)` 的改动）和「半自动发布」（也改 `agent/tools.py`）合并之后，两边已约定不同时改同一个文件。网关里按角色过滤只有 `gateway.available` 一处，接权限点时改这里。

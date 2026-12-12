@@ -31,7 +31,7 @@ from thingprism.modules.agent.schemas import Risk
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import AccessToken
@@ -169,12 +169,9 @@ def authenticate(session: Session, workspace_id: uuid.UUID, authorization: str |
     now = utcnow()
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now
-    return Caller(
-        WorkspaceContext(workspace_id=workspace_id, user=user, role=role),
-        Access(row.access),
-        row.id,
-        row.name,
-    )
+    ctx = workspace.context(session, workspace_id, user, role)
+    workspace.require_feature(ctx, Feature.AI)
+    return Caller(ctx, Access(row.access), row.id, row.name)
 
 
 # ---------------------------------------------------------------- JSON-RPC

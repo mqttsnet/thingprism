@@ -14,13 +14,13 @@ type Group = Schemas['SecurityGroup']
 const GROUPS: { key: Group | ''; label: string }[] = [
   { key: '', label: '全部' },
   { key: 'auth', label: '登录与账号' },
-  { key: 'admin', label: '用户管理' },
+  { key: 'admin', label: '平台管理' },
   { key: 'system', label: '系统' },
 ]
 const PAGE = 50
 
 const session = useSession()
-const isSuperadmin = computed(() => session.user?.is_superadmin ?? false)
+const isSuperadmin = computed(() => session.user?.platform_role === 'superadmin')
 const group = ref<Group | ''>('')
 const failures = ref(false)
 const ip = ref('')
@@ -59,7 +59,7 @@ function byIp(value: string | null) {
   <NResult v-if="!isSuperadmin" status="403" title="需要超级管理员权限" description="只有超级管理员可以查看安全日志。" />
   <NCard v-else size="small">
     <p class="tp-muted intro">
-      记录整个 ThingPrism 的登录、失败的尝试、两步验证、设备下线和用户管理操作。工作区里对账号、发布和成员的操作在各工作区的「操作记录」里。
+      记录整个 ThingPrism 的登录、失败的尝试、两步验证、设备下线，以及用户、注册和工作区功能的管理操作。工作区里对账号、发布和成员的操作在各工作区的「操作记录」里。
     </p>
     <div class="filters">
       <NRadioGroup v-model:value="group" size="small">

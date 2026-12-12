@@ -89,11 +89,12 @@ class Result:
 def available(
     ctx: WorkspaceContext, *, risks: frozenset[Risk] = ALL_RISKS, entry: Entry = Entry.APP
 ) -> list[Tool]:
-    """The tools ``ctx`` may call through ``entry`` within ``risks``, in a stable order."""
+    """The tools ``ctx`` may call through ``entry`` within ``risks``, in a stable order: within the
+    member's role and the workspace's features. The only place a tool is filtered by who calls it."""
     tools = list(TOOLS.values())
     if entry == Entry.MCP:
         tools += MCP_TOOLS.values()
-    return [t for t in tools if t.risk in risks and t.allowed(ctx.role)]
+    return [t for t in tools if t.risk in risks and t.allowed(ctx)]
 
 
 def find(name: str, ctx: WorkspaceContext, *, risks: frozenset[Risk], entry: Entry) -> Tool | None:

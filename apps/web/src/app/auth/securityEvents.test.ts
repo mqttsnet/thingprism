@@ -21,13 +21,33 @@ describe('securityDetails', () => {
     )
   })
 
-  it('describes what super admins did', () => {
-    expect(securityDetails(event('admin.user_updated', { is_active: false, is_superadmin: true }))).toBe('停用，设为超级管理员')
-    expect(securityDetails(event('admin.registration_changed', { open: true, domains: ['example.com'] }))).toBe(
-      '开放注册，限 @example.com',
+  it('describes what platform admins did', () => {
+    expect(securityDetails(event('admin.user_updated', { status: 'disabled', platform_role: 'admin' }))).toBe('停用，设为平台管理员')
+    expect(securityDetails(event('admin.user_updated', { platform_role: 'superadmin', cli: true }))).toBe(
+      '设为超级管理员，在服务器命令行操作',
     )
+    expect(securityDetails(event('admin.user_created', { platform_role: 'user' }))).toBe('')
+    expect(
+      securityDetails(
+        event('admin.registration_changed', { mode: 'open', email_verification: false, approval_required: true, domains: ['example.com'] }),
+      ),
+    ).toBe('开放注册，不验证邮箱，需要审核，限 @example.com')
+    expect(securityDetails(event('admin.registration_changed', { mode: 'closed', email_verification: false, domains: [] }))).toBe('不开放注册')
+    expect(securityDetails(event('admin.signup_link_created', { note: '活动', max_uses: 10, days: null }))).toBe('「活动」，限 10 人，长期有效')
+    expect(securityDetails(event('admin.signup_link_revoked', { note: '', used_count: 3 }))).toBe('已注册 3 人')
+    expect(
+      securityDetails(event('admin.workspace_plan_changed', { name: '项目', features: ['content', 'ai'], max_members: 3, max_accounts: null })),
+    ).toBe('「项目」：内容创作、AI 助手与任务；成员 3 人，平台账号 不限')
     expect(securityDetails(event('admin.mfa_reset', { cli: true }))).toBe('在服务器命令行操作')
     expect(securityDetails(event('something.new', {}))).toBe('')
+  })
+
+  it('describes sign-ups', () => {
+    expect(securityDetails(event('auth.registered', { method: 'form', link_id: 'x', pending: false }))).toBe(
+      '通过注册表单（未验证邮箱），用了注册链接',
+    )
+    expect(securityDetails(event('auth.registered', { method: 'email_code', link_id: null, pending: true }))).toBe('通过邮箱验证码，等待审核')
+    expect(securityDetails(event('auth.login_failed', { reason: 'pending' }))).toBe('账号等待审核')
   })
 })
 

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
-from thingprism.modules.identity.schemas import NewUser
+from thingprism.modules.identity.schemas import NewUser, RegistrationMode, UserOut
 from thingprism.modules.notifications.schemas import MailDelivery
 
 
@@ -21,10 +21,78 @@ class Role(enum.StrEnum):
 ROLE_RANK = {role: rank for rank, role in enumerate(reversed(list(Role)))}
 
 
+class Feature(enum.StrEnum):
+    """Product areas a workspace may use, switched on per workspace by platform admins.
+
+    Each workspace-scoped router declares the one it belongs to (``requires_feature``); routers that
+    every workspace needs (members, settings, notifications, the platform catalog) declare none.
+    """
+
+    CONTENT = "content"
+    """Works, platform drafts, media and sources."""
+    AI = "ai"
+    """Models, the writing assistant, AI tasks, schedules and MCP."""
+    ACCOUNTS = "accounts"
+    """Platform accounts, environments, proxies, runners and official platform apps."""
+    PUBLISHING = "publishing"
+    """Publish jobs, the schedule, and results and metrics."""
+
+
+FEATURE_LABELS = {
+    Feature.CONTENT: "内容创作",
+    Feature.AI: "AI 助手与任务",
+    Feature.ACCOUNTS: "账号与环境",
+    Feature.PUBLISHING: "分发与复盘",
+}
+
+FEATURE_REQUIRES: dict[Feature, frozenset[Feature]] = {
+    Feature.CONTENT: frozenset(),
+    Feature.AI: frozenset({Feature.CONTENT}),
+    Feature.ACCOUNTS: frozenset(),
+    Feature.PUBLISHING: frozenset({Feature.CONTENT, Feature.ACCOUNTS}),
+}
+"""What else a feature needs to be useful: publishing sends works through accounts."""
+
+
+def ordered_features(features: object) -> list[Feature]:
+    """Known features in catalogue order; unknown values (from a newer build) are dropped."""
+    wanted = {str(f) for f in features} if isinstance(features, list | set | frozenset | tuple) else set()
+    return [f for f in Feature if f.value in wanted]
+
+
 class WorkspaceOut(BaseModel):
     id: uuid.UUID
     name: str
     role: Role
+    features: list[Feature]
+    """What this workspace may use; pages and commands of other features are hidden."""
+    permissions: list[str]
+    """What the member may do here: the role's preset, less features the workspace lacks
+    (``workspace/permissions.py``)."""
+
+
+class WorkspaceLimits(BaseModel):
+    """Caps a platform admin sets on one workspace. Empty: no limit."""
+
+    max_members: int | None = Field(default=None, ge=1, le=100_000)
+    max_accounts: int | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class WorkspacePlan(WorkspaceLimits):
+    """Features and limits, for one workspace or as the defaults for new ones."""
+
+    features: list[Feature]
+
+    @model_validator(mode="after")
+    def _complete(self) -> "WorkspacePlan":
+        chosen = set(self.features)
+        for feature in chosen:
+            missing = FEATURE_REQUIRES[feature] - chosen
+            if missing:
+                names = "、".join(FEATURE_LABELS[m] for m in ordered_features(list(missing)))
+                raise ValueError(f"开通「{FEATURE_LABELS[feature]}」需要同时开通「{names}」")
+        self.features = ordered_features(self.features)
+        return self
 
 
 class SetupStatus(BaseModel):
@@ -34,6 +102,9 @@ class SetupStatus(BaseModel):
 class SetupIn(NewUser):
     setup_token: str = Field(min_length=1, max_length=256)
     workspace_name: str = Field(default="我的工作区", min_length=1, max_length=80)
+    registration: RegistrationMode = RegistrationMode.CLOSED
+    """Who else will use this server: nobody else (closed), people with a sign-up link, or anyone
+    (open, each new account approved by a platform admin)."""
 
 
 ROLE_LABELS = {
@@ -108,3 +179,37 @@ class InvitationAccept(BaseModel):
     email: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     password: str | None = Field(default=None, min_length=10, max_length=256)
+
+
+# ---------------------------------------------------------------- platform administration
+
+
+class AdminWorkspace(WorkspacePlan):
+    """A workspace as platform admins see it: who owns it and how big it is, not what is in it."""
+
+    id: uuid.UUID
+    name: str
+    created_at: datetime
+    owners: list[UserOut]
+    member_count: int
+    account_count: int
+
+
+class AdminWorkspacePage(BaseModel):
+    items: list[AdminWorkspace]
+    total: int
+
+
+class NewWorkspaceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class PermissionOut(BaseModel):
+    key: str
+    label: str
+    risk: str
+    """``read``, ``write``, ``publish`` or ``admin``."""
+    feature: Feature | None
+    """The feature it belongs to; null for what every workspace has."""
+    roles: list[Role]
+    """Roles whose preset holds it."""

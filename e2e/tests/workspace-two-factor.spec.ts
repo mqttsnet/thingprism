@@ -167,11 +167,12 @@ test('@fresh two-step sign-in with an authenticator and recovery codes', async (
   await test.step('the super admin resets it, which signs the user out', async () => {
     await settings(admin, '用户')
     const row = admin.getByTestId('user-row').filter({ hasText: USER.email })
-    await expect(row).toContainText('两步验证')
-    await row.getByRole('button', { name: '重置两步验证' }).click()
-    await admin.getByRole('button', { name: '确认' }).click()
+    await expect(row.getByText('两步验证', { exact: true })).toBeVisible()
+    await row.getByRole('button', { name: '更多' }).click()
+    await admin.getByText('重置两步验证', { exact: true }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: '重置', exact: true }).click()
     await expect(admin.getByText(`已重置 ${USER.name} 的两步验证`)).toBeVisible()
-    await expect(row.getByRole('button', { name: '重置两步验证' })).toHaveCount(0)
+    await expect(row.getByText('两步验证', { exact: true })).toHaveCount(0)
 
     await page.goto('/')
     await expect(page).toHaveURL(/\/login$/)

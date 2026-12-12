@@ -25,7 +25,7 @@ export function updateErrorText(t: (key: string) => string, te: (key: string) =>
 export function useUpdates() {
   const session = useSession()
   const client = useQueryClient()
-  const allowed = computed(() => Boolean(session.user?.is_superadmin))
+  const allowed = computed(() => session.user?.platform_role === 'superadmin')
   const query = useQuery({
     queryKey: KEY,
     queryFn: () => unwrap(api.GET('/api/updates')),
