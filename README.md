@@ -34,7 +34,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.5 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> ThingPrism 0.0.6 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 ## About
 
