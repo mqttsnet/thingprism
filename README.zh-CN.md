@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.5 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 0.0.6 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
