@@ -37,13 +37,8 @@ async function saveLink(page: Page, url: string) {
 
 async function searchWeb(page: Page, query: string) {
   await page.locator('.n-tabs-tab').filter({ hasText: '联网搜索' }).click()
-  const input = page.getByPlaceholder('输入搜索词')
-  // The pane slides in when the tab changes. A value filled while it does was seen lost once (the
-  // search then never ran): fill again until the field holds it.
-  await expect(async () => {
-    await input.fill(query)
-    await expect(input).toHaveValue(query, { timeout: 1000 })
-  }).toPass()
+  await page.getByPlaceholder('输入搜索词').fill(query)
+  await expect(page.getByPlaceholder('输入搜索词')).toHaveValue(query)
   await page.getByRole('button', { name: '搜索', exact: true }).click()
 }
 
@@ -177,7 +172,9 @@ test('@persisted sources, excerpts and the search settings survive a container r
   await expect(row).toContainText('1 条摘录')
   await row.click()
   await expect(drawer(page).getByTestId('excerpt')).toContainText(EXCERPT)
+  // Until the drawer has closed it keeps focus inside, and text typed elsewhere goes to it.
   await page.keyboard.press('Escape')
+  await expect(drawer(page)).toBeHidden()
 
   mock.searchResults = [{ title: '樱花花期预测', url: 'https://weather.example.invalid/sakura', content: '摘要' }]
   await searchWeb(page, '樱花')

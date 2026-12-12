@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { darkTheme, dateZhCN, NConfigProvider, NDialogProvider, NGlobalStyle, NMessageProvider, zhCN } from 'naive-ui'
+import {
+  darkTheme,
+  dateZhCN,
+  NConfigProvider,
+  NDialogProvider,
+  NGlobalStyle,
+  NMessageProvider,
+  NNotificationProvider,
+  zhCN,
+} from 'naive-ui'
 import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
 import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
+import ServerNotice from './updates/ServerNotice.vue'
 
 const appearance = useAppearance()
 const palette = computed(() => (appearance.dark ? darkPalette : lightPalette))
@@ -26,9 +36,12 @@ watchEffect(() => {
   >
     <NGlobalStyle />
     <NMessageProvider>
-      <NDialogProvider>
-        <RouterView />
-      </NDialogProvider>
+      <NNotificationProvider placement="bottom-right">
+        <NDialogProvider>
+          <RouterView />
+          <ServerNotice />
+        </NDialogProvider>
+      </NNotificationProvider>
     </NMessageProvider>
   </NConfigProvider>
 </template>

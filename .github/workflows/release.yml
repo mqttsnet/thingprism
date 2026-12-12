@@ -334,36 +334,67 @@ jobs:
             schema="$(basename "$file" | cut -c1-4)"
           done
           if [ "$PUBLISH" = true ]; then image="mqttsnet/thingprism:$VERSION"; else image="(not published by a rehearsal)"; fi
+          # Notes are bilingual. HTML comments on their own line (GitHub does not show them) mark the
+          # parts: <!-- lang:en --> / <!-- lang:zh-CN --> start a language, <!-- lang:* --> is for
+          # everyone, and <!-- install --> … <!-- /install --> wraps the install steps, which the
+          # update dialog leaves out (it shows its own). See integrations/web/releases.py.
+          highlights="docs/releases/$VERSION.md"
           {
-            echo "## Desktop apps"
+            if [ -f "$highlights" ]; then
+              cat "$highlights"
+              echo
+              echo "<!-- lang:* -->"
+              echo
+            fi
+            echo "<!-- install -->"
+            echo "## Desktop apps · 桌面应用"
             echo
             cat dist/downloads.md
             echo
-            echo "Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder. Every package was installed and started on a clean machine before this release was published."
-            echo
             if [ "$MACOS_SIGNED" = true ]; then
               cat <<'INSTALL'
+          <!-- lang:en -->
+          Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder. Every package was installed and started on a clean machine before this release was published.
+
           - **macOS**: drag ThingPrism into Applications and open it. The app is signed with a Developer ID and notarized by Apple.
           - **Windows**: the installers are not code-signed yet. When SmartScreen warns, choose **More info → Run anyway**.
           - **Linux**: the `.AppImage` needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on Ubuntu 22.04 and Debian, `fuse-libs` on Fedora) and `chmod +x`. The `.deb` and `.rpm` install what they need.
 
-          **macOS**：拖进「应用程序」后直接打开，应用已用 Developer ID 签名并经过 Apple 公证。**Windows**：安装包暂未签名，SmartScreen 提示时选「更多信息 → 仍要运行」。**Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`），`.deb` 和 `.rpm` 不需要。
+          Check a download against `SHA256SUMS.txt`: `sha256sum --check --ignore-missing SHA256SUMS.txt` on Linux, `shasum -a 256 --check --ignore-missing SHA256SUMS.txt` on macOS, `Get-FileHash <file>` on Windows.
+          <!-- lang:zh-CN -->
+          每个桌面应用都运行和 Docker 镜像相同的服务端和界面，数据保存在系统的应用数据目录。发布前每个安装包都在干净的机器上装过并启动过。
+
+          - **macOS**：拖进「应用程序」后直接打开，应用已用 Developer ID 签名并经过 Apple 公证。
+          - **Windows**：安装包暂未签名，SmartScreen 提示时选「更多信息 → 仍要运行」。
+          - **Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`，Ubuntu 22.04 和 Debian 装 `libfuse2`，Fedora 装 `fuse-libs`）并 `chmod +x`；`.deb` 和 `.rpm` 会自动安装依赖。
+
+          下载后可以用 `SHA256SUMS.txt` 校验：Linux 用 `sha256sum --check --ignore-missing SHA256SUMS.txt`，macOS 用 `shasum -a 256 --check --ignore-missing SHA256SUMS.txt`，Windows 用 `Get-FileHash <文件>`。
+          <!-- lang:* -->
           INSTALL
             else
+              # Published only with unsigned-macos ticked.
               cat <<'INSTALL'
-          The apps are not code-signed yet, so the system stops them once:
+          <!-- lang:en -->
+          Each app runs the same server and web UI as the Docker image, with its data in the system's app-data folder. Every package was installed and started on a clean machine before this release was published.
 
-          - **macOS**: drag ThingPrism into Applications and open it. When macOS says it cannot verify the app, choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway** next to ThingPrism. Or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once in Terminal. The first start can take up to a minute while macOS checks the app.
-          - **Windows**: when SmartScreen warns, choose **More info → Run anyway**.
+          - **macOS**: the app is not signed with a Developer ID yet, so macOS stops it once. Drag ThingPrism into Applications and open it. When macOS says it cannot verify the app, choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway** next to ThingPrism. Or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once in Terminal. The first start can take up to a minute while macOS checks the app.
+          - **Windows**: the installers are not code-signed yet. When SmartScreen warns, choose **More info → Run anyway**.
           - **Linux**: the `.AppImage` needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on Ubuntu 22.04 and Debian, `fuse-libs` on Fedora) and `chmod +x`. The `.deb` and `.rpm` install what they need.
 
-          安装包暂未签名，第一次打开时系统会拦一下。**macOS**：拖进「应用程序」后打开，提示无法验证时点「完成」，再到「系统设置 → 隐私与安全性」点 ThingPrism 旁边的「仍要打开」；或者在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动最长可能要一分钟。**Windows**：SmartScreen 提示时选「更多信息 → 仍要运行」。**Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`），`.deb` 和 `.rpm` 不需要。
+          Check a download against `SHA256SUMS.txt`: `sha256sum --check --ignore-missing SHA256SUMS.txt` on Linux, `shasum -a 256 --check --ignore-missing SHA256SUMS.txt` on macOS, `Get-FileHash <file>` on Windows.
+          <!-- lang:zh-CN -->
+          每个桌面应用都运行和 Docker 镜像相同的服务端和界面，数据保存在系统的应用数据目录。发布前每个安装包都在干净的机器上装过并启动过。
+
+          - **macOS**：应用暂未用 Developer ID 签名，第一次打开时系统会拦一下。拖进「应用程序」后打开，提示无法验证时点「完成」，再到「系统设置 → 隐私与安全性」点 ThingPrism 旁边的「仍要打开」；或者在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动最长可能要一分钟。
+          - **Windows**：安装包暂未签名，SmartScreen 提示时选「更多信息 → 仍要运行」。
+          - **Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`，Ubuntu 22.04 和 Debian 装 `libfuse2`，Fedora 装 `fuse-libs`）并 `chmod +x`；`.deb` 和 `.rpm` 会自动安装依赖。
+
+          下载后可以用 `SHA256SUMS.txt` 校验：Linux 用 `sha256sum --check --ignore-missing SHA256SUMS.txt`，macOS 用 `shasum -a 256 --check --ignore-missing SHA256SUMS.txt`，Windows 用 `Get-FileHash <文件>`。
+          <!-- lang:* -->
           INSTALL
             fi
             echo
-            echo "Check a download against \`SHA256SUMS.txt\`: \`sha256sum --check --ignore-missing SHA256SUMS.txt\` on Linux, \`shasum -a 256 --check --ignore-missing SHA256SUMS.txt\` on macOS, \`Get-FileHash <file>\` on Windows."
-            echo
-            echo "## Docker image"
+            echo "## Docker image · Docker 镜像"
             echo
             echo '```bash'
             echo "docker pull $image"
@@ -378,9 +409,16 @@ jobs:
             echo "| Commit | \`$GITHUB_SHA\` |"
             echo "| Schema revision | \`$schema\` |"
             echo
-            echo "## Upgrading"
+            echo "## Upgrading · 升级"
             echo
-            echo "Docker: \`docker compose pull && docker compose up -d\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release-maintenance.md)."
+            guide="https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release-maintenance.md"
+            echo "<!-- lang:en -->"
+            echo "Docker: \`docker compose pull && docker compose up -d\`. Built from source: \`make update\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance]($guide)."
+            echo "<!-- lang:zh-CN -->"
+            echo "Docker：\`docker compose pull && docker compose up -d\`。从源码构建：\`make update\`。服务在迁移前自动备份 SQLite 数据库（\`/data/backups\`）；PostgreSQL 请先用 \`pg_dump\` 备份。桌面版：直接安装新版本覆盖旧版本，数据库同样先备份到数据目录的 \`backups\` 文件夹。不支持降级。详见[更新与维护]($guide)。"
+            echo "<!-- lang:* -->"
+            echo "<!-- /install -->"
+            echo
           } > dist/notes.md
           cat dist/notes.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
