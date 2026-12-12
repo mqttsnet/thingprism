@@ -27,7 +27,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 
 [![Website](https://img.shields.io/badge/Website-mqttsnet.com-FB9678?style=for-the-badge)](https://mqttsnet.com)
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet/thingprism-181717?style=for-the-badge&logo=github)](https://github.com/mqttsnet/thingprism)
-[![Docs](https://img.shields.io/badge/Docs-Product%20Blueprint-2EA44F?style=for-the-badge)](docs/product-blueprint.md)
+[![Docs](https://img.shields.io/badge/Docs-Architecture-2EA44F?style=for-the-badge)](docs/architecture.md)
 
 </div>
 
@@ -185,7 +185,7 @@ Model and search API keys are stored encrypted with a service key. Without `THIN
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 设置 → 登录方式 (Settings → Sign-in methods).
 
-Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 平台管理 → 注册与登录 (Settings → Platform → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区与功能 (Workspaces and features) which modules each workspace gets and how many members and platform accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`. See [platform users and permissions](docs/platform-users.md) (Chinese).
+Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 平台管理 → 注册与登录 (Settings → Platform → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区与功能 (Workspaces and features) which modules each workspace gets and how many members and platform accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
 
 ### Runners on other computers
 
@@ -271,7 +271,7 @@ thingprism/
 ├── deploy/
 │   ├── docker/             # runtime image
 │   └── compose/            # personal, team and development stacks
-├── docs/                   # product and engineering documents (Chinese)
+├── docs/                   # architecture and release documents (Chinese)
 └── scripts/                # version sync, image smoke test, upgrade rehearsal, brand assets
 ```
 
@@ -279,11 +279,8 @@ thingprism/
 
 | Document | Contents |
 |----------|----------|
-| [Product blueprint](docs/product-blueprint.md) | Scope, domain model, repository layout, milestones |
 | [Architecture](docs/architecture.md) | Deployment modes, processes, runner protocol, tech stack, local verification |
 | [Release and maintenance](docs/release-maintenance.md) | Image and desktop releases, upgrades, backups, recovery |
-| [Design review](docs/design-review.md) | Decisions and the reasons behind them |
-| [Development handoff](docs/claude-handoff.md) | Milestone tasks and acceptance criteria |
 
 The documents are written in Chinese. Contributor conventions are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -301,8 +298,6 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | AI tasks and MCP | Tool-calling agent with approvals, follow-ups, schedules and templates; MCP server with personal access tokens | Done (0.0.1) |
 | Overseas platforms | Nine platforms through official APIs: developer apps, OAuth and app-password authorization, token renewal, server-side publishing | Done (stand-in APIs) |
 | Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
-
-Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).
 
 ## Use and Licensing
 

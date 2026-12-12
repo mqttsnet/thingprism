@@ -1,4 +1,4 @@
-"""Publishing rules R1–R7 (docs/product-blueprint.md §2), driven through the HTTP API and the
+"""Publishing rules R1–R7, driven through the HTTP API and the
 runner protocol the way a remote runner uses it."""
 
 import json

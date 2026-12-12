@@ -5,7 +5,7 @@ import { type Browser, type Page } from '@playwright/test'
 import { closeToasts, expect, mock, MOCK_PLATFORMS, nav, openWorkspace, OPERATOR, png, test } from './support'
 
 /**
- * M4 acceptance (docs/claude-handoff.md): a platform account is added and logged in through its
+ * M4 acceptance: a platform account is added and logged in through its
  * browser on the server; a platform version is published with it by the embedded runner; a post
  * whose result the platform did not confirm waits for a person, who records it; 复盘 (M5) counts
  * the work once with both posts and tells a platform receipt from a member's record; a member joins

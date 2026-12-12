@@ -1,4 +1,4 @@
-"""Module boundary rules (docs/product-blueprint.md §3), checked on every test run.
+"""Module boundary rules, checked on every test run.
 
 1. A module may import another module only through its ``service`` or ``schemas``.
 2. ``core`` and ``integrations`` never import ``modules``.

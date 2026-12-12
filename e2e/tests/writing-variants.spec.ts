@@ -6,7 +6,7 @@ import { MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
 import { addModelService, addToSelect, captions, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test, unzip } from './support'
 
 /**
- * M3 acceptance (docs/claude-handoff.md): one work becomes platform versions that are edited on
+ * M3 acceptance: one work becomes platform versions that are edited on
  * their own and checked against each platform's rules; a later change to the master is reported,
  * compared and taken only on request, keeping what was edited for the platform; a version exports
  * as a publishing package; and the assistant adapts a version for its platform, replacing it only

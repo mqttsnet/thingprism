@@ -67,5 +67,3 @@ touches this folder, starts the APK on an Android emulator and keeps both files 
   servers you trust.
 - No push notifications, QR pairing or "share to ThingPrism" yet. Google sign-in is hidden in the
   app because Google refuses sign-in inside embedded web views.
-- docs/mobile-apps.md describes the plan beyond this: the interface bundled in the app, device
-  tokens, native capture and push.

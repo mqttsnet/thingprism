@@ -1,4 +1,4 @@
-"""The capability registry checks itself against the permission catalogue (docs/ai-core.md §5.1): every
+"""The capability registry checks itself against the permission catalogue: every
 capability declares a permission the catalogue has, lives in the file of that permission's domain, and
 is no riskier than the permission. Who may call it and which workspace feature it needs come only
 from the permission, and the gateway offers exactly the capabilities a member's permissions allow."""

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openWorkspace } from './support'
 
 /**
- * Two-step sign-in, the devices list and the security log (docs/security.md §4–§6). The super admin
+ * Two-step sign-in, the devices list and the security log. The super admin
  * creates a user, who turns on an authenticator, signs in with a code and with a recovery code; the
  * super admin then resets it and finds it all in the security log. Codes are computed here from the
  * secret the page shows, as an authenticator app would.

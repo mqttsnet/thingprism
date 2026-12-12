@@ -10,7 +10,6 @@
 - **Announcements** are notices with a lifetime, from workspace admins (to the workspace, a role or
   some members) and from super admins (to everyone on this server).
 
-See docs/notifications.md.
 """
 
 import html

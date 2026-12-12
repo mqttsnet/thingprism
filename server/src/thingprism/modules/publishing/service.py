@@ -1,6 +1,6 @@
 """Publishing: snapshots, jobs and attempts.
 
-Rules (docs/product-blueprint.md §2):
+Rules:
 
 - R1 a job runs only while it holds its account's lease, taken when a runner claims it.
 - R2 a submission carries a request key; the same key with the same content returns the jobs it

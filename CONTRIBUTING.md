@@ -4,7 +4,7 @@ Thanks for helping. ThingPrism is developed in the open under the MqttsNet commu
 
 ## Before you start
 
-- For anything beyond a small fix, open an issue first so the change fits the [milestones](docs/product-blueprint.md#5-分期与验收).
+- For anything beyond a small fix, open an issue first so the change can be discussed before work starts.
 - Read [AGENTS.md](AGENTS.md) for the repository layout and the rules that tests enforce.
 
 ## Workflow

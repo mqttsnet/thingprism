@@ -2,11 +2,11 @@
 
 A permission is ``<domain>.<action>``. Its domain decides which workspace feature it belongs to
 (``FEATURE_OF_DOMAIN``); a permission of a feature the workspace has not been given is never held,
-whatever the role. The five roles are fixed presets over this catalogue (docs/platform-users.md).
+whatever the role. The five roles are fixed presets over this catalogue.
 
 Routes still check roles with ``require_role``; the presets here describe the same rules and are
 what the members page shows. ``workspace.service.require`` and ``require_permission`` check a key;
-moving routes, AI capabilities (docs/ai-core.md) and the web app's ``minRole`` over to them is the
+moving routes, AI capabilities and the web app's ``minRole`` over to them is the
 next step, after which this catalogue is the single source.
 """
 
