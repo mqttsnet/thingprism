@@ -6,6 +6,7 @@ site for tests (``tools/mock-platforms``).
 
 from .adapter import Adapter, LoginState
 from .base import (
+    READY,
     Challenge,
     Handoff,
     Hooks,
@@ -33,6 +34,7 @@ def adapter(platform: str, origins: dict[str, str] | None = None) -> Adapter:
 
 __all__ = [
     "ADAPTERS",
+    "READY",
     "Adapter",
     "Challenge",
     "Handoff",

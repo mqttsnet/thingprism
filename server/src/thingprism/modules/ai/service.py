@@ -32,6 +32,7 @@ from .runner import STALE_SECONDS, Job
 from .schemas import (
     DOCUMENT_TASKS,
     EDIT_TASKS,
+    MAX_CATALOG,
     AcceptIn,
     AgentModel,
     AIStatus,
@@ -46,6 +47,7 @@ from .schemas import (
     MessageOut,
     MessageRole,
     MessageStatus,
+    ModelCatalogOut,
     ModelChoice,
     ModelListIn,
     ModelListOut,
@@ -67,6 +69,7 @@ from .schemas import (
 HISTORY_MESSAGES = 8
 HISTORY_CHARS = 2_000
 TEST_TIMEOUT = httpx2.Timeout(connect=10.0, read=30.0, write=10.0, pool=5.0)
+CATALOG_MAX_AGE = timedelta(days=1)
 
 
 class InvalidRequest(AppError):
@@ -106,8 +109,25 @@ def _key_status(provider: Provider, box: SecretBox) -> KeyStatus:
 
 
 def _offered(provider: Provider) -> list[str]:
-    """The default model first, then the others, without repeats."""
-    return list(dict.fromkeys([provider.model, *(provider.models or [])]))
+    """The default model first, then the chosen ones or every listed one, without repeats."""
+    others = provider.catalog if provider.all_models else provider.models
+    return list(dict.fromkeys([provider.model, *(others or [])]))
+
+
+def _catalog_stale(provider: Provider) -> bool:
+    return provider.catalog_at is None or utcnow() - provider.catalog_at > CATALOG_MAX_AGE
+
+
+def _store_catalog(provider: Provider, models: list[str]) -> None:
+    provider.catalog = list(dict.fromkeys(models))[:MAX_CATALOG]
+    provider.catalog_at = utcnow()
+    provider.catalog_error = None
+
+
+def _forget_catalog(provider: Provider) -> None:
+    provider.catalog = []
+    provider.catalog_at = None
+    provider.catalog_error = None
 
 
 def _provider_out(provider: Provider, box: SecretBox) -> ProviderOut:
@@ -118,6 +138,11 @@ def _provider_out(provider: Provider, box: SecretBox) -> ProviderOut:
         base_url=provider.base_url,
         model=provider.model,
         models=_offered(provider),
+        all_models=provider.all_models,
+        selected_models=_others(provider.model, provider.models or []),
+        catalog_count=len(provider.catalog or []),
+        catalog_at=provider.catalog_at,
+        catalog_error=provider.catalog_error,
         key_hint=provider.key_hint,
         key_status=_key_status(provider, box),
         is_default=provider.is_default,
@@ -178,8 +203,11 @@ def create_provider(
         base_url=_base_url(data.base_url, data.protocol),
         model=data.model,
         models=_others(data.model, data.models),
+        all_models=data.all_models if data.all_models is not None else not _others(data.model, data.models),
         updated_by=ctx.user.id,
     )
+    if data.catalog is not None:
+        _store_catalog(provider, data.catalog)
     session.add(provider)
     session.flush()
     _set_key(provider, data.api_key, box)
@@ -205,25 +233,33 @@ def update_provider(
     session: Session, ctx: WorkspaceContext, provider_id: uuid.UUID, data: ProviderUpdate, box: SecretBox
 ) -> ProviderOut:
     provider = _provider(session, ctx, provider_id)
-    changed_endpoint = False
+    previous = [provider.model, *(provider.models or [])]
+    changed_endpoint = changed_service = False
     if data.name is not None:
         provider.name = _unique_name(session, ctx, data.name, exclude=provider.id)
     protocol = data.protocol or Protocol(provider.protocol)
     if data.base_url is not None or protocol.value != provider.protocol:
         url = _base_url(data.base_url if data.base_url is not None else provider.base_url, protocol)
-        changed_endpoint |= url != provider.base_url or protocol.value != provider.protocol
+        changed_service = url != provider.base_url or protocol.value != provider.protocol
+        changed_endpoint |= changed_service
         provider.base_url = url
         provider.protocol = protocol.value
     if data.model is not None:
         changed_endpoint |= data.model != provider.model
         provider.model = data.model
     if data.models is not None or data.model is not None:
-        provider.models = _others(
-            provider.model, data.models if data.models is not None else _offered(provider)
-        )
+        # A new default alone keeps the previous one among the chosen models.
+        provider.models = _others(provider.model, data.models if data.models is not None else previous)
+    if data.all_models is not None:
+        provider.all_models = data.all_models
     if data.api_key is not None:
-        changed_endpoint = True
+        changed_endpoint = changed_service = True
         _set_key(provider, data.api_key, box)
+    if data.catalog is not None:
+        _store_catalog(provider, data.catalog)
+    elif changed_service:
+        # Another service, or another key that may see other models: the old list no longer applies.
+        _forget_catalog(provider)
     if data.enabled is not None:
         provider.enabled = data.enabled
     if data.is_default:
@@ -271,17 +307,10 @@ def _endpoint(provider: Provider, box: SecretBox, model: str | None = None) -> l
     )
 
 
-def list_models(
-    session: Session, ctx: WorkspaceContext, data: ModelListIn, box: SecretBox, outbound: Outbound
-) -> ModelListOut:
-    """Ask the service which models it offers, with the key typed in the form or the saved one."""
-    base_url = _base_url(data.base_url, data.protocol)
-    api_key = (data.api_key or "").strip() or None
-    if api_key is None and data.provider_id is not None:
-        api_key = _api_key(_provider(session, ctx, data.provider_id), box)
+def _read_models(protocol: Protocol, base_url: str, api_key: str | None, outbound: Outbound) -> list[str]:
     try:
-        models = llm.list_models(
-            "anthropic" if data.protocol == Protocol.ANTHROPIC else "openai",
+        return llm.list_models(
+            "anthropic" if protocol == Protocol.ANTHROPIC else "openai",
             base_url,
             api_key,
             transport=outbound.transport,
@@ -295,7 +324,53 @@ def list_models(
         raise ModelServiceError(
             text, code=f"model_{exc.kind}", details={"detail": exc.detail} if exc.detail else None
         ) from None
-    return ModelListOut(models=models)
+
+
+def list_models(
+    session: Session, ctx: WorkspaceContext, data: ModelListIn, box: SecretBox, outbound: Outbound
+) -> ModelListOut:
+    """Ask the service which models it offers, with the key typed in the form or the saved one."""
+    base_url = _base_url(data.base_url, data.protocol)
+    api_key = (data.api_key or "").strip() or None
+    if api_key is None and data.provider_id is not None:
+        api_key = _api_key(_provider(session, ctx, data.provider_id), box)
+    return ModelListOut(models=_read_models(data.protocol, base_url, api_key, outbound))
+
+
+def _catalog_out(provider: Provider) -> ModelCatalogOut:
+    return ModelCatalogOut(
+        models=list(provider.catalog or []),
+        fetched_at=provider.catalog_at,
+        error=provider.catalog_error,
+        stale=_catalog_stale(provider),
+    )
+
+
+def get_catalog(session: Session, ctx: WorkspaceContext, provider_id: uuid.UUID) -> ModelCatalogOut:
+    """The models the saved service listed when last asked, without asking it again."""
+    return _catalog_out(_provider(session, ctx, provider_id))
+
+
+def _refresh_catalog(provider: Provider, box: SecretBox, outbound: Outbound) -> None:
+    """Read the service's list with the saved key. A failure is recorded and the previous list kept."""
+    try:
+        models = _read_models(
+            Protocol(provider.protocol), provider.base_url, _api_key(provider, box), outbound
+        )
+    except AppError as exc:
+        provider.catalog_error = exc.message[:500]
+        return
+    _store_catalog(provider, models)
+
+
+def refresh_catalog(
+    session: Session, ctx: WorkspaceContext, provider_id: uuid.UUID, box: SecretBox, outbound: Outbound
+) -> ModelCatalogOut:
+    """Ask the saved service again which models it offers, with its saved key."""
+    provider = _provider(session, ctx, provider_id)
+    _refresh_catalog(provider, box, outbound)
+    session.flush()
+    return _catalog_out(provider)
 
 
 def check_provider(
@@ -320,6 +395,9 @@ def check_provider(
     provider.checked_at = utcnow()
     provider.check_ok = ok
     provider.check_message = message[:500]
+    if ok and provider.all_models and _catalog_stale(provider):
+        # Members choose among the listed models, so a service that answers gets its list too.
+        _refresh_catalog(provider, box, outbound)
     session.flush()
     return _provider_out(provider, box)
 

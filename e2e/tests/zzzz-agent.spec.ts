@@ -85,7 +85,9 @@ test('@fresh an AI task asks before it publishes, and a follow-up cancels the po
 
     await expect(approval(page)).toBeVisible({ timeout: 30_000 })
     await expect(approval(page)).toContainText('发布：等你确认')
-    await expect(approval(page)).toContainText(`「${TITLE}」（小红书）到 ${ACCOUNT}`)
+    // Semi-automatic unless the model asks otherwise: the post is filled in and waits for the member.
+    await expect(approval(page)).toContainText(`「${TITLE}」（小红书）填进 ${ACCOUNT} 的发布页`)
+    await expect(approval(page)).toContainText('停在发布前等你点发布')
     await expect(status(page)).toHaveAttribute('data-status', 'waiting')
     await expect(steps(page).and(page.locator('[data-kind=tool][data-status=done]'))).toHaveCount(2)
 

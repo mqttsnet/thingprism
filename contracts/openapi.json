@@ -1555,6 +1555,7 @@
       "Category": {
         "enum": [
           "publish_problem",
+          "publish_ready",
           "account_problem",
           "runner_offline",
           "member_joined",
@@ -2964,7 +2965,7 @@
             "type": "array"
           },
           "protocol": {
-            "default": 2,
+            "default": 3,
             "title": "Protocol",
             "type": "integer"
           },
@@ -3966,6 +3967,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -4065,6 +4069,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -4290,6 +4295,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -4386,6 +4394,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -5509,6 +5518,53 @@
         "title": "MetricValues",
         "type": "object"
       },
+      "ModelCatalogOut": {
+        "description": "The models a saved service listed when last asked.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "fetched_at",
+          "error",
+          "stale"
+        ],
+        "title": "ModelCatalogOut",
+        "type": "object"
+      },
       "ModelChoice": {
         "description": "A model members can pick in a conversation.",
         "properties": {
@@ -6407,6 +6463,11 @@
             "title": "Format",
             "type": "string"
           },
+          "hold": {
+            "default": false,
+            "title": "Hold",
+            "type": "boolean"
+          },
           "images": {
             "items": {
               "$ref": "#/components/schemas/MediaFile"
@@ -6473,7 +6534,7 @@
             "items": {
               "$ref": "#/components/schemas/Category"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Muted",
             "type": "array"
           }
@@ -6542,6 +6603,17 @@
       },
       "ProviderCreate": {
         "properties": {
+          "all_models": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Models"
+          },
           "api_key": {
             "anyOf": [
               {
@@ -6560,6 +6632,23 @@
             "title": "Base Url",
             "type": "string"
           },
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog"
+          },
           "is_default": {
             "default": false,
             "title": "Is Default",
@@ -6577,7 +6666,7 @@
               "minLength": 1,
               "type": "string"
             },
-            "maxItems": 50,
+            "maxItems": 500,
             "title": "Models",
             "type": "array"
           },
@@ -6602,9 +6691,40 @@
       },
       "ProviderOut": {
         "properties": {
+          "all_models": {
+            "title": "All Models",
+            "type": "boolean"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"
+          },
+          "catalog_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog At"
+          },
+          "catalog_count": {
+            "title": "Catalog Count",
+            "type": "integer"
+          },
+          "catalog_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Error"
           },
           "check_message": {
             "anyOf": [
@@ -6678,6 +6798,13 @@
           "protocol": {
             "$ref": "#/components/schemas/Protocol"
           },
+          "selected_models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Models",
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -6691,6 +6818,11 @@
           "base_url",
           "model",
           "models",
+          "all_models",
+          "selected_models",
+          "catalog_count",
+          "catalog_at",
+          "catalog_error",
           "key_hint",
           "key_status",
           "is_default",
@@ -6705,6 +6837,17 @@
       },
       "ProviderUpdate": {
         "properties": {
+          "all_models": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Models"
+          },
           "api_key": {
             "anyOf": [
               {
@@ -6729,6 +6872,23 @@
               }
             ],
             "title": "Base Url"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog"
           },
           "enabled": {
             "anyOf": [
@@ -6773,7 +6933,7 @@
                   "minLength": 1,
                   "type": "string"
                 },
-                "maxItems": 50,
+                "maxItems": 500,
                 "type": "array"
               },
               {
@@ -7151,6 +7311,10 @@
             "title": "Items",
             "type": "array"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode",
+            "default": "auto"
+          },
           "request_key": {
             "maxLength": 128,
             "minLength": 8,
@@ -7203,6 +7367,15 @@
         "title": "PublishItem",
         "type": "object"
       },
+      "PublishMode": {
+        "description": "Who clicks the platform's final publish button.",
+        "enum": [
+          "auto",
+          "semi"
+        ],
+        "title": "PublishMode",
+        "type": "string"
+      },
       "PublishResult": {
         "properties": {
           "batch_id": {
@@ -7250,6 +7423,11 @@
               }
             ],
             "title": "Next Scheduled At"
+          },
+          "ready": {
+            "default": 0,
+            "title": "Ready",
+            "type": "integer"
           },
           "today_succeeded": {
             "title": "Today Succeeded",
@@ -11551,7 +11729,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.0.4"
+    "version": "0.0.5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -22475,6 +22653,274 @@
           }
         },
         "summary": "Check Provider",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models": {
+      "get": {
+        "description": "The models the saved service listed when last asked. ``stale`` means it should be refreshed.",
+        "operationId": "getAIProviderModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Provider Models",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models/refresh": {
+      "post": {
+        "description": "Ask the saved service again which models it offers, with its saved key. A failure is returned in\n``error`` and the previous list is kept.",
+        "operationId": "refreshAIProviderModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Refresh Provider Models",
         "tags": [
           "ai"
         ]
