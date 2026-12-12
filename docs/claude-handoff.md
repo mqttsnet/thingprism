@@ -295,7 +295,7 @@
 
 - **封面和发布选项**：由固定步骤完成（`integrations/platforms/base.py` 的 `set_cover`、`set_options`，每个平台的 `controls`）。设置后读回核对，页面上没有的选项交给人。模拟页面增加了封面区和选项组（tools/mock-platforms/README.md）。
 - **平台规则说明**：`catalog.py` 的 `automation_note`、`semi_recommended`。发布窗口按平台显示，选自动发布时额外提醒。
-- **AI 标记**：`works.ai_generated_at`、`ai_cleared_at`、`ai_cleared_by`（迁移 `0019`，按已有的 `ai_accept` 修订补标）。
+- **AI 标记**：`works.ai_generated_at`、`ai_cleared_at`、`ai_cleared_by`（迁移 `0020`，按已有的 `ai_accept` 修订补标）。
   - 作品页和平台稿编辑器显示「含 AI 生成内容」；新建的平台稿默认声明。
   - 管理员可以去掉标记（`clearWorkAiLabel`），写入操作记录。
 - **合规检查**：`modules/platforms/compliance.py`。没声明 AI 在国内平台是错误，其余是要确认的提醒（`Issue.confirm`）。
