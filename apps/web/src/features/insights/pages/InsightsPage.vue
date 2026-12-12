@@ -188,7 +188,7 @@ function jobsLink(query: Record<string, string>) {
       <section class="card block">
         <h2>作品</h2>
         <NEmpty v-if="!data.works.length" description="这段时间没有发布" />
-        <div class="tp-table-scroll" v-else>
+        <div v-else class="tp-table-scroll">
           <table class="table">
             <thead>
               <tr>
@@ -245,7 +245,7 @@ function jobsLink(query: Record<string, string>) {
       <section class="card block">
         <h2>账号</h2>
         <NEmpty v-if="!data.accounts.length" description="还没有平台账号" />
-        <div class="tp-table-scroll" v-else>
+        <div v-else class="tp-table-scroll">
           <table class="table">
             <thead>
               <tr>

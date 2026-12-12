@@ -142,7 +142,7 @@ function remove(proxy: Proxy) {
   <NCard>
     <NSpin :show="proxies.isPending.value">
       <NEmpty v-if="proxies.isSuccess.value && !items.length" description="还没有代理。账号不设代理时直接从执行节点所在的网络访问平台。" />
-      <div class="tp-table-scroll" v-else>
+      <div v-else class="tp-table-scroll">
         <table class="table">
           <thead>
             <tr>

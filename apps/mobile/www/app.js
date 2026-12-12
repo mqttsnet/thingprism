@@ -14,7 +14,7 @@
 
   /** Saved servers, most recently used first: [{ origin, version, usedAt }]. */
   async function readServers() {
-    let raw = null
+    let raw
     try {
       if (native && plugins.Preferences) raw = (await plugins.Preferences.get({ key: STORE_KEY })).value
       else raw = window.localStorage.getItem(LOCAL_KEY)
