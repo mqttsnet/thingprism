@@ -201,7 +201,7 @@ function confirm() {
 <style scoped>
 .bar {
   position: sticky;
-  bottom: 12px;
+  bottom: calc(var(--tp-sticky-bottom, 0px) + 12px);
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

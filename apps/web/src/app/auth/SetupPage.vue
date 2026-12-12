@@ -51,7 +51,7 @@ async function submit() {
       </NFormItem>
       <div class="pair">
         <NFormItem label="邮箱">
-          <NInput v-model:value="form.email" :input-props="{ name: 'email', autocomplete: 'username' }" />
+          <NInput v-model:value="form.email" :input-props="{ name: 'email', autocomplete: 'username', type: 'email', autocapitalize: 'off', spellcheck: false }" />
         </NFormItem>
         <NFormItem label="显示名称">
           <NInput v-model:value="form.display_name" :input-props="{ name: 'display_name' }" />

@@ -226,4 +226,15 @@ const platformName = (id: string) => platformById(platforms.data.value, id)?.nam
   margin: 0;
   font-size: 12px;
 }
+
+@media (max-width: 760px) {
+  .search {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

@@ -14,31 +14,33 @@ const shortOf = (id: string) => platformById(platforms.data.value, id)?.short ??
 </script>
 
 <template>
-  <table class="breakdown" data-testid="work-metrics">
-    <thead>
-      <tr>
-        <th>平台稿 / 账号</th>
-        <th v-for="m in METRICS" :key="m.key" class="num">{{ m.label }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      <template v-for="v in work.variants" :key="`${v.document_id}-${v.platform}`">
-        <tr class="variant" data-testid="work-metrics-variant">
-          <td>
-            <PlatformBadge :short="shortOf(v.platform)" :name="`${nameOf(v.platform)}平台稿`" size="small" />
-            <span class="tp-muted small"> · {{ v.posts.length }} 条发布</span>
-          </td>
-          <td v-for="m in METRICS" :key="m.key" class="num"><MetricValue :sum="sumOf(v.metrics, m.key)" source /></td>
+  <div class="tp-table-scroll">
+    <table class="breakdown" data-testid="work-metrics">
+      <thead>
+        <tr>
+          <th>平台稿 / 账号</th>
+          <th v-for="m in METRICS" :key="m.key" class="num">{{ m.label }}</th>
         </tr>
-        <tr v-for="p in v.posts" :key="p.job_id" class="post" data-testid="work-metrics-post">
-          <td>
-            <RouterLink :to="{ name: 'publish', params: { workspaceId }, query: { job: p.job_id } }">{{ p.account_name }}</RouterLink>
-          </td>
-          <td v-for="m in METRICS" :key="m.key" class="num"><MetricValue :sum="sumOf(p.metrics, m.key)" source /></td>
-        </tr>
-      </template>
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        <template v-for="v in work.variants" :key="`${v.document_id}-${v.platform}`">
+          <tr class="variant" data-testid="work-metrics-variant">
+            <td>
+              <PlatformBadge :short="shortOf(v.platform)" :name="`${nameOf(v.platform)}平台稿`" size="small" />
+              <span class="tp-muted small"> · {{ v.posts.length }} 条发布</span>
+            </td>
+            <td v-for="m in METRICS" :key="m.key" class="num"><MetricValue :sum="sumOf(v.metrics, m.key)" source /></td>
+          </tr>
+          <tr v-for="p in v.posts" :key="p.job_id" class="post" data-testid="work-metrics-post">
+            <td>
+              <RouterLink :to="{ name: 'publish', params: { workspaceId }, query: { job: p.job_id } }">{{ p.account_name }}</RouterLink>
+            </td>
+            <td v-for="m in METRICS" :key="m.key" class="num"><MetricValue :sum="sumOf(p.metrics, m.key)" source /></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
 </template>
 
 <style scoped>

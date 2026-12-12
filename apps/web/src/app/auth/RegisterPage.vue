@@ -97,7 +97,7 @@ async function submit() {
           <NInput
             v-model:value="form.email"
             placeholder="you@example.com"
-            :input-props="{ name: 'email', autocomplete: 'email', type: 'email' }"
+            :input-props="{ name: 'email', autocomplete: 'email', type: 'email', autocapitalize: 'off', spellcheck: false }"
           />
           <NButton :loading="sending" :disabled="!form.email.trim() || wait > 0" @click="sendCode">
             {{ wait > 0 ? `${wait} 秒后重发` : '获取验证码' }}

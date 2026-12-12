@@ -203,4 +203,68 @@ const selectedLabel = computed(() => new Intl.DateTimeFormat('zh-CN', { month: '
 .small {
   font-size: 12px;
 }
+
+/* Phones: a compact month, as in iOS Calendar. Each day shows a dot per publish; the list under the
+   month shows the selected day. */
+@media (max-width: 760px) {
+  .calendar {
+    padding: 8px 4px;
+  }
+
+  .calendar :deep(.n-calendar) {
+    height: auto;
+  }
+
+  .calendar :deep(.n-calendar-dates) {
+    flex: none;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(48px, auto);
+  }
+
+  .calendar :deep(.n-calendar-cell) {
+    height: auto;
+    padding: 4px 2px;
+  }
+
+  .calendar :deep(.n-calendar-date) {
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .calendar :deep(.n-calendar-date__day) {
+    margin: 0;
+    font-size: 10px;
+  }
+
+  .day {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+    margin-top: 4px;
+  }
+
+  .chip {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--tp-info);
+    font-size: 0;
+  }
+
+  .chip.succeeded {
+    background: var(--tp-success);
+  }
+
+  .chip.awaiting_confirmation,
+  .chip.failed {
+    background: var(--tp-warning);
+  }
+
+  .more {
+    display: none;
+  }
+}
 </style>

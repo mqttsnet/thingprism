@@ -188,100 +188,104 @@ function jobsLink(query: Record<string, string>) {
       <section class="card block">
         <h2>作品</h2>
         <NEmpty v-if="!data.works.length" description="这段时间没有发布" />
-        <table v-else class="table">
-          <thead>
-            <tr>
-              <th>作品</th>
-              <th>平台</th>
-              <th class="num">账号</th>
-              <th class="num">任务</th>
-              <th class="num">已发出</th>
-              <th class="num">失败</th>
-              <th class="num">待处理</th>
-              <th v-for="m in columnMetrics" :key="m.key" class="num">{{ m.label }}</th>
-              <th>最近</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="w in data.works" :key="w.work_id ?? w.title">
-              <tr data-testid="insight-work">
-                <td>
-                  <button
-                    v-if="w.variants.length"
-                    type="button"
-                    class="toggle"
-                    :aria-expanded="expanded.has(w.work_id ?? w.title)"
-                    :aria-label="`${w.title || '未命名作品'}的平台数据明细`"
-                    data-testid="insight-work-toggle"
-                    @click="toggle(w.work_id ?? w.title)"
-                  >
-                    <IconChevronDown v-if="expanded.has(w.work_id ?? w.title)" :size="14" />
-                    <IconChevronRight v-else :size="14" />
-                  </button>
-                  <RouterLink v-if="w.work_id" :to="{ name: 'work', params: { workspaceId, workId: w.work_id } }">{{ w.title || '未命名作品' }}</RouterLink>
-                  <span v-else class="tp-muted">{{ w.title || '未命名作品' }}（已删除）</span>
-                </td>
-                <td>
-                  <span class="badges"><PlatformBadge v-for="p in w.platforms" :key="p" :short="shortOf(p)" :name="nameOf(p)" size="small" /></span>
-                </td>
-                <td class="num">{{ w.accounts }}</td>
-                <td class="num">{{ w.jobs }}</td>
-                <td class="num">{{ w.succeeded }}</td>
-                <td class="num" :class="{ bad: w.failed }">{{ w.failed }}</td>
-                <td class="num" :class="{ warn: w.attention }">{{ w.attention + w.pending }}</td>
-                <td v-for="m in columnMetrics" :key="m.key" class="num" :data-metric="m.key"><MetricValue :sum="sumOf(w.metrics, m.key)" /></td>
-                <td class="tp-muted when">{{ formatTime(w.last_at) }}</td>
+        <div class="tp-table-scroll" v-else>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>作品</th>
+                <th>平台</th>
+                <th class="num">账号</th>
+                <th class="num">任务</th>
+                <th class="num">已发出</th>
+                <th class="num">失败</th>
+                <th class="num">待处理</th>
+                <th v-for="m in columnMetrics" :key="m.key" class="num">{{ m.label }}</th>
+                <th>最近</th>
               </tr>
-              <tr v-if="expanded.has(w.work_id ?? w.title)" class="detail">
-                <td :colspan="8 + columnMetrics.length"><WorkMetrics :work="w" :workspace-id="workspaceId" /></td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              <template v-for="w in data.works" :key="w.work_id ?? w.title">
+                <tr data-testid="insight-work">
+                  <td>
+                    <button
+                      v-if="w.variants.length"
+                      type="button"
+                      class="toggle"
+                      :aria-expanded="expanded.has(w.work_id ?? w.title)"
+                      :aria-label="`${w.title || '未命名作品'}的平台数据明细`"
+                      data-testid="insight-work-toggle"
+                      @click="toggle(w.work_id ?? w.title)"
+                    >
+                      <IconChevronDown v-if="expanded.has(w.work_id ?? w.title)" :size="14" />
+                      <IconChevronRight v-else :size="14" />
+                    </button>
+                    <RouterLink v-if="w.work_id" :to="{ name: 'work', params: { workspaceId, workId: w.work_id } }">{{ w.title || '未命名作品' }}</RouterLink>
+                    <span v-else class="tp-muted">{{ w.title || '未命名作品' }}（已删除）</span>
+                  </td>
+                  <td>
+                    <span class="badges"><PlatformBadge v-for="p in w.platforms" :key="p" :short="shortOf(p)" :name="nameOf(p)" size="small" /></span>
+                  </td>
+                  <td class="num">{{ w.accounts }}</td>
+                  <td class="num">{{ w.jobs }}</td>
+                  <td class="num">{{ w.succeeded }}</td>
+                  <td class="num" :class="{ bad: w.failed }">{{ w.failed }}</td>
+                  <td class="num" :class="{ warn: w.attention }">{{ w.attention + w.pending }}</td>
+                  <td v-for="m in columnMetrics" :key="m.key" class="num" :data-metric="m.key"><MetricValue :sum="sumOf(w.metrics, m.key)" /></td>
+                  <td class="tp-muted when">{{ formatTime(w.last_at) }}</td>
+                </tr>
+                <tr v-if="expanded.has(w.work_id ?? w.title)" class="detail">
+                  <td :colspan="8 + columnMetrics.length"><WorkMetrics :work="w" :workspace-id="workspaceId" /></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section class="card block">
         <h2>账号</h2>
         <NEmpty v-if="!data.accounts.length" description="还没有平台账号" />
-        <table v-else class="table">
-          <thead>
-            <tr>
-              <th>账号</th>
-              <th>状态</th>
-              <th class="num">任务</th>
-              <th class="num">已发出</th>
-              <th class="num">失败</th>
-              <th v-for="m in columnMetrics" :key="m.key" class="num">{{ m.label }}</th>
-              <th>最近发出</th>
-              <th>最近的问题</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="a in data.accounts" :key="a.account_id" data-testid="insight-account" :class="{ idle: !a.jobs }">
-              <td>
-                <PlatformBadge :short="shortOf(a.platform)" :name="`${nameOf(a.platform)} · ${a.name}`" size="small" />
-              </td>
-              <td>
-                <NTag size="small" round :type="a.paused ? 'warning' : 'default'">{{ a.paused ? '已暂停' : a.status_label }}</NTag>
-              </td>
-              <td class="num">{{ a.jobs }}</td>
-              <td class="num">{{ a.succeeded }}</td>
-              <td class="num" :class="{ bad: a.failed }">{{ a.failed }}</td>
-              <td v-for="m in columnMetrics" :key="m.key" class="num" :data-metric="m.key"><MetricValue :sum="sumOf(a.metrics, m.key)" /></td>
-              <td class="tp-muted when">{{ a.last_published_at ? formatTime(a.last_published_at) : '—' }}</td>
-              <td>
-                <template v-if="a.last_problem">
-                  <span class="problem-text">{{ a.last_problem }}</span>
-                  <span class="tp-muted small"> · {{ formatTime(a.last_problem_at!) }}</span>
-                  <RouterLink :to="jobsLink({ view: 'all', account: a.account_id })" class="more" :aria-label="`查看${a.name}的发布任务`">
-                    <IconExternalLink :size="14" />
-                  </RouterLink>
-                </template>
-                <span v-else class="tp-muted">—</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="tp-table-scroll" v-else>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>账号</th>
+                <th>状态</th>
+                <th class="num">任务</th>
+                <th class="num">已发出</th>
+                <th class="num">失败</th>
+                <th v-for="m in columnMetrics" :key="m.key" class="num">{{ m.label }}</th>
+                <th>最近发出</th>
+                <th>最近的问题</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="a in data.accounts" :key="a.account_id" data-testid="insight-account" :class="{ idle: !a.jobs }">
+                <td>
+                  <PlatformBadge :short="shortOf(a.platform)" :name="`${nameOf(a.platform)} · ${a.name}`" size="small" />
+                </td>
+                <td>
+                  <NTag size="small" round :type="a.paused ? 'warning' : 'default'">{{ a.paused ? '已暂停' : a.status_label }}</NTag>
+                </td>
+                <td class="num">{{ a.jobs }}</td>
+                <td class="num">{{ a.succeeded }}</td>
+                <td class="num" :class="{ bad: a.failed }">{{ a.failed }}</td>
+                <td v-for="m in columnMetrics" :key="m.key" class="num" :data-metric="m.key"><MetricValue :sum="sumOf(a.metrics, m.key)" /></td>
+                <td class="tp-muted when">{{ a.last_published_at ? formatTime(a.last_published_at) : '—' }}</td>
+                <td>
+                  <template v-if="a.last_problem">
+                    <span class="problem-text">{{ a.last_problem }}</span>
+                    <span class="tp-muted small"> · {{ formatTime(a.last_problem_at!) }}</span>
+                    <RouterLink :to="jobsLink({ view: 'all', account: a.account_id })" class="more" :aria-label="`查看${a.name}的发布任务`">
+                      <IconExternalLink :size="14" />
+                    </RouterLink>
+                  </template>
+                  <span v-else class="tp-muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </template>
     <div v-else-if="insights.isError.value" class="block">

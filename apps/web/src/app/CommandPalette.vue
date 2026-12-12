@@ -185,6 +185,7 @@ function onKeydown(event: KeyboardEvent) {
           @keydown="onKeydown"
         />
         <NSpin v-if="searching" :size="16" />
+        <button type="button" class="cancel" @click="show = false">取消</button>
       </label>
       <div id="palette-list" ref="list" class="list" role="listbox">
         <p v-if="!items.length && !searching" class="empty tp-muted">没有找到「{{ query }}」</p>
@@ -322,6 +323,56 @@ footer {
   padding: 10px 18px;
   border-top: 1px solid var(--tp-border);
   font-size: 12px;
+}
+
+.cancel {
+  display: none;
+  flex: none;
+  padding: 8px 0 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--tp-primary);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+/* Phones: a full-screen search page, as in iOS, with 取消 instead of Esc. */
+@media (max-width: 760px) {
+  .palette {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .field {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .cancel {
+    display: block;
+  }
+
+  .list {
+    flex: 1;
+    max-height: none;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .item {
+    height: 48px;
+  }
+
+  .enter,
+  footer {
+    display: none;
+  }
 }
 
 kbd {

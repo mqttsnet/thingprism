@@ -24,6 +24,8 @@ declare module 'vue-router' {
     navParent?: string
     /** Window title when it is not the navigation label. */
     title?: string
+    /** On a phone the page fills the screen, without the tab bar (an editor). */
+    immersive?: boolean
   }
 }
 
@@ -45,6 +47,13 @@ const routes: RouteRecordRaw[] = [
         meta: { nav: { section: 'home', label: '工作台', order: 0, icon: IconLayoutDashboard } },
       },
       ...featureRoutes,
+      {
+        // The phone's 我的 tab: everything without a tab of its own, settings and sign out.
+        path: 'me',
+        name: 'me',
+        component: () => import('./phone/MePage.vue'),
+        meta: { title: '我的' },
+      },
       {
         path: 'settings',
         component: () => import('./settings/SettingsLayout.vue'),
@@ -74,7 +83,13 @@ const routes: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', name: 'root', component: { render: () => null } },
 ]
 
-export const router = createRouter({ history: createWebHistory(), routes })
+export const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  // Phones scroll the document (desktop scrolls inside the layout): back returns to where you were,
+  // a new page starts at the top.
+  scrollBehavior: (to, from, saved) => saved ?? (to.path !== from.path ? { top: 0 } : undefined),
+})
 
 /** /settings opens the first settings page the member may see. */
 function firstSettingsPage(to: RouteLocationNormalized) {

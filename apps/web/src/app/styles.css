@@ -112,3 +112,122 @@ body {
   font-size: 14px;
   color: var(--tp-text-muted);
 }
+
+/* ------------------------------------------------------------------ phones
+   The phone shell is app/phone/PhoneShell.vue. These rules adapt Naive UI's components to a narrow
+   touch screen, in the manner of iOS. */
+@media (max-width: 760px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--tp-page);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* iOS zooms into any field with text under 16px when it gets focus. */
+  .n-input .n-input__input-el,
+  .n-input .n-input__textarea-el,
+  .n-input .n-input__placeholder,
+  .n-base-selection .n-base-selection-label,
+  .n-base-selection .n-base-selection-input,
+  .n-base-selection .n-base-selection-placeholder,
+  .n-base-selection-input-tag__input,
+  .n-input-number .n-input__input-el,
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Forms and cards in a modal slide up from the bottom as a sheet, full width. */
+  .n-modal-body-wrapper .n-modal-scroll-content {
+    align-items: flex-end;
+  }
+
+  .n-card.n-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: auto 0 0 !important;
+    border-radius: 14px 14px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .n-card.n-modal > .n-card-header {
+    padding: 16px 16px 8px;
+  }
+
+  .n-card.n-modal > .n-card__content,
+  .n-card.n-modal > .n-card__footer,
+  .n-card.n-modal > .n-card__action {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  /* Confirmations stay in the middle, as an iOS alert. */
+  .n-dialog.n-modal {
+    width: calc(100vw - 48px) !important;
+    max-width: 360px;
+  }
+
+  /* Side panels cover the screen. */
+  .n-drawer.n-drawer--right-placement,
+  .n-drawer.n-drawer--left-placement {
+    width: 100vw !important;
+    max-width: 100vw;
+  }
+
+  .n-drawer .n-drawer-header {
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+
+  .n-drawer .n-drawer-body-content-wrapper,
+  .n-drawer .n-drawer-footer {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .n-drawer.n-drawer--bottom-placement {
+    border-radius: 14px 14px 0 0;
+  }
+
+  /* Messages appear under the status bar and the navigation bar. */
+  .n-message-container.n-message-container--top {
+    top: calc(env(safe-area-inset-top) + 52px) !important;
+  }
+
+  /* Cards sit closer together and keep their content off the screen edges. */
+  .n-card > .n-card-header {
+    padding: 14px 16px 8px;
+  }
+
+  .n-card > .n-card__content {
+    padding: 0 16px 16px;
+  }
+
+  .n-card > .n-card-header + .n-card__content {
+    padding-top: 0;
+  }
+
+  .n-card > .n-card__content:first-child {
+    padding-top: 16px;
+  }
+
+  /* Filter buttons in a row scroll sideways when they do not fit. */
+  .n-radio-group.n-radio-group--button-group {
+    display: flex;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .n-radio-group.n-radio-group--button-group .n-radio-button {
+    flex: none;
+  }
+}
+
+/* A wide table scrolls sideways inside its card instead of widening the page. */
+.tp-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
