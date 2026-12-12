@@ -172,52 +172,54 @@ function values(line: number): string {
       </div>
 
       <div v-if="parsed.rows.length" class="scroll">
-        <table class="table" data-testid="metric-import-preview">
-          <thead>
-            <tr>
-              <th>行</th>
-              <th>帖子</th>
-              <th>数据</th>
-              <th>对应的发布</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in parsed.rows" :key="r.line" data-testid="metric-import-row" :data-line="r.line" :class="{ skip: !r.row }">
-              <td class="tp-muted">{{ r.line }}</td>
-              <td class="what">
-                {{ r.shown.what }}
-                <span v-if="r.shown.platform" class="tp-muted small"> · {{ r.shown.platform }}</span>
-              </td>
-              <td class="small">
-                {{ values(r.line) }}
-                <span v-if="r.shown.observed" class="tp-muted"> · {{ r.shown.observed }}</span>
-              </td>
-              <td class="match">
-                <span v-if="r.problem" class="problem">{{ r.problem }}</span>
-                <span v-else-if="!byLine.get(r.line)" class="tp-muted small">待检查</span>
-                <template v-else>
-                  <NTag :type="STATUS[byLine.get(r.line)!.status].type" size="small" data-testid="metric-import-status">
-                    {{ STATUS[byLine.get(r.line)!.status].label }}
-                  </NTag>
-                  <span v-if="byLine.get(r.line)!.job" class="small after-tag">{{ describe(byLine.get(r.line)!.job!) }}</span>
-                  <span v-else-if="byLine.get(r.line)!.status !== 'ambiguous'" class="tp-muted small after-tag">{{ byLine.get(r.line)!.message }}</span>
-                  <NSelect
-                    v-if="byLine.get(r.line)!.status === 'ambiguous'"
-                    :value="choices[r.line] ?? null"
-                    :options="candidateOptions(byLine.get(r.line)!)"
-                    size="small"
-                    clearable
-                    class="choose"
-                    :consistent-menu-width="false"
-                    :placeholder="`${byLine.get(r.line)!.message}：选一条，或留空跳过`"
-                    data-testid="metric-import-choose"
-                    @update:value="(v: string | null) => (choices[r.line] = v)"
-                  />
-                </template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="tp-table-scroll">
+          <table class="table" data-testid="metric-import-preview">
+            <thead>
+              <tr>
+                <th>行</th>
+                <th>帖子</th>
+                <th>数据</th>
+                <th>对应的发布</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in parsed.rows" :key="r.line" data-testid="metric-import-row" :data-line="r.line" :class="{ skip: !r.row }">
+                <td class="tp-muted">{{ r.line }}</td>
+                <td class="what">
+                  {{ r.shown.what }}
+                  <span v-if="r.shown.platform" class="tp-muted small"> · {{ r.shown.platform }}</span>
+                </td>
+                <td class="small">
+                  {{ values(r.line) }}
+                  <span v-if="r.shown.observed" class="tp-muted"> · {{ r.shown.observed }}</span>
+                </td>
+                <td class="match">
+                  <span v-if="r.problem" class="problem">{{ r.problem }}</span>
+                  <span v-else-if="!byLine.get(r.line)" class="tp-muted small">待检查</span>
+                  <template v-else>
+                    <NTag :type="STATUS[byLine.get(r.line)!.status].type" size="small" data-testid="metric-import-status">
+                      {{ STATUS[byLine.get(r.line)!.status].label }}
+                    </NTag>
+                    <span v-if="byLine.get(r.line)!.job" class="small after-tag">{{ describe(byLine.get(r.line)!.job!) }}</span>
+                    <span v-else-if="byLine.get(r.line)!.status !== 'ambiguous'" class="tp-muted small after-tag">{{ byLine.get(r.line)!.message }}</span>
+                    <NSelect
+                      v-if="byLine.get(r.line)!.status === 'ambiguous'"
+                      :value="choices[r.line] ?? null"
+                      :options="candidateOptions(byLine.get(r.line)!)"
+                      size="small"
+                      clearable
+                      class="choose"
+                      :consistent-menu-width="false"
+                      :placeholder="`${byLine.get(r.line)!.message}：选一条，或留空跳过`"
+                      data-testid="metric-import-choose"
+                      @update:value="(v: string | null) => (choices[r.line] = v)"
+                    />
+                  </template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       <NAlert v-if="tooMany" type="warning" :show-icon="false" class="notice">一次最多导入 {{ LIMIT }} 行，请分几次粘贴。</NAlert>
       <div class="actions">

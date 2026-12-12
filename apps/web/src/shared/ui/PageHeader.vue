@@ -66,4 +66,39 @@ h1 {
   color: var(--tp-text-muted);
   font-size: 13px;
 }
+
+/* Phones: an iOS large title. The navigation bar above already says where you are, and the actions
+   wrap onto their own line. */
+@media (max-width: 760px) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .trail {
+    display: none;
+  }
+
+  h1 {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+  }
+
+  .description {
+    font-size: 14px;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .actions:empty {
+    display: none;
+  }
+}
 </style>

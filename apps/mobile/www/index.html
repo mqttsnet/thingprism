@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ThingPrism</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="logo.svg" alt="" />
+        <h1>ThingPrism</h1>
+        <p class="lead">连接你的 ThingPrism 服务器</p>
+      </div>
+
+      <form id="connect" novalidate>
+        <div class="group">
+          <label class="row">
+            <input
+              id="address"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              placeholder="服务器地址"
+              aria-label="服务器地址"
+            />
+          </label>
+        </div>
+        <p id="message" class="message" role="status"></p>
+        <button id="submit" class="primary" type="submit">连接</button>
+      </form>
+
+      <p class="hint">
+        填写在浏览器里打开 ThingPrism 的地址，例如 <code>https://thingprism.example.com</code> 或
+        <code>192.168.1.10:8736</code>。手机要能访问到这台服务器：Docker 版默认只监听本机，在同一局域网里连接时，
+        启动前设置 <code>THINGPRISM_BIND=0.0.0.0</code>。
+      </p>
+
+      <div id="recent" class="hidden">
+        <h2 class="section-title">最近连接</h2>
+        <div id="servers" class="group"></div>
+      </div>
+    </main>
+    <script src="app.js"></script>
+    <script>
+      ThingPrismShell.connectPage()
+    </script>
+  </body>
+</html>

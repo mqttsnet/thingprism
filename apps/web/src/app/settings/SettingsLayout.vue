@@ -120,4 +120,11 @@ function open(name: string) {
     display: block;
   }
 }
+
+/* Phones list the settings pages on 我的 and come back there with 返回. */
+@media (max-width: 760px) {
+  .mobile-nav {
+    display: none;
+  }
+}
 </style>

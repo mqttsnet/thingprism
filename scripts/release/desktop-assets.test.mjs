@@ -32,6 +32,9 @@ const BUILT = {
     'appimage/ThingPrism_1.2.3_aarch64.AppImage',
     'appimage/ThingPrism_1.2.3_aarch64.AppImage.sig',
   ],
+  // What apps/mobile/scripts/build-{ios,android}.sh write to apps/mobile/build.
+  ios: ['ThingPrism-1.2.3-ios-unsigned.ipa'],
+  android: ['ThingPrism-1.2.3-android.apk'],
 }
 
 function tree(paths) {
@@ -62,7 +65,7 @@ test('bundles: what tauri build is asked for', () => {
   assert.equal(bundles('macos-aarch64', '1.2.3'), 'app,dmg')
   assert.equal(bundles('windows-x64', '1.2.3'), 'nsis,msi')
   assert.equal(bundles('linux-arm64', '1.2.3'), 'deb,rpm,appimage')
-  assert.throws(() => bundles('windows-arm64', '1.2.3'), /unknown desktop target/)
+  assert.throws(() => bundles('windows-arm64', '1.2.3'), /unknown target/)
 })
 
 test('a prerelease WiX cannot number ships no MSI', () => {
@@ -123,9 +126,9 @@ test('stage refuses a missing, ambiguous, mis-versioned or wrong-architecture in
 
 test('check accepts the complete set and lists it in release order', () => {
   const dir = staged()
-  assert.equal(readdirSync(dir).length, 18)
+  assert.equal(readdirSync(dir).length, 20)
   const assets = check(dir, '1.2.3')
-  assert.equal(assets.length, 10)
+  assert.equal(assets.length, 12)
   assert.deepEqual(
     assets.map((asset) => asset.target),
     Object.entries(TARGETS).flatMap(([name, spec]) => Object.keys(spec.assets).map(() => name)),
@@ -180,11 +183,26 @@ test('a prerelease without an MSI offers only the NSIS update on Windows', () =>
 test('notes link every installer under the release download URL', () => {
   const table = notes(staged(), 'https://github.com/o/r/releases/download/v1.2.3/', '1.2.3')
   const lines = table.split('\n')
-  assert.equal(lines.length, 12)
+  assert.equal(lines.length, 14)
   assert.equal(lines[0], '| Platform | Package | File | Size |')
   assert.match(
     lines[2],
     /^\| macOS \(Apple silicon\) \| Disk image \| \[ThingPrism_1\.2\.3_aarch64\.dmg\]\(https:\/\/github\.com\/o\/r\/releases\/download\/v1\.2\.3\/ThingPrism_1\.2\.3_aarch64\.dmg\) \| 1 KB \|$/,
   )
   assert.match(table, /\| Windows \(x64\) \| MSI package \| \[ThingPrism_1\.2\.3_x64_en-US\.msi\]/)
+  assert.match(table, /\| iOS \| Unsigned IPA \(sign it yourself\) \| \[ThingPrism-1\.2\.3-ios-unsigned\.ipa\]/)
+  assert.match(table, /\| Android \| APK \| \[ThingPrism-1\.2\.3-android\.apk\]/)
+})
+
+test('stage picks the mobile app of this version from the build folder', () => {
+  const dir = tree([
+    'ThingPrism-1.2.2-android.apk', // an older build
+    'ThingPrism-1.2.3-android.apk',
+    'ThingPrism-1.2.3-ios-unsigned.ipa',
+    'ios-derived/Build/Products/Release-iphoneos/App.app/Info.plist',
+  ])
+  const out = mkdtempSync(join(tmpdir(), 'out-'))
+  assert.deepEqual(stage('android', dir, out, '1.2.3'), ['ThingPrism-1.2.3-android.apk'])
+  assert.deepEqual(stage('ios', dir, out, '1.2.3'), ['ThingPrism-1.2.3-ios-unsigned.ipa'])
+  assert.throws(() => stage('ios', tree(['ThingPrism-1.2.3-android.apk']), out, '1.2.3'), /exactly one ipa.*found none/)
 })

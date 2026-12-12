@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { NAlert, NButton, NDivider, NForm, NFormItem, NInput } from 'naive-ui'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/shared/api/client'
 
+import { appPlatform, switchServerUrl } from '../phone/platform'
 import AuthLayout from './AuthLayout.vue'
 import {
   oauthErrorMessage,
@@ -22,6 +23,15 @@ const router = useRouter()
 const route = useRoute()
 const providers = useAuthProviders()
 const registration = useRegistration()
+
+/** In the mobile app: Google refuses sign-in inside an app's web view, so its button is left out. */
+const inApp = appPlatform() !== null
+const shownProviders = computed(() => (providers.data.value ?? []).filter((p) => !(inApp && p.id === 'google')))
+
+function switchServer() {
+  const url = switchServerUrl()
+  if (url) window.location.href = url
+}
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
@@ -135,7 +145,7 @@ async function signInWith(provider: OAuthProvider) {
         <NInput
           v-model:value="form.email"
           placeholder="you@example.com"
-          :input-props="{ name: 'email', autocomplete: 'username' }"
+          :input-props="{ name: 'email', autocomplete: 'username', type: 'email', autocapitalize: 'off', spellcheck: false }"
         />
       </NFormItem>
       <NFormItem label="密码">
@@ -151,11 +161,11 @@ async function signInWith(provider: OAuthProvider) {
       <NButton type="primary" size="large" block attr-type="submit" :loading="submitting">登录</NButton>
     </NForm>
 
-    <template v-if="providers.data.value?.length">
+    <template v-if="shownProviders.length">
       <NDivider class="or">或</NDivider>
       <div class="providers">
         <NButton
-          v-for="provider in providers.data.value"
+          v-for="provider in shownProviders"
           :key="provider.id"
           size="large"
           block
@@ -176,6 +186,9 @@ async function signInWith(provider: OAuthProvider) {
     <p v-else-if="registration.data.value?.mode === 'invite'" class="switch tp-muted">
       有注册码？<RouterLink :to="{ name: 'register' }">用注册码注册</RouterLink>
     </p>
+    <p v-if="inApp" class="switch tp-muted">
+      <button type="button" class="link" @click="switchServer">切换服务器</button>
+    </p>
   </AuthLayout>
 </template>
 
@@ -195,6 +208,15 @@ async function signInWith(provider: OAuthProvider) {
   margin: 20px 0 0;
   text-align: center;
   font-size: 14px;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tp-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 .switch a {

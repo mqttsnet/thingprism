@@ -100,15 +100,20 @@ onBeforeUnmount(() => {
 <style scoped>
 .server-notice {
   position: fixed;
-  top: 12px;
-  left: 50%;
+  /* Below the status bar and the notch of a phone; the inset is 0 elsewhere. */
+  top: calc(12px + env(safe-area-inset-top));
+  /* Centred by its margins, so a long text can use the whole width of a phone before it wraps. */
+  left: 0;
+  right: 0;
   z-index: 3000;
   display: flex;
   align-items: center;
   gap: 10px;
+  width: max-content;
   max-width: calc(100vw - 32px);
+  margin: 0 auto;
   padding: 8px 10px 8px 14px;
-  transform: translateX(-50%);
+  box-sizing: border-box;
   border: 1px solid var(--tp-border);
   border-radius: 10px;
   background: var(--tp-surface);
@@ -141,6 +146,6 @@ onBeforeUnmount(() => {
 .notice-enter-from,
 .notice-leave-to {
   opacity: 0;
-  transform: translate(-50%, -8px);
+  transform: translateY(-8px);
 }
 </style>

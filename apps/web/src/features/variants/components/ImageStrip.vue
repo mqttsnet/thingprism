@@ -114,6 +114,13 @@ function remove(index: number) {
   opacity: 1;
 }
 
+/* Touch screens have no hover. */
+@media (hover: none) {
+  .tools {
+    opacity: 1;
+  }
+}
+
 .add {
   display: grid;
   place-items: center;

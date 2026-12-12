@@ -142,43 +142,45 @@ function remove(proxy: Proxy) {
   <NCard>
     <NSpin :show="proxies.isPending.value">
       <NEmpty v-if="proxies.isSuccess.value && !items.length" description="还没有代理。账号不设代理时直接从执行节点所在的网络访问平台。" />
-      <table v-else class="table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>地址</th>
-            <th>出口</th>
-            <th>账号</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="p in items" :key="p.id" data-testid="proxy-row">
-            <td>
-              <strong>{{ p.name }}</strong>
-              <div class="tags"><NTag v-for="t in p.tags" :key="t" size="tiny" :bordered="false">{{ t }}</NTag></div>
-            </td>
-            <td class="mono">
-              {{ p.kind }}://{{ p.username ? `${p.username}:${p.password_hint ?? ''}@` : '' }}{{ p.host }}:{{ p.port }}
-            </td>
-            <td>
-              <template v-if="p.check.error"><NTag type="error" size="small">不可用</NTag> <span class="tp-muted small">{{ p.check.error }}</span></template>
-              <template v-else-if="p.check.ip">
-                <span>{{ p.check.ip }}</span>
-                <span class="tp-muted small"> {{ p.check.location }} · {{ p.check.latency_ms }} ms</span>
-              </template>
-              <span v-else class="tp-muted small">未检测</span>
-              <div v-if="p.check.checked_at" class="tp-muted small">{{ formatTime(p.check.checked_at) }}</div>
-            </td>
-            <td>{{ p.accounts }}</td>
-            <td class="ops">
-              <NButton size="tiny" secondary :loading="checking === p.id" @click="check(p)">检测</NButton>
-              <NButton size="tiny" quaternary @click="edit(p)">编辑</NButton>
-              <NButton size="tiny" quaternary type="error" @click="remove(p)">删除</NButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div v-else class="tp-table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>地址</th>
+              <th>出口</th>
+              <th>账号</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in items" :key="p.id" data-testid="proxy-row">
+              <td>
+                <strong>{{ p.name }}</strong>
+                <div class="tags"><NTag v-for="t in p.tags" :key="t" size="tiny" :bordered="false">{{ t }}</NTag></div>
+              </td>
+              <td class="mono">
+                {{ p.kind }}://{{ p.username ? `${p.username}:${p.password_hint ?? ''}@` : '' }}{{ p.host }}:{{ p.port }}
+              </td>
+              <td>
+                <template v-if="p.check.error"><NTag type="error" size="small">不可用</NTag> <span class="tp-muted small">{{ p.check.error }}</span></template>
+                <template v-else-if="p.check.ip">
+                  <span>{{ p.check.ip }}</span>
+                  <span class="tp-muted small"> {{ p.check.location }} · {{ p.check.latency_ms }} ms</span>
+                </template>
+                <span v-else class="tp-muted small">未检测</span>
+                <div v-if="p.check.checked_at" class="tp-muted small">{{ formatTime(p.check.checked_at) }}</div>
+              </td>
+              <td>{{ p.accounts }}</td>
+              <td class="ops">
+                <NButton size="tiny" secondary :loading="checking === p.id" @click="check(p)">检测</NButton>
+                <NButton size="tiny" quaternary @click="edit(p)">编辑</NButton>
+                <NButton size="tiny" quaternary type="error" @click="remove(p)">删除</NButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </NSpin>
   </NCard>
 

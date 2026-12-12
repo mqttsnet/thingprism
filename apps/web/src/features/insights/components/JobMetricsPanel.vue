@@ -132,16 +132,18 @@ async function save() {
 
       <details v-if="data.history.length" class="history">
         <summary class="small">记录（{{ data.history.length }} 条）</summary>
-        <table>
-          <tbody>
-            <tr v-for="(h, i) in data.history" :key="i">
-              <td class="tp-muted">{{ formatDateTime(h.observed_at) }}</td>
-              <td>{{ METRIC_LABELS[h.metric] }}</td>
-              <td class="num">{{ h.value.toLocaleString('zh-CN') }}</td>
-              <td class="tp-muted">{{ SOURCE_LABELS[h.source] }}<template v-if="h.actor_name"> · {{ h.actor_name }}</template></td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="tp-table-scroll">
+          <table>
+            <tbody>
+              <tr v-for="(h, i) in data.history" :key="i">
+                <td class="tp-muted">{{ formatDateTime(h.observed_at) }}</td>
+                <td>{{ METRIC_LABELS[h.metric] }}</td>
+                <td class="num">{{ h.value.toLocaleString('zh-CN') }}</td>
+                <td class="tp-muted">{{ SOURCE_LABELS[h.source] }}<template v-if="h.actor_name"> · {{ h.actor_name }}</template></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </details>
     </template>
   </section>

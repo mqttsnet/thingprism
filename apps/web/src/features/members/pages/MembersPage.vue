@@ -157,40 +157,42 @@ async function revoke(id: string) {
         邀请成员
       </NButton>
     </template>
-    <table class="table">
-      <thead>
-        <tr>
-          <th>成员</th>
-          <th>角色</th>
-          <th>加入时间</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="m in members.data.value ?? []" :key="m.user_id" data-testid="member-row" :data-email="m.email">
-          <td>
-            <strong>{{ m.display_name }}</strong>
-            <span v-if="m.user_id === session.user?.id" class="tp-muted">（你）</span>
-            <div class="tp-muted small">{{ m.email }}</div>
-          </td>
-          <td class="role">
-            <NSelect
-              v-if="canManage(m)"
-              size="small"
-              :value="m.role"
-              :options="roleOptions.map((o) => ({ ...o, label: ROLE_LABELS[o.value as Role] }))"
-              :aria-label="`${m.display_name} 的角色`"
-              @update:value="(v: MemberRole) => changeRole(m, v)"
-            />
-            <NTag v-else size="small" :bordered="false">{{ ROLE_LABELS[m.role as Role] }}</NTag>
-          </td>
-          <td class="tp-muted small">{{ formatTime(m.joined_at) }}</td>
-          <td class="ops">
-            <NButton v-if="canManage(m)" size="tiny" quaternary type="error" @click="remove(m)">移出</NButton>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="tp-table-scroll">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>成员</th>
+            <th>角色</th>
+            <th>加入时间</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="m in members.data.value ?? []" :key="m.user_id" data-testid="member-row" :data-email="m.email">
+            <td>
+              <strong>{{ m.display_name }}</strong>
+              <span v-if="m.user_id === session.user?.id" class="tp-muted">（你）</span>
+              <div class="tp-muted small">{{ m.email }}</div>
+            </td>
+            <td class="role">
+              <NSelect
+                v-if="canManage(m)"
+                size="small"
+                :value="m.role"
+                :options="roleOptions.map((o) => ({ ...o, label: ROLE_LABELS[o.value as Role] }))"
+                :aria-label="`${m.display_name} 的角色`"
+                @update:value="(v: MemberRole) => changeRole(m, v)"
+              />
+              <NTag v-else size="small" :bordered="false">{{ ROLE_LABELS[m.role as Role] }}</NTag>
+            </td>
+            <td class="tp-muted small">{{ formatTime(m.joined_at) }}</td>
+            <td class="ops">
+              <NButton v-if="canManage(m)" size="tiny" quaternary type="error" @click="remove(m)">移出</NButton>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </NCard>
 
   <NCard size="small" class="block">
