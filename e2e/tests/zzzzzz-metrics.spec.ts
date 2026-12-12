@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MockServices } from './mock-services'
-import { MOCK_PLATFORMS, nav, openWorkspace } from './support'
+import { expect, MOCK_PLATFORMS, nav, openWorkspace, test } from './support'
 
 /**
  * 平台数据 in 复盘. The Bluesky post from zzzzz-overseas is read through Bluesky's public API (the

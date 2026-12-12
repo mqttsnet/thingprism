@@ -48,7 +48,18 @@ describe('navigation', () => {
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
       ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications', 'settings-mcp']],
-      ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-mail', 'settings-official', 'settings-audit']],
+      [
+        'workspace',
+        [
+          'settings-members',
+          'settings-models',
+          'settings-search',
+          'settings-mail',
+          'settings-official',
+          'settings-announcements',
+          'settings-audit',
+        ],
+      ],
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
@@ -61,7 +72,7 @@ describe('navigation', () => {
   it('adds user and registration administration for super admins, whatever their workspace role', () => {
     expect(keys(settingsTree(router.getRoutes(), 'viewer', true)).at(-1)).toEqual([
       'system',
-      ['settings-users', 'settings-registration', 'settings-security-log', 'settings-about'],
+      ['settings-users', 'settings-registration', 'settings-security-log', 'settings-system-announcements', 'settings-about'],
     ])
   })
 
@@ -102,7 +113,7 @@ describe('commands and the home page', () => {
     expect(attentionSources.map((s) => s.id)).toEqual(['publishing', 'agent', 'accounts', 'variants'])
     expect(dashboardStats.map((s) => s.id)).toEqual(['works', 'variants', 'assets', 'sources', 'accounts', 'published-week'])
     expect(setupSteps.map((s) => s.id)).toEqual(['ai-model', 'first-work', 'first-asset', 'first-source', 'first-account'])
-    expect(dashboardPanels.map((p) => p.id)).toEqual(['publish-upcoming', 'recent-works', 'variants-attention', 'assistant'])
+    expect(dashboardPanels.map((p) => p.id)).toEqual(['announcements', 'publish-upcoming', 'recent-works', 'variants-attention', 'assistant'])
     // Every step's command exists.
     for (const step of setupSteps) {
       if (step.action.command) expect(featureCommands.some((c) => c.id === step.action.command)).toBe(true)

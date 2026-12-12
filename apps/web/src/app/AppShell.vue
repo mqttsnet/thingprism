@@ -38,6 +38,7 @@ import CommandPalette from './CommandPalette.vue'
 import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
 import { pickFiles } from './pickFiles'
+import { shellBackground, shellBanners, shellHeader } from './shell'
 import UpdateDialog from './updates/UpdateDialog.vue'
 import UpdateEntry from './updates/UpdateEntry.vue'
 
@@ -274,6 +275,9 @@ async function onAccount(key: string) {
         </button>
 
         <div class="header-end">
+          <template v-if="workspace">
+            <component :is="part.component" v-for="part in shellHeader" :key="part.id" :workspace-id="workspaceId" />
+          </template>
           <NTooltip>
             <template #trigger>
               <NButton quaternary circle :aria-label="`外观：${APPEARANCE_LABELS[appearance.mode]}`" @click="appearance.cycle()">
@@ -294,6 +298,9 @@ async function onAccount(key: string) {
 
       <NLayoutContent position="absolute" class="content" :native-scrollbar="false">
         <div class="page">
+          <div v-if="workspace && shellBanners.length" class="banners">
+            <component :is="part.component" v-for="part in shellBanners" :key="part.id" :workspace-id="workspaceId" />
+          </div>
           <RouterView v-if="workspace" />
           <NResult v-else status="404" title="工作区不存在或无权访问" description="请从右上角切换到你所在的工作区。" />
         </div>
@@ -302,6 +309,9 @@ async function onAccount(key: string) {
 
     <UpdateDialog v-if="session.user?.is_superadmin" />
     <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
+    <template v-if="workspace">
+      <component :is="part.component" v-for="part in shellBackground" :key="part.id" :workspace-id="workspaceId" />
+    </template>
   </NLayout>
 </template>
 
@@ -475,6 +485,12 @@ kbd {
   max-width: 1280px;
   margin: 0 auto;
   padding: 24px;
+}
+
+.banners:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
 @media (max-width: 760px) {

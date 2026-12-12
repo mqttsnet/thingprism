@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { type Browser, type Page } from '@playwright/test'
 
-import { ADMIN, MOCK_PLATFORMS, nav, openWorkspace } from './support'
+import { ADMIN, closeToasts, expect, MOCK_PLATFORMS, nav, openWorkspace, test } from './support'
 
 /**
  * Mail: an admin points ThingPrism at a mail server (the stand-in one in tools/mock-platforms,
@@ -46,6 +46,7 @@ async function settingsPage(page: Page, label: string) {
 async function guestPage(browser: Browser, link: string): Promise<Page> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'zh-CN' })
   const page = await context.newPage()
+  await closeToasts(page)
   await page.goto(new URL(link).pathname)
   return page
 }
@@ -121,14 +122,15 @@ test('@fresh an admin sets up mail, invites by mail and hears when the invitee j
   })
 
   await test.step('each member turns off what they do not want', async () => {
-    await settingsPage(page, '邮件通知')
-    const joined = page.getByTestId('notification-category').filter({ hasText: '有人通过邀请加入' })
-    await expect(joined.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
-    await joined.getByRole('switch').click()
-    await expect(joined.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    await settingsPage(page, '通知')
+    const mail = page.getByRole('switch', { name: '有人通过邀请加入 · 邮件' })
+    const live = page.getByRole('switch', { name: '有人通过邀请加入 · 实时提醒' })
+    await expect(mail).toHaveAttribute('aria-checked', 'true')
+    await mail.click()
+    await expect(mail).toHaveAttribute('aria-checked', 'false')
     await page.reload()
-    await expect(
-      page.getByTestId('notification-category').filter({ hasText: '有人通过邀请加入' }).getByRole('switch'),
-    ).toHaveAttribute('aria-checked', 'false')
+    await expect(mail).toHaveAttribute('aria-checked', 'false')
+    // Turning off the mail leaves the other ways on.
+    await expect(live).toHaveAttribute('aria-checked', 'true')
   })
 })

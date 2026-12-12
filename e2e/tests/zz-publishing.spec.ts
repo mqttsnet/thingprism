@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { type Browser, type Page } from '@playwright/test'
 
-import { mock, MOCK_PLATFORMS, nav, openWorkspace, OPERATOR, png } from './support'
+import { closeToasts, expect, mock, MOCK_PLATFORMS, nav, openWorkspace, OPERATOR, png, test } from './support'
 
 /**
  * M4 acceptance (docs/claude-handoff.md): a platform account is added and logged in through its
@@ -291,6 +291,7 @@ test('@fresh an account logs in through its browser and a platform version is pu
 async function operatorPage(browser: Browser, link: string): Promise<Page> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: 'zh-CN' })
   const page = await context.newPage()
+  await closeToasts(page)
   await page.goto(new URL(link).pathname)
   return page
 }

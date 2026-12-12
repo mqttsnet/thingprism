@@ -256,14 +256,18 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
     prefs = client.put(
         f"/api/workspaces/{workspace_id}/notifications/preferences", json={"muted": ["publish_problem"]}
     ).json()
-    assert {c["key"]: c["enabled"] for c in prefs["categories"]} == {
+    assert {c["key"]: c["email"] for c in prefs["categories"]} == {
         "publish_problem": False,
         "publish_ready": True,
+        "publish_done": False,  # never by mail
         "account_problem": True,
         "runner_offline": True,
         "member_joined": True,
+        "membership": True,
         "agent_approval": True,
         "agent_report": True,
+        "announcement": False,  # never by mail
+        "system_update": False,  # the owner is a super admin; never by mail
     }
 
     record(app, workspace_id, "publish.failed", **failed)
@@ -285,9 +289,12 @@ def test_editors_choose_only_from_what_concerns_them(
     assert [c["key"] for c in prefs["categories"]] == [
         "publish_problem",
         "publish_ready",
+        "publish_done",
         "account_problem",
+        "membership",
         "agent_approval",
         "agent_report",
+        "announcement",
     ]
 
 
