@@ -14,7 +14,7 @@ from thingprism import cli
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.modules.identity import service as identity
-from thingprism.modules.identity.schemas import NewUser, PlatformRole, UserOut
+from thingprism.modules.identity.schemas import NewUser, PlatformRole, UserOut, UserStatus
 from thingprism.modules.workspace import permissions
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature, Role
@@ -486,4 +486,20 @@ def test_recovery_from_the_command_line(
         )
     with pytest.raises(SystemExit, match="没有这个用户"):
         cli.main(["users", "set-role", "nobody@example.com", "admin"])
+
+    # A sign-up waiting for approval is approved on the users page, where it also gets its
+    # workspace; resetting its password from the command line would let it in without one.
+    with create_session_factory(engine).begin() as session:
+        identity.create_user(
+            session,
+            NewUser(email="wait@example.com", display_name="Wait", password="x" * 10),
+            status=UserStatus.PENDING,
+        )
+    monkeypatch.setattr("sys.stdin", io.StringIO("a brand new password\n"))
+    capsys.readouterr()
+    with pytest.raises(SystemExit, match="等待审核"):
+        cli.main(["users", "reset-password", "wait@example.com", "--stdin"])
+    cli.main(["users", "list"])
+    waiting = [line for line in capsys.readouterr().out.splitlines() if line.startswith("wait@example.com")]
+    assert [line.split("\t")[-1] for line in waiting] == ["pending"]
     engine.dispose()

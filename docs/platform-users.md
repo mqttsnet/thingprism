@@ -49,6 +49,8 @@ thingprism users set-role admin@example.com superadmin
 
 Docker 部署在命令前加 `docker compose exec thingprism`。
 
+`reset-password` 会把已停用的账号重新启用。还在等待审核的注册不能这样放进来：通过审核时才会给它建工作区，所以请在「平台管理 → 用户」里通过或拒绝。
+
 ### 功能开通
 
 | 功能 | 包含 | 依赖 |

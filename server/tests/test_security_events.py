@@ -173,13 +173,49 @@ def test_pending_and_disabled_sign_ins_say_so_only_with_the_right_password(
         json={"email": "off@example.com", "display_name": "Off", "password": "a long password"},
     ).json()
     client.patch(f"/api/admin/users/{created['id']}", json={"status": "disabled"})
+    open_with_approval = {
+        "mode": "open",
+        "email_verification": False,
+        "approval_required": True,
+        "domains": [],
+    }
+    assert client.put("/api/admin/system/registration", json=open_with_approval).status_code == 200
+    signed_up = TestClient(app).post(
+        "/api/register",
+        json={"email": "wait@example.com", "display_name": "W", "password": "a long password"},
+    )
+    assert signed_up.json()["pending"] is True, signed_up.text
 
     visitor = TestClient(app)
-    assert attempt(visitor, "off@example.com", "wrong password")["error"]["code"] == "invalid_credentials"
-    refused = attempt(visitor, "off@example.com", "a long password")
-    assert (refused["status"], refused["error"]["code"]) == (403, "account_disabled")
+    for email, code in (("off@example.com", "account_disabled"), ("wait@example.com", "account_pending")):
+        assert attempt(visitor, email, "wrong password")["error"]["code"] == "invalid_credentials"
+        refused = attempt(visitor, email, "a long password")
+        assert (refused["status"], refused["error"]["code"]) == (403, code)
+    # No second step and no session for them.
+    assert "tp_session" not in visitor.cookies
+    assert "tp_mfa" not in visitor.cookies
     reasons = [e["details"]["reason"] for e in reversed(events(client, failures=True))]
-    assert reasons == ["wrong_password", "disabled"]
+    assert reasons == ["wrong_password", "disabled", "wrong_password", "pending"]
+
+
+def test_a_locked_address_is_refused_before_its_status_is_told(
+    client: TestClient, app: FastAPI, owner: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Limits come first: once an address is locked, even the right password tells nothing about
+    # the account.
+    monkeypatch.setattr(identity, "LOGIN_FAILURES_PER_EMAIL", 2)
+    created = client.post(
+        "/api/admin/users",
+        json={"email": "off@example.com", "display_name": "Off", "password": "a long password"},
+    ).json()
+    client.patch(f"/api/admin/users/{created['id']}", json={"status": "disabled"})
+    visitor = TestClient(app)
+    for _ in range(2):
+        attempt(visitor, "off@example.com", "wrong password")
+
+    locked = attempt(visitor, "off@example.com", "a long password")
+
+    assert (locked["status"], locked["error"]["code"]) == (429, "login_locked")
 
 
 def test_only_super_admins_read_the_log_and_people_see_their_own(

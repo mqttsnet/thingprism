@@ -951,9 +951,15 @@ def reset_mfa_by_email(session: Session, email: str) -> bool:
 
 
 def reset_password(session: Session, email: str, password: str) -> UserOut:
-    """Set a password and sign the user out everywhere. A disabled or pending account is activated,
-    so whoever runs this on the server can always get back in."""
+    """Set a password and sign the user out everywhere. A disabled account is enabled again, so
+    whoever runs this on the server can always get back in. A sign-up that waits for approval is
+    refused: approving it also gives it its workspace, and that happens under 平台管理 → 用户."""
     user = _by_email(session, email)
+    if user.status == UserStatus.PENDING:
+        raise Conflict(
+            f"{user.email} 的注册还在等待审核，请在「设置 → 平台管理 → 用户」里通过或拒绝",
+            code="account_pending",
+        )
     activated = user.status != UserStatus.ACTIVE
     user.password_hash = hash_password(password)
     user.status = UserStatus.ACTIVE
