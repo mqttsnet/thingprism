@@ -4,8 +4,8 @@ Adds users.mfa_enabled_at, the authenticator (user_totp) and recovery codes, the
 security log (security_events), and where and how each login session began (auth_sessions).
 Existing sessions keep working; they are listed as password sign-ins without a known address.
 
-Revision ID: 0015
-Revises: 0014
+Revision ID: 0016
+Revises: 0015
 Create Date: 2026-12-11
 """
 
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0015"
-down_revision: str | None = "0014"
+revision: str = "0016"
+down_revision: str | None = "0015"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

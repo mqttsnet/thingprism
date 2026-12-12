@@ -57,9 +57,7 @@ let pastedName = ''
 function pasteAddress(event: ClipboardEvent) {
   const text = event.clipboardData?.getData('text') ?? ''
   if (!/[:@\s]/.test(text.trim())) return
-  // A line without a scheme but with a password is HTTP even when the form still says SOCKS5.
-  let parsed = parseProxy(text, form.value.kind)
-  if ('error' in parsed && form.value.kind === 'socks5') parsed = parseProxy(text, 'http')
+  const parsed = parseProxy(text, form.value.kind)
   if ('error' in parsed) return
   event.preventDefault()
   const p = parsed.proxy
@@ -220,7 +218,6 @@ function remove(proxy: Proxy) {
       <NAlert v-if="movesAccounts" type="warning" :show-icon="false" class="moves" data-testid="proxy-shared-warning">
         有 {{ editing?.accounts }} 个账号在用这个代理。保存后它们的出口都会跟着变，平台可能当成异地登录；下次打开浏览器时会重新检测。
       </NAlert>
-      <p v-if="form.kind === 'socks5'" class="tp-muted small">浏览器不支持带用户名密码的 SOCKS5 代理，这类代理请换成 HTTP。</p>
       <NFormItem label="标签">
         <NDynamicTags v-model:value="form.tags" :max="20" />
       </NFormItem>

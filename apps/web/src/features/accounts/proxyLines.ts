@@ -42,7 +42,6 @@ export function parseProxy(text: string, defaultKind: ProxyKind = 'http'): { pro
   if (!host || !HOST.test(host)) return { error: '没有认出主机地址' }
   const portNumber = Number(port)
   if (!/^\d+$/.test(port) || portNumber < 1 || portNumber > 65535) return { error: '端口要是 1–65535 之间的数字' }
-  if (kind === 'socks5' && (username || password)) return { error: '浏览器不支持带用户名密码的 SOCKS5 代理，请改用 HTTP' }
   const name = `${host}:${portNumber}${username ? ` · ${username}` : ''}`.slice(0, 80)
   return {
     proxy: { name, kind, host, port: portNumber, username: username || null, password: password || null, tags: [] },

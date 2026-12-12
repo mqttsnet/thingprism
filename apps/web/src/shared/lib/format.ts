@@ -25,3 +25,20 @@ export function formatTime(value: string | Date, now: Date = new Date()): string
 export function formatDateTime(value: string | Date): string {
   return dateTime.format(typeof value === 'string' ? new Date(value) : value)
 }
+
+/** formatTime in another interface language (Chinese keeps formatTime's wording). */
+export function formatTimeIn(locale: string, value: string | Date, now: Date = new Date()): string {
+  if (locale.startsWith('zh')) return formatTime(value, now)
+  const date = typeof value === 'string' ? new Date(value) : value
+  const seconds = Math.round((now.getTime() - date.getTime()) / 1000)
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  if (seconds < 45) return relative.format(0, 'second')
+  if (seconds < 3600) return relative.format(-Math.round(seconds / 60), 'minute')
+  if (seconds < 86400 && date.getDate() === now.getDate()) return relative.format(-Math.round(seconds / 3600), 'hour')
+  return formatDateTimeIn(locale, date)
+}
+
+export function formatDateTimeIn(locale: string, value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}

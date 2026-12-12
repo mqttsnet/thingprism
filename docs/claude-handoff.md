@@ -13,6 +13,7 @@
 - [更新与维护](release-maintenance.md)：镜像发布、升级与恢复
 - [方案评审](design-review.md)：各项取舍的依据（2026-12-08 已确认）
 - [AI 助手：平台的 Agent 核心与 MCP 入口](ai-core.md)：能力注册表、调用网关、AI 与 MCP 的权限和确认、分期（2026-12-11 已确认）
+- [AI 中枢：平台级 AI 能力总体设计](ai-hub.md)：命名与一级分组、多智能体、技能、外部 MCP 连接、轨迹、钩子、模型能力档案、对话的通用交互能力、合并后的分期（2026-12-11 已确认）
 
 蓝图里标为「之后」的方向只作记录，不属于当前验收范围。
 
@@ -99,7 +100,6 @@
 没有做的部分：
 
 - 账号级的字段覆盖。一篇作品每个平台一份平台稿，同一份平台稿发给多个账号时内容相同。
-- 带用户名密码的 SOCKS5 代理。保存时会拒绝并说明原因，请改用 HTTP 代理。
 - 状态推送。前端目前轮询。
 - 官方发布 API 通道。
 
@@ -174,6 +174,14 @@
 - 前端：`shared/lib/csv.ts`（读表格和 CSV、写 CSV、防公式、GB18030 文件），`shared/lib/download.ts` 的 `saveFile`，`features/accounts/accountLines.ts`（按列或按标题读账号、匹配平台、代理、成员和执行节点）、`accountExport.ts`、`components/AccountImportDialog.vue`；账号页标题栏的「批量添加」、筛选栏和批量栏的「导出」、命令面板的「批量添加平台账号」（`?import=1`）。
 - 浏览器测试：`e2e/tests/zzz-accounts.spec.ts` 粘贴表格后预览、只添加新的、跳到需要登录的列表，导出文件的列和内容，导出的文件再导入时全部跳过，最后删掉添加的账号。
 
+### 批量添加账号：模板和逐行检查
+
+**状态（2026-12-11）**：已完成。取舍见 docs/design-review.md 第 3 节「第四轮借鉴」，接口见 docs/architecture.md「账号、环境与代理」的批量操作。
+
+- 后端：`AccountImport.accounts` 的每一项是 `AccountImportRow`（`AccountIn` 加可选的 `row`），`AccountSkip.row` 原样返回；旧的调用不带 `row` 照常工作。没有改表，不需要迁移。`server/tests/test_account_import.py` 覆盖跳过的行带回行号、不带行号的也能用、行号从 1 开始。
+- 前端：`features/accounts/accountTemplate.ts`（模板和列说明 `COLUMN_HELP`），`accountLines.ts` 返回出错的格（`field`）、原来的单元格、说明行数和读不到的列，检查科学计数法和超长的值；`accountExport.ts` 的 `problemsCsv`（带「行号」「问题」的有问题的行）；`shared/lib/csv.ts` 的 `parseRows`（按表格的算法数行号）；`components/AccountImportDialog.vue` 改成准备、检查、结果三步。
+- 测试：`accountTemplate.test.ts`（除标题外都以 # 开头、只有占位内容、没有登录信息列、原样导入添加 0 行）、`accountLines.test.ts`（出错的格、行号、科学计数法、超长、读不到的列、有问题的行再导入）。浏览器测试 `e2e/tests/zzz-accounts.spec.ts` 下载模板、填两行（一行代理不存在）、只看有问题的行、下载有问题的行、添加好的那行，结果页的行号正确。
+
 ### AI 任务和 MCP（借鉴 RoxyBrowser）
 
 **状态（2026-12-09）**：已完成，模型用测试中的模拟服务验证；没有接真实模型跑过。取舍见 docs/design-review.md 第 3 节「第五轮借鉴」，流程见 docs/architecture.md「AI 任务」「MCP」。
@@ -186,6 +194,8 @@
 ### AI 助手成为平台核心（分期）
 
 **状态（2026-12-11）**：方案已确认，见 docs/ai-core.md。第 0 期（方案文档）完成；第 1 期（能力注册表、调用网关、MCP 发布改为在 ThingPrism 里确认、操作记录标来源）排在「平台用户与权限」的权限点目录（`modules/workspace/permissions.py`）和路由换权限点两个 PR 之后，两边已约定：路由和前端 `minRole` 归那一轮，AI 工具归本方案第 1 期，不同时改同一个文件。
+
+**总体设计（2026-12-11 已确认）**：docs/ai-hub.md 把 AI 做成一级分组「AI 中枢」（对话、智能体、技能、连接、自动化、运行记录、策略与用量），在核心方案之上加了多智能体委派、Agent Skills 格式的技能、外部 MCP 连接、按 DeepSeek Harness 轨迹视图设计的运行记录、`core/hooks.py` 钩子，以及输入框的附件、粘贴、链接解析、深度思考、语音转文字等通用能力。两份方案的分期合并在 ai-hub.md 第 16 节。和其他会话的约定：拆分 `agent/tools.py` 排在「登录与注册」「半自动发布」两个分支合并之后；发布配额（每账号每日上限、最短间隔、不发布时段）只在 `publishing` 做一套，AI 策略引用它；执行节点用视觉模型定位单个元素是发布适配器的另一条路径，不经网关（ai-core.md 第 4 节）；第 17 节的七项决定已按推荐确认，产品蓝图的一级入口表已改成「AI 中枢」，界面结构表在第 2 期上线时再改。
 
 ### 海外平台（官方接口）
 
@@ -247,11 +257,23 @@
 - 复盘按每条帖子的最新值相加，不按「发布后第 N 天」对齐，所以发得早的帖子数值通常更大。AI 工具和页面都提示了这一点，但没有做对齐的比较。
 - 没有导出指标、没有删除或更正已写入的值（只追加；更正就是写一条更新的观测值）。
 
+### 版本更新提醒（借鉴 Cockpit Tools）
+
+**状态（2026-12-11）**：已完成，GitHub Releases 只在测试中模拟；没有对真实 Release 跑过自动检查。服务端从不自己安装更新。设计见 docs/release-maintenance.md「升级」「更新检查与提醒」。
+
+- 后端：`integrations/web/releases.py`（读取 GitHub Releases、语义化版本比较），新模块 `modules/updates`（`update_state` 单行表，迁移 `0015`；`GET /api/updates`、`POST /api/updates/check`、`PUT /api/updates/settings`，只给超级管理员；`checker.py` 的后台线程按周期检查，多进程用条件更新领取；`on_new_release` 让系统通知每个版本只发一次）。`core/health.py` 的中间件给每个响应加 `X-ThingPrism-Version`。设置项 `THINGPRISM_UPDATE_CHECK`、`THINGPRISM_UPDATE_URL`、`THINGPRISM_DEPLOYMENT`（镜像设 `docker`，`make image` 设 `source`，桌面 sidecar 设 `desktop`）。`accounts.service` 新增 `count_remote_runners`。
+- 源码更新：`scripts/update-source.sh`（`make update`）只沿发布标签往前走，本地有改动、已经比目标新、或有发布里没有的提交时拒绝；`--native` 用 uv 和 pnpm 重建，`--preview` 包括预览版。
+- 测试：`server/tests/test_updates.py` 覆盖版本排序、检查和渠道、跳过此版本、已是最新、失败保留上次结果并说明原因、部署者关闭、只有超级管理员、多进程只检查一次、周期和失败重试、每个版本只通知一次且跳过的不通知、通知出错不影响检查、桌面版按系统和架构挑安装包；`test_system.py` 检查版本响应头；`apps/web/src/app/updates/versions.test.ts` 覆盖前端版本比较和「已从 vA 更新到 vB」。
+- 前端：`app/updates/`：侧边栏「有新版本」、「发现新版本」弹窗（发行说明、按部署方式给出更新命令或安装包、数据安全说明、跳过此版本、稍后）、顶部「已更新，刷新页面」和「正在重新连接」横幅、旧页面的按需文件失效时自动刷新一次。「关于与诊断」重做：版本与检查、更新设置、开源仓库和问题反馈、MqttsNet 社区、版权。登录页底部显示版本、仓库和版权。「执行节点」页标出版本和服务端不同的远端节点。
+- 国际化：`shared/i18n`（vue-i18n，`zh-CN` 和 `en`，按浏览器语言）是界面翻译的基础，各区域的文字放在旁边的 `messages.ts`。更新相关的界面（弹窗、侧边栏入口、顶部提示、关于与诊断、执行节点的升级提示）都有中英文；服务端返回安装包类型和错误代码，由前端翻译。发行说明用 `<!-- lang:… -->` 分语言（`docs/releases/X.Y.Z.md` 写亮点），弹窗显示读者语言的部分。其余页面还是中文。
+- 和系统通知对接：通知模块合并后，在 `notifications` 里 `updates.on_new_release(...)` 调 `notify_superadmins(session, Category.SYSTEM_UPDATE, …)`；两个分支都用了迁移 0015，后合并的顺延到 0016。
+- 还没做：桌面应用内下载并覆盖安装（Tauri updater，需要单独的更新签名密钥、`latest.json` 清单和发版流程改动）；移动端的 `api_level`、`min_app_version`（docs/mobile-apps.md 4.8，和 App 一起做）；没有浏览器测试。
+
 ### 平台安全（阶段一）
 
 **状态（2026-12-11）**：已完成。设计和后续阶段见 [docs/security.md](security.md)。
 
-- 两步验证：验证器（TOTP）加 10 个一次性恢复码。密码登录和 Google、GitHub 登录都要过第二步；同一个码只收一次；验证码错 5 次要从密码重新开始。开启时要输入当前密码，开启后其他设备下线；关闭要密码加验证码或恢复码。超级管理员在用户列表重置（对方全部设备下线），服务器上可以用 `thingprism users reset-mfa <邮箱>`。迁移 `0015`。
+- 两步验证：验证器（TOTP）加 10 个一次性恢复码。密码登录和 Google、GitHub 登录都要过第二步；同一个码只收一次；验证码错 5 次要从密码重新开始。开启时要输入当前密码，开启后其他设备下线；关闭要密码加验证码或恢复码。超级管理员在用户列表重置（对方全部设备下线），服务器上可以用 `thingprism users reset-mfa <邮箱>`。迁移 `0016`。
 - 安全日志：实例级 `security_events`，和工作区的操作记录分开。超级管理员在「设置 → 系统 → 安全日志」按类别、只看失败和 IP 筛选；每个人在「设置 → 账号安全」看自己的登录活动。
 - 登录防护：同一邮箱 15 分钟内失败 10 次、同一 IP 50 次后返回 429，不存在的邮箱一样计数；`THINGPRISM_FORWARDED_ALLOW_IPS` 配置可信代理。
 - 设备：会话记录 IP、浏览器、登录方式和最近活动，可以单独下线或下线其他全部设备。

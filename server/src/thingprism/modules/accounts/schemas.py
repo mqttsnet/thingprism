@@ -210,14 +210,22 @@ class AccountOut(BaseModel):
     created_at: datetime
 
 
+class AccountImportRow(AccountIn):
+    row: int | None = Field(default=None, ge=1)
+    """Where the account was in the pasted table or file, as a spreadsheet numbers rows. Only echoed
+    back on a skipped row, so the person can find and fix it."""
+
+
 class AccountImport(BaseModel):
-    accounts: list[AccountIn] = Field(min_length=1, max_length=200)
+    accounts: list[AccountImportRow] = Field(min_length=1, max_length=200)
 
 
 class AccountSkip(BaseModel):
     platform: str
     name: str
     reason: str
+    row: int | None = None
+    """The row number sent with the account, if any."""
 
 
 class AccountImportResult(BaseModel):

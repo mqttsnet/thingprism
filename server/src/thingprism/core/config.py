@@ -78,6 +78,19 @@ class Settings(BaseSettings):
     """Testing only: JSON object mapping official-API platform IDs (``instagram``, ``x``, …) to the
     base URL of a stand-in API (``tools/mock-platforms``). Never set this in production."""
 
+    deployment: Literal["docker", "desktop", "source"] = "source"
+    """How this server was installed, which decides how an update is applied. The published Docker
+    image sets ``docker`` and the desktop app ``desktop``; a source checkout, run directly or built
+    into an image with ``make image``, is ``source`` (updated with ``make update``)."""
+
+    update_check: bool = True
+    """Look for new ThingPrism releases. Super admins choose how often in 设置 → 关于与诊断;
+    ``false`` turns checking off for everyone, the 检查更新 button included, so the server never
+    contacts GitHub (for networks without internet access)."""
+
+    update_url: str = "https://api.github.com/repos/mqttsnet/thingprism/releases"
+    """Releases API the update check reads. A mirror that returns the same JSON can be set here."""
+
     secret_key: SecretStr | None = None
     """Encrypts stored credentials such as model API keys. At least 16 characters; keep it stable."""
 
