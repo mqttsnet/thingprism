@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.storage import LocalBlobStore
+from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.media import service as media
 from thingprism.modules.media.schemas import AssetKind, AssetRef, HolderType
@@ -171,7 +172,13 @@ def _revision_summary(rev: Revision, names: dict[uuid.UUID, str]) -> RevisionSum
 
 
 def _issues(
-    doc: Document, title: str, body: dict[str, Any], cover: uuid.UUID | None, fields: dict[str, Any]
+    doc: Document,
+    title: str,
+    body: dict[str, Any],
+    cover: uuid.UUID | None,
+    fields: dict[str, Any],
+    *,
+    ai: bool,
 ) -> list[Issue]:
     if doc.kind != DocumentKind.VARIANT.value or not doc.platform or not platforms.is_known(doc.platform):
         return []
@@ -181,6 +188,7 @@ def _issues(
         images=len(variants.figures(body)),
         cover=bool(cover),
         fields=fields,
+        ai=ai,
     )
     return platforms.check(doc.platform, post)
 
@@ -205,6 +213,7 @@ def _upstream(session: Session, doc: Document, draft: Draft) -> Upstream | None:
 def _draft_out(session: Session, doc: Document, draft: Draft) -> DraftOut:
     head = _head(session, doc.id)
     names = identity.display_names(session, [draft.updated_by])
+    ai = session.get_one(Work, doc.work_id).ai_generated
     return DraftOut(
         document_id=doc.id,
         work_id=doc.work_id,
@@ -221,8 +230,9 @@ def _draft_out(session: Session, doc: Document, draft: Draft) -> DraftOut:
         saved=head is not None and head.content_hash == draft.content_hash,
         updated_at=draft.updated_at,
         updated_by_name=names.get(draft.updated_by) if draft.updated_by else None,
-        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {}),
+        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {}, ai=ai),
         upstream=_upstream(session, doc, draft),
+        ai_generated=ai,
     )
 
 
@@ -237,6 +247,7 @@ def _summary(work: Work, master_id: uuid.UUID, revision_count: int) -> WorkSumma
         revision_count=revision_count,
         created_at=work.created_at,
         updated_at=work.updated_at,
+        ai_generated=work.ai_generated,
     )
 
 
@@ -357,7 +368,9 @@ def get_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> Wor
             master_id = doc.id
             latest = _latest(session, doc.id)
             revision_count = latest.number if latest else 0
-        issues = _issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {})
+        issues = _issues(
+            doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {}, ai=work.ai_generated
+        )
         out.append(
             DocumentOut(
                 id=doc.id,
@@ -377,6 +390,26 @@ def get_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> Wor
         )
     summary = _summary(work, master_id, revision_count)
     return WorkDetail(**summary.model_dump(), documents=out)
+
+
+def clear_ai_label(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID) -> WorkDetail:
+    """An admin says the work has no AI-generated content after all. Recorded in the audit log;
+    accepting another AI suggestion labels the work again."""
+    work = _work(session, ctx, work_id)
+    if work.ai_generated:
+        work.ai_cleared_at = utcnow()
+        work.ai_cleared_by = ctx.user.id
+        audit.record(
+            session,
+            ctx,
+            "content.ai_label_cleared",
+            target_type="work",
+            target_id=work.id,
+            target_label=work.title,
+            details={"ai_generated_at": work.ai_generated_at.isoformat() if work.ai_generated_at else None},
+        )
+        session.flush()
+    return get_work(session, ctx, work.id)
 
 
 def update_work(session: Session, ctx: WorkspaceContext, work_id: uuid.UUID, data: WorkUpdate) -> WorkDetail:
@@ -492,6 +525,8 @@ def _checkpoint(
     except IntegrityError:
         raise Conflict("另一个保存正在进行，请重试", code="revision_conflict") from None
     media.set_references(session, ctx.workspace_id, HolderType.REVISION, rev.id, content.assets)
+    if reason == RevisionReason.AI_ACCEPT:
+        session.get_one(Work, doc.work_id).ai_generated_at = rev.created_at or utcnow()
     return rev, True
 
 
@@ -592,7 +627,7 @@ def _new_variant(
         variants.from_master(base.body),
         base.cover_asset_id,
         platform=platform,
-        fields=platforms.default_fields(platform),
+        fields=platforms.default_fields(platform, ai=work.ai_generated),
     )
     doc = Document(
         workspace_id=ctx.workspace_id,
@@ -788,7 +823,9 @@ def list_variants(
     rows = session.execute(query.order_by(Draft.updated_at.desc()).limit(1000)).all()
     items: list[VariantSummary] = []
     for doc, draft, work in rows:
-        issues = _issues(doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {})
+        issues = _issues(
+            doc, draft.title, draft.body, draft.cover_asset_id, draft.fields or {}, ai=work.ai_generated
+        )
         upstream = _upstream(session, doc, draft)
         errors = sum(i.level == IssueLevel.ERROR for i in issues)
         behind = bool(upstream and upstream.behind)
@@ -834,9 +871,10 @@ def variant_review(session: Session, ctx: WorkspaceContext, document_id: uuid.UU
         text=variants.post_text(draft.body),
         tags=list(fields.get("tags") or []),
         images=len(variants.figures(draft.body)),
-        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, fields),
+        issues=_issues(doc, draft.title, draft.body, draft.cover_asset_id, fields, ai=work.ai_generated),
         behind=bool(upstream and upstream.behind),
         saved=head is not None and head.content_hash == draft.content_hash,
+        ai_generated=work.ai_generated,
     )
 
 
@@ -959,7 +997,8 @@ def publication(session: Session, ctx: WorkspaceContext, document_id: uuid.UUID)
         images=[refs[asset_id] for asset_id in variants.image_ids(rev.body)],
         video=refs[video] if video else None,
         fields=fields,
-        issues=_issues(doc, rev.title, rev.body, rev.cover_asset_id, fields),
+        issues=_issues(doc, rev.title, rev.body, rev.cover_asset_id, fields, ai=work.ai_generated),
+        ai_generated=work.ai_generated,
     )
 
 

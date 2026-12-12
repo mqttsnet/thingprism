@@ -1,22 +1,27 @@
-"""Xiaohongshu: a video note or an image note, title and text, then 发布."""
+"""Xiaohongshu: a video note or an image note, title, text, cover and options, then 发布."""
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import parse_qs, urlsplit
 
 from .adapter import Adapter
 from .base import (
     RECEIPT,
+    Control,
     Handoff,
     Hooks,
     PostInput,
     Receipt,
     guard,
     receipt,
+    set_cover,
+    set_options,
     set_text,
     submit,
     unique,
     unique_input,
+    verify_cover,
+    verify_options,
     verify_text,
     visible_text,
     wait_until,
@@ -37,6 +42,14 @@ class Xiaohongshu(Adapter):
     editor_paths = ("/publish/success",)
     manage_path = "/new/note-manager"
     signed_in = re.compile(r"(发布笔记|笔记管理|上传视频|上传图文)")
+    controls: ClassVar[dict[str, Control]] = {
+        "visibility": Control(
+            "可见范围", re.compile("可见范围"), {"public": "公开可见", "private": "仅自己可见"}
+        ),
+        "declaration": Control(
+            "内容声明", re.compile("声明"), {"original": "原创声明", "ai": "笔记含AI合成内容"}
+        ),
+    }
 
     def _receipt(self, page: "Page") -> str | None:
         found = receipt(page)
@@ -87,8 +100,9 @@ class Xiaohongshu(Adapter):
         guard(page, self.portal, self.upload_path)
         set_text(page, title, post.title, "标题")
         set_text(page, body, post.body, "正文")
-        if post.cover or post.options:
-            raise Handoff("已填好标题和正文。封面和发布选项需要在平台上设置，设置后手动点发布，再回来确认")
+        if post.cover:
+            set_cover(page, post.cover, hooks)
+        set_options(page, self.controls, post.options, hooks)
 
         button = page.get_by_role("button", name=re.compile(r"^\s*发布\s*$")).filter(visible=True)
         if not wait_until(lambda: button.count() == 1 and button.first.is_enabled(), 30, 0.5):
@@ -98,6 +112,9 @@ class Xiaohongshu(Adapter):
             guard(page, self.portal, self.upload_path, *self.editor_paths)
             verify_text(title, post.title, "标题")
             verify_text(body, post.body, "正文")
+            if post.cover:
+                verify_cover(page)
+            verify_options(page, self.controls, post.options)
 
         hooks.progress("提交")
         return submit(

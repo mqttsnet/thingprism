@@ -6,8 +6,8 @@ a user) and ``users.is_active`` becomes ``status`` (active or disabled). Registr
 stays open with email codes; closed stays closed. Every existing workspace keeps every feature and
 has no limits.
 
-Revision ID: 0020
-Revises: 0019
+Revision ID: 0021
+Revises: 0020
 Create Date: 2026-12-11
 """
 
@@ -18,8 +18,8 @@ from alembic import op
 
 import thingprism.core.db
 
-revision: str = "0020"
-down_revision: str | None = "0019"
+revision: str = "0021"
+down_revision: str | None = "0020"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

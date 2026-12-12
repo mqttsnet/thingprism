@@ -639,6 +639,7 @@ class OfficialApis:
                 text=meta["snippet"]["description"],
                 tags=meta["snippet"].get("tags", []),
                 privacy=meta["status"]["privacyStatus"],
+                synthetic=bool(meta["status"].get("containsSyntheticMedia")),
                 video=True,
             )
             post["post_id"] = f"vid{post['id']}"

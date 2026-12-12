@@ -52,6 +52,7 @@ ACTION_LABELS: dict[str, str] = {
     "runner.deleted": "删除执行节点",
     "publish.enqueued": "加入发布队列",
     "legacy.imported": "从旧版导入",
+    "content.ai_label_cleared": "去掉 AI 生成内容标记",
     "publish.cancelled": "取消发布",
     "publish.retried": "重试发布",
     "publish.rescheduled": "修改发布时间",

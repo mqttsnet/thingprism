@@ -73,6 +73,23 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **演进方向。** AI 任务和 MCP 将改为共用一个能力注册表和调用网关，权限、确认、记录和 MCP 授权的设计见 [AI 助手：平台的 Agent 核心与 MCP 入口](ai-core.md)；一级分组「AI 中枢」、多智能体、技能、外部 MCP 连接、轨迹、钩子和对话交互见 [AI 中枢：平台级 AI 能力总体设计](ai-hub.md)。分期实现；实现前以上面两段为准。
 - **资料与检索。** 资料（`modules/research`）有三种：网页链接、上传文件（TXT、Markdown、HTML、PDF、DOCX，最多 20 万字）和笔记。可以摘录段落；有摘录时 AI 只读取摘录。网页读不到时保留搜索摘要或上次的内容，并显示原因。联网搜索可选 SearXNG 或 Brave Search，只发送搜索词，不做平台站内采集。发给模型的资料带编号，回复按编号标注出处。
 - **发布快照。** 入队时冻结标题、正文、图序、封面和账号覆盖字段，素材按 blob 哈希引用。执行、重试、人工核对和历史详情都读同一快照。之后的改稿和平台稿调整只影响新建的任务。
+- **AI 生成内容标识。** 依据《人工智能生成合成内容标识办法》（2025-09-01 施行）。
+  - **自动标记。** 作品里任何一份文稿记下 `ai_accept` 修订，`works.ai_generated_at` 就更新，作品从此带「含 AI 生成内容」标记（迁移 `0020` 按已有修订补标）。
+  - **默认声明。** 带标记的作品新建平台稿时，平台支持的话，「作品声明」默认选「内容由 AI 生成」：小红书、抖音由执行节点在发布页勾选，YouTube 发送 `status.containsSyntheticMedia`。
+  - **去掉标记。** 只有管理员能去掉（`POST /works/{id}/ai-label/clear`，写入操作记录 `content.ai_label_cleared`）。之后再采纳 AI 建议，标记会重新出现。
+- **发布前合规检查。**（`modules/platforms/compliance.py`）和平台规则检查一起，在每次保存平台稿和入队时运行。
+  - **检查哪些内容：**
+    - 绝对化用语（《广告法》第九条）；
+    - 国内平台的站外联系方式：手机号、微信号、QQ、邮箱；
+    - 像推广却没有标「广告」（《互联网广告管理办法》第九条）；
+    - 带标记的作品没有声明 AI 内容。
+  - **AI 没声明时：**
+    - 有声明选项的平台，要选「内容由 AI 生成」才能发；
+    - 国内没有声明选项的平台（快手、闲鱼），要在正文写明，否则不能发；
+    - 海外平台只提醒。
+  - **其余项是提醒（`Issue.confirm`）：** 发布窗口先调 `POST /publish/check` 列出原因，成员勾选「我已逐条核对」后才能提交。一份平台稿发到同一平台的多个账号也要这样确认（`same_content_accounts`）。服务端在 `PublishIn.confirmed` 里没看到的提醒返回 409 `needs_confirmation`，确认过的写进 `publish.enqueued` 的操作记录。
+  - **AI 任务：** 发布的确认卡片写出这些提醒，批准即确认。
+  - **局限：** 这些都是按文字的规则匹配，可能漏判或误判，不能代替法务审核。
 
 ## 发布通道与回执
 
@@ -134,7 +151,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **两步验证**：用户在「设置 → 账号安全」开启验证器（TOTP，`core/totp.py`，标准库实现，按 RFC 6238 测试向量测试）。密钥用服务密钥加密（`user_totp`），每一步的码只收一次（`last_step`）；同时生成 10 个一次性恢复码，只存摘要（`recovery_codes`），更换服务密钥后仍然能用。开启后，密码登录和 Google、GitHub 登录都先只发一个 5 分钟有效、加密的挑战 Cookie（`tp_mfa`，只发往 `/api/auth/`，`modules/identity/mfa.py`），过了第二步（`POST /api/auth/login/mfa`）才建立会话。超级管理员可以在用户列表重置某人的两步验证，服务器上也可以用 `thingprism users reset-mfa <邮箱>`。设计见 [security.md](security.md) §4。
 - **安全日志与登录防护**：实例级的 `security_events`（`modules/audit`）记录登录、失败、两步验证、设备下线、第三方账号绑定、注册和超级管理员的用户管理，附 IP 和浏览器；和工作区的操作记录分开存。超级管理员在「设置 → 系统 → 安全日志」查看，用户在「账号安全」看自己的。限速直接查这张表：同一邮箱 15 分钟内失败 10 次、同一 IP 50 次返回 429 `login_locked`，同一用户验证码错 5 次返回 `mfa_locked`；不存在的邮箱一样计数。会话记录 IP、浏览器、登录方式和最近活动，用户可以下线某台设备或其他全部设备。请求的客户端信息由 `core/security.py` 的 `ClientMiddleware` 放进上下文，服务层不用传参。客户端地址取自 uvicorn，`THINGPRISM_FORWARDED_ALLOW_IPS` 决定信任哪些代理的 `X-Forwarded-For`。所有响应带 `nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY`，网页另带 CSP（脚本只允许同源）。
 - **第三方登录**：可选 Google 和 GitHub（含 GitHub Enterprise Server），由部署方用环境变量开启。服务端走授权码流程加 PKCE（`integrations/oauth`、`modules/identity/oauth.py`）：发起时把 state、PKCE verifier、回调地址和登录后的去向封进一个 10 分钟有效、用服务密钥加密的 Cookie（`tp_oauth`，只发往 `/api/auth/oauth/`）；回调只接受与这个浏览器的 Cookie 一致的 state，防止登录 CSRF；登录后的去向只允许本站路径。只读取账号 ID、已验证邮箱和名称，访问令牌用完即弃。第三方账号按「提供方 + 账号 ID」绑定到用户（`user_identities`）；尚未绑定时，用已验证邮箱匹配已有用户并自动绑定，不会因此创建用户。用户在「账号与登录」页绑定或解除，密码始终可用。回调地址取 `THINGPRISM_PUBLIC_URL`，未设置时取请求地址。
-- **用户与注册**（完整说明见[平台用户与权限](platform-users.md)）：平台角色是实例级的（`users.platform_role`：`superadmin`、`admin`、`user`），与工作区角色无关，也不给任何工作区的访问权；用户状态是 `users.status`（`pending`、`active`、`disabled`）。首次初始化的管理员是超级管理员；0020 迁移把原来的 `is_superadmin`、`is_active` 换成这两列。平台管理员（`identity.PlatformAdmin`）审核注册、管理普通用户、注册链接和每个工作区的功能与上限；超级管理员（`identity.SuperAdmin`）另外修改注册方式、新工作区的默认设置并任命管理员。不能停用自己或改自己的平台角色；忘记密码或误降级时用 `thingprism users list|reset-password|set-role` 在服务器上恢复。停用和重置密码都会删除对方的全部会话；待审核和已停用的用户输入正确密码后得到 `account_pending` / `account_disabled`，密码错误时与普通用户一样。注册方式（`system_settings.registration_mode`）有不开放、凭注册链接（`signup_links`：注册码用 `SecretBox` 加密保存、按摘要查找，人数上限和有效期，使用次数原子递增）和开放（可要求审核，用注册链接的人免审核）三种；邮箱验证可关，但注册方式不是「不开放」时要求邮箱验证就必须配置部署方的发信服务（`THINGPRISM_SMTP_*`，`app.state.system_mailer`），可限定邮箱域名。注册和发验证码按来源地址限流（`core/ratelimit.py`，进程内，每小时 10 次注册、20 次验证码）。这个发信服务只发注册验证码、审核通过的通知和超级管理员的测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。两者共用 `integrations/mail`。验证码 6 位、10 分钟有效，只存摘要（`email_codes`）；同一邮箱 60 秒内只发一次、每小时最多 5 次，每个验证码最多试 5 次，发出新码后旧码作废。邮件先发出再记录验证码，发信期间不占数据库写锁，发送失败也不留下可用的码。注册成功后创建用户和一个属于他的工作区（所有者，按 `workspace_defaults` 开通功能）并直接登录；需要审核时只创建待审核的用户，审核通过时再建工作区。第三方账号仍然不会创建用户。
+- **用户与注册**（完整说明见[平台用户与权限](platform-users.md)）：平台角色是实例级的（`users.platform_role`：`superadmin`、`admin`、`user`），与工作区角色无关，也不给任何工作区的访问权；用户状态是 `users.status`（`pending`、`active`、`disabled`）。首次初始化的管理员是超级管理员；0021 迁移把原来的 `is_superadmin`、`is_active` 换成这两列。平台管理员（`identity.PlatformAdmin`）审核注册、管理普通用户、注册链接和每个工作区的功能与上限；超级管理员（`identity.SuperAdmin`）另外修改注册方式、新工作区的默认设置并任命管理员。不能停用自己或改自己的平台角色；忘记密码或误降级时用 `thingprism users list|reset-password|set-role` 在服务器上恢复。停用和重置密码都会删除对方的全部会话；待审核和已停用的用户输入正确密码后得到 `account_pending` / `account_disabled`，密码错误时与普通用户一样。注册方式（`system_settings.registration_mode`）有不开放、凭注册链接（`signup_links`：注册码用 `SecretBox` 加密保存、按摘要查找，人数上限和有效期，使用次数原子递增）和开放（可要求审核，用注册链接的人免审核）三种；邮箱验证可关，但注册方式不是「不开放」时要求邮箱验证就必须配置部署方的发信服务（`THINGPRISM_SMTP_*`，`app.state.system_mailer`），可限定邮箱域名。注册和发验证码按来源地址限流（`core/ratelimit.py`，进程内，每小时 10 次注册、20 次验证码）。这个发信服务只发注册验证码、审核通过的通知和超级管理员的测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。两者共用 `integrations/mail`。验证码 6 位、10 分钟有效，只存摘要（`email_codes`）；同一邮箱 60 秒内只发一次、每小时最多 5 次，每个验证码最多试 5 次，发出新码后旧码作废。邮件先发出再记录验证码，发信期间不占数据库写锁，发送失败也不留下可用的码。注册成功后创建用户和一个属于他的工作区（所有者，按 `workspace_defaults` 开通功能）并直接登录；需要审核时只创建待审核的用户，审核通过时再建工作区。第三方账号仍然不会创建用户。
 - **功能开通与数据划分**：工作区是数据划分的单位。`workspaces.features` 决定它开通了哪些业务模块（`content`、`ai`、`accounts`、`publishing`，`FEATURE_REQUIRES` 约束依赖），`max_members`、`max_accounts` 是上限（只限制新增）。每个工作区路由器声明 `dependencies=[Depends(requires_feature(Feature.X))]`，没开通时返回 403 `feature_disabled`；`test_workspace_routes_declare_their_feature` 检查每个路由器都声明了。AI 任务和 MCP 的工具带 `feature`，只对开通的工作区可见；定时任务跳过没开通 AI 的工作区。前端按 `apps/web/src/app/workspaceFeatures.ts` 把功能文件夹映射到开通项，隐藏页面、命令和工作台条目，并在路由守卫里把链接送回工作台。权限点目录在 `modules/workspace/permissions.py`（`permissions_of(ctx)`、`require(ctx, key)`、`require_permission(key)`），路由目前仍按最低角色检查，下一步改用权限点。平台管理员只能看到工作区的归属和规模，看不到内容。
 - **出站请求**：读取网页资料只允许公网地址，防止 SSRF（`integrations/web/fetch.py`）。先解析域名，所有地址都必须是公网地址（IPv4 映射地址按 IPv4 判断）；连接固定到检查过的地址，Host 和 SNI 仍用原域名，避免 DNS 重绑定。跳转最多 5 次，每次重新检查；正文最多 10 MB。模型和搜索服务的地址由管理员配置，可以在本机或局域网（Ollama、自建 SearXNG）；互联网上的地址必须用 HTTPS。
 
@@ -182,7 +199,14 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 平台适配维护
 
-平台的字段和限制（标题字数、话题数、图片数等）在 `modules/platforms/catalog.py`，平台稿检查和发布快照都用它。网页适配在 `integrations/platforms/`：`base.py` 是通用步骤（等待页面、识别登录墙和验证、填写、等回执），`adapter.py` 定义每个平台的入口地址和「已登录」的判断，`video.py`（抖音、快手）、`xiaohongshu.py`、`xianyu.py` 是各自的发布流程。调度器只理解统一的提交阶段和结果。
+平台的字段和限制（标题字数、话题数、图片数等）在 `modules/platforms/catalog.py`，平台稿检查和发布快照都用它。每个网页发布的平台还写了 `automation_note`：平台规则对用工具发布怎么说。国内平台的用户协议不允许未经授权的第三方工具，所以都建议半自动（`semi_recommended`）。发布窗口选「怎么发」时会显示这段说明，选自动发布时额外提醒风险更高。网页适配在 `integrations/platforms/`：`base.py` 是通用步骤（等待页面、识别登录墙和验证、填写、等回执），`adapter.py` 定义每个平台的入口地址和「已登录」的判断，`video.py`（抖音、快手）、`xiaohongshu.py`、`xianyu.py` 是各自的发布流程。调度器只理解统一的提交阶段和结果。
+
+封面和发布选项（可见范围、下载权限、作品声明）也是固定步骤：
+- **封面。** 在名为「封面」的区域上传，等页面显示「封面已上传」。
+- **发布选项。** 每个平台的 `controls` 写着选项组的名字和各选项的文字。
+  - 先找到唯一的选项组，选中对应项，再读回是否选上；点发布前再核对一遍。
+  - 用 `check()` 选择，已经选上就不再点，避免把默认开着的开关拨掉。
+  - 页面上没有某个选项时，不猜，交给人处理（快手没有 AI 声明选项）。
 
 海外平台的连接器按各平台的公开接口文档实现，接口版本写在连接器里（Graph API `v23.0`、LinkedIn `202505` 等）。平台升级接口时改连接器和 `official.py` 里对应的模拟接口，再跑 `test_official.py`。
 

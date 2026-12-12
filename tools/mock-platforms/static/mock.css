@@ -27,3 +27,7 @@ button.link { border: 0; color: #06c; background: none; }
 .modal { padding: 24px; text-align: center; border: 1px solid #bbb; }
 .slider { height: 36px; margin: 12px 0; background: #eee; text-align: left; padding: 6px; }
 .done { color: #2a7; }
+.cover, .settings { margin-top: 12px; }
+.cover h3, .settings h3 { margin: 0 0 6px; font-size: 14px; }
+fieldset { margin: 6px 0; border: 1px solid #ccc; border-radius: 4px; }
+fieldset label { display: inline-flex; gap: 4px; margin-right: 12px; }

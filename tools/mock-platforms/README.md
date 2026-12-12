@@ -19,4 +19,10 @@ UDP and can be a SOCKS5 proxy with a password (`--socks-port`); `server/tests/te
 uses them to check that an environment's browser stays behind its proxy and away from the
 runner's machine.
 
+Each editor has a 封面 area (an image input, then 封面已上传 or, in the `upload-fails` mode,
+封面上传失败) and its publish options as named radio groups (谁可以看, 保存权限, 作品声明 and so on,
+per platform in `SETTINGS` in `static/mock.js`). What was chosen is sent with the post as `cover`
+and `settings`, so tests can check what the adapter set. The 快手 page has no AI declaration on
+purpose: the adapter must hand that to a person instead of guessing.
+
 When a platform changes its page and an adapter is updated, update these pages in the same change.

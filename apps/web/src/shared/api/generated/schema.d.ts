@@ -2745,6 +2745,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/publish/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check
+         * @description The compliance warnings a member confirms before publishing these versions to these
+         *     accounts (``PublishIn.confirmed``). Reading it records nothing.
+         */
+        post: operations["checkPublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/publish/jobs": {
         parameters: {
             query?: never;
@@ -3289,6 +3310,26 @@ export interface paths {
         head?: never;
         /** Update Work */
         patch: operations["updateWork"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/works/{work_id}/ai-label/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Ai Label
+         * @description Remove the 含 AI 生成内容 label (admins only; recorded in the audit log).
+         */
+        post: operations["clearWorkAiLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/workspaces/{workspace_id}/works/{work_id}/variants": {
@@ -4139,6 +4180,25 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /**
+         * Confirmation
+         * @description A compliance warning on one platform version that has to be confirmed before publishing.
+         */
+        Confirmation: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Platform */
+            platform: string;
+            /** Title */
+            title: string;
+            /**
+             * Variant Id
+             * Format: uuid
+             */
+            variant_id: string;
+        };
         /** ConnectStart */
         ConnectStart: {
             /** Url */
@@ -4322,6 +4382,8 @@ export interface components {
         };
         /** DraftOut */
         DraftOut: {
+            /** Ai Generated */
+            ai_generated: boolean;
             /** Base Revision Id */
             base_revision_id: string | null;
             /** Body */
@@ -4888,6 +4950,11 @@ export interface components {
         Issue: {
             /** Code */
             code: string;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
             /** Field */
             field: string;
             level: components["schemas"]["IssueLevel"];
@@ -5826,6 +5893,8 @@ export interface components {
         Phase: "ready" | "submitting" | "manual" | "unknown" | "confirmed";
         /** PlatformOut */
         PlatformOut: {
+            /** Automation Note */
+            automation_note: string;
             channel: components["schemas"]["Channel"];
             /** Cover Ratios */
             cover_ratios: string[];
@@ -5845,6 +5914,8 @@ export interface components {
             price: boolean;
             /** Region */
             region: string;
+            /** Semi Recommended */
+            semi_recommended: boolean;
             /** Short */
             short: string;
             /** Tags Max */
@@ -6167,8 +6238,23 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * PublishCheck
+         * @description What a member confirms before these platform versions go to these accounts.
+         */
+        PublishCheck: {
+            /** Confirmations */
+            confirmations: components["schemas"]["Confirmation"][];
+        };
+        /** PublishCheckIn */
+        PublishCheckIn: {
+            /** Items */
+            items: components["schemas"]["PublishItem"][];
+        };
         /** PublishIn */
         PublishIn: {
+            /** Confirmed */
+            confirmed?: string[];
             /**
              * Interval Minutes
              * @default 0
@@ -7796,6 +7882,8 @@ export interface components {
         };
         /** WorkDetail */
         WorkDetail: {
+            /** Ai Generated */
+            ai_generated: boolean;
             /** Archived */
             archived: boolean;
             /** Cover Asset Id */
@@ -7870,6 +7958,8 @@ export interface components {
         };
         /** WorkSummary */
         WorkSummary: {
+            /** Ai Generated */
+            ai_generated: boolean;
             /** Archived */
             archived: boolean;
             /** Cover Asset Id */
@@ -26331,6 +26421,113 @@ export interface operations {
             };
         };
     };
+    checkPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishCheck"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listJobs: {
         parameters: {
             query?: {
@@ -30164,6 +30361,110 @@ export interface operations {
                 "application/json": components["schemas"]["WorkUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearWorkAiLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                work_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
