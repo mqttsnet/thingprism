@@ -94,6 +94,15 @@ export function updateWork(workspaceId: string, workId: string, body: Schemas['W
   )
 }
 
+/** Remove the 含 AI 生成内容 label (admins; recorded in the audit log). */
+export function clearAiLabel(workspaceId: string, workId: string): Promise<WorkDetail> {
+  return unwrap(
+    api.POST('/api/workspaces/{workspace_id}/works/{work_id}/ai-label/clear', {
+      params: { path: { workspace_id: workspaceId, work_id: workId } },
+    }),
+  )
+}
+
 export function getRevision(workspaceId: string, revisionId: string): Promise<RevisionOut> {
   return unwrap(
     api.GET('/api/workspaces/{workspace_id}/revisions/{revision_id}', {

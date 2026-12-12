@@ -282,6 +282,8 @@ async function apply(suggestion: Suggestion, at: Located | null) {
     try {
       await acceptSuggestion(props.workspaceId, suggestion.id, result.before, result.after)
       message.success('已采纳，并记为新的修订')
+      // The work now carries the 含 AI 生成内容 label.
+      if (props.workId) void queryClient.invalidateQueries({ queryKey: ['work', props.workspaceId, props.workId] })
     } catch (error) {
       message.warning(
         `正文已修改并保存，但采纳记录没有写入：${error instanceof ApiError ? error.message : '网络中断'}`,

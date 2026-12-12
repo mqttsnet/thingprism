@@ -19,6 +19,8 @@ from .schemas import (
     JobPage,
     JobRetryIn,
     JobStatus,
+    PublishCheck,
+    PublishCheckIn,
     PublishIn,
     PublishResult,
     PublishSummary,
@@ -37,6 +39,13 @@ def publish(ctx: Operator, session: DB, data: PublishIn) -> PublishResult:
     """Queue platform versions on accounts. Each platform version is saved as a revision and
     frozen into a snapshot; sending the same ``request_key`` again returns the same jobs."""
     return service.enqueue(session, ctx, data)
+
+
+@router.post("/check", operation_id="checkPublish")
+def check(ctx: Operator, session: DB, data: PublishCheckIn) -> PublishCheck:
+    """The compliance warnings a member confirms before publishing these versions to these
+    accounts (``PublishIn.confirmed``). Reading it records nothing."""
+    return service.check(session, ctx, data)
 
 
 @router.get("/jobs", operation_id="listJobs")

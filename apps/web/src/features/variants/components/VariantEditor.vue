@@ -531,6 +531,9 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
       <aside class="side">
         <NCard size="small" title="发布前检查" class="checks" data-testid="variant-checks">
+          <p v-if="latest?.ai_generated" class="ai" data-testid="variant-ai-label">
+            <IconSparkles :size="16" /> 含 AI 生成内容：这篇作品采纳过 AI 建议，发布时要声明
+          </p>
           <ul v-if="issues.length" class="issues">
             <li v-for="issue in issues" :key="issue.code" :class="issue.level" data-testid="variant-issue" :data-code="issue.code">
               <IconCircleX v-if="issue.level === 'error'" :size="16" />
@@ -540,6 +543,9 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
           </ul>
           <p v-else class="ok"><IconCircleCheck :size="16" /> 符合{{ platform?.name }}的规则，可以发布</p>
           <p v-if="errors.length" class="tp-muted small">有问题的平台稿可以继续编辑和导出，但不能加入发布队列。</p>
+          <p v-if="issues.some((i) => i.confirm)" class="tp-muted small">
+            合规提醒不挡发布，但加入发布队列前要你逐条确认。
+          </p>
           <details v-if="platform?.tips.length" class="tips">
             <summary>{{ platform.name }}写作提示</summary>
             <ul>
@@ -723,6 +729,18 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
 .issues .warning {
   color: var(--tp-warning);
+}
+
+.ai {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-info-soft);
+  color: var(--tp-info);
+  font-size: 13px;
 }
 
 .ok {
