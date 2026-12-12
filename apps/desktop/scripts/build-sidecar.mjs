@@ -63,6 +63,7 @@ run(
 
 const built = join(work, 'dist', `thingprism-server${exe}`)
 run(built, ['--version'])
+run(built, ['--check-time-zones'])
 const target = join(desktop, 'src-tauri/binaries', `thingprism-server-${triple}${exe}`)
 mkdirSync(dirname(target), { recursive: true })
 copyFileSync(built, target)
