@@ -1,8 +1,8 @@
 /**
- * Where the web UI runs: a browser, or the desktop app (Tauri), later the phone apps. Features never
- * ask this themselves; they use the capabilities in this folder, which pick the right way on each.
+ * Where the web UI runs: a browser, the desktop app (Tauri) or the phone apps (apps/mobile). Features
+ * never ask this themselves; they use the capabilities in this folder, which pick the right way on each.
  */
-export type Shell = 'browser' | 'desktop'
+export type Shell = 'browser' | 'desktop' | 'mobile'
 
 interface TauriInternals {
   invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>
@@ -12,9 +12,13 @@ function internals(): TauriInternals | undefined {
   return (globalThis as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__
 }
 
-/** The desktop shell injects `__TAURI_INTERNALS__` into the page it loads from the bundled server. */
+/**
+ * The desktop shell injects `__TAURI_INTERNALS__` into the page it loads from the bundled server. The
+ * phone apps add "ThingPrismApp" to the user agent: Android gives remote pages no native bridge.
+ */
 export function currentShell(): Shell {
-  return internals() ? 'desktop' : 'browser'
+  if (internals()) return 'desktop'
+  return /\bThingPrismApp\b/.test(globalThis.navigator?.userAgent ?? '') ? 'mobile' : 'browser'
 }
 
 /**

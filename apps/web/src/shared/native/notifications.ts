@@ -27,7 +27,8 @@ function api(): typeof Notification | undefined {
 }
 
 function support(): SystemNotificationSupport {
-  if (!api()) return 'unsupported'
+  // The phone apps have no system notifications yet (push is a later step, docs/mobile-apps.md).
+  if (!api() || currentShell() === 'mobile') return 'unsupported'
   if (currentShell() === 'desktop') return 'supported'
   return globalThis.isSecureContext ? 'supported' : 'insecure'
 }

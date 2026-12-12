@@ -65,4 +65,15 @@ describe('system notifications', () => {
     const tauri = (globalThis as unknown as { __TAURI_INTERNALS__: { invoke: ReturnType<typeof vi.fn> } }).__TAURI_INTERNALS__
     expect(tauri.invoke).toHaveBeenCalledWith('plugin:window|set_badge_count', { label: 'main', value: 3 })
   })
+
+  it('are not offered in the phone apps yet, even where the web view has the API', async () => {
+    install(true)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 ThingPrismApp' })
+    FakeNotification.permission = 'granted'
+
+    expect(currentShell()).toBe('mobile')
+    expect(systemNotifications.support()).toBe('unsupported')
+    expect(systemNotifications.permission()).toBe('default')
+    expect(await systemNotifications.request()).toBe('default')
+  })
 })
