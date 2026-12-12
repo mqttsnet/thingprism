@@ -38,6 +38,9 @@ services:
     environment:
       THINGPRISM_DATABASE_URL: postgresql+psycopg://thingprism:${THINGPRISM_DB_PASSWORD}@postgres:5432/thingprism
       THINGPRISM_COOKIE_SECURE: ${THINGPRISM_COOKIE_SECURE:-false}
+      # Behind a reverse proxy on the Docker host, set this to the proxy's address or the Docker
+      # network (e.g. 172.16.0.0/12) so sign-in limits and the security log see visitors' addresses.
+      THINGPRISM_FORWARDED_ALLOW_IPS: ${THINGPRISM_FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Encrypts the model and search API keys stored in the database. Unset, a key is generated
       # into the data volume (/data/secret-key) — back it up with the volume. To keep it apart from
       # the data, set THINGPRISM_SECRET_KEY (16+ characters) or mount a file and point

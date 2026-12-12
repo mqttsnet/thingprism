@@ -277,13 +277,25 @@
 - 前端：「设置 → AI 模型」表单分「全部模型 / 指定模型」，指定时用可搜索的穿梭框（虚拟滚动）和手动添加；默认模型可搜索；编辑时立即显示保存的列表，过期时后台刷新；卡片上「全部模型 · N 个」或最多 12 个已选模型。`ModelPicker.vue` 和 `modelChoices.ts` 取代对话侧栏、AI 任务、定时任务里各自的模型下拉框。
 - 测试：`server/tests/test_ai.py`（全部与指定、切换后各自保留、改默认不改列表、列表保存与刷新、失败保留、换地址清空、测试连接时刷新、只有管理员能读和刷新）；`modelChoices.test.ts`；`e2e/tests/writing-assistant.spec.ts` 新增「编辑时不点获取模型也能看到全部模型、已选的仍选中」，并用搜索在穿梭框里选模型。
 
+### 平台安全（阶段一）
+
+**状态（2026-12-11）**：已完成。设计和后续阶段见 [docs/security.md](security.md)。
+
+- 两步验证：验证器（TOTP）加 10 个一次性恢复码。密码登录和 Google、GitHub 登录都要过第二步；同一个码只收一次；验证码错 5 次要从密码重新开始。开启时要输入当前密码，开启后其他设备下线；关闭要密码加验证码或恢复码。超级管理员在用户列表重置（对方全部设备下线），服务器上可以用 `thingprism users reset-mfa <邮箱>`。迁移 `0018`。
+- 安全日志：实例级 `security_events`，和工作区的操作记录分开。超级管理员在「设置 → 系统 → 安全日志」按类别、只看失败和 IP 筛选；每个人在「设置 → 账号安全」看自己的登录活动。
+- 登录防护：同一邮箱 15 分钟内失败 10 次、同一 IP 50 次后返回 429，不存在的邮箱一样计数；`THINGPRISM_FORWARDED_ALLOW_IPS` 配置可信代理。
+- 设备：会话记录 IP、浏览器、登录方式和最近活动，可以单独下线或下线其他全部设备。
+- 安全响应头和网页 CSP。
+
+没有做的部分（阶段二、三）：强制两步验证和敏感操作重新验证、日志封存和外送、新设备登录提醒、通行密钥、浏览器资料加密。只用测试里按 RFC 6238 算出的验证码验证过，没有在真机验证器上逐个试过；码的格式是各家验证器通用的 SHA-1、6 位、30 秒。
+
 ### 发布合规与 AI 内容标识（账号运营第 0 期）
 
 **状态（2026-12-12）**：已完成。第 0 期还有执行节点浏览器加固（WebRTC 不绕过代理、页面不能访问本机和内网、权限一律拒绝、带密码的 SOCKS5 走本地中转），已在 #43 合并。设计见 docs/architecture.md「AI 生成内容标识」「发布前合规检查」「平台适配维护」，取舍见 docs/design-review.md 第 9 节。
 
 - **封面和发布选项**：由固定步骤完成（`integrations/platforms/base.py` 的 `set_cover`、`set_options`，每个平台的 `controls`）。设置后读回核对，页面上没有的选项交给人。模拟页面增加了封面区和选项组（tools/mock-platforms/README.md）。
 - **平台规则说明**：`catalog.py` 的 `automation_note`、`semi_recommended`。发布窗口按平台显示，选自动发布时额外提醒。
-- **AI 标记**：`works.ai_generated_at`、`ai_cleared_at`、`ai_cleared_by`（迁移 `0018`，按已有的 `ai_accept` 修订补标）。
+- **AI 标记**：`works.ai_generated_at`、`ai_cleared_at`、`ai_cleared_by`（迁移 `0019`，按已有的 `ai_accept` 修订补标）。
   - 作品页和平台稿编辑器显示「含 AI 生成内容」；新建的平台稿默认声明。
   - 管理员可以去掉标记（`clearWorkAiLabel`），写入操作记录。
 - **合规检查**：`modules/platforms/compliance.py`。没声明 AI 在国内平台是错误，其余是要确认的提醒（`Issue.confirm`）。

@@ -1,8 +1,8 @@
 """AI content label: a work records when an AI suggestion was last accepted in it, and when an
 admin cleared the 含 AI 生成内容 label. Works with accepted suggestions are labelled from the start.
 
-Revision ID: 0018
-Revises: 0017
+Revision ID: 0019
+Revises: 0018
 Create Date: 2026-12-12
 """
 
@@ -13,8 +13,8 @@ from alembic import op
 
 import thingprism.core.db
 
-revision: str = "0018"
-down_revision: str | None = "0017"
+revision: str = "0019"
+down_revision: str | None = "0018"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

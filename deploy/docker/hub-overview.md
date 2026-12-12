@@ -90,6 +90,7 @@ The first administrator is the super admin; under **Settings → System** they m
 | `THINGPRISM_SECRET_KEY` | generated into `/data/secret-key` | Encrypts stored API keys, developer app secrets and account authorizations; at least 16 characters, keep it stable |
 | `THINGPRISM_SECRET_KEY_FILE` | | A file holding the secret key, for example a Docker secret |
 | `THINGPRISM_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `THINGPRISM_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy addresses trusted for `X-Forwarded-For`; set it to your reverse proxy so the security log records visitors' addresses |
 | `THINGPRISM_SETUP_TOKEN` | generated into `/data/setup-token` | Token for creating the first administrator |
 | `THINGPRISM_EMBEDDED_RUNNER` | `true` | Run the built-in runner in the server process |
 | `THINGPRISM_RUNNER_MAX_BROWSERS` | `3` | Browser environments a runner keeps open at once |
