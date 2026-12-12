@@ -231,7 +231,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - **macOS 签名和公证**。仓库配好下面五个 Apple secrets 后，Desktop 工作流用 Developer ID 给应用签名，由 Tauri 提交公证并装订票据，再对 dmg 签名、公证、装订（`apps/desktop/scripts/macos-signing.sh`）；安装测试随即要求 Gatekeeper 接受下载的 dmg 和应用，票据都已装订。没配时应用只有 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下，要到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`；这种包安装测试只给警告，**Release 工作流拒绝发布**（`require-signed`），除非运行时勾选 `unsigned-macos`：发布说明随之换成手动放行的步骤。排练不受限。五个 secrets 只配一部分会直接报错，因为签了名但没公证的应用照样被拦。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载，签名后也要保留这一项。
 - Windows 安装包**没有代码签名**，会出现 SmartScreen 提示。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
-- 更新提醒和服务端共用第一部分的「更新检查与提醒」：sidecar 设置 `THINGPRISM_DEPLOYMENT=desktop`，「发现新版本」按本机系统和架构给出 Release 上对应的安装包，用户下载后覆盖安装。应用内下载并覆盖安装（Tauri updater）还没做：它要另一把更新签名密钥（和 Developer ID 证书无关，私钥只放在发布环境）、Release 上的 `latest.json` 清单和发版流程的改动，约定见下文「桌面安装与更新」。
+- 更新提醒和服务端共用第一部分的「更新检查与提醒」：sidecar 设置 `THINGPRISM_DEPLOYMENT=desktop`，「发现新版本」按本机系统和架构给出 Release 上对应的安装包。macOS、Windows 和 Linux AppImage 还能在对话框里点「立即更新」，由应用自己下载、验签、停服务、覆盖安装并重新启动（Tauri updater）；deb、rpm 和应用内更新失败时仍下载安装包覆盖安装。更新包用单独的更新签名密钥签名（和 Developer ID 证书无关），配置见下文「配置更新签名密钥」，做法见「桌面安装与更新」。
 
 ### 配置 macOS 签名（仓库管理员操作一次）
 
@@ -255,7 +255,34 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 证书过期（5 年）或换团队时，按 1–5 重新生成并覆盖 secrets 即可。
 
-以下是首个桌面正式版之前要落地的设计约定。
+### 配置更新签名密钥（仓库管理员操作一次）
+
+**已于 2026-12-12 配好**：两个 secrets 已写入，公钥已提交，私钥和密码由维护者离线备份。下面的步骤留作换密钥或重建时参考。
+
+已安装的应用只接受用这把密钥签名的更新包：公钥随应用发出（`apps/desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`），私钥只存进 GitHub Actions secrets。它和 Apple 证书无关，三个系统共用一把。
+
+1. **生成**：在仓库目录执行下面的命令，按提示设一个密码。私钥写到 `~/.tauri/thingprism-updater.key`，公钥写到同名的 `.key.pub`。
+
+   ```bash
+   pnpm --filter @thingprism/desktop tauri signer generate -w ~/.tauri/thingprism-updater.key
+   ```
+
+2. **备份私钥和密码**：存进密码管理器或离线介质。**丢了就再也发不出旧版应用接受的更新**，用户只能手动下载安装包，再从那一版起换用新公钥。
+3. **写入 secrets**：
+
+   ```bash
+   gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/thingprism-updater.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD   # 第 1 步设的密码
+   ```
+
+4. **提交公钥**：把 `~/.tauri/thingprism-updater.key.pub` 的内容（一行 base64）填进 `tauri.conf.json` 的 `plugins.updater.pubkey`，走一个 PR 合进 `dev`。公钥可以公开。
+5. **验证**：在这个分支上手动运行一次 Release（不勾 publish）。Desktop 里的 Update key 任务显示用仓库的密钥签名，assets 任务的 Update manifests 步骤没有警告，Installed 里 `Linux (x64) AppImage update` 通过。
+
+没配密钥（或 secret 有了但 `pubkey` 还是空的）时，Desktop 工作流为本次运行临时生成一把密钥，本次构建的应用信任它，所以更新包、清单和应用内更新测试照常跑；这种包没有已安装的应用会接受，Release 工作流拒绝发布（`require-signed`），排练只给警告。`pubkey` 为空的本地构建不提供应用内更新，对话框只给安装包。
+
+换密钥：先用旧密钥签发一版信任新公钥的应用，等用户都更新到这一版后再换 secrets。只换 secrets 不改公钥，已安装的应用会拒绝所有新版本。
+
+下面先列参考项目的做法，再写 ThingPrism 已经落地的安装与更新流程。
 
 ### 参考项目
 
@@ -270,10 +297,45 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 ### 桌面安装与更新
 
-- **签名**：桌面更新签名与操作系统分发签名分别校验。macOS 验 Developer ID 和公证，Windows 按声明的签名身份验证，Linux 按实际包格式验收。签名私钥只在受保护的发布环境中使用。计划换钥时，先用旧密钥签发信任新公钥的过渡版本，并演练仍停留在旧版的恢复安装路径。[Tauri Updater](https://v2.tauri.app/plugin/updater/)
-- **安装形态**：Windows 区分架构和安装范围；macOS 检查应用位于可写位置；Linux 的 AppImage 在支持条件下走应用内更新，deb/rpm 交给包管理器。界面显示实际的安装方式和操作入口。
-- **下载与安装分开**：更新可以在后台下载，用户继续编辑。准备安装时，各窗口提示把未保存的内容保存为修订，用户可以保存或延期。之后走第一部分的维护模式流程，等原调度器、浏览器资料和数据目录锁释放后再安装。
-- **失败处理**：网络中断允许有限重试；签名错误、目标不符或空间不足时停止安装，保留当前版本。
+**用户看到的**：「发现新版本」对话框在桌面应用里先问壳能不能应用内更新。能的时候主按钮是「立即更新」，下载时显示进度，下载在壳里进行，关掉对话框也不会中断；下载完成后提示先保存正在编辑的内容（停服务时未保存的输入会丢失），用户点「安装并重新启动」才开始安装。不能应用内更新、或者任何一步失败时，对话框照旧列出本机对应的安装包，失败时写明失败在哪一步（检查、下载、验签、停服务、安装、重启）和原因，当前版本照常运行。
+
+**哪些安装方式支持**（`apps/desktop/src-tauri/src/update.rs`）：
+
+| 安装方式 | 应用内更新 |
+| --- | --- |
+| macOS `.app` | 支持。要求应用在可写位置：直接从 dmg 里运行、或被系统隔离转移（App Translocation）运行时不提供，提示先拖进「应用程序」。需要权限时系统会弹出管理员密码框。 |
+| Windows NSIS（setup.exe）、MSI | 支持，安装程序以被动模式运行，装完自己重新打开应用。 |
+| Linux AppImage | 支持，新的 AppImage 直接替换正在运行的文件（失败时还原）。 |
+| Linux deb、rpm | 不提供，交给包管理器；Linux 的清单里只有 AppImage，没有通用的 `linux-x86_64` 条目，deb/rpm 装的应用永远拿不到 AppImage。 |
+| 公钥为空的构建（本地、Docker 里的 `make desktop-linux`） | 不提供。 |
+
+只有服务端「更新检查」给出的最新版本和 updater 找到的版本一致时才提供应用内更新。updater 读的是 `releases/latest`，预发布版本不会出现在那里，所以预发布只给安装包。
+
+**更新的步骤**：
+
+1. **检查**：updater 先读本机对应的清单 `latest-<系统>-<架构>-<安装方式>.json`，没有再读 `latest.json`，都在 `https://github.com/mqttsnet/thingprism/releases/latest/download/`（`tauri.conf.json` 的 `plugins.updater.endpoints`）。这两个地址已经随应用发出，以后不能改；要暂缓某个平台的更新，在已发布的 Release 上编辑或删掉对应清单即可。
+2. **下载与验签**：网络错误最多重试 3 次。下载完用应用内置的公钥验签，签名里的可信注释还必须写着同一个版本号（`requireSignedVersion`），否则拒绝，已下载的内容丢弃。
+3. **停服务**：壳关闭 sidecar 的标准输入，服务端按正常关机流程退出（最多等 30 秒），释放数据目录和其中的 SQLite 数据库。没能停下来就不安装，当前版本继续用。
+4. **安装**：失败时壳在原端口重新启动服务端，界面照常可用。
+5. **重新启动**：新版本启动时服务端照第一部分的规则先备份数据库再迁移，同一份数据目录继续用。
+
+每一步都写进应用日志目录的 `update.log`（macOS `~/Library/Logs/com.mqttsnet.thingprism/`，Windows `%LOCALAPPDATA%\com.mqttsnet.thingprism\logs\`，Linux `~/.local/share/com.mqttsnet.thingprism/logs/`），新版本第一次启动时记下从哪个版本更新而来。`ThingPrism --update`（应用已在运行时也可以）不经确认直接检查、下载并安装，CI 的更新测试用它。
+
+**发版时**（`.github/workflows/desktop.yml`、`release.yml`、`scripts/release/updater-manifest.mjs`）：
+
+- 每个桌面构建都用更新签名密钥给更新包签名：macOS 的 `ThingPrism_<版本>_<架构>.app.tar.gz`，Windows 的 setup.exe 和 msi 本身，Linux 的 AppImage，各带一个 `.sig`。它们和安装包一起作为 `desktop-<目标>` 制品，并且都进 `SHA256SUMS.txt`。
+- assets 任务生成 `latest.json`（darwin-aarch64/x86_64、windows-x86_64、linux-x86_64/aarch64，macOS 和 Windows 另有不带安装方式的通用条目，Windows 通用条目指向 setup.exe）和每个更新包各自的清单，再逐个检查：地址指向本版本的 Release，签名就是对应的 `.sig`，用应用信任的公钥对更新包验签通过，签的是这个版本。一个验不过的包会被所有已安装的应用拒绝，所以在这里就停下。
+- 清单和安装包一起上草稿、逐字节回读；发布后再按应用的方式读一遍：从 `releases/download/<标签>/` 下载每个清单和它指向的包与签名，正式版还要等 `releases/latest/download/latest.json` 变成这一版。
+- **更新测试**：Installers 工作流的 `Linux (x64) AppImage update` 把同一提交构建的 0.0.0 版 AppImage（信任同一把密钥，清单地址改成本机 `http://127.0.0.1:18790`）装进 `~/Applications`，完成首次初始化，再用 `--update` 更新到新构建（`apps/desktop/scripts/updated.sh`、`update-smoke.mjs`）。要求：先停服务后安装，AppImage 文件确实被替换，新版本在同一份数据上启动（不再要求初始化），旧进程和服务端都退出。
+
+**还没做的**：
+
+- macOS 和 Windows 的应用内更新没有在 CI 里实测，只验证了更新包的签名和清单；首次发版后要在真机上从上一版更新一次。
+- 第一个带应用内更新的版本只能手动安装，从它的下一版起才能应用内更新。
+- 安装前没有进入第一部分的维护模式，也不列出仍在进行的投稿或登录操作，只提示保存；等执行器的停机流程能报告在途任务后再补。
+- Windows 只有 x64，没有区分按用户或按机器安装；含空格和中文的路径、目录锁和文件权限还没有专门验收。
+- 没有演练换密钥。约定见上文「配置更新签名密钥」。
+- 操作系统分发签名：Windows 安装包还没有代码签名（见「现状」）。
 - **桌面专项验收**：三个系统各自验证干净安装、文件选择、下载、外链、子进程回收、双窗口和资料目录重开。Windows 验证目录锁、文件权限、含空格和中文的路径。候选制品缺失、签名损坏、架构错误、公开渠道回读失败时，稳定入口仍指向可用版本。
 
 ## 第三部分：手机应用

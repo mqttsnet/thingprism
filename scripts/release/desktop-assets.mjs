@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // The installers a release ships, desktop and mobile: which Tauri bundles each desktop target builds,
-// which files every target stages for the release, and the download table of the release notes.
+// which files every target stages for the release, and the download table of the release notes. Each
+// desktop target also ships the package the in-app updater installs, with its signature (see
+// updater-manifest.mjs).
 //
 //   node scripts/release/desktop-assets.mjs bundles <target>                       # tauri --bundles value
 //   node scripts/release/desktop-assets.mjs stage <target> <bundle-dir> <out-dir>  # copy its installers
@@ -8,8 +10,10 @@
 //   node scripts/release/desktop-assets.mjs notes <dir> <download-url>             # markdown download table
 //
 // The version is read from /VERSION. Desktop file names are Tauri's own (productName_version_arch.ext),
-// so they match what the build produced and what Linux package tools expect. The mobile apps are
-// staged from apps/mobile/build, where scripts/build-{ios,android}.sh write ThingPrism-<version>-….
+// so they match what the build produced and what Linux package tools expect. Tauri names the macOS
+// update archive ThingPrism.app.tar.gz on both architectures, so it is renamed like the disk image.
+// The mobile apps are staged from apps/mobile/build, where scripts/build-{ios,android}.sh write
+// ThingPrism-<version>-….
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -30,24 +34,48 @@ const KINDS = {
 
 // Every target a release ships, in the order of the release notes. The pattern pins the
 // architecture in Tauri's file name, so an installer built on the wrong runner is rejected.
+//
+// `updater` is what the in-app updater installs on that target: `platform` is its {os}-{arch} in
+// latest.json, and `packages` maps the updater's installer names ({os}-{arch}-{installer}) to the
+// installer kind whose file is the update package, or to `archive` for the macOS app archive.
+// `generic` is the one also listed under the bare {os}-{arch}. Linux has none: deb and rpm are
+// updated by the package manager and must never be offered the AppImage. The phone apps have no
+// `updater`: they keep no data and are updated by installing the new version.
 export const TARGETS = {
-  'macos-aarch64': { label: 'macOS (Apple silicon)', extra: ['app'], assets: { dmg: /_aarch64\.dmg$/ } },
-  'macos-x64': { label: 'macOS (Intel)', extra: ['app'], assets: { dmg: /_x64\.dmg$/ } },
+  'macos-aarch64': {
+    label: 'macOS (Apple silicon)',
+    extra: ['app'],
+    assets: { dmg: /_aarch64\.dmg$/ },
+    updater: { platform: 'darwin-aarch64', arch: 'aarch64', packages: { app: 'archive' }, generic: 'app' },
+  },
+  'macos-x64': {
+    label: 'macOS (Intel)',
+    extra: ['app'],
+    assets: { dmg: /_x64\.dmg$/ },
+    updater: { platform: 'darwin-x86_64', arch: 'x64', packages: { app: 'archive' }, generic: 'app' },
+  },
   'windows-x64': {
     label: 'Windows (x64)',
     assets: { nsis: /_x64-setup\.exe$/, msi: /_x64_[a-z]{2}-[A-Z]{2}\.msi$/ },
+    updater: { platform: 'windows-x86_64', packages: { nsis: 'nsis', msi: 'msi' }, generic: 'nsis' },
   },
   'linux-x64': {
     label: 'Linux (x64)',
     assets: { deb: /_amd64\.deb$/, rpm: /\.x86_64\.rpm$/, appimage: /_amd64\.AppImage$/ },
+    updater: { platform: 'linux-x86_64', packages: { appimage: 'appimage' } },
   },
   'linux-arm64': {
     label: 'Linux (arm64)',
     assets: { deb: /_arm64\.deb$/, rpm: /\.aarch64\.rpm$/, appimage: /_aarch64\.AppImage$/ },
+    updater: { platform: 'linux-aarch64', packages: { appimage: 'appimage' } },
   },
   ios: { label: 'iOS', assets: { ipa: /-ios-unsigned\.ipa$/ } },
   android: { label: 'Android', assets: { apk: /-android\.apk$/ } },
 }
+
+// Where Tauri writes the macOS app archive the updater installs (createUpdaterArtifacts).
+const ARCHIVE = { folder: 'macos', file: `${PRODUCT}.app.tar.gz` }
+export const SIGNATURE = '.sig'
 
 // WiX accepts only a numeric prerelease (X.Y.Z-N, N <= 65535), so 1.0.0-rc.1 ships no MSI.
 export function msiSupported(version) {
@@ -96,26 +124,59 @@ function one(candidates, what) {
   throw new Error(`expected exactly one ${what}, ${found}`)
 }
 
-// Copy the target's installers from Tauri's bundle folder into outDir. Returns the file names.
+// The release name of a target's macOS app archive.
+function archiveName(name, version) {
+  return `${PRODUCT}_${version}_${target(name).updater.arch}.app.tar.gz`
+}
+
+// The update packages a target ships for this version: [{installer, source}], where source is an
+// installer kind or 'archive'. None for a target without an in-app updater.
+function packages(name, version) {
+  const available = kinds(name, version)
+  return Object.entries(target(name).updater?.packages ?? {})
+    .filter(([, source]) => source === 'archive' || available.includes(source))
+    .map(([installer, source]) => ({ installer, source }))
+}
+
+// Copy the target's installers, its update packages and their signatures from Tauri's bundle folder
+// into outDir. Returns the file names.
 export function stage(name, bundleDir, outDir, version) {
-  const picked = kinds(name, version).map((kind) => {
-    const dir = join(bundleDir, KINDS[kind].folder)
-    const file = one(
-      files(dir).filter((file) => matches(file, name, kind, version)),
-      `${kind} for ${name} ${version} in ${dir}`,
-    )
-    return [join(dir, file), file]
-  })
+  const installers = Object.fromEntries(
+    kinds(name, version).map((kind) => {
+      const dir = join(bundleDir, KINDS[kind].folder)
+      const file = one(
+        files(dir).filter((file) => matches(file, name, kind, version)),
+        `${kind} for ${name} ${version} in ${dir}`,
+      )
+      return [kind, [join(dir, file), file]]
+    }),
+  )
+  const picked = Object.values(installers)
+  for (const { source } of packages(name, version)) {
+    const archive = source === 'archive'
+    const [path, file] = archive
+      ? [join(bundleDir, ARCHIVE.folder, ARCHIVE.file), archiveName(name, version)]
+      : installers[source]
+    const present = files(dirname(path))
+    if (archive && !present.includes(ARCHIVE.file)) throw new Error(`expected the update archive ${path}`)
+    if (!present.includes(basename(path) + SIGNATURE)) {
+      throw new Error(`expected the signature ${path}${SIGNATURE}: build with the update key (TAURI_SIGNING_PRIVATE_KEY)`)
+    }
+    if (archive) picked.push([path, file])
+    picked.push([path + SIGNATURE, file + SIGNATURE])
+  }
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
   for (const [source, file] of picked) copyFileSync(source, join(outDir, file))
   return picked.map(([, file]) => file)
 }
 
-// Every target's installers, exactly once each, and no other file. Returns [{target, kind, file}].
+// Every target's installers, update packages and signatures, exactly once each, and no other file.
+// Returns the installers, [{target, kind, file}].
 export function check(dir, version) {
-  const present = files(dir)
   const assets = []
+  const expected = new Set()
+  const present = files(dir)
   for (const name of Object.keys(TARGETS)) {
     for (const kind of kinds(name, version)) {
       const file = one(
@@ -123,12 +184,38 @@ export function check(dir, version) {
         `${kind} for ${name} ${version} in ${dir}`,
       )
       assets.push({ target: name, kind, file })
+      expected.add(file)
     }
   }
-  const expected = new Set(assets.map((asset) => asset.file))
+  for (const update of updates(dir, version, assets)) {
+    expected.add(update.file)
+    expected.add(update.file + SIGNATURE)
+  }
   const extra = present.filter((file) => !expected.has(file))
   if (extra.length) throw new Error(`unexpected files in ${dir}: ${extra.join(', ')}`)
   return assets
+}
+
+// What the in-app updater installs, from a directory of staged files: [{target, platform, installer,
+// generic, file}], each with its signature next to it. `installers` is check()'s result.
+export function updates(dir, version, installers = check(dir, version)) {
+  const present = new Set(files(dir))
+  const result = []
+  for (const name of Object.keys(TARGETS)) {
+    if (!target(name).updater) continue
+    const { platform, generic } = target(name).updater
+    for (const { installer, source } of packages(name, version)) {
+      const file =
+        source === 'archive'
+          ? archiveName(name, version)
+          : installers.find((asset) => asset.target === name && asset.kind === source).file
+      for (const needed of [file, file + SIGNATURE]) {
+        if (!present.has(needed)) throw new Error(`expected the update package ${needed} for ${name} in ${dir}`)
+      }
+      result.push({ target: name, platform, installer, generic: installer === generic, file })
+    }
+  }
+  return result
 }
 
 function size(bytes) {

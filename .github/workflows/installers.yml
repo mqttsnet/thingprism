@@ -6,7 +6,8 @@ name: Installers
 #
 # The Desktop workflow calls this one with artifacts: true to test the packages it just built, so a
 # pull request, main and every release are checked this way before anything is published. Run it
-# by hand to test a published release.
+# by hand to test a published release. With the builds, it also updates an installed older copy of
+# the Linux AppImage to the new one from inside the app (the update job).
 
 on:
   workflow_dispatch:
@@ -94,6 +95,52 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installed-logs-${{ strategy.job-index }}
+          path: |
+            installed-logs/
+          if-no-files-found: ignore
+
+  # An installed app of an earlier version updates itself from inside the app (apps/desktop/scripts/
+  # updated.sh): it finds the new AppImage through its update manifest, checks the signature, stops
+  # its server, replaces itself and starts again on the same data. Only the builds of the calling
+  # run have the older copy that this needs.
+  update:
+    name: Linux (x64) AppImage update
+    if: ${{ inputs.artifacts }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Download the build
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: pkg
+
+      - name: Download the older copy
+        uses: actions/download-artifact@v4
+        with:
+          name: update-test-linux-x64
+          path: older
+
+      - name: Update the installed app
+        shell: bash
+        run: |
+          shopt -s nullglob
+          older=(older/*.AppImage)
+          new=(pkg/*_amd64.AppImage)
+          bash apps/desktop/scripts/updated.sh "${older[0]}" "${new[0]}"
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-logs-update
           path: |
             installed-logs/
           if-no-files-found: ignore

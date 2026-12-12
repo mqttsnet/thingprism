@@ -6,17 +6,19 @@
 //! closes and the server shuts down by itself.
 //!
 //! The web UI gets exactly the system features it needs and nothing else: system notifications (the
-//! notification plugin replaces the page's `window.Notification`) and the Dock/taskbar badge. See
-//! `allow_web_ui`.
+//! notification plugin replaces the page's `window.Notification`), the Dock/taskbar badge, and the
+//! in-app update commands of `update.rs`. See `allow_web_ui`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::fs::File;
+mod update;
+
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::ipc::CapabilityBuilder;
@@ -26,23 +28,54 @@ use tauri_plugin_shell::ShellExt;
 
 const SIDECAR: &str = "thingprism-server";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
+/// The server gives its shutdown 15 seconds once its standard input closes, then exits regardless.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Holds the sidecar. Dropping the handle closes the server's stdin, which asks it to shut down.
-struct Server(Mutex<Option<CommandChild>>);
+/// The bundled server: where it runs, and the running process.
+#[derive(Default)]
+struct Server {
+    place: OnceLock<Place>,
+    running: Mutex<Option<Running>>,
+}
+
+struct Place {
+    port: u16,
+    data_dir: PathBuf,
+    log_path: PathBuf,
+}
+
+struct Running {
+    /// Dropping it closes the server's stdin, which asks it to shut down.
+    child: CommandChild,
+    /// Set once the process has exited.
+    exited: Arc<AtomicBool>,
+}
 
 fn main() {
     let app = tauri::Builder::default()
-        // Two instances would mean two servers on one database: focus the running one instead.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        // Two instances would mean two servers on one database: focus the running one instead, and
+        // pass it `--update` when that was asked for.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
             }
+            if argv.iter().any(|arg| arg == update::CLI_FLAG) {
+                update::from_command_line(app.clone());
+            }
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
-        .manage(Server(Mutex::new(None)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Server::default())
+        .manage(update::Updates::default())
+        .invoke_handler(tauri::generate_handler![
+            update::update_state,
+            update::update_check,
+            update::update_download,
+            update::update_install,
+        ])
         .setup(|app| {
             start_server(app.handle())?;
             Ok(())
@@ -52,7 +85,7 @@ fn main() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            app.state::<Server>().0.lock().unwrap().take();
+            app.state::<Server>().running.lock().unwrap().take();
         }
     });
 }
@@ -66,7 +99,6 @@ fn start_server(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let log_dir = app.path().app_log_dir()?;
     std::fs::create_dir_all(&log_dir)?;
     let log_path = log_dir.join("server.log");
-    let mut log = File::create(&log_path)?;
 
     let port = match std::env::var("THINGPRISM_DESKTOP_PORT")
         .ok()
@@ -75,7 +107,22 @@ fn start_server(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         Some(port) => port,
         None => free_port()?,
     };
+    let server = app.state::<Server>();
+    let place = server.place.get_or_init(|| Place {
+        port,
+        data_dir,
+        log_path,
+    });
+    let exited = spawn_server(app, place, File::create(&place.log_path)?)?;
 
+    let window = app.get_webview_window("main").ok_or("main window is missing")?;
+    let (data_dir, log_path) = (place.data_dir.clone(), place.log_path.clone());
+    std::thread::spawn(move || open_when_ready(window, port, &data_dir, &log_path, &exited));
+    Ok(())
+}
+
+/// Starts the sidecar and returns the flag that is set when it exits.
+fn spawn_server(app: &AppHandle, place: &Place, mut log: File) -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
     let (mut events, child) = app
         .shell()
         .sidecar(SIDECAR)?
@@ -84,14 +131,17 @@ fn start_server(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "--host",
             "127.0.0.1",
             "--port",
-            &port.to_string(),
+            &place.port.to_string(),
             "--exit-on-stdin-close",
         ])
-        .env("THINGPRISM_DATA_DIR", &data_dir)
+        .env("THINGPRISM_DATA_DIR", &place.data_dir)
         .spawn()?;
-    app.state::<Server>().0.lock().unwrap().replace(child);
 
     let exited = Arc::new(AtomicBool::new(false));
+    app.state::<Server>().running.lock().unwrap().replace(Running {
+        child,
+        exited: exited.clone(),
+    });
     let exited_flag = exited.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
@@ -110,9 +160,54 @@ fn start_server(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             let _ = writeln!(log, "{line}");
         }
     });
+    Ok(exited)
+}
 
-    let window = app.get_webview_window("main").ok_or("main window is missing")?;
-    std::thread::spawn(move || open_when_ready(window, port, &data_dir, &log_path, &exited));
+/// Asks the server to shut down and waits until its process is gone, so that it no longer holds the
+/// database, the data folder or its own program file. Used before installing an update.
+pub(crate) fn stop_server(app: &AppHandle) -> Result<(), String> {
+    let Some(Running { child, exited }) = app.state::<Server>().running.lock().unwrap().take() else {
+        return Ok(());
+    };
+    // Closing its standard input is the shutdown signal (`--exit-on-stdin-close`).
+    drop(child);
+    let started = Instant::now();
+    while !exited.load(Ordering::SeqCst) {
+        if started.elapsed() > STOP_TIMEOUT {
+            return Err(format!(
+                "the server was still running {} s after it was asked to stop",
+                STOP_TIMEOUT.as_secs()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Starts the server again on the same port, after an update could not be installed. The page that
+/// is open reconnects by itself.
+pub(crate) fn restart_server(app: &AppHandle) -> Result<(), String> {
+    let place = app
+        .state::<Server>()
+        .inner()
+        .place
+        .get()
+        .ok_or("the server never started")?;
+    let log = OpenOptions::new()
+        .append(true)
+        .open(&place.log_path)
+        .map_err(|error| error.to_string())?;
+    let exited = spawn_server(app, place, log).map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    while !healthy(place.port) {
+        if exited.load(Ordering::SeqCst) || started.elapsed() > STARTUP_TIMEOUT {
+            return Err(format!(
+                "the server did not start again; see {}",
+                place.log_path.display()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
     Ok(())
 }
 
@@ -128,11 +223,10 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    eprintln!("ThingPrism is ready at http://127.0.0.1:{port}/");
-    if let Err(error) = allow_web_ui(window.app_handle(), port) {
-        // Notifications are a convenience: without them the app still works.
-        eprintln!("system notifications are unavailable: {error}");
-    }
+    let app = window.app_handle().clone();
+    let version = app.package_info().version.to_string();
+    eprintln!("ThingPrism is ready at http://127.0.0.1:{port}/ (version {version})");
+    allow_web_ui(&app, port);
     // Replace the splash in the history rather than navigating past it. Otherwise Back, which
     // WebKit also binds to the Backspace key outside text fields, returns to a splash that never
     // moves on again.
@@ -140,21 +234,42 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     if let Err(error) = window.eval(format!("window.location.replace({url})")) {
         eprintln!("cannot open the web UI: {error}");
     }
+    match std::env::var(update::UPDATED_FROM_ENV) {
+        Ok(from) => update::note(&app, format!("updated from {from} to {version}")),
+        Err(_) if std::env::args().any(|arg| arg == update::CLI_FLAG) => update::from_command_line(app),
+        Err(_) => {}
+    }
 }
 
 /// Lets the web UI served by the sidecar, in the main window and on this port only, post system
-/// notifications and set the badge. Pages get no other Tauri permission, and other origins none.
-fn allow_web_ui(app: &AppHandle, port: u16) -> tauri::Result<()> {
-    app.add_capability(
-        CapabilityBuilder::new("web-ui")
+/// notifications, set the badge and use the in-app update commands. Pages get no other Tauri
+/// permission, and other origins none. Each is a capability of its own, so one that cannot be added
+/// does not take the other with it.
+fn allow_web_ui(app: &AppHandle, port: u16) {
+    let web_ui = |name: &str| {
+        CapabilityBuilder::new(name)
             .remote(format!("http://127.0.0.1:{port}/*"))
             .local(false)
             .window("main")
-            .permission("notification:allow-notify")
-            .permission("notification:allow-is-permission-granted")
-            .permission("notification:allow-request-permission")
-            .permission("core:window:allow-set-badge-count"),
-    )
+    };
+    let notifications = web_ui("web-ui")
+        .permission("notification:allow-notify")
+        .permission("notification:allow-is-permission-granted")
+        .permission("notification:allow-request-permission")
+        .permission("core:window:allow-set-badge-count");
+    if let Err(error) = app.add_capability(notifications) {
+        // Notifications are a convenience: without them the app still works.
+        eprintln!("system notifications are unavailable: {error}");
+    }
+    let updates = web_ui("web-ui-updates")
+        .permission("allow-update-state")
+        .permission("allow-update-check")
+        .permission("allow-update-download")
+        .permission("allow-update-install");
+    if let Err(error) = app.add_capability(updates) {
+        // Without it the page offers the installers instead of updating in place.
+        eprintln!("in-app updates are unavailable: {error}");
+    }
 }
 
 /// On first run, open setup with the one-time token so the owner never has to look for the file.
