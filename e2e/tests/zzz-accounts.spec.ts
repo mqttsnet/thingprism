@@ -99,18 +99,19 @@ test('@fresh accounts are filtered, changed together and proxies are pasted in b
     const preview = page.getByTestId('proxy-import-preview')
     await expect(preview.locator('tbody tr')).toHaveCount(4)
     await expect(preview).toContainText('和前面的行重复')
-    await expect(preview).toContainText('浏览器不支持带用户名密码的 SOCKS5 代理')
     await page.getByTestId('proxy-import-save').click()
 
+    // The SOCKS5 proxy wants a username and password: the check signs in and sees the same exit.
     const results = page.getByTestId('proxy-import-results')
-    await expect(results.locator('tbody tr')).toHaveCount(2)
+    await expect(results.locator('tbody tr')).toHaveCount(3)
+    await expect(results.locator('tbody tr').filter({ hasText: 'mock-platforms:1080' })).toContainText('203.0.113.', { timeout: 30_000 })
     await expect(results).toContainText('203.0.113.', { timeout: 30_000 })
     await expect(results).toContainText('不可用', { timeout: 30_000 })
     await page.getByTestId('proxy-import-drop-failed').click()
     await expect(page.locator('.n-message').filter({ hasText: '已删除 1 个不可用的代理' })).toBeVisible()
     await page.getByRole('button', { name: '完成' }).click()
     const saved = await api<{ host: string; port: number }[]>(page, 'GET', `/api/workspaces/${workspaceId}/proxies`)
-    expect(saved.map((p) => `${p.host}:${p.port}`)).toEqual(['mock-platforms:9100'])
+    expect(saved.map((p) => `${p.host}:${p.port}`).sort()).toEqual(['mock-platforms:1080', 'mock-platforms:9100'])
   })
 })
 
