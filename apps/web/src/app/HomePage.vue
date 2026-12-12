@@ -146,6 +146,22 @@ function act(step: SetupStep) {
 // ---------------------------------------------------------------- panels
 
 const panels = computed(() => dashboardPanels.filter(shown))
+
+/**
+ * The panels sit three to a row after 需要处理 (two columns wide). The last one widens to the end of
+ * its row, so a row that comes out short leaves no hole on the right.
+ */
+const COLUMNS = 3
+const lastSpan = computed(() => {
+  let used = 2
+  for (const panel of panels.value) {
+    const span = panel.wide ? 2 : 1
+    used = used % COLUMNS + span > COLUMNS ? span : (used % COLUMNS) + span
+  }
+  const last = panels.value.at(-1)
+  const own = last?.wide ? 2 : 1
+  return own + (COLUMNS - used)
+})
 </script>
 
 <template>
@@ -257,7 +273,13 @@ const panels = computed(() => dashboardPanels.filter(shown))
           </li>
         </ul>
       </NCard>
-      <NCard v-for="panel in panels" :key="panel.id" :title="panel.title" :class="{ wide: panel.wide }" class="panel">
+      <NCard
+        v-for="(panel, index) in panels"
+        :key="panel.id"
+        :title="panel.title"
+        :class="{ wide: panel.wide, [`span-${lastSpan}`]: index === panels.length - 1 }"
+        class="panel"
+      >
         <component :is="panel.component" :workspace-id="workspaceId" />
       </NCard>
     </div>
@@ -514,8 +536,13 @@ h3 {
   grid-column: span 1;
 }
 
-.panel.wide {
+.panel.wide,
+.panel.span-2 {
   grid-column: span 2;
+}
+
+.panel.span-3 {
+  grid-column: span 3;
 }
 
 .all-good {
@@ -589,7 +616,9 @@ h3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .panel.wide {
+  .panel.wide,
+  .panel.span-2,
+  .panel.span-3 {
     grid-column: span 1;
   }
 }

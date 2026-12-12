@@ -366,6 +366,7 @@ watch(
     <header class="head">
       <IconSparkles :size="18" stroke="1.7" class="spark" />
       <NSelect
+        filterable
         :value="conversationId"
         size="small"
         class="picker"

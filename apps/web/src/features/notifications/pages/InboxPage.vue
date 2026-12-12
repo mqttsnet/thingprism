@@ -155,7 +155,6 @@ async function remove(item: NotificationItem) {
 .inbox {
   display: grid;
   gap: 12px;
-  max-width: 860px;
 }
 
 .bar {

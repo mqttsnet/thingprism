@@ -81,13 +81,13 @@ async function save() {
   <NModal :show="show" preset="card" :title="`浏览器环境 · ${account?.name ?? ''}`" style="width: min(560px, 94vw)" @update:show="!$event && emit('close')">
     <NForm label-placement="top" @submit.prevent="save">
       <NFormItem label="执行节点">
-        <NSelect v-model:value="form.runner_id" :options="runnerOptions" clearable placeholder="未分配" />
+        <NSelect v-model:value="form.runner_id" filterable :options="runnerOptions" clearable placeholder="未分配" />
       </NFormItem>
       <NAlert v-if="movesRunner" type="warning" :show-icon="false" class="notice">
         登录状态保存在原来那台机器上，换到新节点后需要重新登录。
       </NAlert>
       <NFormItem label="代理">
-        <NSelect :value="form.proxy_id ?? ''" :options="proxyOptions" @update:value="form.proxy_id = $event || null" />
+        <NSelect filterable :value="form.proxy_id ?? ''" :options="proxyOptions" @update:value="form.proxy_id = $event || null" />
       </NFormItem>
       <div class="row">
         <NFormItem label="语言" class="grow">

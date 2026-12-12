@@ -54,6 +54,8 @@ const kindOptions = [
 
 const fileInput = ref<HTMLInputElement>()
 const busy = ref(false)
+/** Only file uploads spin the 上传文件 button; saving a link or a note has its own dialog button. */
+const uploading = ref(false)
 const dialog = ref<'link' | 'note' | null>(null)
 const linkUrl = ref('')
 const noteTitle = ref('')
@@ -81,7 +83,7 @@ async function onFiles(event: Event) {
 }
 
 async function uploadFiles(files: File[]) {
-  busy.value = true
+  uploading.value = true
   let last: Source | null = null
   for (const file of files) {
     try {
@@ -90,7 +92,7 @@ async function uploadFiles(files: File[]) {
       message.error(`${file.name}：${errorText(error, '上传失败')}`)
     }
   }
-  busy.value = false
+  uploading.value = false
   if (last) created(last)
 }
 
@@ -178,7 +180,7 @@ async function saveResult(result: SearchResult) {
         <template #icon><IconNote :size="18" stroke="1.7" /></template>
         写笔记
       </NButton>
-      <NButton secondary :loading="busy" @click="fileInput?.click()">
+      <NButton secondary :loading="uploading" @click="fileInput?.click()">
         <template #icon><IconUpload :size="18" stroke="1.7" /></template>
         上传文件
       </NButton>

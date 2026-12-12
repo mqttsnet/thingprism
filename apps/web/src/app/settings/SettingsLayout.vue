@@ -62,6 +62,7 @@ function open(name: string) {
       <NMenu :value="String(route.name)" :options="options" :indent="12" @update:value="open" />
     </nav>
     <NSelect
+      filterable
       class="mobile-nav"
       :value="String(route.name)"
       :options="selectOptions"
@@ -98,7 +99,6 @@ function open(name: string) {
 
 .body {
   min-width: 0;
-  max-width: 920px;
 }
 
 .description {

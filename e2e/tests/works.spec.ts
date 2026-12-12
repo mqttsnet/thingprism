@@ -67,7 +67,7 @@ test('@fresh a Chinese work with two images keeps order and captions through sav
     )
     await page.locator('.n-modal input[type=file]').setInputFiles([IMAGES[0]!])
     await expect(page.getByText('「樱花.png」上传失败：网络连接中断')).toBeVisible()
-    await expect(page.getByRole('button', { name: /插入\s*张图片/ })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '插入图片', exact: true })).toBeDisabled()
   })
 
   await test.step('upload two images and insert them in the order picked', async () => {

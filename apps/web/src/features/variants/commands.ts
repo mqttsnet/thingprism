@@ -16,20 +16,41 @@ const commands: Command[] = [
   },
 ]
 
+/** Platform names by id, fetched once per workspace: the catalog only changes with a new server. */
+const platformNames = new Map<string, Promise<Map<string, string>>>()
+
+function namesFor(workspaceId: string): Promise<Map<string, string>> {
+  let names = platformNames.get(workspaceId)
+  if (!names) {
+    names = unwrap(api.GET('/api/workspaces/{workspace_id}/platforms', { params: { path: { workspace_id: workspaceId } } }))
+      .then((platforms) => new Map(platforms.map((p) => [p.id, p.name])))
+      .catch(() => {
+        platformNames.delete(workspaceId)
+        return new Map<string, string>()
+      })
+    platformNames.set(workspaceId, names)
+  }
+  return names
+}
+
 export const search: SearchProvider = {
   id: 'variants',
   label: '平台稿',
   icon: IconDevices,
   order: 15,
   async search(workspaceId, q) {
-    const page = await unwrap(
-      api.GET('/api/workspaces/{workspace_id}/variants', {
-        params: { path: { workspace_id: workspaceId }, query: { q, limit: 5 } },
-      }),
-    )
+    const [page, names] = await Promise.all([
+      unwrap(
+        api.GET('/api/workspaces/{workspace_id}/variants', {
+          params: { path: { workspace_id: workspaceId }, query: { q, limit: 5 } },
+        }),
+      ),
+      namesFor(workspaceId),
+    ])
+    // One work usually has a version per platform under the same title: name the platform.
     return page.items.map((item) => ({
       id: item.document_id,
-      label: item.title || item.work_title || '未命名',
+      label: `${names.get(item.platform) ?? item.platform} · ${item.title || item.work_title || '未命名'}`,
       hint: item.work_title ? `《${item.work_title}》` : undefined,
       to: { name: 'variant-editor', params: { workspaceId, workId: item.work_id, documentId: item.document_id } },
     }))

@@ -204,6 +204,7 @@ function values(line: number): string {
                     <span v-else-if="byLine.get(r.line)!.status !== 'ambiguous'" class="tp-muted small after-tag">{{ byLine.get(r.line)!.message }}</span>
                     <NSelect
                       v-if="byLine.get(r.line)!.status === 'ambiguous'"
+                      filterable
                       :value="choices[r.line] ?? null"
                       :options="candidateOptions(byLine.get(r.line)!)"
                       size="small"

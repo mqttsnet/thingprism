@@ -142,7 +142,6 @@ async function unbind(method: Method) {
 .sections {
   display: grid;
   gap: 16px;
-  max-width: 920px;
 }
 
 .intro {

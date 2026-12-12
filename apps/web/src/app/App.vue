@@ -12,6 +12,7 @@ import {
 import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
+import DownloadNotice from './downloads/DownloadNotice.vue'
 import { usePhone } from './phone/platform'
 import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
@@ -51,6 +52,7 @@ watchEffect(() => {
         <NDialogProvider>
           <RouterView />
           <ServerNotice />
+          <DownloadNotice />
         </NDialogProvider>
       </NNotificationProvider>
     </NMessageProvider>
