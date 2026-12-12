@@ -12,8 +12,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-PROTOCOL = 2
-"""2: login checks (``session_kind="check"``) and what they found in ``SessionEnd``."""
+PROTOCOL = 3
+"""2: login checks (``session_kind="check"``) and what they found in ``SessionEnd``.
+3: semi-automatic posts (``PostSpec.hold``): an older runner would publish them."""
 
 
 class MediaFile(BaseModel):
@@ -51,6 +52,9 @@ class PostSpec(BaseModel):
     options: dict[str, str] = Field(default_factory=dict)
     """Post options other than ``default`` (visibility, download, declaration)."""
     price: str | None = None
+    hold: bool = False
+    """Semi-automatic: fill the post in, then stop before the final publish button and leave the page
+    for a person (report ``needs_attention``). Never report ``submitting`` for such a post."""
 
 
 class PublishTask(BaseModel):

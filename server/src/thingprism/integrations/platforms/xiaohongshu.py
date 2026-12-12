@@ -101,5 +101,11 @@ class Xiaohongshu(Adapter):
 
         hooks.progress("提交")
         return submit(
-            page, button.first, hooks, check=check, receipt_of=self._receipt, seconds=self.receipt_seconds
+            page,
+            button.first,
+            hooks,
+            check=check,
+            hold=post.hold,
+            receipt_of=self._receipt,
+            seconds=self.receipt_seconds,
         )

@@ -22,11 +22,15 @@ import { errorText } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
 import { randomId } from '@/shared/lib/ids'
 
-import { publish, useRefreshJobs, type Job } from '../api'
+import { publish, useRefreshJobs, type Job, type PublishMode } from '../api'
 
 /**
  * Publish platform versions with accounts, now or at a time, spread out if wanted. What is sent
  * is frozen when the jobs are created: later edits do not change queued posts.
+ *
+ * Semi-automatic (the default) fills each post in on the platform and stops before its publish
+ * button; the member checks the page and publishes it. Accounts published through an official API
+ * have no such page, so they publish automatically or not at all.
  */
 const props = defineProps<{ workspaceId: string; show: boolean; variantIds?: string[] }>()
 const emit = defineEmits<{ 'update:show': [boolean]; published: [Job[]] }>()
@@ -39,6 +43,7 @@ const accounts = useAccounts(() => props.workspaceId, { usable: true })
 
 const chosen = ref<string[]>([])
 const picks = ref<Record<string, string[]>>({})
+const mode = ref<PublishMode>('semi')
 const timing = ref<'now' | 'later'>('now')
 const startAt = ref<number | null>(null)
 const interval = ref(0)
@@ -51,6 +56,7 @@ watch(
     if (!open) return
     chosen.value = [...(props.variantIds ?? [])]
     picks.value = {}
+    mode.value = 'semi'
     timing.value = 'now'
     startAt.value = Date.now() + 3600_000
     interval.value = 0
@@ -60,7 +66,7 @@ watch(
 )
 
 /** A changed form is a new request; an unchanged one sent again is the same request. */
-watch([chosen, picks, timing, startAt, interval], () => (key.value = randomId()), { deep: true })
+watch([chosen, picks, mode, timing, startAt, interval], () => (key.value = randomId()), { deep: true })
 
 watch(() => accounts.data.value, preselect)
 
@@ -77,6 +83,19 @@ const options = computed(() =>
 
 function accountsFor(platform: string): Account[] {
   return (accounts.data.value ?? []).filter((a) => a.platform === platform && a.status !== 'disabled')
+}
+
+function official(platform: string): boolean {
+  return platformById(platforms.data.value, platform)?.channel === 'official'
+}
+
+/** Semi-automatic needs a platform page to fill in: only versions for browser platforms have one. */
+const semiPossible = computed(() => selected.value.some((v) => !official(v.platform)))
+const effectiveMode = computed<PublishMode>(() => (semiPossible.value ? mode.value : 'auto'))
+
+/** In semi-automatic mode, official-API accounts cannot be used: they would publish by themselves. */
+function unavailable(platform: string): boolean {
+  return effectiveMode.value === 'semi' && official(platform)
 }
 
 /** One account on a platform is the obvious choice: tick it. */
@@ -113,6 +132,7 @@ const plan = computed(() => {
   const rows: { variant: VariantSummary; account: Account; at: Date | null }[] = []
   const base = timing.value === 'later' && startAt.value ? startAt.value : Date.now()
   for (const v of selected.value) {
+    if (unavailable(v.platform)) continue
     for (const id of picks.value[v.document_id] ?? []) {
       const account = accountsFor(v.platform).find((a) => a.id === id)
       if (account) rows.push({ variant: v, account, at: null })
@@ -141,6 +161,7 @@ async function send() {
   sending.value = true
   try {
     const items = selected.value
+      .filter((v) => !unavailable(v.platform))
       .map((v) => ({ variant_id: v.document_id, account_ids: picks.value[v.document_id] ?? [] }))
       .filter((item) => item.account_ids.length)
     const result = await publish(props.workspaceId, {
@@ -148,8 +169,10 @@ async function send() {
       items,
       start_at: timing.value === 'later' && startAt.value ? new Date(startAt.value).toISOString() : null,
       interval_minutes: interval.value,
+      mode: effectiveMode.value,
     })
-    message.success(result.replayed ? '这些发布已经创建过了' : `已加入发布队列：${result.jobs.length} 条`)
+    const added = effectiveMode.value === 'semi' ? `已安排填写：${result.jobs.length} 条，填好后等你发布` : `已加入发布队列：${result.jobs.length} 条`
+    message.success(result.replayed ? '这些发布已经创建过了' : added)
     emit('published', result.jobs)
     emit('update:show', false)
     await refresh()
@@ -183,14 +206,32 @@ async function send() {
     </section>
 
     <section v-if="selected.length">
-      <h3>2. 用哪些账号</h3>
+      <h3>2. 怎么发</h3>
+      <NRadioGroup v-if="semiPossible" v-model:value="mode" size="small" data-testid="publish-mode">
+        <NRadioButton value="semi" data-testid="publish-mode-semi">半自动：填好等我发</NRadioButton>
+        <NRadioButton value="auto" data-testid="publish-mode-auto">自动发布</NRadioButton>
+      </NRadioGroup>
+      <p class="tp-muted small hint">
+        <template v-if="effectiveMode === 'semi'">
+          执行节点用各账号的浏览器打开平台发布页，填好标题、正文和素材后停在发布前。你在「发布」页打开它核对，自己点发布，再回来标记已发布。
+        </template>
+        <template v-else-if="semiPossible">执行节点填好后直接点发布，看到平台的成功提示才算发出。</template>
+        <template v-else>海外平台通过官方接口直接发布，没有半自动模式。</template>
+      </p>
+    </section>
+
+    <section v-if="selected.length">
+      <h3>3. 用哪些账号</h3>
       <div v-for="v in selected" :key="v.document_id" class="accounts">
         <div class="tp-muted small">{{ platformById(platforms.data.value, v.platform)?.name }} · {{ v.title || v.work_title }}</div>
-        <p v-if="!accountsFor(v.platform).length" class="tp-muted small">
+        <p v-if="unavailable(v.platform)" class="tp-muted small">
+          {{ platformById(platforms.data.value, v.platform)?.name }}通过官方接口发布，只能自动发布。需要发这条请选「自动发布」。
+        </p>
+        <p v-else-if="!accountsFor(v.platform).length" class="tp-muted small">
           没有可以使用的{{ platformById(platforms.data.value, v.platform)?.name }}账号。
           <RouterLink :to="{ name: 'accounts', params: { workspaceId } }">去添加</RouterLink>
         </p>
-        <label v-for="a in accountsFor(v.platform)" :key="a.id" class="account">
+        <label v-for="a in unavailable(v.platform) ? [] : accountsFor(v.platform)" :key="a.id" class="account">
           <NCheckbox
             :checked="(picks[v.document_id] ?? []).includes(a.id)"
             :data-testid="`pick-${a.name}`"
@@ -203,7 +244,7 @@ async function send() {
     </section>
 
     <section v-if="plan.length">
-      <h3>3. 什么时候</h3>
+      <h3>4. 什么时候</h3>
       <NRadioGroup v-model:value="timing" size="small">
         <NRadioButton value="now">现在</NRadioButton>
         <NRadioButton value="later" data-testid="publish-later">定时</NRadioButton>
@@ -232,16 +273,18 @@ async function send() {
         <li v-for="(row, i) in plan" :key="i">
           <span class="title">{{ row.variant.title || row.variant.work_title }}</span>
           <span class="tp-muted">→ {{ row.account.name }}</span>
-          <span class="tp-muted when">{{ row.at ? formatDateTime(row.at) : '立即' }}</span>
+          <span class="tp-muted when">{{ row.at ? formatDateTime(row.at) : '立即' }}{{ effectiveMode === 'semi' ? ' 填写' : '' }}</span>
         </li>
       </ol>
-      <p class="tp-muted small">发出去的是平台稿此刻的内容，会记为一次「提交发布」修订。加入队列后再修改平台稿，不会改变已排队的内容。</p>
+      <p class="tp-muted small">
+        {{ effectiveMode === 'semi' ? '填进平台的' : '发出去的' }}是平台稿此刻的内容，会记为一次「提交发布」修订。加入队列后再修改平台稿，不会改变已排队的内容。
+      </p>
     </section>
 
     <div class="actions">
       <NButton @click="emit('update:show', false)">取消</NButton>
       <NButton type="primary" :disabled="!canSend" :loading="sending" data-testid="publish-submit" @click="send">
-        {{ plan.length ? `加入发布队列（${plan.length} 条）` : '加入发布队列' }}
+        {{ effectiveMode === 'semi' ? '开始填写' : '加入发布队列' }}{{ plan.length ? `（${plan.length} 条）` : '' }}
       </NButton>
     </div>
   </NModal>
@@ -283,6 +326,10 @@ h3 {
 
 .notice {
   margin-top: 8px;
+}
+
+.hint {
+  margin: 6px 0 0;
 }
 
 .accounts {

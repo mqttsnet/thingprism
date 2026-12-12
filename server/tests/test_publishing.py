@@ -308,6 +308,70 @@ def test_an_attempt_that_may_have_submitted_is_never_retried_by_itself(app: Fast
     assert desk.act(job["id"], "retry").status_code == 200
 
 
+def test_a_semi_automatic_post_is_filled_in_and_published_by_a_member(desk: Desk) -> None:
+    """The runner fills the post in and stops before publishing; the member publishes and confirms."""
+    account = desk.account("主号")
+    created = desk.publish(account["id"], mode="semi")
+    assert created.status_code == 201, created.text
+    job = created.json()["jobs"][0]
+    assert job["mode"] == "semi" and job["status"] == "queued"
+    task = desk.runner.next()
+    assert task is not None and task["post"]["hold"] is True
+
+    desk.runner.report(task, "needs_attention", message="内容已经填好，停在了发布前")
+    ready = desk.job(job["id"])
+    assert ready["status"] == "awaiting_confirmation" and ready["phase"] == "manual"
+    assert ready["status_label"] == "待你发布" and ready["message"] == "内容已经填好，停在了发布前"
+    summary = desk.client.get(f"{desk.base}/publish/summary").json()
+    assert summary["ready"] == 1 and summary["counts"]["awaiting_confirmation"] == 1
+    # The filled-in page is the member's until they say what happened: the account waits (R1).
+    state = desk.client.get(f"{desk.base}/accounts/{account['id']}").json()
+    assert state["lease"] is not None
+
+    opened = desk.client.post(f"{desk.base}/publish/jobs/{job['id']}/finish")
+    assert opened.status_code == 201, opened.text
+    session_task = desk.runner.next()
+    assert session_task is not None and session_task["session_kind"] == "finish"
+    desk.runner.end(session_task["session_id"], reason="done", logged_in=True)
+
+    done = desk.act(job["id"], "confirm", published=True, reviewed_attempt=1, url="https://example.com/p/1")
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "succeeded" and done.json()["completed_by"] == "user"
+    assert done.json()["status_label"] == "已发布"
+
+
+def test_a_semi_automatic_post_is_never_submitted_by_the_runner(desk: Desk) -> None:
+    account = desk.account("主号")
+    job = desk.publish(account["id"], mode="semi").json()["jobs"][0]
+    task = desk.runner.next()
+    assert task is not None
+
+    refused = desk.runner.report(task, "submitting")
+    assert refused["ok"] is False and refused["stop"] is True
+    held = desk.job(job["id"])
+    assert held["status"] == "awaiting_confirmation" and held["phase"] == "manual"
+    assert held["status_label"] == "待你发布" and "没有发出" in held["message"]
+    # Its report after the refusal changes nothing.
+    assert desk.runner.report(task, "succeeded")["ok"] is False
+    assert desk.job(job["id"])["status"] == "awaiting_confirmation"
+
+    # Filling it in again: the member says they checked the page first.
+    refill = desk.act(job["id"], "retry")
+    assert refill.status_code == 409 and refill.json()["error"]["code"] == "publish_needs_review"
+    assert desk.act(job["id"], "retry", reviewed_attempt=1).status_code == 200
+    again = desk.runner.next()
+    assert again is not None and again["attempt_no"] == 2 and again["post"]["hold"] is True
+
+
+def test_the_publish_mode_is_part_of_the_request(desk: Desk) -> None:
+    account = desk.account("主号")
+    auto = desk.publish(account["id"], key="req-mode-1")
+    assert auto.status_code == 201 and auto.json()["jobs"][0]["mode"] == "auto"
+    assert desk.runner.next()["post"]["hold"] is False  # type: ignore[index]
+    changed = desk.publish(account["id"], key="req-mode-1", mode="semi")
+    assert changed.status_code == 409 and changed.json()["error"]["code"] == "publish_request_conflict"
+
+
 def test_a_silent_runner_leaves_its_job_for_review(app: FastAPI, desk: Desk) -> None:
     account = desk.account("主号")
     job = desk.publish(account["id"]).json()["jobs"][0]

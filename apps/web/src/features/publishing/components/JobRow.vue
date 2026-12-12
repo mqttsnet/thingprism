@@ -30,6 +30,9 @@ const note = computed(() => props.job.waiting ?? (props.job.status === 'succeede
       <span class="line">
         <strong class="title">{{ job.title || job.work_title || '无标题' }}</strong>
         <NTag :type="STATUS_TONE[job.status]" size="small" round>{{ job.status_label }}</NTag>
+        <NTag v-if="job.mode === 'semi' && job.status !== 'awaiting_confirmation'" size="small" round :bordered="false" data-testid="job-semi">
+          半自动
+        </NTag>
       </span>
       <span class="line tp-muted small">
         <PlatformBadge :short="platformShort" :name="`${platformName} · ${job.account_name}`" size="small" />

@@ -1555,6 +1555,7 @@
       "Category": {
         "enum": [
           "publish_problem",
+          "publish_ready",
           "account_problem",
           "runner_offline",
           "member_joined",
@@ -2964,7 +2965,7 @@
             "type": "array"
           },
           "protocol": {
-            "default": 2,
+            "default": 3,
             "title": "Protocol",
             "type": "integer"
           },
@@ -3966,6 +3967,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -4065,6 +4069,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -4290,6 +4295,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -4386,6 +4394,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -6407,6 +6416,11 @@
             "title": "Format",
             "type": "string"
           },
+          "hold": {
+            "default": false,
+            "title": "Hold",
+            "type": "boolean"
+          },
           "images": {
             "items": {
               "$ref": "#/components/schemas/MediaFile"
@@ -6473,7 +6487,7 @@
             "items": {
               "$ref": "#/components/schemas/Category"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Muted",
             "type": "array"
           }
@@ -7151,6 +7165,10 @@
             "title": "Items",
             "type": "array"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode",
+            "default": "auto"
+          },
           "request_key": {
             "maxLength": 128,
             "minLength": 8,
@@ -7203,6 +7221,15 @@
         "title": "PublishItem",
         "type": "object"
       },
+      "PublishMode": {
+        "description": "Who clicks the platform's final publish button.",
+        "enum": [
+          "auto",
+          "semi"
+        ],
+        "title": "PublishMode",
+        "type": "string"
+      },
       "PublishResult": {
         "properties": {
           "batch_id": {
@@ -7250,6 +7277,11 @@
               }
             ],
             "title": "Next Scheduled At"
+          },
+          "ready": {
+            "default": 0,
+            "title": "Ready",
+            "type": "integer"
           },
           "today_succeeded": {
             "title": "Today Succeeded",

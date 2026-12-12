@@ -10,6 +10,7 @@ EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 class Category(enum.StrEnum):
     PUBLISH_PROBLEM = "publish_problem"
+    PUBLISH_READY = "publish_ready"
     ACCOUNT_PROBLEM = "account_problem"
     RUNNER_OFFLINE = "runner_offline"
     MEMBER_JOINED = "member_joined"
@@ -19,6 +20,7 @@ class Category(enum.StrEnum):
 
 CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.PUBLISH_PROBLEM: ("发布失败或结果待确认", "你创建的发布、你负责的账号；管理员收到全部"),
+    Category.PUBLISH_READY: ("半自动发布已填好，等你发布", "你创建的发布、你负责的账号；管理员收到全部"),
     Category.ACCOUNT_PROBLEM: ("账号需要登录或验证", "你负责的账号；管理员收到全部"),
     Category.RUNNER_OFFLINE: ("执行节点离线", "只发给管理员和所有者"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
@@ -27,7 +29,13 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
 }
 
 FOR_EVERYONE = frozenset(
-    {Category.PUBLISH_PROBLEM, Category.ACCOUNT_PROBLEM, Category.AGENT_APPROVAL, Category.AGENT_REPORT}
+    {
+        Category.PUBLISH_PROBLEM,
+        Category.PUBLISH_READY,
+        Category.ACCOUNT_PROBLEM,
+        Category.AGENT_APPROVAL,
+        Category.AGENT_REPORT,
+    }
 )
 """Categories every member can get; the rest go to admins and owners only."""
 
