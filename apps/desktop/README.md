@@ -5,7 +5,7 @@ The desktop app packages the ThingPrism server and web UI for macOS, Windows and
 Installers for every release are on the [GitHub releases page](https://github.com/mqttsnet/thingprism/releases/latest), with a `SHA256SUMS.txt`.
 
 > [!IMPORTANT]
-> macOS builds are signed with a Developer ID and notarized when the repository has the Apple secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; setup in [docs/release-maintenance.md](../../docs/release-maintenance.md)), through `scripts/macos-signing.sh`. Without them a build has an ad-hoc signature only and Gatekeeper blocks a downloaded copy: after the first attempt to open it, choose **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once. The Release workflow refuses to publish such a build unless it is run with **unsigned-macos** ticked. Windows builds are not signed and show a SmartScreen prompt. Automatic updates will be added later.
+> macOS builds are signed with a Developer ID and notarized when the repository has the Apple secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; setup in [docs/release-maintenance.md](../../docs/release-maintenance.md)), through `scripts/macos-signing.sh`. Without them a build has an ad-hoc signature only and Gatekeeper blocks a downloaded copy: after the first attempt to open it, choose **Open Anyway** under **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once. The Release workflow refuses to publish such a build unless it is run with **unsigned-macos** ticked. Windows builds are not signed and show a SmartScreen prompt. Installed apps update themselves from the update dialog, except `.deb` and `.rpm` (see [Updates](#updates)).
 
 ## How it works
 
@@ -21,14 +21,32 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 - On first run the shell opens the setup page with the setup token already filled in.
 - The server stops by itself when its standard input closes. This happens whenever the shell exits, including when it crashes or is killed, so no server is left holding the database.
 - Only one instance runs at a time. Opening the app again focuses the existing window.
-- The pages served by the sidecar get no Tauri permissions.
+- The pages served by the sidecar get one Tauri permission set only: the four update commands below, granted at start to the main window on `http://127.0.0.1:<port>/*` (`allow_web_ui` in `src-tauri/src/main.rs`; the permissions come from `src-tauri/build.rs`).
 - On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement: the Developer ID signed app needs it just the same.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
 | Data | `~/Library/Application Support/com.mqttsnet.thingprism` | `%APPDATA%\com.mqttsnet.thingprism` | `~/.local/share/com.mqttsnet.thingprism` |
 | Server log | `~/Library/Logs/com.mqttsnet.thingprism/server.log` | `%LOCALAPPDATA%\com.mqttsnet.thingprism\logs\server.log` | `~/.local/share/com.mqttsnet.thingprism/logs/server.log` |
+| Update log | `~/Library/Logs/com.mqttsnet.thingprism/update.log` | `%LOCALAPPDATA%\com.mqttsnet.thingprism\logs\update.log` | `~/.local/share/com.mqttsnet.thingprism/logs/update.log` |
 | Packages | `.dmg` (Apple silicon, Intel) | NSIS `-setup.exe`, `.msi` (x64) | `.deb`, `.rpm`, `.AppImage` (x64, arm64) |
+
+## Updates
+
+The update dialog of the web UI (`apps/web/src/app/updates/`) asks the shell whether it can update itself, through the commands `update_state`, `update_check`, `update_download` and `update_install` (`src-tauri/src/update.rs`, on [tauri-plugin-updater](https://v2.tauri.app/plugin/updater/)). When it can, the dialog offers **Update now**: the shell downloads the update in the background and checks its signature, and after the user chooses **Install and restart** it stops the server (closing its stdin, so that it releases the data folder), installs the update and starts the new version on the same data. If anything fails, the current version keeps running and the dialog offers the installers instead.
+
+- Supported: the macOS app in a writable folder (not run from the disk image or translocated), the Windows NSIS and MSI installs, and the Linux AppImage. `.deb` and `.rpm` installs are left to the package manager.
+- The app trusts one update key, `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. A build with an empty key (any local build until the key is committed) never updates itself. Setting up the key: [docs/release-maintenance.md](../../docs/release-maintenance.md).
+- The app reads `latest-<os>-<arch>-<installer>.json`, then `latest.json`, from the latest GitHub release (`plugins.updater.endpoints`). Installed apps keep these addresses: never change them.
+- `ThingPrism --update` checks, downloads and installs without asking, also when the app is already running. Each step is written to `update.log`.
+
+### Update test
+
+```bash
+bash apps/desktop/scripts/updated.sh <older.AppImage> <new.AppImage>
+```
+
+This installs an older AppImage into `~/Applications`, completes first-run setup, updates it with `--update` to the new one (which needs its `.sig` next to it), and checks that the server stopped before the install, that the AppImage was replaced, and that the new version started on the same data. The older build is the same commit built as version 0.0.0, looking for updates at `http://127.0.0.1:18790/`, where `scripts/update-smoke.mjs` serves the update manifest. The Installers workflow runs it after every desktop build.
 
 ## Build
 
@@ -78,7 +96,7 @@ This installs a package the way a user does and runs the smoke test on the insta
 
 ## Releases
 
-`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow, then installs and starts each package on a clean runner. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
+`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow, then installs and starts each package on a clean runner. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release, together with its update packages (the macOS `.app.tar.gz`, the Windows installers, the AppImage) and their `.sig` signatures. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, writes the update manifests (`scripts/release/updater-manifest.mjs`) and checks every signature in them, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
 
 ## Development
 
