@@ -7,6 +7,7 @@ type User = Schemas['UserOut']
 type Workspace = Schemas['WorkspaceOut']
 export type SetupForm = Schemas['SetupIn']
 export type RegisterForm = Schemas['RegisterIn']
+export type RegisterResult = Schemas['RegisterOut']
 
 /** Who is logged in, which workspaces they belong to, and whether first-run setup is pending. */
 export const useSession = defineStore('session', () => {
@@ -33,8 +34,18 @@ export const useSession = defineStore('session', () => {
     loaded.value = true
   }
 
-  async function login(email: string, password: string): Promise<void> {
-    await unwrap(api.POST('/api/auth/login', { body: { email, password } }))
+  /** The password step. Returns true when the account uses two-step sign-in and a code is needed
+   * next (`finishLogin`); no session exists until then. */
+  async function login(email: string, password: string): Promise<boolean> {
+    const result = await unwrap(api.POST('/api/auth/login', { body: { email, password } }))
+    if (result.mfa_required) return true
+    await load()
+    return false
+  }
+
+  /** The second step: a code from the authenticator app, or a recovery code. */
+  async function finishLogin(code: string): Promise<void> {
+    await unwrap(api.POST('/api/auth/login/mfa', { body: { code } }))
     await load()
   }
 
@@ -43,9 +54,11 @@ export const useSession = defineStore('session', () => {
     await load()
   }
 
-  async function register(form: RegisterForm): Promise<void> {
-    await unwrap(api.POST('/api/register', { body: form }))
-    await load()
+  /** Signs the new user in, unless the account waits for a platform admin's approval (`pending`). */
+  async function register(form: RegisterForm): Promise<RegisterResult> {
+    const result = await unwrap(api.POST('/api/register', { body: form }))
+    if (!result.pending) await load()
+    return result
   }
 
   async function logout(): Promise<void> {
@@ -53,5 +66,17 @@ export const useSession = defineStore('session', () => {
     await load()
   }
 
-  return { loaded, setupRequired, user, workspaces, defaultWorkspaceId, load, login, setup, register, logout }
+  return {
+    loaded,
+    setupRequired,
+    user,
+    workspaces,
+    defaultWorkspaceId,
+    load,
+    login,
+    finishLogin,
+    setup,
+    register,
+    logout,
+  }
 })

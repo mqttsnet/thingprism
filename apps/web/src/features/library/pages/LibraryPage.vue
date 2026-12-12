@@ -86,4 +86,19 @@ async function create() {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 20px;
 }
+
+@media (max-width: 760px) {
+  .filters {
+    margin-bottom: 12px;
+  }
+
+  .search {
+    width: 100%;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
 </style>

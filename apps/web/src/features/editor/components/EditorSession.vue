@@ -469,7 +469,7 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
 
 .toolbar-wrap {
   position: sticky;
-  top: 0;
+  top: var(--tp-sticky-top, 0px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -555,5 +555,43 @@ const exportOptions = EXPORT_FORMATS.map((f) => ({ key: f.key, label: f.label })
   border-top: 1px solid var(--tp-border);
   font-size: 12px;
   text-align: right;
+}
+
+/* Phones: one row of tools that scrolls sideways, the save state under it, and the AI assistant as
+   a full-screen sheet over the page. */
+@media (max-width: 760px) {
+  .toolbar-wrap {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 6px 8px;
+  }
+
+  .toolbar-wrap > :first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .status {
+    flex: 1 1 100%;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .sheet {
+    padding: 16px 16px 24px;
+  }
+
+  .title-input {
+    font-size: 24px;
+  }
+
+  .assistant-pane {
+    top: var(--tp-sticky-top, 0px);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    border-radius: 0;
+  }
 }
 </style>

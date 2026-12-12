@@ -48,11 +48,18 @@ const title = computed(() => props.work.title || '未命名作品')
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
-.work-card:hover,
 .work-card:focus-visible {
   transform: translateY(-2px);
   border-color: var(--tp-primary);
   outline: none;
+}
+
+/* Touch screens keep :hover on the last tapped card, so only real pointers get it. */
+@media (hover: hover) {
+  .work-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--tp-primary);
+  }
 }
 
 .cover {
@@ -111,5 +118,35 @@ h3.untitled {
   gap: 4px 12px;
   font-size: 12px;
   color: var(--tp-text-muted);
+}
+
+/* Phones: a list row with the cover as a thumbnail, so a screen shows several works. */
+@media (max-width: 760px) {
+  .work-card {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .work-card:hover,
+  .work-card:focus-visible {
+    transform: none;
+  }
+
+  .cover {
+    flex: none;
+    width: 96px;
+    aspect-ratio: auto;
+  }
+
+  .initial {
+    font-size: 30px;
+  }
+
+  .body {
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    padding: 12px 14px;
+  }
 }
 </style>

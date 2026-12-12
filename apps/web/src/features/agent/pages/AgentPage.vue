@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconCalendarRepeat, IconRobot, IconSparkles } from '@tabler/icons-vue'
+import { IconCalendarRepeat, IconPlugConnected, IconRobot, IconSparkles } from '@tabler/icons-vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   NAlert,
@@ -314,7 +314,8 @@ const tasks = useTasks(workspaceId, () => ({
             data-testid="agent-task-row"
             :data-status="t.status"
           >
-            <IconRobot :size="18" class="task-icon" />
+            <IconPlugConnected v-if="t.source === 'mcp'" :size="18" class="task-icon" />
+            <IconRobot v-else :size="18" class="task-icon" />
             <div class="task-main">
               <strong>{{ t.title }}</strong>
               <span class="tp-muted small">

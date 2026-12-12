@@ -6,13 +6,18 @@ from fastapi import APIRouter, Depends, Request
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.channels import service as channels
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import ImportIn, ImportResult, JobMetrics, ManualIn
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["metrics"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.PUBLISHING))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["metrics"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
 

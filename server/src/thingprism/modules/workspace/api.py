@@ -2,23 +2,25 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from thingprism.core.config import Settings
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict, ErrorResponse
+from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict, ErrorResponse, TooManyRequests
+from thingprism.core.ratelimit import RateLimit
 from thingprism.integrations.mail import Mailer, MailError
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
     CodeRequest,
     CodeSent,
     RegisterIn,
-    RegistrationSettings,
+    RegisterOut,
+    RegistrationStatus,
     UserOut,
 )
 from thingprism.modules.notifications import service as notifications
 
-from . import service
+from . import permissions, service
 from .schemas import (
     InvitationAccept,
     InvitationCreate,
@@ -27,6 +29,7 @@ from .schemas import (
     InvitationOut,
     MemberOut,
     MemberUpdate,
+    PermissionOut,
     Role,
     SetupIn,
     SetupStatus,
@@ -45,8 +48,14 @@ def setup_status(session: DB) -> SetupStatus:
 @router.post("/setup", operation_id="runSetup")
 def setup(body: SetupIn, request: Request, response: Response, session: DB) -> UserOut:
     settings: Settings = request.app.state.settings
-    user = service.run_setup(session, body, request.app.state.setup_token)
-    token = identity.start_session(session, user, settings.session_days)
+    user = service.run_setup(
+        session,
+        body,
+        request.app.state.setup_token,
+        mail_configured=request.app.state.system_mailer is not None,
+    )
+    identity.record_signup(session, user, "setup")
+    token = identity.start_session(session, user, settings.session_days, method="setup")
     identity.set_session_cookies(response, token, days=settings.session_days, secure=settings.cookie_secure)
     request.app.state.setup_token = None
     (settings.data_dir / "setup-token").unlink(missing_ok=True)
@@ -54,9 +63,26 @@ def setup(body: SetupIn, request: Request, response: Response, session: DB) -> U
 
 
 @router.get("/register", operation_id="getRegistrationStatus")
-def registration_status(session: DB) -> RegistrationSettings:
-    """Whether people may sign up here, and with which address domains."""
-    return identity.registration_settings(session)
+def registration_status(
+    session: DB, invite: Annotated[str | None, Query(max_length=40)] = None
+) -> RegistrationStatus:
+    """Whether a visitor (with the code of the sign-up link they opened, if any) may sign up, and how."""
+    return identity.registration_status(session, invite)
+
+
+def _client(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _limit(request: Request, kind: str) -> tuple[RateLimit, str]:
+    limits: dict[str, RateLimit] = request.app.state.signup_limits
+    key = f"{kind}:{_client(request)}"
+    wait = limits[kind].wait(key)
+    if wait:
+        raise TooManyRequests(
+            "这个网络注册太频繁了，请稍后再试", code="signup_limit", details={"retry_after": wait}
+        )
+    return limits[kind], key
 
 
 @router.post(
@@ -67,11 +93,13 @@ def registration_status(session: DB) -> RegistrationSettings:
 )
 def send_registration_code(body: CodeRequest, request: Request, session: DB) -> CodeSent:
     """Email a six-digit code to an address that may register."""
-    email = identity.registration_check(session, body.email)
+    limit, key = _limit(request, "code")
+    email = identity.registration_check(session, body.email, body.invite).email
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
         raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="mail_not_configured")
     code = identity.new_code(session, email)
+    limit.hit(key)
     try:
         mailer.send(identity.code_message(email, code))
     except MailError as exc:
@@ -84,15 +112,40 @@ def send_registration_code(body: CodeRequest, request: Request, session: DB) -> 
     )
 
 
-@router.post("/register", operation_id="register")
-def register(body: RegisterIn, request: Request, response: Response, session: DB) -> UserOut:
-    """Create the account and its own workspace, then sign in."""
+@router.post(
+    "/register",
+    operation_id="register",
+    responses={429: {"model": ErrorResponse, "description": "Too many sign-ups from this network"}},
+)
+def register(body: RegisterIn, request: Request, response: Response, session: DB) -> RegisterOut:
+    """Create the account. It gets its own workspace and is signed in, unless it has to wait for a
+    platform admin's approval (``pending``): then the workspace comes with the approval."""
+    limit, key = _limit(request, "register")
     settings: Settings = request.app.state.settings
-    user = identity.register(session, body)
-    service.create_workspace(session, user)
-    token = identity.start_session(session, user, settings.session_days)
-    identity.set_session_cookies(response, token, days=settings.session_days, secure=settings.cookie_secure)
-    return user
+    user, pending = identity.register(session, body)
+    limit.hit(key)
+    if not pending:
+        service.create_workspace(session, user)
+        token = identity.start_session(session, user, settings.session_days, method="register")
+        identity.set_session_cookies(
+            response, token, days=settings.session_days, secure=settings.cookie_secure
+        )
+    return RegisterOut(user=user, pending=pending)
+
+
+@router.get("/roles", operation_id="listPermissions")
+def list_permissions(_: identity.CurrentUser) -> list[PermissionOut]:
+    """What each workspace role may do (the permission catalogue and the five presets)."""
+    return [
+        PermissionOut(
+            key=p.key,
+            label=p.label,
+            risk=p.risk.value,
+            feature=permissions.feature_of(p.key),
+            roles=[r for r in Role if p.key in permissions.ROLE_PERMISSIONS[r]],
+        )
+        for p in permissions.PERMISSIONS
+    ]
 
 
 @router.get("/workspaces", operation_id="listWorkspaces")
@@ -176,7 +229,8 @@ def accept_invitation(
     member, workspace_id, created = service.accept_invitation(session, token, user, body)
     if created:
         settings: Settings = request.app.state.settings
-        session_token = identity.start_session(session, member, settings.session_days)
+        identity.record_signup(session, member, "invitation", workspace_id=str(workspace_id))
+        session_token = identity.start_session(session, member, settings.session_days, method="invitation")
         identity.set_session_cookies(
             response, session_token, days=settings.session_days, secure=settings.cookie_secure
         )

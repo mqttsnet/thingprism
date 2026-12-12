@@ -1,4 +1,4 @@
-"""Publishing rules R1–R7 (docs/product-blueprint.md §2), driven through the HTTP API and the
+"""Publishing rules R1–R7, driven through the HTTP API and the
 runner protocol the way a remote runner uses it."""
 
 import json
@@ -127,11 +127,14 @@ class Desk:
         self.runner.end(task["session_id"], reason="done", logged_in=True)
 
     def publish(self, *account_ids: str, key: str | None = None, **extra: Any) -> Any:
+        # One version to several accounts needs the member's confirmation; these tests give it.
+        confirmed = ["same_content_accounts"] if len(account_ids) > 1 else []
         return self.client.post(
             f"{self.base}/publish",
             json={
                 "request_key": key or f"req-{uuid.uuid4()}",
                 "items": [{"variant_id": self.variant.document_id, "account_ids": list(account_ids)}],
+                "confirmed": confirmed,
                 **extra,
             },
         )

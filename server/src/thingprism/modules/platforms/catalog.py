@@ -37,6 +37,12 @@ class Platform:
     region: str = "cn"
     count_wide: bool = False
     """Wide (CJK) characters count twice against ``text_max`` (X)."""
+    declarations: tuple[str, ...] = ("original", "ai")
+    """The ``declaration`` choices the platform offers, besides not declaring."""
+    automation_note: str = ""
+    """What the platform's rules say about publishing through a tool, shown where 怎么发 is chosen."""
+    semi_recommended: bool = False
+    """Suggest semi-automatic publishing (a member clicks 发布 on the platform)."""
 
 
 FORMAT_LABELS = {FormatKind.GALLERY: "图文", FormatKind.VIDEO: "视频", FormatKind.GOODS: "闲置宝贝"}
@@ -54,8 +60,16 @@ OPTION_LABELS = {
 OPTION_CHOICES: dict[PostOption, tuple[tuple[str, str], ...]] = {
     PostOption.VISIBILITY: (("default", "平台默认"), ("public", "公开"), ("private", "仅自己可见")),
     PostOption.ALLOW_DOWNLOAD: (("default", "平台默认"), ("allow", "允许下载"), ("disallow", "不允许下载")),
-    PostOption.DECLARATION: (("default", "不声明"), ("original", "声明原创")),
+    PostOption.DECLARATION: (("default", "不声明"), ("original", "声明原创"), ("ai", "内容由 AI 生成")),
 }
+
+THIRD_PARTY_TOOLS = (
+    "{name}的用户协议不允许用未经授权的第三方工具登录或使用账号，"
+    "网页代发（无论脚本还是 AI）都可能被判定违规，被限流甚至封号，账号风险由你承担。"
+    "自动发布连「发布」也由 ThingPrism 点，风险最高；"
+    "半自动只填写，由你本人核对后点发布，风险低一些，但填写同样是工具在操作。"
+    "规则以平台最新版本为准。"
+)
 
 PLATFORMS: tuple[Platform, ...] = (
     Platform(
@@ -78,6 +92,9 @@ PLATFORMS: tuple[Platform, ...] = (
             "话题放在正文末尾，3 到 5 个最常见",
             "首图建议竖版 3:4",
         ),
+        automation_note=THIRD_PARTY_TOOLS.format(name="小红书")
+        + "小红书在整治由工具自动生成、自动发布的「AI 托管」账号，建议半自动。",
+        semi_recommended=True,
     ),
     Platform(
         id="douyin",
@@ -100,6 +117,8 @@ PLATFORMS: tuple[Platform, ...] = (
             "封面建议竖版 9:16",
         ),
         preview="video",
+        automation_note=THIRD_PARTY_TOOLS.format(name="抖音"),
+        semi_recommended=True,
     ),
     Platform(
         id="kuaishou",
@@ -121,6 +140,8 @@ PLATFORMS: tuple[Platform, ...] = (
             "语气接地气，少用书面语",
         ),
         preview="video",
+        automation_note=THIRD_PARTY_TOOLS.format(name="快手"),
+        semi_recommended=True,
     ),
     Platform(
         id="xianyu",
@@ -139,6 +160,8 @@ PLATFORMS: tuple[Platform, ...] = (
             "最多 9 张图，第一张作为主图",
         ),
         preview="goods",
+        automation_note=THIRD_PARTY_TOOLS.format(name="闲鱼") + "闲鱼宝贝 ThingPrism 只填写，从不替你提交。",
+        semi_recommended=True,
     ),
     # Outside mainland China: published through each platform's official API (integrations/official).
     Platform(
@@ -255,7 +278,8 @@ PLATFORMS: tuple[Platform, ...] = (
         text_max=5000,
         tags_max=15,
         cover_ratios=("16:9",),
-        options=(PostOption.VISIBILITY,),
+        options=(PostOption.VISIBILITY, PostOption.DECLARATION),
+        declarations=("ai",),
         tips=(
             "标题不超过 100 字，关键词放前面",
             "描述前两行会显示在搜索结果里",

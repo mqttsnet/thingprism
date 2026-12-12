@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
-import { captions, captionValues, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png, unzip } from './support'
+import { captions, captionValues, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test, unzip } from './support'
 
 /**
- * M1 acceptance (docs/claude-handoff.md): a Chinese work with two images goes through save,
+ * M1 acceptance: a Chinese work with two images goes through save,
  * close, reopen and export with image order and captions intact; two windows editing the same
  * paragraph detect the conflict and the other text can be recovered; images in use cannot be
  * deleted; everything is still there after the container is rebuilt (@persisted).

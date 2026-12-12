@@ -41,7 +41,7 @@ from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import OfficialTask
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import MediaFile, Report, ReportState
 
@@ -386,7 +386,9 @@ def finish_connect(
         return Finished(None, None, "你已不是这个工作区的成员")
     if ROLE_RANK[role] < ROLE_RANK[Role.OPERATOR]:
         return Finished(workspace_id, account_id, "当前角色无权授权账号")
-    ctx = WorkspaceContext(workspace_id=workspace_id, user=user, role=role)
+    ctx = workspace.context(session, workspace_id, user, role)
+    if Feature.ACCOUNTS not in ctx.features:
+        return Finished(workspace_id, account_id, "这个工作区没有开通「账号与环境」")
     try:
         account = accounts.require_use(session, ctx, account_id)
     except AppError as exc:

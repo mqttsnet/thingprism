@@ -1,10 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MOCK_HOST, MOCK_MODELS, MOCK_PORT, MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { addModelService, addToSelect, captions, captionValues, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png } from './support'
+import { addModelService, addToSelect, captions, captionValues, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test } from './support'
 
 /**
- * M2 acceptance (docs/claude-handoff.md), with every model reply scripted by the mock service:
+ * M2 acceptance, with every model reply scripted by the mock service:
  * without a model the assistant explains why and manual editing keeps working; a wrong service
  * address fails clearly and recovers after the admin fixes it (the synthetic key is kept);
  * a polish suggestion is written to the text only when accepted, with revisions before and after,

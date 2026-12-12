@@ -1,6 +1,6 @@
 [project]
 name = "thingprism"
-version = "0.0.5"
+version = "0.0.6"
 description = "ThingPrism server: content studio API, scheduler and browser runner"
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,6 +19,9 @@ dependencies = [
     "pypdf>=7.3,<8",
     "python-docx>=1.2,<2",
     "playwright>=1.55,<2",
+    # Time zones of AI tasks and schedules where the system has no time-zone database: Windows, the
+    # frozen desktop server, slim Linux images. zoneinfo uses the system's first.
+    "tzdata>=2025.2",
 ]
 
 [project.scripts]

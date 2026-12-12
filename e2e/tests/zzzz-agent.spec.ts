@@ -1,7 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { type APIRequestContext, type Page } from '@playwright/test'
 
 import { MockServices } from './mock-services'
-import { createFromMenu, nav, openWorkspace } from './support'
+import { createFromMenu, expect, nav, openWorkspace, test } from './support'
 
 /**
  * AI 任务 and MCP. A member asks for a post; the agent (a scripted model calling ThingPrism's tools)
@@ -111,6 +111,7 @@ test('@fresh an AI task asks before it publishes, and a follow-up cancels the po
     await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: 30_000 })
     await expect(page.getByTestId('agent-result')).toContainText(`已安排「${TITLE}」后天发到${ACCOUNT}`)
     expect(mock.generations()).toHaveLength(3)
+    await expect(page.getByTestId('agent-usage')).toHaveText('模型请求 3 次 · 3.6k → 240 token')
 
     // The report's link opens the queue in the app, where the post waits for its time.
     await page.getByTestId('agent-result').getByRole('link', { name: '查看发布队列' }).click()

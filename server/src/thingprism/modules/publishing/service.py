@@ -1,6 +1,6 @@
 """Publishing: snapshots, jobs and attempts.
 
-Rules (docs/product-blueprint.md §2):
+Rules:
 
 - R1 a job runs only while it holds its account's lease, taken when a runner claims it.
 - R2 a submission carries a request key; the same key with the same content returns the jobs it
@@ -37,7 +37,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.media import service as media
 from thingprism.modules.media.schemas import AssetRef, HolderType
 from thingprism.modules.platforms import service as platforms
-from thingprism.modules.platforms.schemas import IssueLevel
+from thingprism.modules.platforms.schemas import Issue, IssueLevel
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import (
     Ack,
@@ -58,6 +58,7 @@ from .schemas import (
     SEMI_READY_LABEL,
     AttemptFact,
     AttemptOut,
+    Confirmation,
     ConfirmIn,
     HistoryIn,
     JobCounts,
@@ -70,6 +71,8 @@ from .schemas import (
     OfficialTask,
     Phase,
     PostRef,
+    PublishCheck,
+    PublishCheckIn,
     PublishIn,
     PublishMode,
     PublishResult,
@@ -94,6 +97,39 @@ class RequestConflict(Conflict):
         super().__init__(
             "这个发布请求已经提交过，但内容不同。请重新打开发布窗口再提交。", code="publish_request_conflict"
         )
+
+
+SAME_CONTENT = "same_content_accounts"
+
+
+class NeedsConfirmation(Conflict):
+    def __init__(self, pending: list[Confirmation]) -> None:
+        super().__init__(
+            f"发布前有 {len(pending)} 项提醒需要你确认",
+            code="needs_confirmation",
+            details={"confirmations": [c.model_dump(mode="json") for c in pending]},
+        )
+
+
+def confirmations(platform: str, issues: list[Issue], accounts_count: int) -> list[Issue]:
+    """The compliance warnings a member confirms before a version with these issues goes to this
+    many accounts of its platform."""
+    found = [issue for issue in issues if issue.confirm and issue.level == IssueLevel.WARNING]
+    if accounts_count > 1:
+        name = platforms.platform_name(platform)
+        found.append(
+            Issue(
+                code=SAME_CONTENT,
+                level=IssueLevel.WARNING,
+                field="accounts",
+                message=(
+                    f"同一篇内容发到{name}的 {accounts_count} 个账号。平台会把多个账号发相同内容当作搬运"
+                    "或营销号，可能限流或处罚；建议每个账号单独改写，或只发一个账号"
+                ),
+                confirm=True,
+            )
+        )
+    return found
 
 
 class NeedsReview(Conflict):
@@ -168,7 +204,27 @@ def _signature(data: PublishIn, hashes: dict[uuid.UUID, str]) -> str:
     if data.mode != PublishMode.AUTO:
         # Only when set, so requests stored before modes existed keep their signature.
         canonical["mode"] = data.mode.value
+    if data.confirmed:
+        canonical["confirmed"] = sorted(set(data.confirmed))
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
+
+
+def check(session: Session, ctx: WorkspaceContext, data: PublishCheckIn) -> PublishCheck:
+    """The compliance warnings of these platform versions as they are now. Records nothing."""
+    found: list[Confirmation] = []
+    for item in data.items:
+        v = content.variant_review(session, ctx, item.variant_id)
+        found += [
+            Confirmation(
+                variant_id=v.document_id,
+                platform=v.platform,
+                title=v.title or v.work_title,
+                code=issue.code,
+                message=issue.message,
+            )
+            for issue in confirmations(v.platform, v.issues, len(dict.fromkeys(item.account_ids)))
+        ]
+    return PublishCheck(confirmations=found)
 
 
 def _replay(session: Session, ctx: WorkspaceContext, request: PublishRequest) -> PublishResult:
@@ -220,6 +276,7 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
         raise AppError(f"一次最多发布 {MAX_JOBS} 条", code="too_many_jobs")
 
     plans: list[tuple[Publication, list[uuid.UUID]]] = []
+    pending: list[Confirmation] = []
     for item in data.items:
         pub = content.publication(session, ctx, item.variant_id)
         errors = [issue for issue in pub.issues if issue.level == IssueLevel.ERROR]
@@ -244,7 +301,20 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
                 f"{platforms.platform_name(pub.platform)}通过官方接口发布，没有半自动模式，请选择自动发布",
                 code="semi_auto_unsupported",
             )
+        pending += [
+            Confirmation(
+                variant_id=pub.document_id,
+                platform=pub.platform,
+                title=pub.title or pub.work_title,
+                code=issue.code,
+                message=issue.message,
+            )
+            for issue in confirmations(pub.platform, pub.issues, len(account_ids))
+            if issue.code not in data.confirmed
+        ]
         plans.append((pub, account_ids))
+    if pending:
+        raise NeedsConfirmation(pending)
 
     batch_id = uuid.uuid4()
     jobs: list[PublishJob] = []
@@ -315,6 +385,8 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
                     "platform": pub.platform,
                     "scheduled_at": job.scheduled_at.isoformat() if job.scheduled_at else None,
                     "mode": job.mode,
+                    "confirmed": [i.code for i in confirmations(pub.platform, pub.issues, len(account_ids))],
+                    "ai_generated": pub.ai_generated,
                 },
             )
     request.job_ids = [str(job.id) for job in jobs]

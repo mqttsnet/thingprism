@@ -18,6 +18,15 @@ class AuditGroup(enum.StrEnum):
     SETTINGS = "settings"
 
 
+class AuditSource(enum.StrEnum):
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them."""
+
+    MEMBER = "member"
+    AGENT = "agent"
+    SCHEDULE = "schedule"
+    MCP = "mcp"
+
+
 ACTION_LABELS: dict[str, str] = {
     "member.invited": "邀请成员",
     "member.invitation_revoked": "撤销邀请",
@@ -52,6 +61,7 @@ ACTION_LABELS: dict[str, str] = {
     "runner.deleted": "删除执行节点",
     "publish.enqueued": "加入发布队列",
     "legacy.imported": "从旧版导入",
+    "content.ai_label_cleared": "去掉 AI 生成内容标记",
     "publish.cancelled": "取消发布",
     "publish.retried": "重试发布",
     "publish.rescheduled": "修改发布时间",
@@ -68,6 +78,9 @@ ACTION_LABELS: dict[str, str] = {
     "settings.official_apps_changed": "修改海外平台接入",
     "mcp.token_created": "创建 MCP 令牌",
     "mcp.token_revoked": "撤销 MCP 令牌",
+    "announcement.published": "发布公告",
+    "announcement.updated": "修改公告",
+    "announcement.withdrawn": "撤回公告",
 }
 
 
@@ -97,9 +110,75 @@ class AuditEventOut(BaseModel):
     account_id: uuid.UUID | None
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
+    via: str | None
+    """``agent:<task>``, ``schedule:<schedule>`` or ``mcp:<token>``; empty when a member acted on a page."""
+    via_label: str | None
+    """「AI 助手 · 本周复盘」, 「MCP · Claude Desktop」…"""
     created_at: datetime
 
 
 class AuditPage(BaseModel):
     items: list[AuditEventOut]
+    total: int
+
+
+# ---------------------------------------------------------------- the installation's security log
+
+
+class SecurityGroup(enum.StrEnum):
+    """Filters on the security log; an action's group is the part before the dot."""
+
+    AUTH = "auth"
+    ADMIN = "admin"
+    SYSTEM = "system"
+
+
+SECURITY_ACTION_LABELS: dict[str, str] = {
+    "auth.login": "登录",
+    "auth.login_failed": "登录失败",
+    "auth.mfa_failed": "两步验证失败",
+    "auth.recovery_code_used": "使用恢复码",
+    "auth.password_changed": "修改密码",
+    "auth.mfa_enabled": "开启两步验证",
+    "auth.mfa_disabled": "关闭两步验证",
+    "auth.recovery_codes_reset": "重新生成恢复码",
+    "auth.session_revoked": "下线设备",
+    "auth.identity_linked": "绑定登录方式",
+    "auth.identity_unlinked": "解除登录方式",
+    "auth.registered": "注册",
+    "admin.user_created": "新建用户",
+    "admin.user_updated": "修改用户",
+    "admin.password_reset": "重置密码",
+    "admin.mfa_reset": "重置两步验证",
+    "admin.user_approved": "通过注册审核",
+    "admin.user_rejected": "拒绝注册",
+    "admin.workspace_created": "为用户新建工作区",
+    "admin.registration_changed": "修改注册设置",
+    "admin.signup_link_created": "新建注册链接",
+    "admin.signup_link_revoked": "作废注册链接",
+    "admin.workspace_plan_changed": "修改工作区功能与上限",
+    "admin.workspace_defaults_changed": "修改新工作区默认设置",
+    "system.setup": "首次初始化",
+}
+
+SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed"})
+
+
+class SecurityEventOut(BaseModel):
+    id: uuid.UUID
+    action: str
+    action_label: str
+    failed: bool
+    user_id: uuid.UUID | None
+    email: str
+    actor_id: uuid.UUID | None
+    actor_name: str
+    ip: str | None
+    user_agent: str
+    details: dict[str, Any]
+    created_at: datetime
+
+
+class SecurityEventPage(BaseModel):
+    items: list[SecurityEventOut]
     total: int

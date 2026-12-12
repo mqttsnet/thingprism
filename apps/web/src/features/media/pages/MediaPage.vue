@@ -331,4 +331,10 @@ function remove(asset: Asset) {
   margin: 12px 0 0;
   font-size: 13px;
 }
+
+@media (max-width: 760px) {
+  .search {
+    width: 100%;
+  }
+}
 </style>

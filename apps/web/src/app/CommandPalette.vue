@@ -7,12 +7,13 @@ import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSession } from './auth/session'
 import { featureCommands, matches, runCommand, searchProviders, type CommandContext } from './commands'
 import { atLeast, navTree, settingsTree } from './navigation'
+import { enabled } from './workspaceFeatures'
 
 /**
  * ⌘K: one box to jump to any page or setting, start any 新建 action, or open a work, asset or
  * source by name. Arrow keys move, Enter opens, Esc closes.
  */
-const props = defineProps<{ workspaceId: string; role?: string; context: CommandContext }>()
+const props = defineProps<{ workspaceId: string; role?: string; features?: string[]; context: CommandContext }>()
 const show = defineModel<boolean>('show', { required: true })
 const router = useRouter()
 const session = useSession()
@@ -39,7 +40,7 @@ function go(to: RouteLocationRaw) {
 }
 
 const pages = computed<Item[]>(() => [
-  ...navTree(router.getRoutes(), props.role).flatMap((section) =>
+  ...navTree(router.getRoutes(), props.role, props.features).flatMap((section) =>
     section.pages.map((page) => ({
       id: `page:${page.key}`,
       group: '页面',
@@ -49,7 +50,7 @@ const pages = computed<Item[]>(() => [
       open: go({ name: page.key, params: { workspaceId: props.workspaceId } }),
     })),
   ),
-  ...settingsTree(router.getRoutes(), props.role, session.user?.is_superadmin).flatMap((group) =>
+  ...settingsTree(router.getRoutes(), props.role, session.user?.platform_role, props.features).flatMap((group) =>
     group.pages.map((page) => ({
       id: `settings:${page.key}`,
       group: '设置',
@@ -63,7 +64,7 @@ const pages = computed<Item[]>(() => [
 
 const commands = computed<Item[]>(() =>
   featureCommands
-    .filter((c) => atLeast(props.role, c.minRole))
+    .filter((c) => atLeast(props.role, c.minRole) && enabled(c.feature, props.features))
     .map((c) => ({
       id: `command:${c.id}`,
       group: c.group === 'create' ? '新建' : '操作',
@@ -109,7 +110,7 @@ watch(query, (q) => {
   searching.value = true
   const current = ++generation
   timer = setTimeout(async () => {
-    const providers = searchProviders.filter((p) => atLeast(props.role, p.minRole))
+    const providers = searchProviders.filter((p) => atLeast(props.role, p.minRole) && enabled(p.feature, props.features))
     const results = await Promise.all(
       providers.map(async (provider) => {
         try {
@@ -185,6 +186,7 @@ function onKeydown(event: KeyboardEvent) {
           @keydown="onKeydown"
         />
         <NSpin v-if="searching" :size="16" />
+        <button type="button" class="cancel" @click="show = false">取消</button>
       </label>
       <div id="palette-list" ref="list" class="list" role="listbox">
         <p v-if="!items.length && !searching" class="empty tp-muted">没有找到「{{ query }}」</p>
@@ -322,6 +324,56 @@ footer {
   padding: 10px 18px;
   border-top: 1px solid var(--tp-border);
   font-size: 12px;
+}
+
+.cancel {
+  display: none;
+  flex: none;
+  padding: 8px 0 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--tp-primary);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+/* Phones: a full-screen search page, as in iOS, with 取消 instead of Esc. */
+@media (max-width: 760px) {
+  .palette {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .field {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .cancel {
+    display: block;
+  }
+
+  .list {
+    flex: 1;
+    max-height: none;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .item {
+    height: 48px;
+  }
+
+  .enter,
+  footer {
+    display: none;
+  }
 }
 
 kbd {

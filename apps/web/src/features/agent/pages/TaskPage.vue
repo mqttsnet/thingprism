@@ -18,7 +18,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
-import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { formatDateTime, formatTime, formatTokens } from '@/shared/lib/format'
 import { renderLight } from '@/shared/lib/markdown'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
@@ -50,7 +50,15 @@ const followUp = ref('')
 
 const active = computed(() => !!task.data.value && ACTIVE.includes(task.data.value.status))
 const working = computed(() => task.data.value?.status === 'running' || task.data.value?.status === 'queued')
+const mcp = computed(() => task.data.value?.source === 'mcp')
 const approvalLabel = computed(() => APPROVALS.find((a) => a.value === task.data.value?.approval)?.label)
+const usageTitle = computed(() => {
+  const usage = task.data.value?.usage
+  if (!usage) return ''
+  const parts = [`输入 ${usage.input_tokens}（其中缓存 ${usage.cached_input_tokens}）`, `输出 ${usage.output_tokens}`]
+  if (usage.reasoning_tokens) parts.push(`其中思考 ${usage.reasoning_tokens}`)
+  return parts.join(' · ')
+})
 
 const STEP_STATUS: Record<Step['status'], { label: string; tone: 'default' | 'info' | 'warning' | 'success' | 'error' }> = {
   queued: { label: '待执行', tone: 'default' },
@@ -158,9 +166,15 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
         {{ task.data.value.status_label }}
       </NTag>
       <span>{{ task.data.value.created_by_name }} · {{ formatDateTime(task.data.value.created_at) }}</span>
-      <span>{{ task.data.value.provider_name }} · {{ task.data.value.model }}</span>
-      <span>{{ approvalLabel }}</span>
+      <span v-if="mcp">外部 AI 客户端经 MCP 做的修改；发布类操作要在这里确认后才执行</span>
+      <template v-else>
+        <span>{{ task.data.value.provider_name }} · {{ task.data.value.model }}</span>
+        <span>{{ approvalLabel }}</span>
+      </template>
       <span v-if="task.data.value.schedule_name">定时：{{ task.data.value.schedule_name }}</span>
+      <span v-if="task.data.value.usage" data-testid="agent-usage" :title="usageTitle">
+        模型请求 {{ task.data.value.usage.model_calls }} 次 · {{ formatTokens(task.data.value.usage.input_tokens) }} → {{ formatTokens(task.data.value.usage.output_tokens) }} token
+      </span>
     </div>
 
     <NAlert v-if="task.data.value.status === 'failed' && task.data.value.error_message" type="error" :bordered="false" class="block">
@@ -253,10 +267,11 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
     </ol>
 
     <NAlert v-if="task.data.value.status === 'waiting'" type="warning" :bordered="false" class="block" :show-icon="false">
-      <IconAlertTriangle :size="16" /> 任务停在这里，等你确认上面的操作。
+      <IconAlertTriangle :size="16" />
+      {{ mcp ? 'MCP 客户端的操作等你确认，确认后立即执行，客户端可以查到结果。' : '任务停在这里，等你确认上面的操作。' }}
     </NAlert>
 
-    <NCard v-if="!active" size="small" class="follow">
+    <NCard v-if="!active && !mcp" size="small" class="follow">
       <NInput
         v-model:value="followUp"
         type="textarea"

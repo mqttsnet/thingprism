@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-# ThingPrism Content Workbench
+# ThingPrism
 
-**Self-hosted content operations workbench: Works & Revisions · Platform Variants · Isolated Accounts · Safe Publishing**
+**Self-hosted AI operations automation platform: AI Tasks & MCP · Isolated Accounts · Content Creation & Distribution · Users, Workspaces & Permissions**
 
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -27,18 +27,18 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 
 [![Website](https://img.shields.io/badge/Website-mqttsnet.com-FB9678?style=for-the-badge)](https://mqttsnet.com)
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet/thingprism-181717?style=for-the-badge&logo=github)](https://github.com/mqttsnet/thingprism)
-[![Docs](https://img.shields.io/badge/Docs-Product%20Blueprint-2EA44F?style=for-the-badge)](docs/product-blueprint.md)
+[![Docs](https://img.shields.io/badge/Docs-Architecture-2EA44F?style=for-the-badge)](docs/architecture.md)
 
 </div>
 
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.5 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> ThingPrism 0.0.6 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 ## About
 
-ThingPrism is a self-hosted workbench for individuals and small teams who publish text-and-image content on several platforms.
+ThingPrism is a self-hosted platform where AI and automation do a team's recurring operations work across platforms, while people authorize, confirm and take over. Users and sign-up, workspaces (each team's data kept apart), roles and permissions, platform accounts with isolated environments, AI tasks and MCP are shared by every module, and a platform admin decides which modules each workspace gets. The first module is content creation and distribution, for individuals and teams who publish text-and-image content on several platforms.
 
 **Supported platforms**, published through each platform's website:
 
@@ -177,13 +177,15 @@ export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
+Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
+
+Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
 Model and search API keys are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 设置 → 登录方式 (Settings → Sign-in methods).
 
-Optional: let people sign up with an email code. Configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. The first administrator is the super admin. Under 设置 → 系统 → 注册与登录 (Settings → System → Sign-up and sign-in) they send a test email, open registration and can limit it to some email domains; each new user gets a workspace of their own. Under 设置 → 系统 → 用户 (Users) the super admin creates and disables users, resets passwords and grants super admin. This mail server only sends sign-up codes and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service).
+Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 平台管理 → 注册与登录 (Settings → Platform → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区与功能 (Workspaces and features) which modules each workspace gets and how many members and platform accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
 
 ### Runners on other computers
 
@@ -227,6 +229,15 @@ pnpm --filter @thingprism/desktop build
 
 The build bundles the server and web UI into a sidecar and produces the native installers under `apps/desktop/src-tauri/target/release/bundle/`. To build the Linux packages without a local Rust toolchain, run `make desktop-linux` (Docker). See [apps/desktop](apps/desktop/README.md).
 
+### Mobile apps (iOS, Android)
+
+The phone apps connect to your ThingPrism server (Docker or desktop) and show its web UI, laid out for phones with a tab bar and iOS-style navigation; they keep no data of their own. The same layout is used when you open ThingPrism in a phone browser. Download them from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest), then enter the address you open ThingPrism at in a browser. To connect from a phone on your home network, start the server with `THINGPRISM_BIND=0.0.0.0`.
+
+- **iOS**: the `.ipa` is not signed. Sign it yourself before installing, with a self-signing app on the phone, AltStore or Sideloadly with your Apple ID, or your own certificate.
+- **Android**: install the `.apk`; allow your browser or file manager to install apps when Android asks.
+
+To build them yourself, see [apps/mobile](apps/mobile/README.md).
+
 ### Development
 
 ```bash
@@ -245,7 +256,8 @@ Run `make help` for every target.
 thingprism/
 ├── apps/
 │   ├── web/                # Web UI (Vue 3, Naive UI); src/features/<name>/ holds one product area
-│   └── desktop/            # Desktop shell (Tauri 2) that runs the server as a sidecar
+│   ├── desktop/            # Desktop shell (Tauri 2) that runs the server as a sidecar
+│   └── mobile/             # iOS and Android shell (Capacitor) that connects to a server
 ├── server/
 │   └── src/thingprism/
 │       ├── core/           # config, database, IDs, errors, security, migrations
@@ -259,7 +271,7 @@ thingprism/
 ├── deploy/
 │   ├── docker/             # runtime image
 │   └── compose/            # personal, team and development stacks
-├── docs/                   # product and engineering documents (Chinese)
+├── docs/                   # architecture and release documents (Chinese)
 └── scripts/                # version sync, image smoke test, upgrade rehearsal, brand assets
 ```
 
@@ -267,11 +279,8 @@ thingprism/
 
 | Document | Contents |
 |----------|----------|
-| [Product blueprint](docs/product-blueprint.md) | Scope, domain model, repository layout, milestones |
 | [Architecture](docs/architecture.md) | Deployment modes, processes, runner protocol, tech stack, local verification |
 | [Release and maintenance](docs/release-maintenance.md) | Image and desktop releases, upgrades, backups, recovery |
-| [Design review](docs/design-review.md) | Decisions and the reasons behind them |
-| [Development handoff](docs/claude-handoff.md) | Milestone tasks and acceptance criteria |
 
 The documents are written in Chinese. Contributor conventions are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -289,8 +298,6 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 | AI tasks and MCP | Tool-calling agent with approvals, follow-ups, schedules and templates; MCP server with personal access tokens | Done (0.0.1) |
 | Overseas platforms | Nine platforms through official APIs: developer apps, OAuth and app-password authorization, token renewal, server-side publishing | Done (stand-in APIs) |
 | Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
-
-Details and acceptance criteria are in the [product blueprint](docs/product-blueprint.md#5-分期与验收).
 
 ## Use and Licensing
 

@@ -180,9 +180,9 @@ def test_database_from_the_sign_in_preview_upgrades(tmp_path: Path, preview: str
     assert migrate.current_revision(engine) == migrate.head_revision(url)
     assert {"agent_tasks", "official_apps", "outbound_mail"} <= set(inspect(engine).get_table_names())
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT email, is_superadmin FROM users")).one() == (
+        assert connection.execute(text("SELECT email, platform_role FROM users")).one() == (
             "first@example.com",
-            1,
+            "superadmin",
         )
         assert connection.scalar(text("SELECT subject FROM user_identities")) == "42"
         context = MigrationContext.configure(connection, opts={"include_name": migrate.include_name})
@@ -214,6 +214,9 @@ def test_uuid7_layout_and_order() -> None:
     assert first.version == 7
     assert first.variant == uuid.RFC_4122
     assert first < second
+    burst = [uuid7() for _ in range(2000)]  # many within one millisecond
+    assert burst == sorted(burst) and len(set(burst)) == len(burst)
+    assert all(u.version == 7 and u.variant == uuid.RFC_4122 for u in burst)
 
 
 def test_spa_fallback_and_api_404(tmp_path: Path, settings: Settings) -> None:

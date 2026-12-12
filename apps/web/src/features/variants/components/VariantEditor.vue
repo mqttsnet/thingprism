@@ -194,7 +194,10 @@ const historyOpen = ref(false)
 
 // ---------------------------------------------------------------- publishing
 
-const { can } = useWorkspace()
+const { can, has } = useWorkspace()
+/** The assistant needs the AI feature; publishing needs 分发与复盘. */
+const canPublish = computed(() => can('operator') && has('publishing'))
+const canUseAssistant = computed(() => props.canEdit && has('ai'))
 const publishing = ref(false)
 const preparing = ref(false)
 
@@ -293,7 +296,7 @@ function onSynced(draft: Draft) {
 // ---------------------------------------------------------------- assistant
 
 const ASSISTANT_KEY = 'thingprism.variant.assistant'
-const assistantOpen = ref(props.canEdit && globalThis.localStorage?.getItem(ASSISTANT_KEY) === 'open')
+const assistantOpen = ref(canUseAssistant.value && globalThis.localStorage?.getItem(ASSISTANT_KEY) === 'open')
 watch(assistantOpen, (open) => globalThis.localStorage?.setItem(ASSISTANT_KEY, open ? 'open' : 'closed'))
 const assistant = ref<InstanceType<typeof AssistantPanel>>()
 
@@ -373,7 +376,7 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 <template>
   <PageHeader :title="pageTitle" :trail="[workspaceName, '作品', workTitle || '未命名作品', platform?.name ?? '平台稿']">
     <template #actions>
-      <NButton v-if="canEdit" :type="assistantOpen ? 'info' : 'default'" :aria-pressed="assistantOpen" secondary @click="assistantOpen = !assistantOpen">
+      <NButton v-if="canUseAssistant" :type="assistantOpen ? 'info' : 'default'" :aria-pressed="assistantOpen" secondary @click="assistantOpen = !assistantOpen">
         <template #icon><IconSparkles :size="18" stroke="1.7" /></template>
         AI 助手
       </NButton>
@@ -390,11 +393,11 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
       <NButton v-if="canEdit" secondary aria-label="删除平台稿" title="删除平台稿" data-testid="variant-delete" @click="confirmDelete">
         <template #icon><IconTrash :size="18" stroke="1.7" /></template>
       </NButton>
-      <NButton v-if="canEdit" :type="can('operator') ? 'default' : 'primary'" :secondary="can('operator')" :disabled="!ready" @click="save">
+      <NButton v-if="canEdit" :type="canPublish ? 'default' : 'primary'" :secondary="canPublish" :disabled="!ready" @click="save">
         <template #icon><IconDeviceFloppy :size="18" stroke="1.7" /></template>
         保存
       </NButton>
-      <NButton v-if="can('operator')" type="primary" :disabled="!ready" :loading="preparing" data-testid="variant-publish" @click="openPublish">
+      <NButton v-if="canPublish" type="primary" :disabled="!ready" :loading="preparing" data-testid="variant-publish" @click="openPublish">
         <template #icon><IconSend :size="18" stroke="1.7" /></template>
         发布
       </NButton>
@@ -531,6 +534,9 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
       <aside class="side">
         <NCard size="small" title="发布前检查" class="checks" data-testid="variant-checks">
+          <p v-if="latest?.ai_generated" class="ai" data-testid="variant-ai-label">
+            <IconSparkles :size="16" /> 含 AI 生成内容：这篇作品采纳过 AI 建议，发布时要声明
+          </p>
           <ul v-if="issues.length" class="issues">
             <li v-for="issue in issues" :key="issue.code" :class="issue.level" data-testid="variant-issue" :data-code="issue.code">
               <IconCircleX v-if="issue.level === 'error'" :size="16" />
@@ -540,6 +546,9 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
           </ul>
           <p v-else class="ok"><IconCircleCheck :size="16" /> 符合{{ platform?.name }}的规则，可以发布</p>
           <p v-if="errors.length" class="tp-muted small">有问题的平台稿可以继续编辑和导出，但不能加入发布队列。</p>
+          <p v-if="issues.some((i) => i.confirm)" class="tp-muted small">
+            合规提醒不挡发布，但加入发布队列前要你逐条确认。
+          </p>
           <details v-if="platform?.tips.length" class="tips">
             <summary>{{ platform.name }}写作提示</summary>
             <ul>
@@ -562,7 +571,7 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
         />
       </aside>
 
-      <aside v-if="assistantOpen && ready" class="assistant-pane" aria-label="AI 助手">
+      <aside v-if="assistantOpen && canUseAssistant && ready" class="assistant-pane" aria-label="AI 助手">
         <NCard class="assistant-card" content-style="padding: 0; height: 100%">
           <AssistantPanel ref="assistant" :workspace-id="workspaceId" :work-id="workId" :bridge="bridge" closable @close="assistantOpen = false" />
         </NCard>
@@ -697,7 +706,7 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
 .side {
   position: sticky;
-  top: 0;
+  top: var(--tp-sticky-top, 0px);
   display: grid;
   gap: 16px;
 }
@@ -723,6 +732,18 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
 .issues .warning {
   color: var(--tp-warning);
+}
+
+.ai {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-info-soft);
+  color: var(--tp-info);
+  font-size: 13px;
 }
 
 .ok {

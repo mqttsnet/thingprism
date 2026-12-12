@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-# ThingPrism 内容运营工作台
+# ThingPrism
 
-**可自托管的内容运营工作台：作品与修订 · 一稿多平台 · 账号隔离 · 防重复发布**
+**可自托管的 AI 运营自动化平台：AI 任务与 MCP · 账号隔离 · 内容创作与分发 · 用户、工作区与权限**
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -27,18 +27,18 @@
 
 [![Website](https://img.shields.io/badge/官网-mqttsnet.com-FB9678?style=for-the-badge)](https://mqttsnet.com)
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet/thingprism-181717?style=for-the-badge&logo=github)](https://github.com/mqttsnet/thingprism)
-[![Docs](https://img.shields.io/badge/文档-产品蓝图-2EA44F?style=for-the-badge)](docs/product-blueprint.md)
+[![Docs](https://img.shields.io/badge/文档-架构-2EA44F?style=for-the-badge)](docs/architecture.md)
 
 </div>
 
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.5 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 0.0.6 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
-ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台发布图文内容的个人创作者和小团队。
+ThingPrism 是一个可自托管的 AI 运营自动化平台：把团队在各个平台上反复要做的运营工作交给 AI 任务和自动化，人负责授权、确认和兜底。用户与注册、工作区（每个团队的数据相互隔离）、角色与权限、带独立环境的平台账号、AI 任务和 MCP 是所有业务共用的底座，平台管理员决定每个工作区开通哪些模块。第一个业务模块是内容创作与分发，面向在多个平台发布图文内容的个人创作者和团队。
 
 **支持的平台**，通过各平台的网页端发布：
 
@@ -183,7 +183,7 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「设置 → 登录方式」中绑定。
 
-可选：开放邮箱验证码注册。发信服务用 `THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM` 配置。第一个管理员就是超级管理员，在「设置 → 系统 → 注册与登录」中发送测试邮件、开放注册，并可以只允许某些邮箱域名；新用户注册后得到一个自己的工作区。超级管理员在「设置 → 系统 → 用户」中新建和停用用户、重置密码、设置超级管理员。这个发信服务只发注册验证码和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。
+可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 平台管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区与功能」中决定每个工作区开通哪些模块、最多多少成员和平台账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
 
 ### 在其他电脑上运行执行节点
 
@@ -221,6 +221,15 @@ pnpm --filter @thingprism/desktop build
 
 构建过程会把服务端和 Web 界面打包成 sidecar，并在 `apps/desktop/src-tauri/target/release/bundle/` 下生成各平台安装包。本机没有 Rust 工具链时，可以运行 `make desktop-linux` 在 Docker 中构建 Linux 安装包。详见 [apps/desktop](apps/desktop/README.md)。
 
+### 手机应用（iOS、Android）
+
+手机应用连接你的 ThingPrism 服务器（Docker 版或桌面版），显示它为手机排版的网页界面：底部标签栏、iOS 风格的导航；应用本身不保存数据。用手机浏览器打开 ThingPrism 也是同样的布局。从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载，填写在浏览器里打开 ThingPrism 的地址即可。手机和服务器在同一局域网时，服务器启动前设置 `THINGPRISM_BIND=0.0.0.0`。
+
+- **iOS**：`.ipa` 没有签名，安装前请自行签名：手机上的自签工具，电脑上的 AltStore、Sideloadly 配合 Apple ID，或者你自己的证书。
+- **Android**：直接安装 `.apk`，系统提示时允许浏览器或文件管理器安装应用。
+
+自己构建见 [apps/mobile](apps/mobile/README.md)。
+
 ### 本地开发
 
 ```bash
@@ -239,7 +248,8 @@ make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测
 thingprism/
 ├── apps/
 │   ├── web/                # Web 界面（Vue 3、Naive UI）；src/features/<name>/ 对应一个产品模块
-│   └── desktop/            # 桌面壳（Tauri 2），以 sidecar 方式运行服务端
+│   ├── desktop/            # 桌面壳（Tauri 2），以 sidecar 方式运行服务端
+│   └── mobile/             # 手机壳（Capacitor，iOS 和 Android），连接服务器
 ├── server/
 │   └── src/thingprism/
 │       ├── core/           # 配置、数据库、ID、错误、安全、迁移
@@ -253,7 +263,7 @@ thingprism/
 ├── deploy/
 │   ├── docker/             # 运行镜像
 │   └── compose/            # 个人、团队、开发三套编排
-├── docs/                   # 产品与工程文档
+├── docs/                   # 架构与发版文档
 └── scripts/                # 版本同步、镜像冒烟测试、升级演练、品牌资源
 ```
 
@@ -261,11 +271,8 @@ thingprism/
 
 | 文档 | 内容 |
 |------|------|
-| [产品蓝图](docs/product-blueprint.md) | 范围、领域模型、目录、分期 |
 | [架构](docs/architecture.md) | 运行形态、进程、执行节点协议、技术栈、本地验证 |
 | [更新与维护](docs/release-maintenance.md) | 镜像与桌面端发布、升级、备份、恢复 |
-| [方案评审](docs/design-review.md) | 各项取舍及其依据 |
-| [开发交接](docs/claude-handoff.md) | 里程碑任务与验收标准 |
 
 贡献约定见 [AGENTS.md](AGENTS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -283,8 +290,6 @@ thingprism/
 | AI 任务与 MCP | 调用工具的 AI 任务（确认、追加要求、定时、模板）；带个人访问令牌的 MCP 服务 | 已完成（0.0.1） |
 | 海外平台 | 九个平台走官方接口：开发者应用、OAuth 与应用密码授权、自动续期、服务端发布 | 已完成（模拟接口） |
 | 下一步 | 用真实平台账号验证发布；发布 1.0 | 计划中 |
-
-各阶段的验收标准见[产品蓝图](docs/product-blueprint.md#5-分期与验收)。
 
 ## 使用与授权
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { IconCopy, IconDownload, IconExternalLink, IconRocket } from '@tabler/icons-vue'
-import { NButton, NModal, NTag, useMessage } from 'naive-ui'
-import { computed } from 'vue'
+import { IconCopy, IconDownload, IconExternalLink, IconRefresh, IconRocket } from '@tabler/icons-vue'
+import { NAlert, NButton, NModal, NProgress, NTag, useMessage } from 'naive-ui'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { errorText } from '@/shared/api/client'
@@ -9,19 +9,22 @@ import { joinSentences, pickLanguage } from '@/shared/i18n'
 import { formatBytes, formatDateTimeIn } from '@/shared/lib/format'
 import { renderLight } from '@/shared/lib/markdown'
 
+import { inDesktopShell, useDesktopUpdater } from './desktopUpdater'
 import { useUpdateDialog, useUpdates } from './useUpdates'
 
 /**
  * 发现新版本: what the release brings, how to install it for the way this server runs, and what
- * happens to the data. ThingPrism never installs an update by itself: Docker deployments pull the
- * new image, the desktop app installs the new package, a source checkout runs `make update`
- * (scripts/update-source.sh), and remote runners are recreated on the new image. The release notes
- * are shown in the reader's language when the release has a part in it.
+ * happens to the data. The server never installs an update by itself: Docker deployments pull the
+ * new image, a source checkout runs `make update` (scripts/update-source.sh), and remote runners are
+ * recreated on the new image. The desktop app offers 立即更新 when it can update in place (see
+ * desktopUpdater.ts): it downloads in the background, asks the user to save their work, then
+ * restarts into the new version. Otherwise, and when that fails, it offers the installers. The
+ * release notes are shown in the reader's language when the release has a part in it.
  */
 const dialog = useUpdateDialog()
 const { status, skip, save } = useUpdates()
 const message = useMessage()
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 
 const latest = computed(() => status.value?.latest ?? null)
 const newer = computed(() => Boolean(status.value?.update_available || status.value?.skipped))
@@ -60,6 +63,49 @@ const command = computed(() => {
   if (s?.deployment === 'source' && latest.value) return `make update TAG=v${latest.value.version}`
   return null
 })
+
+const desktop = useDesktopUpdater()
+const desktopApp = computed(() => status.value?.deployment === 'desktop' && inDesktopShell())
+watch(
+  () => [show.value, newer.value, latest.value?.version] as const,
+  ([open, isNewer, version]) => {
+    if (open && isNewer && version && desktopApp.value) void desktop.prepare(version)
+  },
+  { immediate: true },
+)
+const phase = computed(() => desktop.state.value?.phase)
+/** The desktop app can install exactly the version this dialog describes. */
+const inApp = computed(() => Boolean(desktopApp.value && newer.value && desktop.inApp(latest.value?.version)))
+/** Still finding out whether it can. */
+const checkingInApp = computed(() => desktopApp.value && desktop.supported.value && phase.value === 'checking')
+const percent = computed(() => {
+  const s = desktop.state.value
+  return s?.total ? Math.min(100, Math.round((s.downloaded / s.total) * 100)) : null
+})
+const progressText = computed(() => {
+  const s = desktop.state.value
+  if (!s) return ''
+  const done = formatBytes(s.downloaded)
+  return s.total
+    ? t('updates.desktop.progress', { done, total: formatBytes(s.total) })
+    : t('updates.desktop.progressUnknown', { done })
+})
+const failure = computed(() => {
+  const error = desktop.state.value?.error
+  if (!error || !desktopApp.value || !newer.value) return null
+  return t('updates.desktop.failed', { step: t(`updates.desktop.stage.${error.stage}`), message: error.message })
+})
+const unsupportedText = computed(() => {
+  const key = `updates.desktop.unsupported.${desktop.state.value?.unsupported ?? ''}`
+  return desktopApp.value && te(key) ? t(key) : null
+})
+const showInstallers = computed(() => !checkingInApp.value && (!inApp.value || failure.value !== null))
+
+async function installNow() {
+  const after = await desktop.install()
+  // Only reached when the install failed: the current version runs on.
+  if (after?.error && failure.value) message.error(failure.value)
+}
 
 function close(open: boolean) {
   if (!open) dialog.hide()
@@ -148,8 +194,30 @@ async function toggleSkip() {
           <template #script><code>scripts/update-source.sh --native v{{ latest.version }}</code></template>
         </i18n-t>
         <template v-if="status.deployment === 'desktop'">
-          <p>{{ t('updates.dialog.desktop') }}</p>
-          <div v-if="status.downloads.length" class="downloads">
+          <p v-if="checkingInApp" class="tp-muted">{{ t('updates.desktop.checking') }}</p>
+          <template v-if="inApp">
+            <p v-if="phase === 'available'">{{ t('updates.desktop.inApp') }}</p>
+            <div v-else-if="phase === 'downloading'" class="progress" data-testid="update-progress">
+              <NProgress
+                type="line"
+                :percentage="percent ?? 0"
+                :processing="percent === null"
+                :show-indicator="false"
+                :height="6"
+              />
+              <span class="tp-muted">{{ progressText }}</span>
+            </div>
+            <NAlert v-else-if="phase === 'ready'" type="warning" :title="t('updates.desktop.ready')" data-testid="update-ready">
+              {{ t('updates.desktop.saveFirst') }}
+            </NAlert>
+            <p v-else-if="phase === 'installing'">{{ t('updates.desktop.installing') }}</p>
+          </template>
+          <NAlert v-if="failure" type="error" class="failure" data-testid="update-failure">{{ failure }}</NAlert>
+          <template v-if="showInstallers">
+            <p>{{ inApp ? t('updates.desktop.fallback') : t('updates.dialog.desktop') }}</p>
+            <p v-if="unsupportedText" class="tp-muted">{{ unsupportedText }}</p>
+          </template>
+          <div v-if="showInstallers && status.downloads.length" class="downloads">
             <NButton
               v-for="(d, i) in status.downloads"
               :key="d.name"
@@ -157,14 +225,14 @@ async function toggleSkip() {
               :href="d.url"
               target="_blank"
               rel="noopener noreferrer"
-              :type="i === 0 ? 'primary' : 'default'"
-              :secondary="i > 0"
+              :type="i === 0 && !inApp ? 'primary' : 'default'"
+              :secondary="i > 0 || inApp"
             >
               <template #icon><IconDownload :size="16" /></template>
               {{ t(`updates.installer.${d.kind}`) }} · {{ formatBytes(d.size) }}
             </NButton>
           </div>
-          <p v-else class="tp-muted">{{ t('updates.dialog.noInstaller', { platform: status.platform }) }}</p>
+          <p v-else-if="showInstallers" class="tp-muted">{{ t('updates.dialog.noInstaller', { platform: status.platform }) }}</p>
         </template>
       </section>
 
@@ -193,11 +261,33 @@ async function toggleSkip() {
           :href="latest.url"
           target="_blank"
           rel="noopener noreferrer"
-          :type="newer && command ? 'default' : 'primary'"
+          :type="newer && (command || inApp) ? 'default' : 'primary'"
           secondary
         >
           <template #icon><IconExternalLink :size="16" /></template>
           {{ t('updates.dialog.releaseNotes') }}
+        </NButton>
+        <NButton
+          v-if="inApp && (phase === 'available' || phase === 'downloading')"
+          type="primary"
+          :loading="phase === 'downloading'"
+          :disabled="phase === 'downloading'"
+          data-testid="update-now"
+          @click="desktop.download()"
+        >
+          <template #icon><IconDownload :size="16" /></template>
+          {{ phase === 'downloading' ? t('updates.desktop.downloading') : t('updates.desktop.update') }}
+        </NButton>
+        <NButton
+          v-else-if="inApp && (phase === 'ready' || phase === 'installing')"
+          type="primary"
+          :loading="phase === 'installing'"
+          :disabled="phase === 'installing'"
+          data-testid="update-install"
+          @click="installNow"
+        >
+          <template #icon><IconRefresh :size="16" /></template>
+          {{ t('updates.desktop.install') }}
         </NButton>
         <NButton v-if="newer && command" type="primary" @click="copyCommand">
           <template #icon><IconCopy :size="16" /></template>
@@ -287,6 +377,16 @@ code {
   font-size: 13px;
 }
 
+.progress {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.failure {
+  margin-bottom: 8px;
+}
+
 .downloads {
   display: flex;
   flex-wrap: wrap;
@@ -317,5 +417,17 @@ code {
 <style>
 .update-dialog {
   width: min(640px, calc(100vw - 32px));
+}
+
+/* On a phone the dialog is a bottom sheet: its buttons stack full width, the main one on top. */
+@media (max-width: 760px) {
+  .update-dialog .footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .update-dialog .footer .spacer {
+    display: none;
+  }
 }
 </style>

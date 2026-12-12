@@ -1,4 +1,4 @@
-"""Super admins: who they are, and what they can do to accounts and installation settings."""
+"""Platform admins and super admins: who they are, and what they can do to users and settings."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -34,27 +34,48 @@ def user_id(client: TestClient, email: str) -> str:
 
 
 def test_the_first_user_is_the_super_admin(client: TestClient, owner: dict) -> None:
-    assert owner["is_superadmin"] is True
-    assert client.get("/api/auth/me").json()["is_superadmin"] is True
+    assert owner["platform_role"] == "superadmin"
+    assert client.get("/api/auth/me").json()["platform_role"] == "superadmin"
 
 
 def test_other_users_cannot_administer(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     add_member(app, workspace_id, MEMBER, "admin")  # a workspace admin is not a super admin
     member = signed_in(app, MEMBER)
 
+    some = uuid.uuid4()
     for method, path in (
         ("GET", "/api/admin/users"),
         ("POST", "/api/admin/users"),
-        ("PATCH", f"/api/admin/users/{uuid.uuid4()}"),
-        ("PUT", f"/api/admin/users/{uuid.uuid4()}/password"),
+        ("PATCH", f"/api/admin/users/{some}"),
+        ("PUT", f"/api/admin/users/{some}/password"),
+        ("POST", f"/api/admin/users/{some}/approve"),
+        ("DELETE", f"/api/admin/users/{some}"),
+        ("POST", f"/api/admin/users/{some}/workspaces"),
+        ("GET", "/api/admin/signup-links"),
+        ("POST", "/api/admin/signup-links"),
+        ("DELETE", f"/api/admin/signup-links/{some}"),
+        ("GET", "/api/admin/workspaces"),
+        ("PUT", f"/api/admin/workspaces/{workspace_id}/plan"),
+        ("GET", "/api/admin/workspace-defaults"),
+        ("PUT", "/api/admin/workspace-defaults"),
         ("GET", "/api/admin/system"),
         ("PUT", "/api/admin/system/registration"),
         ("POST", "/api/admin/system/mail-test"),
     ):
-        body = {"password": "x" * 12, "email": "a@b.c", "display_name": "x", "open": False, "domains": []}
-        response = member.request(method, path, json=body if method != "GET" else None)
+        body = {
+            "password": "x" * 12,
+            "email": "a@b.c",
+            "display_name": "x",
+            "name": "x",
+            "features": [],
+            "mode": "closed",
+            "email_verification": False,
+            "approval_required": False,
+            "domains": [],
+        }
+        response = member.request(method, path, json=body if method not in ("GET", "DELETE") else None)
         assert response.status_code == 403, (method, path, response.text)
-        assert response.json()["error"]["code"] == "superadmin_required"
+        assert response.json()["error"]["code"] in {"platform_admin_required", "superadmin_required"}
 
 
 def test_list_and_search_users(client: TestClient, app: FastAPI, workspace_id: str) -> None:
@@ -63,17 +84,24 @@ def test_list_and_search_users(client: TestClient, app: FastAPI, workspace_id: s
     signed_in(app, MEMBER)
 
     page = client.get("/api/admin/users").json()
-    assert page["total"] == 3
-    assert [u["email"] for u in page["items"]] == [OWNER["email"], MEMBER, "another@example.org"]
+    assert (page["total"], page["pending"]) == (3, 0)
+    assert [u["email"] for u in page["items"]] == [
+        "another@example.org",
+        MEMBER,
+        OWNER["email"],
+    ]  # newest first
     member = page["items"][1]
-    assert member["is_active"] and not member["is_superadmin"]
-    assert member["last_login_at"] is not None and page["items"][2]["last_login_at"] is None
-    assert member["providers"] == []
+    assert (member["status"], member["platform_role"]) == ("active", "user")
+    assert member["last_login_at"] is not None and page["items"][0]["last_login_at"] is None
+    assert member["providers"] == [] and member["signup_link_id"] is None
+    assert [(w["id"], w["role"]) for w in member["workspaces"]] == [(workspace_id, "editor")]
 
     found = client.get("/api/admin/users", params={"q": "EXAMPLE.ORG"}).json()
     assert (found["total"], [u["email"] for u in found["items"]]) == (1, ["another@example.org"])
     paged = client.get("/api/admin/users", params={"limit": 1, "offset": 1}).json()
     assert (paged["total"], [u["email"] for u in paged["items"]]) == (3, [MEMBER])
+    supers = client.get("/api/admin/users", params={"role": "superadmin"}).json()
+    assert [u["email"] for u in supers["items"]] == [OWNER["email"]]
 
 
 def test_create_a_user_with_a_workspace(client: TestClient, app: FastAPI, owner: dict) -> None:
@@ -97,22 +125,24 @@ def test_deactivating_signs_out_and_blocks_sign_in(
     member = signed_in(app, MEMBER)
     target = user_id(client, MEMBER)
 
-    response = client.patch(f"/api/admin/users/{target}", json={"is_active": False})
+    response = client.patch(f"/api/admin/users/{target}", json={"status": "disabled"})
 
-    assert response.status_code == 200 and response.json()["is_active"] is False
+    assert response.status_code == 200 and response.json()["status"] == "disabled"
     assert member.get("/api/auth/me").status_code == 401
     login = TestClient(app).post("/api/auth/login", json={"email": MEMBER, "password": MEMBER_PASSWORD})
-    assert login.status_code == 401
+    assert (login.status_code, login.json()["error"]["code"]) == (403, "account_disabled")
+    wrong = TestClient(app).post("/api/auth/login", json={"email": MEMBER, "password": "not the password"})
+    assert wrong.json()["error"]["code"] == "invalid_credentials"  # the state shows only to the owner
     with app.state.engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM memberships")).scalar() == 2  # their work stays
 
-    client.patch(f"/api/admin/users/{target}", json={"is_active": True})
+    client.patch(f"/api/admin/users/{target}", json={"status": "active"})
     signed_in(app, MEMBER)
 
 
 def test_super_admins_cannot_lock_themselves_out(client: TestClient, owner: dict) -> None:
     me = owner["id"]
-    for change in ({"is_active": False}, {"is_superadmin": False}):
+    for change in ({"status": "disabled"}, {"platform_role": "user"}):
         response = client.patch(f"/api/admin/users/{me}", json=change)
         assert response.status_code == 403
         assert response.json()["error"]["code"] == "cannot_change_self"
@@ -126,16 +156,20 @@ def test_super_admins_cannot_lock_themselves_out(client: TestClient, owner: dict
     )
 
 
-def test_grant_and_revoke_super_admin(client: TestClient, app: FastAPI, workspace_id: str) -> None:
+def test_grant_and_revoke_platform_roles(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     add_member(app, workspace_id, MEMBER, "viewer")
     member = signed_in(app, MEMBER)
     target = user_id(client, MEMBER)
 
-    client.patch(f"/api/admin/users/{target}", json={"is_superadmin": True})
-    assert member.get("/api/auth/me").json()["is_superadmin"] is True
+    client.patch(f"/api/admin/users/{target}", json={"platform_role": "superadmin"})
+    assert member.get("/api/auth/me").json()["platform_role"] == "superadmin"
     assert member.get("/api/admin/users").status_code == 200
 
-    client.patch(f"/api/admin/users/{target}", json={"is_superadmin": False})
+    client.patch(f"/api/admin/users/{target}", json={"platform_role": "admin"})
+    assert member.get("/api/admin/users").status_code == 200
+    assert member.put("/api/admin/system/registration", json={}).status_code == 403
+
+    client.patch(f"/api/admin/users/{target}", json={"platform_role": "user"})
     assert member.get("/api/admin/users").status_code == 403
 
 
@@ -156,7 +190,12 @@ def test_reset_a_password(client: TestClient, app: FastAPI, workspace_id: str) -
 
 def test_system_overview_and_test_mail(client: TestClient, owner: dict, mailer: FakeMailer) -> None:
     system = client.get("/api/admin/system").json()
-    assert system["registration"] == {"open": False, "domains": []}
+    assert system["registration"] == {
+        "mode": "closed",
+        "email_verification": True,
+        "approval_required": False,
+        "domains": [],
+    }
     assert system["mail_configured"] is True
     assert system["providers"] == []
 
@@ -200,15 +239,23 @@ def test_migration_makes_the_earliest_user_super_admin(tmp_path: Path) -> None:
     command.upgrade(alembic_config(url), "head")
 
     with engine.connect() as conn:
-        rows = conn.execute(text("SELECT display_name, is_superadmin FROM users ORDER BY display_name")).all()
-    assert [(name, bool(flag)) for name, flag in rows] == [("first", True), ("second", False)]
+        rows = conn.execute(text("SELECT display_name, platform_role FROM users ORDER BY display_name")).all()
+    assert [tuple(row) for row in rows] == [("first", "superadmin"), ("second", "user")]
 
 
 @pytest.mark.parametrize("domains", [["example.com"], []])
 def test_registration_settings_round_trip(
     client: TestClient, owner: dict, mailer: FakeMailer, domains: list[str]
 ) -> None:
-    response = client.put("/api/admin/system/registration", json={"open": True, "domains": domains})
+    body = {"mode": "open", "email_verification": True, "approval_required": True, "domains": domains}
+    response = client.put("/api/admin/system/registration", json=body)
 
-    assert response.json()["registration"] == {"open": True, "domains": domains}
-    assert client.get("/api/register").json() == {"open": True, "domains": domains}
+    assert response.json()["registration"] == body
+    assert client.get("/api/register").json() == {
+        "mode": "open",
+        "available": True,
+        "invite": None,
+        "email_verification": True,
+        "approval": True,
+        "domains": domains,
+    }

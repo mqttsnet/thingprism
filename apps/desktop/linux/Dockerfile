@@ -47,7 +47,7 @@ COPY apps/desktop/sidecar apps/desktop/sidecar
 COPY --from=web /src/apps/web/dist apps/web/dist
 RUN THINGPRISM_SIDECAR_WEB_DIST=/src/apps/web/dist /opt/sidecar/bin/pyinstaller --noconfirm --log-level WARN \
         --distpath /out --workpath /tmp/pyinstaller apps/desktop/sidecar/thingprism-server.spec \
-    && /out/thingprism-server --version
+    && /out/thingprism-server --version && /out/thingprism-server --check-time-zones
 
 FROM ${RUST_IMAGE} AS desktop
 RUN apt-get update && apt-get install -y --no-install-recommends \

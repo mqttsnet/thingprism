@@ -4,13 +4,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from thingprism.core.db import DB
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import InsightsOut
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["insights"])
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.PUBLISHING))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["insights"],
+)
 Member = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 
 

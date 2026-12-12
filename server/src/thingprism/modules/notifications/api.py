@@ -1,25 +1,36 @@
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.schemas import Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role
 
 from . import service
 from .schemas import (
+    AnnouncementAdminOut,
+    AnnouncementIn,
+    AnnouncementOut,
+    Category,
     MailSettingsIn,
     MailSettingsOut,
     MailTest,
     MailTestResult,
+    MarkRead,
+    NotificationPage,
     NotificationPreferences,
     OutboundMailOut,
     PreferencesUpdate,
+    Pulse,
+    UnreadCount,
 )
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["notifications"], responses=ERROR_RESPONSES)
+admin = APIRouter(prefix="/api/admin/announcements", tags=["notifications"], responses=ERROR_RESPONSES)
 
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
@@ -65,3 +76,101 @@ def update_notification_preferences(
     data: PreferencesUpdate, ctx: Viewer, session: DB
 ) -> NotificationPreferences:
     return service.update_preferences(session, ctx, data)
+
+
+# ---------------------------------------------------------------- inbox
+
+
+@router.get("/notifications", operation_id="listNotifications")
+def list_notifications(
+    ctx: Viewer,
+    session: DB,
+    unread_only: bool = False,
+    category: Category | None = None,
+    before: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> NotificationPage:
+    """My notifications in this workspace, newest first. ``before`` is the last ID of the previous page."""
+    return service.list_notifications(
+        session, ctx, unread_only=unread_only, category=category, before=before, limit=limit
+    )
+
+
+@router.post("/notifications/read", operation_id="markNotificationsRead")
+def mark_notifications_read(data: MarkRead, ctx: Viewer, session: DB) -> UnreadCount:
+    return service.mark_read(session, ctx, data)
+
+
+@router.delete("/notifications/{notification_id}", status_code=204, operation_id="deleteNotification")
+def delete_notification(notification_id: uuid.UUID, ctx: Viewer, session: DB) -> None:
+    service.delete_notification(session, ctx, notification_id)
+
+
+@router.get("/notifications/pulse", operation_id="getNotificationPulse")
+def get_notification_pulse(ctx: Viewer, session: DB, after: uuid.UUID | None = None) -> Pulse:
+    """Polled by the app: unread count, notifications newer than ``after``, announcements in effect."""
+    return service.pulse(session, ctx, after)
+
+
+# ---------------------------------------------------------------- announcements
+
+
+@router.get("/announcements", operation_id="listAnnouncements")
+def list_announcements(ctx: Viewer, session: DB) -> list[AnnouncementOut]:
+    """Announcements in effect for me: this server's and this workspace's."""
+    return service.visible_announcements(session, ctx)
+
+
+@router.post("/announcements/{announcement_id}/read", status_code=204, operation_id="markAnnouncementRead")
+def mark_announcement_read(announcement_id: uuid.UUID, ctx: Viewer, session: DB) -> None:
+    service.mark_announcement_read(session, ctx, announcement_id)
+
+
+@router.get("/announcements/manage", operation_id="listWorkspaceAnnouncements")
+def list_workspace_announcements(ctx: Admin, session: DB) -> list[AnnouncementAdminOut]:
+    """Every announcement of this workspace, scheduled and ended ones too."""
+    return service.list_workspace_announcements(session, ctx)
+
+
+@router.post("/announcements/manage", status_code=201, operation_id="createWorkspaceAnnouncement")
+def create_workspace_announcement(data: AnnouncementIn, ctx: Admin, session: DB) -> AnnouncementAdminOut:
+    return service.create_workspace_announcement(session, ctx, data)
+
+
+@router.put("/announcements/manage/{announcement_id}", operation_id="updateWorkspaceAnnouncement")
+def update_workspace_announcement(
+    announcement_id: uuid.UUID, data: AnnouncementIn, ctx: Admin, session: DB
+) -> AnnouncementAdminOut:
+    return service.update_workspace_announcement(session, ctx, announcement_id, data)
+
+
+@router.delete(
+    "/announcements/manage/{announcement_id}", status_code=204, operation_id="deleteWorkspaceAnnouncement"
+)
+def delete_workspace_announcement(announcement_id: uuid.UUID, ctx: Admin, session: DB) -> None:
+    service.delete_workspace_announcement(session, ctx, announcement_id)
+
+
+@admin.get("", operation_id="listSystemAnnouncements")
+def list_system_announcements(actor: identity.SuperAdmin, session: DB) -> list[AnnouncementAdminOut]:
+    """Announcements to every user on this server."""
+    return service.list_system_announcements(session, actor)
+
+
+@admin.post("", status_code=201, operation_id="createSystemAnnouncement")
+def create_system_announcement(
+    data: AnnouncementIn, actor: identity.SuperAdmin, session: DB
+) -> AnnouncementAdminOut:
+    return service.create_system_announcement(session, actor, data)
+
+
+@admin.put("/{announcement_id}", operation_id="updateSystemAnnouncement")
+def update_system_announcement(
+    announcement_id: uuid.UUID, data: AnnouncementIn, actor: identity.SuperAdmin, session: DB
+) -> AnnouncementAdminOut:
+    return service.update_system_announcement(session, actor, announcement_id, data)
+
+
+@admin.delete("/{announcement_id}", status_code=204, operation_id="deleteSystemAnnouncement")
+def delete_system_announcement(announcement_id: uuid.UUID, _: identity.SuperAdmin, session: DB) -> None:
+    service.delete_system_announcement(session, announcement_id)

@@ -2,8 +2,10 @@
 
 An MCP client — Claude Desktop, Claude Code, Cursor, Cherry Studio… — connects to
 ``/api/workspaces/{id}/mcp`` with a member's personal access token and gets the same tools the AI
-tasks use (``modules.agent``), limited by the member's role and the token's access level. The
-built-in task templates are offered as prompts.
+tasks use (``modules.agent``), limited by the member's role and the token's access level, through the
+same gateway. Calls that change something are kept under AI 任务 as the token's record for the day;
+publishing calls wait there until a member approves them in ThingPrism, and the client reads the
+outcome with ``get_approval``. The built-in task templates are offered as prompts.
 
 The endpoint answers each JSON-RPC request with one JSON response; it keeps no session and offers
 no server-initiated stream, which the transport allows.
@@ -29,7 +31,7 @@ from thingprism.modules.agent.schemas import Risk
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import AccessToken
@@ -46,7 +48,9 @@ TOUCH_EVERY = timedelta(minutes=1)
 INSTRUCTIONS = (
     "ThingPrism 是内容创作和多平台分发工作台。用 workspace_overview 了解现状，用 list_* / get_* 查看作品、"
     "平台稿、账号和发布任务。写作类工具不会直接改动文稿，而是在编辑器里留下建议，由成员采纳。"
-    "发布类工具会真的在平台上发布：调用前向用户说明要发布什么、发到哪些账号、什么时间。"
+    "发布类工具（发布、重试、取消、改时间）不会立即执行：调用后返回 waiting_approval 和确认页面，"
+    "要用户在 ThingPrism 里确认后才执行，之后用 get_approval 查看结果。调用前向用户说明要发布什么、"
+    "发到哪些账号、什么时间。"
 )
 
 
@@ -145,6 +149,7 @@ def revoke_token(session: Session, ctx: WorkspaceContext, token_id: uuid.UUID) -
 class Caller:
     ctx: WorkspaceContext
     access: Access
+    token_id: uuid.UUID
     token_name: str
 
 
@@ -164,9 +169,9 @@ def authenticate(session: Session, workspace_id: uuid.UUID, authorization: str |
     now = utcnow()
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now
-    return Caller(
-        WorkspaceContext(workspace_id=workspace_id, user=user, role=role), Access(row.access), row.name
-    )
+    ctx = workspace.context(session, workspace_id, user, role)
+    workspace.require_feature(ctx, Feature.AI)
+    return Caller(ctx, Access(row.access), row.id, row.name)
 
 
 # ---------------------------------------------------------------- JSON-RPC
@@ -177,6 +182,8 @@ class Deps:
     box: SecretBox
     outbound: Outbound
     embedded: bool
+    site: str = ""
+    """This server's address as the client reached it, for links to ThingPrism's pages."""
 
 
 class RPCError(Exception):
@@ -233,7 +240,7 @@ def _dispatch(session: Session, caller: Caller, method: str, params: dict[str, A
         case "ping":
             return {}
         case "tools/list":
-            return {"tools": [_tool(t) for t in agent.tools_for(caller.ctx.role, RISKS[caller.access])]}
+            return {"tools": [_tool(t) for t in agent.mcp_tools(caller.ctx, RISKS[caller.access])]}
         case "tools/call":
             return _call(session, caller, params, deps)
         case "prompts/list":
@@ -279,19 +286,20 @@ def _call(session: Session, caller: Caller, params: dict[str, Any], deps: Deps) 
         raise RPCError(-32602, "tools/call needs a tool name")
     if arguments is not None and not isinstance(arguments, dict):
         raise RPCError(-32602, "arguments must be an object")
-    if name not in {t.name for t in agent.tools_for(caller.ctx.role, RISKS[caller.access])}:
+    if name not in {t.name for t in agent.mcp_tools(caller.ctx, RISKS[caller.access])}:
         raise RPCError(-32602, f"Unknown tool: {name}")
-    result = agent.call_tool(
+    result = agent.mcp_call(
         session,
         caller.ctx,
         name,
         arguments or {},
         risks=RISKS[caller.access],
+        token_id=caller.token_id,
+        token_name=caller.token_name,
         box=deps.box,
         outbound=deps.outbound,
         embedded=deps.embedded,
-        key=f"mcp:{uuid.uuid4()}",
-        origin=f"MCP · {caller.token_name}"[:80],
+        site=deps.site,
     )
     if not result.ok:
         return {"content": [{"type": "text", "text": result.error or "出错了"}], "isError": True}

@@ -8,8 +8,8 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import BrowserSessionOut, SessionKind
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import (
@@ -19,6 +19,8 @@ from .schemas import (
     JobPage,
     JobRetryIn,
     JobStatus,
+    PublishCheck,
+    PublishCheckIn,
     PublishIn,
     PublishResult,
     PublishSummary,
@@ -26,7 +28,10 @@ from .schemas import (
 )
 
 router = APIRouter(
-    prefix="/api/workspaces/{workspace_id}/publish", tags=["publishing"], responses=ERROR_RESPONSES
+    dependencies=[Depends(requires_feature(Feature.PUBLISHING))],
+    prefix="/api/workspaces/{workspace_id}/publish",
+    tags=["publishing"],
+    responses=ERROR_RESPONSES,
 )
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
@@ -37,6 +42,13 @@ def publish(ctx: Operator, session: DB, data: PublishIn) -> PublishResult:
     """Queue platform versions on accounts. Each platform version is saved as a revision and
     frozen into a snapshot; sending the same ``request_key`` again returns the same jobs."""
     return service.enqueue(session, ctx, data)
+
+
+@router.post("/check", operation_id="checkPublish")
+def check(ctx: Operator, session: DB, data: PublishCheckIn) -> PublishCheck:
+    """The compliance warnings a member confirms before publishing these versions to these
+    accounts (``PublishIn.confirmed``). Reading it records nothing."""
+    return service.check(session, ctx, data)
 
 
 @router.get("/jobs", operation_id="listJobs")

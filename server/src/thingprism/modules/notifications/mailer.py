@@ -1,8 +1,9 @@
-"""The thread that turns waiting events into digests and sends queued mail (see ``service``)."""
+"""The thread that turns waiting events into digests and sends queued mail (see ``service``). It also
+looks for runners gone offline and clears old notifications."""
 
 import logging
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -13,6 +14,7 @@ from thingprism.integrations import mail
 from . import service
 
 log = logging.getLogger("thingprism.mail")
+PRUNE_EVERY = timedelta(hours=1)
 
 
 class Mailer:
@@ -29,6 +31,7 @@ class Mailer:
         self.delay = delay
         """How long a member's events wait before their digest goes out."""
         self._every = every
+        self._pruned_at: datetime | None = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="mailer", daemon=True)
@@ -55,6 +58,9 @@ class Mailer:
         now = utcnow()
         with self._factory() as session:
             service.release_stuck(session, now)
+            if self._pruned_at is None or now - self._pruned_at > PRUNE_EVERY:
+                service.prune(session, now)
+                self._pruned_at = now
             service.check_runners(session, now)
             service.compose_digests(session, now, self.delay)
             due = service.claim_due(session, now)

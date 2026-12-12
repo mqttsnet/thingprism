@@ -14,10 +14,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from thingprism.core import hooks
+from thingprism.core.invocation import ViaKind
 from thingprism.integrations.llm import Endpoint
-from thingprism.integrations.llm.tools import ToolSpec, chat_with_tools
+from thingprism.integrations.llm.tools import ToolSpec, Usage, _openai_usage, chat_with_tools
 from thingprism.modules.agent import service as agent
-from thingprism.modules.agent.models import AgentSchedule, AgentTask
+from thingprism.modules.agent.models import AgentSchedule, AgentStep, AgentTask
 from thingprism.modules.agent.schemas import Repeat
 from thingprism.modules.ai.models import Suggestion
 
@@ -115,6 +117,7 @@ def test_tool_calls_round_trip_in_both_protocols(protocol: str) -> None:
 
     first = chat_with_tools(endpoint, messages, [spec], transport=transport)
     assert first.text == "先看看。" and first.stop == "tool_use"
+    assert first.usage == Usage(input_tokens=100, output_tokens=20, cached_input_tokens=40)
     assert [(c.name, c.arguments) for c in first.calls] == [("list_works", {"query": "陶杯"})]
     call = first.calls[0]
     messages += [
@@ -165,6 +168,20 @@ def test_arguments_that_are_not_json_are_kept_for_the_agent_to_report() -> None:
         transport=httpx2.MockTransport(broken),
     )
     assert answer.calls[0].arguments is None and answer.calls[0].raw == "{oops"
+    assert answer.usage is None
+
+
+def test_usage_reads_reasoning_and_deepseek_cache_hits() -> None:
+    usage = _openai_usage(
+        {
+            "prompt_tokens": 900,
+            "completion_tokens": 300,
+            "prompt_cache_hit_tokens": 640,
+            "completion_tokens_details": {"reasoning_tokens": 120},
+        }
+    )
+    assert usage == Usage(input_tokens=900, output_tokens=300, cached_input_tokens=640, reasoning_tokens=120)
+    assert _openai_usage({"prompt_tokens": -1, "completion_tokens": True}) == Usage()
 
 
 # ---------------------------------------------------------------- tasks
@@ -257,6 +274,112 @@ def test_publishing_waits_for_approval_and_runs_as_the_approver(desk: Desk, mode
     assert desk.job(job["id"])["created_by_name"] == published["decided_by_name"]
     assert desk.job(job["id"])["mode"] == "semi"
     assert '"status": "queued"' in _tool_messages(model.requests[1])[0]
+
+
+def test_the_trace_keeps_each_model_request_with_its_tokens_and_time(desk: Desk, model: FakeModel) -> None:
+    client, ws = desk.client, desk.workspace_id
+    account = desk.account("主号")
+    model.queue(
+        Reply(
+            text="发到主号。",
+            calls=[("publish", {"variant_id": desk.variant.document_id, "account_ids": [account["id"]]})],
+        ),
+        Reply(text="已发布到主号。"),
+    )
+    task = _start(client, ws, "把陶杯发到主号")
+    waiting = _wait(client, ws, task["id"], "waiting", "done", "failed")
+    step = _step(waiting, "publish")
+    client.post(f"{_base(ws)}/tasks/{task['id']}/steps/{step['id']}/decision", json={"approve": True})
+    done = _wait(client, ws, task["id"], "done", "failed")
+    assert done["status"] == "done", done
+
+    # The task page is unchanged: model requests are part of the trace only.
+    assert [s["kind"] for s in done["steps"]] == ["user", "thought", "tool", "answer"]
+    published = _step(done, "publish")
+    assert published["duration_ms"] is not None and published["duration_ms"] >= 0
+    assert done["usage"] == {
+        "model_calls": 2,
+        "input_tokens": 200,
+        "output_tokens": 40,
+        "cached_input_tokens": 80,
+        "reasoning_tokens": 0,
+    }
+    with desk.app.state.session_factory() as session:
+        steps = list(
+            session.scalars(
+                select(AgentStep).where(AgentStep.task_id == uuid.UUID(task["id"])).order_by(AgentStep.seq)
+            )
+        )
+    requests = [s for s in steps if s.kind == "model"]
+    assert len(requests) == 2 and requests[0].model == "demo" and requests[0].duration_ms is not None
+    assert requests[0].usage == {
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "cached_input_tokens": 40,
+        "reasoning_tokens": 0,
+    }
+    children = {s.kind: s.parent_step_id for s in steps if s.kind != "model"}
+    assert children == {
+        "user": None,
+        "thought": requests[0].id,
+        "tool": requests[0].id,
+        "answer": requests[1].id,
+    }
+
+
+def test_hooks_can_deny_or_ask_and_see_every_call(
+    client: TestClient, workspace_id: str, model: FakeModel
+) -> None:
+    _provider(client, workspace_id)
+    seen: list[tuple[str, str | None]] = []
+
+    def rules(use: hooks.ToolUse) -> hooks.Verdict | None:
+        assert use.via is not None and use.via.kind is ViaKind.AGENT and use.task_id
+        if use.tool == "list_works":
+            return hooks.Verdict(hooks.Decision.DENY, "工作区规则：AI 不能列出作品")
+        if use.tool == "workspace_overview":
+            return hooks.Verdict(hooks.Decision.ASK, "看概况前先问一下")
+        return None
+
+    removers = [
+        hooks.on(hooks.HookEvent.PRE_TOOL_USE, rules),
+        hooks.on(hooks.HookEvent.POST_TOOL_USE, lambda o: seen.append((o.use.tool, None))),
+        hooks.on(hooks.HookEvent.POST_TOOL_USE_FAILURE, lambda o: seen.append((o.use.tool, o.error))),
+    ]
+    try:
+        model.queue(
+            Reply(
+                calls=[
+                    ("list_works", {}),
+                    ("workspace_overview", {}),
+                    ("get_work", {"work_id": str(uuid.uuid4())}),
+                ]
+            ),
+            Reply(text="好了。"),
+        )
+        task = _start(client, workspace_id, "看看")
+        waiting = _wait(client, workspace_id, task["id"], "waiting", "done", "failed")
+        assert _tools(waiting["steps"]) == [
+            ("list_works", "failed"),
+            ("workspace_overview", "waiting"),
+            ("get_work", "queued"),
+        ]
+        asked = _step(waiting, "workspace_overview")
+        assert "看概况前先问一下" in asked["summary"] and asked["risk"] == "read"
+        client.post(
+            f"{_base(workspace_id)}/tasks/{task['id']}/steps/{asked['id']}/decision", json={"approve": True}
+        )
+        done = _wait(client, workspace_id, task["id"], "done", "failed")
+    finally:
+        for remove in removers:
+            remove()
+    assert _tools(done["steps"]) == [
+        ("list_works", "failed"),
+        ("workspace_overview", "done"),
+        ("get_work", "failed"),
+    ]
+    assert "工作区规则：AI 不能列出作品" in _tool_messages(model.requests[1])[0]
+    assert seen == [("workspace_overview", None), ("get_work", "作品不存在")]
 
 
 def test_declining_tells_the_model_and_publishes_nothing(desk: Desk, model: FakeModel) -> None:

@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MockServices, type GitHubAccount } from './mock-services'
-import { ADMIN, nav, WORKSPACE } from './support'
+import { ADMIN, expect, nav, test, WORKSPACE } from './support'
 
 /**
  * Signing in with GitHub, against the scripted GitHub Enterprise in the Playwright container

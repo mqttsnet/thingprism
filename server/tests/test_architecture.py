@@ -1,10 +1,11 @@
-"""Module boundary rules (docs/product-blueprint.md §3), checked on every test run.
+"""Module boundary rules, checked on every test run.
 
 1. A module may import another module only through its ``service`` or ``schemas``.
 2. ``core`` and ``integrations`` never import ``modules``.
 3. ``runner`` never imports ``modules`` (it talks to the server through the runner protocol).
 
-Also: every route's database session commits before the response is sent.
+Also: every route's database session commits before the response is sent, and every
+workspace-scoped route belongs to a workspace feature unless every workspace needs it.
 """
 
 import ast
@@ -73,3 +74,25 @@ def test_schema_names_are_unique(app: FastAPI) -> None:
     (``thingprism__modules__…``) in the contract and the web types. Name them apart."""
     names = app.openapi()["components"]["schemas"]
     assert [name for name in names if "__" in name] == []
+
+
+# Every workspace has these, whatever features it was given.
+BASE_TAGS = {"workspace", "audit", "notifications", "diagnostics", "platforms"}
+# Authenticated with a personal access token; ``mcp.service.authenticate`` checks the AI feature.
+TOKEN_ROUTES = {"/api/workspaces/{workspace_id}/mcp"}
+
+
+def test_workspace_routes_declare_their_feature(app: FastAPI) -> None:
+    """A workspace-scoped router declares ``dependencies=[Depends(requires_feature(Feature.X))]``,
+    so a workspace that was not given the feature cannot reach its data through any page."""
+    ungated: list[str] = []
+    for route in app.routes:
+        if not isinstance(route, APIRoute) or not route.path.startswith("/api/workspaces/{workspace_id}"):
+            continue
+        gated = any(
+            getattr(sub.call, "__qualname__", "") == "requires_feature.<locals>.dependency"
+            for sub in route.dependant.dependencies
+        )
+        if not gated and not BASE_TAGS & set(map(str, route.tags)) and route.path not in TOKEN_ROUTES:
+            ungated.append(f"{sorted(route.methods or ())} {route.path}")
+    assert ungated == []

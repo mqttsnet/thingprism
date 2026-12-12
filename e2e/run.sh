@@ -15,6 +15,11 @@
 #
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
 #
+# E2E_STACK names the Compose stacks (default thingprism-e2e) and E2E_PORT is the first host port
+# (default 18741, team mode takes the next), so two checkouts can run at the same time (each stack
+# also gets its own node_modules volumes):
+#   E2E_STACK=thingprism-e2e-b E2E_PORT=18751 e2e/run.sh thingprism:local
+#
 # E2E_ARGS passes extra Playwright arguments, e.g. to run some files while iterating (the
 # first-run setup in workbench.spec.ts has to be among them):
 #   E2E_ARGS="tests/workbench.spec.ts tests/writing-variants.spec.ts" e2e/run.sh thingprism:local personal
@@ -34,7 +39,9 @@ export THINGPRISM_SMTP_HOST=e2e-runner THINGPRISM_SMTP_PORT=2525 THINGPRISM_SMTP
 export THINGPRISM_MAIL_FROM="ThingPrism <noreply@e2e.test>"
 
 compose_file() { [ "$1" = personal ] && echo "$ROOT/deploy/compose/compose.yaml" || echo "$ROOT/deploy/compose/compose.team.yaml"; }
-host_port() { [ "$1" = personal ] && echo 18741 || echo 18742; }
+STACK="${E2E_STACK:-thingprism-e2e}"
+PORT_BASE="${E2E_PORT:-18741}"
+host_port() { [ "$1" = personal ] && echo "$PORT_BASE" || echo $((PORT_BASE + 1)); }
 database() { [ "$1" = personal ] && echo sqlite || echo postgresql; }
 
 wait_healthy() {
@@ -51,8 +58,8 @@ run_tests() {
   local project="$1" mode="$2" grep="$3" token="${4:-}"
   docker run --rm --network "${project}_default" --network-alias e2e-runner --ipc=host \
     -v "$ROOT:/workspace" \
-    -v thingprism-e2e-root-modules:/workspace/node_modules \
-    -v thingprism-e2e-modules:/workspace/e2e/node_modules \
+    -v "${STACK}-root-modules:/workspace/node_modules" \
+    -v "${STACK}-modules:/workspace/e2e/node_modules" \
     -v thingprism-e2e-pnpm-store:/root/.local/share/pnpm/store \
     -e CI=1 -e npm_config_store_dir=/root/.local/share/pnpm/store \
     -e E2E_BASE_URL=http://thingprism:8736 \
@@ -66,7 +73,7 @@ run_tests() {
 }
 
 for mode in "${MODES[@]}"; do
-  project="thingprism-e2e-${mode}"
+  project="${STACK}-${mode}"
   file="$(compose_file "$mode")"
   port="$(host_port "$mode")"
   export THINGPRISM_IMAGE="$IMAGE" THINGPRISM_PORT="$port" THINGPRISM_DB_PASSWORD="e2e-$$-db"

@@ -19,7 +19,9 @@ const router = useRouter()
 const { workspaceId, workspace, role } = useWorkspace()
 const session = useSession()
 
-const tree = computed(() => settingsTree(router.getRoutes(), role.value, session.user?.is_superadmin))
+const tree = computed(() =>
+  settingsTree(router.getRoutes(), role.value, session.user?.platform_role, workspace.value?.features),
+)
 const current = computed(() => tree.value.flatMap((g) => g.pages).find((p) => p.key === route.name))
 const currentGroup = computed(() => tree.value.find((g) => g.pages.some((p) => p.key === route.name)))
 
@@ -116,6 +118,13 @@ function open(name: string) {
 
   .mobile-nav {
     display: block;
+  }
+}
+
+/* Phones list the settings pages on 我的 and come back there with 返回. */
+@media (max-width: 760px) {
+  .mobile-nav {
+    display: none;
   }
 }
 </style>

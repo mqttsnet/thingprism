@@ -87,11 +87,17 @@ class PlatformOut(BaseModel):
     channel: Channel
     region: str
     """``cn`` (mainland China) or ``global``."""
+    automation_note: str
+    """What the platform's rules say about publishing through a tool; empty for official APIs."""
+    semi_recommended: bool
+    """Semi-automatic publishing is suggested: a member clicks 发布 on the platform."""
 
 
 class Issue(BaseModel):
     code: str
     level: IssueLevel
     field: str
-    """What it is about: title, text, tags, images, video, cover or price."""
+    """What it is about: title, text, tags, images, video, cover, price or declaration."""
     message: str
+    confirm: bool = False
+    """A compliance warning a member has to confirm before the post is published."""

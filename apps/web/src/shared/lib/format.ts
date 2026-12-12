@@ -10,6 +10,15 @@ export function formatBytes(bytes: number): string {
   return `${unit === 0 ? value : value.toFixed(value < 10 ? 1 : 0)} ${UNITS[unit]}`
 }
 
+/** Token counts as people read them: 812, 6.1k, 18k, 1.2M. */
+export function formatTokens(count: number): string {
+  if (count < 1000) return String(count)
+  if (count < 1_000_000) return `${trim(count / 1000)}k`
+  return `${trim(count / 1_000_000)}M`
+}
+
+const trim = (value: number) => (value < 100 ? value.toFixed(1).replace(/\.0$/, '') : Math.round(value).toString())
+
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** "刚刚", "5 分钟前", "3 小时前", otherwise the date and time. */

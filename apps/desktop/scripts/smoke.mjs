@@ -99,6 +99,9 @@ try {
   // Only the window fetches the SPA's bundled assets: this proves it left the splash.
   await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 30)
   console.log('web UI opened')
+  // The page's permission for the update commands (allow_web_ui in main.rs) is granted at start.
+  const refused = /in-app updates are unavailable: .*/.exec(output)
+  if (refused) throw new Error(`the shell did not let the web UI use updates: ${refused[0]}`)
 
   if (screenshot) {
     await sleep(6000)
