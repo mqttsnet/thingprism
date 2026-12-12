@@ -194,7 +194,10 @@ fn main_window(app: &AppHandle, port: u16) -> Result<WebviewWindow, Box<dyn std:
 /// other schemes) leaves the web view this way.
 fn open_outside(url: &Url) {
     if !matches!(url.scheme(), "http" | "https" | "mailto" | "tel") {
-        eprintln!("not opening {}: only web, mail and phone links open outside the app", url.scheme());
+        eprintln!(
+            "not opening {}: only web, mail and phone links open outside the app",
+            url.scheme()
+        );
         return;
     }
     if let Err(error) = open::that_detached(url.as_str()) {
@@ -210,9 +213,7 @@ fn downloaded(webview: &tauri::Webview, path: Option<&Path>, success: bool) {
         "name": path.and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()),
         "path": path.map(|path| path.display().to_string()),
     });
-    let script = format!(
-        "window.dispatchEvent(new CustomEvent('thingprism:download', {{ detail: {detail} }}))"
-    );
+    let script = format!("window.dispatchEvent(new CustomEvent('thingprism:download', {{ detail: {detail} }}))");
     if let Err(error) = webview.eval(script) {
         eprintln!("cannot tell the page about a download: {error}");
     }
