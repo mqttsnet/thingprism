@@ -77,7 +77,7 @@ class NotificationEvent(Timestamped, Base):
 
 
 class NotificationPreference(Timestamped, Base):
-    """What a member turned off. Everything is on until they do."""
+    """What a member turned off, per channel. Everything is on until they do; the inbox always is."""
 
     __tablename__ = "notification_preferences"
 
@@ -86,4 +86,73 @@ class NotificationPreference(Timestamped, Base):
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     muted: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    """Categories not sent by mail."""
+    muted_push: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    """Categories that do not pop up (in the page, as a system notification, later on phones)."""
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Notification(Timestamped, Base):
+    """One thing one person should know about, in their inbox until they delete it or it gets old.
+    Without a workspace it concerns the whole server (a new version) and shows in every workspace."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_workspace_id_user_id_id", "workspace_id", "user_id", "id"),
+        Index("ix_notifications_workspace_id_user_id_read_at", "workspace_id", "user_id", "read_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    """UUIDv7, so newer notifications have larger IDs: the client polls with ``after``."""
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    category: Mapped[str] = mapped_column(String(32))
+    level: Mapped[str] = mapped_column(String(16), default="info")
+    """``info``, ``success``, ``warning`` or ``error``."""
+    title: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[str] = mapped_column(String(500), default="")
+    link: Mapped[str] = mapped_column(String(300), default="")
+    """A path inside the web app, such as ``/w/<id>/publish``."""
+    ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    read_at: Mapped[datetime | None]
+
+
+class Announcement(Timestamped, Base):
+    """A notice with a lifetime. ``workspace_id`` is ``None`` for one from a super admin to every user."""
+
+    __tablename__ = "announcements"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(Text, default="")
+    """Plain text; line breaks are kept, nothing is rendered as HTML."""
+    level: Mapped[str] = mapped_column(String(16), default="info")
+    display: Mapped[str] = mapped_column(String(16), default="panel")
+    """``panel`` (workbench and inbox), ``banner`` (also atop every page) or ``popup`` (also a dialog)."""
+    min_role: Mapped[str | None] = mapped_column(String(16))
+    """Workspace announcements only: members with at least this role see it."""
+    user_ids: Mapped[list[Any] | None] = mapped_column(JSON)
+    """Workspace announcements only: when set, just these members see it."""
+    link: Mapped[str] = mapped_column(String(300), default="")
+    link_label: Mapped[str] = mapped_column(String(40), default="")
+    pinned: Mapped[bool] = mapped_column(default=False)
+    starts_at: Mapped[datetime] = mapped_column(default=utcnow)
+    ends_at: Mapped[datetime | None]
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    author_name: Mapped[str] = mapped_column(String(80), default="")
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AnnouncementRead(Base):
+    """A member has seen an announcement (closed its banner, acknowledged its dialog, opened it)."""
+
+    __tablename__ = "announcement_reads"
+
+    announcement_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("announcements.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(default=utcnow)

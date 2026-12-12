@@ -68,6 +68,9 @@ ACTION_LABELS: dict[str, str] = {
     "settings.official_apps_changed": "修改海外平台接入",
     "mcp.token_created": "创建 MCP 令牌",
     "mcp.token_revoked": "撤销 MCP 令牌",
+    "announcement.published": "发布公告",
+    "announcement.updated": "修改公告",
+    "announcement.withdrawn": "撤回公告",
 }
 
 

@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
-import { captions, captionValues, draftSaved, editorBody, insertImages, nav, newWork, openWorkspace, png, unzip } from './support'
+import { captions, captionValues, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test, unzip } from './support'
 
 /**
  * M1 acceptance (docs/claude-handoff.md): a Chinese work with two images goes through save,
