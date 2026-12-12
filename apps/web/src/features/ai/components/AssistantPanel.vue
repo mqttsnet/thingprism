@@ -10,6 +10,7 @@ import { ApiError } from '@/shared/api/client'
 import { formatTime } from '@/shared/lib/format'
 import { randomId } from '@/shared/lib/ids'
 import { renderLight } from '@/shared/lib/markdown'
+import { copyText } from '@/shared/lib/clipboard'
 
 import {
   acceptSuggestion,
@@ -339,12 +340,8 @@ async function revert(suggestion: Suggestion) {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    message.success('已复制')
-  } catch {
-    message.error('浏览器不允许复制，请手动选择文字')
-  }
+  if (await copyText(text)) message.success('已复制')
+  else message.error('浏览器不允许复制，请手动选择文字')
 }
 
 function citedHref(source: { id: string; url?: string | null }) {

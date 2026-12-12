@@ -37,6 +37,8 @@ const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
 const leaving = ref<OAuthProvider | null>(null)
 const error = ref('')
+/** There is no e-mail reset: an admin resets the password, or the server's CLI for the admin. */
+const forgot = ref(false)
 
 /** Two-step sign-in: after the password (or Google, GitHub, which come back with `?mfa=1`), the
  * account's authenticator code or a recovery code. */
@@ -160,6 +162,13 @@ async function signInWith(provider: OAuthProvider) {
       <NAlert v-if="error" type="error" :show-icon="false" style="margin-bottom: 20px">{{ error }}</NAlert>
       <NButton type="primary" size="large" block attr-type="submit" :loading="submitting">登录</NButton>
     </NForm>
+    <p class="forgot-toggle">
+      <button type="button" class="link muted" :aria-expanded="forgot" @click="forgot = !forgot">忘记密码？</button>
+    </p>
+    <p v-if="forgot" class="hint tp-muted forgot" data-testid="forgot-password">
+      请平台管理员在「设置 → 平台管理 → 用户」里为你重置密码。管理员本人忘记时，在运行 ThingPrism 的服务器上执行
+      <code>thingprism users reset-password 你的邮箱 --stdin</code>（Docker 部署在前面加 <code>docker compose exec thingprism</code>）。
+    </p>
 
     <template v-if="shownProviders.length">
       <NDivider class="or">或</NDivider>
@@ -229,5 +238,29 @@ async function signInWith(provider: OAuthProvider) {
   margin: 12px 0 0;
   text-align: center;
   font-size: 12px;
+}
+
+.forgot-toggle {
+  margin: 10px 0 0;
+  text-align: right;
+  font-size: 13px;
+}
+
+.link.muted {
+  color: var(--tp-text-muted);
+}
+
+.link.muted:hover {
+  color: var(--tp-primary);
+}
+
+.forgot {
+  margin-top: 6px;
+  text-align: left;
+  line-height: 1.7;
+}
+
+.forgot code {
+  overflow-wrap: anywhere;
 }
 </style>

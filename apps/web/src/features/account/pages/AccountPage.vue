@@ -3,7 +3,7 @@ import { IconMail } from '@tabler/icons-vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { NButton, NCard, NPopconfirm, NTag, useMessage } from 'naive-ui'
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import {
   oauthErrorMessage,
@@ -16,6 +16,7 @@ import {
   type OAuthProvider,
 } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
+import { platformAtLeast } from '@/app/navigation'
 import { api, ApiError, unwrap } from '@/shared/api/client'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
 
@@ -133,6 +134,9 @@ async function unbind(method: Method) {
       </ul>
       <p v-if="providers.isSuccess.value && identities.isSuccess.value && !methods.length" class="tp-muted small none">
         管理员还没有开启 Google 或 GitHub 登录。
+        <template v-if="platformAtLeast(session.user?.platform_role, 'admin')">
+          开启方法见 <RouterLink :to="{ name: 'settings-registration', params: route.params }">注册与登录</RouterLink>。
+        </template>
       </p>
     </NCard>
   </div>

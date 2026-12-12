@@ -8,6 +8,7 @@ import { errorText } from '@/shared/api/client'
 import { joinSentences, pickLanguage } from '@/shared/i18n'
 import { formatBytes, formatDateTimeIn } from '@/shared/lib/format'
 import { renderLight } from '@/shared/lib/markdown'
+import { copyText } from '@/shared/lib/clipboard'
 
 import { inDesktopShell, useDesktopUpdater } from './desktopUpdater'
 import { useUpdateDialog, useUpdates } from './useUpdates'
@@ -113,12 +114,8 @@ function close(open: boolean) {
 
 async function copyCommand() {
   if (!command.value) return
-  try {
-    await navigator.clipboard.writeText(command.value)
-    message.success(t('updates.dialog.copied'))
-  } catch {
-    message.warning(t('updates.dialog.copyBlocked'))
-  }
+  if (await copyText(command.value)) message.success(t('updates.dialog.copied'))
+  else message.warning(t('updates.dialog.copyBlocked'))
 }
 
 async function toggleSkip() {

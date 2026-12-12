@@ -24,6 +24,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { errorText } from '@/shared/api/client'
 import { DELIVERY_STATUS, useMailSettings } from '@/features/notifications/api'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { copyText } from '@/shared/lib/clipboard'
 
 import {
   createInvitation,
@@ -135,8 +136,8 @@ function openInvite() {
 }
 
 async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
-  message.success('链接已复制')
+  if (await copyText(text)) message.success('链接已复制')
+  else message.error('复制失败，请手动选中文字复制')
 }
 
 async function revoke(id: string) {
@@ -324,15 +325,15 @@ async function revoke(id: string) {
 
 .invites li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   font-size: 13px;
 }
 
 .grow {
   flex: 1;
 }
-
 
 .link {
   display: flex;

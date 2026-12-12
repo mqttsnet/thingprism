@@ -2,12 +2,12 @@
 import { NAlert, NButton, NForm, NFormItem, NInput, NResult, NSpin } from 'naive-ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import AuthLayout from '@/app/auth/AuthLayout.vue'
 import { useSession } from '@/app/auth/session'
 import { ROLE_LABELS, type Role } from '@/app/navigation'
-import { errorText } from '@/shared/api/client'
+import { ApiError, errorText } from '@/shared/api/client'
 
 import { acceptInvitation, getInvitation, ROLE_HINTS } from '../api'
 
@@ -21,6 +21,8 @@ const info = useQuery({ queryKey: computed(() => ['invitation', token.value]), q
 const form = reactive({ email: '', display_name: '', password: '' })
 const joining = ref(false)
 const error = ref('')
+/** The invited address already has an account: sign in, come back here and join. */
+const emailTaken = ref(false)
 
 watch(
   () => info.data.value?.email,
@@ -41,12 +43,14 @@ const loginLink = computed(() => ({ name: 'login', query: { redirect: route.full
 async function join() {
   joining.value = true
   error.value = ''
+  emailTaken.value = false
   try {
     const workspace = await acceptInvitation(token.value, session.user ? {} : { ...form, email: form.email.trim(), display_name: form.display_name.trim() })
     await session.load()
     await router.replace({ name: 'home', params: { workspaceId: workspace.id } })
   } catch (e) {
-    error.value = errorText(e, '加入失败，请稍后重试')
+    if (e instanceof ApiError && e.code === 'email_taken') emailTaken.value = true
+    else error.value = errorText(e, '加入失败，请稍后重试')
   } finally {
     joining.value = false
   }
@@ -66,7 +70,7 @@ async function join() {
         {{ UNUSABLE[info.data.value.status] ?? '这个邀请不能再用了。' }}请向管理员要一个新的链接。
       </NAlert>
       <template v-else-if="session.user">
-        <p>你已登录为 {{ session.user.display_name }}（{{ session.user.email }}）。</p>
+        <p class="signed-in">你已登录为 {{ session.user.display_name }}（{{ session.user.email }}）。</p>
         <NAlert v-if="error" type="error" :show-icon="false" class="error">{{ error }}</NAlert>
         <NButton type="primary" size="large" block :loading="joining" data-testid="invite-accept" @click="join">加入工作区</NButton>
       </template>
@@ -91,6 +95,9 @@ async function join() {
             :input-props="{ name: 'password', autocomplete: 'new-password' }"
           />
         </NFormItem>
+        <NAlert v-if="emailTaken" type="info" :show-icon="false" class="error" data-testid="invite-email-taken">
+          {{ form.email.trim() }} 已经有账号了。<RouterLink :to="loginLink">登录</RouterLink>后会回到这里，再点「加入工作区」。
+        </NAlert>
         <NAlert v-if="error" type="error" :show-icon="false" class="error">{{ error }}</NAlert>
         <NButton
           type="primary"
@@ -113,6 +120,12 @@ async function join() {
 .offer {
   margin: 0 0 16px;
   line-height: 1.7;
+  text-align: center;
+}
+
+.signed-in {
+  margin: 0 0 16px;
+  text-align: center;
 }
 
 .error {
@@ -123,5 +136,13 @@ async function join() {
   margin: 12px 0 0;
   font-size: 13px;
   text-align: center;
+}
+
+/* The same link look as the sign-in and sign-up pages. */
+.switch a,
+.error a {
+  color: var(--tp-primary);
+  font-weight: 600;
+  text-decoration: none;
 }
 </style>

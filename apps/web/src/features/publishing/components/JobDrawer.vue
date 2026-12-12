@@ -25,6 +25,7 @@ import { platformById, usePlatforms } from '@/features/variants/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { errorText } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
+import { copyText } from '@/shared/lib/clipboard'
 
 import { cancelJob, confirmJob, finishByHand, rescheduleJob, retryJob, STATUS_TONE, useJob, useRefreshJobs } from '../api'
 
@@ -148,8 +149,8 @@ function reschedule(now: boolean) {
 }
 
 async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
-  message.success('已复制，可以粘贴到平台')
+  if (await copyText(text)) message.success('已复制，可以粘贴到平台')
+  else message.error('复制失败，请手动选中文字复制')
 }
 </script>
 

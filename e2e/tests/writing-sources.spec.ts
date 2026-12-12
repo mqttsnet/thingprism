@@ -134,8 +134,9 @@ test('@fresh web search explains when it is not set up or fails, and saves a res
     const card = settings.getByTestId('search-settings')
     await card.getByText('SearXNG', { exact: true }).click()
     await card.getByLabel('SearXNG 地址').fill(SEARCH_URL)
-    await card.getByRole('button', { name: '保存', exact: true }).click()
-    await expect(settings.getByText('已保存联网搜索设置')).toBeVisible()
+    await card.getByRole('button', { name: '保存并试搜', exact: true }).click()
+    await expect(settings.getByText('已保存。试搜了一次，搜索服务返回 0 条结果')).toBeVisible()
+    expect(mock.searches.at(-1)).toBe('ThingPrism')
     await settings.close()
   })
 
