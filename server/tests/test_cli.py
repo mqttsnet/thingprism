@@ -97,3 +97,26 @@ def test_the_image_installs_the_browser_for_the_locked_playwright() -> None:
     locked = re.search(r'name = "playwright"\nversion = "([^"]+)"', (root / "server" / "uv.lock").read_text())
     assert pinned and locked
     assert pinned.group(1) == locked.group(1)
+
+
+NO_TIME_ZONES = """
+import sys, zoneinfo
+zoneinfo.reset_tzpath(to=[])
+sys.modules["tzdata"] = None
+try:
+    zoneinfo.ZoneInfo("Asia/Shanghai")
+except zoneinfo.ZoneInfoNotFoundError:
+    pass
+else:
+    raise SystemExit("a time-zone database is still reachable")
+import thingprism.app
+"""
+
+
+def test_the_server_starts_without_a_time_zone_database() -> None:
+    """The desktop build ships no time-zone database (Windows has none and the frozen server does not
+    bundle one), so nothing imported at startup may build a ZoneInfo."""
+    result = subprocess.run(  # noqa: S603 - our own interpreter and script
+        [sys.executable, "-c", NO_TIME_ZONES], capture_output=True, text=True, timeout=120, check=False
+    )
+    assert result.returncode == 0, result.stderr[-2000:]

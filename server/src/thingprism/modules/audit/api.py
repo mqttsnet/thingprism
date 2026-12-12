@@ -10,7 +10,7 @@ from thingprism.modules.workspace.schemas import Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role
 
 from . import service
-from .schemas import AuditGroup, AuditPage, SecurityEventPage, SecurityGroup
+from .schemas import AuditGroup, AuditPage, AuditSource, SecurityEventPage, SecurityGroup
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["audit"])
 security = APIRouter(tags=["security"], responses=ERROR_RESPONSES)
@@ -24,12 +24,21 @@ def list_events(
     group: AuditGroup | None = None,
     account_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
+    source: AuditSource | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AuditPage:
-    """The workspace's audit log, newest first. Admins only."""
+    """The workspace's audit log, newest first. Admins only. ``source`` keeps what members did on the
+    pages (``member``) or what was done through the AI assistant, a schedule or MCP."""
     return service.list_events(
-        session, ctx, group=group, account_id=account_id, actor_id=actor_id, limit=limit, offset=offset
+        session,
+        ctx,
+        group=group,
+        account_id=account_id,
+        actor_id=actor_id,
+        source=source,
+        limit=limit,
+        offset=offset,
     )
 
 

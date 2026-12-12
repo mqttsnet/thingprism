@@ -29,6 +29,10 @@ class AgentTask(Timestamped, Base):
     schedule_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("agent_schedules.id", ondelete="SET NULL"), index=True
     )
+    source: Mapped[str] = mapped_column(String(16), default="app", server_default="app")
+    """``app``, ``schedule`` or ``mcp`` (``schemas.TaskSource``)."""
+    source_ref: Mapped[uuid.UUID | None]
+    """For ``mcp``: the access token the client used."""
     title: Mapped[str] = mapped_column(String(120))
     goal: Mapped[str] = mapped_column(Text)
     template: Mapped[str | None] = mapped_column(String(40))

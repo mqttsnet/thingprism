@@ -2021,7 +2021,8 @@ export interface paths {
         };
         /**
          * List Events
-         * @description The workspace's audit log, newest first. Admins only.
+         * @description The workspace's audit log, newest first. Admins only. ``source`` keeps what members did on the
+         *     pages (``member``) or what was done through the AI assistant, a schedule or MCP.
          */
         get: operations["listAuditEvents"];
         put?: never;
@@ -3938,6 +3939,10 @@ export interface components {
             target_label: string;
             /** Target Type */
             target_type: string | null;
+            /** Via */
+            via: string | null;
+            /** Via Label */
+            via_label: string | null;
         };
         /**
          * AuditGroup
@@ -3952,6 +3957,12 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * AuditSource
+         * @description Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them.
+         * @enum {string}
+         */
+        AuditSource: "member" | "agent" | "schedule" | "mcp";
         /**
          * Automation
          * @enum {string}
@@ -7396,6 +7407,7 @@ export interface components {
             schedule_id: string | null;
             /** Schedule Name */
             schedule_name: string | null;
+            source: components["schemas"]["TaskSource"];
             status: components["schemas"]["TaskStatus"];
             /** Status Label */
             status_label: string;
@@ -7424,6 +7436,12 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * TaskSource
+         * @description Where a task came from.
+         * @enum {string}
+         */
+        TaskSource: "app" | "schedule" | "mcp";
         /**
          * TaskStatus
          * @enum {string}
@@ -7461,6 +7479,7 @@ export interface components {
             schedule_id: string | null;
             /** Schedule Name */
             schedule_name: string | null;
+            source: components["schemas"]["TaskSource"];
             status: components["schemas"]["TaskStatus"];
             /** Status Label */
             status_label: string;
@@ -21487,6 +21506,7 @@ export interface operations {
                 group?: components["schemas"]["AuditGroup"] | null;
                 account_id?: string | null;
                 actor_id?: string | null;
+                source?: components["schemas"]["AuditSource"] | null;
                 limit?: number;
                 offset?: number;
             };

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.invocation import current_via
 from thingprism.core.security import current_client
 
 from .models import AuditEvent, SecurityEvent
@@ -22,6 +23,7 @@ from .schemas import (
     AuditEventOut,
     AuditGroup,
     AuditPage,
+    AuditSource,
     Recorded,
     SecurityEventOut,
     SecurityEventPage,
@@ -60,12 +62,14 @@ def record(
 ) -> None:
     """Append an event. ``ctx`` is the member who acted; without it ``actor`` names who acted (a
     runner, the scheduler, or a member whose request finished later, with ``actor_id``) and
-    ``workspace_id`` is required."""
+    ``workspace_id`` is required. A change made through the AI assistant, a schedule or MCP is marked
+    so from ``current_via()``, which the agent's gateway sets around each call."""
     if action not in ACTION_LABELS:  # pragma: no cover - programming error
         raise ValueError(f"unknown audit action {action}")
     ws = ctx.workspace_id if ctx else workspace_id
     if ws is None:  # pragma: no cover - programming error
         raise ValueError("audit event without a workspace")
+    via = current_via()
     event = AuditEvent(
         workspace_id=ws,
         actor_id=ctx.user.id if ctx else actor_id,
@@ -77,6 +81,8 @@ def record(
         account_id=account_id,
         proxy_id=proxy_id,
         details=details or {},
+        via=via.value if via else None,
+        via_label=via.label[:120] if via else None,
     )
     session.add(event)
     if _subscribers:
@@ -102,6 +108,7 @@ def list_events(
     group: AuditGroup | None = None,
     account_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
+    source: AuditSource | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> AuditPage:
@@ -112,6 +119,10 @@ def list_events(
         query = query.where(AuditEvent.account_id == account_id)
     if actor_id is not None:
         query = query.where(AuditEvent.actor_id == actor_id)
+    if source == AuditSource.MEMBER:
+        query = query.where(AuditEvent.via.is_(None))
+    elif source is not None:
+        query = query.where(AuditEvent.via.startswith(f"{source.value}:"))
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = session.scalars(
         query.order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).limit(limit).offset(offset)
@@ -131,6 +142,8 @@ def _out(event: AuditEvent) -> AuditEventOut:
         account_id=event.account_id,
         proxy_id=event.proxy_id,
         details=event.details or {},
+        via=event.via,
+        via_label=event.via_label,
         created_at=event.created_at,
     )
 
