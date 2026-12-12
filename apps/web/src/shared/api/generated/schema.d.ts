@@ -7198,7 +7198,7 @@ export interface components {
          * StepKind
          * @enum {string}
          */
-        StepKind: "user" | "thought" | "answer" | "tool";
+        StepKind: "user" | "thought" | "answer" | "tool" | "model";
         /** StepOut */
         StepOut: {
             /** Arguments */
@@ -7214,6 +7214,8 @@ export interface components {
             decided_at: string | null;
             /** Decided By Name */
             decided_by_name: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
             /** Error */
             error: string | null;
             /** Finished At */
@@ -7426,6 +7428,7 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            usage: components["schemas"]["TaskUsage"] | null;
             /** Waiting */
             waiting: number;
         };
@@ -7496,6 +7499,23 @@ export interface components {
             updated_at: string;
             /** Waiting */
             waiting: number;
+        };
+        /**
+         * TaskUsage
+         * @description Tokens of all the task's model requests together. Input counts cached input; output counts
+         *     reasoning.
+         */
+        TaskUsage: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model Calls */
+            model_calls: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
         };
         /** TemplateOut */
         TemplateOut: {
