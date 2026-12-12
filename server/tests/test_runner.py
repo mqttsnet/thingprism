@@ -7,7 +7,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -19,7 +19,7 @@ from thingprism.integrations import browser as browsers
 from thingprism.integrations import platforms
 from thingprism.integrations.platforms.xianyu import HANDOFF
 from thingprism.modules.dispatch.embedded import EmbeddedLink
-from thingprism.runner.agent import Agent
+from thingprism.runner.agent import KEEP_SECONDS, Agent, EnvironmentWorker
 
 from .conftest import png_bytes, upload
 from .test_content import Editor, doc, figure, para
@@ -169,6 +169,49 @@ def test_a_listing_is_filled_in_and_left_for_the_seller(
     assert hooks.asked == 0 and mock.state.posts["xianyu"] == []
     assert page.get_by_placeholder("¥0.00").input_value() == "88"
     assert page.locator("textarea").input_value().split() == ["陶杯一只", "九成新，无磕碰"]
+
+
+@pytest.mark.parametrize("platform", ["douyin", "kuaishou", "xiaohongshu"])
+def test_a_semi_automatic_post_is_filled_in_and_left_before_publishing(
+    platform: str, mock: Mock, browser: browsers.Browser, tmp_path: Path
+) -> None:
+    mock.control("login", platform=platform)
+    page = browser.new_page()
+    post = platforms.PostInput(
+        format="video",
+        title="春天的陶杯",
+        text="青色的釉面。",
+        tags=["陶瓷"],
+        video=_file(tmp_path, "cup.mp4"),
+        hold=True,
+    )
+    hooks = Hooks()
+    with pytest.raises(platforms.Handoff) as handoff:
+        _adapter(mock, platform).publish(page, post, hooks)
+    assert str(handoff.value) == platforms.READY
+    # Uploaded and filled in, the publish button ready, and nothing asked or sent.
+    assert hooks.asked == 0 and mock.state.posts[platform] == []
+    assert page.get_by_role("button", name="发布", exact=True).is_enabled()
+    filled = page.locator("textarea, [contenteditable=true]").first
+    assert "青色的釉面。" in (filled.input_value() if platform == "kuaishou" else filled.inner_text())
+
+
+def test_pages_left_for_a_person_close_after_a_while() -> None:
+    """A member may publish a filled-in post elsewhere and only tell the server: the page goes."""
+
+    class Page:
+        closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    old, fresh = uuid.uuid4(), uuid.uuid4()
+    pages = {old: Page(), fresh: Page()}
+    now = time.monotonic()
+    worker = SimpleNamespace(kept=dict(pages), kept_at={old: now - KEEP_SECONDS - 1, fresh: now})
+    EnvironmentWorker._expire_kept(worker)  # type: ignore[arg-type]
+    assert list(worker.kept) == [fresh] and list(worker.kept_at) == [fresh]
+    assert pages[old].closed and not pages[fresh].closed
 
 
 def test_signed_out_and_platform_checks_stop_before_anything_is_sent(
@@ -372,6 +415,27 @@ def test_the_runner_logs_in_and_publishes(
         assert sent["title"] == "手作陶杯" and sent["files"] == ["cup.png"]
         assert sent["text"].split() == ["青色的釉面。", "#陶瓷"]
         assert [a["outcome"] for a in done["attempts_detail"]] == ["succeeded"]
+
+        # Semi-automatic: filled in on the platform and left open for the member; nothing sent.
+        semi = client.post(
+            f"{base}/publish",
+            json={
+                "request_key": "runner-e2e-2",
+                "items": [{"variant_id": variant.document_id, "account_ids": [account["id"]]}],
+                "mode": "semi",
+            },
+        ).json()["jobs"][0]
+        held = _wait(
+            lambda: (
+                (j := client.get(f"{base}/publish/jobs/{semi['id']}").json())["status"]
+                in {"succeeded", "failed", "awaiting_confirmation"}
+                and j
+            )
+        )
+        assert held["status"] == "awaiting_confirmation", held["message"]
+        assert held["status_label"] == "待你发布" and held["message"] == platforms.READY
+        assert len(mock.state.posts["xiaohongshu"]) == 1
+        assert any(uuid.UUID(semi["id"]) in w.kept for w in agent._workers.values())
     finally:
         stop.set()
         thread.join(timeout=20)

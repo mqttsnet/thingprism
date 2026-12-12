@@ -69,6 +69,8 @@ class PostInput:
     images: list[Path] = field(default_factory=list)
     video: Path | None = None
     cover: Path | None = None
+    hold: bool = False
+    """Semi-automatic: fill everything in, then stop before the final publish button (``Handoff``)."""
 
     @property
     def body(self) -> str:
@@ -95,6 +97,8 @@ RECEIPT_AREAS = (
     "[role=alert], [role=status], [role=dialog], [aria-live], "
     "[class*=toast], [class*=Toast], [class*=message], [class*=notice], [class*=success]"
 )
+READY = "内容已经填好，停在了发布前。打开页面核对后在平台上点发布，发完回来点「已在平台发布」"
+"""The hand-off of a semi-automatic post, filled in and checked."""
 EDITABLE = "input, textarea, [contenteditable=true], [contenteditable=''], [class*=preview], [class*=Preview]"
 
 
@@ -223,13 +227,17 @@ def submit(
     hooks: Hooks,
     *,
     check: Callable[[], None],
+    hold: bool = False,
     receipt_of: Callable[["Page"], str | None] = receipt,
     seconds: float = 50,
 ) -> Receipt:
-    """Ask the server, click once, wait for the receipt. Without a receipt a person checks (R4)."""
+    """Ask the server, click once, wait for the receipt. Without a receipt a person checks (R4).
+    With ``hold`` (semi-automatic) stop once the post is checked, without asking or clicking."""
     if receipt_of(page):
         raise Handoff("页面上已经有成功提示，为避免重复发布没有再点击，请到平台核对")
     check()
+    if hold:
+        raise Handoff(READY)
     if not hooks.submitting():
         raise Superseded("服务端没有确认提交")
     button.click()
