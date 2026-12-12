@@ -91,7 +91,9 @@ adb shell input keyevent 66
 wait_for 2-server 'SERVER PAGE IN APP'
 wait_for 3-switch '最近连接' "10.0.2.2:$port"
 
-if grep -q "FATAL EXCEPTION" <(adb logcat -d); then
+# Only this app's crashes count. uiautomator, which reads the screen above, runs as a process of
+# its own and can die on the emulator ("FATAL EXCEPTION: UiAutomation") with nothing wrong in the app.
+if grep -q "AndroidRuntime: Process: $pkg[,:]" <(adb logcat -d); then
   echo "::error::the app crashed"
   exit 1
 fi
