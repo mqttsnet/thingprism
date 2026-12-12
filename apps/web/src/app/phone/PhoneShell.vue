@@ -2,13 +2,14 @@
 import { IconChevronLeft, IconPlus, IconSearch } from '@tabler/icons-vue'
 import { NResult } from 'naive-ui'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 
 import { useSession } from '../auth/session'
 import CommandPalette from '../CommandPalette.vue'
 import { featureCommands, runCommand, type CommandContext } from '../commands'
 import { atLeast, navTree, pageLabel } from '../navigation'
 import { pickFiles } from '../pickFiles'
+import { shellBackground, shellBanners, shellHeader } from '../shell'
 import ActionSheet from './ActionSheet.vue'
 import { isTabRoot, ME_ROUTE, phoneTabs, tabOf, type PhoneTab } from './tabs'
 
@@ -16,6 +17,9 @@ import { isTabRoot, ME_ROUTE, phoneTabs, tabOf, type PhoneTab } from './tabs'
  * The shell on a phone, laid out like an iOS app: a navigation bar on top (back, the page title once
  * the page's own large title has scrolled away, search and 新建) and a tab bar at the bottom. The
  * page scrolls the document itself, so the status bar tap and rubber-band scrolling work as usual.
+ *
+ * What features add to the shell (`shell.ts`) is here too: their header widgets (the bell) sit where
+ * the back button would be, on the pages of the tab bar; banners sit above the page.
  */
 const session = useSession()
 const route = useRoute()
@@ -28,9 +32,36 @@ const role = computed(() => workspace.value?.role)
 const tree = computed(() => navTree(router.getRoutes(), role.value))
 const tabs = computed(() => phoneTabs(tree.value))
 
-/** The page that stands for this one in the navigation: itself, or the list a detail page belongs to. */
-const pageKey = computed(() => String(route.meta.navParent ?? route.name))
-const activeTab = computed(() => tabOf(tabs.value, pageKey.value))
+/**
+ * What the app remembers of each entry of the browser history, by its position: the page's title, so
+ * 返回 names the page it goes back to, and its tab. A page in no tab and not listed in 我的 (通知,
+ * opened from the bell) stays in the tab it was opened from, as on iOS: opened on 工作台, it says
+ * ‹ 工作台 and keeps 工作台 lit.
+ */
+const visited = new Map<number, { title: string; tab: string }>()
+
+function historyPosition(): number | undefined {
+  const at = window.history.state?.position
+  return typeof at === 'number' ? at : undefined
+}
+
+function tabFor(page: RouteLocationNormalized, at: number | undefined): string {
+  // A detail page counts as the list it belongs to.
+  const own = tabOf(tabs.value, String(page.meta.navParent ?? page.name))
+  const placed = own !== ME_ROUTE || page.name === ME_ROUTE || page.meta.navParent || page.meta.nav || page.meta.settings
+  return placed || at === undefined ? own : (visited.get(at - 1)?.tab ?? own)
+}
+
+function remember(page: RouteLocationNormalized) {
+  const at = historyPosition()
+  if (at !== undefined) visited.set(at, { title: pageLabel(page) ?? '', tab: tabFor(page, at) })
+}
+
+remember(route)
+onBeforeUnmount(router.afterEach((to) => remember(to)))
+
+// The router writes the history entry before it changes the route, so the position read here is this page's.
+const activeTab = computed(() => tabFor(route, historyPosition()))
 const currentTab = computed(() => tabs.value.find((tab) => tab.key === activeTab.value))
 
 /** Pages of one tab are switched with a segmented control in the navigation bar. */
@@ -40,7 +71,7 @@ const segments = computed(() =>
 
 const title = computed(() => pageLabel(route) ?? '')
 
-/** Where 返回 goes: the list of a detail page, or 我的 for pages reached from there. */
+/** Where 返回 goes when the page was opened directly: the list of a detail page, or 我的. */
 const back = computed(() => {
   if (route.meta.navParent) {
     const parent = tree.value.flatMap((s) => s.pages).find((p) => p.key === route.meta.navParent)
@@ -48,6 +79,14 @@ const back = computed(() => {
   }
   if (isTabRoot(tabs.value, String(route.name))) return null
   return { label: '我的', name: ME_ROUTE }
+})
+
+/** Opened from inside the app, 返回 goes back through history, and says to which page. */
+const backLabel = computed(() => {
+  if (!back.value) return null
+  const at = historyPosition()
+  const previous = at !== undefined && window.history.state?.back ? visited.get(at - 1)?.title : undefined
+  return previous || back.value.label
 })
 
 const immersive = computed(() => route.matched.some((r) => r.meta.immersive))
@@ -124,10 +163,13 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
   <div class="phone" :class="{ immersive }">
     <header class="navbar" :class="{ scrolled }">
       <div class="nav-start">
-        <button v-if="back" type="button" class="back" :aria-label="`返回${back.label}`" @click="goBack">
+        <button v-if="back" type="button" class="back" :aria-label="`返回${backLabel}`" @click="goBack">
           <IconChevronLeft :size="30" stroke="2" />
-          <span>{{ back.label }}</span>
+          <span>{{ backLabel }}</span>
         </button>
+        <template v-else-if="workspace">
+          <component :is="part.component" v-for="part in shellHeader" :key="part.id" :workspace-id="workspaceId" />
+        </template>
       </div>
       <div class="nav-center">
         <div v-if="segments" class="segmented" role="tablist" aria-label="切换页面">
@@ -156,6 +198,9 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
     </header>
 
     <main class="phone-page">
+      <div v-if="workspace && shellBanners.length" class="banners">
+        <component :is="part.component" v-for="part in shellBanners" :key="part.id" :workspace-id="workspaceId" />
+      </div>
       <RouterView v-if="workspace" />
       <NResult v-else status="404" title="工作区不存在或无权访问" description="请在「我的」里切换到你所在的工作区。" />
     </main>
@@ -177,6 +222,9 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
 
     <ActionSheet v-model:show="createOpen" title="新建" :options="createOptions" @select="create" />
     <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
+    <template v-if="workspace">
+      <component :is="part.component" v-for="part in shellBackground" :key="part.id" :workspace-id="workspaceId" />
+    </template>
   </div>
 </template>
 
@@ -224,6 +272,15 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
   display: flex;
   align-items: center;
   min-width: 0;
+}
+
+.nav-start {
+  gap: 2px;
+}
+
+/* Widgets in the bar take its tint, as bar buttons do on iOS. */
+.nav-start :deep(.n-button__icon) {
+  color: var(--tp-primary);
 }
 
 .nav-end {
@@ -290,9 +347,9 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
 }
 
 .segmented button {
-  min-width: 56px;
+  min-width: 52px;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -314,6 +371,12 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
 .phone-page {
   padding: calc(var(--nav-height) + env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right))
     calc(var(--tab-height) + env(safe-area-inset-bottom) + 24px) max(16px, env(safe-area-inset-left));
+}
+
+.banners:not(:empty) {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .phone.immersive {
