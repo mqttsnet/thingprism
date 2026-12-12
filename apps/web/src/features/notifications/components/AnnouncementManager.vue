@@ -378,7 +378,6 @@ onMounted(() => {
 .manager {
   display: grid;
   gap: 12px;
-  max-width: 860px;
 }
 
 .head {

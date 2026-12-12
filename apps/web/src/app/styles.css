@@ -113,6 +113,13 @@ body {
   color: var(--tp-text-muted);
 }
 
+/* Help text under a field (an NFormItem's feedback slot) fills the feedback row exactly, so the next
+   field's label sat right against it. Give rows that hold text a little room (scoped under
+   .n-form-item to outrank Naive UI's own rule, which is injected later). */
+.n-form-item .n-form-item-feedback-wrapper:has(.n-form-item-feedback__line) {
+  padding-bottom: 8px;
+}
+
 /* ------------------------------------------------------------------ phones
    The phone shell is app/phone/PhoneShell.vue. These rules adapt Naive UI's components to a narrow
    touch screen, in the manner of iOS. */

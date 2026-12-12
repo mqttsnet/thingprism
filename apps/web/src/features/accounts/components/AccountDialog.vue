@@ -109,11 +109,12 @@ async function save() {
       </p>
       <template v-if="!editing && !official">
         <NFormItem label="浏览器运行在">
-          <NSelect v-model:value="form.runner_id" :options="runnerOptions" placeholder="选择执行节点" />
+          <NSelect v-model:value="form.runner_id" filterable :options="runnerOptions" placeholder="选择执行节点" />
           <template #feedback>账号的登录状态保存在这台机器的浏览器里。换节点需要重新登录。</template>
         </NFormItem>
         <NFormItem v-if="isAdmin" label="代理">
           <NSelect
+            filterable
             :value="form.proxy_id ?? ''"
             :options="proxyOptions"
             @update:value="form.proxy_id = $event || null"

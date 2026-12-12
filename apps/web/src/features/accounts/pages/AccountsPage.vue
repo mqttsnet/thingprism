@@ -353,6 +353,7 @@ function onEvent(account: Account, event: AccountEvent) {
         <template #prefix><IconSearch :size="14" /></template>
       </NInput>
       <NSelect
+        filterable
         :value="filter.platform || null"
         :options="platformOptions"
         clearable
@@ -384,6 +385,7 @@ function onEvent(account: Account, event: AccountEvent) {
         @update:value="(v: string | null) => (filter.tag = v ?? '')"
       />
       <NSelect
+        filterable
         :value="filter.owner || null"
         :options="ownerOptions"
         clearable
@@ -394,6 +396,7 @@ function onEvent(account: Account, event: AccountEvent) {
       />
       <NSelect
         v-if="runnerOptions.length > 1"
+        filterable
         :value="filter.runner || null"
         :options="runnerOptions"
         clearable

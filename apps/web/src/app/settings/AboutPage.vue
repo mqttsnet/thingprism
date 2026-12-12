@@ -287,6 +287,7 @@ function exportDiagnostics() {
 .about {
   display: grid;
   gap: 16px;
+  container-type: inline-size;
 }
 
 p {
@@ -347,7 +348,8 @@ li {
 
 .links {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  /* Four links: one row of four, two rows of two, or a column; never three and a leftover. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -470,6 +472,18 @@ li {
   .settings-grid {
     grid-template-columns: 1fr;
     gap: 8px;
+  }
+}
+
+@container (max-width: 720px) {
+  .links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 400px) {
+  .links {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

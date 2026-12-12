@@ -179,7 +179,7 @@ function confirm() {
         <p class="tp-muted hint">正在使用的账号会跳过。换代理后，下次打开浏览器时会重新检测出口。</p>
       </template>
       <template v-else-if="mode === 'runner'">
-        <NSelect v-model:value="runner" :options="runnerOptions" placeholder="选择执行节点" />
+        <NSelect v-model:value="runner" filterable :options="runnerOptions" placeholder="选择执行节点" />
         <p class="tp-muted hint">浏览器资料留在原来的电脑上，换节点后这些账号要重新登录。</p>
       </template>
       <template v-else-if="mode === 'grants'">

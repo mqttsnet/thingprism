@@ -269,7 +269,7 @@ function remove(s: Schedule) {
     >
       <NForm label-placement="top" @submit.prevent="save">
         <NFormItem label="从模板开始">
-          <NSelect :value="form.template" :options="templateOptions" clearable placeholder="（可选）" @update:value="pickTemplate" />
+          <NSelect filterable :value="form.template" :options="templateOptions" clearable placeholder="（可选）" @update:value="pickTemplate" />
         </NFormItem>
         <NFormItem label="名称" required>
           <NInput v-model:value="form.name" maxlength="80" placeholder="例如：每日巡检" data-testid="schedule-name" />

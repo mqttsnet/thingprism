@@ -133,7 +133,7 @@ const EMPTY: Record<StatusView, string> = {
       </NTab>
     </NTabs>
     <div class="bar">
-      <NSelect v-model:value="platform" :options="platformOptions" size="small" class="select" />
+      <NSelect v-model:value="platform" filterable :options="platformOptions" size="small" class="select" />
       <NSelect v-model:value="accountId" :options="accountOptions" size="small" class="select" filterable />
       <NInput v-model:value="q" size="small" clearable placeholder="搜索标题、作品或账号" class="search">
         <template #prefix><IconSearch :size="16" /></template>

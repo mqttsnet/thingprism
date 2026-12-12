@@ -176,7 +176,6 @@ const callbackBase = computed(() => system.data.value?.public_url ?? globalThis.
 .sections {
   display: grid;
   gap: 16px;
-  max-width: 920px;
 }
 
 .intro {

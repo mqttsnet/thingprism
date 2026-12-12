@@ -198,7 +198,6 @@ async function toggle(key: Category, channel: 'push' | 'email', enabled: boolean
 .notifications {
   display: grid;
   gap: 16px;
-  max-width: 760px;
 }
 
 .intro {

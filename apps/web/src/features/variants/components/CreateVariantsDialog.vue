@@ -101,7 +101,7 @@ async function create() {
           v-for="platform in platforms.data.value ?? []"
           :key="platform.id"
           type="button"
-          class="platform"
+          class="choice"
           :class="{ chosen: chosen.includes(platform.id), done: existing.includes(platform.id) }"
           :aria-pressed="chosen.includes(platform.id)"
           :disabled="existing.includes(platform.id)"
@@ -151,7 +151,7 @@ async function create() {
   gap: 10px;
 }
 
-.platform {
+.choice {
   display: grid;
   gap: 6px;
   padding: 12px 14px;
@@ -164,16 +164,16 @@ async function create() {
   cursor: pointer;
 }
 
-.platform:hover:not(:disabled) {
+.choice:hover:not(:disabled) {
   border-color: var(--tp-primary);
 }
 
-.platform.chosen {
+.choice.chosen {
   border-color: var(--tp-primary);
   background: var(--tp-primary-soft);
 }
 
-.platform.done {
+.choice.done {
   cursor: default;
   opacity: 0.6;
 }

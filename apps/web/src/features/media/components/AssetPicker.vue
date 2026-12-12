@@ -102,7 +102,7 @@ function confirm() {
         <span class="tp-muted">{{ single ? `点选一个${noun}` : '按点选顺序插入' }}</span>
         <NButton type="primary" :disabled="!selected.length" @click="confirm">
           <template #icon><IconCheck :size="18" stroke="1.8" /></template>
-          {{ confirmLabel ?? (single ? '设为封面' : `插入 ${selected.length || ''} 张图片`) }}
+          {{ confirmLabel ?? (single ? '设为封面' : (selected.length ? `插入 ${selected.length} 张图片` : '插入图片')) }}
         </NButton>
       </div>
     </template>
