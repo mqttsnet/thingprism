@@ -1,4 +1,4 @@
-"""AI tasks: a member gives a goal, the agent works on it with ThingPrism's own tools (``tools.py``),
+"""AI tasks: a member gives a goal, the agent works on it with ThingPrism's own tools (``capabilities/``),
 and stops for a member's approval before anything that acts on a platform.
 
 A task is a small state machine kept in the database, so it survives restarts:
@@ -42,6 +42,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import gateway
 from . import templates as builtin
+from .capabilities import TOOLS, Budget, Tool, as_text
 from .gateway import Entry, Outcome
 from .models import AgentSchedule, AgentStep, AgentTask
 from .schemas import (
@@ -70,7 +71,6 @@ from .schemas import (
     ToolInfo,
     ToolResult,
 )
-from .tools import TOOLS, Budget, Tool, as_text
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ def output_text(output: dict[str, Any]) -> str:
 MCP_TIMEZONE = "Asia/Shanghai"
 MCP_DAY = timezone(timedelta(hours=8), MCP_TIMEZONE)
 """The calendar an MCP client's record is kept by: one task per token and day. China keeps UTC+8 all
-year, so a fixed offset is exact and needs no time-zone database (the desktop build has none)."""
+year, so a fixed offset is exact and needs no time-zone database at import."""
 
 
 def mcp_tools(ctx: WorkspaceContext, risks: Iterable[Risk]) -> list[Tool]:

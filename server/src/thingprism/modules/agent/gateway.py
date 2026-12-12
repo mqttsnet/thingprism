@@ -26,9 +26,8 @@ from thingprism.core.invocation import Via, acting_via
 from thingprism.integrations.web import Outbound
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .approvals import MCP_TOOLS
+from .capabilities import MCP_TOOLS, TOOLS, Budget, Tool, ToolContext, parse, summarize
 from .schemas import Approval, Risk
-from .tools import TOOLS, Budget, Tool, ToolContext, parse, summarize
 
 log = logging.getLogger(__name__)
 

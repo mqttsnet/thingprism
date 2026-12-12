@@ -11,9 +11,13 @@ datas = [
     *collect_data_files("thingprism", include_py_files=True),
     # thingprism.__version__ is read from the installed package metadata.
     *copy_metadata("thingprism"),
+    # Time zones of AI tasks and schedules. zoneinfo reads them from the system first, but Windows
+    # has none and a Linux system may not either; PyInstaller bundles tzdata only on Windows, and only
+    # when something imports it. main.py --check-time-zones proves the bundle carries it.
+    *collect_data_files("tzdata"),
     (web_dist, "web"),
 ]
-hiddenimports = [*collect_submodules("thingprism"), *collect_submodules("uvicorn")]
+hiddenimports = [*collect_submodules("thingprism"), *collect_submodules("uvicorn"), *collect_submodules("tzdata")]
 
 a = Analysis(
     [os.path.join(SPECPATH, "main.py")],

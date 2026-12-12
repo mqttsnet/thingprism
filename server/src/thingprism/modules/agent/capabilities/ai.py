@@ -1,5 +1,6 @@
-"""Tools only MCP clients get. A publishing call over MCP does not run: it waits for a member to approve
-it in ThingPrism (docs/ai-core.md §6.3), and the client reads how it went with ``get_approval``."""
+"""``ai.*``: only MCP clients get these. A publishing call over MCP does not run: it waits for a member
+to approve it in ThingPrism (docs/ai-core.md §6.3), and the client reads how it went with
+``get_approval``. An AI task shows its own waiting steps in ThingPrism, so it needs none of them."""
 
 import uuid
 from typing import Any
@@ -9,11 +10,10 @@ from sqlalchemy import select
 
 from thingprism.core.errors import NotFound
 from thingprism.modules.identity import service as identity
-from thingprism.modules.workspace.schemas import Role
 
-from .models import AgentStep, AgentTask
-from .schemas import Risk, StepStatus, TaskSource
-from .tools import Args, Tool, ToolContext
+from ..models import AgentStep, AgentTask
+from ..schemas import StepStatus, TaskSource
+from .base import Args, Tool, ToolContext
 
 STATUS = {
     StepStatus.WAITING: ("waiting", "还在等成员在 ThingPrism 里确认"),
@@ -60,17 +60,13 @@ def _get_approval(t: ToolContext, a: ApprovalRef) -> dict[str, Any]:
     }
 
 
-MCP_TOOLS: dict[str, Tool] = {
-    tool.name: tool
-    for tool in [
-        Tool(
-            "get_approval",
-            "查看确认结果",
-            "查看一个等成员确认的操作（发布、重试、取消、改时间）现在怎样了：还在等、已执行（带结果）、出错或被拒绝。",
-            Risk.READ,
-            Role.VIEWER,
-            ApprovalRef,
-            _get_approval,
-        ),
-    ]
-}
+CAPABILITIES = [
+    Tool(
+        "get_approval",
+        "查看确认结果",
+        "查看一个等成员确认的操作（发布、重试、取消、改时间）现在怎样了：还在等、已执行（带结果）、出错或被拒绝。",
+        "ai.read",
+        ApprovalRef,
+        _get_approval,
+    ),
+]
