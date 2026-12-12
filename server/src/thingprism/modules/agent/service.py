@@ -35,7 +35,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import templates as builtin
@@ -91,7 +91,7 @@ def templates() -> list[TemplateOut]:
     return list(builtin.TEMPLATES.values())
 
 
-def tool_infos(role: Role | None = None) -> list[ToolInfo]:
+def tool_infos(ctx: WorkspaceContext | None = None) -> list[ToolInfo]:
     return [
         ToolInfo(
             name=t.name,
@@ -103,13 +103,14 @@ def tool_infos(role: Role | None = None) -> list[ToolInfo]:
             parameters=t.schema(),
         )
         for t in TOOLS.values()
-        if role is None or t.allowed(role)
+        if ctx is None or t.feature is None or t.feature in ctx.features
     ]
 
 
-def tools_for(role: Role, risks: Iterable[Risk]) -> list[Tool]:
+def tools_for(ctx: WorkspaceContext, risks: Iterable[Risk]) -> list[Tool]:
+    """Tools ``ctx`` may use at these risk levels: within the role and the workspace's features."""
     allowed = set(risks)
-    return [t for t in TOOLS.values() if t.risk in allowed and t.allowed(role)]
+    return [t for t in TOOLS.values() if t.risk in allowed and t.allowed(ctx)]
 
 
 def call_tool(
@@ -127,7 +128,7 @@ def call_tool(
 ) -> ToolResult:
     """Run one tool for an outside client (MCP) as ``ctx``. Errors come back as text, not exceptions."""
     tool = TOOLS.get(name)
-    if tool is None or tool.risk not in set(risks) or not tool.allowed(ctx.role):
+    if tool is None or tool.risk not in set(risks) or not tool.allowed(ctx):
         return ToolResult(ok=False, error=f"没有这个工具，或当前令牌和角色不能使用：{name}")
     t = ToolContext(session, ctx, box, outbound, embedded, key=key, origin=origin)
     try:
@@ -491,8 +492,8 @@ def decide(
     if not _can_decide(ctx, task):
         raise Forbidden("只有发起人或管理员可以确认")
     tool = TOOLS.get(step.tool or "")
-    if data.approve and tool is not None and not tool.allowed(ctx.role):
-        raise Forbidden(f"「{tool.title}」需要{ROLE_LABELS[tool.min_role]}及以上角色")
+    if data.approve and tool is not None and (refusal := tool.refusal(ctx)):
+        raise Forbidden(refusal)
     step.status = (StepStatus.APPROVED if data.approve else StepStatus.DECLINED).value
     step.decided_by = ctx.user.id
     step.decided_at = utcnow()
@@ -595,7 +596,7 @@ def _actor(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> Wor
     users = identity.users_by_id(session, [user_id])
     if role is None or user_id not in users:
         raise Forbidden("发起人已不是这个工作区的成员", code="agent_actor_gone")
-    return WorkspaceContext(workspace_id=workspace_id, user=users[user_id], role=role)
+    return workspace.context(session, workspace_id, users[user_id], role)
 
 
 def _needs_approval(tool: Tool, approval: str) -> bool:
@@ -635,8 +636,8 @@ def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) ->
         )
         return True
     creator = _actor(session, task.workspace_id, task.created_by)
-    if tool is None or not tool.allowed(creator.role):
-        message = f"没有这个工具，或发起人的角色不能使用：{step.tool}"
+    if tool is None or not tool.allowed(creator):
+        message = f"没有这个工具，或发起人的角色或工作区不能使用：{step.tool}"
         step.error = message
         _answer_step(task, step, StepStatus.FAILED, message, error=True)
         return True
@@ -776,6 +777,7 @@ def advance(session: Session, task_id: uuid.UUID, deps: Deps) -> ModelRequest | 
             _notify_end(session, task)
             return None
         creator = _actor(session, task.workspace_id, task.created_by)
+        workspace.require_feature(creator, Feature.AI)
         if task.provider_id is None:
             raise Conflict("任务使用的模型已删除，请换一个模型重新发起", code="ai_provider_gone")
         endpoint = ai.agent_endpoint(session, creator, deps.box, task.provider_id, task.model)
@@ -791,7 +793,7 @@ def advance(session: Session, task_id: uuid.UUID, deps: Deps) -> ModelRequest | 
             {"role": "system", "content": _system_prompt(session, task, creator)},
             *_for_model(task.transcript or []),
         ],
-        tools=[t.spec() for t in tools_for(creator.role, risks)],
+        tools=[t.spec() for t in tools_for(creator, risks)],
     )
 
 
@@ -1019,7 +1021,13 @@ def update_schedule(
 
 
 def delete_schedule(session: Session, ctx: WorkspaceContext, schedule_id: uuid.UUID) -> None:
-    session.delete(_schedule(session, ctx, schedule_id))
+    row = _schedule(session, ctx, schedule_id)
+    # Its tasks first, then the schedule: the order the runner takes them. A running task that is
+    # updated twice in one transaction makes PostgreSQL check its schedule again; deleting the
+    # schedule first (and letting the foreign key clear its tasks) took the rows the other way
+    # round and could deadlock with it.
+    session.execute(update(AgentTask).where(AgentTask.schedule_id == row.id).values(schedule_id=None))
+    session.delete(row)
     session.flush()
 
 
@@ -1098,7 +1106,9 @@ def start_due_schedules(session: Session, now: datetime, box: SecretBox) -> int:
         busy = row.last_task_id is not None and session.scalar(
             select(AgentTask.status).where(AgentTask.id == row.last_task_id)
         ) in {s.value for s in ACTIVE}
-        if not busy and _start_from(session, row, box, now) is not None:
+        # A workspace whose AI feature was switched off keeps its schedules but runs none of them.
+        off = not workspace.has_feature(session, row.workspace_id, Feature.AI)
+        if not busy and not off and _start_from(session, row, box, now) is not None:
             started += 1
         if row.enabled:
             row.next_run_at = next_run(Repeat(row.repeat), row.weekday, row.time, row.timezone, now)

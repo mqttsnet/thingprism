@@ -30,7 +30,7 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.audit.schemas import Recorded
 from thingprism.modules.identity import service as identity
-from thingprism.modules.identity.schemas import UserOut
+from thingprism.modules.identity.schemas import PlatformRole, UserOut
 from thingprism.modules.platforms import service as platforms
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.updates import service as updates
@@ -351,6 +351,7 @@ def get_preferences(session: Session, ctx: WorkspaceContext) -> NotificationPref
     row = _preferences(session, ctx.workspace_id, {ctx.user.id}).get(ctx.user.id)
     email, push = _muted(row, NotificationChannel.EMAIL), _muted(row, NotificationChannel.PUSH)
     admin = ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    superadmin = ctx.user.platform_role == PlatformRole.SUPERADMIN
     categories = [
         CategoryPreference(
             key=c,
@@ -361,7 +362,7 @@ def get_preferences(session: Session, ctx: WorkspaceContext) -> NotificationPref
             email=NotificationChannel.EMAIL in CHANNELS[c] and c.value not in email,
         )
         for c, (label, description) in CATEGORY_LABELS.items()
-        if (ctx.user.is_superadmin if c in FOR_SUPERADMINS else admin or c in FOR_EVERYONE)
+        if (superadmin if c in FOR_SUPERADMINS else admin or c in FOR_EVERYONE)
     ]
     return NotificationPreferences(
         email=ctx.user.email, mail_enabled=mail_enabled(session, ctx.workspace_id), categories=categories

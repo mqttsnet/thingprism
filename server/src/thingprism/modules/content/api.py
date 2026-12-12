@@ -9,8 +9,8 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, Conflict
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.modules.publishing import service as publishing
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import (
@@ -32,7 +32,12 @@ from .schemas import (
     WorkUpdate,
 )
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["content"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.CONTENT))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["content"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
 Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]

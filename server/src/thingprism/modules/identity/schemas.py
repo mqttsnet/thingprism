@@ -1,10 +1,43 @@
+import enum
 import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from thingprism.integrations.oauth import OAuthProvider
+
+
+class PlatformRole(enum.StrEnum):
+    """What someone may do on this installation, apart from any workspace role.
+
+    Platform roles never open a workspace: a platform admin manages people, sign-up and what each
+    workspace may use, but sees a workspace's content only as one of its members.
+    """
+
+    SUPERADMIN = "superadmin"
+    """Everything below, plus sign-up policy, new-workspace defaults and platform roles."""
+    ADMIN = "admin"
+    """Users with the ``user`` role (create, approve, disable, reset passwords), sign-up links,
+    and each workspace's features and limits."""
+    USER = "user"
+
+
+PLATFORM_ROLE_LABELS = {
+    PlatformRole.SUPERADMIN: "超级管理员",
+    PlatformRole.ADMIN: "平台管理员",
+    PlatformRole.USER: "用户",
+}
+
+PLATFORM_ROLE_RANK = {PlatformRole.USER: 0, PlatformRole.ADMIN: 1, PlatformRole.SUPERADMIN: 2}
+
+
+class UserStatus(enum.StrEnum):
+    ACTIVE = "active"
+    PENDING = "pending"
+    """Signed up while approval is required; cannot sign in until a platform admin approves."""
+    DISABLED = "disabled"
 
 
 class UserOut(BaseModel):
@@ -13,7 +46,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
-    is_superadmin: bool
+    platform_role: PlatformRole
     mfa_enabled: bool = False
     """Two-step sign-in is on."""
 
@@ -134,10 +167,23 @@ class IdentityOut(BaseModel):
 _DOMAIN = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 
 
-class RegistrationSettings(BaseModel):
-    """Whether people may sign up with an email code, and which address domains they may use."""
+class RegistrationMode(enum.StrEnum):
+    CLOSED = "closed"
+    """Only platform admins create accounts (and workspace invitations still work)."""
+    INVITE = "invite"
+    """People sign up with a sign-up link (or its code) a platform admin handed out."""
+    OPEN = "open"
+    """Anyone may sign up; a sign-up link skips approval."""
 
-    open: bool
+
+class RegistrationSettings(BaseModel):
+    """Who may sign up and how. Super admins set it in 设置 → 注册与登录."""
+
+    mode: RegistrationMode
+    email_verification: bool
+    """Sign-up needs a code mailed to the address (needs ``THINGPRISM_SMTP_*``)."""
+    approval_required: bool
+    """Open sign-ups wait for a platform admin. Sign-ups through a link never wait."""
     domains: list[str] = Field(max_length=50)
     """Lowercase domains such as ``example.com``; empty allows any address."""
 
@@ -154,12 +200,31 @@ class RegistrationSettings(BaseModel):
         return cleaned
 
 
+class RegistrationStatus(BaseModel):
+    """What the sign-up page needs to know, for a visitor with or without a sign-up link."""
+
+    mode: RegistrationMode
+    available: bool
+    """Signing up can go ahead now: registration is open, or the link is valid."""
+    invite: bool | None
+    """Whether the given link code is valid; null when none was given."""
+    email_verification: bool
+    approval: bool
+    """A new account waits for a platform admin before it can sign in."""
+    domains: list[str]
+
+
 def _strip(value: object) -> object:
     return value.strip() if isinstance(value, str) else value
 
 
+_INVITE = Field(default=None, max_length=40)
+"""A sign-up link's code, from ``/register?invite=<code>`` or typed in."""
+
+
 class CodeRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    invite: str | None = _INVITE
 
     _email = field_validator("email", mode="before")(_strip)
 
@@ -172,39 +237,79 @@ class CodeSent(BaseModel):
 
 
 class RegisterIn(NewUser):
-    code: str = Field(pattern=r"^\d{6}$")
+    code: str | None = Field(default=None, pattern=r"^\d{6}$")
+    """The emailed code; required when sign-up needs email verification."""
+    invite: str | None = _INVITE
 
-    _trimmed = field_validator("email", "code", mode="before")(_strip)
+    _trimmed = field_validator("email", "code", "invite", mode="before")(_strip)
 
 
-# ---------------------------------------------------------------- user administration (super admins)
+class RegisterOut(BaseModel):
+    user: UserOut
+    pending: bool
+    """The account waits for approval; no session was started."""
+
+
+class SignupLinkIn(BaseModel):
+    note: str = Field(default="", max_length=80)
+    """Where the link is handed out, e.g. a channel or an event; shown to admins only."""
+    max_uses: int | None = Field(default=None, ge=1, le=100_000)
+    """Empty: no limit."""
+    days: int | None = Field(default=None, ge=1, le=365)
+    """Days until it expires. Empty: never."""
+
+
+SignupLinkStatus = Literal["active", "used_up", "expired", "revoked"]
+
+
+class SignupLinkOut(BaseModel):
+    id: uuid.UUID
+    code: str | None
+    """The code people type or the link carries (``/register?invite=<code>``). Null if it can no
+    longer be read (the server's secret key changed)."""
+    note: str
+    max_uses: int | None
+    used_count: int
+    expires_at: datetime | None
+    created_at: datetime
+    created_by_name: str | None
+    status: SignupLinkStatus
+
+
+# ---------------------------------------------------------------- user administration (platform admins)
 
 
 class UserSummary(BaseModel):
-    """A user as super admins see it."""
+    """A user as platform admins see it."""
 
     id: uuid.UUID
     email: str
     display_name: str
-    is_active: bool
-    is_superadmin: bool
+    platform_role: PlatformRole
+    status: UserStatus
     created_at: datetime
     last_login_at: datetime | None
     providers: list[OAuthProvider]
     """Linked Google or GitHub accounts."""
+    signup_link_id: uuid.UUID | None
+    """The sign-up link the user came through."""
     mfa_enabled: bool
 
 
 class UserPage(BaseModel):
     items: list[UserSummary]
     total: int
+    pending: int
+    """Users waiting for approval, whatever the filter."""
 
 
 class UserUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
-    is_active: bool | None = None
-    """Deactivating signs the user out everywhere; their workspaces and work stay."""
-    is_superadmin: bool | None = None
+    status: UserStatus | None = None
+    """``active`` or ``disabled``. Disabling signs the user out everywhere; their workspaces and work
+    stay. A pending user is approved with ``/approve`` instead."""
+    platform_role: PlatformRole | None = None
+    """Super admins only."""
 
 
 class PasswordIn(BaseModel):

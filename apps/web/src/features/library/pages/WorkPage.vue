@@ -35,7 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const message = useMessage()
 const queryClient = useQueryClient()
-const { workspaceId, workspace, canEdit } = useWorkspace()
+const { workspaceId, workspace, canEdit, has } = useWorkspace()
 const workId = computed(() => String(route.params.workId))
 
 const work = useWork(workspaceId, workId)
@@ -143,7 +143,7 @@ function edit() {
 
         <div class="side">
           <WorkVariants v-if="work.data.value" :workspace-id="workspaceId" :work="work.data.value" :can-edit="canEdit" />
-          <WorkPublications v-if="work.data.value" :workspace-id="workspaceId" :work-id="workId" :variant-ids="variantIds" />
+          <WorkPublications v-if="work.data.value && has('publishing')" :workspace-id="workspaceId" :work-id="workId" :variant-ids="variantIds" />
           <NCard class="history" title="母稿修订历史">
             <RevisionList :revisions="revisions.data.value ?? []" :current-id="head?.id" @open="(id) => (opened = id)" />
           </NCard>

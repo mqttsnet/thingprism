@@ -29,7 +29,7 @@ from thingprism.modules.agent.schemas import Risk
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import AccessToken
@@ -164,9 +164,9 @@ def authenticate(session: Session, workspace_id: uuid.UUID, authorization: str |
     now = utcnow()
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now
-    return Caller(
-        WorkspaceContext(workspace_id=workspace_id, user=user, role=role), Access(row.access), row.name
-    )
+    ctx = workspace.context(session, workspace_id, user, role)
+    workspace.require_feature(ctx, Feature.AI)
+    return Caller(ctx, Access(row.access), row.name)
 
 
 # ---------------------------------------------------------------- JSON-RPC
@@ -233,7 +233,7 @@ def _dispatch(session: Session, caller: Caller, method: str, params: dict[str, A
         case "ping":
             return {}
         case "tools/list":
-            return {"tools": [_tool(t) for t in agent.tools_for(caller.ctx.role, RISKS[caller.access])]}
+            return {"tools": [_tool(t) for t in agent.tools_for(caller.ctx, RISKS[caller.access])]}
         case "tools/call":
             return _call(session, caller, params, deps)
         case "prompts/list":
@@ -279,7 +279,7 @@ def _call(session: Session, caller: Caller, params: dict[str, Any], deps: Deps) 
         raise RPCError(-32602, "tools/call needs a tool name")
     if arguments is not None and not isinstance(arguments, dict):
         raise RPCError(-32602, "arguments must be an object")
-    if name not in {t.name for t in agent.tools_for(caller.ctx.role, RISKS[caller.access])}:
+    if name not in {t.name for t in agent.tools_for(caller.ctx, RISKS[caller.access])}:
         raise RPCError(-32602, f"Unknown tool: {name}")
     result = agent.call_tool(
         session,

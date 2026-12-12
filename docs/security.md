@@ -127,11 +127,11 @@ ThingPrism 是自托管软件。部署方运营这套系统，是网络运营者
   - 两步验证：开启（输入密码 → 扫码 → 输入验证码 → 保存恢复码）、关闭、重新生成恢复码。
   - 登录设备（§5.3）。
   - 最近的登录活动（§6.3）。
-- **设置 → 系统 → 用户**：增加「两步验证」一列和「重置两步验证」操作。
+- **设置 → 平台管理 → 用户**：增加「两步验证」标记，「更多」里有「重置两步验证」（仅超级管理员）。平台管理员可以重置普通用户的密码，如果还能重置两步验证，一个角色就能接管别人的账号，所以这一项只给超级管理员。
 
 ### 4.6 强制策略与敏感操作（阶段二）
 
-- **超级管理员必须开启**：在「设置 → 系统 → 注册与登录」里设置。打开后，没有开启两步验证的超级管理员访问 `/api/admin/*` 会得到 403 `mfa_required`，前端引导去开启。打开开关的人自己必须已经开启。
+- **超级管理员必须开启**：在「设置 → 平台管理 → 注册与登录」里设置。打开后，没有开启两步验证的超级管理员访问 `/api/admin/*` 会得到 403 `mfa_required`，前端引导去开启。打开开关的人自己必须已经开启。
 - **工作区要求成员开启**：所有者或管理员在工作区设置里打开（打开的人自己必须已经开启）。之后没有开启的成员在 `require_role` 处得到 403 `mfa_required`。执行节点令牌和 MCP 令牌不受影响，它们不是人在登录。
 - **敏感操作要求重新验证**：会话上记一个 `reauth_at`。下面这些操作要求 10 分钟内重新输入过密码或验证码：关闭两步验证、重置他人密码或两步验证、授予超级管理员、创建 MCP 令牌或在同意页授权 MCP 客户端、添加执行节点或重置节点令牌、修改海外平台应用密钥、导出账号。接口返回 403 `reauth_required`，前端弹出验证框，验证后自动重试。
 
@@ -200,7 +200,7 @@ Naive UI 运行时注入样式，所以 `style-src` 需要 `'unsafe-inline'`。�
 - **代码**：都放在 `modules/audit/`，这个模块统一负责「谁做了什么」。新增 `SecurityEvent` 模型和 `audit.service.record_security(...)`，供其他模块在**同一个事务**里调用，和现在的 `record` 一样。只有和改动在同一个事务里写入，记录才不会和事实不一致。`identity` 调用 `audit.service`，`audit` 不导入 `identity` 的服务层，所以没有循环依赖。查看安全日志的路由放在 `audit/api.py`，用 `identity.service.SuperAdmin` 做权限依赖。
 - **数据**：和业务数据在同一个数据库，单独一张表。目标按 ID 和名称快照保存，不建外键，用户改名或停用以后，记录仍然完整。
 - **界面**：
-  - 设置 → 系统 → **安全日志**（新增，仅超级管理员）：按类别（登录、两步验证、用户管理、系统）、用户、IP 和时间筛选，只看失败也可以。
+  - 设置 → 平台管理 → **安全日志**（新增，仅超级管理员）：按类别（登录、两步验证、平台管理、系统）、用户、IP 和时间筛选，只看失败也可以。
   - 设置 → 个人 → 账号安全 → **最近的登录活动**：只看自己的。
   - 工作区「操作记录」页保持不变。
 - **本机之外**（阶段二，§6.5）：把每条记录同时以 JSON 行的形式输出到标准输出或文件，由部署方送到自己的日志系统。这条副本数据库管理员改不了。工作区操作记录会带上 `via` 和 `via_label`，说明是谁代做的。
@@ -218,17 +218,24 @@ Naive UI 运行时注入样式，所以 `style-src` 需要 `'unsafe-inline'`。�
 | `auth.recovery_codes_reset` | 重新生成恢复码 |
 | `auth.session_revoked` | 下线某台设备，或下线其他全部设备 |
 | `auth.identity_linked` / `auth.identity_unlinked` | 绑定或解除 Google、GitHub |
-| `auth.registered` | 通过邮箱验证码注册 |
-| `admin.user_created` | 超级管理员新建用户 |
-| `admin.user_updated` | 启用或停用用户、授予或取消超级管理员、改名；`details` 记改了什么 |
-| `admin.password_reset` | 超级管理员重置他人密码 |
+| `auth.registered` | 注册；`details` 记方式（邮箱验证码或未验证邮箱的表单）、是否用了注册链接、是否等待审核 |
+| `admin.user_created` | 平台管理员新建用户；`details` 记平台角色 |
+| `admin.user_updated` | 启用或停用用户、改平台角色、改名；`details` 记改了什么（`status`、`platform_role`、`display_name`） |
+| `admin.user_approved` / `admin.user_rejected` | 通过或拒绝待审核的注册 |
+| `admin.password_reset` | 平台管理员重置他人密码 |
 | `admin.mfa_reset` | 超级管理员重置他人两步验证 |
-| `admin.registration_changed` | 修改注册开关或允许的邮箱域名 |
+| `admin.workspace_created` | 为某个用户新建工作区 |
+| `admin.workspace_plan_changed` | 修改一个工作区的功能和上限 |
+| `admin.workspace_defaults_changed` | 修改新工作区的默认功能和上限 |
+| `admin.signup_link_created` / `admin.signup_link_revoked` | 新建或作废注册链接 |
+| `admin.registration_changed` | 修改注册方式、邮箱验证、审核或允许的邮箱域名 |
+
+服务器上的 `thingprism users reset-password|reset-mfa|set-role` 也记录对应的 `admin.*` 事件，操作人是「命令行」，`details.cli` 为真。
 | `system.setup` | 首次初始化，创建第一个管理员 |
 
 退出登录不记录，它本身没有风险，记下来只会增加噪声。
 
-这些动作只能由本人或超级管理员在页面上完成，AI 助手和 MCP 都不能代做，所以安全日志里不需要记录「经由谁」。工作区操作记录则不同：AI 核心第 1 期会给 `audit_events` 增加 `via` 和 `via_label` 两列，标明这次操作是 AI 助手、MCP 客户端还是定时任务代做的。值来自 `core/invocation.py` 里的 `current_via()`，由 `audit.record` 自动读取。
+这些动作只能由本人或平台管理员在页面上完成，AI 助手和 MCP 都不能代做，所以安全日志里不需要记录「经由谁」。工作区操作记录则不同：AI 核心第 1 期会给 `audit_events` 增加 `via` 和 `via_label` 两列，标明这次操作是 AI 助手、MCP 客户端还是定时任务代做的。值来自 `core/invocation.py` 里的 `current_via()`，由 `audit.record` 自动读取。
 
 MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作记录里（`mcp.client_authorized` / `mcp.client_revoked`），不记在安全日志里。同意授权属于 §4.6 的敏感操作，需要重新验证。阶段二、三再加 `admin.mfa_policy_changed`、`system.secret_rotated`、`audit.sealed` 和 `audit.verify_failed`。
 

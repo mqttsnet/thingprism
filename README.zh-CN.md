@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-# ThingPrism 内容运营工作台
+# ThingPrism
 
-**可自托管的内容运营工作台：作品与修订 · 一稿多平台 · 账号隔离 · 防重复发布**
+**可自托管的 AI 运营自动化平台：AI 任务与 MCP · 账号隔离 · 内容创作与分发 · 用户、工作区与权限**
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -38,7 +38,7 @@
 
 ## 平台简介
 
-ThingPrism 是一个可自托管的内容运营工作台，面向在多个平台发布图文内容的个人创作者和小团队。
+ThingPrism 是一个可自托管的 AI 运营自动化平台：把团队在各个平台上反复要做的运营工作交给 AI 任务和自动化，人负责授权、确认和兜底。用户与注册、工作区（每个团队的数据相互隔离）、角色与权限、带独立环境的平台账号、AI 任务和 MCP 是所有业务共用的底座，平台管理员决定每个工作区开通哪些模块。第一个业务模块是内容创作与分发，面向在多个平台发布图文内容的个人创作者和团队。
 
 **支持的平台**，通过各平台的网页端发布：
 
@@ -183,7 +183,7 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「设置 → 登录方式」中绑定。
 
-可选：开放邮箱验证码注册。发信服务用 `THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM` 配置。第一个管理员就是超级管理员，在「设置 → 系统 → 注册与登录」中发送测试邮件、开放注册，并可以只允许某些邮箱域名；新用户注册后得到一个自己的工作区。超级管理员在「设置 → 系统 → 用户」中新建和停用用户、重置密码、设置超级管理员。这个发信服务只发注册验证码和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。
+可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 平台管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区与功能」中决定每个工作区开通哪些模块、最多多少成员和平台账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。详见[平台用户与权限](docs/platform-users.md)。
 
 ### 在其他电脑上运行执行节点
 

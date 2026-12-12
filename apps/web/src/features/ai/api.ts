@@ -31,9 +31,11 @@ export const TASK_LABELS: Record<Task, string> = {
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
 
-export function useAIStatus(workspaceId: MaybeRefOrGetter<string>) {
+/** Whether a model is ready. `enabled: false` (a workspace without the AI feature) skips the request. */
+export function useAIStatus(workspaceId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
     queryKey: computed(() => ['ai-status', toValue(workspaceId)]),
+    enabled: computed(() => toValue(enabled)),
     queryFn: () =>
       unwrap(api.GET('/api/workspaces/{workspace_id}/ai/status', { params: { path: ws(toValue(workspaceId)) } })),
     staleTime: 30_000,
