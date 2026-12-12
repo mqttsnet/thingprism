@@ -1,14 +1,45 @@
 <script setup lang="ts">
 import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-vue'
-import { NCard, NDescriptions, NDescriptionsItem, NTag } from 'naive-ui'
+import { NButton, NCard, NDescriptions, NDescriptionsItem, NInput, NTag, useMessage } from 'naive-ui'
+import { ref } from 'vue'
 
 import { useSession } from '@/app/auth/session'
+import { errorText } from '@/shared/api/client'
 
 import { APPEARANCE_LABELS, useAppearance, type AppearanceMode } from '../appearance'
 import { ROLE_LABELS, type Role } from '../navigation'
 
 const appearance = useAppearance()
 const session = useSession()
+const message = useMessage()
+
+/** The display name, edited in place: shown to the members of every workspace. */
+const editingName = ref(false)
+const name = ref('')
+const savingName = ref(false)
+
+function editName() {
+  name.value = session.user?.display_name ?? ''
+  editingName.value = true
+}
+
+async function saveName() {
+  const value = name.value.trim()
+  if (!value || value === session.user?.display_name) {
+    editingName.value = false
+    return
+  }
+  savingName.value = true
+  try {
+    await session.rename(value)
+    editingName.value = false
+    message.success('名称已修改')
+  } catch (error) {
+    message.error(errorText(error, '修改失败，请稍后重试'))
+  } finally {
+    savingName.value = false
+  }
+}
 
 const modes: { mode: AppearanceMode; icon: typeof IconSun; hint: string }[] = [
   { mode: 'auto', icon: IconDeviceDesktop, hint: '随操作系统切换浅色和深色' },
@@ -41,7 +72,24 @@ const modes: { mode: AppearanceMode; icon: typeof IconSun; hint: string }[] = [
 
     <NCard title="账户">
       <NDescriptions :column="1" label-placement="left" bordered>
-        <NDescriptionsItem label="名称">{{ session.user?.display_name }}</NDescriptionsItem>
+        <NDescriptionsItem label="名称">
+          <form v-if="editingName" class="name-form" @submit.prevent="saveName">
+            <NInput
+              v-model:value="name"
+              size="small"
+              maxlength="80"
+              autofocus
+              :input-props="{ 'aria-label': '名称' }"
+              @keydown.esc="editingName = false"
+            />
+            <NButton size="small" type="primary" attr-type="submit" :loading="savingName" :disabled="!name.trim()">保存</NButton>
+            <NButton size="small" quaternary @click="editingName = false">取消</NButton>
+          </form>
+          <span v-else class="name">
+            {{ session.user?.display_name }}
+            <NButton size="small" quaternary type="primary" data-testid="rename" @click="editName">修改</NButton>
+          </span>
+        </NDescriptionsItem>
         <NDescriptionsItem label="登录邮箱">{{ session.user?.email }}</NDescriptionsItem>
         <NDescriptionsItem label="所在工作区">
           <div class="workspaces">
@@ -100,6 +148,17 @@ const modes: { mode: AppearanceMode; icon: typeof IconSun; hint: string }[] = [
 .note {
   margin: 12px 0 0;
   font-size: 13px;
+}
+
+.name,
+.name-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.name-form .n-input {
+  max-width: 260px;
 }
 
 .workspaces {

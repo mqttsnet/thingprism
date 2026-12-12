@@ -61,6 +61,11 @@ export const useSession = defineStore('session', () => {
     return result
   }
 
+  /** Changes the signed-in user's display name. */
+  async function rename(displayName: string): Promise<void> {
+    user.value = await unwrap(api.PATCH('/api/auth/me', { body: { display_name: displayName } }))
+  }
+
   async function logout(): Promise<void> {
     await unwrap(api.POST('/api/auth/logout'))
     await load()
@@ -77,6 +82,7 @@ export const useSession = defineStore('session', () => {
     finishLogin,
     setup,
     register,
+    rename,
     logout,
   }
 })
