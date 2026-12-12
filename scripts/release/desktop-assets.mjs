@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// The desktop installers a release ships: which Tauri bundles each target builds, which files it
-// stages for the release, and the download table of the release notes.
+// The installers a release ships, desktop and mobile: which Tauri bundles each desktop target builds,
+// which files every target stages for the release, and the download table of the release notes.
 //
 //   node scripts/release/desktop-assets.mjs bundles <target>                       # tauri --bundles value
 //   node scripts/release/desktop-assets.mjs stage <target> <bundle-dir> <out-dir>  # copy its installers
 //   node scripts/release/desktop-assets.mjs check <dir>                            # the complete set, nothing else
 //   node scripts/release/desktop-assets.mjs notes <dir> <download-url>             # markdown download table
 //
-// The version is read from /VERSION. File names are Tauri's own (productName_version_arch.ext), so
-// they match what the build produced and what Linux package tools expect.
+// The version is read from /VERSION. Desktop file names are Tauri's own (productName_version_arch.ext),
+// so they match what the build produced and what Linux package tools expect. The mobile apps are
+// staged from apps/mobile/build, where scripts/build-{ios,android}.sh write ThingPrism-<version>-….
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,9 +24,11 @@ const KINDS = {
   deb: { folder: 'deb', label: 'Debian, Ubuntu' },
   rpm: { folder: 'rpm', label: 'Fedora, RHEL, openSUSE' },
   appimage: { folder: 'appimage', label: 'AppImage' },
+  ipa: { folder: '.', label: 'Unsigned IPA (sign it yourself)' },
+  apk: { folder: '.', label: 'APK' },
 }
 
-// Every desktop target a release ships, in the order of the release notes. The pattern pins the
+// Every target a release ships, in the order of the release notes. The pattern pins the
 // architecture in Tauri's file name, so an installer built on the wrong runner is rejected.
 export const TARGETS = {
   'macos-aarch64': { label: 'macOS (Apple silicon)', extra: ['app'], assets: { dmg: /_aarch64\.dmg$/ } },
@@ -42,6 +45,8 @@ export const TARGETS = {
     label: 'Linux (arm64)',
     assets: { deb: /_arm64\.deb$/, rpm: /\.aarch64\.rpm$/, appimage: /_aarch64\.AppImage$/ },
   },
+  ios: { label: 'iOS', assets: { ipa: /-ios-unsigned\.ipa$/ } },
+  android: { label: 'Android', assets: { apk: /-android\.apk$/ } },
 }
 
 // WiX accepts only a numeric prerelease (X.Y.Z-N, N <= 65535), so 1.0.0-rc.1 ships no MSI.
@@ -52,7 +57,7 @@ export function msiSupported(version) {
 
 function target(name) {
   const spec = TARGETS[name]
-  if (!spec) throw new Error(`unknown desktop target ${name} (expected ${Object.keys(TARGETS).join(', ')})`)
+  if (!spec) throw new Error(`unknown target ${name} (expected ${Object.keys(TARGETS).join(', ')})`)
   return spec
 }
 

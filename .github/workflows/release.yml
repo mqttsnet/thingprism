@@ -1,6 +1,7 @@
 name: Release
 
-# One version, everything users install: the Docker image and the desktop apps, verified together and
+# One version, everything users install: the Docker image, the desktop apps and the iOS and Android
+# apps, verified together and
 # published together on the GitHub release. Releases come from main only: push the tag vX.Y.Z on a
 # commit of main, or run this workflow on main with "publish" ticked, which tags the commit itself.
 #
@@ -11,6 +12,8 @@ name: Release
 #              then install and start each one on a clean runner. A release needs the macOS apps
 #              signed with a Developer ID and notarized, unless it is run with "unsigned-macos"
 #              ticked; a rehearsal accepts ad-hoc signed ones.
+#   mobile     the Mobile workflow: the unsigned iOS IPA and the Android APK, the APK started on an
+#              Android emulator and connected to a stand-in server
 #   assets     the complete set of installers and its SHA256SUMS.txt
 #   candidate  build the image for amd64 + arm64 once, push it by digest only
 #   verify     smoke test, browser e2e (SQLite and PostgreSQL) and upgrade rehearsals from the
@@ -32,8 +35,9 @@ name: Release
 #
 # Repository secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN (a Docker Hub access token with
 # read and write access to mqttsnet/thingprism); for the macOS apps APPLE_CERTIFICATE,
-# APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID. See
-# docs/release-maintenance.md.
+# APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID; for the Android app
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD
+# (without them it is signed with a debug key). See docs/release-maintenance.md.
 
 on:
   push:
@@ -175,8 +179,18 @@ jobs:
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+  mobile:
+    needs: prepare
+    uses: ./.github/workflows/mobile.yml
+    # For signing the Android app with the release key.
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
   assets:
-    needs: [prepare, desktop]
+    needs: [prepare, desktop, mobile]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -187,7 +201,12 @@ jobs:
           pattern: desktop-*
           path: dist/release
           merge-multiple: true
-      - name: Every desktop installer, and nothing else
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mobile-*
+          path: dist/release
+          merge-multiple: true
+      - name: Every installer, and nothing else
         run: node scripts/release/desktop-assets.mjs check dist/release
       - name: Checksums and download table
         run: |
@@ -195,7 +214,7 @@ jobs:
           cat dist/SHA256SUMS.txt
           node scripts/release/desktop-assets.mjs notes dist/release \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" > dist/downloads.md
-          { echo "### Desktop installers"; echo; cat dist/downloads.md; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Installers"; echo; cat dist/downloads.md; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: release-manifest
@@ -315,6 +334,11 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
+          pattern: mobile-*
+          path: dist/release
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
           name: release-manifest
           path: dist
       - name: The installers are the ones that were checked
@@ -327,6 +351,8 @@ jobs:
         env:
           # With the Apple secrets the Desktop workflow signs and notarizes the macOS apps, or fails.
           MACOS_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          # With the Android key the Mobile workflow signs the APK with it, so releases update each other.
+          ANDROID_SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           # Alembic head: migrations are numbered 0001, 0002, … with a single head (test_migrations),
           # and a glob expands in order.
@@ -347,7 +373,7 @@ jobs:
               echo
             fi
             echo "<!-- install -->"
-            echo "## Desktop apps · 桌面应用"
+            echo "## Desktop and mobile apps · 桌面和手机应用"
             echo
             cat dist/downloads.md
             echo
@@ -394,6 +420,27 @@ jobs:
           INSTALL
             fi
             echo
+            if [ "$ANDROID_SIGNED" = true ]; then
+              android_en="A new version installs over the old one."
+              android_zh="新版本直接覆盖安装。"
+            else
+              android_en="It is signed with a test key for now, so uninstall the previous version before installing a new one."
+              android_zh="目前用测试密钥签名，安装新版本前请先卸载旧版本。"
+            fi
+            sed -e "s|@ANDROID_EN@|$android_en|" -e "s|@ANDROID_ZH@|$android_zh|" <<'INSTALL'
+          <!-- lang:en -->
+          The iOS and Android apps connect to your own ThingPrism server (the Docker image or a desktop app) and show its web UI, laid out for phones; they keep no data of their own. Enter the address you open ThingPrism at in a browser. To reach a server from a phone on the same network, start it with `THINGPRISM_BIND=0.0.0.0`; over the internet, put HTTPS in front of it.
+
+          - **iOS**: the `.ipa` is not signed. Sign it yourself before installing: with a self-signing app on the phone, with AltStore or Sideloadly and your Apple ID, or with your own certificate.
+          - **Android**: install the `.apk`, allowing your browser or file manager to install apps when Android asks. @ANDROID_EN@
+          <!-- lang:zh-CN -->
+          iOS 和 Android 应用连接你自己的 ThingPrism 服务器（Docker 镜像或桌面应用），显示它为手机排版的网页界面，本身不保存数据。填写在浏览器里打开 ThingPrism 的地址即可。手机和服务器在同一局域网时，服务器启动前设置 `THINGPRISM_BIND=0.0.0.0`；通过公网访问时，请在前面加 HTTPS。
+
+          - **iOS**：`.ipa` 没有签名，安装前请自行签名：手机上的自签工具，电脑上的 AltStore、Sideloadly 配合 Apple ID，或者你自己的证书。
+          - **Android**：直接安装 `.apk`，系统提示时允许浏览器或文件管理器安装应用。@ANDROID_ZH@
+          <!-- lang:* -->
+          INSTALL
+            echo
             echo "## Docker image · Docker 镜像"
             echo
             echo '```bash'
@@ -413,9 +460,9 @@ jobs:
             echo
             guide="https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release-maintenance.md"
             echo "<!-- lang:en -->"
-            echo "Docker: \`docker compose pull && docker compose up -d\`. Built from source: \`make update\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance]($guide)."
+            echo "Docker: \`docker compose pull && docker compose up -d\`. Built from source: \`make update\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Phone apps: install the new version; they keep no data. Downgrades are not supported. See [Release and maintenance]($guide)."
             echo "<!-- lang:zh-CN -->"
-            echo "Docker：\`docker compose pull && docker compose up -d\`。从源码构建：\`make update\`。服务在迁移前自动备份 SQLite 数据库（\`/data/backups\`）；PostgreSQL 请先用 \`pg_dump\` 备份。桌面版：直接安装新版本覆盖旧版本，数据库同样先备份到数据目录的 \`backups\` 文件夹。不支持降级。详见[更新与维护]($guide)。"
+            echo "Docker：\`docker compose pull && docker compose up -d\`。从源码构建：\`make update\`。服务在迁移前自动备份 SQLite 数据库（\`/data/backups\`）；PostgreSQL 请先用 \`pg_dump\` 备份。桌面版：直接安装新版本覆盖旧版本，数据库同样先备份到数据目录的 \`backups\` 文件夹。手机应用：安装新版本即可，应用本身不保存数据。不支持降级。详见[更新与维护]($guide)。"
             echo "<!-- lang:* -->"
             echo "<!-- /install -->"
             echo

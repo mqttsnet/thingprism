@@ -1,0 +1,170 @@
+name: Mobile
+
+# The iOS and Android apps (apps/mobile): a native shell that connects to a ThingPrism server and
+# shows its web UI. Builds the unsigned iOS IPA and the Android APK, checks what is inside each, and
+# runs the APK on an Android emulator against a stand-in server (scripts/android-smoke.sh). Each app
+# is uploaded as the artifact mobile-<target>, named as it is on the GitHub release;
+# scripts/release/desktop-assets.mjs decides which file. The Release workflow calls this one and
+# attaches both apps to the release.
+#
+# iOS: the IPA is not signed. Users sign it themselves before installing (self-signing apps, AltStore,
+# Sideloadly, their own certificate).
+# Android: with the repository secrets ANDROID_KEYSTORE_BASE64 (the keystore, base64), and
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, the APK is signed with that
+# key, so each release updates the last one. Without them it is signed with the runner's debug key,
+# which differs from build to build: users then uninstall the old app before installing a new one.
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - pnpm-lock.yaml
+      - VERSION
+      - scripts/release/**
+      - .github/workflows/mobile.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow is the caller's name when Release calls this workflow, so a release run never
+  # cancels, or is cancelled by, the build of a push to main.
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile --filter @thingprism/mobile
+
+      - name: Release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "Signing with the release key."
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with this runner's debug key."
+          fi
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash apps/mobile/scripts/build-android.sh
+
+      - name: Package name, version and signature
+        run: |
+          version=$(cat VERSION)
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          apk="apps/mobile/build/ThingPrism-$version-android.apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          head -3 badging.txt
+          grep -q "package: name='com.mqttsnet.thingprism'" badging.txt
+          grep -q "versionName='${version%%-*}'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk"
+          rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Stage
+        run: node scripts/release/desktop-assets.mjs stage android apps/mobile/build dist/mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android
+          path: dist/mobile
+          if-no-files-found: error
+
+  android-smoke:
+    name: Android (emulator)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-android
+          path: dist/mobile
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Connect, open a server, switch back
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash apps/mobile/scripts/android-smoke.sh dist/mobile/ThingPrism-*-android.apk dist/smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: dist/smoke
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @thingprism/mobile
+      - run: xcodebuild -version
+
+      - name: Build
+        run: bash apps/mobile/scripts/build-ios.sh
+
+      - name: Bundle, version, architecture
+        run: |
+          version=$(cat VERSION)
+          ipa="apps/mobile/build/ThingPrism-$version-ios-unsigned.ipa"
+          unzip -q "$ipa" -d "$RUNNER_TEMP/ipa"
+          app="$RUNNER_TEMP/ipa/Payload/App.app"
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          test "$(plist CFBundleIdentifier)" = com.mqttsnet.thingprism
+          test "$(plist CFBundleShortVersionString)" = "${version%%-*}"
+          test -f "$app/public/index.html"
+          lipo -info "$app/App" | grep -q arm64
+          echo "$(plist CFBundleDisplayName) $(plist CFBundleShortVersionString) ($(plist CFBundleVersion)), iOS $(plist MinimumOSVersion)+"
+
+      - name: Stage
+        run: node scripts/release/desktop-assets.mjs stage ios apps/mobile/build dist/mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-ios
+          path: dist/mobile
+          if-no-files-found: error
