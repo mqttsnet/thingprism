@@ -14,6 +14,7 @@ set -euo pipefail
 apk=$1
 out=$2
 pkg=com.mqttsnet.thingprism
+label=ThingPrism # app_name in android/app/src/main/res/values/strings.xml
 port=18736
 mkdir -p "$out"
 
@@ -61,12 +62,33 @@ wait_for() {
         echo "ok: $name"
         return 0
       fi
+      if ! answer_not_responding "$out/$name.xml"; then
+        adb exec-out screencap -p > "$out/$name.png" || true
+        return 1
+      fi
     fi
     sleep 2
   done
   adb exec-out screencap -p > "$out/$name.png" || true
   echo "::error::$name: the screen never showed: $*"
   return 1
+}
+
+# On a freshly booted emulator another app, often the launcher, can stop responding. Android then
+# covers the screen with its "<app> isn't responding" dialog, and the UI tree holds only that dialog.
+# Answer it with Wait and look again. If the app that stopped responding is this one, fail.
+answer_not_responding() {
+  local wait
+  wait=$(grep -o 'resource-id="android:id/aerr_wait"[^>]*bounds="[^"]*"' "$1" | head -1 || true)
+  [[ $wait =~ bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\" ]] || return 0
+  local title
+  title=$(grep -o 'text="[^"]*" resource-id="android:id/alertTitle"' "$1" | head -1 || true)
+  if [[ $title == "text=\"$label "* ]]; then
+    echo "::error::the app stopped responding: $title"
+    return 1
+  fi
+  echo "answering Wait to a system dialog: $title"
+  adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
 }
 
 adb wait-for-device
@@ -93,7 +115,7 @@ wait_for 3-switch '最近连接' "10.0.2.2:$port"
 
 # Only this app's crashes count. uiautomator, which reads the screen above, runs as a process of
 # its own and can die on the emulator ("FATAL EXCEPTION: UiAutomation") with nothing wrong in the app.
-if grep -q "AndroidRuntime: Process: $pkg[,:]" <(adb logcat -d); then
+if grep -q "AndroidRuntime: Process: ${pkg}[,:]" <(adb logcat -d); then
   echo "::error::the app crashed"
   exit 1
 fi
