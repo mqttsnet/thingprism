@@ -13,6 +13,9 @@ class Work(Timestamped, Base):
     """A piece of content: a stable identity across its master document, revisions and variants.
 
     ``title``, ``summary`` and ``cover_asset_id`` mirror the master draft, for listing and search.
+    ``ai_generated_at`` is when an AI suggestion was last accepted in any of its documents; the work
+    carries the 含 AI 生成内容 label from then on, unless an admin cleared it later
+    (``ai_cleared_at``, recorded in the audit log).
     """
 
     __tablename__ = "works"
@@ -26,6 +29,15 @@ class Work(Timestamped, Base):
     archived_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+    ai_generated_at: Mapped[datetime | None]
+    ai_cleared_at: Mapped[datetime | None]
+    ai_cleared_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    @property
+    def ai_generated(self) -> bool:
+        if self.ai_generated_at is None:
+            return False
+        return self.ai_cleared_at is None or self.ai_cleared_at < self.ai_generated_at
 
 
 class Document(Timestamped, Base):

@@ -35,6 +35,22 @@
       publishLabel: '发闲置',
     },
   }
+  // The post settings each stand-in page offers: [key, group label, choices]; the first is the default.
+  const SETTINGS = {
+    douyin: [
+      ['visibility', '谁可以看', ['公开', '好友可见', '仅自己可见']],
+      ['allow_download', '保存权限', ['允许', '不允许']],
+      ['declaration', '作品声明', ['不声明', '原创', '内容由AI生成']],
+    ],
+    kuaishou: [
+      ['visibility', '谁可以看', ['公开', '仅自己可见']],
+      ['allow_download', '下载权限', ['允许', '不允许']],
+    ],
+    xiaohongshu: [
+      ['visibility', '可见范围', ['公开可见', '仅自己可见']],
+      ['declaration', '内容声明', ['不声明', '原创声明', '笔记含AI合成内容']],
+    ],
+  }
   const site = SITES[M.platform]
   const here = location.pathname.slice(M.base.length) || '/'
 
@@ -175,6 +191,51 @@
     }, 1200)
   }
 
+  /** The cover area: an image input; "封面已上传" once the picture is in. */
+  function coverArea() {
+    const status = el('span', { class: 'status' }, '未设置封面')
+    const area = el('section', { 'aria-label': '封面', class: 'cover' }, el('h3', {}, '封面'))
+    const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true })
+    input.addEventListener('change', () => {
+      const file = input.files[0]
+      if (!file) return
+      status.textContent = '封面上传中'
+      setTimeout(() => {
+        if (M.mode === 'upload-fails') {
+          status.textContent = '封面上传失败'
+          return
+        }
+        area.dataset.cover = file.name
+        status.textContent = `封面已上传：${file.name}`
+      }, 300)
+    })
+    area.append(el('label', { class: 'drop' }, '上传封面', input), status)
+    return area
+  }
+
+  /** The post settings of this site, as radio groups. */
+  function settingsArea() {
+    const groups = (SETTINGS[M.platform] || []).map(([key, label, choices]) =>
+      el(
+        'fieldset',
+        { role: 'radiogroup', 'aria-label': label, 'data-key': key },
+        el('legend', {}, label),
+        choices.map((choice, index) =>
+          el('label', {}, el('input', { type: 'radio', name: key, value: choice, checked: index === 0 }), choice),
+        ),
+      ),
+    )
+    return el('section', { 'aria-label': '发布设置', class: 'settings' }, el('h3', {}, '发布设置'), groups)
+  }
+
+  function chosen(cover, settings) {
+    const picked = {}
+    for (const group of settings.querySelectorAll('[data-key]')) {
+      picked[group.dataset.key] = group.querySelector('input:checked').value
+    }
+    return { cover: cover.dataset.cover || null, settings: picked }
+  }
+
   function text(field) {
     return field.tagName === 'TEXTAREA' || field.tagName === 'INPUT' ? field.value : field.innerText
   }
@@ -203,11 +264,14 @@
       M.platform === 'douyin'
         ? el('div', { contenteditable: 'true', class: 'editor', 'data-placeholder': '添加作品简介' })
         : el('textarea', { placeholder: '添加合适的话题和描述，作品能获得更多推荐～' })
+    const cover = coverArea()
+    const settings = settingsArea()
     const button = publishButton(() => ({
       format: 'video',
       title: title ? title.value : '',
       text: text(description),
       files,
+      ...chosen(cover, settings),
     }))
     render(
       ...frame(
@@ -216,6 +280,8 @@
         status,
         title && el('label', {}, '作品标题', title),
         el('label', {}, '作品描述', description),
+        cover,
+        settings,
         el('div', { class: 'actions' }, button, el('button', {}, '暂存离开')),
       ),
     )
@@ -261,8 +327,10 @@
       class: 'editor',
       'data-placeholder': '输入正文描述，真诚有价值的分享予人温暖',
     })
+    const cover = coverArea()
+    const settings = settingsArea()
     const button = publishButton(
-      () => ({ format: kind, title: title.value, text: body.innerText, files }),
+      () => ({ format: kind, title: title.value, text: body.innerText, files, ...chosen(cover, settings) }),
       () => go(site.success),
     )
     render(
@@ -272,6 +340,8 @@
         status,
         title,
         body,
+        cover,
+        settings,
         el('div', { class: 'actions' }, button, el('button', {}, '暂存离开')),
       ),
     )

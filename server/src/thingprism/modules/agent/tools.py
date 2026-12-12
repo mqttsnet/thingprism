@@ -36,6 +36,7 @@ from thingprism.modules.insights import service as insights
 from thingprism.modules.metrics import service as metrics
 from thingprism.modules.metrics.schemas import METRIC_LABELS, SOURCE_LABELS, Metric, MetricPoint
 from thingprism.modules.platforms import service as platforms
+from thingprism.modules.platforms.schemas import Issue
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import (
     JobRetryIn,
@@ -796,6 +797,12 @@ class Publish(Args):
     )
 
 
+def _confirmations(t: ToolContext, a: Publish) -> list[Issue]:
+    """The compliance warnings the approval card shows; approving it confirms them."""
+    v = content.variant_review(t.session, t.ctx, a.variant_id)
+    return publishing.confirmations(v.platform, v.issues, len(dict.fromkeys(a.account_ids)))
+
+
 def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
     targets = len(dict.fromkeys(a.account_ids))
     if t.budget is not None and t.budget.published + targets > MAX_PUBLISH_TARGETS:
@@ -812,6 +819,7 @@ def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
             start_at=parse_time(t, a.start_at),
             interval_minutes=a.interval_minutes,
             mode=a.mode,
+            confirmed=[i.code for i in _confirmations(t, a)],
         ),
     )
     if t.budget is not None and not result.replayed:
@@ -826,12 +834,14 @@ def _publish_summary(t: ToolContext, a: Publish) -> str:
     at = parse_time(t, a.start_at) if a.start_at.strip() else None
     when = f"{at.astimezone(_zone(t.timezone)):%m-%d %H:%M} 开始" if at else "立即"
     gap = f"，每个间隔 {a.interval_minutes} 分钟" if a.interval_minutes and len(a.account_ids) > 1 else ""
+    warnings = "".join(f"\n注意：{i.message}" for i in _confirmations(t, a))
     if a.mode == PublishMode.SEMI:
         return (
             f"把「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）填进 {who} 的发布页，"
-            f"{when}{gap}，停在发布前等你点发布"
+            f"{when}{gap}，停在发布前等你点发布{warnings}"
         )
-    return f"发布「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）到 {who}，{when}{gap}"
+    name = platforms.platform_name(v.platform)
+    return f"发布「{v.title or v.work_title}」（{name}）到 {who}，{when}{gap}{warnings}"
 
 
 def _job_label(t: ToolContext, job_id: uuid.UUID) -> str:

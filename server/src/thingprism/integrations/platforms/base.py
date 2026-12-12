@@ -97,6 +97,8 @@ RECEIPT_AREAS = (
     "[role=alert], [role=status], [role=dialog], [aria-live], "
     "[class*=toast], [class*=Toast], [class*=message], [class*=notice], [class*=success]"
 )
+COVER_SET = re.compile(r"(封面已上传|已设置封面)")
+COVER_FAILED = re.compile(r"(封面上传失败)")
 READY = "内容已经填好，停在了发布前。打开页面核对后在平台上点发布，发完回来点「已在平台发布」"
 """The hand-off of a semi-automatic post, filled in and checked."""
 EDITABLE = "input, textarea, [contenteditable=true], [contenteditable=''], [class*=preview], [class*=Preview]"
@@ -199,6 +201,67 @@ def set_text(page: "Page", locator: "Locator", text: str, what: str) -> None:
 def verify_text(locator: "Locator", text: str, what: str) -> None:
     if _normalize(read_text(locator)) != _normalize(text):
         raise Handoff(f"{what}填写后与内容不一致，请在平台上核对后手动发布")
+
+
+@dataclass(frozen=True, slots=True)
+class Control:
+    """One post option on a platform's publishing page: a group of choices with a name."""
+
+    what: str
+    """What people call the setting, for messages."""
+    group: re.Pattern[str]
+    """The accessible name of the group (a radio group) on the page."""
+    choices: dict[str, str]
+    """ThingPrism's value -> the label of the choice on the page."""
+
+
+def set_cover(page: "Page", cover: Path, hooks: Hooks) -> None:
+    """Upload the cover in the page's cover area and wait until the page shows it is set."""
+    area = unique(page.get_by_role("region", name="封面", exact=True), 10, "封面设置")
+    file_input = unique_input(area.locator("input[type=file][accept*='image']"), 5, "封面上传入口")
+    hooks.progress("上传封面")
+    file_input.set_input_files(str(cover), timeout=30_000)
+
+    def shown() -> bool:
+        if _visible(area.get_by_text(COVER_FAILED)).count():
+            raise Handoff("封面上传失败，请在平台上设置封面后手动发布")
+        return _visible(area.get_by_text(COVER_SET)).count() > 0
+
+    if not wait_until(shown, 60, 0.5):
+        raise Handoff("封面长时间没有上传完成，请在平台上设置封面后手动发布")
+
+
+def verify_cover(page: "Page") -> None:
+    area = page.get_by_role("region", name="封面", exact=True)
+    if _visible(area.get_by_text(COVER_SET)).count() != 1:
+        raise Handoff("封面不在了，请在平台上核对后手动发布")
+
+
+def _choice(page: "Page", control: Control, value: str) -> "Locator":
+    label = control.choices.get(value)
+    if label is None:
+        raise Handoff(f"「{control.what}」的这个选项需要在平台上设置，设置后手动点发布，再回来确认")
+    group = unique(page.get_by_role("radiogroup", name=control.group), 10, f"「{control.what}」设置")
+    return unique(group.get_by_role("radio", name=label, exact=True), 5, f"「{label}」选项")
+
+
+def set_options(page: "Page", controls: dict[str, Control], options: dict[str, str], hooks: Hooks) -> None:
+    """Choose each option the post sets; one the page does not offer hands the page to a person."""
+    for key, value in options.items():
+        control = controls.get(key)
+        if control is None:
+            raise Handoff("已填好内容。有发布选项需要在平台上设置，设置后手动点发布，再回来确认")
+        choice = _choice(page, control, value)
+        hooks.progress(f"设置{control.what}")
+        choice.check()
+        if not choice.is_checked():
+            raise Handoff(f"「{control.what}」没有选上，请在平台上设置后手动发布")
+
+
+def verify_options(page: "Page", controls: dict[str, Control], options: dict[str, str]) -> None:
+    for key, value in options.items():
+        if not _choice(page, controls[key], value).is_checked():
+            raise Handoff(f"「{controls[key].what}」被改动了，请在平台上核对后手动发布")
 
 
 def receipt(page: "Page") -> str | None:

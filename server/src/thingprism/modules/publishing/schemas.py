@@ -78,6 +78,29 @@ class PublishIn(BaseModel):
     """Spread the jobs: each one starts this many minutes after the one before."""
     mode: PublishMode = PublishMode.AUTO
     """``semi``: fill the posts in and leave publishing to a member. Not for official-API accounts."""
+    confirmed: list[str] = Field(default_factory=list, max_length=20)
+    """Compliance warnings the member checked and accepted, by code. A submission with a warning
+    not listed here is refused with ``needs_confirmation`` and the warnings in its details."""
+
+
+class Confirmation(BaseModel):
+    """A compliance warning on one platform version that has to be confirmed before publishing."""
+
+    variant_id: uuid.UUID
+    platform: str
+    title: str
+    code: str
+    message: str
+
+
+class PublishCheckIn(BaseModel):
+    items: list[PublishItem] = Field(min_length=1, max_length=50)
+
+
+class PublishCheck(BaseModel):
+    """What a member confirms before these platform versions go to these accounts."""
+
+    confirmations: list[Confirmation]
 
 
 class JobOut(BaseModel):
