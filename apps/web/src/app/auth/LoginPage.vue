@@ -38,10 +38,21 @@ const submitting = ref(false)
 const leaving = ref<OAuthProvider | null>(null)
 const error = ref('')
 
+/** Two-step sign-in: after the password (or Google, GitHub, which come back with `?mfa=1`), the
+ * account's authenticator code or a recovery code. */
+const step = ref<'password' | 'code'>(route.query.mfa === '1' ? 'code' : 'password')
+const code = ref('')
+const useRecovery = ref(false)
+
 // Back from Google or GitHub without signing in: say why, then drop the code from the address.
 if (typeof route.query.oauth_error === 'string') {
   error.value = oauthErrorMessage(route.query.oauth_error)
   void router.replace({ query: withoutOAuthParams(route.query) })
+}
+if (route.query.mfa !== undefined) {
+  const query = { ...route.query }
+  delete query.mfa
+  void router.replace({ query })
 }
 
 const redirectTarget = () => (typeof route.query.redirect === 'string' ? route.query.redirect : '/')
@@ -50,13 +61,38 @@ async function submit() {
   submitting.value = true
   error.value = ''
   try {
-    await session.login(form.email, form.password)
+    if (await session.login(form.email, form.password)) {
+      step.value = 'code'
+      code.value = ''
+      return
+    }
     await router.replace(redirectTarget())
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '登录失败，请稍后重试'
   } finally {
     submitting.value = false
   }
+}
+
+async function submitCode() {
+  submitting.value = true
+  error.value = ''
+  try {
+    await session.finishLogin(code.value.trim())
+    await router.replace(redirectTarget())
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'mfa_expired') backToPassword()
+    error.value = e instanceof ApiError ? e.message : '验证失败，请稍后重试'
+    code.value = ''
+  } finally {
+    submitting.value = false
+  }
+}
+
+function backToPassword() {
+  step.value = 'password'
+  useRecovery.value = false
+  error.value = ''
 }
 
 async function signInWith(provider: OAuthProvider) {
@@ -72,7 +108,38 @@ async function signInWith(provider: OAuthProvider) {
 </script>
 
 <template>
-  <AuthLayout title="登录" subtitle="使用工作区账号进入 ThingPrism">
+  <AuthLayout v-if="step === 'code'" title="两步验证" :subtitle="useRecovery ? '输入一个还没用过的恢复码' : '打开手机上的验证器，输入 ThingPrism 的 6 位验证码'">
+    <NForm @submit.prevent="submitCode">
+      <NFormItem :label="useRecovery ? '恢复码' : '验证码'">
+        <NInput
+          v-if="useRecovery"
+          key="recovery"
+          v-model:value="code"
+          placeholder="xxxx-xxxx-xxxx-xxxx"
+          :input-props="{ name: 'recovery-code', autocomplete: 'off', autocapitalize: 'off', spellcheck: false }"
+        />
+        <NInput
+          v-else
+          key="totp"
+          v-model:value="code"
+          placeholder="6 位数字"
+          :maxlength="7"
+          autofocus
+          :input-props="{ name: 'one-time-code', autocomplete: 'one-time-code', inputmode: 'numeric' }"
+        />
+      </NFormItem>
+      <NAlert v-if="error" type="error" :show-icon="false" style="margin-bottom: 20px">{{ error }}</NAlert>
+      <NButton type="primary" size="large" block attr-type="submit" :loading="submitting" :disabled="!code.trim()">验证并登录</NButton>
+    </NForm>
+    <p class="switch tp-muted">
+      <a href="#" @click.prevent="(useRecovery = !useRecovery), (code = ''), (error = '')">{{ useRecovery ? '使用验证器' : '使用恢复码' }}</a>
+      ·
+      <a href="#" @click.prevent="backToPassword">返回重新登录</a>
+    </p>
+    <p class="hint tp-muted">手机丢了、恢复码也用完了，请联系超级管理员重置两步验证。</p>
+  </AuthLayout>
+
+  <AuthLayout v-else title="登录" subtitle="使用工作区账号进入 ThingPrism">
     <NForm @submit.prevent="submit">
       <NFormItem label="邮箱">
         <NInput
@@ -153,5 +220,11 @@ async function signInWith(provider: OAuthProvider) {
   color: var(--tp-primary);
   font-weight: 600;
   text-decoration: none;
+}
+
+.hint {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12px;
 }
 </style>

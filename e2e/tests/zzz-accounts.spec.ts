@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
-import { mock, nav, openWorkspace } from './support'
+import { expect, mock, nav, openWorkspace, test } from './support'
 
 /**
  * Working with many accounts and proxies at once: the account list with filters kept in the link,

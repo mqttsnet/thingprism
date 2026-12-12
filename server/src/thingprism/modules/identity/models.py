@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
-from thingprism.core.db import Base, Timestamped
+from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
 
 
@@ -20,6 +20,13 @@ class User(Timestamped, Base):
     is_superadmin: Mapped[bool] = mapped_column(default=False, server_default=false())
     """Manages users and registration for the whole installation, beyond any workspace role."""
     last_login_at: Mapped[datetime | None]
+    mfa_enabled_at: Mapped[datetime | None]
+    """When two-step sign-in was turned on; unset while it is off. The authenticator is in
+    ``user_totp``; any later second factor (passkeys) also sets this."""
+
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.mfa_enabled_at is not None
 
 
 class AuthSession(Timestamped, Base):
@@ -29,6 +36,40 @@ class AuthSession(Timestamped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_digest: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime]
+    ip: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    method: Mapped[str] = mapped_column(String(16), default="password", server_default="password")
+    """How the session began: ``password``, ``google``, ``github``, ``setup``, ``register`` or
+    ``invitation``."""
+    mfa: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """The sign-in passed a second factor."""
+    last_seen_at: Mapped[datetime | None]
+    """Last request, written at most every few minutes."""
+
+
+class UserTotp(Base):
+    """A user's authenticator app. Unconfirmed until a code from it has been entered once."""
+
+    __tablename__ = "user_totp"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    secret_sealed: Mapped[str] = mapped_column(String(512))
+    """The base32 secret, sealed with ``SecretBox`` (context ``totp:<user_id>``)."""
+    confirmed_at: Mapped[datetime | None]
+    last_step: Mapped[int] = mapped_column(default=0)
+    """The time step of the last accepted code; codes from it or earlier are refused."""
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RecoveryCode(Timestamped, Base):
+    """A one-time code for signing in without the authenticator. Only its digest is stored."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_digest: Mapped[str] = mapped_column(String(64))
+    used_at: Mapped[datetime | None]
 
 
 class UserIdentity(Timestamped, Base):

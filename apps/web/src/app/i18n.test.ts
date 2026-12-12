@@ -15,9 +15,10 @@ describe('interface texts', () => {
   const chinese = keys(merged['zh-CN']).sort()
 
   it('are picked up from every messages.ts', () => {
-    expect(Object.keys(messageModules).length).toBeGreaterThanOrEqual(3)
+    expect(Object.keys(messageModules).length).toBeGreaterThanOrEqual(4)
     expect(chinese).toContain('updates.dialog.titleNew')
     expect(chinese).toContain('runners.outdated.tag')
+    expect(chinese).toContain('notifications.bell.label')
   })
 
   it('have every key in every language', () => {

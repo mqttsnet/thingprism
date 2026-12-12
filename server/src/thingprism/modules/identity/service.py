@@ -4,18 +4,21 @@ import math
 import secrets
 import uuid
 from collections.abc import Collection
-from datetime import timedelta
-from typing import Annotated
+from datetime import datetime, timedelta
+from typing import Annotated, NoReturn
 
 from fastapi import Depends, Request, Response
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from thingprism.core import totp
+from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
 from thingprism.core.security import (
     CSRF_COOKIE,
     SESSION_COOKIE,
+    current_client,
     hash_password,
     new_token,
     token_digest,
@@ -24,15 +27,20 @@ from thingprism.core.security import (
 )
 from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
+from thingprism.modules.audit import service as audit
 
-from .models import AuthSession, EmailCode, SystemSettings, User, UserIdentity
+from .models import AuthSession, EmailCode, RecoveryCode, SystemSettings, User, UserIdentity, UserTotp
 from .schemas import (
     IdentityOut,
+    MfaStatus,
     NewUser,
     PasswordChange,
     ProfileUpdate,
+    RecoveryCodesOut,
     RegisterIn,
     RegistrationSettings,
+    SessionOut,
+    TotpSetupOut,
     UserOut,
     UserPage,
     UserSummary,
@@ -58,6 +66,13 @@ def display_names(session: Session, user_ids: Collection[uuid.UUID | None]) -> d
         return {}
     rows = session.execute(select(User.id, User.display_name).where(User.id.in_(wanted)))
     return {user_id: name for user_id, name in rows}
+
+
+def superadmin_ids(session: Session) -> list[uuid.UUID]:
+    """Active super admins, for installation-wide notices (a new version, for example)."""
+    return list(
+        session.scalars(select(User.id).where(User.is_superadmin.is_(True), User.is_active.is_(True))).all()
+    )
 
 
 def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, UserOut]:
@@ -88,18 +103,17 @@ def update_profile(session: Session, user: UserOut, data: ProfileUpdate) -> User
 
 def change_password(session: Session, user: UserOut, data: PasswordChange, keep_token: str | None) -> None:
     """Set a new password and end the user's other sessions."""
-    record = session.get(User, user.id)
-    if record is None or not verify_password(record.password_hash, data.current_password):
-        raise Forbidden("当前密码不正确", code="wrong_password")
+    record = _confirm_password(session, user.id, data.current_password)
     record.password_hash = hash_password(data.new_password)
-    keep = token_digest(keep_token) if keep_token else ""
-    for auth in session.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
-        if auth.token_digest != keep:
-            session.delete(auth)
+    signed_out = _end_sessions(session, user.id, keep_token=keep_token)
+    _own_event(session, "auth.password_changed", record, details={"signed_out": signed_out})
     session.flush()
 
 
-def create_user(session: Session, data: NewUser, *, is_superadmin: bool = False) -> UserOut:
+def create_user(
+    session: Session, data: NewUser, *, is_superadmin: bool = False, actor: UserOut | None = None
+) -> UserOut:
+    """Create a user. ``actor`` is the super admin creating it, recorded in the security log."""
     email = normalize_email(data.email)
     if session.scalar(select(func.count()).select_from(User).where(User.email == email)):
         raise Conflict("该邮箱已被使用", code="email_taken")
@@ -111,26 +125,123 @@ def create_user(session: Session, data: NewUser, *, is_superadmin: bool = False)
     )
     session.add(user)
     session.flush()
+    if actor is not None:
+        _admin_event(session, "admin.user_created", actor, user, details={"is_superadmin": is_superadmin})
     return UserOut.model_validate(user)
 
 
-def authenticate(session: Session, email: str, password: str) -> UserOut | None:
-    user = session.scalar(select(User).where(User.email == normalize_email(email)))
+def record_signup(session: Session, user: UserOut, method: str, **details: object) -> None:
+    """Note in the security log how a user came to exist: ``setup`` (the first admin, recorded as
+    ``system.setup``), ``email_code`` or ``invitation``."""
+    action = "system.setup" if method == "setup" else "auth.registered"
+    audit.record_security(
+        session,
+        action,
+        user_id=user.id,
+        email=user.email,
+        actor_id=user.id,
+        actor_name=user.display_name,
+        details={"method": method, **details},
+    )
+
+
+# ---------------------------------------------------------------- signing in
+
+LOGIN_WINDOW = timedelta(minutes=15)
+LOGIN_FAILURES_PER_EMAIL = 10
+LOGIN_FAILURES_PER_IP = 50
+MFA_FAILURES = 5
+SEEN_EVERY = timedelta(minutes=5)
+
+
+def password_login(session: Session, email: str, password: str) -> UserOut:
+    """The user with this address and password.
+
+    Raises 401 for a wrong address or password, and 429 once an address or an IP address has
+    failed too often in the last 15 minutes. Unknown addresses fail and count the same way, so
+    the answers do not tell which addresses have accounts. Failures are recorded in the security
+    log, which is also what the limits count.
+    """
+    email = normalize_email(email)[:254]
+    _check_login_limits(session, email)
+    user = session.scalar(select(User).where(User.email == email))
     if user is None:
         verify_password(_DUMMY_HASH, password)
-        return None
-    if not user.is_active or not verify_password(user.password_hash, password):
-        return None
-    return UserOut.model_validate(user)
+        reason = "unknown_email"
+    elif not verify_password(user.password_hash, password):
+        reason = "wrong_password"
+    elif not user.is_active:
+        reason = "disabled"
+    else:
+        return UserOut.model_validate(user)
+    audit.record_security(
+        session,
+        "auth.login_failed",
+        user_id=user.id if user else None,
+        email=email,
+        details={"method": "password", "reason": reason},
+    )
+    # The request fails, which rolls the session back: commit first so the failure counts.
+    session.commit()
+    raise Unauthorized("邮箱或密码不正确", code="invalid_credentials")
 
 
-def start_session(session: Session, user: UserOut, days: int) -> str:
+def _check_login_limits(session: Session, email: str) -> None:
+    since = utcnow() - LOGIN_WINDOW
+    by_email = audit.failure_times(
+        session, "auth.login_failed", since=since, email=email, limit=LOGIN_FAILURES_PER_EMAIL
+    )
+    if len(by_email) >= LOGIN_FAILURES_PER_EMAIL:
+        _too_many(by_email[-1], "登录失败次数太多", code="login_locked")
+    ip = current_client().ip
+    if ip:
+        by_ip = audit.failure_times(
+            session, "auth.login_failed", since=since, ip=ip, limit=LOGIN_FAILURES_PER_IP
+        )
+        if len(by_ip) >= LOGIN_FAILURES_PER_IP:
+            _too_many(by_ip[-1], "这个网络的登录失败次数太多", code="login_locked")
+
+
+def _too_many(oldest_counted: datetime, what: str, *, code: str) -> NoReturn:
+    wait = max(1, math.ceil((oldest_counted + LOGIN_WINDOW - utcnow()).total_seconds()))
+    minutes = math.ceil(wait / 60)
+    raise TooManyRequests(f"{what}，请 {minutes} 分钟后再试", code=code, details={"retry_after": wait})
+
+
+def start_session(
+    session: Session, user: UserOut, days: int, *, method: str = "password", factor: str | None = None
+) -> str:
+    """Sign ``user`` in: a new session, recorded with where it came from.
+
+    ``method`` is how the user proved who they are (``password``, ``google``, ``github``,
+    ``setup``, ``register``, ``invitation``); ``factor`` the second factor, if one was checked
+    (``totp`` or ``recovery``).
+    """
     token = new_token()
     now = utcnow()
+    client = current_client()
     session.add(
-        AuthSession(user_id=user.id, token_digest=token_digest(token), expires_at=now + timedelta(days=days))
+        AuthSession(
+            user_id=user.id,
+            token_digest=token_digest(token),
+            expires_at=now + timedelta(days=days),
+            ip=client.ip,
+            user_agent=client.user_agent,
+            method=method,
+            mfa=factor is not None,
+            last_seen_at=now,
+        )
     )
     session.execute(update(User).where(User.id == user.id).values(last_login_at=now))
+    audit.record_security(
+        session,
+        "auth.login",
+        user_id=user.id,
+        email=user.email,
+        actor_id=user.id,
+        actor_name=user.display_name,
+        details={"method": method, "mfa": factor or "none"},
+    )
     session.flush()
     return token
 
@@ -150,8 +261,11 @@ def user_for_token(session: Session, token: str) -> UserOut | None:
     if row is None:
         return None
     user, auth = row
-    if auth.expires_at <= utcnow() or not user.is_active:
+    now = utcnow()
+    if auth.expires_at <= now or not user.is_active:
         return None
+    if auth.last_seen_at is None or auth.last_seen_at < now - SEEN_EVERY:
+        auth.last_seen_at = now
     return UserOut.model_validate(user)
 
 
@@ -244,6 +358,12 @@ def user_for_profile(session: Session, provider: OAuthProvider, profile: Profile
             raise OAuthRefused("other_account_linked")
         identity = UserIdentity(user_id=user.id, provider=provider.value, subject=profile.subject, label="")
         session.add(identity)
+        _own_event(
+            session,
+            "auth.identity_linked",
+            user,
+            details={"provider": provider.value, "label": profile.label, "matched_email": True},
+        )
     identity.label = profile.label
     identity.last_used_at = utcnow()
     session.flush()
@@ -260,6 +380,12 @@ def link_identity(session: Session, user: UserOut, provider: OAuthProvider, prof
             raise OAuthRefused("other_account_linked")
         identity = UserIdentity(user_id=user.id, provider=provider.value, subject=profile.subject, label="")
         session.add(identity)
+        _own_event(
+            session,
+            "auth.identity_linked",
+            user,
+            details={"provider": provider.value, "label": profile.label},
+        )
     identity.label = profile.label
     session.flush()
 
@@ -276,6 +402,9 @@ def unlink_identity(session: Session, user: UserOut, provider: OAuthProvider) ->
     identity = _user_identity(session, user.id, provider)
     if identity is None:
         raise NotFound("没有绑定这个登录方式", code="identity_not_found")
+    _own_event(
+        session, "auth.identity_unlinked", user, details={"provider": provider.value, "label": identity.label}
+    )
     session.delete(identity)
 
 
@@ -316,6 +445,13 @@ def save_registration_settings(session: Session, actor: UserOut, data: Registrat
     row.registration_domains = list(data.domains)
     row.updated_at = utcnow()
     row.updated_by = actor.id
+    audit.record_security(
+        session,
+        "admin.registration_changed",
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        details={"open": data.open, "domains": list(data.domains)},
+    )
     session.flush()
 
 
@@ -390,7 +526,9 @@ def register(session: Session, data: RegisterIn) -> UserOut:
     """Create a user from a registration form whose email code checks out."""
     email = registration_check(session, data.email)
     _use_code(session, email, data.code)
-    return create_user(session, NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))))
+    user = create_user(session, NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))))
+    record_signup(session, user, "email_code")
+    return user
 
 
 def _use_code(session: Session, email: str, code: str) -> None:
@@ -440,14 +578,20 @@ def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: User
     user = _user(session, user_id)
     if user.id == actor.id and (data.is_active is False or data.is_superadmin is False):
         raise Forbidden("不能停用自己，也不能取消自己的超级管理员", code="cannot_change_self")
-    if data.display_name is not None:
+    changes: dict[str, object] = {}
+    if data.display_name is not None and data.display_name.strip() != user.display_name:
+        changes["display_name"] = data.display_name.strip()
         user.display_name = data.display_name.strip()
-    if data.is_superadmin is not None:
+    if data.is_superadmin is not None and data.is_superadmin != user.is_superadmin:
+        changes["is_superadmin"] = data.is_superadmin
         user.is_superadmin = data.is_superadmin
-    if data.is_active is not None:
+    if data.is_active is not None and data.is_active != user.is_active:
+        changes["is_active"] = data.is_active
         user.is_active = data.is_active
         if not data.is_active:
             session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    if changes:
+        _admin_event(session, "admin.user_updated", actor, user, details=changes)
     session.flush()
     return user_summary(session, user.id)
 
@@ -459,7 +603,40 @@ def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password:
         raise Forbidden("不能在这里重置自己的密码", code="cannot_change_self")
     user.password_hash = hash_password(password)
     session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _admin_event(session, "admin.password_reset", actor, user)
     session.flush()
+
+
+def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
+    """Turn off someone's two-step sign-in (they lost their phone and recovery codes) and sign
+    them out everywhere. They can sign in with their password and turn it on again."""
+    user = _user(session, user_id)
+    if user.id == actor.id:
+        raise Forbidden("不能在这里重置自己的两步验证，请到「账号安全」页操作", code="cannot_change_self")
+    _remove_mfa(session, user)
+    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _admin_event(session, "admin.mfa_reset", actor, user)
+    session.flush()
+
+
+def reset_mfa_by_email(session: Session, email: str) -> bool:
+    """For ``thingprism users reset-mfa``: someone with access to the server unlocks an account.
+    Returns whether the user exists."""
+    user = session.scalar(select(User).where(User.email == normalize_email(email)))
+    if user is None:
+        return False
+    _remove_mfa(session, user)
+    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    audit.record_security(
+        session,
+        "admin.mfa_reset",
+        user_id=user.id,
+        email=user.email,
+        actor_name="命令行",
+        details={"cli": True},
+    )
+    session.flush()
+    return True
 
 
 def _user(session: Session, user_id: uuid.UUID) -> User:
@@ -489,6 +666,281 @@ def _summaries(session: Session, users: Collection[User]) -> list[UserSummary]:
             created_at=u.created_at,
             last_login_at=u.last_login_at,
             providers=linked.get(u.id, []),
+            mfa_enabled=u.mfa_enabled,
         )
         for u in users
     ]
+
+
+# ---------------------------------------------------------------- two-step sign-in
+
+
+def mfa_status(session: Session, user: UserOut) -> MfaStatus:
+    record = _user(session, user.id)
+    return MfaStatus(
+        enabled=record.mfa_enabled,
+        enabled_at=record.mfa_enabled_at,
+        recovery_codes_left=_recovery_left(session, user.id) if record.mfa_enabled else 0,
+    )
+
+
+def start_totp(session: Session, box: SecretBox, user: UserOut, password: str) -> TotpSetupOut:
+    """A new authenticator secret, waiting for a code to confirm it. Replaces an unconfirmed one."""
+    record = _confirm_password(session, user.id, password)
+    if record.mfa_enabled:
+        raise Conflict("两步验证已经开启，如需更换验证器请先关闭", code="mfa_already_enabled")
+    secret = totp.new_secret()
+    row = session.get(UserTotp, user.id)
+    if row is None:
+        row = UserTotp(user_id=user.id, secret_sealed="")
+        session.add(row)
+    row.secret_sealed = box.seal(secret, context=_totp_context(user.id))
+    row.confirmed_at = None
+    row.last_step = 0
+    session.flush()
+    return TotpSetupOut(secret=secret, uri=totp.provisioning_uri(secret, account=record.email))
+
+
+def confirm_totp(
+    session: Session, box: SecretBox, user: UserOut, code: str, keep_token: str | None
+) -> RecoveryCodesOut:
+    """Turn on two-step sign-in with the authenticator just set up; other devices are signed out."""
+    record = _user(session, user.id)
+    row = session.get(UserTotp, user.id)
+    if record.mfa_enabled:
+        raise Conflict("两步验证已经开启", code="mfa_already_enabled")
+    if row is None:
+        raise Conflict("请先扫码添加验证器", code="totp_not_started")
+    try:
+        secret = box.open(row.secret_sealed, context=_totp_context(user.id))
+    except SecretUnreadable:
+        raise Conflict("验证器设置已失效，请重新扫码", code="totp_not_started") from None
+    step = totp.match(secret, code, after_step=0)
+    if step is None:
+        raise AppError("验证码不正确，请确认手机时间准确后再试", code="mfa_invalid")
+    now = utcnow()
+    row.confirmed_at = now
+    row.last_step = step
+    record.mfa_enabled_at = now
+    codes = _new_recovery_codes(session, user.id)
+    signed_out = _end_sessions(session, user.id, keep_token=keep_token)
+    _mark_current_session(session, keep_token)
+    _own_event(session, "auth.mfa_enabled", record, details={"method": "totp", "signed_out": signed_out})
+    session.flush()
+    return RecoveryCodesOut(codes=codes)
+
+
+def disable_mfa(session: Session, box: SecretBox, user: UserOut, password: str, code: str) -> None:
+    record = _confirm_password(session, user.id, password)
+    if not record.mfa_enabled:
+        raise Conflict("两步验证没有开启", code="mfa_not_enabled")
+    if _second_factor(session, box, record, code) is None:
+        raise Forbidden("验证码不正确", code="mfa_invalid")
+    _remove_mfa(session, record)
+    _own_event(session, "auth.mfa_disabled", record)
+    session.flush()
+
+
+def reset_recovery_codes(session: Session, user: UserOut, password: str) -> RecoveryCodesOut:
+    """Ten new recovery codes; the old ones stop working."""
+    record = _confirm_password(session, user.id, password)
+    if not record.mfa_enabled:
+        raise Conflict("两步验证没有开启", code="mfa_not_enabled")
+    codes = _new_recovery_codes(session, user.id)
+    _own_event(session, "auth.recovery_codes_reset", record)
+    session.flush()
+    return RecoveryCodesOut(codes=codes)
+
+
+def finish_mfa_login(session: Session, box: SecretBox, user_id: uuid.UUID, code: str) -> tuple[UserOut, str]:
+    """Check the second step of a sign-in. Returns the user and the factor used (``totp`` or
+    ``recovery``). Five wrong codes in 15 minutes lock the second step for this user."""
+    failures = audit.failure_times(
+        session, "auth.mfa_failed", since=utcnow() - LOGIN_WINDOW, user_id=user_id, limit=MFA_FAILURES
+    )
+    if len(failures) >= MFA_FAILURES:
+        _too_many(failures[-1], "验证码错误次数太多", code="mfa_locked")
+    record = session.get(User, user_id)
+    if record is None or not record.is_active or not record.mfa_enabled:
+        raise Unauthorized("登录已过期，请重新登录", code="mfa_expired")
+    factor = _second_factor(session, box, record, code)
+    if factor is None:
+        _own_event(session, "auth.mfa_failed", record)
+        session.commit()  # the request fails and rolls back: keep the failure, it counts
+        left = MFA_FAILURES - len(failures) - 1
+        hint = f"，还可以再试 {left} 次" if left else "，请稍后重新登录"
+        raise Unauthorized(f"验证码不正确{hint}", code="mfa_invalid", details={"attempts_left": left})
+    if factor == "recovery":
+        _own_event(
+            session, "auth.recovery_code_used", record, details={"left": _recovery_left(session, record.id)}
+        )
+    return UserOut.model_validate(record), factor
+
+
+def _second_factor(session: Session, box: SecretBox, user: User, code: str) -> str | None:
+    """``totp`` or ``recovery`` if ``code`` is a valid, unused second factor for ``user`` (and
+    uses it up), else None. A code is used at most once, even by two requests at the same time."""
+    if totp.is_totp_code(code):
+        row = session.get(UserTotp, user.id)
+        if row is None or row.confirmed_at is None:
+            return None
+        try:
+            secret = box.open(row.secret_sealed, context=_totp_context(user.id))
+        except SecretUnreadable:
+            raise Conflict(
+                "验证器暂时无法使用（服务密钥已更换），请用恢复码登录后重新绑定", code="totp_unreadable"
+            ) from None
+        step = totp.match(secret, code, after_step=row.last_step)
+        if step is None:
+            return None
+        used = session.execute(
+            update(UserTotp)
+            .where(UserTotp.user_id == user.id, UserTotp.last_step < step)
+            .values(last_step=step)
+        )
+        return "totp" if used.rowcount == 1 else None  # type: ignore[attr-defined]
+    normalized = totp.normalize_recovery_code(code)
+    if normalized is None:
+        return None
+    used = session.execute(
+        update(RecoveryCode)
+        .where(
+            RecoveryCode.user_id == user.id,
+            RecoveryCode.code_digest == totp.recovery_digest(user.id, normalized),
+            RecoveryCode.used_at.is_(None),
+        )
+        .values(used_at=utcnow())
+    )
+    return "recovery" if used.rowcount == 1 else None  # type: ignore[attr-defined]
+
+
+def _new_recovery_codes(session: Session, user_id: uuid.UUID) -> list[str]:
+    session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user_id))
+    codes = [totp.new_recovery_code() for _ in range(totp.RECOVERY_CODES)]
+    for code in codes:
+        digest = totp.recovery_digest(user_id, code.replace("-", ""))
+        session.add(RecoveryCode(user_id=user_id, code_digest=digest))
+    return codes
+
+
+def _recovery_left(session: Session, user_id: uuid.UUID) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(RecoveryCode)
+            .where(RecoveryCode.user_id == user_id, RecoveryCode.used_at.is_(None))
+        )
+        or 0
+    )
+
+
+def _remove_mfa(session: Session, user: User) -> None:
+    session.execute(delete(UserTotp).where(UserTotp.user_id == user.id))
+    session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+    user.mfa_enabled_at = None
+
+
+def _totp_context(user_id: uuid.UUID) -> str:
+    return f"totp:{user_id}"
+
+
+# ---------------------------------------------------------------- devices (login sessions)
+
+
+def list_sessions(session: Session, user: UserOut, current_token: str | None) -> list[SessionOut]:
+    current = token_digest(current_token) if current_token else ""
+    rows = session.scalars(
+        select(AuthSession)
+        .where(AuthSession.user_id == user.id, AuthSession.expires_at > utcnow())
+        .order_by(AuthSession.created_at.desc())
+    )
+    items = [
+        SessionOut(
+            id=row.id,
+            created_at=row.created_at,
+            last_seen_at=row.last_seen_at,
+            expires_at=row.expires_at,
+            ip=row.ip,
+            user_agent=row.user_agent,
+            method=row.method,
+            mfa=row.mfa,
+            current=row.token_digest == current,
+        )
+        for row in rows
+    ]
+    return sorted(items, key=lambda s: not s.current)
+
+
+def revoke_session(session: Session, user: UserOut, session_id: uuid.UUID) -> None:
+    """Sign one of the user's devices out."""
+    row = session.get(AuthSession, session_id)
+    if row is None or row.user_id != user.id:
+        raise NotFound("这台设备已经退出登录", code="session_not_found")
+    details = {"session": str(row.id), "user_agent": row.user_agent, "ip": row.ip}
+    session.delete(row)
+    _own_event(session, "auth.session_revoked", user, details=details)
+    session.flush()
+
+
+def sign_out_others(session: Session, user: UserOut, current_token: str | None) -> int:
+    """Sign out every device but this one. Returns how many were signed out."""
+    count = _end_sessions(session, user.id, keep_token=current_token)
+    if count:
+        _own_event(session, "auth.session_revoked", user, details={"others": True, "count": count})
+    session.flush()
+    return count
+
+
+def _end_sessions(session: Session, user_id: uuid.UUID, *, keep_token: str | None) -> int:
+    query = delete(AuthSession).where(AuthSession.user_id == user_id)
+    if keep_token:
+        query = query.where(AuthSession.token_digest != token_digest(keep_token))
+    return session.execute(query).rowcount  # type: ignore[attr-defined]
+
+
+def _mark_current_session(session: Session, token: str | None) -> None:
+    """The session that just set up the authenticator counts as having passed it."""
+    if token:
+        session.execute(
+            update(AuthSession).where(AuthSession.token_digest == token_digest(token)).values(mfa=True)
+        )
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def _confirm_password(session: Session, user_id: uuid.UUID, password: str) -> User:
+    record = session.get(User, user_id)
+    if record is None or not verify_password(record.password_hash, password):
+        raise Forbidden("当前密码不正确", code="wrong_password")
+    return record
+
+
+def _own_event(
+    session: Session, action: str, user: User | UserOut, *, details: dict[str, object] | None = None
+) -> None:
+    """A security event the user caused on their own account."""
+    audit.record_security(
+        session,
+        action,
+        user_id=user.id,
+        email=user.email,
+        actor_id=user.id,
+        actor_name=user.display_name,
+        details=dict(details or {}),
+    )
+
+
+def _admin_event(
+    session: Session, action: str, actor: UserOut, user: User, *, details: dict[str, object] | None = None
+) -> None:
+    """A security event a super admin caused on someone's account."""
+    audit.record_security(
+        session,
+        action,
+        user_id=user.id,
+        email=user.email,
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        details=dict(details or {}),
+    )
