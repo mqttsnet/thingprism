@@ -14,11 +14,74 @@ class UserOut(BaseModel):
     email: str
     display_name: str
     is_superadmin: bool
+    mfa_enabled: bool = False
+    """Two-step sign-in is on."""
 
 
 class LoginIn(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+
+
+class LoginOut(BaseModel):
+    """The result of the password step. With ``mfa_required`` no session exists yet: send a code to
+    ``POST /api/auth/login/mfa`` (the browser holds the short-lived challenge cookie)."""
+
+    mfa_required: bool
+    user: UserOut | None
+    """The signed-in user; empty until the second step is done."""
+
+
+# ---------------------------------------------------------------- two-step sign-in
+
+
+class MfaCodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=32)
+    """Six digits from the authenticator app, or one recovery code (``xxxx-xxxx-xxxx-xxxx``)."""
+
+
+class PasswordConfirm(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+    """The current password, confirming it is really the account's owner."""
+
+
+class MfaDisableIn(PasswordConfirm):
+    code: str = Field(min_length=6, max_length=32)
+    """A code from the authenticator app, or a recovery code."""
+
+
+class MfaStatus(BaseModel):
+    enabled: bool
+    enabled_at: datetime | None
+    recovery_codes_left: int
+
+
+class TotpSetupOut(BaseModel):
+    secret: str
+    """Base32, for typing into an authenticator app by hand."""
+    uri: str
+    """``otpauth://`` address to show as a QR code."""
+
+
+class RecoveryCodesOut(BaseModel):
+    codes: list[str]
+    """Shown once. Each signs in one time without the authenticator."""
+
+
+class SessionOut(BaseModel):
+    """A device the current user is signed in on."""
+
+    id: uuid.UUID
+    created_at: datetime
+    last_seen_at: datetime | None
+    expires_at: datetime
+    ip: str | None
+    user_agent: str
+    method: str
+    """``password``, ``google``, ``github``, ``setup``, ``register`` or ``invitation``."""
+    mfa: bool
+    current: bool
+    """The session this request was made with."""
 
 
 class NewUser(BaseModel):
@@ -129,6 +192,7 @@ class UserSummary(BaseModel):
     last_login_at: datetime | None
     providers: list[OAuthProvider]
     """Linked Google or GitHub accounts."""
+    mfa_enabled: bool
 
 
 class UserPage(BaseModel):

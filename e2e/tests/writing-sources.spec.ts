@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MOCK_HOST, MOCK_PORT, MockServices, SEARCH_URL } from './mock-services'
-import { openWorkspace } from './support'
+import { expect, openWorkspace, test } from './support'
 
 /**
  * Sources (M2): files and notes are kept with their text and excerpts; links to the local network

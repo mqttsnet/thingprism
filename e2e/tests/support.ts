@@ -1,6 +1,29 @@
 import { deflateSync, inflateRawSync } from 'node:zlib'
 
-import { expect, type Locator, type Page, type Response } from '@playwright/test'
+import { test as base, expect, type Locator, type Page, type Response } from '@playwright/test'
+
+export { expect }
+
+/**
+ * New notifications show as toasts under the header for a few seconds. They come with the next
+ * poll, at no fixed point in a test, and may cover what a test is about to click: close them first,
+ * as a person would. Pages opened with `browser.newContext()` call this themselves.
+ */
+export async function closeToasts(page: Page) {
+  await page.addLocatorHandler(page.locator('.n-notification').first(), async () => {
+    for (const close of await page.locator('.n-notification .n-notification__close').all()) {
+      await close.click().catch(() => undefined)
+    }
+  })
+}
+
+/** `test` with every page closing toasts that get in the way. */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    await closeToasts(page)
+    await use(page)
+  },
+})
 
 export const ADMIN = { email: 'admin@e2e.test', name: 'E2E Admin', password: 'e2e-password-123' }
 /** Joins through an invitation link in the publishing tests. */

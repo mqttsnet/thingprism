@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
-import { ADMIN, DATABASE, login, WORKSPACE } from './support'
+import { ADMIN, DATABASE, expect, login, test, WORKSPACE } from './support'
 
 /**
  * `@fresh` runs against an empty data volume; `@persisted` runs after the container has been

@@ -5,8 +5,9 @@
 //! it. The server watches its standard input: when this process exits, even by crashing, the pipe
 //! closes and the server shuts down by itself.
 //!
-//! The web UI gets exactly the shell features it needs and nothing else: the in-app update commands
-//! of `update.rs`. See `allow_web_ui`.
+//! The web UI gets exactly the system features it needs and nothing else: system notifications (the
+//! notification plugin replaces the page's `window.Notification`), the Dock/taskbar badge, and the
+//! in-app update commands of `update.rs`. See `allow_web_ui`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -65,6 +66,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Server::default())
         .manage(update::Updates::default())
@@ -224,10 +226,7 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     let app = window.app_handle().clone();
     let version = app.package_info().version.to_string();
     eprintln!("ThingPrism is ready at http://127.0.0.1:{port}/ (version {version})");
-    if let Err(error) = allow_web_ui(&app, port) {
-        // Without it the page offers the installers instead of updating in place.
-        eprintln!("in-app updates are unavailable: {error}");
-    }
+    allow_web_ui(&app, port);
     // Replace the splash in the history rather than navigating past it. Otherwise Back, which
     // WebKit also binds to the Backspace key outside text fields, returns to a splash that never
     // moves on again.
@@ -242,19 +241,35 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     }
 }
 
-/// Lets the web UI served by the sidecar, in the main window and on this port only, use the in-app
-/// update commands. Pages get no other shell command, and other origins none.
-fn allow_web_ui(app: &AppHandle, port: u16) -> tauri::Result<()> {
-    app.add_capability(
-        CapabilityBuilder::new("web-ui-updates")
+/// Lets the web UI served by the sidecar, in the main window and on this port only, post system
+/// notifications, set the badge and use the in-app update commands. Pages get no other Tauri
+/// permission, and other origins none. Each is a capability of its own, so one that cannot be added
+/// does not take the other with it.
+fn allow_web_ui(app: &AppHandle, port: u16) {
+    let web_ui = |name: &str| {
+        CapabilityBuilder::new(name)
             .remote(format!("http://127.0.0.1:{port}/*"))
             .local(false)
             .window("main")
-            .permission("allow-update-state")
-            .permission("allow-update-check")
-            .permission("allow-update-download")
-            .permission("allow-update-install"),
-    )
+    };
+    let notifications = web_ui("web-ui")
+        .permission("notification:allow-notify")
+        .permission("notification:allow-is-permission-granted")
+        .permission("notification:allow-request-permission")
+        .permission("core:window:allow-set-badge-count");
+    if let Err(error) = app.add_capability(notifications) {
+        // Notifications are a convenience: without them the app still works.
+        eprintln!("system notifications are unavailable: {error}");
+    }
+    let updates = web_ui("web-ui-updates")
+        .permission("allow-update-state")
+        .permission("allow-update-check")
+        .permission("allow-update-download")
+        .permission("allow-update-install");
+    if let Err(error) = app.add_capability(updates) {
+        // Without it the page offers the installers instead of updating in place.
+        eprintln!("in-app updates are unavailable: {error}");
+    }
 }
 
 /// On first run, open setup with the one-time token so the owner never has to look for the file.

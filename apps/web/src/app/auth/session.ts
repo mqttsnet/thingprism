@@ -33,8 +33,18 @@ export const useSession = defineStore('session', () => {
     loaded.value = true
   }
 
-  async function login(email: string, password: string): Promise<void> {
-    await unwrap(api.POST('/api/auth/login', { body: { email, password } }))
+  /** The password step. Returns true when the account uses two-step sign-in and a code is needed
+   * next (`finishLogin`); no session exists until then. */
+  async function login(email: string, password: string): Promise<boolean> {
+    const result = await unwrap(api.POST('/api/auth/login', { body: { email, password } }))
+    if (result.mfa_required) return true
+    await load()
+    return false
+  }
+
+  /** The second step: a code from the authenticator app, or a recovery code. */
+  async function finishLogin(code: string): Promise<void> {
+    await unwrap(api.POST('/api/auth/login/mfa', { body: { code } }))
     await load()
   }
 
@@ -53,5 +63,17 @@ export const useSession = defineStore('session', () => {
     await load()
   }
 
-  return { loaded, setupRequired, user, workspaces, defaultWorkspaceId, load, login, setup, register, logout }
+  return {
+    loaded,
+    setupRequired,
+    user,
+    workspaces,
+    defaultWorkspaceId,
+    load,
+    login,
+    finishLogin,
+    setup,
+    register,
+    logout,
+  }
 })

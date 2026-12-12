@@ -180,7 +180,7 @@ packages/
 
 ### 4.6 推送
 
-- 现有通知事件（`audit.subscribe` 在同一事务里写入的个人通知）增加推送通道，与邮件并列。「设置 → 邮件通知」改为「通知」，按类别分别开关邮件和推送。
+- 现有通知事件（`audit.subscribe` 在同一事务里写入的个人通知）增加推送通道，与邮件并列。「设置 → 通知」已经按类别分别开关邮件和实时提醒（[notifications.md](notifications.md)），手机推送归入实时提醒这一列。
 - 自托管服务器拿不到 App 的 APNs/FCM 凭据（凭据属于 App 的发布方），所以推送要经过 MqttsNet 运营的**中转服务**：
   - 服务器只发送「设备推送令牌、未读数、事件 ID」，不含标题和正文。
   - App 的通知扩展（iOS Notification Service Extension，Android 收到消息时）用 App 保存的设备令牌，向用户自己的服务器取标题再显示，中转服务看不到任何内容。

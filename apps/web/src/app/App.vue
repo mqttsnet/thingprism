@@ -36,7 +36,9 @@ watchEffect(() => {
   >
     <NGlobalStyle />
     <NMessageProvider>
-      <NNotificationProvider placement="bottom-right">
+      <!-- Toasts (new notifications, a server update) start under the 64px header, so the bell and the
+           account menu stay reachable. -->
+      <NNotificationProvider placement="top-right" :max="4" :container-style="{ top: '72px' }">
         <NDialogProvider>
           <RouterView />
           <ServerNotice />

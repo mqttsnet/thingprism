@@ -1,7 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { type APIRequestContext, type Page } from '@playwright/test'
 
 import { MockServices } from './mock-services'
-import { createFromMenu, nav, openWorkspace } from './support'
+import { createFromMenu, expect, nav, openWorkspace, test } from './support'
 
 /**
  * AI 任务 and MCP. A member asks for a post; the agent (a scripted model calling ThingPrism's tools)

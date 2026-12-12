@@ -45,12 +45,13 @@ def list_users(
 
 
 @router.post("/users", status_code=201, operation_id="createUser")
-def create_user(body: NewUserIn, _: identity.SuperAdmin, session: DB) -> UserSummary:
+def create_user(body: NewUserIn, actor: identity.SuperAdmin, session: DB) -> UserSummary:
     """Create an account with a password and its own workspace, whether or not registration is open."""
     user = identity.create_user(
         session,
         NewUser.model_validate(body.model_dump(include=set(NewUser.model_fields))),
         is_superadmin=body.is_superadmin,
+        actor=actor,
     )
     workspace.create_workspace(session, user)
     return identity.user_summary(session, user.id)
@@ -65,6 +66,13 @@ def update_user(user_id: uuid.UUID, body: UserUpdate, actor: identity.SuperAdmin
 def set_password(user_id: uuid.UUID, body: PasswordIn, actor: identity.SuperAdmin, session: DB) -> None:
     """Set a new password for someone who lost theirs. They are signed out everywhere."""
     identity.set_password(session, actor, user_id, body.password)
+
+
+@router.delete("/users/{user_id}/mfa", status_code=204, operation_id="resetUserMfa")
+def reset_mfa(user_id: uuid.UUID, actor: identity.SuperAdmin, session: DB) -> None:
+    """Turn off someone's two-step sign-in when they lost their authenticator and recovery codes.
+    They are signed out everywhere and can turn it on again after signing in with their password."""
+    identity.reset_mfa(session, actor, user_id)
 
 
 @router.get("/system", operation_id="getSystem")

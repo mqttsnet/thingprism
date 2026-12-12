@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
 import { MockMail } from './mock-services'
-import { ADMIN, openWorkspace } from './support'
+import { ADMIN, closeToasts, expect, openWorkspace, test } from './support'
 
 /**
  * Registration with an emailed code, and the super admin's user management. Codes arrive at the
@@ -72,6 +72,7 @@ test('@fresh register with an emailed code; the super admin manages users', asyn
 
   const adminContext = await browser.newContext({ baseURL, locale: 'zh-CN' })
   const admin = await adminContext.newPage()
+  await closeToasts(admin)
   await test.step('the super admin opens registration for one domain and checks the mail server', async () => {
     await openWorkspace(admin)
     await setRegistration(admin, true, 'e2e.test')
