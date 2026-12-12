@@ -77,9 +77,13 @@ adb shell am start -W -n "$pkg/.MainActivity"
 wait_for 1-connect '连接你的 ThingPrism 服务器'
 
 # Tap the address field (the page's only text field), type the stand-in's address and press Enter.
-bounds=$(grep -o 'class="android.widget.EditText"[^>]*bounds="[^"]*"' "$out/1-connect.xml" | grep -o 'bounds="[^"]*"' | head -1)
-read -r x1 y1 x2 y2 < <(echo "$bounds" | grep -o '[0-9]\+' | tr '\n' ' ')
-adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+# The UI tree gives its bounds as bounds="[x1,y1][x2,y2]".
+field=$(grep -o 'class="android.widget.EditText"[^>]*bounds="[^"]*"' "$out/1-connect.xml" | head -1 || true)
+if ! [[ $field =~ bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\" ]]; then
+  echo "::error::1-connect: no address field in the UI tree"
+  exit 1
+fi
+adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
 sleep 1
 adb shell input text "10.0.2.2:$port"
 adb shell input keyevent 66
