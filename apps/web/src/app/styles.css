@@ -141,9 +141,12 @@ body {
     font-size: 16px !important;
   }
 
-  /* Forms and cards in a modal slide up from the bottom as a sheet, full width. */
+  /* Forms and cards in a modal slide up from the bottom as a sheet, full width. A sheet taller than
+     the screen starts below the status bar, with a strip of the page above it, as on iOS. */
   .n-modal-body-wrapper .n-modal-scroll-content {
     align-items: flex-end;
+    box-sizing: border-box;
+    padding-top: calc(env(safe-area-inset-top) + 12px);
   }
 
   .n-card.n-modal {

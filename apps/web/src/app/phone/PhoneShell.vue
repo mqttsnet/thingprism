@@ -10,6 +10,9 @@ import { featureCommands, runCommand, type CommandContext } from '../commands'
 import { atLeast, navTree, pageLabel } from '../navigation'
 import { pickFiles } from '../pickFiles'
 import { shellBackground, shellBanners, shellHeader } from '../shell'
+import UpdateDialog from '../updates/UpdateDialog.vue'
+import { promptOnce, useUpdateDialog, useUpdates } from '../updates/useUpdates'
+import { enabled } from '../workspaceFeatures'
 import ActionSheet from './ActionSheet.vue'
 import { isTabRoot, ME_ROUTE, phoneTabs, tabOf, type PhoneTab } from './tabs'
 
@@ -19,7 +22,9 @@ import { isTabRoot, ME_ROUTE, phoneTabs, tabOf, type PhoneTab } from './tabs'
  * page scrolls the document itself, so the status bar tap and rubber-band scrolling work as usual.
  *
  * What features add to the shell (`shell.ts`) is here too: their header widgets (the bell) sit where
- * the back button would be, on the pages of the tab bar; banners sit above the page.
+ * the back button would be, on the pages of the tab bar; banners sit above the page. Pages, 新建 and
+ * search of a feature the workspace has not been given are left out, as on desktop. Super admins get
+ * the 发现新版本 sheet (opened once per new version, then from 我的 and 关于与诊断).
  */
 const session = useSession()
 const route = useRoute()
@@ -28,8 +33,10 @@ const router = useRouter()
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(() => session.workspaces.find((w) => w.id === workspaceId.value))
 const role = computed(() => workspace.value?.role)
+const features = computed(() => workspace.value?.features)
+const isSuperAdmin = computed(() => session.user?.platform_role === 'superadmin')
 
-const tree = computed(() => navTree(router.getRoutes(), role.value))
+const tree = computed(() => navTree(router.getRoutes(), role.value, features.value))
 const tabs = computed(() => phoneTabs(tree.value))
 
 /**
@@ -146,7 +153,9 @@ watch(() => route.fullPath, () => requestAnimationFrame(onScroll))
 // ---------------------------------------------------------------- 新建 and search
 
 const context = computed<CommandContext>(() => ({ workspaceId: workspaceId.value, router, pickFiles }))
-const createCommands = computed(() => featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole)))
+const createCommands = computed(() =>
+  featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole) && enabled(c.feature, features.value)),
+)
 const createOptions = computed(() => createCommands.value.map((c) => ({ key: c.id, label: c.label, icon: c.icon })))
 const createOpen = ref(false)
 const paletteOpen = ref(false)
@@ -157,6 +166,18 @@ function create(id: string) {
 }
 
 watch(() => route.fullPath, () => (paletteOpen.value = false))
+
+// ---------------------------------------------------------------- updates
+
+const updates = useUpdates()
+const updateDialog = useUpdateDialog()
+watch(
+  () => (updates.available.value ? updates.status.value?.latest?.version : undefined),
+  (version) => {
+    if (version && promptOnce(version)) updateDialog.show()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -221,7 +242,15 @@ watch(() => route.fullPath, () => (paletteOpen.value = false))
     </nav>
 
     <ActionSheet v-model:show="createOpen" title="新建" :options="createOptions" @select="create" />
-    <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
+    <CommandPalette
+      v-if="workspace"
+      v-model:show="paletteOpen"
+      :workspace-id="workspaceId"
+      :role="role"
+      :features="workspace.features"
+      :context="context"
+    />
+    <UpdateDialog v-if="isSuperAdmin" />
     <template v-if="workspace">
       <component :is="part.component" v-for="part in shellBackground" :key="part.id" :workspace-id="workspaceId" />
     </template>

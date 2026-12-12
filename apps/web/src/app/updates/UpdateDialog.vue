@@ -318,4 +318,16 @@ code {
 .update-dialog {
   width: min(640px, calc(100vw - 32px));
 }
+
+/* On a phone the dialog is a bottom sheet: its buttons stack full width, the main one on top. */
+@media (max-width: 760px) {
+  .update-dialog .footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .update-dialog .footer .spacer {
+    display: none;
+  }
+}
 </style>

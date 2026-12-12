@@ -29,12 +29,24 @@ describe('phone tabs', () => {
     ])
   })
 
+  it('leaves out the tabs and 我的 entries of features the workspace has not been given', () => {
+    // Accounts only: no content, library or publishing tabs; 平台账号 is on 我的.
+    const accountsOnly = navTree(router.getRoutes(), 'owner', ['accounts'])
+    expect(phoneTabs(accountsOnly).map((tab) => tab.key)).toEqual(['home', 'me'])
+    expect(moreSections(accountsOnly).map((section) => section.key)).toEqual(['accounts'])
+    // Content without AI: no 助手 segment, no AI 任务 on 我的.
+    const noAi = navTree(router.getRoutes(), 'owner', ['content'])
+    expect(phoneTabs(noAi).find((tab) => tab.key === 'content')?.pages.map((page) => page.key)).toEqual(['works', 'variants'])
+    expect(moreSections(noAi).map((section) => section.key)).toEqual([])
+  })
+
   it('puts every page under a tab, pages without one under 我的', () => {
     const tabs = phoneTabs(tree('owner'))
     expect(tabOf(tabs, 'variants')).toBe('content')
     expect(tabOf(tabs, 'publish-calendar')).toBe('publish')
     expect(tabOf(tabs, 'accounts')).toBe('me')
     expect(tabOf(tabs, 'settings-members')).toBe('me')
+    expect(tabOf(tabs, 'settings-users')).toBe('me')
   })
 
   it('shows a back button everywhere but on the top page of a tab', () => {

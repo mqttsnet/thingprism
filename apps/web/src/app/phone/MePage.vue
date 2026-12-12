@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { IconCheck, IconChevronRight, IconLogout, IconServer } from '@tabler/icons-vue'
+import { IconArrowBigUpLines, IconCheck, IconChevronRight, IconLogout, IconServer } from '@tabler/icons-vue'
 import { NAvatar } from 'naive-ui'
 import { computed, ref, type Component } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import { useSession } from '@/app/auth/session'
@@ -11,18 +12,25 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import { BUILD_VERSION } from '../about'
 import { APPEARANCE_LABELS, useAppearance, type AppearanceMode } from '../appearance'
 import { navTree, ROLE_LABELS, settingsTree, type Role } from '../navigation'
+import { useUpdateDialog, useUpdates } from '../updates/useUpdates'
 import ActionSheet from './ActionSheet.vue'
 import { IN_APP, switchServerUrl } from './platform'
 import { moreSections } from './tabs'
 
 /**
- * 我的: the phone's fifth tab, an iOS settings-style list. Who is signed in, the workspace, every
- * area without a tab of its own, the settings pages the member may open, appearance, and sign out.
+ * 我的: the phone's fifth tab, an iOS settings-style list. Who is signed in, a newer release (super
+ * admins), the workspace, every area without a tab of its own, the settings pages the member may
+ * open (平台管理 for platform admins), appearance, and sign out. Pages of a feature the workspace
+ * has not been given are left out, as in the side navigation.
  */
 const router = useRouter()
 const session = useSession()
 const appearance = useAppearance()
-const { workspaceId, workspace, role } = useWorkspace()
+const { workspaceId, workspace, role, features } = useWorkspace()
+const { t } = useI18n()
+const updates = useUpdates()
+const updateDialog = useUpdateDialog()
+const newVersion = computed(() => (updates.available.value ? updates.status.value?.latest?.version : undefined))
 
 const initial = computed(() => (session.user?.display_name.trim()[0] ?? '?').toUpperCase())
 const roleLabel = computed(() => (role.value ? (ROLE_LABELS[role.value as Role] ?? role.value) : ''))
@@ -41,11 +49,15 @@ const TINTS: Record<string, string> = {
   insights: 'var(--tp-success)',
   personal: 'var(--tp-primary)',
   workspace: 'var(--tp-warning)',
+  platform: 'var(--tp-secondary)',
   system: 'var(--tp-text-muted)',
 }
 
+/** Group titles above the settings lists; a group not listed here is called 「…设置」. */
+const GROUP_TITLES: Record<string, string> = { platform: '平台管理' }
+
 const more = computed<Row[]>(() =>
-  moreSections(navTree(router.getRoutes(), role.value)).flatMap((section) =>
+  moreSections(navTree(router.getRoutes(), role.value, features.value)).flatMap((section) =>
     section.pages.map((page) => ({
       key: page.key,
       label: page.label,
@@ -56,9 +68,9 @@ const more = computed<Row[]>(() =>
 )
 
 const settings = computed(() =>
-  settingsTree(router.getRoutes(), role.value, session.user?.is_superadmin).map((group) => ({
+  settingsTree(router.getRoutes(), role.value, session.user?.platform_role, features.value).map((group) => ({
     key: group.key,
-    label: group.label,
+    label: GROUP_TITLES[group.key] ?? `${group.label}设置`,
     rows: group.pages.map<Row>((page) => ({
       key: page.key,
       label: page.label,
@@ -105,6 +117,16 @@ async function onLogout(key: string) {
     <IconChevronRight :size="20" stroke="2" class="chevron" />
   </button>
 
+  <div v-if="newVersion" class="group update-group">
+    <button type="button" class="row" data-testid="phone-update-entry" @click="updateDialog.show()">
+      <span class="tile" :style="{ background: 'var(--tp-primary)' }"><IconArrowBigUpLines :size="18" stroke="2" /></span>
+      <span class="label">{{ t('updates.entry.label') }}</span>
+      <span class="value">v{{ newVersion }}</span>
+      <span class="dot" aria-hidden="true" />
+      <IconChevronRight :size="18" stroke="2" class="chevron" />
+    </button>
+  </div>
+
   <h2 class="group-title">工作区</h2>
   <div class="group">
     <template v-if="session.workspaces.length > 1">
@@ -140,7 +162,7 @@ async function onLogout(key: string) {
   </template>
 
   <template v-for="group in settings" :key="group.key">
-    <h2 class="group-title">{{ group.label }}设置</h2>
+    <h2 class="group-title">{{ group.label }}</h2>
     <div class="group">
       <button v-for="row in group.rows" :key="row.key" type="button" class="row" @click="open(row.key)">
         <span class="tile" :style="{ background: row.tint }"><component :is="row.icon" :size="18" stroke="2" /></span>
@@ -370,6 +392,19 @@ async function onLogout(key: string) {
   background: var(--tp-surface);
   font-weight: 600;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.update-group {
+  margin-top: 16px;
+}
+
+/* The unread dot iOS puts next to Software Update. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tp-primary);
 }
 
 .logout-group {
