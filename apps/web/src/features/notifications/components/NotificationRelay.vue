@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { NButton, NModal, NTag, useNotification } from 'naive-ui'
 import { computed, h, onBeforeUnmount, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { formatDateTime } from '@/shared/lib/format'
+import { formatDateTimeIn } from '@/shared/lib/format'
 import { systemNotifications } from '@/shared/native/notifications'
 
-import { LEVELS, openLink, usePreferences, type Category, type NotificationLevel } from '../api'
+import { openLink, usePreferences, type Category, type NotificationLevel } from '../api'
 import { useDeviceNotifications } from '../device'
 import { useLiveNotifications, type Arrivals } from '../live'
 
@@ -19,6 +20,7 @@ const props = defineProps<{ workspaceId: string }>()
 const live = useLiveNotifications()
 const device = useDeviceNotifications()
 const toast = useNotification()
+const { t, locale } = useI18n()
 const router = useRouter()
 const prefs = usePreferences(() => props.workspaceId)
 
@@ -57,7 +59,7 @@ function arrivals({ notifications, announcements }: Arrivals): Arrival[] {
     for (const a of announcements) {
       list.push({
         id: a.id,
-        title: `新公告：${a.title}`,
+        title: t('notifications.relay.newAnnouncement', { title: a.title }),
         body: a.body.length > 120 ? `${a.body.slice(0, 120)}…` : a.body,
         level: a.level,
         open: () =>
@@ -74,7 +76,7 @@ function inFront(): boolean {
 
 function showToast(item: Arrival) {
   const handle = toast.create({
-    type: LEVELS[item.level].tone,
+    type: item.level,
     title: item.title,
     content: item.body || undefined,
     duration: item.level === 'error' ? 15_000 : 8_000,
@@ -90,7 +92,7 @@ function showToast(item: Arrival) {
             handle.destroy()
           },
         },
-        { default: () => '查看' },
+        { default: () => t('notifications.relay.view') },
       ),
   })
 }
@@ -105,7 +107,7 @@ const stopListening = live.onArrival((news) => {
     if (more) {
       showToast({
         id: 'more',
-        title: `还有 ${more} 条新通知`,
+        title: t('notifications.relay.more', { count: more }),
         body: '',
         level: 'info',
         open: () => void router.push({ name: 'notifications', params: { workspaceId: props.workspaceId } }),
@@ -117,7 +119,7 @@ const stopListening = live.onArrival((news) => {
   for (const item of shown) {
     systemNotifications.show({ title: item.title, body: item.body, tag: item.id, onClick: item.open })
   }
-  if (more) systemNotifications.show({ title: 'ThingPrism', body: `还有 ${more} 条新通知`, tag: 'thingprism-more' })
+  if (more) systemNotifications.show({ title: 'ThingPrism', body: t('notifications.relay.more', { count: more }), tag: 'thingprism-more' })
 })
 onBeforeUnmount(stopListening)
 
@@ -153,17 +155,17 @@ function follow() {
   >
     <template v-if="popup">
       <div class="meta">
-        <NTag size="small" :type="LEVELS[popup.level].tone" :bordered="false">
-          {{ popup.scope === 'system' ? '系统公告' : '公告' }}
+        <NTag size="small" :type="popup.level" :bordered="false">
+          {{ popup.scope === 'system' ? t('notifications.systemAnnouncement') : t('notifications.announcement') }}
         </NTag>
-        <span class="tp-muted">{{ popup.author_name }} · {{ formatDateTime(popup.starts_at) }}</span>
+        <span class="tp-muted">{{ popup.author_name }} · {{ formatDateTimeIn(locale, popup.starts_at) }}</span>
       </div>
       <p v-if="popup.body" class="body">{{ popup.body }}</p>
     </template>
     <template #footer>
       <div class="actions">
-        <NButton v-if="popup?.link" secondary @click="follow">{{ popup.link_label || '查看详情' }}</NButton>
-        <NButton type="primary" data-testid="announcement-acknowledge" @click="acknowledge">知道了</NButton>
+        <NButton v-if="popup?.link" secondary @click="follow">{{ popup.link_label || t('notifications.viewDetails') }}</NButton>
+        <NButton type="primary" data-testid="announcement-acknowledge" @click="acknowledge">{{ t('notifications.relay.acknowledge') }}</NButton>
       </div>
     </template>
   </NModal>

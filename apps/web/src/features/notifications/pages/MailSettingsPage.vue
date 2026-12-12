@@ -15,15 +15,15 @@ import {
   useMessage,
 } from 'naive-ui'
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useSession } from '@/app/auth/session'
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
-import { formatDateTime } from '@/shared/lib/format'
+import { formatDateTimeIn } from '@/shared/lib/format'
 
 import {
   DELIVERY_STATUS,
-  MAIL_KINDS,
   MAIL_PRESETS,
   saveMailSettings,
   sendTestMail,
@@ -39,6 +39,7 @@ import {
 const { workspaceId } = useWorkspace()
 const session = useSession()
 const message = useMessage()
+const { t, te, locale } = useI18n()
 const queryClient = useQueryClient()
 const settings = useMailSettings(workspaceId)
 const outbox = useOutbox(workspaceId)
@@ -131,9 +132,9 @@ async function save() {
     const saved = await saveMailSettings(workspaceId.value, body())
     queryClient.setQueryData(['mail-settings', workspaceId.value], saved)
     form.password = ''
-    message.success(saved.enabled ? '已保存，邮件服务已启用' : '已保存，邮件服务未启用')
+    message.success(saved.enabled ? t('notifications.mail.savedOn') : t('notifications.mail.savedOff'))
   } catch (error) {
-    message.error(problem(error, '保存失败').text)
+    message.error(problem(error, t('notifications.mail.notSaved')).text)
   } finally {
     saving.value = false
   }
@@ -144,9 +145,9 @@ async function test() {
   testResult.value = null
   try {
     const result = await sendTestMail(workspaceId.value, body(), testTo.value.trim())
-    testResult.value = { ok: true, text: `测试邮件已发给 ${result.sent_to}，请查收（也看看垃圾邮件）。` }
+    testResult.value = { ok: true, text: t('notifications.mail.test.sent', { to: result.sent_to }) }
   } catch (error) {
-    testResult.value = { ok: false, ...problem(error, '发送失败') }
+    testResult.value = { ok: false, ...problem(error, t('notifications.mail.test.failed')) }
   } finally {
     testing.value = false
   }
@@ -157,11 +158,10 @@ async function test() {
   <div class="page">
     <NCard data-testid="mail-settings">
       <p class="tp-muted intro">
-        ThingPrism 用这里的邮箱发送成员邀请和重要通知：发布失败、结果待确认、账号需要登录或验证、执行节点离线、有人加入。
-        几分钟内的通知合成一封，每个人可以在「设置 → 通知」里关掉不想收的。
+        {{ t('notifications.mail.intro') }}
       </p>
       <NForm label-placement="top" class="form" @submit.prevent="save">
-        <NFormItem label="常用邮箱">
+        <NFormItem :label="t('notifications.mail.presetsLabel')">
           <div class="presets">
             <NButton
               v-for="p in MAIL_PRESETS"
@@ -171,92 +171,102 @@ async function test() {
               secondary
               @click="usePreset(p.key)"
             >
-              {{ p.label }}
+              {{ t(`notifications.mail.presets.${p.key}.label`) }}
             </NButton>
           </div>
         </NFormItem>
-        <NAlert v-if="preset" type="info" :bordered="false" class="alert">{{ preset.hint }}</NAlert>
+        <NAlert v-if="preset" type="info" :bordered="false" class="alert">
+          {{ t(`notifications.mail.presets.${preset.key}.hint`) }}
+        </NAlert>
         <div class="row">
-          <NFormItem label="SMTP 服务器" class="grow">
-            <NInput v-model:value="form.host" placeholder="smtp.example.com" :input-props="{ 'aria-label': 'SMTP 服务器' }" />
+          <NFormItem :label="t('notifications.mail.host')" class="grow">
+            <NInput v-model:value="form.host" placeholder="smtp.example.com" :input-props="{ 'aria-label': t('notifications.mail.host') }" />
           </NFormItem>
-          <NFormItem label="端口">
-            <NInputNumber v-model:value="form.port" :min="1" :max="65535" :show-button="false" :input-props="{ 'aria-label': '端口' }" />
+          <NFormItem :label="t('notifications.mail.port')">
+            <NInputNumber v-model:value="form.port" :min="1" :max="65535" :show-button="false" :input-props="{ 'aria-label': t('notifications.mail.port') }" />
           </NFormItem>
         </div>
-        <NFormItem label="加密方式">
+        <NFormItem :label="t('notifications.mail.security')">
           <NRadioGroup :value="form.security" name="security" @update:value="setSecurity">
             <NRadioButton value="ssl">SSL/TLS</NRadioButton>
             <NRadioButton value="starttls">STARTTLS</NRadioButton>
-            <NRadioButton value="none">不加密</NRadioButton>
+            <NRadioButton value="none">{{ t('notifications.mail.securityNone') }}</NRadioButton>
           </NRadioGroup>
         </NFormItem>
         <div class="row">
-          <NFormItem label="用户名" class="grow">
-            <NInput v-model:value="form.username" placeholder="通常是邮箱地址；服务器不需要登录时留空" :input-props="{ 'aria-label': '用户名' }" />
+          <NFormItem :label="t('notifications.mail.username')" class="grow">
+            <NInput
+              v-model:value="form.username" :placeholder="t('notifications.mail.usernamePlaceholder')"
+              :input-props="{ 'aria-label': t('notifications.mail.username') }"
+            />
           </NFormItem>
-          <NFormItem label="密码或授权码" class="grow">
+          <NFormItem :label="t('notifications.mail.password')" class="grow">
             <NInput
               v-model:value="form.password"
               type="password"
               show-password-on="click"
-              :placeholder="passwordSet ? '已保存，留空保持不变' : '很多邮箱要用授权码'"
-              :input-props="{ 'aria-label': '密码或授权码', autocomplete: 'new-password' }"
+              :placeholder="passwordSet ? t('notifications.mail.passwordKept') : t('notifications.mail.passwordHint')"
+              :input-props="{ 'aria-label': t('notifications.mail.password'), autocomplete: 'new-password' }"
             />
           </NFormItem>
         </div>
         <div class="row">
-          <NFormItem label="发件地址" class="grow">
-            <NInput v-model:value="form.from_address" placeholder="notice@example.com" :input-props="{ 'aria-label': '发件地址' }" />
+          <NFormItem :label="t('notifications.mail.from')" class="grow">
+            <NInput v-model:value="form.from_address" placeholder="notice@example.com" :input-props="{ 'aria-label': t('notifications.mail.from') }" />
           </NFormItem>
-          <NFormItem label="发件人名称" class="grow">
-            <NInput v-model:value="form.from_name" placeholder="ThingPrism" :input-props="{ 'aria-label': '发件人名称' }" />
+          <NFormItem :label="t('notifications.mail.fromName')" class="grow">
+            <NInput v-model:value="form.from_name" placeholder="ThingPrism" :input-props="{ 'aria-label': t('notifications.mail.fromName') }" />
           </NFormItem>
         </div>
-        <NFormItem label="站点地址">
-          <NInput v-model:value="form.site_url" placeholder="https://thingprism.example.com" :input-props="{ 'aria-label': '站点地址' }" />
+        <NFormItem :label="t('notifications.mail.siteUrl')">
+          <NInput v-model:value="form.site_url" placeholder="https://thingprism.example.com" :input-props="{ 'aria-label': t('notifications.mail.siteUrl') }" />
           <template #feedback>
-            <span class="tp-muted small">成员打开 ThingPrism 的地址，邮件里的邀请链接和通知链接从这里开始。</span>
+            <span class="tp-muted small">{{ t('notifications.mail.siteUrlHint') }}</span>
           </template>
         </NFormItem>
-        <NFormItem label="启用">
+        <NFormItem :label="t('notifications.mail.enabled')">
           <NSwitch v-model:value="form.enabled" data-testid="mail-enabled" />
-          <span class="tp-muted small switch-hint">关闭后不再发送邀请邮件和通知</span>
+          <span class="tp-muted small switch-hint">{{ t('notifications.mail.enabledHint') }}</span>
         </NFormItem>
         <div class="actions">
-          <NButton type="primary" attr-type="submit" :loading="saving" data-testid="mail-save">保存</NButton>
+          <NButton type="primary" attr-type="submit" :loading="saving" data-testid="mail-save">
+            {{ t('notifications.mail.save') }}
+          </NButton>
         </div>
       </NForm>
     </NCard>
 
-    <NCard title="发送测试邮件" size="small">
+    <NCard :title="t('notifications.mail.test.title')" size="small">
       <div class="test">
-        <NInput v-model:value="testTo" placeholder="收件地址" :input-props="{ 'aria-label': '测试收件地址' }" />
+        <NInput
+          v-model:value="testTo" :placeholder="t('notifications.mail.test.to')"
+          :input-props="{ 'aria-label': t('notifications.mail.test.toLabel') }"
+        />
         <NButton :loading="testing" :disabled="!form.host || !form.from_address || !testTo" data-testid="mail-test" @click="test">
-          发送测试邮件
+          {{ t('notifications.mail.test.send') }}
         </NButton>
       </div>
-      <p class="tp-muted small">用上面表单里的设置发送，不用先保存。</p>
+      <p class="tp-muted small">{{ t('notifications.mail.test.hint') }}</p>
       <NAlert v-if="testResult" :type="testResult.ok ? 'success' : 'error'" :bordered="false" data-testid="mail-test-result">
         {{ testResult.text }}
-        <div v-if="testResult.detail" class="detail">服务器返回：{{ testResult.detail }}</div>
+        <div v-if="testResult.detail" class="detail">{{ t('notifications.mail.test.reply', { detail: testResult.detail }) }}</div>
       </NAlert>
     </NCard>
 
-    <NCard title="最近的邮件" size="small" data-testid="mail-outbox">
-      <p v-if="!outbox.data.value?.length" class="tp-muted small">还没有发过邮件。</p>
+    <NCard :title="t('notifications.mail.outbox.title')" size="small" data-testid="mail-outbox">
+      <p v-if="!outbox.data.value?.length" class="tp-muted small">{{ t('notifications.mail.outbox.empty') }}</p>
       <ul v-else class="outbox">
         <li v-for="m in outbox.data.value" :key="m.id" data-testid="outbox-row">
-          <NTag size="small" :bordered="false">{{ MAIL_KINDS[m.kind] ?? m.kind }}</NTag>
+          <NTag size="small" :bordered="false">{{ te(`notifications.mail.kinds.${m.kind}`) ? t(`notifications.mail.kinds.${m.kind}`) : m.kind }}</NTag>
           <div class="what">
             <strong>{{ m.subject }}</strong>
             <span class="tp-muted small">
-              {{ m.to_address }} · {{ formatDateTime(m.sent_at ?? m.created_at) }}
-              <template v-if="m.attempts > 1"> · 第 {{ m.attempts }} 次尝试</template>
+              {{ m.to_address }} · {{ formatDateTimeIn(locale, m.sent_at ?? m.created_at) }}
+              <template v-if="m.attempts > 1"> · {{ t('notifications.mail.outbox.attempt', { count: m.attempts }) }}</template>
             </span>
             <span v-if="m.last_error && m.status !== 'sent'" class="error small">{{ m.last_error }}</span>
           </div>
-          <NTag size="small" :type="DELIVERY_STATUS[m.status].tone" :bordered="false">{{ DELIVERY_STATUS[m.status].label }}</NTag>
+          <NTag size="small" :type="DELIVERY_STATUS[m.status].tone" :bordered="false">{{ t(`notifications.mail.status.${m.status}`) }}</NTag>
         </li>
       </ul>
     </NCard>

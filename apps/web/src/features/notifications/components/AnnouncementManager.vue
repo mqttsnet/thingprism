@@ -21,15 +21,16 @@ import {
   useMessage,
 } from 'naive-ui'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ROLE_LABELS, type Role } from '@/app/navigation'
+import type { Role } from '@/app/navigation'
 import { useMembers } from '@/features/members/api'
 import { errorText } from '@/shared/api/client'
-import { formatDateTime } from '@/shared/lib/format'
+import { formatDateTimeIn } from '@/shared/lib/format'
 
 import {
-  ANNOUNCEMENT_STATUS,
+  ANNOUNCEMENT_TONE,
   DISPLAYS,
   LEVELS,
   deleteAnnouncement,
@@ -40,6 +41,7 @@ import {
   type ManagedAnnouncement,
 } from '../api'
 import { useLiveNotifications } from '../live'
+import { audienceText } from '../texts'
 
 /**
  * Publish, edit, end and withdraw announcements: a workspace's (admins), or the whole server's
@@ -47,6 +49,7 @@ import { useLiveNotifications } from '../live'
  */
 const props = defineProps<{ scope: AnnouncementScope; workspaceId: string }>()
 const message = useMessage()
+const { t, te, locale } = useI18n()
 const dialog = useDialog()
 const queryClient = useQueryClient()
 const route = useRoute()
@@ -92,8 +95,31 @@ const editing = ref<ManagedAnnouncement | null>(null)
 const open = ref(false)
 const saving = ref(false)
 
-const roleOptions = (['owner', 'admin', 'operator', 'editor'] as Role[]).map((r) => ({ label: `${ROLE_LABELS[r]}及以上`, value: r }))
-const memberOptions = computed(() => (members.data.value ?? []).map((m) => ({ label: `${m.display_name}（${m.email}）`, value: m.user_id })))
+const roleOptions = computed(() =>
+  (['owner', 'admin', 'operator', 'editor'] as Role[]).map((r) => ({
+    label: t('notifications.manager.audience.role', { role: t(`notifications.roles.${r}`) }),
+    value: r,
+  })),
+)
+const memberOptions = computed(() =>
+  (members.data.value ?? []).map((m) => ({
+    label: t('notifications.manager.form.member', { name: m.display_name, email: m.email }),
+    value: m.user_id,
+  })),
+)
+const memberNames = computed(() => Object.fromEntries((members.data.value ?? []).map((m) => [m.user_id, m.display_name])))
+
+/** Who it is for, who wrote it, when it shows, and how many read it. */
+function meta(item: ManagedAnnouncement): string {
+  const when = formatDateTimeIn(locale.value, item.starts_at)
+  const until = item.ends_at ? t('notifications.until', { time: formatDateTimeIn(locale.value, item.ends_at) }) : ''
+  return [
+    audienceText({ t, te }, item, memberNames.value),
+    item.author_name,
+    until ? `${when} ${until}` : when,
+    t('notifications.manager.readCount', { count: item.read_count }),
+  ].join(' · ')
+}
 const linkValid = computed(() => !form.link || /^(\/(?!\/)\S*|https?:\/\/\S+)$/.test(form.link.trim()))
 
 function create() {
@@ -143,17 +169,17 @@ async function refreshAll() {
 }
 
 async function save() {
-  if (!form.title.trim()) return message.warning('请填写标题')
-  if (!linkValid.value) return message.warning('链接要以 / 开头（站内页面）或以 http(s):// 开头')
-  if (form.audience === 'members' && !form.user_ids.length) return message.warning('请选择要发给哪些成员')
+  if (!form.title.trim()) return message.warning(t('notifications.manager.needTitle'))
+  if (!linkValid.value) return message.warning(t('notifications.manager.badLink'))
+  if (form.audience === 'members' && !form.user_ids.length) return message.warning(t('notifications.manager.needMembers'))
   saving.value = true
   try {
     await saveAnnouncement(props.scope, props.workspaceId, payload(), editing.value?.id)
-    message.success(editing.value ? '公告已更新' : '公告已发布')
+    message.success(editing.value ? t('notifications.manager.updated') : t('notifications.manager.published'))
     open.value = false
     await refreshAll()
   } catch (error) {
-    message.error(errorText(error, '保存失败'))
+    message.error(errorText(error, t('notifications.manager.notSaved')))
   } finally {
     saving.value = false
   }
@@ -179,26 +205,26 @@ async function endNow(item: ManagedAnnouncement) {
       },
       item.id,
     )
-    message.success('公告已结束，不再显示')
+    message.success(t('notifications.manager.ended'))
     await refreshAll()
   } catch (error) {
-    message.error(errorText(error, '操作失败'))
+    message.error(errorText(error, t('notifications.manager.failed')))
   }
 }
 
 function withdraw(item: ManagedAnnouncement) {
   dialog.warning({
-    title: '撤回公告',
-    content: `撤回「${item.title}」后，所有人都看不到它，已读记录一并删除。`,
-    positiveText: '撤回',
-    negativeText: '取消',
+    title: t('notifications.manager.withdrawTitle'),
+    content: t('notifications.manager.withdrawText', { title: item.title }),
+    positiveText: t('notifications.manager.withdraw'),
+    negativeText: t('notifications.manager.cancel'),
     onPositiveClick: async () => {
       try {
         await deleteAnnouncement(props.scope, props.workspaceId, item.id)
-        message.success('公告已撤回')
+        message.success(t('notifications.manager.withdrawn'))
         await refreshAll()
       } catch (error) {
-        message.error(errorText(error, '撤回失败'))
+        message.error(errorText(error, t('notifications.manager.withdrawFailed')))
       }
     },
   })
@@ -217,45 +243,44 @@ onMounted(() => {
     <NCard size="small">
       <div class="head">
         <p class="tp-muted intro">
-          <template v-if="scope === 'system'">系统公告发给这台服务器上的所有用户，在每个工作区都能看到。适合停机维护、版本更新、使用规范。</template>
-          <template v-else>公告发给这个工作区的成员：全体、某个角色以上，或者指定的几个人。可以预约开始时间、设置到期自动结束。</template>
+          {{ scope === 'system' ? t('notifications.manager.introSystem') : t('notifications.manager.introWorkspace') }}
         </p>
         <NButton type="primary" data-testid="announcement-new" @click="create">
           <template #icon><IconPlus :size="18" /></template>
-          发布公告
+          {{ t('notifications.publish') }}
         </NButton>
       </div>
     </NCard>
 
     <NSkeleton v-if="list.isPending.value" text :repeat="4" />
-    <NEmpty v-else-if="!list.data.value?.length" description="还没有发布过公告" class="empty">
+    <NEmpty v-else-if="!list.data.value?.length" :description="t('notifications.manager.empty')" class="empty">
       <template #icon><IconSpeakerphone /></template>
     </NEmpty>
     <NCard v-for="item in list.data.value ?? []" v-else :key="item.id" size="small" data-testid="managed-announcement">
       <div class="item">
         <div class="main">
           <div class="title">
-            <IconPin v-if="item.pinned" :size="15" class="pin" aria-label="置顶" />
+            <IconPin v-if="item.pinned" :size="15" class="pin" :aria-label="t('notifications.pinned')" />
             <strong>{{ item.title }}</strong>
-            <NTag size="small" :type="ANNOUNCEMENT_STATUS[item.status].tone" :bordered="false">
-              {{ ANNOUNCEMENT_STATUS[item.status].label }}
+            <NTag size="small" :type="ANNOUNCEMENT_TONE[item.status]" :bordered="false">
+              {{ t(`notifications.status.${item.status}`) }}
             </NTag>
-            <NTag size="small" :bordered="false">{{ DISPLAYS[item.display].label }}</NTag>
-            <NTag v-if="item.level !== 'info'" size="small" :type="LEVELS[item.level].tone" :bordered="false">
-              {{ LEVELS[item.level].label }}
+            <NTag size="small" :bordered="false">{{ t(`notifications.displays.${item.display}.label`) }}</NTag>
+            <NTag v-if="item.level !== 'info'" size="small" :type="item.level" :bordered="false">
+              {{ t(`notifications.levels.${item.level}`) }}
             </NTag>
           </div>
           <p v-if="item.body" class="body">{{ item.body }}</p>
-          <p class="tp-muted meta">
-            {{ item.audience_label }} · {{ item.author_name }} · {{ formatDateTime(item.starts_at) }}
-            <template v-if="item.ends_at"> 至 {{ formatDateTime(item.ends_at) }}</template>
-            · 已读 {{ item.read_count }} 人
-          </p>
+          <p class="tp-muted meta">{{ meta(item) }}</p>
         </div>
         <div class="actions">
-          <NButton size="small" secondary @click="edit(item)">编辑</NButton>
-          <NButton v-if="item.status === 'active'" size="small" secondary @click="endNow(item)">立即结束</NButton>
-          <NButton size="small" quaternary type="error" @click="withdraw(item)">撤回</NButton>
+          <NButton size="small" secondary @click="edit(item)">{{ t('notifications.manager.edit') }}</NButton>
+          <NButton v-if="item.status === 'active'" size="small" secondary @click="endNow(item)">
+            {{ t('notifications.manager.endNow') }}
+          </NButton>
+          <NButton size="small" quaternary type="error" @click="withdraw(item)">
+            {{ t('notifications.manager.withdraw') }}
+          </NButton>
         </div>
       </div>
     </NCard>
@@ -263,42 +288,42 @@ onMounted(() => {
     <NModal
       v-model:show="open"
       preset="card"
-      :title="editing ? '编辑公告' : scope === 'system' ? '发布系统公告' : '发布公告'"
+      :title="editing ? t('notifications.manager.titleEdit') : scope === 'system' ? t('notifications.manager.titleNewSystem') : t('notifications.publish')"
       style="width: min(640px, 94vw)"
       :mask-closable="false"
       data-testid="announcement-form"
     >
       <NForm label-placement="top" @submit.prevent="save">
-        <NFormItem label="标题" required>
-          <NInput v-model:value="form.title" maxlength="120" show-count placeholder="例如：周五 22:00 停机维护" :input-props="{ name: 'title' }" />
+        <NFormItem :label="t('notifications.manager.form.title')" required>
+          <NInput v-model:value="form.title" maxlength="120" show-count :placeholder="t('notifications.manager.form.titlePlaceholder')" :input-props="{ name: 'title' }" />
         </NFormItem>
-        <NFormItem label="内容">
+        <NFormItem :label="t('notifications.manager.form.body')">
           <NInput
             v-model:value="form.body"
             type="textarea"
             maxlength="5000"
             show-count
             :autosize="{ minRows: 4, maxRows: 12 }"
-            placeholder="纯文本，保留换行。"
+            :placeholder="t('notifications.manager.form.bodyPlaceholder')"
             :input-props="{ name: 'body' }"
           />
         </NFormItem>
-        <NFormItem label="级别">
+        <NFormItem :label="t('notifications.manager.form.level')">
           <NRadioGroup v-model:value="form.level">
-            <NRadioButton v-for="(l, key) in LEVELS" :key="key" :value="key">{{ l.label }}</NRadioButton>
+            <NRadioButton v-for="l in LEVELS" :key="l" :value="l">{{ t(`notifications.levels.${l}`) }}</NRadioButton>
           </NRadioGroup>
         </NFormItem>
-        <NFormItem label="展示方式" :feedback="DISPLAYS[form.display].hint">
+        <NFormItem :label="t('notifications.manager.form.display')" :feedback="t(`notifications.displays.${form.display}.hint`)">
           <NRadioGroup v-model:value="form.display" name="display">
-            <NRadioButton v-for="(d, key) in DISPLAYS" :key="key" :value="key">{{ d.label }}</NRadioButton>
+            <NRadioButton v-for="d in DISPLAYS" :key="d" :value="d">{{ t(`notifications.displays.${d}.label`) }}</NRadioButton>
           </NRadioGroup>
         </NFormItem>
-        <NFormItem v-if="scope === 'workspace'" label="发给">
+        <NFormItem v-if="scope === 'workspace'" :label="t('notifications.manager.form.audience')">
           <div class="audience">
             <NRadioGroup v-model:value="form.audience">
-              <NRadioButton value="all">全体成员</NRadioButton>
-              <NRadioButton value="role">某个角色以上</NRadioButton>
-              <NRadioButton value="members">指定成员</NRadioButton>
+              <NRadioButton value="all">{{ t('notifications.manager.form.audienceAll') }}</NRadioButton>
+              <NRadioButton value="role">{{ t('notifications.manager.form.audienceRole') }}</NRadioButton>
+              <NRadioButton value="members">{{ t('notifications.manager.form.audienceMembers') }}</NRadioButton>
             </NRadioGroup>
             <NSelect v-if="form.audience === 'role'" v-model:value="form.min_role" :options="roleOptions" />
             <NSelect
@@ -307,37 +332,41 @@ onMounted(() => {
               :options="memberOptions"
               multiple
               filterable
-              placeholder="选择成员"
+              :placeholder="t('notifications.manager.form.pickMembers')"
               :loading="members.isPending.value"
             />
           </div>
         </NFormItem>
         <div class="grid">
-          <NFormItem label="链接（可选）" :validation-status="linkValid ? undefined : 'error'" :feedback="linkValid ? '站内页面以 / 开头，外部网页以 https:// 开头' : '链接格式不对'">
-            <NInput v-model:value="form.link" placeholder="/w/…/publish 或 https://…" name="link" />
+          <NFormItem
+            :label="t('notifications.manager.form.link')"
+            :validation-status="linkValid ? undefined : 'error'"
+            :feedback="linkValid ? t('notifications.manager.form.linkHint') : t('notifications.manager.form.linkInvalid')"
+          >
+            <NInput v-model:value="form.link" :placeholder="t('notifications.manager.form.linkPlaceholder')" name="link" />
           </NFormItem>
-          <NFormItem label="链接文字">
-            <NInput v-model:value="form.link_label" maxlength="40" placeholder="查看详情" :disabled="!form.link" />
+          <NFormItem :label="t('notifications.manager.form.linkLabel')">
+            <NInput v-model:value="form.link_label" maxlength="40" :placeholder="t('notifications.viewDetails')" :disabled="!form.link" />
           </NFormItem>
-          <NFormItem label="开始时间" feedback="不填就是立即发布">
-            <NDatePicker v-model:value="form.starts" type="datetime" clearable placeholder="立即" style="width: 100%" />
+          <NFormItem :label="t('notifications.manager.form.starts')" :feedback="t('notifications.manager.form.startsHint')">
+            <NDatePicker v-model:value="form.starts" type="datetime" clearable :placeholder="t('notifications.manager.form.startsPlaceholder')" style="width: 100%" />
           </NFormItem>
-          <NFormItem label="结束时间" feedback="不填就一直显示，直到手动结束">
-            <NDatePicker v-model:value="form.ends" type="datetime" clearable placeholder="不结束" style="width: 100%" />
+          <NFormItem :label="t('notifications.manager.form.ends')" :feedback="t('notifications.manager.form.endsHint')">
+            <NDatePicker v-model:value="form.ends" type="datetime" clearable :placeholder="t('notifications.manager.form.endsPlaceholder')" style="width: 100%" />
           </NFormItem>
         </div>
-        <NFormItem label="置顶" :show-feedback="false">
+        <NFormItem :label="t('notifications.manager.form.pinned')" :show-feedback="false">
           <NSwitch v-model:value="form.pinned" />
         </NFormItem>
         <NAlert v-if="form.display === 'popup'" type="info" :bordered="false" class="hint">
-          每个人打开 ThingPrism 时都会弹出这条公告，点「知道了」才会关闭。只用于必须知道的事。
+          {{ t('notifications.manager.form.popupHint') }}
         </NAlert>
       </NForm>
       <template #footer>
         <div class="footer">
-          <NButton @click="open = false">取消</NButton>
+          <NButton @click="open = false">{{ t('notifications.manager.form.cancel') }}</NButton>
           <NButton type="primary" :loading="saving" data-testid="announcement-save" @click="save">
-            {{ editing ? '保存' : '发布' }}
+            {{ editing ? t('notifications.manager.form.save') : t('notifications.manager.form.publish') }}
           </NButton>
         </div>
       </template>

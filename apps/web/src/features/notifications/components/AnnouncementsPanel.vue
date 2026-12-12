@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/vue-query'
 import { IconSpeakerphone } from '@tabler/icons-vue'
 import { NButton, NSkeleton } from 'naive-ui'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
-import { formatTime } from '@/shared/lib/format'
+import { joinSentences } from '@/shared/i18n'
+import { formatTimeIn } from '@/shared/lib/format'
 
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
 import { LEVEL_ICON, levelColor } from '../levels'
@@ -18,6 +20,7 @@ const props = defineProps<{ workspaceId: string }>()
 const live = useLiveNotifications()
 const router = useRouter()
 const { isAdmin } = useWorkspace()
+const { t, locale } = useI18n()
 
 const unread = useQuery({
   queryKey: computed(() => ['notifications-unread-panel', props.workspaceId, live.version]),
@@ -43,17 +46,16 @@ function pick(item: NotificationItem) {
           <button type="button" @click="pick(item)">
             <component :is="LEVEL_ICON[item.level]" :size="16" stroke="1.8" :style="{ color: levelColor(item.level) }" />
             <span class="title">{{ item.title }}</span>
-            <span class="tp-muted time">{{ formatTime(item.created_at) }}</span>
+            <span class="tp-muted time">{{ formatTimeIn(locale, item.created_at) }}</span>
           </button>
         </li>
       </ul>
       <div v-if="!shown.length && !unread.data.value?.items.length" class="empty">
         <span class="badge"><IconSpeakerphone :size="22" stroke="1.6" /></span>
         <div>
-          <strong>暂时没有公告和新提醒</strong>
+          <strong>{{ t('notifications.panel.empty') }}</strong>
           <p class="tp-muted small">
-            发布失败、账号要登录、AI 任务等你确认时会出现在这里。
-            <template v-if="isAdmin">要通知全体成员，可以发布公告。</template>
+            {{ joinSentences(locale, [t('notifications.panel.emptyText'), isAdmin && t('notifications.panel.emptyAdmin')]) }}
           </p>
         </div>
       </div>
@@ -64,9 +66,11 @@ function pick(item: NotificationItem) {
           size="small"
           @click="router.push({ name: 'settings-announcements', params: { workspaceId }, query: { new: '1' } })"
         >
-          发布公告
+          {{ t('notifications.publish') }}
         </NButton>
-        <NButton text size="small" @click="router.push({ name: 'notifications', params: { workspaceId } })">查看全部</NButton>
+        <NButton text size="small" @click="router.push({ name: 'notifications', params: { workspaceId } })">
+          {{ t('notifications.viewAll') }}
+        </NButton>
       </div>
     </template>
   </div>

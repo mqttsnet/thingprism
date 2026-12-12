@@ -16,7 +16,8 @@
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
 #
 # E2E_STACK names the Compose stacks (default thingprism-e2e) and E2E_PORT is the first host port
-# (default 18741, team mode takes the next), so two checkouts can run at the same time:
+# (default 18741, team mode takes the next), so two checkouts can run at the same time (each stack
+# also gets its own node_modules volumes):
 #   E2E_STACK=thingprism-e2e-b E2E_PORT=18751 e2e/run.sh thingprism:local
 #
 # E2E_ARGS passes extra Playwright arguments, e.g. to run some files while iterating (the
@@ -57,8 +58,8 @@ run_tests() {
   local project="$1" mode="$2" grep="$3" token="${4:-}"
   docker run --rm --network "${project}_default" --network-alias e2e-runner --ipc=host \
     -v "$ROOT:/workspace" \
-    -v thingprism-e2e-root-modules:/workspace/node_modules \
-    -v thingprism-e2e-modules:/workspace/e2e/node_modules \
+    -v "${STACK}-root-modules:/workspace/node_modules" \
+    -v "${STACK}-modules:/workspace/e2e/node_modules" \
     -v thingprism-e2e-pnpm-store:/root/.local/share/pnpm/store \
     -e CI=1 -e npm_config_store_dir=/root/.local/share/pnpm/store \
     -e E2E_BASE_URL=http://thingprism:8736 \

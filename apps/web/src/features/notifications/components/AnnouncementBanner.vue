@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { NAlert, NButton } from 'naive-ui'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { LEVELS, openLink } from '../api'
+import { openLink } from '../api'
 import { useLiveNotifications } from '../live'
 
 /** Unread announcements shown as a banner, above every page until closed. */
 const props = defineProps<{ workspaceId: string }>()
 const live = useLiveNotifications()
 const router = useRouter()
+const { t } = useI18n()
 
 const banners = computed(() => live.announcements.filter((a) => a.display === 'banner' && !a.read).slice(0, 3))
 </script>
@@ -18,7 +20,7 @@ const banners = computed(() => live.announcements.filter((a) => a.display === 'b
   <NAlert
     v-for="a in banners"
     :key="a.id"
-    :type="LEVELS[a.level].tone"
+    :type="a.level"
     :title="a.title"
     closable
     data-testid="announcement-banner"
@@ -27,7 +29,7 @@ const banners = computed(() => live.announcements.filter((a) => a.display === 'b
     <div class="body">
       <span v-if="a.body">{{ a.body }}</span>
       <NButton v-if="a.link" text type="primary" size="small" @click="openLink(router, a.link, props.workspaceId)">
-        {{ a.link_label || '查看详情' }}
+        {{ a.link_label || t('notifications.viewDetails') }}
       </NButton>
     </div>
   </NAlert>

@@ -3,9 +3,10 @@ import { IconBell, IconSettings } from '@tabler/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
 import { NBadge, NButton, NEmpty, NPopover, NSkeleton, NTooltip } from 'naive-ui'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { formatTime } from '@/shared/lib/format'
+import { formatTimeIn } from '@/shared/lib/format'
 
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
 import { LEVEL_ICON, levelColor, levelSoft } from '../levels'
@@ -14,6 +15,7 @@ import { useLiveNotifications } from '../live'
 /** The bell in the top bar: unread count, the latest few, and the way to everything else. */
 const props = defineProps<{ workspaceId: string }>()
 const live = useLiveNotifications()
+const { t, locale } = useI18n()
 const router = useRouter()
 const open = ref(false)
 const tab = ref<'inbox' | 'announcements'>('inbox')
@@ -25,7 +27,9 @@ const recent = useQuery({
   staleTime: 5_000,
 })
 
-const label = computed(() => (live.total ? `通知，${live.total} 条未读` : '通知'))
+const label = computed(() =>
+  live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label'),
+)
 
 function go(name: string, query?: Record<string, string>) {
   open.value = false
@@ -61,7 +65,7 @@ function pick(item: NotificationItem) {
       <header>
         <div class="tabs" role="tablist">
           <button type="button" role="tab" :aria-selected="tab === 'inbox'" :class="{ on: tab === 'inbox' }" @click="tab = 'inbox'">
-            通知<span v-if="live.unread" class="count">{{ live.unread }}</span>
+            {{ t('notifications.bell.label') }}<span v-if="live.unread" class="count">{{ live.unread }}</span>
           </button>
           <button
             type="button"
@@ -70,18 +74,18 @@ function pick(item: NotificationItem) {
             :class="{ on: tab === 'announcements' }"
             @click="tab = 'announcements'"
           >
-            公告<span v-if="live.unreadAnnouncements" class="count">{{ live.unreadAnnouncements }}</span>
+            {{ t('notifications.announcements') }}<span v-if="live.unreadAnnouncements" class="count">{{ live.unreadAnnouncements }}</span>
           </button>
         </div>
         <NButton v-if="tab === 'inbox' && live.unread" text size="small" data-testid="notifications-read-all" @click="live.markRead('all')">
-          全部已读
+          {{ t('notifications.bell.readAll') }}
         </NButton>
       </header>
 
       <div class="list">
         <template v-if="tab === 'inbox'">
           <NSkeleton v-if="recent.isPending.value" text :repeat="4" class="pad" />
-          <NEmpty v-else-if="!recent.data.value?.items.length" description="还没有通知" class="pad" />
+          <NEmpty v-else-if="!recent.data.value?.items.length" :description="t('notifications.noNotifications')" class="pad" />
           <button
             v-for="item in recent.data.value?.items ?? []"
             v-else
@@ -98,13 +102,13 @@ function pick(item: NotificationItem) {
             <span class="text">
               <strong>{{ item.title }}</strong>
               <span v-if="item.detail" class="tp-muted detail">{{ item.detail }}</span>
-              <span class="tp-muted time">{{ formatTime(item.created_at) }}</span>
+              <span class="tp-muted time">{{ formatTimeIn(locale, item.created_at) }}</span>
             </span>
-            <span v-if="!item.read" class="dot" aria-label="未读" />
+            <span v-if="!item.read" class="dot" :aria-label="t('notifications.unread')" />
           </button>
         </template>
         <template v-else>
-          <NEmpty v-if="!live.announcements.length" description="现在没有公告" class="pad" />
+          <NEmpty v-if="!live.announcements.length" :description="t('notifications.noAnnouncements')" class="pad" />
           <button
             v-for="a in live.announcements"
             :key="a.id"
@@ -119,20 +123,20 @@ function pick(item: NotificationItem) {
             <span class="text">
               <strong>{{ a.title }}</strong>
               <span v-if="a.body" class="tp-muted detail">{{ a.body }}</span>
-              <span class="tp-muted time">{{ a.scope === 'system' ? '系统公告' : a.author_name }} · {{ formatTime(a.starts_at) }}</span>
+              <span class="tp-muted time">{{ a.scope === 'system' ? t('notifications.systemAnnouncement') : a.author_name }} · {{ formatTimeIn(locale, a.starts_at) }}</span>
             </span>
-            <span v-if="!a.read" class="dot" aria-label="未读" />
+            <span v-if="!a.read" class="dot" :aria-label="t('notifications.unread')" />
           </button>
         </template>
       </div>
 
       <footer>
         <NButton text size="small" @click="go('notifications', tab === 'announcements' ? { tab: 'announcements' } : undefined)">
-          查看全部
+          {{ t('notifications.viewAll') }}
         </NButton>
-        <NButton text size="small" aria-label="通知设置" @click="go('settings-notifications')">
+        <NButton text size="small" :aria-label="t('notifications.settings')" @click="go('settings-notifications')">
           <template #icon><IconSettings :size="16" /></template>
-          通知设置
+          {{ t('notifications.settings') }}
         </NButton>
       </footer>
     </div>

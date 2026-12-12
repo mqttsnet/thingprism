@@ -2,17 +2,19 @@
 import { IconPin } from '@tabler/icons-vue'
 import { NButton, NTag } from 'naive-ui'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { formatDateTimeIn, formatTimeIn } from '@/shared/lib/format'
 
-import { LEVELS, openLink, type Announcement } from '../api'
+import { openLink, type Announcement } from '../api'
 import { useLiveNotifications } from '../live'
 
 /** One announcement as its readers see it; opening it marks it read. */
 const props = defineProps<{ announcement: Announcement; workspaceId: string; clamp?: boolean }>()
 const live = useLiveNotifications()
 const router = useRouter()
+const { t, locale } = useI18n()
 const expanded = ref(!props.clamp)
 
 const long = computed(() => props.announcement.body.length > 140 || props.announcement.body.split('\n').length > 3)
@@ -31,25 +33,28 @@ function follow() {
 <template>
   <article class="announcement" :class="[announcement.level, { unread: !announcement.read }]" data-testid="announcement">
     <header>
-      <IconPin v-if="announcement.pinned" :size="15" class="pin" aria-label="置顶" />
+      <IconPin v-if="announcement.pinned" :size="15" class="pin" :aria-label="t('notifications.pinned')" />
       <strong>{{ announcement.title }}</strong>
-      <NTag v-if="announcement.level !== 'info'" size="tiny" :type="LEVELS[announcement.level].tone" :bordered="false">
-        {{ LEVELS[announcement.level].label }}
+      <NTag v-if="announcement.level !== 'info'" size="tiny" :type="announcement.level" :bordered="false">
+        {{ t(`notifications.levels.${announcement.level}`) }}
       </NTag>
-      <span v-if="!announcement.read" class="new">新</span>
+      <span v-if="!announcement.read" class="new">{{ t('notifications.item.new') }}</span>
     </header>
     <p v-if="announcement.body" class="body" :class="{ clamp: !expanded }">{{ announcement.body }}</p>
     <footer>
-      <span class="tp-muted" :title="formatDateTime(announcement.starts_at)">
-        {{ announcement.scope === 'system' ? '系统公告' : announcement.author_name }} · {{ formatTime(announcement.starts_at) }}
-        <template v-if="announcement.ends_at"> · 至 {{ formatDateTime(announcement.ends_at) }}</template>
+      <span class="tp-muted" :title="formatDateTimeIn(locale, announcement.starts_at)">
+        {{ announcement.scope === 'system' ? t('notifications.systemAnnouncement') : announcement.author_name }} ·
+        {{ formatTimeIn(locale, announcement.starts_at) }}
+        <template v-if="announcement.ends_at">
+          · {{ t('notifications.until', { time: formatDateTimeIn(locale, announcement.ends_at) }) }}
+        </template>
       </span>
       <span class="links">
-        <NButton v-if="clamp && long" text size="tiny" @click="toggle">{{ expanded ? '收起' : '展开' }}</NButton>
+        <NButton v-if="clamp && long" text size="tiny" @click="toggle">{{ expanded ? t('notifications.item.collapse') : t('notifications.item.expand') }}</NButton>
         <NButton v-if="announcement.link" text type="primary" size="tiny" @click="follow">
-          {{ announcement.link_label || '查看详情' }}
+          {{ announcement.link_label || t('notifications.viewDetails') }}
         </NButton>
-        <NButton v-if="!announcement.read" text size="tiny" @click="live.readAnnouncement(announcement.id)">标为已读</NButton>
+        <NButton v-if="!announcement.read" text size="tiny" @click="live.readAnnouncement(announcement.id)">{{ t('notifications.item.markRead') }}</NButton>
       </span>
     </footer>
   </article>

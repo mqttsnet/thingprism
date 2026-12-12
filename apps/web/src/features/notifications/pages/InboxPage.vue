@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { IconSettings, IconTrash } from '@tabler/icons-vue'
 import { useInfiniteQuery } from '@tanstack/vue-query'
-import { NButton, NEmpty, NSelect, NSkeleton, NTabPane, NTabs, useMessage } from 'naive-ui'
+import { NButton, NEmpty, NSelect, NSkeleton, NTab, NTabs, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { errorText } from '@/shared/api/client'
-import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { formatDateTimeIn, formatTimeIn } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 import { deleteNotification, fetchNotifications, openLink, usePreferences, type Category, type NotificationItem } from '../api'
 import AnnouncementItem from '../components/AnnouncementItem.vue'
 import { LEVEL_ICON, levelColor, levelSoft } from '../levels'
 import { useLiveNotifications } from '../live'
+import { categoryText } from '../texts'
 
 /** 通知: everything addressed to me in this workspace, and the announcements in effect. */
 const { workspaceId, workspace } = useWorkspace()
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const { t, te, locale } = useI18n()
 const live = useLiveNotifications()
 const prefs = usePreferences(workspaceId)
 
@@ -32,11 +35,13 @@ watch(
   },
 )
 const category = ref<Category | 'all'>('all')
+const categoryLabel = computed(() =>
+  Object.fromEntries((prefs.data.value?.categories ?? []).map((c) => [c.key, categoryText({ t, te }, c).label])),
+)
 const categoryOptions = computed(() => [
-  { label: '全部类别', value: 'all' },
-  ...(prefs.data.value?.categories ?? []).map((c) => ({ label: c.label, value: c.key })),
+  { label: t('notifications.inbox.allCategories'), value: 'all' },
+  ...(prefs.data.value?.categories ?? []).map((c) => ({ label: categoryLabel.value[c.key] ?? c.label, value: c.key })),
 ])
-const categoryLabel = computed(() => Object.fromEntries((prefs.data.value?.categories ?? []).map((c) => [c.key, c.label])))
 
 const pages = useInfiniteQuery({
   queryKey: computed(() => ['notifications', workspaceId.value, tab.value, category.value, live.version]),
@@ -64,45 +69,59 @@ async function remove(item: NotificationItem) {
     await live.refresh()
     live.version += 1
   } catch (error) {
-    message.error(errorText(error, '删除失败'))
+    message.error(errorText(error, t('notifications.inbox.deleteFailed')))
   }
 }
 </script>
 
 <template>
-  <PageHeader title="通知" :trail="[workspace?.name ?? '']" description="和你有关的事都在这里。哪些要弹出提醒、发邮件，在通知设置里选。">
+  <PageHeader
+    :title="t('notifications.inbox.title')"
+    :trail="[workspace?.name ?? '']"
+    :description="t('notifications.inbox.description')"
+  >
     <template #actions>
-      <NButton v-if="live.unread" secondary data-testid="inbox-read-all" @click="live.markRead('all')">全部标为已读</NButton>
+      <NButton v-if="live.unread" secondary data-testid="inbox-read-all" @click="live.markRead('all')">
+        {{ t('notifications.inbox.readAll') }}
+      </NButton>
       <NButton quaternary @click="router.push({ name: 'settings-notifications', params: { workspaceId } })">
         <template #icon><IconSettings :size="18" /></template>
-        通知设置
+        {{ t('notifications.settings') }}
       </NButton>
     </template>
   </PageHeader>
 
   <div class="inbox">
     <div class="bar">
-      <NTabs v-model:value="tab" type="segment" class="tabs" animated>
-        <NTabPane name="all" tab="全部" />
-        <NTabPane name="unread" :tab="live.unread ? `未读 ${live.unread}` : '未读'" />
-        <NTabPane name="announcements" :tab="live.unreadAnnouncements ? `公告 ${live.unreadAnnouncements}` : '公告'" />
+      <NTabs v-model:value="tab" type="segment" class="tabs">
+        <NTab name="all">{{ t('notifications.inbox.all') }}</NTab>
+        <NTab name="unread">
+          {{ live.unread ? t('notifications.inbox.unreadCount', { count: live.unread }) : t('notifications.unread') }}
+        </NTab>
+        <NTab name="announcements">
+          {{
+            live.unreadAnnouncements
+              ? t('notifications.inbox.announcementsCount', { count: live.unreadAnnouncements })
+              : t('notifications.announcements')
+          }}
+        </NTab>
       </NTabs>
       <NSelect
         v-if="tab !== 'announcements'"
         v-model:value="category"
         :options="categoryOptions"
         class="category"
-        aria-label="按类别筛选"
+        :aria-label="t('notifications.inbox.filter')"
       />
     </div>
 
     <template v-if="tab === 'announcements'">
-      <NEmpty v-if="!live.announcements.length" description="现在没有公告" class="empty" />
+      <NEmpty v-if="!live.announcements.length" :description="t('notifications.noAnnouncements')" class="empty" />
       <AnnouncementItem v-for="a in live.announcements" :key="a.id" :announcement="a" :workspace-id="workspaceId" />
     </template>
     <template v-else>
       <NSkeleton v-if="pages.isPending.value" text :repeat="6" />
-      <NEmpty v-else-if="!items.length" :description="tab === 'unread' ? '没有未读通知' : '还没有通知'" class="empty" />
+      <NEmpty v-else-if="!items.length" :description="tab === 'unread' ? t('notifications.inbox.noUnread') : t('notifications.noNotifications')" class="empty" />
       <ul v-else class="list" data-testid="inbox">
         <li v-for="item in items" :key="item.id" :class="{ unread: !item.read }" data-testid="inbox-item">
           <button type="button" class="main" @click="pick(item)">
@@ -112,19 +131,21 @@ async function remove(item: NotificationItem) {
             <span class="text">
               <strong>{{ item.title }}</strong>
               <span v-if="item.detail" class="tp-muted">{{ item.detail }}</span>
-              <span class="tp-muted small" :title="formatDateTime(item.created_at)">
-                {{ categoryLabel[item.category] ?? item.category }} · {{ formatTime(item.created_at) }}
+              <span class="tp-muted small" :title="formatDateTimeIn(locale, item.created_at)">
+                {{ categoryLabel[item.category] ?? item.category }} · {{ formatTimeIn(locale, item.created_at) }}
               </span>
             </span>
           </button>
-          <span v-if="!item.read" class="dot" aria-label="未读" />
-          <NButton quaternary circle size="small" aria-label="删除这条通知" @click="remove(item)">
+          <span v-if="!item.read" class="dot" :aria-label="t('notifications.unread')" />
+          <NButton quaternary circle size="small" :aria-label="t('notifications.inbox.delete')" @click="remove(item)">
             <template #icon><IconTrash :size="16" /></template>
           </NButton>
         </li>
       </ul>
       <div v-if="pages.hasNextPage.value" class="load-more">
-        <NButton :loading="pages.isFetchingNextPage.value" @click="pages.fetchNextPage()">加载更早的</NButton>
+        <NButton :loading="pages.isFetchingNextPage.value" @click="pages.fetchNextPage()">
+          {{ t('notifications.inbox.loadMore') }}
+        </NButton>
       </div>
     </template>
   </div>

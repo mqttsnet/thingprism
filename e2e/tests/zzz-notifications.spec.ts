@@ -97,6 +97,11 @@ test('@fresh the inbox, announcements and in-app alerts', async ({ page, browser
     await other.reload()
     await expect(other.getByTestId('announcements-panel')).toContainText(BANNER.title)
     await expect(banner).toHaveCount(0)
+
+    await other.getByTestId('announcements-panel').getByRole('button', { name: '查看全部' }).click()
+    await other.locator('.n-tabs-tab').filter({ hasText: /^公告/ }).click()
+    await expect(other.getByTestId('announcement').filter({ hasText: BANNER.title })).toBeVisible()
+    await other.goBack()
   })
 
   await test.step('withdrawn announcements disappear for everyone', async () => {
