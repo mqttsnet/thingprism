@@ -22,6 +22,7 @@ from .schemas import (
     ConversationUpdate,
     MessageCreate,
     MessageOut,
+    ModelCatalogOut,
     ModelListIn,
     ModelListOut,
     ProviderCreate,
@@ -105,6 +106,21 @@ def delete_provider(provider_id: uuid.UUID, ctx: Admin, session: DB) -> None:
 def check_provider(provider_id: uuid.UUID, ctx: Admin, session: DB, box: Box, net: Net) -> ProviderOut:
     """Send a tiny request to the model and record the outcome on the provider."""
     return service.check_provider(session, ctx, provider_id, box, net)
+
+
+@router.get("/providers/{provider_id}/models", operation_id="getAIProviderModels")
+def get_provider_models(provider_id: uuid.UUID, ctx: Admin, session: DB) -> ModelCatalogOut:
+    """The models the saved service listed when last asked. ``stale`` means it should be refreshed."""
+    return service.get_catalog(session, ctx, provider_id)
+
+
+@router.post("/providers/{provider_id}/models/refresh", operation_id="refreshAIProviderModels")
+def refresh_provider_models(
+    provider_id: uuid.UUID, ctx: Admin, session: DB, box: Box, net: Net
+) -> ModelCatalogOut:
+    """Ask the saved service again which models it offers, with its saved key. A failure is returned in
+    ``error`` and the previous list is kept."""
+    return service.refresh_catalog(session, ctx, provider_id, box, net)
 
 
 @router.post("/models", operation_id="listAIModels")

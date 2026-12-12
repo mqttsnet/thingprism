@@ -21,6 +21,8 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAIStatus } from '@/features/ai/api'
+import ModelPicker from '@/features/ai/components/ModelPicker.vue'
+import { choiceKey } from '@/features/ai/modelChoices'
 import { api, ApiError, unwrap } from '@/shared/api/client'
 import { formatTime } from '@/shared/lib/format'
 import { randomId } from '@/shared/lib/ids'
@@ -61,10 +63,6 @@ const starting = ref(false)
 const goalInput = ref<InstanceType<typeof NInput> | null>(null)
 
 const choices = computed(() => status.data.value?.choices ?? [])
-const choiceKey = (c: { provider_id: string; model: string }) => `${c.provider_id}|${c.model}`
-const modelOptions = computed(() =>
-  choices.value.map((c) => ({ label: `${c.provider_name} · ${c.model}${c.is_default ? '（默认）' : ''}`, value: choiceKey(c) })),
-)
 const chosen = computed(
   () => choices.value.find((c) => choiceKey(c) === picked.value) ?? choices.value.find((c) => c.is_default) ?? null,
 )
@@ -273,10 +271,10 @@ const tasks = useTasks(workspaceId, () => ({
             {{ a.hint }}
           </NTooltip>
         </NRadioGroup>
-        <NSelect
+        <ModelPicker
           v-if="choices.length > 1"
+          :choices="choices"
           :value="chosen ? choiceKey(chosen) : null"
-          :options="modelOptions"
           size="small"
           class="model"
           aria-label="模型"

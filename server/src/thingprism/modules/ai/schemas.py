@@ -74,6 +74,10 @@ class KeyStatus(enum.StrEnum):
 
 
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+MAX_MODELS = 500
+"""Most models an administrator can choose one by one."""
+MAX_CATALOG = 2000
+"""Most models kept from a service's list."""
 
 
 class ProviderOut(BaseModel):
@@ -85,6 +89,15 @@ class ProviderOut(BaseModel):
     """The default model."""
     models: list[str]
     """All models members may choose from, the default one first."""
+    all_models: bool
+    """Members may choose any model the service lists (``catalog_count`` of them), not only chosen ones."""
+    selected_models: list[str]
+    """The models chosen one by one, without the default one; kept while ``all_models`` is on."""
+    catalog_count: int
+    catalog_at: datetime | None
+    """When the service's model list was last read."""
+    catalog_error: str | None
+    """Why the last refresh of the list failed; the previous list is kept."""
     key_hint: str
     key_status: KeyStatus
     is_default: bool
@@ -100,7 +113,11 @@ class ProviderCreate(BaseModel):
     protocol: Protocol = Protocol.OPENAI
     base_url: str = Field(min_length=1, max_length=2048)
     model: ModelName
-    models: list[ModelName] = Field(default_factory=list, max_length=50)
+    models: list[ModelName] = Field(default_factory=list, max_length=MAX_MODELS)
+    all_models: bool | None = None
+    """Offer every model the service lists. Unset: on when no ``models`` are chosen."""
+    catalog: list[ModelName] | None = Field(default=None, max_length=MAX_CATALOG)
+    """The list the form read from the service (``listAIModels``), kept as the service's model list."""
     api_key: str | None = Field(default=None, max_length=500)
     is_default: bool = False
 
@@ -110,7 +127,10 @@ class ProviderUpdate(BaseModel):
     protocol: Protocol | None = None
     base_url: str | None = Field(default=None, min_length=1, max_length=2048)
     model: ModelName | None = None
-    models: list[ModelName] | None = Field(default=None, max_length=50)
+    models: list[ModelName] | None = Field(default=None, max_length=MAX_MODELS)
+    all_models: bool | None = None
+    catalog: list[ModelName] | None = Field(default=None, max_length=MAX_CATALOG)
+    """The list the form read from the service. Unset: kept, unless the address, protocol or key changes."""
     api_key: str | None = Field(default=None, max_length=500)
     """Leave unset to keep the stored key; an empty string removes it."""
     is_default: bool | None = None
@@ -129,6 +149,17 @@ class ModelListIn(BaseModel):
 
 class ModelListOut(BaseModel):
     models: list[str]
+
+
+class ModelCatalogOut(BaseModel):
+    """The models a saved service listed when last asked."""
+
+    models: list[str]
+    fetched_at: datetime | None
+    error: str | None
+    """Why the last refresh failed; ``models`` is then the previous list."""
+    stale: bool
+    """Never read, or read more than a day ago: refresh it."""
 
 
 class ModelChoice(BaseModel):
