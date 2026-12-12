@@ -257,6 +257,8 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 ### 配置更新签名密钥（仓库管理员操作一次）
 
+**已于 2026-12-12 配好**：两个 secrets 已写入，公钥已提交，私钥和密码由维护者离线备份。下面的步骤留作换密钥或重建时参考。
+
 已安装的应用只接受用这把密钥签名的更新包：公钥随应用发出（`apps/desktop/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`），私钥只存进 GitHub Actions secrets。它和 Apple 证书无关，三个系统共用一把。
 
 1. **生成**：在仓库目录执行下面的命令，按提示设一个密码。私钥写到 `~/.tauri/thingprism-updater.key`，公钥写到同名的 `.key.pub`。
