@@ -68,6 +68,27 @@ async function seed(page: Page, workspaceId: string): Promise<{ workId: string; 
   return { workId: work.id, variantId: withVariant.documents.find((d) => d.kind === 'variant')!.id }
 }
 
+/** A second work whose master took an AI suggestion, and its 小红书 version made after that. */
+async function seedAi(page: Page, workspaceId: string): Promise<{ workId: string; variantId: string }> {
+  const base = `/api/workspaces/${workspaceId}`
+  const image = await api<{ id: string }>(page, 'POST', `${base}/assets?filename=${encodeURIComponent('陶杯.png')}`, png([90, 160, 150]))
+  const work = await api<{ id: string; documents: { id: string }[] }>(page, 'POST', `${base}/works`, { title: AI_TITLE })
+  const body = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '青色的釉面，AI 帮忙润色了这段。' }] },
+      { type: 'figure', attrs: { assetId: image.id, caption: '' } },
+    ],
+  }
+  await api(page, 'POST', `${base}/documents/${work.documents[0]!.id}/revisions`, { title: AI_TITLE, body, reason: 'ai_accept', draft_version: 1 })
+  const withVariant = await api<{ documents: { id: string; kind: string }[] }>(page, 'POST', `${base}/works/${work.id}/variants`, {
+    platforms: ['xiaohongshu'],
+  })
+  return { workId: work.id, variantId: withVariant.documents.find((d) => d.kind === 'variant')!.id }
+}
+
+const AI_TITLE = '全网最低价的手作陶杯'
+
 const card = (page: Page) => page.locator(`[data-testid=account-card][data-account="${ACCOUNT}"]`)
 // Only this account's jobs: later specs publish with accounts of their own.
 const jobs = (page: Page, status?: string) =>
@@ -221,6 +242,49 @@ test('@fresh an account logs in through its browser and a platform version is pu
     await expect(page.getByTestId('job-status')).toHaveText('已取消')
     await page.keyboard.press('Escape')
     expect((await mock('state')).posts.xiaohongshu).toHaveLength(2)
+  })
+
+  await test.step('AI content is labelled and declared, and warnings are confirmed before publishing', async () => {
+    const ai = await seedAi(page, workspaceId)
+    await openVariant(page, workspaceId, ai)
+    await expect(page.getByTestId('work-ai-label')).toContainText('含 AI 生成内容')
+    await expect(page.getByTestId('variant-ai-label')).toBeVisible()
+    // Made after the AI suggestion, the version declares it from the start.
+    await expect(page.locator('.options')).toContainText('内容由 AI 生成')
+    await expect(page.locator('[data-testid=variant-issue][data-code=absolute_wording]')).toBeVisible()
+    await expect(page.locator('[data-testid=variant-issue][data-code=ai_undeclared]')).toHaveCount(0)
+
+    await page.getByTestId('variant-publish').click()
+    const dialog = page.locator('.n-modal').filter({ hasText: '用哪些账号' })
+    await expect(dialog.getByTestId('publish-rule-note')).toContainText('小红书的平台规则')
+    await dialog.getByTestId('publish-mode-auto').click()
+    await expect(dialog.getByTestId('publish-auto-warning')).toBeVisible()
+    await dialog.getByTestId('publish-mode-semi').click()
+    await dialog.getByTestId('publish-later').click()
+    // The reason is on the dialog, and nothing is sent until the member confirms it.
+    await expect(dialog.locator('[data-testid=publish-confirmation][data-code=absolute_wording]')).toContainText('绝对化用语')
+    await expect(dialog.getByTestId('publish-submit')).toBeDisabled()
+    await dialog.getByTestId('publish-acknowledge').click()
+    await expect(dialog.getByTestId('publish-submit')).toBeEnabled()
+    await dialog.getByTestId('publish-submit').click()
+    await expect(page).toHaveURL(/\/publish\?view=active$/)
+
+    const base = `/api/workspaces/${workspaceId}`
+    const queued = await api<{ items: { id: string; work_id: string; status: string }[] }>(page, 'GET', `${base}/publish/jobs?work_id=${ai.workId}`)
+    const job = queued.items.find((j) => j.work_id === ai.workId)!
+    expect(job.status).toBe('scheduled')
+    await api(page, 'POST', `${base}/publish/jobs/${job.id}/cancel`, {})
+  })
+
+  await test.step('an admin clears the AI label, and the audit log records it', async () => {
+    const ai = await seedAi(page, workspaceId)
+    await openVariant(page, workspaceId, ai)
+    await page.getByTestId('work-ai-clear').click()
+    await page.getByRole('button', { name: '去掉标记', exact: true }).last().click()
+    await expect(page.getByTestId('work-ai-label')).toHaveCount(0)
+    await nav(page, '设置')
+    await page.getByRole('menuitem', { name: '操作记录', exact: true }).click()
+    await expect(page.getByTestId('audit-row').filter({ hasText: '去掉 AI 生成内容标记' }).first()).toContainText(AI_TITLE)
   })
 })
 

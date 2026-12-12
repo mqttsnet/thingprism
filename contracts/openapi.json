@@ -1769,6 +1769,41 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "Confirmation": {
+        "description": "A compliance warning on one platform version that has to be confirmed before publishing.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "variant_id": {
+            "format": "uuid",
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "platform",
+          "title",
+          "code",
+          "message"
+        ],
+        "title": "Confirmation",
+        "type": "object"
+      },
       "ConnectStart": {
         "properties": {
           "url": {
@@ -2224,6 +2259,10 @@
       },
       "DraftOut": {
         "properties": {
+          "ai_generated": {
+            "title": "Ai Generated",
+            "type": "boolean"
+          },
           "base_revision_id": {
             "anyOf": [
               {
@@ -2361,7 +2400,8 @@
           "updated_at",
           "updated_by_name",
           "issues",
-          "upstream"
+          "upstream",
+          "ai_generated"
         ],
         "title": "DraftOut",
         "type": "object"
@@ -3794,6 +3834,11 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
           },
           "field": {
             "title": "Field",
@@ -6101,6 +6146,10 @@
       },
       "PlatformOut": {
         "properties": {
+          "automation_note": {
+            "title": "Automation Note",
+            "type": "string"
+          },
           "channel": {
             "$ref": "#/components/schemas/Channel"
           },
@@ -6149,6 +6198,10 @@
             "title": "Region",
             "type": "string"
           },
+          "semi_recommended": {
+            "title": "Semi Recommended",
+            "type": "boolean"
+          },
           "short": {
             "title": "Short",
             "type": "string"
@@ -6195,7 +6248,9 @@
           "tips",
           "preview",
           "channel",
-          "region"
+          "region",
+          "automation_note",
+          "semi_recommended"
         ],
         "title": "PlatformOut",
         "type": "object"
@@ -7147,8 +7202,51 @@
         "title": "ProxySkip",
         "type": "object"
       },
+      "PublishCheck": {
+        "description": "What a member confirms before these platform versions go to these accounts.",
+        "properties": {
+          "confirmations": {
+            "items": {
+              "$ref": "#/components/schemas/Confirmation"
+            },
+            "title": "Confirmations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "confirmations"
+        ],
+        "title": "PublishCheck",
+        "type": "object"
+      },
+      "PublishCheckIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublishItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PublishCheckIn",
+        "type": "object"
+      },
       "PublishIn": {
         "properties": {
+          "confirmed": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirmed",
+            "type": "array"
+          },
           "interval_minutes": {
             "default": 0,
             "maximum": 1440.0,
@@ -11291,6 +11389,10 @@
       },
       "WorkDetail": {
         "properties": {
+          "ai_generated": {
+            "title": "Ai Generated",
+            "type": "boolean"
+          },
           "archived": {
             "title": "Archived",
             "type": "boolean"
@@ -11357,6 +11459,7 @@
           "revision_count",
           "created_at",
           "updated_at",
+          "ai_generated",
           "documents"
         ],
         "title": "WorkDetail",
@@ -11476,6 +11579,10 @@
       },
       "WorkSummary": {
         "properties": {
+          "ai_generated": {
+            "title": "Ai Generated",
+            "type": "boolean"
+          },
           "archived": {
             "title": "Archived",
             "type": "boolean"
@@ -11534,7 +11641,8 @@
           "master_document_id",
           "revision_count",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "ai_generated"
         ],
         "title": "WorkSummary",
         "type": "object"
@@ -29744,6 +29852,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/publish/check": {
+      "post": {
+        "description": "The compliance warnings a member confirms before publishing these versions to these\naccounts (``PublishIn.confirmed``). Reading it records nothing.",
+        "operationId": "checkPublish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Check",
+        "tags": [
+          "publishing"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/publish/jobs": {
       "get": {
         "description": "Publish jobs. ``since``/``until`` filter on the planned time (or the queueing time).",
@@ -35029,6 +35271,140 @@
           }
         },
         "summary": "Update Work",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/works/{work_id}/ai-label/clear": {
+      "post": {
+        "description": "Remove the 含 AI 生成内容 label (admins only; recorded in the audit log).",
+        "operationId": "clearWorkAiLabel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Clear Ai Label",
         "tags": [
           "content"
         ]

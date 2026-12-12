@@ -111,6 +111,8 @@ class YouTube(Connector):
             "status": {
                 "privacyStatus": PRIVACY.get(str(post.options.get("visibility") or "default"), "public"),
                 "selfDeclaredMadeForKids": False,
+                # The video contains realistic altered or synthetic content (AI-generated).
+                "containsSyntheticMedia": post.options.get("declaration") == "ai",
             },
         }
         session = self.http.call(

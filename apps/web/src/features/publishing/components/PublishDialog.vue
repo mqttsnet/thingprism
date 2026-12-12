@@ -18,11 +18,11 @@ import { computed, ref, watch } from 'vue'
 import { useAccounts, type Account } from '@/features/accounts/api'
 import { platformById, usePlatforms, useVariants, type VariantSummary } from '@/features/variants/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
-import { errorText } from '@/shared/api/client'
+import { ApiError, errorText } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
 import { randomId } from '@/shared/lib/ids'
 
-import { publish, useRefreshJobs, type Job, type PublishMode } from '../api'
+import { checkPublish, publish, useRefreshJobs, type Confirmation, type Job, type PublishMode } from '../api'
 
 /**
  * Publish platform versions with accounts, now or at a time, spread out if wanted. What is sent
@@ -30,7 +30,12 @@ import { publish, useRefreshJobs, type Job, type PublishMode } from '../api'
  *
  * Semi-automatic (the default) fills each post in on the platform and stops before its publish
  * button; the member checks the page and publishes it. Accounts published through an official API
- * have no such page, so they publish automatically or not at all.
+ * have no such page, so they publish automatically or not at all. Each browser platform says what
+ * its rules mean for publishing through a tool.
+ *
+ * Compliance warnings (absolute wording, contacts, unlabelled ads, one post on several accounts)
+ * are listed before sending; the member confirms them, and the server refuses a submission with a
+ * warning that was not confirmed.
  */
 const props = defineProps<{ workspaceId: string; show: boolean; variantIds?: string[] }>()
 const emit = defineEmits<{ 'update:show': [boolean]; published: [Job[]] }>()
@@ -49,6 +54,8 @@ const startAt = ref<number | null>(null)
 const interval = ref(0)
 const key = ref(randomId())
 const sending = ref(false)
+const confirmations = ref<Confirmation[]>([])
+const acknowledged = ref(false)
 
 watch(
   () => props.show,
@@ -57,6 +64,7 @@ watch(
     chosen.value = [...(props.variantIds ?? [])]
     picks.value = {}
     mode.value = 'semi'
+    acknowledged.value = false
     timing.value = 'now'
     startAt.value = Date.now() + 3600_000
     interval.value = 0
@@ -66,7 +74,7 @@ watch(
 )
 
 /** A changed form is a new request; an unchanged one sent again is the same request. */
-watch([chosen, picks, mode, timing, startAt, interval], () => (key.value = randomId()), { deep: true })
+watch([chosen, picks, mode, timing, startAt, interval, acknowledged], () => (key.value = randomId()), { deep: true })
 
 watch(() => accounts.data.value, preselect)
 
@@ -92,6 +100,20 @@ function official(platform: string): boolean {
 /** Semi-automatic needs a platform page to fill in: only versions for browser platforms have one. */
 const semiPossible = computed(() => selected.value.some((v) => !official(v.platform)))
 const effectiveMode = computed<PublishMode>(() => (semiPossible.value ? mode.value : 'auto'))
+
+/** What each chosen browser platform's rules say about publishing through a tool. */
+const ruleNotes = computed(() => {
+  const seen = new Set<string>()
+  const notes: { platform: string; name: string; text: string; semi: boolean }[] = []
+  for (const v of selected.value) {
+    const p = platformById(platforms.data.value, v.platform)
+    if (!p?.automation_note || seen.has(p.id)) continue
+    seen.add(p.id)
+    notes.push({ platform: p.id, name: p.name, text: p.automation_note, semi: p.semi_recommended })
+  }
+  return notes
+})
+const autoAgainstAdvice = computed(() => effectiveMode.value === 'auto' && ruleNotes.value.some((n) => n.semi))
 
 /** In semi-automatic mode, official-API accounts cannot be used: they would publish by themselves. */
 function unavailable(platform: string): boolean {
@@ -145,9 +167,39 @@ const plan = computed(() => {
   return rows
 })
 
+const items = computed(() =>
+  selected.value
+    .filter((v) => !unavailable(v.platform))
+    .map((v) => ({ variant_id: v.document_id, account_ids: picks.value[v.document_id] ?? [] }))
+    .filter((item) => item.account_ids.length),
+)
+
+/** Ask the server which warnings these versions and accounts need confirmed. */
+let checking = 0
+watch(
+  items,
+  async (list) => {
+    const run = ++checking
+    acknowledged.value = false
+    if (!list.length) {
+      confirmations.value = []
+      return
+    }
+    try {
+      const found = await checkPublish(props.workspaceId, { items: list })
+      if (run === checking) confirmations.value = found.confirmations
+    } catch {
+      // Sending still asks the server; its answer lists the warnings if any.
+      if (run === checking) confirmations.value = []
+    }
+  },
+  { deep: true },
+)
+
 const blocked = computed(() => selected.value.filter((v) => v.errors > 0))
 const pastStart = computed(() => timing.value === 'later' && (!startAt.value || startAt.value < Date.now()))
-const canSend = computed(() => plan.value.length > 0 && !blocked.value.length && !pastStart.value)
+const needsAck = computed(() => confirmations.value.length > 0 && !acknowledged.value)
+const canSend = computed(() => plan.value.length > 0 && !blocked.value.length && !pastStart.value && !needsAck.value)
 
 function warningFor(a: Account): string | null {
   if (a.status === 'logged_out') return a.official ? '未授权，授权后才会开始' : '未登录，登录后才会开始'
@@ -160,16 +212,13 @@ function warningFor(a: Account): string | null {
 async function send() {
   sending.value = true
   try {
-    const items = selected.value
-      .filter((v) => !unavailable(v.platform))
-      .map((v) => ({ variant_id: v.document_id, account_ids: picks.value[v.document_id] ?? [] }))
-      .filter((item) => item.account_ids.length)
     const result = await publish(props.workspaceId, {
       request_key: key.value,
-      items,
+      items: items.value,
       start_at: timing.value === 'later' && startAt.value ? new Date(startAt.value).toISOString() : null,
       interval_minutes: interval.value,
       mode: effectiveMode.value,
+      confirmed: acknowledged.value ? [...new Set(confirmations.value.map((c) => c.code))] : [],
     })
     const added = effectiveMode.value === 'semi' ? `已安排填写：${result.jobs.length} 条，填好后等你发布` : `已加入发布队列：${result.jobs.length} 条`
     message.success(result.replayed ? '这些发布已经创建过了' : added)
@@ -177,6 +226,12 @@ async function send() {
     emit('update:show', false)
     await refresh()
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'needs_confirmation') {
+      // Something changed since the list was read: show what the server wants confirmed.
+      const details = error.details as { confirmations?: Confirmation[] } | undefined
+      confirmations.value = details?.confirmations ?? []
+      acknowledged.value = false
+    }
     message.error(errorText(error, '没有加入发布队列，请稍后重试'))
   } finally {
     sending.value = false
@@ -217,6 +272,19 @@ async function send() {
         </template>
         <template v-else-if="semiPossible">执行节点填好后直接点发布，看到平台的成功提示才算发出。</template>
         <template v-else>海外平台通过官方接口直接发布，没有半自动模式。</template>
+      </p>
+      <NAlert
+        v-for="note in ruleNotes"
+        :key="note.platform"
+        :type="effectiveMode === 'auto' && note.semi ? 'warning' : 'info'"
+        :show-icon="false"
+        class="notice small"
+        data-testid="publish-rule-note"
+      >
+        <strong>{{ note.name }}的平台规则：</strong>{{ note.text }}
+      </NAlert>
+      <p v-if="autoAgainstAdvice" class="warn small" data-testid="publish-auto-warning">
+        你选了自动发布：上面的平台建议半自动，账号被处罚的风险更高。
       </p>
     </section>
 
@@ -279,6 +347,16 @@ async function send() {
       <p class="tp-muted small">
         {{ effectiveMode === 'semi' ? '填进平台的' : '发出去的' }}是平台稿此刻的内容，会记为一次「提交发布」修订。加入队列后再修改平台稿，不会改变已排队的内容。
       </p>
+      <div v-if="confirmations.length" class="confirmations" data-testid="publish-confirmations">
+        <p class="small"><strong>发布前请确认这些提醒：</strong></p>
+        <ul>
+          <li v-for="(c, i) in confirmations" :key="i" data-testid="publish-confirmation" :data-code="c.code">
+            <IconAlertTriangle :size="14" />
+            <span><span class="tp-muted">{{ platformById(platforms.data.value, c.platform)?.name }} · {{ c.title }}：</span>{{ c.message }}</span>
+          </li>
+        </ul>
+        <NCheckbox v-model:checked="acknowledged" data-testid="publish-acknowledge">我已逐条核对，仍然要发布</NCheckbox>
+      </div>
     </section>
 
     <div class="actions">
@@ -394,6 +472,38 @@ h3 {
 .when {
   margin-left: auto;
   white-space: nowrap;
+}
+
+.confirmations {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-warning-soft);
+}
+
+.confirmations p {
+  margin: 0;
+}
+
+.confirmations ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.confirmations li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--tp-warning);
+}
+
+.confirmations li span {
+  color: var(--tp-text);
 }
 
 .actions {

@@ -10,6 +10,7 @@ export type JobCounts = Schemas['JobCounts']
 export type PublishSummary = Schemas['PublishSummary']
 export type PublishIn = Schemas['PublishIn']
 export type PublishMode = Schemas['PublishMode']
+export type Confirmation = Schemas['Confirmation']
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
 
@@ -118,6 +119,11 @@ export function useRefreshJobs() {
 
 export function publish(workspaceId: string, body: PublishIn) {
   return unwrap(api.POST('/api/workspaces/{workspace_id}/publish', { params: { path: ws(workspaceId) }, body }))
+}
+
+/** The compliance warnings to confirm before publishing these versions to these accounts. */
+export function checkPublish(workspaceId: string, body: Schemas['PublishCheckIn']) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/publish/check', { params: { path: ws(workspaceId) }, body }))
 }
 
 const jobPath = (workspaceId: string, jobId: string) => ({ path: { ...ws(workspaceId), job_id: jobId } })

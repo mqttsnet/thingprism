@@ -3,7 +3,8 @@
 Platform-specific fields of a variant are kept as one JSON object next to its title, text and
 cover. ``normalize_fields`` gives every platform's object the same canonical shape, so equal
 content hashes the same; ``check`` lists what the platform would refuse (errors) or what is
-worth a look (warnings). The checks run on every draft save and again before publishing (M4).
+worth a look (warnings), including the compliance checks in ``compliance.py``. The checks run on
+every draft save and again before publishing (M4).
 """
 
 import re
@@ -14,6 +15,7 @@ from typing import Any
 
 from thingprism.core.errors import AppError
 
+from . import compliance
 from .catalog import (
     AUTOMATION_LABELS,
     BY_ID,
@@ -23,7 +25,17 @@ from .catalog import (
     PLATFORMS,
     Platform,
 )
-from .schemas import Channel, Choice, FormatKind, FormatOut, Issue, IssueLevel, OptionOut, PlatformOut
+from .schemas import (
+    Channel,
+    Choice,
+    FormatKind,
+    FormatOut,
+    Issue,
+    IssueLevel,
+    OptionOut,
+    PlatformOut,
+    PostOption,
+)
 
 TAG_LENGTH = 20
 MAX_TAGS = 30
@@ -50,6 +62,8 @@ class Post:
     images: int
     cover: bool
     fields: dict[str, Any]
+    ai: bool = False
+    """The work contains AI-generated content (an accepted AI suggestion)."""
 
 
 def _out(platform: Platform) -> PlatformOut:
@@ -78,7 +92,7 @@ def _out(platform: Platform) -> PlatformOut:
             OptionOut(
                 key=key,
                 label=OPTION_LABELS[key],
-                choices=[Choice(value=v, label=label) for v, label in OPTION_CHOICES[key]],
+                choices=[Choice(value=v, label=label) for v, label in _choices(platform, key)],
             )
             for key in platform.options
         ],
@@ -87,7 +101,22 @@ def _out(platform: Platform) -> PlatformOut:
         preview=platform.preview,
         channel=platform.channel,
         region=platform.region,
+        automation_note=platform.automation_note,
+        semi_recommended=platform.semi_recommended,
     )
+
+
+def _choices(platform: Platform, option: PostOption) -> tuple[tuple[str, str], ...]:
+    choices = OPTION_CHOICES[option]
+    if option == PostOption.DECLARATION:
+        choices = tuple((v, label) for v, label in choices if v == "default" or v in platform.declarations)
+    return choices
+
+
+def declares_ai(platform_id: str) -> bool:
+    """The platform's declaration option can say 内容由 AI 生成."""
+    p = platform(platform_id)
+    return PostOption.DECLARATION in p.options and "ai" in p.declarations
 
 
 def list_platforms() -> list[PlatformOut]:
@@ -127,8 +156,10 @@ def text_length(platform_id: str, text: str) -> int:
     return len(text)
 
 
-def default_fields(platform_id: str) -> dict[str, Any]:
-    return normalize_fields(platform_id, {})
+def default_fields(platform_id: str, *, ai: bool = False) -> dict[str, Any]:
+    """A new platform version's fields. For a work with AI-generated content the declaration
+    starts at 内容由 AI 生成 where the platform offers it."""
+    return normalize_fields(platform_id, {"declaration": "ai"} if ai and declares_ai(platform_id) else {})
 
 
 def normalize_fields(platform_id: str, raw: Any) -> dict[str, Any]:
@@ -153,7 +184,7 @@ def normalize_fields(platform_id: str, raw: Any) -> dict[str, Any]:
         fields["price"] = _price(raw.get("price", ""))
     for option in p.options:
         value = raw.get(option.value) or "default"
-        if value not in {v for v, _ in OPTION_CHOICES[option]}:
+        if value not in {v for v, _ in _choices(p, option)}:
             raise InvalidFields(f"{OPTION_LABELS[option]}的选项无效", details={option.value: value})
         fields[option.value] = value
     return fields
@@ -254,6 +285,16 @@ def check(platform_id: str, post: Post) -> list[Issue]:
             )
     if p.price and not post.fields.get("price"):
         add("price_missing", IssueLevel.WARNING, "price", "还没有填写售价，也可以在闲鱼发布时再填")
+    issues += compliance.check(
+        name=p.name,
+        region=p.region,
+        goods=fmt.kind == FormatKind.GOODS,
+        title=title,
+        text=text,
+        ai=post.ai,
+        declaration=post.fields.get("declaration") if PostOption.DECLARATION in p.options else None,
+        declares_ai=declares_ai(p.id),
+    )
     return issues
 
 
@@ -282,4 +323,5 @@ def writing_rules(platform_id: str, fields: dict[str, Any]) -> str:
     else:
         lines.append("这个平台不使用话题，话题一行留空。")
     lines.extend(f"- {tip}" for tip in p.tips)
+    lines.append("- 不用「最」「第一」「顶级」这类绝对化用语，不写微信号、手机号等站外联系方式")
     return "\n".join(lines)
