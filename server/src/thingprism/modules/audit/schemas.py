@@ -59,6 +59,7 @@ ACTION_LABELS: dict[str, str] = {
     "publish.succeeded": "发布成功",
     "publish.failed": "发布失败",
     "publish.unknown": "结果未知，待核对",
+    "publish.ready": "已填好，等成员发布",
     "publish.confirmed": "人工核对",
     "publish.metrics_entered": "手填平台数据",
     "publish.metrics_imported": "导入平台数据",

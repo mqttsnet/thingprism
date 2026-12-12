@@ -30,8 +30,8 @@ describe('notification texts', () => {
 
   it("keep the server's name for a category the interface does not know", () => {
     i18n.global.locale.value = 'en'
-    const later = { key: 'publish_ready', label: '可以发布了', description: '素材都准备好了' }
-    expect(categoryText(translator, later)).toEqual({ label: '可以发布了', description: '素材都准备好了' })
+    const later = { key: 'from_a_newer_server', label: '新的类别', description: '新版本的服务端才有' }
+    expect(categoryText(translator, later)).toEqual({ label: '新的类别', description: '新版本的服务端才有' })
   })
 
   it('say who an announcement is for, as the server used to', () => {

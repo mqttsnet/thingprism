@@ -27,6 +27,7 @@
 | 类别 | 何时 | 谁收到 | 站内 | 实时提醒 | 邮件 |
 | --- | --- | --- | --- | --- | --- |
 | 发布失败或结果待确认 | `publish.failed`、`publish.unknown` | 管理员、发布任务创建人、账号负责人 | ✓ | ✓ | ✓ |
+| 半自动发布已填好，等你发布 | `publish.ready`（内容已填进平台的发布页） | 管理员、发布任务创建人、账号负责人 | ✓ | ✓ | ✓ |
 | 发布成功 | `publish.succeeded` | 发布任务创建人、账号负责人 | ✓ | ✓ | — |
 | 账号需要登录或验证 | `account.verification_needed`、`account.login_lost` | 管理员、账号负责人 | ✓ | ✓ | ✓ |
 | 执行节点离线 | 离线 5 分钟，每次离线一次 | 管理员 | ✓ | ✓ | ✓ |
@@ -65,7 +66,7 @@
 - **原样显示**：通知的标题和详情由服务端写入时生成，公告由管理员撰写，都按写下时的文字显示，不翻译。邮件和服务端的错误提示也是中文。
 - 接口里仍然有中文的 `CategoryPreference.label`、`description` 和 `AnnouncementAdminOut.audience_label`，给还没有翻译的客户端用；审计日志里的「发给谁」也是这种写法。
 
-## 3. 数据模型（迁移 0016）
+## 3. 数据模型（迁移 0017）
 
 ```
 notifications           id · workspace_id? · user_id · category · level · title · detail · link · ref_id · read_at · created_at

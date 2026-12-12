@@ -195,6 +195,28 @@ def test_problems_reach_admins_in_one_digest(
     assert len(mailbox.to(OWNER["email"])) == 1
 
 
+def test_a_filled_in_semi_automatic_post_asks_its_creator_to_publish(
+    app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox
+) -> None:
+    configure(client, workspace_id)
+    job_id = uuid.uuid4()
+    record(
+        app,
+        workspace_id,
+        "publish.ready",
+        target_type="job",
+        target_id=job_id,
+        target_label="手作陶杯",
+        details={"platform": "xiaohongshu", "account": "主号"},
+    )
+    app.state.mailer.tick()
+
+    [message] = mailbox.to(OWNER["email"])
+    assert message.subject.endswith("已填好，等你发布：手作陶杯")
+    assert "主号" in message.text and f"/publish?job={job_id}" in message.text
+    assert [e.category for e in events(app)] == ["publish_ready"]
+
+
 def test_account_problems_also_reach_the_account_owner(
     app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox
 ) -> None:
@@ -236,6 +258,7 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
     ).json()
     assert {c["key"]: c["email"] for c in prefs["categories"]} == {
         "publish_problem": False,
+        "publish_ready": True,
         "publish_done": False,  # never by mail
         "account_problem": True,
         "runner_offline": True,
@@ -265,6 +288,7 @@ def test_editors_choose_only_from_what_concerns_them(
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
     assert [c["key"] for c in prefs["categories"]] == [
         "publish_problem",
+        "publish_ready",
         "publish_done",
         "account_problem",
         "membership",

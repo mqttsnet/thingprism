@@ -520,15 +520,20 @@ def on_audit(session: Session, event: Recorded) -> None:
     details = event.details
     label = event.target_label or "未命名"
     job_link = f"/w/{ws}/publish?job={event.target_id}" if event.target_id else f"/w/{ws}/publish"
-    if action in ("publish.failed", "publish.unknown"):
+    if action in ("publish.failed", "publish.unknown", "publish.ready"):
         people = _admins(session, ws)
         if event.target_id:
             people.add(publishing.job_creator(session, event.target_id))
         if event.account_id:
             people.add(accounts.account_owner(session, event.account_id))
+        category = Category.PUBLISH_PROBLEM
         if action == "publish.failed":
             title = f"发布失败：{label}"
             reason = str(details.get("reason") or "")
+        elif action == "publish.ready":
+            category = Category.PUBLISH_READY
+            title = f"已填好，等你发布：{label}"
+            reason = "内容已经填进平台的发布页，核对后在平台上点发布"
         else:
             title = f"发布结果待确认：{label}"
             reason = (
@@ -540,7 +545,7 @@ def on_audit(session: Session, event: Recorded) -> None:
             session,
             ws,
             people,
-            Category.PUBLISH_PROBLEM,
+            category,
             title=title,
             detail=" · ".join(p for p in (_publish_place(details), reason) if p),
             link=job_link,
@@ -614,6 +619,7 @@ def on_audit(session: Session, event: Recorded) -> None:
 WATCHED = {
     "publish.failed",
     "publish.unknown",
+    "publish.ready",
     "publish.succeeded",
     "account.verification_needed",
     "account.login_lost",

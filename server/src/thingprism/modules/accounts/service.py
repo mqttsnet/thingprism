@@ -229,14 +229,6 @@ def list_proxies(session: Session, ctx: WorkspaceContext) -> list[ProxyOut]:
     return [_proxy_out(p, usage.get(p.id, 0)) for p in proxies]
 
 
-def _validate_proxy(data: ProxyIn) -> None:
-    if data.kind == ProxyKind.SOCKS5 and (data.username or data.password):
-        raise AppError(
-            "浏览器不支持带用户名密码的 SOCKS5 代理，请改用 HTTP 代理或去掉认证",
-            code="socks5_auth_unsupported",
-        )
-
-
 def _seal_password(proxy: Proxy, password: str | None, box: SecretBox) -> None:
     if password is None:
         return
@@ -249,7 +241,6 @@ def _seal_password(proxy: Proxy, password: str | None, box: SecretBox) -> None:
 
 
 def create_proxy(session: Session, ctx: WorkspaceContext, data: ProxyIn, box: SecretBox) -> ProxyOut:
-    _validate_proxy(data)
     proxy = Proxy(
         workspace_id=ctx.workspace_id,
         name=data.name.strip(),
@@ -312,8 +303,6 @@ def update_proxy(
     session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, data: ProxyIn, box: SecretBox
 ) -> ProxyOut:
     proxy = _proxy(session, ctx, proxy_id)
-    keeps_password = data.password is None and proxy.password_sealed is not None
-    _validate_proxy(data.model_copy(update={"password": "kept"}) if keeps_password else data)
     address_changed = (proxy.kind, proxy.host, proxy.port) != (data.kind.value, data.host.strip(), data.port)
     proxy.name = data.name.strip()
     proxy.kind = data.kind.value

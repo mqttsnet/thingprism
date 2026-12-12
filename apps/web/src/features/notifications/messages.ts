@@ -17,6 +17,7 @@ export default defineMessages({
       status: { scheduled: '待发布', active: '展示中', ended: '已结束' },
       categories: {
         publish_problem: { label: '发布失败或结果待确认', description: '你创建的发布、你负责的账号；管理员收到全部' },
+        publish_ready: { label: '半自动发布已填好，等你发布', description: '你创建的发布、你负责的账号；管理员收到全部' },
         publish_done: { label: '发布成功', description: '你创建的发布、你负责的账号发出去了' },
         account_problem: { label: '账号需要登录或验证', description: '你负责的账号；管理员收到全部' },
         runner_offline: { label: '执行节点离线', description: '只发给管理员和所有者' },
@@ -236,6 +237,10 @@ export default defineMessages({
       categories: {
         publish_problem: {
           label: 'A post failed or needs checking',
+          description: 'Posts you created and accounts you look after; admins get all of them',
+        },
+        publish_ready: {
+          label: 'A semi-automatic post is filled in and waits for you',
           description: 'Posts you created and accounts you look after; admins get all of them',
         },
         publish_done: { label: 'A post went out', description: 'Posts you created and accounts you look after' },

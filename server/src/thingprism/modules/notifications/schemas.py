@@ -12,6 +12,7 @@ LINK_PATTERN = r"^(|/|/[^/\s]\S*|https?://\S+)$"
 
 class Category(enum.StrEnum):
     PUBLISH_PROBLEM = "publish_problem"
+    PUBLISH_READY = "publish_ready"
     PUBLISH_DONE = "publish_done"
     ACCOUNT_PROBLEM = "account_problem"
     RUNNER_OFFLINE = "runner_offline"
@@ -37,6 +38,7 @@ RoleName = Literal["owner", "admin", "operator", "editor", "viewer"]
 
 CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.PUBLISH_PROBLEM: ("发布失败或结果待确认", "你创建的发布、你负责的账号；管理员收到全部"),
+    Category.PUBLISH_READY: ("半自动发布已填好，等你发布", "你创建的发布、你负责的账号；管理员收到全部"),
     Category.PUBLISH_DONE: ("发布成功", "你创建的发布、你负责的账号发出去了"),
     Category.ACCOUNT_PROBLEM: ("账号需要登录或验证", "你负责的账号；管理员收到全部"),
     Category.RUNNER_OFFLINE: ("执行节点离线", "只发给管理员和所有者"),
@@ -61,6 +63,7 @@ CHANNELS: dict[Category, frozenset[NotificationChannel]] = {
 FOR_EVERYONE = frozenset(
     {
         Category.PUBLISH_PROBLEM,
+        Category.PUBLISH_READY,
         Category.PUBLISH_DONE,
         Category.ACCOUNT_PROBLEM,
         Category.MEMBERSHIP,

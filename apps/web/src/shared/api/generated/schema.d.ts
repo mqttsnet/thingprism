@@ -3529,7 +3529,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "publish_problem" | "publish_done" | "account_problem" | "runner_offline" | "member_joined" | "membership" | "agent_approval" | "agent_report" | "announcement" | "system_update";
+        Category: "publish_problem" | "publish_ready" | "publish_done" | "account_problem" | "runner_offline" | "member_joined" | "membership" | "agent_approval" | "agent_report" | "announcement" | "system_update";
         /** CategoryPreference */
         CategoryPreference: {
             /** Channels */
@@ -4059,7 +4059,7 @@ export interface components {
             platforms: string[];
             /**
              * Protocol
-             * @default 2
+             * @default 3
              */
             protocol: number;
             /** Version */
@@ -4433,6 +4433,7 @@ export interface components {
             id: string;
             /** Message */
             message: string;
+            mode: components["schemas"]["PublishMode"];
             /** Needs Review */
             needs_review: boolean;
             phase: components["schemas"]["Phase"];
@@ -4527,6 +4528,7 @@ export interface components {
             id: string;
             /** Message */
             message: string;
+            mode: components["schemas"]["PublishMode"];
             /** Needs Review */
             needs_review: boolean;
             phase: components["schemas"]["Phase"];
@@ -5313,6 +5315,11 @@ export interface components {
             cover?: components["schemas"]["MediaFile"] | null;
             /** Format */
             format: string;
+            /**
+             * Hold
+             * @default false
+             */
+            hold: boolean;
             /** Images */
             images?: components["schemas"]["MediaFile"][];
             /** Options */
@@ -5535,6 +5542,8 @@ export interface components {
             interval_minutes: number;
             /** Items */
             items: components["schemas"]["PublishItem"][];
+            /** @default auto */
+            mode: components["schemas"]["PublishMode"];
             /** Request Key */
             request_key: string;
             /** Start At */
@@ -5550,6 +5559,12 @@ export interface components {
              */
             variant_id: string;
         };
+        /**
+         * PublishMode
+         * @description Who clicks the platform's final publish button.
+         * @enum {string}
+         */
+        PublishMode: "auto" | "semi";
         /** PublishResult */
         PublishResult: {
             /**
@@ -5569,6 +5584,11 @@ export interface components {
             counts: components["schemas"]["JobCounts"];
             /** Next Scheduled At */
             next_scheduled_at: string | null;
+            /**
+             * Ready
+             * @default 0
+             */
+            ready: number;
             /** Today Succeeded */
             today_succeeded: number;
         };

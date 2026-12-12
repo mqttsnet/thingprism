@@ -39,6 +39,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("thingprism.runner")
 IDLE_CLOSE_SECONDS = 180
+KEEP_SECONDS = 12 * 3600
+"""How long a page left for a person stays open. The member may publish elsewhere and only tell the
+server, which the runner never hears of; after this the page goes and the browser can close."""
 SESSION_LIMIT_SECONDS = 30 * 60
 LOGIN_CHECK_SECONDS = 2.0
 HELLO_EVERY_SECONDS = 300
@@ -74,6 +77,7 @@ class EnvironmentWorker:
         self.spec: browsers.BrowserSpec | None = None
         self.kept: dict[uuid.UUID, Page] = {}
         """Pages left for a person, by job ID."""
+        self.kept_at: dict[uuid.UUID, float] = {}
         self.idle_since = time.monotonic()
         self.thread = threading.Thread(target=self._run, name=f"env-{str(env_id)[:8]}", daemon=True)
         self.thread.start()
@@ -90,6 +94,7 @@ class EnvironmentWorker:
             try:
                 task = self.tasks.get(timeout=15)
             except queue.Empty:
+                self._expire_kept()
                 if (
                     self.browser is not None
                     and not self.kept
@@ -135,8 +140,19 @@ class EnvironmentWorker:
             self.spec = spec
         return self.browser
 
+    def _expire_kept(self) -> None:
+        now = time.monotonic()
+        for job_id in [j for j, at in self.kept_at.items() if now - at > KEEP_SECONDS]:
+            self.kept_at.pop(job_id, None)
+            page = self.kept.pop(job_id, None)
+            if page is not None:
+                with contextlib.suppress(Exception):
+                    page.close()
+        self.kept_at = {j: at for j, at in self.kept_at.items() if j in self.kept}
+
     def _close_browser(self) -> None:
         self.kept.clear()
+        self.kept_at.clear()
         if self.browser is not None:
             self.browser.close()
             self.browser = None
@@ -180,6 +196,7 @@ class EnvironmentWorker:
                 images=[files[m.sha256] for m in task.post.images],
                 video=files[task.post.video.sha256] if task.post.video else None,
                 cover=files[task.post.cover.sha256] if task.post.cover else None,
+                hold=task.post.hold,
             )
             receipt = adapter.publish(page, post, hooks)
             send(ReportState.SUCCEEDED, receipt.message, receipt_url=receipt.url)
@@ -214,6 +231,7 @@ class EnvironmentWorker:
                 with contextlib.suppress(Exception):
                     old.close()
             self.kept[job_id] = page
+            self.kept_at[job_id] = time.monotonic()
 
     def _files(self, task: PublishTask) -> dict[str, Path]:
         wanted = [
