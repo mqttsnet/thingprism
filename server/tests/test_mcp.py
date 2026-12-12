@@ -9,6 +9,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from thingprism.core import hooks
+from thingprism.core.invocation import ViaKind
 from thingprism.modules.ai.models import Suggestion
 from thingprism.modules.mcp.models import AccessToken
 
@@ -209,3 +211,67 @@ def test_writing_over_mcp_leaves_a_suggestion_and_follows_role_changes(
     with app.state.session_factory.begin() as session:
         session.execute(update(Membership).where(Membership.role == "editor").values(role="viewer"))
     assert "propose_text" not in mcp.tools()
+
+
+def test_hooks_see_mcp_calls_deny_them_or_make_them_wait_for_a_member(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    account = client.post(
+        f"/api/workspaces/{workspace_id}/accounts", json={"platform": "xiaohongshu", "name": "主号"}
+    )
+    assert account.status_code == 201, account.text
+    mcp = Client(app, workspace_id, _token(client, workspace_id, "write")["token"])
+    agent = f"/api/workspaces/{workspace_id}/agent"
+    ran: list[tuple[str, bool]] = []
+
+    def rules(use: hooks.ToolUse) -> hooks.Verdict | None:
+        assert use.via.kind is ViaKind.MCP and use.via.label == "MCP · Claude Desktop"
+        if use.tool == "list_works":
+            return hooks.Verdict(hooks.Decision.DENY, "工作区规则：不能列出作品")
+        if use.tool in {"workspace_overview", "pause_accounts"}:
+            return hooks.Verdict(hooks.Decision.ASK, "先问一下成员")
+        return None
+
+    removers = [
+        hooks.on(hooks.HookEvent.PRE_TOOL_USE, rules),
+        hooks.on(hooks.HookEvent.POST_TOOL_USE, lambda o: ran.append((o.use.tool, o.duration_ms >= 0))),
+    ]
+    try:
+        denied = mcp.call("tools/call", {"name": "list_works", "arguments": {}})["result"]
+        assert denied["isError"] and denied["content"][0]["text"] == "工作区规则：不能列出作品"
+        assert client.get(f"{agent}/tasks").json()["total"] == 0
+
+        # "ask" waits in ThingPrism like a publishing call, a read as well as a change.
+        waiting = [
+            mcp.call("tools/call", {"name": name, "arguments": arguments})["result"]
+            for name, arguments in [
+                ("workspace_overview", {}),
+                ("pause_accounts", {"account_ids": [account.json()["id"]], "paused": True}),
+            ]
+        ]
+        for result in waiting:
+            assert result["isError"] is False, result
+            assert result["structuredContent"]["status"] == "waiting_approval"
+            assert "先问一下成员" in result["structuredContent"]["summary"]
+        assert ran == []
+        record = client.get(f"{agent}/tasks").json()["items"][0]
+        assert record["source"] == "mcp" and record["waiting"] == 2
+
+        for result in waiting:
+            step_id = result["structuredContent"]["step_id"]
+            decided = client.post(
+                f"{agent}/tasks/{record['id']}/steps/{step_id}/decision", json={"approve": True}
+            )
+            assert decided.status_code == 200, decided.text
+    finally:
+        for remove in removers:
+            remove()
+    assert ran == [("workspace_overview", True), ("pause_accounts", True)]
+    detail = client.get(f"{agent}/tasks/{record['id']}").json()
+    assert detail["status"] == "done"
+    assert [(s["tool"], s["status"]) for s in detail["steps"]] == [
+        ("workspace_overview", "done"),
+        ("pause_accounts", "done"),
+    ]
+    assert all(s["duration_ms"] is not None for s in detail["steps"])
+    assert client.get(f"/api/workspaces/{workspace_id}/accounts/{account.json()['id']}").json()["paused"]

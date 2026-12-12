@@ -4,6 +4,7 @@ outside any transaction."""
 
 import logging
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -106,6 +107,7 @@ class AgentRunner:
                 request = service.advance(session, task_id, self.deps)
             if request is None:
                 return
+            started = time.perf_counter()
             try:
                 answer = chat_with_tools(
                     request.endpoint,
@@ -121,4 +123,6 @@ class AgentRunner:
                     service.model_failed(session, task_id, f"model_{exc.kind}", exc.message)
                 return
             with self._factory.begin() as session:
-                service.record_answer(session, task_id, answer)
+                service.record_answer(
+                    session, task_id, answer, duration_ms=int((time.perf_counter() - started) * 1000)
+                )

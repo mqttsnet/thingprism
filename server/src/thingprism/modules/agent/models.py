@@ -49,6 +49,8 @@ class AgentTask(Timestamped, Base):
     tool_calls: Mapped[int] = mapped_column(default=0)
     published: Mapped[int] = mapped_column(default=0)
     """Publish targets (account × post) this task created, against ``MAX_PUBLISH_TARGETS``."""
+    usage: Mapped[dict[str, int] | None] = mapped_column(JSON)
+    """Tokens of all model requests together, and how many requests (``model_calls``)."""
     result: Mapped[str] = mapped_column(Text, default="")
     error_code: Mapped[str | None] = mapped_column(String(40))
     error_message: Mapped[str | None] = mapped_column(String(500))
@@ -70,7 +72,10 @@ class AgentStep(Timestamped, Base):
     task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_tasks.id", ondelete="CASCADE"))
     seq: Mapped[int]
     kind: Mapped[str] = mapped_column(String(16))
-    """``user``, ``thought``, ``answer`` or ``tool``."""
+    """``user``, ``thought``, ``answer``, ``tool`` or ``model`` (one request to the model)."""
+    parent_step_id: Mapped[uuid.UUID | None]
+    """The model request that produced this thought, answer or tool call, so the steps form the run's
+    trace. No foreign key: a task's steps are deleted together."""
     text: Mapped[str] = mapped_column(Text, default="")
     tool: Mapped[str | None] = mapped_column(String(60))
     call_id: Mapped[str | None] = mapped_column(String(120))
@@ -87,6 +92,12 @@ class AgentStep(Timestamped, Base):
     decided_at: Mapped[datetime | None]
     note: Mapped[str | None] = mapped_column(String(500))
     finished_at: Mapped[datetime | None]
+    duration_ms: Mapped[int | None]
+    """How long the model request or the tool call took (waiting for a decision not counted)."""
+    model: Mapped[str | None] = mapped_column(String(200))
+    """For a model request: the model asked."""
+    usage: Mapped[dict[str, int] | None] = mapped_column(JSON)
+    """For a model request: its tokens (``integrations.llm.tools.Usage``)."""
 
 
 class AgentSchedule(Timestamped, Base):

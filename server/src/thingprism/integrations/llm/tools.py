@@ -45,12 +45,33 @@ class ToolCall:
     raw: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """Tokens one request used, in the same terms for every protocol (OpenTelemetry GenAI's
+    ``gen_ai.usage.*``): input counts cached input too, output counts reasoning too."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+
+    def as_dict(self) -> dict[str, int]:
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cached_input_tokens": self.cached_input_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+        }
+
+
 @dataclass(slots=True)
 class Answer:
     text: str = ""
     calls: list[ToolCall] = field(default_factory=list)
     stop: str = ""
     """Why the model stopped: ``end``, ``tool_use`` or ``max_tokens``."""
+    usage: Usage | None = None
+    """``None`` when the service did not say."""
 
 
 def chat_with_tools(
@@ -170,7 +191,26 @@ def _openai_answer(data: dict[str, Any]) -> Answer:
         calls.append(_call(str(call.get("id") or f"call_{index}"), name, raw))
     reason = choice.get("finish_reason")
     stop = "tool_use" if calls else ("max_tokens" if reason == "length" else "end")
-    return Answer(text=text, calls=calls, stop=stop)
+    return Answer(text=text, calls=calls, stop=stop, usage=_openai_usage(data.get("usage")))
+
+
+def _openai_usage(usage: Any) -> Usage | None:
+    if not isinstance(usage, dict):
+        return None
+    prompt = usage.get("prompt_tokens_details")
+    completion = usage.get("completion_tokens_details")
+    cached = _count(prompt.get("cached_tokens")) if isinstance(prompt, dict) else 0
+    return Usage(
+        input_tokens=_count(usage.get("prompt_tokens")),
+        output_tokens=_count(usage.get("completion_tokens")),
+        # DeepSeek reports cache hits in a field of its own.
+        cached_input_tokens=cached or _count(usage.get("prompt_cache_hit_tokens")),
+        reasoning_tokens=_count(completion.get("reasoning_tokens")) if isinstance(completion, dict) else 0,
+    )
+
+
+def _count(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
 def _call(call_id: str, name: str, raw: Any) -> ToolCall:
@@ -273,4 +313,18 @@ def _anthropic_answer(data: dict[str, Any]) -> Answer:
             )
     reason = data.get("stop_reason")
     stop = "tool_use" if calls else ("max_tokens" if reason == "max_tokens" else "end")
-    return Answer(text="".join(texts), calls=calls, stop=stop)
+    return Answer(text="".join(texts), calls=calls, stop=stop, usage=_anthropic_usage(data.get("usage")))
+
+
+def _anthropic_usage(usage: Any) -> Usage | None:
+    if not isinstance(usage, dict):
+        return None
+    # Anthropic's input_tokens leaves out what was read from or written to the cache.
+    cached = _count(usage.get("cache_read_input_tokens"))
+    return Usage(
+        input_tokens=_count(usage.get("input_tokens"))
+        + cached
+        + _count(usage.get("cache_creation_input_tokens")),
+        output_tokens=_count(usage.get("output_tokens")),
+        cached_input_tokens=cached,
+    )
