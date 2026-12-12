@@ -273,7 +273,25 @@ defineExpose({ openLink: () => openLink(true) })
 .link-form {
   display: flex;
   gap: 8px;
-  width: 340px;
+  width: min(340px, calc(100vw - 56px));
+}
+
+@media (max-width: 760px) {
+  .toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tool {
+    flex: none;
+    min-width: 36px;
+    height: 36px;
+  }
+
+  .divider {
+    flex: none;
+  }
 }
 
 .link-error {

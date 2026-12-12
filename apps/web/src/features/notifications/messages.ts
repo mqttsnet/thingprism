@@ -72,6 +72,8 @@ export default defineMessages({
         title: '这台设备',
         desktop: '桌面应用',
         browser: '浏览器',
+        mobile: '手机应用',
+        introMobile: '打开应用时，新通知在页面顶部弹出。手机应用暂时不能在后台用系统通知提醒你，重要的事可以选择发邮件。',
         intro: 'ThingPrism 在前台时，新通知在页面右上角弹出；窗口不在前台时，用系统通知提醒你。',
         introMac: 'ThingPrism 在前台时，新通知在页面右上角弹出；窗口不在前台时，用系统通知提醒你（通知中心，Dock 图标上显示未读数）。',
         places: {
@@ -105,7 +107,7 @@ export default defineMessages({
       },
       channels: {
         title: '提醒方式',
-        intro: '所有通知都会进入通知中心（右上角的铃铛）。下面选哪些要实时提醒你，哪些发邮件到 {email}；几分钟内的邮件合成一封。',
+        intro: '所有通知都会进入通知中心（顶部的铃铛）。下面选哪些要实时提醒你，哪些发邮件到 {email}；几分钟内的邮件合成一封。',
         noMail: '这个工作区还没有启用邮件服务，邮件这一列会在启用后生效。',
         setUpMail: '去设置邮件服务',
         askAdmin: '请管理员在「设置 → 邮件服务」里配置。',
@@ -306,6 +308,9 @@ export default defineMessages({
         title: 'This device',
         desktop: 'Desktop app',
         browser: 'Browser',
+        mobile: 'Mobile app',
+        introMobile:
+          'While the app is open, new notifications drop in at the top of the page. The mobile app cannot send system notifications in the background yet; choose email for what matters.',
         intro:
           'While ThingPrism is in front, new notifications pop up at the top right of the page; while its window is in the background, a system notification tells you.',
         introMac:
@@ -343,7 +348,7 @@ export default defineMessages({
       channels: {
         title: 'How you are told',
         intro:
-          'Every notification goes to the notification center (the bell at the top right). Choose below which ones pop up and which are mailed to {email}; mail sent within a few minutes is combined into one.',
+          'Every notification goes to the notification center (the bell at the top). Choose below which ones pop up and which are mailed to {email}; mail sent within a few minutes is combined into one.',
         noMail: 'This workspace has not set up mail yet; the Email column takes effect once it has.',
         setUpMail: 'Set up mail',
         askAdmin: 'Ask an admin to set it up in 设置 → 邮件服务 (Settings → Mail).',

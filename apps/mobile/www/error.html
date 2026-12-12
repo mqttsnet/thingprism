@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ThingPrism</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="logo.svg" alt="" />
+        <h1>连接不上服务器</h1>
+        <p id="server" class="lead"></p>
+      </div>
+      <p class="hint">请确认手机联网，服务器正在运行，并且手机能访问到它的地址。</p>
+      <button id="retry" class="primary" type="button">重试</button>
+      <button id="change" class="secondary" type="button">更换服务器</button>
+    </main>
+    <script src="app.js"></script>
+    <script>
+      ThingPrismShell.errorPage()
+    </script>
+  </body>
+</html>

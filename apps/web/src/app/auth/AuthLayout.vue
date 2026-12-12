@@ -33,7 +33,7 @@ defineProps<{ title: string; subtitle?: string; width?: number }>()
   place-items: center;
   align-content: center;
   gap: 20px;
-  padding: 24px 16px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   background:
     radial-gradient(640px circle at 0% 0%, var(--tp-primary-soft), transparent 70%),
     radial-gradient(640px circle at 100% 100%, var(--tp-secondary-soft), transparent 70%),
@@ -46,6 +46,12 @@ defineProps<{ title: string; subtitle?: string; width?: number }>()
 
 .auth-card :deep(.n-card__content) {
   padding: 36px 32px 32px;
+}
+
+@media (max-width: 760px) {
+  .auth-card :deep(.n-card__content) {
+    padding: 28px 20px 24px;
+  }
 }
 
 .auth-logo {

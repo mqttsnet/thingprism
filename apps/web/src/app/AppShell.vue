@@ -39,6 +39,8 @@ import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
 import { enabled } from './workspaceFeatures'
 import { pickFiles } from './pickFiles'
+import PhoneShell from './phone/PhoneShell.vue'
+import { usePhone } from './phone/platform'
 import { shellBackground, shellBanners, shellHeader } from './shell'
 import UpdateDialog from './updates/UpdateDialog.vue'
 import UpdateEntry from './updates/UpdateEntry.vue'
@@ -47,6 +49,8 @@ const session = useSession()
 const appearance = useAppearance()
 const route = useRoute()
 const router = useRouter()
+/** Phones get their own shell: a tab bar and an iOS-style navigation bar. */
+const phone = usePhone()
 
 const COLLAPSED_KEY = 'thingprism.nav.closed-sections'
 const collapsed = ref(globalThis.innerWidth < 1100)
@@ -191,7 +195,8 @@ async function onAccount(key: string) {
 </script>
 
 <template>
-  <NLayout has-sider position="absolute">
+  <PhoneShell v-if="phone" />
+  <NLayout v-else has-sider position="absolute">
     <NLayoutSider
       bordered
       collapse-mode="width"

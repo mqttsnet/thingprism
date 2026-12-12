@@ -48,6 +48,8 @@ const INSTALLERS = [
   'ThingPrism_1.2.3_arm64.deb',
   'ThingPrism-1.2.3-1.aarch64.rpm',
   'ThingPrism_1.2.3_aarch64.AppImage',
+  'ThingPrism-1.2.3-ios-unsigned.ipa',
+  'ThingPrism-1.2.3-android.apk',
 ]
 const PACKAGES = [
   'ThingPrism_1.2.3_aarch64.app.tar.gz',
@@ -73,7 +75,7 @@ function written(assets) {
   return out
 }
 
-test('latest.json lists every update package, the generic platforms, and no Linux package-manager entry', () => {
+test('latest.json lists every update package, the generic platforms, and no Linux package-manager or phone entry', () => {
   const { dir } = release()
   const manifests = build(dir, BASE, VERSION, '2026-12-12T00:00:00.000Z')
   const latest = manifests['latest.json']

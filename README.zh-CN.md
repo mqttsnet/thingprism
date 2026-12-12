@@ -221,6 +221,15 @@ pnpm --filter @thingprism/desktop build
 
 构建过程会把服务端和 Web 界面打包成 sidecar，并在 `apps/desktop/src-tauri/target/release/bundle/` 下生成各平台安装包。本机没有 Rust 工具链时，可以运行 `make desktop-linux` 在 Docker 中构建 Linux 安装包。详见 [apps/desktop](apps/desktop/README.md)。
 
+### 手机应用（iOS、Android）
+
+手机应用连接你的 ThingPrism 服务器（Docker 版或桌面版），显示它为手机排版的网页界面：底部标签栏、iOS 风格的导航；应用本身不保存数据。用手机浏览器打开 ThingPrism 也是同样的布局。从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载，填写在浏览器里打开 ThingPrism 的地址即可。手机和服务器在同一局域网时，服务器启动前设置 `THINGPRISM_BIND=0.0.0.0`。
+
+- **iOS**：`.ipa` 没有签名，安装前请自行签名：手机上的自签工具，电脑上的 AltStore、Sideloadly 配合 Apple ID，或者你自己的证书。
+- **Android**：直接安装 `.apk`，系统提示时允许浏览器或文件管理器安装应用。
+
+自己构建见 [apps/mobile](apps/mobile/README.md)。
+
 ### 本地开发
 
 ```bash
@@ -239,7 +248,8 @@ make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测
 thingprism/
 ├── apps/
 │   ├── web/                # Web 界面（Vue 3、Naive UI）；src/features/<name>/ 对应一个产品模块
-│   └── desktop/            # 桌面壳（Tauri 2），以 sidecar 方式运行服务端
+│   ├── desktop/            # 桌面壳（Tauri 2），以 sidecar 方式运行服务端
+│   └── mobile/             # 手机壳（Capacitor，iOS 和 Android），连接服务器
 ├── server/
 │   └── src/thingprism/
 │       ├── core/           # 配置、数据库、ID、错误、安全、迁移

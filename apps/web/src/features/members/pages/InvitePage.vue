@@ -76,7 +76,7 @@ async function join() {
             v-model:value="form.email"
             :disabled="!!info.data.value.email"
             placeholder="you@example.com"
-            :input-props="{ name: 'email', autocomplete: 'username' }"
+            :input-props="{ name: 'email', autocomplete: 'username', type: 'email', autocapitalize: 'off', spellcheck: false }"
           />
         </NFormItem>
         <NFormItem label="名字">

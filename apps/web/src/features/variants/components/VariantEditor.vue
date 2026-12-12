@@ -706,7 +706,7 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
 
 .side {
   position: sticky;
-  top: 0;
+  top: var(--tp-sticky-top, 0px);
   display: grid;
   gap: 16px;
 }

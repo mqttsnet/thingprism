@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconDeviceDesktop } from '@tabler/icons-vue'
+import { IconDeviceDesktop, IconDeviceMobile } from '@tabler/icons-vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { NAlert, NButton, NCard, NSwitch, NTag, useMessage } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
@@ -28,6 +28,7 @@ const device = useDeviceNotifications()
 const saving = ref<string | null>(null)
 
 const desktop = currentShell() === 'desktop'
+const mobile = currentShell() === 'mobile'
 const os = operatingSystem()
 const origin = globalThis.location?.origin ?? ''
 /** Where this system keeps its notification settings, for "change it in …". */
@@ -87,15 +88,17 @@ async function toggle(key: Category, channel: 'push' | 'email', enabled: boolean
     <NCard :title="t('notifications.device.title')" size="small" data-testid="device-notifications">
       <template #header-extra>
         <NTag size="small" :bordered="false" type="info">
-          <template #icon><IconDeviceDesktop :size="14" /></template>
-          {{ desktop ? t('notifications.device.desktop') : t('notifications.device.browser') }}
+          <template #icon><component :is="mobile ? IconDeviceMobile : IconDeviceDesktop" :size="14" /></template>
+          {{ t(`notifications.device.${desktop ? 'desktop' : mobile ? 'mobile' : 'browser'}`) }}
         </NTag>
       </template>
       <p class="tp-muted intro">
-        {{ desktop && os === 'mac' ? t('notifications.device.introMac') : t('notifications.device.intro') }}
+        {{ mobile ? t('notifications.device.introMobile') : desktop && os === 'mac' ? t('notifications.device.introMac') : t('notifications.device.intro') }}
       </p>
 
-      <NAlert v-if="deviceState === 'unsupported'" type="default" :bordered="false">
+      <!-- The phone apps say what they do in the intro; the browser advice does not apply to them. -->
+      <template v-if="mobile" />
+      <NAlert v-else-if="deviceState === 'unsupported'" type="default" :bordered="false">
         {{ t('notifications.device.unsupported') }}
       </NAlert>
       <NAlert v-else-if="deviceState === 'insecure'" type="warning" :bordered="false">

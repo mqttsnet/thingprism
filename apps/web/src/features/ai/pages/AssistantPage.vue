@@ -40,4 +40,12 @@ watch(
   min-height: 420px;
   margin: 0 auto;
 }
+
+/* Phones: the conversation fills the space between the title and the tab bar. */
+@media (max-width: 760px) {
+  .panel {
+    height: calc(100dvh - var(--tp-sticky-top, 0px) - var(--tp-sticky-bottom, 0px) - 100px);
+    min-height: 360px;
+  }
+}
 </style>

@@ -1,16 +1,19 @@
 #!/usr/bin/env node
-// The desktop installers a release ships: which Tauri bundles each target builds, which files it
-// stages for the release, and the download table of the release notes. Each target also ships the
-// package the in-app updater installs, with its signature (see updater-manifest.mjs).
+// The installers a release ships, desktop and mobile: which Tauri bundles each desktop target builds,
+// which files every target stages for the release, and the download table of the release notes. Each
+// desktop target also ships the package the in-app updater installs, with its signature (see
+// updater-manifest.mjs).
 //
 //   node scripts/release/desktop-assets.mjs bundles <target>                       # tauri --bundles value
 //   node scripts/release/desktop-assets.mjs stage <target> <bundle-dir> <out-dir>  # copy its installers
 //   node scripts/release/desktop-assets.mjs check <dir>                            # the complete set, nothing else
 //   node scripts/release/desktop-assets.mjs notes <dir> <download-url>             # markdown download table
 //
-// The version is read from /VERSION. File names are Tauri's own (productName_version_arch.ext), so
-// they match what the build produced and what Linux package tools expect. Tauri names the macOS
+// The version is read from /VERSION. Desktop file names are Tauri's own (productName_version_arch.ext),
+// so they match what the build produced and what Linux package tools expect. Tauri names the macOS
 // update archive ThingPrism.app.tar.gz on both architectures, so it is renamed like the disk image.
+// The mobile apps are staged from apps/mobile/build, where scripts/build-{ios,android}.sh write
+// ThingPrism-<version>-….
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,16 +28,19 @@ const KINDS = {
   deb: { folder: 'deb', label: 'Debian, Ubuntu' },
   rpm: { folder: 'rpm', label: 'Fedora, RHEL, openSUSE' },
   appimage: { folder: 'appimage', label: 'AppImage' },
+  ipa: { folder: '.', label: 'Unsigned IPA (sign it yourself)' },
+  apk: { folder: '.', label: 'APK' },
 }
 
-// Every desktop target a release ships, in the order of the release notes. The pattern pins the
+// Every target a release ships, in the order of the release notes. The pattern pins the
 // architecture in Tauri's file name, so an installer built on the wrong runner is rejected.
 //
 // `updater` is what the in-app updater installs on that target: `platform` is its {os}-{arch} in
 // latest.json, and `packages` maps the updater's installer names ({os}-{arch}-{installer}) to the
 // installer kind whose file is the update package, or to `archive` for the macOS app archive.
 // `generic` is the one also listed under the bare {os}-{arch}. Linux has none: deb and rpm are
-// updated by the package manager and must never be offered the AppImage.
+// updated by the package manager and must never be offered the AppImage. The phone apps have no
+// `updater`: they keep no data and are updated by installing the new version.
 export const TARGETS = {
   'macos-aarch64': {
     label: 'macOS (Apple silicon)',
@@ -63,6 +69,8 @@ export const TARGETS = {
     assets: { deb: /_arm64\.deb$/, rpm: /\.aarch64\.rpm$/, appimage: /_aarch64\.AppImage$/ },
     updater: { platform: 'linux-aarch64', packages: { appimage: 'appimage' } },
   },
+  ios: { label: 'iOS', assets: { ipa: /-ios-unsigned\.ipa$/ } },
+  android: { label: 'Android', assets: { apk: /-android\.apk$/ } },
 }
 
 // Where Tauri writes the macOS app archive the updater installs (createUpdaterArtifacts).
@@ -77,7 +85,7 @@ export function msiSupported(version) {
 
 function target(name) {
   const spec = TARGETS[name]
-  if (!spec) throw new Error(`unknown desktop target ${name} (expected ${Object.keys(TARGETS).join(', ')})`)
+  if (!spec) throw new Error(`unknown target ${name} (expected ${Object.keys(TARGETS).join(', ')})`)
   return spec
 }
 
@@ -122,10 +130,10 @@ function archiveName(name, version) {
 }
 
 // The update packages a target ships for this version: [{installer, source}], where source is an
-// installer kind or 'archive'.
+// installer kind or 'archive'. None for a target without an in-app updater.
 function packages(name, version) {
   const available = kinds(name, version)
-  return Object.entries(target(name).updater.packages)
+  return Object.entries(target(name).updater?.packages ?? {})
     .filter(([, source]) => source === 'archive' || available.includes(source))
     .map(([installer, source]) => ({ installer, source }))
 }
@@ -194,6 +202,7 @@ export function updates(dir, version, installers = check(dir, version)) {
   const present = new Set(files(dir))
   const result = []
   for (const name of Object.keys(TARGETS)) {
+    if (!target(name).updater) continue
     const { platform, generic } = target(name).updater
     for (const { installer, source } of packages(name, version)) {
       const file =
