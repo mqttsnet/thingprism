@@ -537,3 +537,60 @@ def test_settings_need_both_halves_of_a_client(tmp_path: Path, monkeypatch: pyte
     assert settings.google_client_id is None and settings.google_client_secret is None
     assert settings.github_url == "https://github.example.com"
     assert settings.public_url == "https://tp.example.com"
+
+
+# ---------------------------------------------------------------- two-step sign-in
+
+
+def test_two_step_sign_in_also_applies_to_github(
+    client: TestClient, owner: dict[str, str], providers: FakeProviders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from thingprism.core import totp
+
+    step = totp.step_at()
+    monkeypatch.setattr(totp, "step_at", lambda _now=None: step)
+    secret = client.post("/api/auth/mfa/totp", json={"password": OWNER["password"]}).json()["secret"]
+    client.post("/api/auth/mfa/totp/confirm", json={"code": totp.code_at(secret, step)})
+    logged_out(client)
+
+    response = sign_in(
+        client, providers, "github", owner_on_github(("owner@example.com", True)), redirect="/w/x"
+    )
+
+    # No session yet: the login page asks for the code, then opens the page the sign-in started from.
+    assert response.headers["location"] == "/login?mfa=1&redirect=%2Fw%2Fx"
+    assert "tp_session" not in client.cookies
+    assert "tp_oauth" not in client.cookies
+    assert client.get("/api/auth/me").status_code == 401
+    finished = client.post("/api/auth/login/mfa", json={"code": totp.code_at(secret, step + 1)})
+    assert finished.status_code == 200
+    use_csrf(client)
+    devices = client.get("/api/auth/sessions").json()
+    assert [(d["method"], d["mfa"]) for d in devices if d["current"]] == [("github", True)]
+
+    # Starting from the home page, the login page is told nothing more.
+    logged_out(client)
+    plain = sign_in(client, providers, "github", owner_on_github(("owner@example.com", True)), code="code-2")
+    assert plain.headers["location"] == "/login?mfa=1"
+
+
+def test_linking_and_unlinking_are_recorded(
+    client: TestClient, owner: dict[str, str], providers: FakeProviders
+) -> None:
+    sign_in(
+        client, providers, "github", owner_on_github(("x@personal.example", True)), link=True, redirect="/"
+    )
+    use_csrf(client)
+    client.delete("/api/auth/identities/github")
+    logged_out(client)
+    sign_in(client, providers, "github", owner_on_github(("owner@example.com", True)), code="code-2")
+    use_csrf(client)
+
+    events = client.get("/api/admin/security-events", params={"group": "auth"}).json()["items"]
+    recorded = [(e["action"], e["details"]) for e in reversed(events)]
+    assert recorded[1:] == [
+        ("auth.identity_linked", {"provider": "github", "label": "owner-gh"}),
+        ("auth.identity_unlinked", {"provider": "github", "label": "owner-gh"}),
+        ("auth.identity_linked", {"provider": "github", "label": "owner-gh", "matched_email": True}),
+        ("auth.login", {"method": "github", "mfa": "none"}),
+    ]

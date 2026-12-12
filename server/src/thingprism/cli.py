@@ -3,8 +3,9 @@
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
 process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
 server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
-``users`` lists users and gets an administrator back in (a new password, a platform role) from the
-server's own shell, e.g. ``docker exec -it thingprism thingprism users reset-password me@example.com``.
+``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
+sign-in turned off) from the server's own shell, e.g.
+``docker exec -it thingprism thingprism users reset-password me@example.com``.
 """
 
 import argparse
@@ -76,7 +77,9 @@ def main(argv: list[str] | None = None) -> None:
     legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
     legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
-    users = commands.add_parser("users", help="list users, reset a password, set a platform role")
+    users = commands.add_parser(
+        "users", help="list users, reset a password or two-step sign-in, set a platform role"
+    )
     user_commands = users.add_subparsers(dest="action", required=True)
     user_commands.add_parser("list", help="every user with platform role and status")
     reset = user_commands.add_parser(
@@ -85,6 +88,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     reset.add_argument("email")
     reset.add_argument("--stdin", action="store_true", help="read the new password from standard input")
+    reset_mfa = user_commands.add_parser(
+        "reset-mfa",
+        help="turn off a user's two-step sign-in and sign them out (lost authenticator and recovery codes)",
+    )
+    reset_mfa.add_argument("email", help="the user's sign-in address")
     role = user_commands.add_parser("set-role", help="give a user a platform role")
     role.add_argument("email")
     role.add_argument("role", choices=["superadmin", "admin", "user"])
@@ -141,7 +149,15 @@ def _serve(args: argparse.Namespace) -> None:
     host = args.host or settings.host
     port = args.port or settings.port
     if args.reload:
-        uvicorn.run(APP, factory=True, host=host, port=port, reload=True, proxy_headers=True)
+        uvicorn.run(
+            APP,
+            factory=True,
+            host=host,
+            port=port,
+            reload=True,
+            proxy_headers=True,
+            forwarded_allow_ips=settings.forwarded_allow_ips,
+        )
         return
     config = uvicorn.Config(
         APP,
@@ -149,6 +165,7 @@ def _serve(args: argparse.Namespace) -> None:
         host=host,
         port=port,
         proxy_headers=True,
+        forwarded_allow_ips=settings.forwarded_allow_ips,
         # Without a parent, a request still open has nobody to answer: do not wait for it forever.
         timeout_graceful_shutdown=5 if args.exit_on_stdin_close else None,
     )
@@ -259,6 +276,15 @@ def _users(args: argparse.Namespace) -> None:
                 print(f"已重置 {user.email} 的密码，原有登录已全部退出，账号可以登录。")
                 if generated:
                     print(f"新密码：{password}")
+                return
+            if args.action == "reset-mfa":
+                if not identity.reset_mfa_by_email(session, args.email):
+                    raise SystemExit(f"没有这个用户：{args.email}")
+                session.commit()
+                print(
+                    f"已关闭 {args.email} 的两步验证，并让此人在所有设备上退出登录。"
+                    "请让此人用密码登录后重新开启。"
+                )
                 return
             user = identity.set_platform_role(session, args.email, PlatformRole(args.role))
             session.commit()

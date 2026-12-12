@@ -1,6 +1,6 @@
 # 平台安全设计
 
-> 状态：设计稿，2026-12-11。阶段一随本 PR 实现，阶段二、三在阶段一合并后再排期。
+> 状态：阶段一已实现（2026-12-11）；阶段二、三在阶段一合并后再排期。
 > 相关文档：[架构 · 数据与安全](architecture.md#数据与安全)、[方案评审](design-review.md) §9、[文件存储与素材库](storage-and-library.md)。
 
 本文回答三个问题：数据存储怎么加密、审计日志放在哪里、两步验证怎么接入。另外补齐和它们相关的登录防护与会话管理。
@@ -127,7 +127,7 @@ ThingPrism 是自托管软件。部署方运营这套系统，是网络运营者
   - 两步验证：开启（输入密码 → 扫码 → 输入验证码 → 保存恢复码）、关闭、重新生成恢复码。
   - 登录设备（§5.3）。
   - 最近的登录活动（§6.3）。
-- **设置 → 系统 → 用户**：增加「两步验证」一列和「重置两步验证」操作。
+- **设置 → 平台管理 → 用户**：增加「两步验证」标记，「更多」里有「重置两步验证」（仅超级管理员）。平台管理员可以重置普通用户的密码，如果还能重置两步验证，一个角色就能接管别人的账号，所以这一项只给超级管理员。
 
 ### 4.6 强制策略与敏感操作（阶段二）
 
@@ -200,7 +200,7 @@ Naive UI 运行时注入样式，所以 `style-src` 需要 `'unsafe-inline'`。�
 - **代码**：都放在 `modules/audit/`，这个模块统一负责「谁做了什么」。新增 `SecurityEvent` 模型和 `audit.service.record_security(...)`，供其他模块在**同一个事务**里调用，和现在的 `record` 一样。只有和改动在同一个事务里写入，记录才不会和事实不一致。`identity` 调用 `audit.service`，`audit` 不导入 `identity` 的服务层，所以没有循环依赖。查看安全日志的路由放在 `audit/api.py`，用 `identity.service.SuperAdmin` 做权限依赖。
 - **数据**：和业务数据在同一个数据库，单独一张表。目标按 ID 和名称快照保存，不建外键，用户改名或停用以后，记录仍然完整。
 - **界面**：
-  - 设置 → 系统 → **安全日志**（新增，仅超级管理员）：按类别（登录、两步验证、用户管理、系统）、用户、IP 和时间筛选，只看失败也可以。
+  - 设置 → 平台管理 → **安全日志**（新增，仅超级管理员）：按类别（登录、两步验证、平台管理、系统）、用户、IP 和时间筛选，只看失败也可以。
   - 设置 → 个人 → 账号安全 → **最近的登录活动**：只看自己的。
   - 工作区「操作记录」页保持不变。
 - **本机之外**（阶段二，§6.5）：把每条记录同时以 JSON 行的形式输出到标准输出或文件，由部署方送到自己的日志系统。这条副本数据库管理员改不了。工作区操作记录会带上 `via` 和 `via_label`，说明是谁代做的。
@@ -218,17 +218,24 @@ Naive UI 运行时注入样式，所以 `style-src` 需要 `'unsafe-inline'`。�
 | `auth.recovery_codes_reset` | 重新生成恢复码 |
 | `auth.session_revoked` | 下线某台设备，或下线其他全部设备 |
 | `auth.identity_linked` / `auth.identity_unlinked` | 绑定或解除 Google、GitHub |
-| `auth.registered` | 通过邮箱验证码注册 |
-| `admin.user_created` | 超级管理员新建用户 |
-| `admin.user_updated` | 启用或停用用户、授予或取消超级管理员、改名；`details` 记改了什么 |
-| `admin.password_reset` | 超级管理员重置他人密码 |
+| `auth.registered` | 注册；`details` 记方式（邮箱验证码或未验证邮箱的表单）、是否用了注册链接、是否等待审核 |
+| `admin.user_created` | 平台管理员新建用户；`details` 记平台角色 |
+| `admin.user_updated` | 启用或停用用户、改平台角色、改名；`details` 记改了什么（`status`、`platform_role`、`display_name`） |
+| `admin.user_approved` / `admin.user_rejected` | 通过或拒绝待审核的注册 |
+| `admin.password_reset` | 平台管理员重置他人密码 |
 | `admin.mfa_reset` | 超级管理员重置他人两步验证 |
-| `admin.registration_changed` | 修改注册开关或允许的邮箱域名 |
+| `admin.workspace_created` | 为某个用户新建工作区 |
+| `admin.workspace_plan_changed` | 修改一个工作区的功能和上限 |
+| `admin.workspace_defaults_changed` | 修改新工作区的默认功能和上限 |
+| `admin.signup_link_created` / `admin.signup_link_revoked` | 新建或作废注册链接 |
+| `admin.registration_changed` | 修改注册方式、邮箱验证、审核或允许的邮箱域名 |
+
+服务器上的 `thingprism users reset-password|reset-mfa|set-role` 也记录对应的 `admin.*` 事件，操作人是「命令行」，`details.cli` 为真。
 | `system.setup` | 首次初始化，创建第一个管理员 |
 
 退出登录不记录，它本身没有风险，记下来只会增加噪声。
 
-这些动作只能由本人或超级管理员在页面上完成，AI 助手和 MCP 都不能代做，所以安全日志里不需要记录「经由谁」。工作区操作记录则不同：AI 核心第 1 期会给 `audit_events` 增加 `via` 和 `via_label` 两列，标明这次操作是 AI 助手、MCP 客户端还是定时任务代做的。值来自 `core/invocation.py` 里的 `current_via()`，由 `audit.record` 自动读取。
+这些动作只能由本人或平台管理员在页面上完成，AI 助手和 MCP 都不能代做，所以安全日志里不需要记录「经由谁」。工作区操作记录则不同：AI 核心第 1 期会给 `audit_events` 增加 `via` 和 `via_label` 两列，标明这次操作是 AI 助手、MCP 客户端还是定时任务代做的。值来自 `core/invocation.py` 里的 `current_via()`，由 `audit.record` 自动读取。
 
 MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作记录里（`mcp.client_authorized` / `mcp.client_revoked`），不记在安全日志里。同意授权属于 §4.6 的敏感操作，需要重新验证。阶段二、三再加 `admin.mfa_policy_changed`、`system.secret_rotated`、`audit.sealed` 和 `audit.verify_failed`。
 
@@ -300,7 +307,7 @@ MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作
 
 ## 8. 分期
 
-### 阶段一（本 PR）：登录安全、两步验证、安全日志
+### 阶段一（已实现）：登录安全、两步验证、安全日志
 
 - 迁移：`users.mfa_enabled_at`；新表 `user_totp`、`recovery_codes`、`security_events`；`auth_sessions` 增加 `ip`、`user_agent`、`method`、`mfa`、`last_seen_at`。
 - 后端：TOTP 与恢复码（不引入新依赖，TOTP 用标准库 `hmac` 实现，按 RFC 6238 附录的测试向量测试）；登录第二步（密码登录和 Google、GitHub 登录都要过）；按邮箱和 IP 限速；会话列表和下线；超级管理员重置两步验证；`thingprism users reset-mfa`；记录 §6.3 的全部安全事件；超级管理员查安全日志，用户查自己的登录活动；安全响应头和 CSP；`THINGPRISM_FORWARDED_ALLOW_IPS`。
@@ -312,7 +319,7 @@ MCP 的 OAuth 授权属于工作区，所以授权和撤销记在工作区操作
   - 下线某台设备后，那台设备下一次请求返回 401。
   - 超级管理员的每一个用户管理操作在安全日志里都有记录；普通用户看不到安全日志，也看不到别人的登录活动。
   - 网页带 CSP，个人模式、团队模式和桌面版的端到端测试都能通过。
-- 测试：`server/tests/test_mfa.py`、`test_security_events.py`，扩充 `test_auth.py`、`test_oauth.py`、`test_admin.py`；新增 `e2e/tests/two-factor.spec.ts`（在测试里按 RFC 6238 计算验证码）。
+- 测试：`server/tests/test_totp.py`（RFC 4226、6238 测试向量）、`test_mfa.py`、`test_security_events.py`（限速、安全日志、设备、响应头），扩充 `test_oauth.py`；前端 `securityEvents.test.ts`、`userAgent.test.ts`；端到端 `e2e/tests/workspace-two-factor.spec.ts`（在测试里按 RFC 6238 计算验证码，覆盖开启、验证码和恢复码登录、超级管理员重置、安全日志和响应头）。
 
 ### 阶段二：策略与审计加固
 

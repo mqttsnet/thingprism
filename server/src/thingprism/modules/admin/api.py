@@ -19,6 +19,7 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict, NotFound
 from thingprism.integrations.mail import Mail, Mailer, MailError
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
     NewUser,
@@ -91,6 +92,7 @@ def create_user(body: NewUserIn, actor: identity.PlatformAdmin, session: DB) -> 
         session,
         NewUser.model_validate(body.model_dump(include=set(NewUser.model_fields))),
         platform_role=body.platform_role,
+        actor=actor,
     )
     workspace.create_workspace(session, user)
     return _admin_user(session, user.id)
@@ -137,9 +139,16 @@ def set_password(user_id: uuid.UUID, body: PasswordIn, actor: identity.PlatformA
     identity.set_password(session, actor, user_id, body.password)
 
 
+@router.delete("/users/{user_id}/mfa", status_code=204, operation_id="resetUserMfa")
+def reset_mfa(user_id: uuid.UUID, actor: identity.SuperAdmin, session: DB) -> None:
+    """Turn off someone's two-step sign-in when they lost their authenticator and recovery codes.
+    They are signed out everywhere and can turn it on again after signing in with their password."""
+    identity.reset_mfa(session, actor, user_id)
+
+
 @router.post("/users/{user_id}/workspaces", status_code=201, operation_id="createUserWorkspace")
 def create_user_workspace(
-    user_id: uuid.UUID, body: NewWorkspaceIn, _: identity.PlatformAdmin, session: DB
+    user_id: uuid.UUID, body: NewWorkspaceIn, actor: identity.PlatformAdmin, session: DB
 ) -> AdminWorkspace:
     """Another workspace owned by the user (a team or project space), with the defaults for new
     workspaces. The owner invites the others."""
@@ -147,6 +156,15 @@ def create_user_workspace(
     if owner is None:
         raise NotFound("用户不存在", code="user_not_found")
     workspace_id = workspace.create_workspace(session, owner, body.name)
+    audit.record_security(
+        session,
+        "admin.workspace_created",
+        user_id=owner.id,
+        email=owner.email,
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        details={"workspace_id": str(workspace_id), "name": body.name},
+    )
     return _with_counts(session, [workspace.admin_workspace(session, workspace_id)])[0]
 
 
@@ -169,9 +187,9 @@ def create_signup_link(
 
 @router.delete("/signup-links/{link_id}", operation_id="revokeSignupLink")
 def revoke_signup_link(
-    link_id: uuid.UUID, _: identity.PlatformAdmin, request: Request, session: DB
+    link_id: uuid.UUID, actor: identity.PlatformAdmin, request: Request, session: DB
 ) -> SignupLinkOut:
-    return identity.revoke_signup_link(session, _box(request), link_id)
+    return identity.revoke_signup_link(session, _box(request), actor, link_id)
 
 
 # ---------------------------------------------------------------- workspaces
@@ -199,11 +217,27 @@ def list_workspaces(
 
 @router.put("/workspaces/{workspace_id}/plan", operation_id="putWorkspacePlan")
 def put_workspace_plan(
-    workspace_id: uuid.UUID, body: WorkspacePlan, _: identity.PlatformAdmin, session: DB
+    workspace_id: uuid.UUID, body: WorkspacePlan, actor: identity.PlatformAdmin, session: DB
 ) -> AdminWorkspace:
     """Features and limits of one workspace. Lower limits stop new members and accounts; nobody
     already there is removed."""
-    return _with_counts(session, [workspace.update_plan(session, workspace_id, body)])[0]
+    updated = workspace.update_plan(session, workspace_id, body)
+    audit.record_security(
+        session,
+        "admin.workspace_plan_changed",
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        details={"workspace_id": str(workspace_id), "name": updated.name, **_plan_details(body)},
+    )
+    return _with_counts(session, [updated])[0]
+
+
+def _plan_details(plan: WorkspacePlan) -> dict[str, object]:
+    return {
+        "features": [f.value for f in plan.features],
+        "max_members": plan.max_members,
+        "max_accounts": plan.max_accounts,
+    }
 
 
 @router.get("/workspace-defaults", operation_id="getWorkspaceDefaults")
@@ -214,7 +248,15 @@ def get_workspace_defaults(_: identity.PlatformAdmin, session: DB) -> WorkspaceP
 
 @router.put("/workspace-defaults", operation_id="putWorkspaceDefaults")
 def put_workspace_defaults(body: WorkspacePlan, actor: identity.SuperAdmin, session: DB) -> WorkspacePlan:
-    return workspace.save_workspace_defaults(session, actor, body)
+    saved = workspace.save_workspace_defaults(session, actor, body)
+    audit.record_security(
+        session,
+        "admin.workspace_defaults_changed",
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        details=_plan_details(saved),
+    )
+    return saved
 
 
 # ---------------------------------------------------------------- sign-up policy and mail

@@ -1,4 +1,4 @@
-import { IconBuildingCommunity, IconLink, IconShieldLock, IconUsers } from '@tabler/icons-vue'
+import { IconBuildingCommunity, IconHistory, IconLink, IconShieldLock, IconUsers } from '@tabler/icons-vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 /**
@@ -63,6 +63,21 @@ const routes: RouteRecordRaw[] = [
         icon: IconShieldLock,
         platformRole: 'admin',
         description: '注册方式（不开放、凭链接、开放并审核）、邮箱验证、域名限制，以及第三方登录和发信服务的状态。',
+      },
+    },
+  },
+  {
+    path: 'security-log',
+    name: 'settings-security-log',
+    component: () => import('./pages/SecurityLogPage.vue'),
+    meta: {
+      settings: {
+        group: 'platform',
+        label: '安全日志',
+        order: 50,
+        icon: IconHistory,
+        platformRole: 'superadmin',
+        description: '所有用户的登录、失败的尝试、两步验证和平台管理操作，可以按类别、用户和 IP 筛选。',
       },
     },
   },

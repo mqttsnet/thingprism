@@ -35,6 +35,7 @@ import {
   createUser,
   createUserWorkspace,
   rejectUser,
+  resetUserMfa,
   setUserPassword,
   updateUser,
   useUsers,
@@ -150,6 +151,31 @@ async function saveNewUser() {
   }
 }
 
+// ---------------------------------------------------------------- two-step sign-in
+
+function confirmResetMfa(user: AdminUser) {
+  dialog.warning({
+    title: `重置 ${user.display_name} 的两步验证？`,
+    content: '对方丢失了验证器和恢复码时使用。重置后对方会退出所有设备，用密码登录后可以重新开启。',
+    positiveText: '重置',
+    negativeText: '取消',
+    onPositiveClick: () => resetMfa(user),
+  })
+}
+
+async function resetMfa(user: AdminUser) {
+  busy.value = user.id
+  try {
+    await resetUserMfa(user.id)
+    await reload()
+    message.success(`已重置 ${user.display_name} 的两步验证，对方需要重新登录，之后可以重新开启`)
+  } catch (error) {
+    fail(error, '重置失败')
+  } finally {
+    busy.value = null
+  }
+}
+
 // ---------------------------------------------------------------- password
 
 const resetting = ref<AdminUser | null>(null)
@@ -209,12 +235,16 @@ function openWorkspaces(user: AdminUser) {
 const moreOptions = (user: AdminUser): DropdownOption[] => [
   { key: 'password', label: '重置密码' },
   { key: 'workspace', label: '为其新建工作区' },
+  // A platform admin may reset an ordinary user's password; resetting two-step sign-in as well would
+  // let one role take over an account, so that stays with super admins.
+  ...(isSuperadmin.value && user.mfa_enabled ? [{ key: 'mfa', label: '重置两步验证' }] : []),
   ...(isSuperadmin.value ? [{ type: 'divider', key: 'd' }, ...roleOptions(user)] : []),
 ]
 
 function more(user: AdminUser, key: string) {
   if (key === 'password') resetting.value = user
   else if (key === 'workspace') openSpace(user)
+  else if (key === 'mfa') confirmResetMfa(user)
   else setRole(user, key as PlatformRole)
 }
 </script>
@@ -255,6 +285,7 @@ function more(user: AdminUser, key: string) {
             </NTag>
             <NTag v-if="user.status === 'pending'" size="small" type="warning" :bordered="false">待审核</NTag>
             <NTag v-if="user.status === 'disabled'" size="small" type="error" :bordered="false">已停用</NTag>
+            <NTag v-if="user.mfa_enabled" size="small" type="success" :bordered="false">两步验证</NTag>
             <component
               :is="PROVIDER_ICONS[provider]"
               v-for="provider in user.providers"

@@ -54,7 +54,8 @@ def setup(body: SetupIn, request: Request, response: Response, session: DB) -> U
         request.app.state.setup_token,
         mail_configured=request.app.state.system_mailer is not None,
     )
-    token = identity.start_session(session, user, settings.session_days)
+    identity.record_signup(session, user, "setup")
+    token = identity.start_session(session, user, settings.session_days, method="setup")
     identity.set_session_cookies(response, token, days=settings.session_days, secure=settings.cookie_secure)
     request.app.state.setup_token = None
     (settings.data_dir / "setup-token").unlink(missing_ok=True)
@@ -125,7 +126,7 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
     limit.hit(key)
     if not pending:
         service.create_workspace(session, user)
-        token = identity.start_session(session, user, settings.session_days)
+        token = identity.start_session(session, user, settings.session_days, method="register")
         identity.set_session_cookies(
             response, token, days=settings.session_days, secure=settings.cookie_secure
         )
@@ -228,7 +229,8 @@ def accept_invitation(
     member, workspace_id, created = service.accept_invitation(session, token, user, body)
     if created:
         settings: Settings = request.app.state.settings
-        session_token = identity.start_session(session, member, settings.session_days)
+        identity.record_signup(session, member, "invitation", workspace_id=str(workspace_id))
+        session_token = identity.start_session(session, member, settings.session_days, method="invitation")
         identity.set_session_cookies(
             response, session_token, days=settings.session_days, secure=settings.cookie_secure
         )

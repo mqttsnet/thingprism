@@ -52,6 +52,9 @@ export const approveUser = (userId: string) => unwrap(api.POST('/api/admin/users
 
 export const rejectUser = (userId: string) => unwrap(api.DELETE('/api/admin/users/{user_id}', user(userId)))
 
+export const resetUserMfa = (userId: string) =>
+  unwrap(api.DELETE('/api/admin/users/{user_id}/mfa', { params: { path: { user_id: userId } } }))
+
 export const setUserPassword = (userId: string, password: string) =>
   unwrap(api.PUT('/api/admin/users/{user_id}/password', { ...user(userId), body: { password } }))
 

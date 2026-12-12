@@ -480,7 +480,10 @@ def test_recovery_from_the_command_line(
     assert "boss@example.com 现在是超级管理员" in out
     assert "boss@example.com\tBoss\t超级管理员\tactive" in out
     with create_session_factory(engine)() as session:
-        assert identity.authenticate(session, "boss@example.com", "a brand new password") is not None
+        assert (
+            identity.password_login(session, "boss@example.com", "a brand new password").email
+            == "boss@example.com"
+        )
     with pytest.raises(SystemExit, match="没有这个用户"):
         cli.main(["users", "set-role", "nobody@example.com", "admin"])
     engine.dispose()

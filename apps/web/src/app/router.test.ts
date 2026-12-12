@@ -47,21 +47,25 @@ describe('navigation', () => {
 
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members', 'settings-models', 'settings-search', 'settings-mail', 'settings-official', 'settings-audit']],
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members']],
       ['system', ['settings-about']],
     ])
   })
 
   it('adds platform administration for platform admins, whatever their workspace role', () => {
-    const platform = ['platform', ['settings-users', 'settings-workspaces', 'settings-signup-links', 'settings-registration']]
-    expect(keys(settingsTree(router.getRoutes(), 'viewer', 'superadmin')).slice(-2)).toEqual([platform, ['system', ['settings-about']]])
-    expect(keys(settingsTree(router.getRoutes(), 'viewer', 'admin')).at(-2)).toEqual(platform)
+    const platform = ['settings-users', 'settings-workspaces', 'settings-signup-links', 'settings-registration']
+    expect(keys(settingsTree(router.getRoutes(), 'viewer', 'superadmin')).slice(-2)).toEqual([
+      ['platform', [...platform, 'settings-security-log']],
+      ['system', ['settings-about']],
+    ])
+    // The security log is for super admins only.
+    expect(keys(settingsTree(router.getRoutes(), 'viewer', 'admin')).at(-2)).toEqual(['platform', platform])
     expect(keys(settingsTree(router.getRoutes(), 'owner', 'user')).map(([group]) => group)).not.toContain('platform')
   })
 
@@ -76,7 +80,7 @@ describe('navigation', () => {
       ['accounts', ['accounts', 'runners', 'proxies']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'admin', 'user', ['content']))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-notifications']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications']],
       ['workspace', ['settings-members', 'settings-search', 'settings-mail', 'settings-audit']],
       ['system', ['settings-about']],
     ])
@@ -168,7 +172,7 @@ describe('route guard', () => {
 
   it('sends logged-in users from public pages to their first workspace', async () => {
     sessionWith({
-      user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user' },
+      user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user', mfa_enabled: false },
       workspaces: [workspace('w1')],
     })
     expect(await guard(to('login', '/login', { public: true }))).toEqual({
@@ -183,7 +187,7 @@ describe('route guard', () => {
   })
 
   it('sends a link into a feature the workspace has not been given back to its home page', async () => {
-    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user' }, workspaces: [workspace('w1', ['content'])] })
+    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user', mfa_enabled: false }, workspaces: [workspace('w1', ['content'])] })
     const publish = { ...to('publish', '/w/w1/publish', { feature: 'publishing' }), params: { workspaceId: 'w1' } }
     expect(await guard(publish)).toEqual({ name: 'home', params: { workspaceId: 'w1' } })
     const works = { ...to('works', '/w/w1/works', { feature: 'content' }), params: { workspaceId: 'w1' } }
@@ -195,7 +199,7 @@ describe('route guard', () => {
   it('opens invitation links with or without a session', async () => {
     sessionWith({})
     expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
-    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user' }, workspaces: [workspace('w1')] })
+    sessionWith({ user: { id: 'u', email: 'a@b.c', display_name: 'A', platform_role: 'user', mfa_enabled: false }, workspaces: [workspace('w1')] })
     expect(await guard(to('invite', '/invite/t', { open: true }))).toBe(true)
     expect(router.resolve('/invite/abc').name).toBe('invite')
   })
