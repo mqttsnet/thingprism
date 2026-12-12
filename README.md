@@ -177,7 +177,9 @@ export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`.
+Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
+
+Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
 Model and search API keys are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
 

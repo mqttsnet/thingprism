@@ -1,8 +1,10 @@
-"""Command line: ``thingprism api | all | runner | migrate | openapi``.
+"""Command line: ``thingprism api | all | runner | migrate | users | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
 process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
 server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
+``users reset-mfa`` turns off someone's two-step sign-in when nobody who could do it in the web
+app can sign in any more.
 """
 
 import argparse
@@ -74,6 +76,14 @@ def main(argv: list[str] | None = None) -> None:
     legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
     legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
+    users = commands.add_parser("users", help="manage users from the server's command line")
+    user_commands = users.add_subparsers(dest="users_command", required=True)
+    reset_mfa = user_commands.add_parser(
+        "reset-mfa",
+        help="turn off a user's two-step sign-in and sign them out (lost authenticator and recovery codes)",
+    )
+    reset_mfa.add_argument("email", help="the user's sign-in address")
+
     openapi = commands.add_parser("openapi", help="write the OpenAPI document")
     openapi.add_argument("--output", type=Path, default=None)
 
@@ -108,6 +118,8 @@ def _run(args: argparse.Namespace) -> None:
         _write_openapi(args.output)
     elif args.command == "import-legacy":
         _import_legacy(args)
+    elif args.command == "users":
+        _users(args)
 
 
 APP = "thingprism.app:create_app"
@@ -124,7 +136,15 @@ def _serve(args: argparse.Namespace) -> None:
     host = args.host or settings.host
     port = args.port or settings.port
     if args.reload:
-        uvicorn.run(APP, factory=True, host=host, port=port, reload=True, proxy_headers=True)
+        uvicorn.run(
+            APP,
+            factory=True,
+            host=host,
+            port=port,
+            reload=True,
+            proxy_headers=True,
+            forwarded_allow_ips=settings.forwarded_allow_ips,
+        )
         return
     config = uvicorn.Config(
         APP,
@@ -132,6 +152,7 @@ def _serve(args: argparse.Namespace) -> None:
         host=host,
         port=port,
         proxy_headers=True,
+        forwarded_allow_ips=settings.forwarded_allow_ips,
         # Without a parent, a request still open has nobody to answer: do not wait for it forever.
         timeout_graceful_shutdown=5 if args.exit_on_stdin_close else None,
     )
@@ -210,6 +231,20 @@ def _import_legacy(args: argparse.Namespace) -> None:
             session.rollback()
             raise SystemExit(exc.message) from None
     print("\n".join(report.lines()))
+
+
+def _users(args: argparse.Namespace) -> None:
+    from thingprism.core.db import create_session_factory
+    from thingprism.modules.identity import service as identity
+
+    settings = Settings()
+    settings.ensure_data_dir()
+    engine = create_db_engine(settings.resolved_database_url)
+    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
+    with create_session_factory(engine).begin() as session:
+        if not identity.reset_mfa_by_email(session, args.email):
+            raise SystemExit(f"没有这个用户：{args.email}")
+    print(f"已关闭 {args.email} 的两步验证，并让此人在所有设备上退出登录。请让此人用密码登录后重新开启。")
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:

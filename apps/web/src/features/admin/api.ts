@@ -31,6 +31,9 @@ export const createUser = (body: NewUserIn) => unwrap(api.POST('/api/admin/users
 export const updateUser = (userId: string, body: UserUpdate) =>
   unwrap(api.PATCH('/api/admin/users/{user_id}', { params: { path: { user_id: userId } }, body }))
 
+export const resetUserMfa = (userId: string) =>
+  unwrap(api.DELETE('/api/admin/users/{user_id}/mfa', { params: { path: { user_id: userId } } }))
+
 export const setUserPassword = (userId: string, password: string) =>
   unwrap(api.PUT('/api/admin/users/{user_id}/password', { params: { path: { user_id: userId } }, body: { password } }))
 

@@ -103,3 +103,58 @@ class AuditEventOut(BaseModel):
 class AuditPage(BaseModel):
     items: list[AuditEventOut]
     total: int
+
+
+# ---------------------------------------------------------------- the installation's security log
+
+
+class SecurityGroup(enum.StrEnum):
+    """Filters on the security log; an action's group is the part before the dot."""
+
+    AUTH = "auth"
+    ADMIN = "admin"
+    SYSTEM = "system"
+
+
+SECURITY_ACTION_LABELS: dict[str, str] = {
+    "auth.login": "登录",
+    "auth.login_failed": "登录失败",
+    "auth.mfa_failed": "两步验证失败",
+    "auth.recovery_code_used": "使用恢复码",
+    "auth.password_changed": "修改密码",
+    "auth.mfa_enabled": "开启两步验证",
+    "auth.mfa_disabled": "关闭两步验证",
+    "auth.recovery_codes_reset": "重新生成恢复码",
+    "auth.session_revoked": "下线设备",
+    "auth.identity_linked": "绑定登录方式",
+    "auth.identity_unlinked": "解除登录方式",
+    "auth.registered": "注册",
+    "admin.user_created": "新建用户",
+    "admin.user_updated": "修改用户",
+    "admin.password_reset": "重置密码",
+    "admin.mfa_reset": "重置两步验证",
+    "admin.registration_changed": "修改注册设置",
+    "system.setup": "首次初始化",
+}
+
+SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed"})
+
+
+class SecurityEventOut(BaseModel):
+    id: uuid.UUID
+    action: str
+    action_label: str
+    failed: bool
+    user_id: uuid.UUID | None
+    email: str
+    actor_id: uuid.UUID | None
+    actor_name: str
+    ip: str | None
+    user_agent: str
+    details: dict[str, Any]
+    created_at: datetime
+
+
+class SecurityEventPage(BaseModel):
+    items: list[SecurityEventOut]
+    total: int
