@@ -1019,7 +1019,13 @@ def update_schedule(
 
 
 def delete_schedule(session: Session, ctx: WorkspaceContext, schedule_id: uuid.UUID) -> None:
-    session.delete(_schedule(session, ctx, schedule_id))
+    row = _schedule(session, ctx, schedule_id)
+    # Its tasks first, then the schedule: the order the runner takes them. A running task that is
+    # updated twice in one transaction makes PostgreSQL check its schedule again; deleting the
+    # schedule first (and letting the foreign key clear its tasks) took the rows the other way
+    # round and could deadlock with it.
+    session.execute(update(AgentTask).where(AgentTask.schedule_id == row.id).values(schedule_id=None))
+    session.delete(row)
     session.flush()
 
 
