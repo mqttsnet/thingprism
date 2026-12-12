@@ -38,6 +38,13 @@ def _answer(reply: Reply, anthropic: bool, number: int) -> dict[str, Any]:
             "type": "message",
             "content": blocks,
             "stop_reason": "tool_use" if reply.calls else "end_turn",
+            # The same tokens as the OpenAI answer below, counted the Anthropic way.
+            "usage": {
+                "input_tokens": 50,
+                "cache_read_input_tokens": 40,
+                "cache_creation_input_tokens": 10,
+                "output_tokens": 20,
+            },
         }
     message: dict[str, Any] = {"role": "assistant", "content": reply.text or None}
     if reply.calls:
@@ -52,7 +59,12 @@ def _answer(reply: Reply, anthropic: bool, number: int) -> dict[str, Any]:
     return {
         "choices": [
             {"index": 0, "message": message, "finish_reason": "tool_calls" if reply.calls else "stop"}
-        ]
+        ],
+        "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 20,
+            "prompt_tokens_details": {"cached_tokens": 40},
+        },
     }
 
 
