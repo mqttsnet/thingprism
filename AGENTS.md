@@ -8,6 +8,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 | --- | --- |
 | `apps/web/` | Vue 3 + TypeScript SPA. `src/app/` holds startup, router, auth and layout. `src/features/<name>/` holds one product area; its `routes.ts` is picked up automatically. `src/shared/` holds UI, the API client and helpers. |
 | `apps/desktop/` | Tauri 2 shell. It starts the server as a sidecar (`sidecar/`, frozen with PyInstaller) and loads the web UI from it. Keep product logic out of the shell. |
+| `apps/mobile/` | Capacitor 8 shell for iOS and Android. A bundled connect page (`www/`) opens the user's server, whose web UI then runs in the app; the phone layout is the web app's `src/app/phone/` (below 760px). Keep product logic out of the shell. |
 | `e2e/` | Playwright browser tests run against the built image in Docker (`e2e/run.sh`). |
 | `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `migrations/` (Alembic), `cli.py`, `app.py`, `runner/` (the runner), `integrations/` (browser, platforms, official, llm, web). The old app's importer is `modules/legacy/`. |
 | `contracts/` | `openapi.json` generated from the server. Never edit it by hand: run `make openapi`. |
@@ -51,4 +52,4 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 
 ## Commands
 
-`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade-release && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md).
+`make help` lists everything. The essentials: `make dev`, `make check`, `make test-pg`, `make image && make smoke && make upgrade-release && make e2e`, and `make desktop-linux` for the Linux desktop packages. Native desktop builds: `pnpm --filter @thingprism/desktop build` (see apps/desktop/README.md). Mobile apps: `pnpm --filter @thingprism/mobile ios` (unsigned IPA) and `… android` (APK); see apps/mobile/README.md.

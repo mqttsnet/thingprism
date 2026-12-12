@@ -275,3 +275,28 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - **下载与安装分开**：更新可以在后台下载，用户继续编辑。准备安装时，各窗口提示把未保存的内容保存为修订，用户可以保存或延期。之后走第一部分的维护模式流程，等原调度器、浏览器资料和数据目录锁释放后再安装。
 - **失败处理**：网络中断允许有限重试；签名错误、目标不符或空间不足时停止安装，保留当前版本。
 - **桌面专项验收**：三个系统各自验证干净安装、文件选择、下载、外链、子进程回收、双窗口和资料目录重开。Windows 验证目录锁、文件权限、含空格和中文的路径。候选制品缺失、签名损坏、架构错误、公开渠道回读失败时，稳定入口仍指向可用版本。
+
+## 第三部分：手机应用
+
+iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示它的网页界面，本身不保存数据（docs/mobile-apps.md 的「当前实现」）。每次发版由 Release 工作流调用 Mobile 工作流，和桌面安装包一起检查、一起发布：
+
+- **iOS**：`ThingPrism-X.Y.Z-ios-unsigned.ipa`，不签名。用户安装前自行签名（手机上的自签工具、AltStore、Sideloadly 或自己的证书），发布说明里有这一步。
+- **Android**：`ThingPrism-X.Y.Z-android.apk`。构建后检查包名、版本和签名，再装到 Android 模拟器上，连接一个替身服务器，确认能打开它的页面，也能切回连接页（`apps/mobile/scripts/android-smoke.sh`）。
+- 两个文件和桌面安装包一样列在下载表和 `SHA256SUMS.txt` 里（`scripts/release/desktop-assets.mjs`）。
+
+版本号跟随 `VERSION`：`make version-sync` 写入 iOS 的 `MARKETING_VERSION`（X.Y.Z）和 Android 的 `versionName`；两端的构建号（`CURRENT_PROJECT_VERSION`、`versionCode`）都按 X×1000000 + Y×1000 + Z 计算，所以只会增加。
+
+### 配置 Android 发版密钥（仓库管理员操作一次）
+
+没有配置时，APK 用 CI 机器的调试密钥签名。每次构建的签名都不同，用户升级前要先卸载旧版本，发布说明会注明这一点。配置一把固定的发版密钥后，新版本可以直接覆盖安装。密钥只存进 GitHub Actions secrets，不进代码、不发给别人。**一定要另外备份**：密钥丢了，已安装的用户只能卸载重装。
+
+```bash
+keytool -genkeypair -v -keystore thingprism-release.keystore -alias thingprism \
+  -keyalg RSA -keysize 4096 -validity 10000      # 按提示设置密码，可以填组织信息
+base64 -i thingprism-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD   # keystore 的密码
+gh secret set ANDROID_KEY_ALIAS           # thingprism
+gh secret set ANDROID_KEY_PASSWORD        # 密钥的密码（keytool 默认与 keystore 相同）
+```
+
+验证：手动运行一次 Mobile 工作流。Android 任务的日志里出现 `Signing with the release key.`，`apksigner` 打印的证书是这把密钥。

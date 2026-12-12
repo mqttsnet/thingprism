@@ -227,6 +227,15 @@ pnpm --filter @thingprism/desktop build
 
 The build bundles the server and web UI into a sidecar and produces the native installers under `apps/desktop/src-tauri/target/release/bundle/`. To build the Linux packages without a local Rust toolchain, run `make desktop-linux` (Docker). See [apps/desktop](apps/desktop/README.md).
 
+### Mobile apps (iOS, Android)
+
+The phone apps connect to your ThingPrism server (Docker or desktop) and show its web UI, laid out for phones with a tab bar and iOS-style navigation; they keep no data of their own. The same layout is used when you open ThingPrism in a phone browser. Download them from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest), then enter the address you open ThingPrism at in a browser. To connect from a phone on your home network, start the server with `THINGPRISM_BIND=0.0.0.0`.
+
+- **iOS**: the `.ipa` is not signed. Sign it yourself before installing, with a self-signing app on the phone, AltStore or Sideloadly with your Apple ID, or your own certificate.
+- **Android**: install the `.apk`; allow your browser or file manager to install apps when Android asks.
+
+To build them yourself, see [apps/mobile](apps/mobile/README.md).
+
 ### Development
 
 ```bash
@@ -245,7 +254,8 @@ Run `make help` for every target.
 thingprism/
 ├── apps/
 │   ├── web/                # Web UI (Vue 3, Naive UI); src/features/<name>/ holds one product area
-│   └── desktop/            # Desktop shell (Tauri 2) that runs the server as a sidecar
+│   ├── desktop/            # Desktop shell (Tauri 2) that runs the server as a sidecar
+│   └── mobile/             # iOS and Android shell (Capacitor) that connects to a server
 ├── server/
 │   └── src/thingprism/
 │       ├── core/           # config, database, IDs, errors, security, migrations
