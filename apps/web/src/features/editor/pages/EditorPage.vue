@@ -10,7 +10,7 @@ import DocumentTabs from '@/features/variants/components/DocumentTabs.vue'
 import EditorSession from '../components/EditorSession.vue'
 
 const route = useRoute()
-const { workspaceId, workspace, canEdit } = useWorkspace()
+const { workspaceId, workspace, canEdit, has } = useWorkspace()
 const workId = computed(() => String(route.params.workId))
 const work = useWork(workspaceId, workId)
 const documentId = computed(() => work.data.value?.master_document_id)
@@ -31,7 +31,7 @@ const documentId = computed(() => work.data.value?.master_document_id)
     :workspace-name="workspace?.name ?? ''"
     :work-id="workId"
     :document-id="documentId"
-    :can-use-assistant="canEdit"
+    :can-use-assistant="canEdit && has('ai')"
   >
     <template #tabs><DocumentTabs :workspace-id="workspaceId" :work-id="workId" :current="documentId" /></template>
   </EditorSession>

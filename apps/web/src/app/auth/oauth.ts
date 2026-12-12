@@ -1,6 +1,6 @@
 import { IconBrandGithub, IconBrandGoogle } from '@tabler/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
-import type { Component } from 'vue'
+import { computed, toValue, type Component, type MaybeRefOrGetter } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
@@ -22,6 +22,7 @@ const ERRORS: Record<string, string> = {
   no_account: '没有找到与这个账号对应的用户。请先用邮箱和密码登录，在「设置 → 登录方式」中绑定后再使用，或联系管理员。',
   no_verified_email: '这个账号没有已验证的邮箱，无法确认是谁。请先用邮箱和密码登录，在「设置 → 登录方式」中绑定。',
   account_disabled: '账号已停用，请联系管理员。',
+  account_pending: '账号正在等待管理员审核，通过后就可以登录。',
   identity_taken: '这个账号已经绑定了其他用户。',
   other_account_linked: '已经绑定了另一个同类账号，请先解除绑定。',
 }
@@ -35,12 +36,15 @@ export function withoutOAuthParams(query: LocationQuery): LocationQueryRaw {
   return Object.fromEntries(Object.entries(query).filter(([key]) => !key.startsWith('oauth_')))
 }
 
-/** Whether people may sign up, and with which address domains. */
-/** Whether sign-up is open. Read again whenever a page needs it: an admin may change it at any time. */
-export function useRegistration() {
+/**
+ * Whether a visitor may sign up (with the code of the sign-up link they opened, if any), whether an
+ * emailed code and an admin's approval are needed, and which address domains are allowed. Read
+ * again whenever a page needs it: an admin may change it at any time.
+ */
+export function useRegistration(invite: MaybeRefOrGetter<string | undefined> = undefined) {
   return useQuery({
-    queryKey: ['registration'],
-    queryFn: () => unwrap(api.GET('/api/register')),
+    queryKey: computed(() => ['registration', toValue(invite) ?? '']),
+    queryFn: () => unwrap(api.GET('/api/register', { params: { query: { invite: toValue(invite) || undefined } } })),
   })
 }
 

@@ -289,6 +289,30 @@
 
 没有做的部分（阶段二、三）：强制两步验证和敏感操作重新验证、日志封存和外送、新设备登录提醒、通行密钥、浏览器资料加密。只用测试里按 RFC 6238 算出的验证码验证过，没有在真机验证器上逐个试过；码的格式是各家验证器通用的 SHA-1、6 位、30 秒。
 
+### 发布合规与 AI 内容标识（账号运营第 0 期）
+
+**状态（2026-12-12）**：已完成。第 0 期还有执行节点浏览器加固（WebRTC 不绕过代理、页面不能访问本机和内网、权限一律拒绝、带密码的 SOCKS5 走本地中转），已在 #43 合并。设计见 docs/architecture.md「AI 生成内容标识」「发布前合规检查」「平台适配维护」，取舍见 docs/design-review.md 第 9 节。
+
+- **封面和发布选项**：由固定步骤完成（`integrations/platforms/base.py` 的 `set_cover`、`set_options`，每个平台的 `controls`）。设置后读回核对，页面上没有的选项交给人。模拟页面增加了封面区和选项组（tools/mock-platforms/README.md）。
+- **平台规则说明**：`catalog.py` 的 `automation_note`、`semi_recommended`。发布窗口按平台显示，选自动发布时额外提醒。
+- **AI 标记**：`works.ai_generated_at`、`ai_cleared_at`、`ai_cleared_by`（迁移 `0020`，按已有的 `ai_accept` 修订补标）。
+  - 作品页和平台稿编辑器显示「含 AI 生成内容」；新建的平台稿默认声明。
+  - 管理员可以去掉标记（`clearWorkAiLabel`），写入操作记录。
+- **合规检查**：`modules/platforms/compliance.py`。没声明 AI 在国内平台是错误，其余是要确认的提醒（`Issue.confirm`）。
+  - 接口：`POST /publish/check`（`checkPublish`），`PublishIn.confirmed`，没确认时返回 409 `needs_confirmation`。
+  - AI 任务的发布确认卡片列出这些提醒，批准即确认。
+- **测试**：
+  - `server/tests/test_compliance.py`：每条规则的正反例、声明选项、标记和去掉标记的权限与记录、确认后才入队、没声明不能发。
+  - `test_runner.py`：在真实 Chromium 里设封面和选项，页面没有的选项交给人。
+  - 浏览器测试 `e2e/tests/zz-publishing.spec.ts` 最后两步：
+    - 发布窗口说明原因，勾选确认后才能提交；
+    - 管理员去掉标记，操作记录里有这一条。
+- **局限**：
+  - 合规检查是按文字的规则匹配，会漏判或误判。
+  - AI 标记按作品、不按每张图或每段字。
+  - 快手、闲鱼没有 AI 声明选项，要在正文写明。
+  - 真实平台的选项名称以模拟页面为准，没有对真实页面核对过；平台改版时先改模拟页面，再改 `controls`。
+
 ## 旧系统回归依据
 
 下列路径和测试数字只适用于旧工作区。迁移时在新仓库记录实际执行的用例、环境和结果。

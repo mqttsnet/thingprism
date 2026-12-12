@@ -9,6 +9,7 @@ import {
 import { useSession } from './auth/session'
 import { featureRoutes, openRoutes, settingsRoutes } from './features'
 import { pageLabel, settingsTree, type NavEntry, type SettingsEntry } from './navigation'
+import { enabled, type Feature } from './workspaceFeatures'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -26,6 +27,8 @@ declare module 'vue-router' {
     title?: string
     /** On a phone the page fills the screen, without the tab bar (an editor). */
     immersive?: boolean
+    /** Workspace feature the page belongs to, stamped from its folder (see ./features.ts). */
+    feature?: Feature
   }
 }
 
@@ -94,8 +97,8 @@ export const router = createRouter({
 /** /settings opens the first settings page the member may see. */
 function firstSettingsPage(to: RouteLocationNormalized) {
   const session = useSession()
-  const role = session.workspaces.find((w) => w.id === to.params.workspaceId)?.role
-  const first = settingsTree(router.getRoutes(), role, session.user?.is_superadmin)[0]?.pages[0]
+  const workspace = session.workspaces.find((w) => w.id === to.params.workspaceId)
+  const first = settingsTree(router.getRoutes(), workspace?.role, session.user?.platform_role, workspace?.features)[0]?.pages[0]
   return first ? { name: first.key, params: to.params } : { name: 'home', params: to.params }
 }
 
@@ -112,6 +115,11 @@ export async function guard(to: RouteLocationNormalized) {
   if (to.meta.public || to.name === 'root') {
     const workspaceId = session.defaultWorkspaceId
     return workspaceId ? { name: 'home', params: { workspaceId } } : true
+  }
+  if (to.meta.feature) {
+    // A bookmark or link into a feature this workspace has not been given: back to its home page.
+    const workspace = session.workspaces.find((w) => w.id === to.params.workspaceId)
+    if (workspace && !enabled(to.meta.feature, workspace.features)) return { name: 'home', params: { workspaceId: workspace.id } }
   }
   return true
 }

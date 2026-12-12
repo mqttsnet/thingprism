@@ -233,7 +233,7 @@ def test_server_wide_notices_reach_super_admins_in_every_workspace(
         "/api/admin/users",
         json={"email": "boss@example.com", "display_name": "另一位", "password": "another long password"},
     ).json()
-    client.patch(f"/api/admin/users/{created['id']}", json={"is_superadmin": True})
+    client.patch(f"/api/admin/users/{created['id']}", json={"platform_role": "superadmin"})
     with app.state.session_factory.begin() as session:
         told = service.notify_superadmins(
             session, Category.SYSTEM_UPDATE, title="发现新版本 0.0.5", link="/w/-/settings/about"

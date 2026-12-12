@@ -38,6 +38,7 @@ import {
   type Member,
   type MemberRole,
 } from '../api'
+import RoleMatrix from '../components/RoleMatrix.vue'
 
 /** Members and their roles; admins invite with a link and change roles. */
 const { workspaceId, role, isAdmin } = useWorkspace()
@@ -192,6 +193,10 @@ async function revoke(id: string) {
         </tbody>
       </table>
     </div>
+  </NCard>
+
+  <NCard size="small" class="block">
+    <RoleMatrix />
   </NCard>
 
   <NCard v-if="isAdmin" title="邀请" size="small" class="block">

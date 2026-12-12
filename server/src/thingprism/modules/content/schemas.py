@@ -122,6 +122,8 @@ class WorkSummary(BaseModel):
     revision_count: int
     created_at: datetime
     updated_at: datetime
+    ai_generated: bool
+    """The work contains AI-generated content: an AI suggestion was accepted in it (含 AI 生成内容)."""
 
 
 class WorkPage(BaseModel):
@@ -153,6 +155,8 @@ class DraftOut(BaseModel):
     issues: list[Issue]
     """Platform versions: what the platform would refuse or what is worth a look."""
     upstream: Upstream | None
+    ai_generated: bool
+    """The work contains AI-generated content: an AI suggestion was accepted in it (含 AI 生成内容)."""
 
 
 class DraftIn(BaseModel):
@@ -264,6 +268,8 @@ class VariantReview(BaseModel):
     behind: bool
     """The master changed after this version was made from it."""
     saved: bool
+    ai_generated: bool
+    """The work contains AI-generated content: an AI suggestion was accepted in it (含 AI 生成内容)."""
 
 
 class Publication(BaseModel):
@@ -284,3 +290,5 @@ class Publication(BaseModel):
     video: AssetRef | None
     fields: Fields
     issues: list[Issue]
+    ai_generated: bool
+    """The work contains AI-generated content: an AI suggestion was accepted in it (含 AI 生成内容)."""

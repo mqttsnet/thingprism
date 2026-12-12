@@ -1,10 +1,11 @@
 import re
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from .base import (
     CHALLENGE,
     LOGIN_GATE,
     Challenge,
+    Control,
     Handoff,
     Hooks,
     LoginRequired,
@@ -33,6 +34,9 @@ class Adapter:
     signed_in: re.Pattern[str] = re.compile(r"$^")
     receipt_seconds: float = 50
     """How long to wait for the platform's success message after clicking 发布."""
+    controls: ClassVar[dict[str, Control]] = {}
+    """The post options the publishing page offers (visibility, download, declaration) and how
+    each choice is labelled there. An option the page does not offer hands the page to a person."""
 
     def __init__(self, origin: str | None = None) -> None:
         origin = (origin or self.default_origin).rstrip("/")

@@ -37,6 +37,7 @@ import BrandLogo from './BrandLogo.vue'
 import CommandPalette from './CommandPalette.vue'
 import { featureCommands, runCommand, type CommandContext } from './commands'
 import { atLeast, navTree, ROLE_LABELS, type Role } from './navigation'
+import { enabled } from './workspaceFeatures'
 import { pickFiles } from './pickFiles'
 import PhoneShell from './phone/PhoneShell.vue'
 import { usePhone } from './phone/platform'
@@ -59,6 +60,7 @@ const shortcut = isMac ? '⌘K' : 'Ctrl K'
 const workspaceId = computed(() => String(route.params.workspaceId))
 const workspace = computed(() => session.workspaces.find((w) => w.id === workspaceId.value))
 const role = computed(() => workspace.value?.role)
+const isSuperAdmin = computed(() => session.user?.platform_role === 'superadmin')
 const workspaceOptions = computed(() => session.workspaces.map((w) => ({ label: w.name, value: w.id })))
 
 function icon(component: Component, size = 20) {
@@ -67,7 +69,7 @@ function icon(component: Component, size = 20) {
 
 // ---------------------------------------------------------------- navigation
 
-const tree = computed(() => navTree(router.getRoutes(), role.value))
+const tree = computed(() => navTree(router.getRoutes(), role.value, workspace.value?.features))
 
 const menuOptions = computed<MenuOption[]>(() =>
   tree.value.map((section) =>
@@ -130,7 +132,9 @@ function switchWorkspace(id: string) {
 
 const context = computed<CommandContext>(() => ({ workspaceId: workspaceId.value, router, pickFiles }))
 const createCommands = computed(() =>
-  featureCommands.filter((c) => c.group === 'create' && atLeast(role.value, c.minRole)),
+  featureCommands.filter(
+    (c) => c.group === 'create' && atLeast(role.value, c.minRole) && enabled(c.feature, workspace.value?.features),
+  ),
 )
 const createOptions = computed<DropdownOption[]>(() =>
   createCommands.value.map((c) => ({
@@ -237,7 +241,7 @@ async function onAccount(key: string) {
       />
 
       <div class="nav-footer">
-        <UpdateEntry v-if="session.user?.is_superadmin" :collapsed="collapsed" />
+        <UpdateEntry v-if="isSuperAdmin" :collapsed="collapsed" />
         <NMenu
           :class="['nav', { collapsed }]"
           :value="inSettings ? 'settings' : null"
@@ -312,8 +316,8 @@ async function onAccount(key: string) {
       </NLayoutContent>
     </NLayout>
 
-    <UpdateDialog v-if="session.user?.is_superadmin" />
-    <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :context="context" />
+    <UpdateDialog v-if="isSuperAdmin" />
+    <CommandPalette v-if="workspace" v-model:show="paletteOpen" :workspace-id="workspaceId" :role="role" :features="workspace.features" :context="context" />
     <template v-if="workspace">
       <component :is="part.component" v-for="part in shellBackground" :key="part.id" :workspace-id="workspaceId" />
     </template>

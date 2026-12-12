@@ -149,6 +149,67 @@ def test_an_image_note_with_several_pictures(mock: Mock, browser: browsers.Brows
     assert sent["title"] == "手作陶杯"
 
 
+@pytest.mark.parametrize(
+    ("platform", "options", "chosen"),
+    [
+        (
+            "douyin",
+            {"visibility": "private", "allow_download": "disallow", "declaration": "ai"},
+            {"visibility": "仅自己可见", "allow_download": "不允许", "declaration": "内容由AI生成"},
+        ),
+        ("kuaishou", {"allow_download": "disallow"}, {"visibility": "公开", "allow_download": "不允许"}),
+        (
+            "xiaohongshu",
+            {"declaration": "ai"},
+            {"visibility": "公开可见", "declaration": "笔记含AI合成内容"},
+        ),
+    ],
+)
+def test_the_cover_and_the_options_are_set_on_the_page(
+    platform: str,
+    options: dict[str, str],
+    chosen: dict[str, str],
+    mock: Mock,
+    browser: browsers.Browser,
+    tmp_path: Path,
+) -> None:
+    mock.control("login", platform=platform)
+    post = platforms.PostInput(
+        format="video",
+        title="春天的陶杯",
+        text="青色的釉面。",
+        tags=[],
+        video=_file(tmp_path, "cup.mp4"),
+        cover=_file(tmp_path, "cover.png", png_bytes(7)),
+        options=options,
+    )
+    hooks = Hooks()
+    receipt = _adapter(mock, platform).publish(browser.new_page(), post, hooks)
+    assert receipt.message == "发布成功"
+    [sent] = mock.state.posts[platform]
+    assert sent["cover"] == "cover.png"
+    assert sent["settings"] == chosen
+    assert "上传封面" in hooks.steps
+
+
+def test_an_option_the_page_does_not_offer_is_left_to_a_person(
+    mock: Mock, browser: browsers.Browser, tmp_path: Path
+) -> None:
+    mock.control("login", platform="kuaishou")
+    post = platforms.PostInput(
+        format="video",
+        title="陶杯",
+        text="釉色",
+        tags=[],
+        video=_file(tmp_path, "cup.mp4"),
+        options={"declaration": "ai"},
+    )
+    hooks = Hooks()
+    with pytest.raises(platforms.Handoff, match="发布选项需要在平台上设置"):
+        _adapter(mock, "kuaishou").publish(browser.new_page(), post, hooks)
+    assert hooks.asked == 0 and mock.state.posts["kuaishou"] == []
+
+
 def test_a_listing_is_filled_in_and_left_for_the_seller(
     mock: Mock, browser: browsers.Browser, tmp_path: Path
 ) -> None:

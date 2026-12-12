@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from thingprism.core.security import ClientMiddleware, SecurityHeadersMiddleware, current_client
 from thingprism.modules.identity import service as identity
 
-from .conftest import MEMBER_PASSWORD, OWNER, add_member, login_as
+from .conftest import OWNER, add_member, login_as
 
 MEMBER = "member@example.com"
 
@@ -79,20 +79,6 @@ def test_one_ip_address_is_locked_after_many_failures(
     assert locked["error"]["message"].startswith("这个网络的登录失败次数太多")
 
 
-def test_a_disabled_user_fails_like_a_wrong_password(
-    client: TestClient, app: FastAPI, workspace_id: str
-) -> None:
-    add_member(app, workspace_id, MEMBER, "editor")
-    member_id = client.get("/api/admin/users", params={"q": MEMBER}).json()["items"][0]["id"]
-    client.patch(f"/api/admin/users/{member_id}", json={"is_active": False})
-
-    response = attempt(TestClient(app), MEMBER, MEMBER_PASSWORD)
-
-    assert response["status"] == 401
-    assert response["error"]["code"] == "invalid_credentials"
-    assert events(client, failures=True)[0]["details"]["reason"] == "disabled"
-
-
 # ---------------------------------------------------------------- what is recorded, and who sees it
 
 
@@ -114,30 +100,122 @@ def test_sign_ins_and_account_changes_are_recorded(client: TestClient, app: Fast
     assert (login["actor_name"], login["email"]) == ("Owner", OWNER["email"])
 
 
-def test_super_admin_actions_are_recorded(client: TestClient, owner: dict) -> None:
+def test_platform_admin_actions_are_recorded(client: TestClient, owner: dict) -> None:
     created = client.post(
         "/api/admin/users",
         json={
             "email": "new@example.com",
             "display_name": "New",
             "password": "a long password",
-            "is_superadmin": False,
+            "platform_role": "admin",
         },
     ).json()
-    client.patch(f"/api/admin/users/{created['id']}", json={"is_active": False, "display_name": "New"})
-    client.put(f"/api/admin/users/{created['id']}/password", json={"password": "another long one"})
-    client.put("/api/admin/system/registration", json={"open": False, "domains": ["example.com"]})
+    user = f"/api/admin/users/{created['id']}"
+    client.patch(user, json={"status": "disabled", "platform_role": "user", "display_name": "New"})
+    client.put(f"{user}/password", json={"password": "another long one"})
+    space = client.post(f"{user}/workspaces", json={"name": "项目空间"}).json()["id"]
+    plan = {"features": ["content"], "max_members": 3, "max_accounts": None}
+    assert client.put(f"/api/admin/workspaces/{space}/plan", json=plan).status_code == 200
+    defaults = {"features": ["content", "ai"], "max_members": None, "max_accounts": 5}
+    assert client.put("/api/admin/workspace-defaults", json=defaults).status_code == 200
+    link = client.post("/api/admin/signup-links", json={"note": "活动", "max_uses": 10, "days": 7}).json()
+    client.delete(f"/api/admin/signup-links/{link['id']}")
+    registration = {
+        "mode": "open",
+        "email_verification": False,
+        "approval_required": True,
+        "domains": ["example.com"],
+    }
+    assert client.put("/api/admin/system/registration", json=registration).status_code == 200
+    waiting = {}
+    for email in ("wait@example.com", "nope@example.com"):
+        signed_up = TestClient(client.app).post(
+            "/api/register", json={"email": email, "display_name": "W", "password": "a long password"}
+        )
+        assert signed_up.json()["pending"] is True, signed_up.text
+        waiting[email] = signed_up.json()["user"]["id"]
+    client.post(f"/api/admin/users/{waiting['wait@example.com']}/approve")
+    client.delete(f"/api/admin/users/{waiting['nope@example.com']}")
 
     recorded = [
         (e["action"], e["email"], e["actor_name"], e["details"])
         for e in reversed(events(client, group="admin"))
     ]
     assert recorded == [
-        ("admin.user_created", "new@example.com", "Owner", {"is_superadmin": False}),
-        ("admin.user_updated", "new@example.com", "Owner", {"is_active": False}),
+        ("admin.user_created", "new@example.com", "Owner", {"platform_role": "admin"}),
+        ("admin.user_updated", "new@example.com", "Owner", {"platform_role": "user", "status": "disabled"}),
         ("admin.password_reset", "new@example.com", "Owner", {}),
-        ("admin.registration_changed", "", "Owner", {"open": False, "domains": ["example.com"]}),
+        ("admin.workspace_created", "new@example.com", "Owner", {"workspace_id": space, "name": "项目空间"}),
+        ("admin.workspace_plan_changed", "", "Owner", {"workspace_id": space, "name": "项目空间", **plan}),
+        ("admin.workspace_defaults_changed", "", "Owner", defaults),
+        (
+            "admin.signup_link_created",
+            "",
+            "Owner",
+            {"link_id": link["id"], "note": "活动", "max_uses": 10, "days": 7},
+        ),
+        ("admin.signup_link_revoked", "", "Owner", {"link_id": link["id"], "note": "活动", "used_count": 0}),
+        ("admin.registration_changed", "", "Owner", registration),
+        ("admin.user_approved", "wait@example.com", "Owner", {}),
+        ("admin.user_rejected", "nope@example.com", "Owner", {}),
     ]
+    signups = [(e["email"], e["details"]) for e in reversed(events(client, group="auth"))]
+    assert ("wait@example.com", {"method": "form", "link_id": None, "pending": True}) in signups
+    labels = {e["action"]: e["action_label"] for e in events(client, group="admin")}
+    assert labels["admin.workspace_plan_changed"] == "修改工作区功能与上限"
+
+
+def test_pending_and_disabled_sign_ins_say_so_only_with_the_right_password(
+    client: TestClient, app: FastAPI, owner: dict
+) -> None:
+    created = client.post(
+        "/api/admin/users",
+        json={"email": "off@example.com", "display_name": "Off", "password": "a long password"},
+    ).json()
+    client.patch(f"/api/admin/users/{created['id']}", json={"status": "disabled"})
+    open_with_approval = {
+        "mode": "open",
+        "email_verification": False,
+        "approval_required": True,
+        "domains": [],
+    }
+    assert client.put("/api/admin/system/registration", json=open_with_approval).status_code == 200
+    signed_up = TestClient(app).post(
+        "/api/register",
+        json={"email": "wait@example.com", "display_name": "W", "password": "a long password"},
+    )
+    assert signed_up.json()["pending"] is True, signed_up.text
+
+    visitor = TestClient(app)
+    for email, code in (("off@example.com", "account_disabled"), ("wait@example.com", "account_pending")):
+        assert attempt(visitor, email, "wrong password")["error"]["code"] == "invalid_credentials"
+        refused = attempt(visitor, email, "a long password")
+        assert (refused["status"], refused["error"]["code"]) == (403, code)
+    # No second step and no session for them.
+    assert "tp_session" not in visitor.cookies
+    assert "tp_mfa" not in visitor.cookies
+    reasons = [e["details"]["reason"] for e in reversed(events(client, failures=True))]
+    assert reasons == ["wrong_password", "disabled", "wrong_password", "pending"]
+
+
+def test_a_locked_address_is_refused_before_its_status_is_told(
+    client: TestClient, app: FastAPI, owner: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Limits come first: once an address is locked, even the right password tells nothing about
+    # the account.
+    monkeypatch.setattr(identity, "LOGIN_FAILURES_PER_EMAIL", 2)
+    created = client.post(
+        "/api/admin/users",
+        json={"email": "off@example.com", "display_name": "Off", "password": "a long password"},
+    ).json()
+    client.patch(f"/api/admin/users/{created['id']}", json={"status": "disabled"})
+    visitor = TestClient(app)
+    for _ in range(2):
+        attempt(visitor, "off@example.com", "wrong password")
+
+    locked = attempt(visitor, "off@example.com", "a long password")
+
+    assert (locked["status"], locked["error"]["code"]) == (429, "login_locked")
 
 
 def test_only_super_admins_read_the_log_and_people_see_their_own(

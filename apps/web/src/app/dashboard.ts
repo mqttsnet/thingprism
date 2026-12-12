@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
 import type { Role } from './navigation'
+import { fromModules, type Feature } from './workspaceFeatures'
 
 /**
  * The 工作台 (home) page is assembled from what features offer in `src/features/<name>/dashboard.ts`:
@@ -11,7 +12,8 @@ import type { Role } from './navigation'
  * - `steps`: the 开始使用 checklist, shown until every step is done or the member hides it;
  * - `panels`: a card with its own component (继续编辑, 接下来的发布…).
  *
- * A new product area adds its own file; the home page does not change.
+ * A new product area adds its own file; the home page does not change. Each item carries the
+ * `feature` of its folder (./workspaceFeatures.ts) and is left out where that feature is off.
  */
 
 /** A number, with an optional second line and the last few days for a small trend line. */
@@ -30,6 +32,7 @@ export interface DashboardStat {
   tone?: 'primary' | 'secondary' | 'success' | 'warning' | 'info'
   order?: number
   minRole?: Role
+  feature?: Feature
   fetch: (workspaceId: string) => Promise<number | StatValue>
   to: (workspaceId: string) => RouteLocationRaw
 }
@@ -51,6 +54,7 @@ export interface AttentionSource {
   id: string
   order?: number
   minRole?: Role
+  feature?: Feature
   /** Only the lines with something to do; an empty list when all is well. */
   fetch: (workspaceId: string) => Promise<AttentionItem[]>
 }
@@ -62,6 +66,7 @@ export interface SetupStep {
   order?: number
   /** Who can complete the step; others see it with `waitingHint`. */
   doneBy?: Role
+  feature?: Feature
   waitingHint?: string
   check: (workspaceId: string) => Promise<boolean>
   action: { label: string; command?: string; to?: (workspaceId: string) => RouteLocationRaw }
@@ -72,6 +77,7 @@ export interface DashboardPanel {
   title: string
   order?: number
   minRole?: Role
+  feature?: Feature
   /** `wide` panels take two thirds of the row on large screens. */
   wide?: boolean
   component: Component
@@ -84,16 +90,14 @@ interface DashboardModule {
   panels?: DashboardPanel[]
 }
 
-const modules = Object.values(
-  import.meta.glob<DashboardModule>('../features/*/dashboard.ts', { eager: true }),
-)
+const modules = import.meta.glob<DashboardModule>('../features/*/dashboard.ts', { eager: true })
 
 const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order ?? 99) - (b.order ?? 99)
 
-export const attentionSources = modules.flatMap((m) => m.attention ?? []).sort(byOrder)
-export const dashboardStats = modules.flatMap((m) => m.stats ?? []).sort(byOrder)
-export const setupSteps = modules.flatMap((m) => m.steps ?? []).sort(byOrder)
-export const dashboardPanels = modules.flatMap((m) => m.panels ?? []).sort(byOrder)
+export const attentionSources = fromModules(modules, (m) => m.attention).sort(byOrder)
+export const dashboardStats = fromModules(modules, (m) => m.stats).sort(byOrder)
+export const setupSteps = fromModules(modules, (m) => m.steps).sort(byOrder)
+export const dashboardPanels = fromModules(modules, (m) => m.panels).sort(byOrder)
 
 export function statValue(value: number | StatValue | undefined): StatValue | undefined {
   return typeof value === 'number' ? { value } : value

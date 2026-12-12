@@ -9,8 +9,8 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, Conflict
 from thingprism.integrations.storage import LocalBlobStore
 from thingprism.modules.publishing import service as publishing
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.schemas import Feature, Role
+from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
 from . import service
 from .schemas import (
@@ -32,9 +32,15 @@ from .schemas import (
     WorkUpdate,
 )
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["content"], responses=ERROR_RESPONSES)
+router = APIRouter(
+    dependencies=[Depends(requires_feature(Feature.CONTENT))],
+    prefix="/api/workspaces/{workspace_id}",
+    tags=["content"],
+    responses=ERROR_RESPONSES,
+)
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Editor = Annotated[WorkspaceContext, Depends(require_role(Role.EDITOR))]
+Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
 
 
 def blob_store(request: Request) -> LocalBlobStore:
@@ -66,6 +72,12 @@ def get_work(work_id: uuid.UUID, ctx: Viewer, session: DB) -> WorkDetail:
 @router.patch("/works/{work_id}", operation_id="updateWork")
 def update_work(work_id: uuid.UUID, body: WorkUpdate, ctx: Editor, session: DB) -> WorkDetail:
     return service.update_work(session, ctx, work_id, body)
+
+
+@router.post("/works/{work_id}/ai-label/clear", operation_id="clearWorkAiLabel")
+def clear_ai_label(work_id: uuid.UUID, ctx: Admin, session: DB) -> WorkDetail:
+    """Remove the 含 AI 生成内容 label (admins only; recorded in the audit log)."""
+    return service.clear_ai_label(session, ctx, work_id)
 
 
 @router.post("/works/{work_id}/variants", operation_id="createVariants")

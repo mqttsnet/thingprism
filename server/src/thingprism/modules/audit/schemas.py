@@ -52,6 +52,7 @@ ACTION_LABELS: dict[str, str] = {
     "runner.deleted": "删除执行节点",
     "publish.enqueued": "加入发布队列",
     "legacy.imported": "从旧版导入",
+    "content.ai_label_cleared": "去掉 AI 生成内容标记",
     "publish.cancelled": "取消发布",
     "publish.retried": "重试发布",
     "publish.rescheduled": "修改发布时间",
@@ -136,7 +137,14 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "admin.user_updated": "修改用户",
     "admin.password_reset": "重置密码",
     "admin.mfa_reset": "重置两步验证",
+    "admin.user_approved": "通过注册审核",
+    "admin.user_rejected": "拒绝注册",
+    "admin.workspace_created": "为用户新建工作区",
     "admin.registration_changed": "修改注册设置",
+    "admin.signup_link_created": "新建注册链接",
+    "admin.signup_link_revoked": "作废注册链接",
+    "admin.workspace_plan_changed": "修改工作区功能与上限",
+    "admin.workspace_defaults_changed": "修改新工作区默认设置",
     "system.setup": "首次初始化",
 }
 

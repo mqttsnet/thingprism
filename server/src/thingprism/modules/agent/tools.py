@@ -36,6 +36,7 @@ from thingprism.modules.insights import service as insights
 from thingprism.modules.metrics import service as metrics
 from thingprism.modules.metrics.schemas import METRIC_LABELS, SOURCE_LABELS, Metric, MetricPoint
 from thingprism.modules.platforms import service as platforms
+from thingprism.modules.platforms.schemas import Issue
 from thingprism.modules.publishing import service as publishing
 from thingprism.modules.publishing.schemas import (
     JobRetryIn,
@@ -47,7 +48,7 @@ from thingprism.modules.publishing.schemas import (
 )
 from thingprism.modules.research import service as research
 from thingprism.modules.research.schemas import NoteCreate
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace.schemas import FEATURE_LABELS, ROLE_LABELS, ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .schemas import Risk
@@ -109,6 +110,8 @@ class Tool:
     summarize: Callable[[ToolContext, Any], str] | None = None
     limit: int = 8_000
     """Longest result text the model gets back from one call."""
+    feature: Feature | None = None
+    """The workspace feature whose data it reads or changes; None for what every workspace has."""
 
     def schema(self) -> dict[str, Any]:
         return _clean(self.args.model_json_schema())
@@ -116,8 +119,16 @@ class Tool:
     def spec(self) -> ToolSpec:
         return ToolSpec(name=self.name, description=self.description, parameters=self.schema())
 
-    def allowed(self, role: Role) -> bool:
-        return ROLE_RANK[role] >= ROLE_RANK[self.min_role]
+    def allowed(self, ctx: WorkspaceContext) -> bool:
+        return self.refusal(ctx) is None
+
+    def refusal(self, ctx: WorkspaceContext) -> str | None:
+        """Why ``ctx`` may not use the tool, or None."""
+        if self.feature is not None and self.feature not in ctx.features:
+            return f"这个工作区没有开通「{FEATURE_LABELS[self.feature]}」"
+        if ROLE_RANK[ctx.role] < ROLE_RANK[self.min_role]:
+            return f"「{self.title}」需要{ROLE_LABELS[self.min_role]}及以上角色"
+        return None
 
 
 def _clean(schema: Any) -> Any:
@@ -796,6 +807,12 @@ class Publish(Args):
     )
 
 
+def _confirmations(t: ToolContext, a: Publish) -> list[Issue]:
+    """The compliance warnings the approval card shows; approving it confirms them."""
+    v = content.variant_review(t.session, t.ctx, a.variant_id)
+    return publishing.confirmations(v.platform, v.issues, len(dict.fromkeys(a.account_ids)))
+
+
 def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
     targets = len(dict.fromkeys(a.account_ids))
     if t.budget is not None and t.budget.published + targets > MAX_PUBLISH_TARGETS:
@@ -812,6 +829,7 @@ def _publish(t: ToolContext, a: Publish) -> dict[str, Any]:
             start_at=parse_time(t, a.start_at),
             interval_minutes=a.interval_minutes,
             mode=a.mode,
+            confirmed=[i.code for i in _confirmations(t, a)],
         ),
     )
     if t.budget is not None and not result.replayed:
@@ -826,12 +844,14 @@ def _publish_summary(t: ToolContext, a: Publish) -> str:
     at = parse_time(t, a.start_at) if a.start_at.strip() else None
     when = f"{at.astimezone(_zone(t.timezone)):%m-%d %H:%M} 开始" if at else "立即"
     gap = f"，每个间隔 {a.interval_minutes} 分钟" if a.interval_minutes and len(a.account_ids) > 1 else ""
+    warnings = "".join(f"\n注意：{i.message}" for i in _confirmations(t, a))
     if a.mode == PublishMode.SEMI:
         return (
             f"把「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）填进 {who} 的发布页，"
-            f"{when}{gap}，停在发布前等你点发布"
+            f"{when}{gap}，停在发布前等你点发布{warnings}"
         )
-    return f"发布「{v.title or v.work_title}」（{platforms.platform_name(v.platform)}）到 {who}，{when}{gap}"
+    name = platforms.platform_name(v.platform)
+    return f"发布「{v.title or v.work_title}」（{name}）到 {who}，{when}{gap}{warnings}"
 
 
 def _job_label(t: ToolContext, job_id: uuid.UUID) -> str:
@@ -887,6 +907,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             ListWorks,
             _list_works,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "get_work",
@@ -896,6 +917,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             WorkRef,
             _get_work,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "list_variants",
@@ -905,6 +927,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             ListVariants,
             _list_variants,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "get_variant",
@@ -914,6 +937,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             VariantRef,
             _get_variant,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "list_platforms",
@@ -932,6 +956,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             ListAccounts,
             _list_accounts,
+            feature=Feature.ACCOUNTS,
         ),
         Tool(
             "list_publish_jobs",
@@ -941,6 +966,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             ListJobs,
             _list_jobs,
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "get_publish_job",
@@ -950,6 +976,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             JobRef,
             _get_job,
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "list_runners",
@@ -959,6 +986,7 @@ TOOLS: dict[str, Tool] = {
             Role.OPERATOR,
             NoArgs,
             _list_runners,
+            feature=Feature.ACCOUNTS,
         ),
         Tool(
             "publish_insights",
@@ -968,6 +996,7 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             InsightsArgs,
             _insights,
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "post_metrics",
@@ -979,6 +1008,7 @@ TOOLS: dict[str, Tool] = {
             MetricsArgs,
             _post_metrics,
             limit=20_000,
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "list_sources",
@@ -988,9 +1018,17 @@ TOOLS: dict[str, Tool] = {
             Role.VIEWER,
             ListSources,
             _list_sources,
+            feature=Feature.CONTENT,
         ),
         Tool(
-            "read_source", "阅读资料", "读取一条资料的正文。", Risk.READ, Role.VIEWER, SourceRef, _read_source
+            "read_source",
+            "阅读资料",
+            "读取一条资料的正文。",
+            Risk.READ,
+            Role.VIEWER,
+            SourceRef,
+            _read_source,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "web_search",
@@ -1000,6 +1038,7 @@ TOOLS: dict[str, Tool] = {
             Role.EDITOR,
             SearchArgs,
             _web_search,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "create_work",
@@ -1009,6 +1048,7 @@ TOOLS: dict[str, Tool] = {
             Role.EDITOR,
             CreateWork,
             _create_work,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "create_variants",
@@ -1018,6 +1058,7 @@ TOOLS: dict[str, Tool] = {
             Role.EDITOR,
             CreateVariants,
             _create_variants,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "propose_text",
@@ -1027,6 +1068,7 @@ TOOLS: dict[str, Tool] = {
             Role.EDITOR,
             ProposeText,
             _propose_text,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "save_note",
@@ -1036,6 +1078,7 @@ TOOLS: dict[str, Tool] = {
             Role.EDITOR,
             SaveNote,
             _save_note,
+            feature=Feature.CONTENT,
         ),
         Tool(
             "check_logins",
@@ -1045,6 +1088,7 @@ TOOLS: dict[str, Tool] = {
             Role.OPERATOR,
             AccountIds,
             _check_logins,
+            feature=Feature.ACCOUNTS,
         ),
         Tool(
             "pause_accounts",
@@ -1054,6 +1098,7 @@ TOOLS: dict[str, Tool] = {
             Role.OPERATOR,
             PauseAccounts,
             _pause_accounts,
+            feature=Feature.ACCOUNTS,
         ),
         Tool(
             "tag_accounts",
@@ -1063,6 +1108,7 @@ TOOLS: dict[str, Tool] = {
             Role.ADMIN,
             TagAccounts,
             _tag_accounts,
+            feature=Feature.ACCOUNTS,
         ),
         Tool(
             "publish",
@@ -1075,6 +1121,7 @@ TOOLS: dict[str, Tool] = {
             Publish,
             _publish,
             _publish_summary,
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "retry_publish",
@@ -1085,6 +1132,7 @@ TOOLS: dict[str, Tool] = {
             JobRef,
             _retry,
             lambda t, a: "重试 " + _job_label(t, a.job_id),
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "cancel_publish",
@@ -1095,6 +1143,7 @@ TOOLS: dict[str, Tool] = {
             JobRef,
             _cancel,
             lambda t, a: "取消 " + _job_label(t, a.job_id),
+            feature=Feature.PUBLISHING,
         ),
         Tool(
             "reschedule_publish",
@@ -1105,6 +1154,7 @@ TOOLS: dict[str, Tool] = {
             Reschedule,
             _reschedule,
             lambda t, a: f"把 {_job_label(t, a.job_id)} 改到 {a.start_at or '立即'}",
+            feature=Feature.PUBLISHING,
         ),
     ]
 }

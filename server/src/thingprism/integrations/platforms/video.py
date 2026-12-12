@@ -1,19 +1,25 @@
-"""Douyin and Kuaishou: one video, a title (Douyin) and a description, then 发布."""
+"""Douyin and Kuaishou: one video, a title (Douyin), a description, the cover and the post's
+options, then 发布."""
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from .adapter import Adapter
 from .base import (
+    Control,
     Handoff,
     Hooks,
     PostInput,
     Receipt,
     guard,
+    set_cover,
+    set_options,
     set_text,
     submit,
     unique,
     unique_input,
+    verify_cover,
+    verify_options,
     verify_text,
     visible_text,
     wait_until,
@@ -57,8 +63,9 @@ class VideoAdapter(Adapter):
         if title is not None:
             set_text(page, title, post.title, "标题")
         set_text(page, body, text, "描述")
-        if post.cover or post.options:
-            raise Handoff("已填好标题和描述。封面和发布选项需要在平台上设置，设置后手动点发布，再回来确认")
+        if post.cover:
+            set_cover(page, post.cover, hooks)
+        set_options(page, self.controls, post.options, hooks)
 
         hooks.progress("等待视频上传完成")
         button = page.get_by_role("button", name=PUBLISH_BUTTON).filter(visible=True)
@@ -76,6 +83,9 @@ class VideoAdapter(Adapter):
             if title is not None:
                 verify_text(title, post.title, "标题")
             verify_text(body, text, "描述")
+            if post.cover:
+                verify_cover(page)
+            verify_options(page, self.controls, post.options)
 
         hooks.progress("提交")
         return submit(page, button.first, hooks, check=check, hold=post.hold, seconds=self.receipt_seconds)
@@ -90,6 +100,15 @@ class Douyin(VideoAdapter):
     manage_path = "/creator-micro/content/manage"
     signed_in = re.compile(r"(内容管理|作品管理|数据中心)")
     gallery_hint = "抖音图文"
+    controls: ClassVar[dict[str, Control]] = {
+        "visibility": Control(
+            "可见范围", re.compile("谁可以看"), {"public": "公开", "private": "仅自己可见"}
+        ),
+        "allow_download": Control(
+            "下载权限", re.compile("保存权限|下载"), {"allow": "允许", "disallow": "不允许"}
+        ),
+        "declaration": Control("作品声明", re.compile("声明"), {"original": "原创", "ai": "内容由AI生成"}),
+    }
 
 
 class Kuaishou(VideoAdapter):
@@ -101,3 +120,9 @@ class Kuaishou(VideoAdapter):
     signed_in = re.compile(r"(内容管理|作品管理|数据中心)")
     has_title = False
     gallery_hint = "快手图文"
+    controls: ClassVar[dict[str, Control]] = {
+        "visibility": Control(
+            "可见范围", re.compile("谁可以看"), {"public": "公开", "private": "仅自己可见"}
+        ),
+        "allow_download": Control("下载权限", re.compile("下载"), {"allow": "允许", "disallow": "不允许"}),
+    }
