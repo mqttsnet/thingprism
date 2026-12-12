@@ -272,7 +272,8 @@ function keyOf(req: IncomingMessage): string {
   return String(req.headers['x-api-key'] ?? '') || (req.headers.authorization ?? '').replace(/^Bearer /, '')
 }
 
-/** A whole answer, with the scripted tool calls, in the protocol's own shape. */
+/** A whole answer, with the scripted tool calls, in the protocol's own shape. Every answer reports the
+ * same tokens, counted each protocol's way: 1,200 in (1,000 of them from the cache) and 80 out. */
 function whole(protocol: ChatRequest['protocol'], reply: ScriptedReply, n: number) {
   const calls = reply.calls ?? []
   if (protocol === 'anthropic') {
@@ -284,6 +285,7 @@ function whole(protocol: ChatRequest['protocol'], reply: ScriptedReply, n: numbe
         ...calls.map((c, i) => ({ type: 'tool_use', id: `toolu_${n}_${i}`, name: c.name, input: c.arguments })),
       ],
       stop_reason: calls.length ? 'tool_use' : 'end_turn',
+      usage: { input_tokens: 200, cache_read_input_tokens: 1000, output_tokens: 80 },
     }
   }
   const message: Record<string, unknown> = { role: 'assistant', content: reply.text || null }
@@ -294,7 +296,10 @@ function whole(protocol: ChatRequest['protocol'], reply: ScriptedReply, n: numbe
       function: { name: c.name, arguments: JSON.stringify(c.arguments) },
     }))
   }
-  return { choices: [{ index: 0, message, finish_reason: calls.length ? 'tool_calls' : 'stop' }] }
+  return {
+    choices: [{ index: 0, message, finish_reason: calls.length ? 'tool_calls' : 'stop' }],
+    usage: { prompt_tokens: 1200, completion_tokens: 80, prompt_tokens_details: { cached_tokens: 1000 } },
+  }
 }
 
 function openaiEvent(content: string): string {

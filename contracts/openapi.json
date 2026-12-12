@@ -10973,7 +10973,8 @@
           "user",
           "thought",
           "answer",
-          "tool"
+          "tool",
+          "model"
         ],
         "title": "StepKind",
         "type": "string"
@@ -11019,6 +11020,17 @@
               }
             ],
             "title": "Decided By Name"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
           },
           "error": {
             "anyOf": [
@@ -11139,7 +11151,8 @@
           "decided_at",
           "note",
           "created_at",
-          "finished_at"
+          "finished_at",
+          "duration_ms"
         ],
         "title": "StepOut",
         "type": "object"
@@ -11642,6 +11655,16 @@
             "title": "Updated At",
             "type": "string"
           },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "waiting": {
             "title": "Waiting",
             "type": "integer"
@@ -11672,6 +11695,7 @@
           "result",
           "stop_requested",
           "can_decide",
+          "usage",
           "steps"
         ],
         "title": "TaskDetail",
@@ -11859,6 +11883,40 @@
           "finished_at"
         ],
         "title": "TaskSummary",
+        "type": "object"
+      },
+      "TaskUsage": {
+        "description": "Tokens of all the task's model requests together. Input counts cached input; output counts\nreasoning.",
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model_calls": {
+            "title": "Model Calls",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_calls",
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens",
+          "reasoning_tokens"
+        ],
+        "title": "TaskUsage",
         "type": "object"
       },
       "TemplateOut": {

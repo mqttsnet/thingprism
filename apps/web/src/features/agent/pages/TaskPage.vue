@@ -18,7 +18,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
-import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { formatDateTime, formatTime, formatTokens } from '@/shared/lib/format'
 import { renderLight } from '@/shared/lib/markdown'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
@@ -52,6 +52,13 @@ const active = computed(() => !!task.data.value && ACTIVE.includes(task.data.val
 const working = computed(() => task.data.value?.status === 'running' || task.data.value?.status === 'queued')
 const mcp = computed(() => task.data.value?.source === 'mcp')
 const approvalLabel = computed(() => APPROVALS.find((a) => a.value === task.data.value?.approval)?.label)
+const usageTitle = computed(() => {
+  const usage = task.data.value?.usage
+  if (!usage) return ''
+  const parts = [`输入 ${usage.input_tokens}（其中缓存 ${usage.cached_input_tokens}）`, `输出 ${usage.output_tokens}`]
+  if (usage.reasoning_tokens) parts.push(`其中思考 ${usage.reasoning_tokens}`)
+  return parts.join(' · ')
+})
 
 const STEP_STATUS: Record<Step['status'], { label: string; tone: 'default' | 'info' | 'warning' | 'success' | 'error' }> = {
   queued: { label: '待执行', tone: 'default' },
@@ -165,6 +172,9 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
         <span>{{ approvalLabel }}</span>
       </template>
       <span v-if="task.data.value.schedule_name">定时：{{ task.data.value.schedule_name }}</span>
+      <span v-if="task.data.value.usage" data-testid="agent-usage" :title="usageTitle">
+        模型请求 {{ task.data.value.usage.model_calls }} 次 · {{ formatTokens(task.data.value.usage.input_tokens) }} → {{ formatTokens(task.data.value.usage.output_tokens) }} token
+      </span>
     </div>
 
     <NAlert v-if="task.data.value.status === 'failed' && task.data.value.error_message" type="error" :bordered="false" class="block">

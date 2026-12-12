@@ -37,6 +37,9 @@ class StepKind(enum.StrEnum):
     """Text the model wrote before calling tools."""
     ANSWER = "answer"
     TOOL = "tool"
+    MODEL = "model"
+    """One request to the model, with its tokens and timing. Part of the trace, not of the task page:
+    ``TaskDetail.steps`` leaves these out."""
 
 
 class StepStatus(enum.StrEnum):
@@ -153,6 +156,19 @@ class StepOut(BaseModel):
     note: str | None
     created_at: datetime
     finished_at: datetime | None
+    duration_ms: int | None
+    """How long a tool call took to run (waiting for a decision not counted)."""
+
+
+class TaskUsage(BaseModel):
+    """Tokens of all the task's model requests together. Input counts cached input; output counts
+    reasoning."""
+
+    model_calls: int
+    input_tokens: int
+    output_tokens: int
+    cached_input_tokens: int
+    reasoning_tokens: int
 
 
 class TaskSummary(BaseModel):
@@ -185,6 +201,7 @@ class TaskDetail(TaskSummary):
     stop_requested: bool
     can_decide: bool
     """The current member may approve or decline waiting steps."""
+    usage: TaskUsage | None
     steps: list[StepOut]
 
 
