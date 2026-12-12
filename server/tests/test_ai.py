@@ -202,6 +202,102 @@ def test_providers_speak_either_protocol_and_offer_several_models(
     assert trimmed.json()["models"] == ["writer-large", "x-1"]
 
 
+def test_a_service_offers_every_listed_model_unless_some_are_chosen(
+    client: TestClient, workspace_id: str, model: FakeModel
+) -> None:
+    ai = _ai(workspace_id)
+    listed = ["demo-model", "writer-large", "writer-mini"]
+    # Nothing chosen: every model the form read from the service is offered, the default first.
+    every = _provider(client, workspace_id, name="全部", model="writer-large", catalog=listed)
+    assert every["all_models"] is True
+    assert every["models"] == ["writer-large", "demo-model", "writer-mini"]
+    assert (every["catalog_count"], every["catalog_error"]) == (3, None)
+    assert every["catalog_at"] is not None
+    # Some chosen: only those, as before. Choosing one by one allows many more than before.
+    many = [f"m-{i:03}" for i in range(120)]
+    chosen = _provider(client, workspace_id, name="指定", model="m-000", models=many)
+    assert (chosen["all_models"], len(chosen["models"]), chosen["catalog_count"]) == (False, 120, 0)
+    only_default = _provider(client, workspace_id, name="只用默认", model="d", all_models=False)
+    assert only_default["models"] == ["d"]
+
+    status = client.get(f"{ai}/status").json()
+    offered = [(c["provider_name"], c["model"]) for c in status["choices"]]
+    assert offered[:3] == [("全部", "writer-large"), ("全部", "demo-model"), ("全部", "writer-mini")]
+    assert len(offered) == 3 + 120 + 1
+
+    # A model the service lists can be used in a conversation without choosing it first.
+    conversation = _conversation(client, workspace_id)
+    sent = _send(
+        client, workspace_id, conversation, text="你好", provider_id=every["id"], model="writer-mini"
+    )
+    assert sent.status_code == 201, sent.text
+    assert _wait(client, workspace_id, sent.json()["reply"]["id"])["model"] == "writer-mini"
+
+    # Switching to chosen models and back keeps each list.
+    picked = client.patch(
+        f"{ai}/providers/{every['id']}", json={"all_models": False, "models": ["writer-mini"]}
+    ).json()
+    assert (picked["models"], picked["selected_models"]) == (["writer-large", "writer-mini"], ["writer-mini"])
+    back = client.patch(f"{ai}/providers/{every['id']}", json={"all_models": True}).json()
+    assert back["models"] == ["writer-large", "demo-model", "writer-mini"]
+    assert back["selected_models"] == ["writer-mini"]
+    # Changing the default while every model is offered does not turn the list into chosen models.
+    default = client.patch(f"{ai}/providers/{every['id']}", json={"model": "demo-model"}).json()
+    assert default["models"] == ["demo-model", "writer-large", "writer-mini"]
+    assert default["selected_models"] == ["writer-large", "writer-mini"]
+
+
+def test_the_model_list_is_kept_and_refreshed_with_the_saved_key(
+    app: FastAPI, client: TestClient, workspace_id: str, model: FakeModel
+) -> None:
+    ai = _ai(workspace_id)
+    provider = _provider(client, workspace_id, models=["writer-mini"])
+    url = f"{ai}/providers/{provider['id']}/models"
+    empty = client.get(url).json()
+    assert empty == {"models": [], "fetched_at": None, "error": None, "stale": True}
+
+    refreshed = client.post(f"{url}/refresh")
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["models"] == ["demo-model", "writer-large", "writer-mini"]
+    assert (refreshed.json()["stale"], refreshed.json()["error"]) == (False, None)
+    assert model.paths[-1] == "GET /v1/models"
+    # Opening the form again shows the saved list without asking the service.
+    asked = len(model.paths)
+    assert client.get(url).json()["models"] == ["demo-model", "writer-large", "writer-mini"]
+    assert len(model.paths) == asked
+    assert client.get(f"{ai}/providers").json()[0]["catalog_count"] == 3
+
+    # The service adds a model: refreshing picks it up.
+    model.models = [*model.models, "writer-xl"]
+    assert "writer-xl" in client.post(f"{url}/refresh").json()["models"]
+
+    # A failed refresh keeps the previous list and says why.
+    client.patch(
+        f"{ai}/providers/{provider['id']}", json={"api_key": "sk-wrong-0000", "catalog": ["writer-mini"]}
+    )
+    failed = client.post(f"{url}/refresh").json()
+    assert failed["models"] == ["writer-mini"]
+    assert "API Key" in failed["error"]
+    assert client.get(f"{ai}/providers").json()[0]["catalog_error"] == failed["error"]
+
+    # Another address or key without a new list: the old list no longer applies.
+    moved = client.patch(f"{ai}/providers/{provider['id']}", json={"base_url": "https://other.model.test/v1"})
+    assert (moved.json()["catalog_count"], moved.json()["catalog_at"]) == (0, None)
+
+    # A service offering every model gets its list when its connection is checked.
+    every = _provider(client, workspace_id, name="全部")
+    assert (every["all_models"], every["catalog_count"]) == (True, 0)
+    checked = client.post(f"{ai}/providers/{every['id']}/check").json()
+    assert checked["check_ok"] is True
+    assert checked["catalog_count"] == 4
+    assert len(checked["models"]) == 5  # the default "demo" and the four listed
+
+    add_member(app, workspace_id, "editor@example.com", "editor")
+    login_as(client, "editor@example.com")
+    assert client.get(url).status_code == 403
+    assert client.post(f"{url}/refresh").status_code == 403
+
+
 def test_check_records_whether_the_model_answers(
     client: TestClient, workspace_id: str, model: FakeModel
 ) -> None:

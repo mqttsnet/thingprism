@@ -11,7 +11,8 @@ from thingprism.core.ids import uuid7
 
 class Provider(Timestamped, Base):
     """A model service of a workspace: protocol, address and key, a default model and the other models
-    members may pick in a conversation. The API key is sealed (``core.crypto``)."""
+    members may pick in a conversation (chosen ones, or every model the service lists). The API key is
+    sealed (``core.crypto``)."""
 
     __tablename__ = "ai_providers"
     __table_args__ = (UniqueConstraint("workspace_id", "name"),)
@@ -25,7 +26,14 @@ class Provider(Timestamped, Base):
     base_url: Mapped[str] = mapped_column(String(2048))
     model: Mapped[str] = mapped_column(String(200))
     models: Mapped[list[str]] = mapped_column(JSON, default=list)
-    """Models offered in conversations besides ``model`` (the default one)."""
+    """Models offered in conversations besides ``model`` (the default one), when ``all_models`` is off."""
+    all_models: Mapped[bool] = mapped_column(default=False)
+    """Offer every model of ``catalog`` instead of the chosen ``models``."""
+    catalog: Mapped[list[str]] = mapped_column(JSON, default=list)
+    """The models the service listed when last asked (``catalog_at``)."""
+    catalog_at: Mapped[datetime | None]
+    catalog_error: Mapped[str | None] = mapped_column(String(500))
+    """Why the last refresh of ``catalog`` failed; the previous list is kept."""
     api_key_sealed: Mapped[str | None] = mapped_column(Text)
     key_hint: Mapped[str] = mapped_column(String(16), default="")
     is_default: Mapped[bool] = mapped_column(default=False)
