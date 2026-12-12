@@ -64,6 +64,20 @@ class Risk(enum.StrEnum):
 RISK_LABELS = {Risk.READ: "查看", Risk.WRITE: "修改", Risk.PUBLISH: "发布"}
 
 
+class TaskSource(enum.StrEnum):
+    """Where a task came from."""
+
+    APP = "app"
+    """A member gave the goal in ThingPrism."""
+    SCHEDULE = "schedule"
+    MCP = "mcp"
+    """The changes an MCP client made with one access token on one day, and the calls waiting for a
+    member to approve them. No model runs it and it takes no follow-up."""
+
+
+TASK_SOURCE_LABELS = {TaskSource.APP: "AI 助手", TaskSource.SCHEDULE: "定时任务", TaskSource.MCP: "MCP"}
+
+
 class Approval(enum.StrEnum):
     PUBLISH = "publish"
     """Publishing waits for a member; everything else runs by itself."""
@@ -148,6 +162,7 @@ class TaskSummary(BaseModel):
     status_label: str
     template: str | None
     approval: Approval
+    source: TaskSource
     schedule_id: uuid.UUID | None
     schedule_name: str | None
     created_by: uuid.UUID
@@ -247,7 +262,8 @@ class ScheduleOut(BaseModel):
 
 
 class ToolResult(BaseModel):
-    """A tool call made outside an agent task (MCP)."""
+    """A tool call made by an MCP client. A call that waits for a member is ``ok`` with an output whose
+    ``status`` is ``waiting_approval``."""
 
     ok: bool
     output: dict[str, Any] | None = None

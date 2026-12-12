@@ -1745,6 +1745,28 @@
               }
             ],
             "title": "Target Type"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          },
+          "via_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Label"
           }
         },
         "required": [
@@ -1758,6 +1780,8 @@
           "account_id",
           "proxy_id",
           "details",
+          "via",
+          "via_label",
           "created_at"
         ],
         "title": "AuditEventOut",
@@ -1796,6 +1820,17 @@
         ],
         "title": "AuditPage",
         "type": "object"
+      },
+      "AuditSource": {
+        "description": "Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them.",
+        "enum": [
+          "member",
+          "agent",
+          "schedule",
+          "mcp"
+        ],
+        "title": "AuditSource",
+        "type": "string"
       },
       "Automation": {
         "enum": [
@@ -11562,6 +11597,9 @@
             ],
             "title": "Schedule Name"
           },
+          "source": {
+            "$ref": "#/components/schemas/TaskSource"
+          },
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
@@ -11616,6 +11654,7 @@
           "status_label",
           "template",
           "approval",
+          "source",
           "schedule_id",
           "schedule_name",
           "created_by",
@@ -11658,6 +11697,16 @@
         ],
         "title": "TaskPage",
         "type": "object"
+      },
+      "TaskSource": {
+        "description": "Where a task came from.",
+        "enum": [
+          "app",
+          "schedule",
+          "mcp"
+        ],
+        "title": "TaskSource",
+        "type": "string"
       },
       "TaskStatus": {
         "enum": [
@@ -11749,6 +11798,9 @@
             ],
             "title": "Schedule Name"
           },
+          "source": {
+            "$ref": "#/components/schemas/TaskSource"
+          },
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
@@ -11792,6 +11844,7 @@
           "status_label",
           "template",
           "approval",
+          "source",
           "schedule_id",
           "schedule_name",
           "created_by",
@@ -30158,7 +30211,7 @@
     },
     "/api/workspaces/{workspace_id}/audit": {
       "get": {
-        "description": "The workspace's audit log, newest first. Admins only.",
+        "description": "The workspace's audit log, newest first. Admins only. ``source`` keeps what members did on the\npages (``member``) or what was done through the AI assistant, a schedule or MCP.",
         "operationId": "listAuditEvents",
         "parameters": [
           {
@@ -30219,6 +30272,22 @@
                 }
               ],
               "title": "Actor Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
             }
           },
           {

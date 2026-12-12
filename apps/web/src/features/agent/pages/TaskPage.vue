@@ -50,6 +50,7 @@ const followUp = ref('')
 
 const active = computed(() => !!task.data.value && ACTIVE.includes(task.data.value.status))
 const working = computed(() => task.data.value?.status === 'running' || task.data.value?.status === 'queued')
+const mcp = computed(() => task.data.value?.source === 'mcp')
 const approvalLabel = computed(() => APPROVALS.find((a) => a.value === task.data.value?.approval)?.label)
 
 const STEP_STATUS: Record<Step['status'], { label: string; tone: 'default' | 'info' | 'warning' | 'success' | 'error' }> = {
@@ -158,8 +159,11 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
         {{ task.data.value.status_label }}
       </NTag>
       <span>{{ task.data.value.created_by_name }} · {{ formatDateTime(task.data.value.created_at) }}</span>
-      <span>{{ task.data.value.provider_name }} · {{ task.data.value.model }}</span>
-      <span>{{ approvalLabel }}</span>
+      <span v-if="mcp">外部 AI 客户端经 MCP 做的修改；发布类操作要在这里确认后才执行</span>
+      <template v-else>
+        <span>{{ task.data.value.provider_name }} · {{ task.data.value.model }}</span>
+        <span>{{ approvalLabel }}</span>
+      </template>
       <span v-if="task.data.value.schedule_name">定时：{{ task.data.value.schedule_name }}</span>
     </div>
 
@@ -253,10 +257,11 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
     </ol>
 
     <NAlert v-if="task.data.value.status === 'waiting'" type="warning" :bordered="false" class="block" :show-icon="false">
-      <IconAlertTriangle :size="16" /> 任务停在这里，等你确认上面的操作。
+      <IconAlertTriangle :size="16" />
+      {{ mcp ? 'MCP 客户端的操作等你确认，确认后立即执行，客户端可以查到结果。' : '任务停在这里，等你确认上面的操作。' }}
     </NAlert>
 
-    <NCard v-if="!active" size="small" class="follow">
+    <NCard v-if="!active && !mcp" size="small" class="follow">
       <NInput
         v-model:value="followUp"
         type="textarea"
