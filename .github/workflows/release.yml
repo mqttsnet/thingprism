@@ -10,14 +10,17 @@ name: Release
 #   desktop    the Desktop workflow: build and smoke-test the installers of every desktop target,
 #              then install and start each one on a clean runner. A release needs the macOS apps
 #              signed with a Developer ID and notarized, unless it is run with "unsigned-macos"
-#              ticked; a rehearsal accepts ad-hoc signed ones.
-#   assets     the complete set of installers and its SHA256SUMS.txt
+#              ticked, and the update packages signed with the project's update key; a rehearsal
+#              accepts ad-hoc signed apps and a throwaway key.
+#   assets     the complete set of installers, the update manifests the installed apps read
+#              (latest.json, scripts/release/updater-manifest.mjs) and SHA256SUMS.txt
 #   candidate  build the image for amd64 + arm64 once, push it by digest only
 #   verify     smoke test, browser e2e (SQLite and PostgreSQL) and upgrade rehearsals from the
 #              published images (scripts/upgrade-release.sh) on that digest, on both architectures
-#   release    once all of the above pass: a draft release with every installer and the checksums,
-#              read back byte for byte; then the Docker tags on the verified digest, read back; then
-#              the release goes public and is read back as users get it
+#   release    once all of the above pass: a draft release with every installer, the update
+#              manifests and the checksums, read back byte for byte; then the Docker tags on the
+#              verified digest, read back; then the release goes public and is read back as users
+#              and the installed apps get it
 #
 # Run without "publish" (on any branch), it is a rehearsal of all of the above that publishes
 # nothing. Problems that would stop a release are reported as warnings. The image is built on each
@@ -32,8 +35,9 @@ name: Release
 #
 # Repository secrets: DOCKERHUB_USERNAME, and DOCKERHUB_TOKEN (a Docker Hub access token with
 # read and write access to mqttsnet/thingprism); for the macOS apps APPLE_CERTIFICATE,
-# APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID. See
-# docs/release-maintenance.md.
+# APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID; for in-app updates
+# TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, whose public key is in
+# apps/desktop/src-tauri/tauri.conf.json. See docs/release-maintenance.md.
 
 on:
   push:
@@ -167,19 +171,24 @@ jobs:
     uses: ./.github/workflows/desktop.yml
     with:
       require-signed: ${{ needs.prepare.outputs.publish == 'true' && !inputs.unsigned-macos }}
-    # For signing and notarizing the macOS apps.
+      # Installed apps accept only packages signed with the key they trust, whatever unsigned-macos says.
+      require-update-key: ${{ needs.prepare.outputs.publish == 'true' }}
+    # For signing and notarizing the macOS apps, and signing the update packages.
     secrets:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   assets:
     needs: [prepare, desktop]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      PUBLISH: ${{ needs.prepare.outputs.publish }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
@@ -189,9 +198,25 @@ jobs:
           merge-multiple: true
       - name: Every desktop installer, and nothing else
         run: node scripts/release/desktop-assets.mjs check dist/release
+      # What the installed apps read to update themselves. Every signature is checked against the
+      # key the apps of this run trust: a package that fails here would be refused by every app.
+      - name: Update manifests
+        env:
+          PUBKEY: ${{ needs.desktop.outputs.updater-pubkey }}
+          KEY: ${{ needs.desktop.outputs.updater-key }}
+        run: |
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          node scripts/release/updater-manifest.mjs build dist/release "$download" dist/updater
+          node scripts/release/updater-manifest.mjs verify dist/updater dist/release "$download" "$PUBKEY"
+          if [ "$KEY" != repository ]; then
+            message="The update packages are signed with a throwaway key: installed apps would refuse them. Set TAURI_SIGNING_PRIVATE_KEY (docs/release-maintenance.md)."
+            if [ "$PUBLISH" = true ]; then echo "::error::$message"; exit 1; fi
+            echo "::warning::A release would stop here. $message"
+          fi
+          { echo "### Update manifests"; echo; echo '```json'; cat dist/updater/latest.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Checksums and download table
         run: |
-          (cd dist/release && sha256sum -- *) > dist/SHA256SUMS.txt
+          (cd dist/release && sha256sum -- *; cd ../updater && sha256sum -- *) > dist/SHA256SUMS.txt
           cat dist/SHA256SUMS.txt
           node scripts/release/desktop-assets.mjs notes dist/release \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" > dist/downloads.md
@@ -203,6 +228,7 @@ jobs:
           path: |
             dist/SHA256SUMS.txt
             dist/downloads.md
+            dist/updater/
 
   candidate:
     needs: prepare
@@ -320,6 +346,7 @@ jobs:
       - name: The installers are the ones that were checked
         run: |
           node scripts/release/desktop-assets.mjs check dist/release
+          cp dist/updater/*.json dist/release/
           (cd dist/release && sha256sum --check --strict ../SHA256SUMS.txt)
           cp dist/SHA256SUMS.txt dist/release/
 
@@ -413,9 +440,9 @@ jobs:
             echo
             guide="https://github.com/$GITHUB_REPOSITORY/blob/main/docs/release-maintenance.md"
             echo "<!-- lang:en -->"
-            echo "Docker: \`docker compose pull && docker compose up -d\`. Built from source: \`make update\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: install the new version over the old one; the app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance]($guide)."
+            echo "Docker: \`docker compose pull && docker compose up -d\`. Built from source: \`make update\`. The server backs up a SQLite database before migrating it (\`/data/backups\`); back up PostgreSQL with \`pg_dump\` first. Desktop: choose **Update now** in the app's update dialog (macOS, Windows and the Linux AppImage), or install the new version over the old one; \`.deb\` and \`.rpm\` are updated by installing the new package. The app backs up its database the same way, in the \`backups\` folder of its data folder. Downgrades are not supported. See [Release and maintenance]($guide)."
             echo "<!-- lang:zh-CN -->"
-            echo "Docker：\`docker compose pull && docker compose up -d\`。从源码构建：\`make update\`。服务在迁移前自动备份 SQLite 数据库（\`/data/backups\`）；PostgreSQL 请先用 \`pg_dump\` 备份。桌面版：直接安装新版本覆盖旧版本，数据库同样先备份到数据目录的 \`backups\` 文件夹。不支持降级。详见[更新与维护]($guide)。"
+            echo "Docker：\`docker compose pull && docker compose up -d\`。从源码构建：\`make update\`。服务在迁移前自动备份 SQLite 数据库（\`/data/backups\`）；PostgreSQL 请先用 \`pg_dump\` 备份。桌面版：在应用的更新对话框里点「立即更新」（macOS、Windows 和 Linux AppImage），或直接安装新版本覆盖旧版本；\`.deb\` 和 \`.rpm\` 安装新的软件包即可。数据库同样先备份到数据目录的 \`backups\` 文件夹。不支持降级。详见[更新与维护]($guide)。"
             echo "<!-- lang:* -->"
             echo "<!-- /install -->"
             echo
@@ -493,6 +520,13 @@ jobs:
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: ./scripts/release/verify-github-release.sh "$TAG" dist/release --public
+      # The apps look for updates on the latest release: a prerelease is never offered to them.
+      - name: Read the update manifests back as the installed apps get them
+        if: env.PUBLISH == 'true'
+        run: |
+          flags=()
+          if [ "$PRERELEASE" != true ]; then flags+=(--latest); fi
+          node scripts/release/updater-manifest.mjs verify-public dist/updater "$GITHUB_REPOSITORY" "$TAG" "${flags[@]}"
 
       - name: Delete the rehearsal draft
         if: always() && env.PUBLISH != 'true'

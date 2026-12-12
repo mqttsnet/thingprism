@@ -16,6 +16,15 @@ name: Desktop
 # install test then requires Gatekeeper to accept the download. Without them the app is ad-hoc
 # signed, which Gatekeeper blocks until the user allows it, and a release refuses to publish it.
 # Windows builds are not signed: SmartScreen warns once.
+#
+# In-app updates: every build signs its update packages (the macOS app archive, the Windows
+# installers, the AppImage) with the update key, so that the installed app accepts them. With the
+# repository secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD that is the
+# project's key, whose public half is plugins.updater.pubkey in apps/desktop/src-tauri/tauri.conf.json
+# (docs/release-maintenance.md). Without them (pull requests from forks, a repository that has not
+# set the key yet) the run generates a throwaway key and builds the apps to trust it instead: those
+# builds test the whole update path, and a release refuses them. The Linux x64 job also builds an
+# older copy of the app, which the Installers workflow updates to the new AppImage.
 
 on:
   pull_request:
@@ -37,12 +46,25 @@ on:
         description: "Fail unless the macOS apps are signed with a Developer ID and notarized."
         type: boolean
         default: false
+      require-update-key:
+        description: "Fail unless the update packages are signed with the repository's update key (a release)."
+        type: boolean
+        default: false
+    outputs:
+      updater-pubkey:
+        description: "The public key the apps of this run trust for updates (base64, as in tauri.conf.json)."
+        value: ${{ jobs.updater-key.outputs.pubkey }}
+      updater-key:
+        description: "repository: the project's update key signed this run. throwaway: a key generated for this run only."
+        value: ${{ jobs.updater-key.outputs.kind }}
     secrets:
       APPLE_CERTIFICATE: { required: false }
       APPLE_CERTIFICATE_PASSWORD: { required: false }
       APPLE_ID: { required: false }
       APPLE_PASSWORD: { required: false }
       APPLE_TEAM_ID: { required: false }
+      TAURI_SIGNING_PRIVATE_KEY: { required: false }
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: { required: false }
 
 permissions:
   contents: read
@@ -54,8 +76,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  updater-key:
+    name: Update key
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.key.outputs.kind }}
+      pubkey: ${{ steps.key.outputs.pubkey }}
+      # Only ever a throwaway key, never the repository's: that one goes from the secrets straight
+      # to the build steps.
+      throwaway-key: ${{ steps.key.outputs.throwaway-key }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: key
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          REQUIRE: ${{ inputs.require-update-key || false }}
+        run: |
+          pubkey="$(node scripts/release/updater-manifest.mjs pubkey)"
+          if [ "$HAS_KEY" = true ] && [ -n "$pubkey" ]; then
+            echo "Update packages are signed with the repository's key; the apps trust the public key in tauri.conf.json"
+            { echo "kind=repository"; echo "pubkey=$pubkey"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$HAS_KEY" = true ]; then
+            reason="TAURI_SIGNING_PRIVATE_KEY is set, but tauri.conf.json has no plugins.updater.pubkey: commit its public key"
+          else
+            reason="the repository has no update key (TAURI_SIGNING_PRIVATE_KEY)"
+          fi
+          if [ "$REQUIRE" = true ]; then
+            echo "::error::A release needs update packages signed with the repository's key: $reason. See docs/release-maintenance.md."
+            exit 1
+          fi
+          echo "::notice::Signing with a throwaway update key, which only this run's builds trust: $reason"
+          pnpm install --frozen-lockfile --filter @thingprism/desktop
+          pnpm --filter @thingprism/desktop exec tauri signer generate --ci -w "$RUNNER_TEMP/throwaway.key" > /dev/null
+          {
+            echo "kind=throwaway"
+            echo "pubkey=$(cat "$RUNNER_TEMP/throwaway.key.pub")"
+            echo "throwaway-key=$(cat "$RUNNER_TEMP/throwaway.key")"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }}
+    needs: updater-key
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -142,6 +210,17 @@ jobs:
           fi
           bash apps/desktop/scripts/macos-signing.sh import
 
+      # The update packages are signed, and the app trusts that key (see the top of this file).
+      - name: Update signing
+        shell: bash
+        env:
+          PUBKEY: ${{ needs.updater-key.outputs.pubkey }}
+        run: |
+          mkdir -p apps/desktop/.build
+          node -e 'const [pubkey] = process.argv.slice(1)
+            console.log(JSON.stringify({ bundle: { createUpdaterArtifacts: true }, plugins: { updater: { pubkey } } }))' \
+            "$PUBKEY" > apps/desktop/.build/updater.conf.json
+
       - name: Build the app
         working-directory: apps/desktop
         shell: bash
@@ -150,6 +229,8 @@ jobs:
           NOTARY_APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           NOTARY_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
           NOTARY_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.updater-key.outputs.kind == 'repository' && secrets.TAURI_SIGNING_PRIVATE_KEY || needs.updater-key.outputs.throwaway-key }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.updater-key.outputs.kind == 'repository' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
             # Tauri signs the app with the imported Developer ID instead of ad hoc, then has it
@@ -160,7 +241,7 @@ jobs:
           # Only this build's installers may end up in the release.
           rm -rf src-tauri/target/release/bundle
           for attempt in 1 2 3; do
-            pnpm exec tauri build --ci --bundles "$bundles" -- --locked && exit 0
+            pnpm exec tauri build --ci --bundles "$bundles" --config .build/updater.conf.json -- --locked && exit 0
             if [ "$RUNNER_OS" != macOS ] || [ "$attempt" = 3 ]; then exit 1; fi
             # Only the DMG step is flaky here, and a retry reuses the compiled app. Detach the scratch
             # images this build left mounted (not the runner's own, such as simulator runtimes) first.
@@ -216,6 +297,40 @@ jobs:
           path: dist/desktop/
           if-no-files-found: error
           # Installers are compressed already.
+          compression-level: 0
+
+      # The Installers workflow installs this copy and updates it to the AppImage above, as an
+      # installed app of an earlier release does: same update key, an older version, and update
+      # manifests looked up the same way, but at http://127.0.0.1:18790 (apps/desktop/scripts/updated.sh).
+      # It is never released: the artifact name keeps it out of the release's desktop-* set.
+      - name: An older copy to update from
+        if: matrix.target == 'linux-x64'
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          PUBKEY: ${{ needs.updater-key.outputs.pubkey }}
+        run: |
+          node -e 'const [pubkey] = process.argv.slice(1)
+            const local = "http://127.0.0.1:18790"
+            console.log(JSON.stringify({
+              version: "0.0.0",
+              bundle: { createUpdaterArtifacts: false },
+              plugins: { updater: {
+                pubkey,
+                endpoints: [`${local}/latest-{{target}}-{{arch}}-{{bundle_type}}.json`, `${local}/latest.json`],
+                dangerousInsecureTransportProtocol: true,
+              } },
+            }))' "$PUBKEY" > .build/older.conf.json
+          rm -rf src-tauri/target/release/bundle/appimage
+          pnpm exec tauri build --ci --bundles appimage --config .build/older.conf.json -- --locked
+          mkdir -p ../../dist/older
+          cp src-tauri/target/release/bundle/appimage/ThingPrism_0.0.0_amd64.AppImage ../../dist/older/
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'linux-x64'
+        with:
+          name: update-test-linux-x64
+          path: dist/older/
+          if-no-files-found: error
           compression-level: 0
 
       - name: Remove the signing keychain
