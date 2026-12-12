@@ -9,9 +9,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from thingprism.modules.agent.approvals import MCP_TOOLS
+from thingprism.modules.agent.capabilities import MCP_TOOLS, TOOLS
 from thingprism.modules.agent.schemas import Risk
-from thingprism.modules.agent.tools import TOOLS
 
 from .conftest import add_member, login_as
 from .fakes import FakeModel, Reply
