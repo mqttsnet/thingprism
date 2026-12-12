@@ -112,7 +112,7 @@ function jobsLink(query: Record<string, string>) {
     <NRadioGroup v-model:value="days" size="small">
       <NRadioButton v-for="p in PERIODS" :key="p.days" :value="p.days" :label="p.label" />
     </NRadioGroup>
-    <NSelect v-model:value="platform" :options="platformOptions" size="small" class="select" aria-label="平台" />
+    <NSelect v-model:value="platform" filterable :options="platformOptions" size="small" class="select" aria-label="平台" />
     <NSelect v-model:value="accountId" :options="accountOptions" size="small" class="select" aria-label="账号" filterable />
   </div>
 

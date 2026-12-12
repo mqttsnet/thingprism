@@ -4080,6 +4080,7 @@ dependencies = [
 name = "thingprism-desktop"
 version = "0.0.0"
 dependencies = [
+ "open",
  "serde",
  "serde_json",
  "tauri",

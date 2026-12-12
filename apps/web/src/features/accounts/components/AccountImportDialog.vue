@@ -317,9 +317,10 @@ function toLogin() {
 
       <div class="options">
         <span class="tp-muted">没写执行节点的</span>
-        <NSelect v-model:value="runnerId" :options="runnerOptions" size="small" class="pick" placeholder="默认节点" />
+        <NSelect v-model:value="runnerId" filterable :options="runnerOptions" size="small" class="pick" placeholder="默认节点" />
         <span class="tp-muted">没写代理的</span>
         <NSelect
+          filterable
           :value="proxyId ?? ''"
           :options="proxyOptions"
           size="small"

@@ -521,6 +521,7 @@ const optionValue = (key: string) => (form.fields[key] as string | undefined) ??
             <div v-if="platform.options.length" class="options">
               <NFormItem v-for="option in platform.options" :key="option.key" :label="option.label">
                 <NSelect
+                  filterable
                   :value="optionValue(option.key)"
                   :options="option.choices"
                   :aria-label="option.label"

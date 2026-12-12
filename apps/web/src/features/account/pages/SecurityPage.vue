@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconCopy, IconDeviceDesktop, IconDownload, IconShieldCheck } from '@tabler/icons-vue'
+import { IconCopy, IconDeviceDesktop, IconDownload, IconKey, IconShieldCheck } from '@tabler/icons-vue'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   NAlert,
@@ -16,7 +16,7 @@ import {
   NTag,
   useMessage,
 } from 'naive-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { securityDetails, securitySource } from '@/app/auth/securityEvents'
 import { useSession } from '@/app/auth/session'
@@ -25,7 +25,7 @@ import { saveFile } from '@/shared/lib/download'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
 import { describeUserAgent } from '@/shared/lib/userAgent'
 
-/** The signed-in user's own security: two-step sign-in, devices, and recent sign-in activity. */
+/** The signed-in user's own security: password, two-step sign-in, devices, and recent sign-in activity. */
 const session = useSession()
 const message = useMessage()
 const queryClient = useQueryClient()
@@ -57,6 +57,53 @@ async function refresh() {
 
 function failure(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback
+}
+
+// ---------------------------------------------------------------- password
+
+const MIN_PASSWORD = 10
+const changing = ref(false)
+const passwordForm = ref({ current: '', next: '', repeat: '' })
+const passwordError = ref('')
+const passwordWorking = ref(false)
+
+/** What is wrong with the new password before it is sent, or '' when it can go. */
+const passwordProblem = computed(() => {
+  const { next, repeat } = passwordForm.value
+  if (next && next.length < MIN_PASSWORD) return `新密码至少 ${MIN_PASSWORD} 位`
+  if (repeat && repeat !== next) return '两次输入的新密码不一样'
+  return ''
+})
+// The server's answer is about what was sent; editing a field starts over.
+watch(passwordForm, () => (passwordError.value = ''), { deep: true })
+const passwordReady = computed(
+  () => Boolean(passwordForm.value.current && passwordForm.value.next && passwordForm.value.repeat) && !passwordProblem.value,
+)
+
+function openPassword() {
+  passwordForm.value = { current: '', next: '', repeat: '' }
+  passwordError.value = ''
+  changing.value = true
+}
+
+async function changePassword() {
+  if (!passwordReady.value) return
+  passwordWorking.value = true
+  passwordError.value = ''
+  try {
+    await unwrap(
+      api.POST('/api/auth/password', {
+        body: { current_password: passwordForm.value.current, new_password: passwordForm.value.next },
+      }),
+    )
+    changing.value = false
+    await refresh()
+    message.success('密码已修改，其他设备已退出登录')
+  } catch (error) {
+    passwordError.value = failure(error, '修改失败，请稍后重试')
+  } finally {
+    passwordWorking.value = false
+  }
 }
 
 // ---------------------------------------------------------------- turning it on
@@ -197,6 +244,19 @@ const others = computed(() => (devices.data.value ?? []).filter((d) => !d.curren
 
 <template>
   <div class="sections">
+    <NCard title="登录密码" size="small" data-testid="password-card">
+      <div class="state">
+        <IconKey :size="28" stroke="1.6" class="tp-muted" />
+        <div>
+          <strong>用邮箱和密码登录</strong>
+          <div class="small tp-muted">定期更换、不和其他网站共用。修改后，除了这台设备，其他设备都会退出登录。</div>
+        </div>
+      </div>
+      <div class="actions">
+        <NButton size="small" secondary data-testid="change-password" @click="openPassword">修改密码</NButton>
+      </div>
+    </NCard>
+
     <NCard title="两步验证" size="small" data-testid="mfa-card">
       <NSpin :show="mfa.isLoading.value">
         <div v-if="mfa.data.value?.enabled" class="state">
@@ -299,6 +359,45 @@ const others = computed(() => (devices.data.value ?? []).filter((d) => !d.curren
   </div>
 
   <NModal
+    v-model:show="changing"
+    preset="card"
+    title="修改密码"
+    :mask-closable="!passwordWorking"
+    style="width: min(440px, 94vw)"
+  >
+    <NForm @submit.prevent="changePassword">
+      <NFormItem label="当前密码">
+        <NInput
+          v-model:value="passwordForm.current"
+          type="password"
+          show-password-on="click"
+          :input-props="{ autocomplete: 'current-password', 'aria-label': '当前密码' }"
+        />
+      </NFormItem>
+      <NFormItem :label="`新密码（至少 ${MIN_PASSWORD} 位）`">
+        <NInput
+          v-model:value="passwordForm.next"
+          type="password"
+          show-password-on="click"
+          :input-props="{ autocomplete: 'new-password', 'aria-label': '新密码' }"
+        />
+      </NFormItem>
+      <NFormItem label="再输入一次新密码">
+        <NInput
+          v-model:value="passwordForm.repeat"
+          type="password"
+          show-password-on="click"
+          :input-props="{ autocomplete: 'new-password', 'aria-label': '再输入一次新密码' }"
+        />
+      </NFormItem>
+      <NAlert v-if="passwordError || passwordProblem" type="error" :show-icon="false" class="error">
+        {{ passwordError || passwordProblem }}
+      </NAlert>
+      <NButton type="primary" block attr-type="submit" :loading="passwordWorking" :disabled="!passwordReady">修改密码</NButton>
+    </NForm>
+  </NModal>
+
+  <NModal
     :show="dialog !== null"
     preset="card"
     :title="dialog === 'disable' ? '关闭两步验证' : dialog === 'codes' ? '重新生成恢复码' : '开启两步验证'"
@@ -383,7 +482,6 @@ const others = computed(() => (devices.data.value ?? []).filter((d) => !d.curren
 .sections {
   display: grid;
   gap: 16px;
-  max-width: 920px;
 }
 
 .state,

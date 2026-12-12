@@ -265,6 +265,7 @@ async function onAccount(key: string) {
           </NButton>
           <NSelect
             v-if="workspaceOptions.length > 1"
+            filterable
             class="workspace-select"
             :value="workspaceId"
             :options="workspaceOptions"
@@ -490,8 +491,10 @@ kbd {
   font-weight: 600;
 }
 
+/* Wide enough that a large monitor is not mostly empty margin; text-heavy pages (the editor, chats)
+   keep their own narrower columns. */
 .page {
-  max-width: 1280px;
+  max-width: 1920px;
   margin: 0 auto;
   padding: 24px;
 }
