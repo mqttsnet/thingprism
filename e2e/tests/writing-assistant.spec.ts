@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test'
 
 import { MOCK_HOST, MOCK_MODELS, MOCK_PORT, MockServices, MODEL_KEY, MODEL_URL } from './mock-services'
-import { addModelService, addToSelect, captions, captionValues, draftSaved, editorBody, expect, insertImages, nav, newWork, openSelect, openWorkspace, png, test } from './support'
+import { addModelService, addToSelect, captions, captionValues, draftSaved, editorBody, expect, insertImages, nav, newWork, openWorkspace, png, test } from './support'
 
 /**
  * M2 acceptance (docs/claude-handoff.md), with every model reply scripted by the mock service:
@@ -49,9 +49,12 @@ async function openSettings(page: Page) {
   await expect(page.getByTestId('ai-settings')).toBeVisible()
 }
 
-/** Type a model name into the 可用模型 picker (it accepts names the service did not list). */
+/**
+ * Type the default model's name. A new service offers every model it lists, and the default model
+ * accepts a name the service did not list (this one does not answer yet).
+ */
 async function addModel(form: ReturnType<Page['locator']>, name: string) {
-  await addToSelect(form, '可用模型', name)
+  await addToSelect(form, '默认模型', name)
 }
 
 async function selectParagraph(page: Page, index = 0) {
@@ -359,15 +362,20 @@ test('@fresh a service on the Anthropic protocol lists its models and answers wh
     await form.getByLabel('API Key', { exact: true }).fill(MODEL_KEY)
     await form.getByRole('button', { name: '获取模型' }).click()
     await expect(page.getByText(`找到 ${MOCK_MODELS.length} 个模型`)).toBeVisible()
-    await openSelect(form, '可用模型')
-    const menu = page.locator('.n-base-select-menu')
+    await expect(form.getByTestId('catalog-note')).toContainText(`服务提供 ${MOCK_MODELS.length} 个模型`)
+
+    // Choose two one by one, searching the list as with a service that lists hundreds.
+    await form.locator('.n-radio-button').filter({ hasText: '指定模型' }).click()
+    const source = form.getByTestId('model-transfer').locator('.n-transfer-list--source')
     // The service's models come back sorted.
-    await expect(menu.locator('.n-base-select-option')).toHaveText([...MOCK_MODELS].sort())
-    await menu.locator('.n-base-select-option').filter({ hasText: 'mock-claude' }).click()
-    await menu.locator('.n-base-select-option').filter({ hasText: 'mock-writer-mini' }).click()
-    await form.locator('.n-card-header').click()
-    await expect(menu).toBeHidden()
-    // The first model offered becomes the service's default model.
+    await expect(source.locator('.n-transfer-list-item')).toHaveText([...MOCK_MODELS].sort())
+    const search = source.getByPlaceholder('搜索模型')
+    await search.fill('CLAUDE')
+    await expect(source.locator('.n-transfer-list-item')).toHaveText(['mock-claude'])
+    await source.locator('.n-transfer-list-item').click()
+    await search.fill('mini')
+    await source.locator('.n-transfer-list-item').filter({ hasText: 'mock-writer-mini' }).click()
+    // The first model chosen becomes the service's default model.
     await expect(form.locator('.n-form-item').filter({ hasText: '默认模型' })).toContainText('mock-claude')
 
     await form.getByRole('button', { name: '保存并测试' }).click()
@@ -380,6 +388,23 @@ test('@fresh a service on the Anthropic protocol lists its models and answers wh
     await expect(providerRow(page)).toContainText('默认')
   })
 
+  await test.step('editing the service shows every listed model again, the chosen ones still chosen', async () => {
+    const saved = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith('/models'))
+    await claude.getByRole('button', { name: '编辑', exact: true }).click()
+    const form = page.locator('.n-modal')
+    expect((await saved).ok()).toBe(true)
+    // The list read when the service was added is shown at once, without fetching it again.
+    await expect(form.getByTestId('catalog-note')).toContainText(`服务提供 ${MOCK_MODELS.length} 个模型`)
+    const transfer = form.getByTestId('model-transfer')
+    await expect(transfer.locator('.n-transfer-list--source .n-transfer-list-item')).toHaveCount(MOCK_MODELS.length)
+    const chosen = transfer.locator('.n-transfer-list--target .n-transfer-list-item')
+    await expect(chosen).toHaveCount(2)
+    await expect(chosen.filter({ hasText: 'mock-claude' })).toHaveCount(1)
+    await expect(chosen.filter({ hasText: 'mock-writer-mini' })).toHaveCount(1)
+    await form.getByRole('button', { name: '取消' }).click()
+    await expect(form).toBeHidden()
+  })
+
   await test.step('a member picks the other service in the assistant and it answers', async () => {
     await newWork(page)
     await page.getByLabel('标题', { exact: true }).fill('换个模型')
@@ -389,7 +414,11 @@ test('@fresh a service on the Anthropic protocol lists its models and answers wh
     await picker.click()
     const menu = page.locator('.n-base-select-menu')
     await expect(menu.locator('.n-base-select-group-header')).toHaveText(['写作模型', 'Claude 写作'])
-    await menu.locator('.n-base-select-option').filter({ hasText: /^mock-claude/ }).click()
+    // 写作模型 offers every model the mock lists, so both services offer mock-claude: search, take the second.
+    await page.keyboard.type('claude')
+    const found = menu.locator('.n-base-select-option').filter({ hasText: /^mock-claude/ })
+    await expect(found).toHaveCount(2)
+    await found.last().click()
     await expect(picker).toContainText('mock-claude')
 
     mock.reply('换成 Claude 来回答。')

@@ -24,6 +24,7 @@ import { useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAIStatus } from '@/features/ai/api'
+import ModelPicker from '@/features/ai/components/ModelPicker.vue'
 import { ApiError } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -68,11 +69,6 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
 }
 
 const choices = computed(() => status.data.value?.choices ?? [])
-const choiceKey = (c: { provider_id: string; model: string }) => `${c.provider_id}|${c.model}`
-const modelOptions = computed(() => [
-  { label: '工作区默认模型', value: '' },
-  ...choices.value.map((c) => ({ label: `${c.provider_name} · ${c.model}`, value: choiceKey(c) })),
-])
 
 const blank = (): ScheduleIn => ({
   name: '',
@@ -314,7 +310,7 @@ function remove(s: Schedule) {
           </NRadioGroup>
         </NFormItem>
         <NFormItem v-if="choices.length > 1" label="模型">
-          <NSelect v-model:value="modelKey" :options="modelOptions" />
+          <ModelPicker v-model:value="modelKey" :choices="choices" workspace-default="工作区默认模型" />
         </NFormItem>
         <div class="footer">
           <span class="tp-muted small">时区：{{ form.timezone }}</span>

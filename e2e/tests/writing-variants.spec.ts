@@ -59,7 +59,7 @@ async function ensureModel(page: Page, back: string) {
     await form.getByLabel('名称', { exact: true }).fill('写作模型')
     await form.getByLabel('服务地址', { exact: true }).fill(MODEL_URL)
     await form.getByLabel('API Key', { exact: true }).fill(MODEL_KEY)
-    await addToSelect(form, '可用模型', 'mock-writer')
+    await addToSelect(form, '默认模型', 'mock-writer')
     await form.getByRole('button', { name: '保存并测试' }).click()
     await expect(page.getByTestId('provider').first()).toContainText('连接正常')
   }

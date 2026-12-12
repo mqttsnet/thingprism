@@ -66,7 +66,7 @@
 - **原样显示**：通知的标题和详情由服务端写入时生成，公告由管理员撰写，都按写下时的文字显示，不翻译。邮件和服务端的错误提示也是中文。
 - 接口里仍然有中文的 `CategoryPreference.label`、`description` 和 `AnnouncementAdminOut.audience_label`，给还没有翻译的客户端用；审计日志里的「发给谁」也是这种写法。
 
-## 3. 数据模型（迁移 0017）
+## 3. 数据模型（迁移 0018）
 
 ```
 notifications           id · workspace_id? · user_id · category · level · title · detail · link · ref_id · read_at · created_at
