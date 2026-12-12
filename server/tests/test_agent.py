@@ -236,6 +236,7 @@ def test_publishing_waits_for_approval_and_runs_as_the_approver(desk: Desk, mode
     step = waiting["steps"][-1]
     assert step["status"] == "waiting" and step["risk"] == "publish"
     assert "主号" in step["summary"] and "立即" in step["summary"] and "小红书" in step["summary"]
+    assert "停在发布前等你点发布" in step["summary"]  # semi-automatic unless the model asks otherwise
     assert client.get(f"{desk.base}/publish/jobs").json()["total"] == 0
     assert client.get(f"{_base(ws)}/waiting").json() == 1
     assert len(model.requests) == 1  # the model waits too
@@ -254,6 +255,7 @@ def test_publishing_waits_for_approval_and_runs_as_the_approver(desk: Desk, mode
     job = published["output"]["jobs"][0]
     assert job["status"] == "queued" and job["account"] == "主号"
     assert desk.job(job["id"])["created_by_name"] == published["decided_by_name"]
+    assert desk.job(job["id"])["mode"] == "semi"
     assert '"status": "queued"' in _tool_messages(model.requests[1])[0]
 
 

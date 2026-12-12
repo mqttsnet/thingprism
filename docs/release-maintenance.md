@@ -45,6 +45,21 @@
 
 文件名沿用 Tauri 的命名（`产品名_版本_架构`），哪个目标出哪些包由 `scripts/release/desktop-assets.mjs` 统一定义；预发布版本（`X.Y.Z-rc.N`）没有 MSI，WiX 只接受数字的预发布号。
 
+**发行说明是中英双语的。** Release 工作流写的安装说明、Docker 镜像和升级方式两种语言都有；GitHub 按合并的 PR 生成的变更列表是英文。版本亮点写在 `docs/releases/X.Y.Z.md`，在 release/X.Y.Z 的版本号 PR 里一起提交，工作流把它放在最前面（没有这个文件就只有上面这些）。单独一行的 HTML 注释标出各部分，GitHub 页面上看不到注释，两种语言都显示；ThingPrism 的「发现新版本」只显示读者语言的部分和不分语言的部分，不显示安装说明（它按这台服务的安装方式给出自己的步骤）：
+
+```markdown
+<!-- lang:zh-CN -->
+## 亮点
+
+- 版本更新提醒：自动检查新版本，按安装方式给出更新步骤
+<!-- lang:en -->
+## Highlights
+
+- Update reminders: checks for new versions and shows how to update this installation
+```
+
+`<!-- lang:<语言标签> -->` 开始一种语言（`zh-CN`、`en`，以后加别的语言照此写），`<!-- lang:* -->` 回到不分语言的部分，`<!-- install -->` 到 `<!-- /install -->` 是安装说明。界面没有的语言按同语种（`zh-TW` 读 `zh-CN`）选，再没有就显示全部。解析在 `integrations/web/releases.py` 的 `split_notes`。
+
 **触发方式（都只认 `main`）：**
 
 - 在 `main` 的提交上推送 `vX.Y.Z` 标签（标签必须等于 `VERSION`）；
@@ -69,7 +84,7 @@
    3. 把草稿转为正式发布（正式版标为 Latest，预发布版本标为 Pre-release），这时才创建 git 标签。回读：标签指向发版提交，每个文件都能从公开下载地址取到，公开的 `SHA256SUMS.txt` 与构建出来的一致。
 4. **收尾**：把本次发布的 digest 加进 `scripts/upgrade-from.txt`（工作流摘要里给出 digest），以后的每次发布都要能从它升级上来。
 
-**失败与重跑。** 第 3 步之前任何一处失败，什么都没有发布，修好后用新的提交重新发版（版本号还没用掉）。第 3 步中途失败时，在 Actions 里「Re-run failed jobs」：发布任务可以重复执行，已有的同版本草稿会删掉重建（发行说明由工作流生成，不要手工预建草稿写说明），已打的镜像标签指向同一 digest，已公开的 Release 只回读不改动。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签和 Release 文件不可变。
+**失败与重跑。** 第 3 步之前任何一处失败，什么都没有发布，修好后用新的提交重新发版（版本号还没用掉）。任务没分配到 runner 不是代码问题（多见于 macOS arm64 排队：任务显示 cancelled，一个步骤都没执行，注释写着 not acquired by Runner），不用新提交：等这次运行结束，点「Re-run failed jobs」，只重跑这个任务和后面的 assets、release，已推送的候选镜像和已通过的验证原样保留（0.0.4 就是这样发出去的）。第 3 步中途失败时，在 Actions 里「Re-run failed jobs」：发布任务可以重复执行，已有的同版本草稿会删掉重建（发行说明由工作流生成，不要手工预建草稿写说明），已打的镜像标签指向同一 digest，已公开的 Release 只回读不改动。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签和 Release 文件不可变。
 
 **一次发版的操作：**
 
@@ -92,7 +107,29 @@ docker compose pull && docker compose up -d
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
 
-管理页可以提示有新版本，但不需要也不获取宿主机的 Docker socket。
+**其他安装方式：**
+
+| 安装方式 | 怎么更新 |
+| --- | --- |
+| Docker 镜像（`docker run`） | `docker pull mqttsnet/thingprism:latest`，用原来的参数和同一个数据卷重建容器 |
+| 从源码构建（`make image && make up`） | 在代码目录执行 `make update`（即 `scripts/update-source.sh`）：取回发布标签，切换到最新的正式版（`TAG=vX.Y.Z` 指定版本，脚本加 `--preview` 包括预览版），重新构建镜像，个人模式正在用这个镜像时直接重启 |
+| 源码直接运行（`thingprism all`） | `scripts/update-source.sh --native`：切换版本后 `uv sync` 并重新构建前端，按提示重启 |
+| 桌面版 | 下载对应系统的安装包覆盖安装，数据目录不变（见第二部分） |
+| 远端执行节点 | 在节点所在的电脑上 `docker pull mqttsnet/thingprism:latest`，用添加时的命令重建容器（令牌和数据卷不变） |
+
+`update-source.sh` 只沿发布往前走：本地有未提交的改动、检出的提交已经比目标版本新、或分支上有发布里没有的提交时，它停下并说明原因，不切换（那样的库可能有目标版本不认识的迁移）。数据不在代码目录的受版本管理部分：镜像在数据卷里，直接运行时在 `THINGPRISM_DATA_DIR`（默认是运行目录下的 `.data/`，已被 `.gitignore` 忽略）。用下载的源码压缩包运行的，把新版本解压到新目录，再把旧目录的 `.data/` 移过去，或把 `THINGPRISM_DATA_DIR` 指向原来的位置。`make image` 构建的镜像标记为 `THINGPRISM_DEPLOYMENT=source`，更新提示据此给出 `make update`，Release 工作流发布的镜像是 `docker`。
+
+### 更新检查与提醒
+
+服务端按超级管理员设置的周期（每天、每周或只手动）读取 GitHub Releases（`https://api.github.com/repos/mqttsnet/thingprism/releases`），找出所选渠道（正式版，或包括 `-rc` 的预览版）上最新的版本，和自己的版本比较。服务端从不自己安装更新：不需要也不获取宿主机的 Docker socket，桌面版也不替用户运行安装包。
+
+- **语言**：这些界面按浏览器（桌面版是系统）的语言显示中文或英文，发行说明按上文「发行说明是中英双语的」挑读者语言的部分。
+- **在哪里看到**：有新版本时，超级管理员在侧边栏底部看到「有新版本」，每个版本在每个浏览器里自动弹出一次「发现新版本」，里面有发行说明、这台服务对应的更新命令或安装包（桌面版按系统和架构挑出 dmg、exe/msi、deb/rpm/AppImage）、数据如何保留，以及「跳过此版本」「稍后」。「设置 → 关于与诊断」可以立即检查、改周期和渠道、恢复被跳过的版本。系统通知订阅 `updates.service.on_new_release`，每个更新的版本只通知一次（记在 `update_state.announced_version`），跳过的版本不通知。
+- **周期与多进程**：检查结果和设置存在 `update_state` 单行表里。到期的检查由一个进程用条件更新领取（5 分钟租约），团队模式多个进程也只请求一次。新装的服务启动 1 分钟后第一次检查；失败的检查 1 小时后重试，界面显示原因（网络不通、GitHub 限流等），保留上一次的结果。手动检查 10 秒内重复点只返回刚才的结果。
+- **请求的内容**：只发一个带 `User-Agent: ThingPrism/<版本>` 的 GET，不带任何安装或用户信息。
+- **部署者的开关**：`THINGPRISM_UPDATE_CHECK=false` 完全关闭检查（内网或离线环境），`THINGPRISM_UPDATE_URL` 换成镜像的发行列表（GitHub Releases API 格式）。`THINGPRISM_DEPLOYMENT`（`docker`、`desktop`、`source`）决定给出哪种更新方式，镜像和桌面版自动设置。
+- **更新之后**：每个 API 响应带 `X-ThingPrism-Version`。已经打开的页面发现服务端版本变了，在顶部提示「刷新页面」，不会用旧页面的代码继续调新接口；服务重启的那几秒显示「正在重新连接」并自动探测；旧页面按需加载的文件在新版本里已不存在时自动刷新一次。新版本第一次打开时提示「已从 vA 更新到 vB」，可以查看更新内容。
+- **执行节点**：远端执行节点和服务端版本不同时，「执行节点」页标出「需升级」并给出更新步骤；协议不同的节点连不上，持有的任务等它升级后再执行。
 
 ### 启动时的 schema 检查
 
@@ -188,10 +225,35 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 ### 现状（M0 起）
 
 - `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- 每次构建之后，`.github/workflows/installers.yml` 把每个安装包按用户的方式装到干净的机器上再启动（`apps/desktop/scripts/installed.sh`）：dmg 拷进 `/Applications` 并按下载文件过一遍 Gatekeeper，Windows 两种安装包静默安装，deb 和 rpm 在干净的 Ubuntu 24.04、Debian 12、Fedora 42 容器里安装，AppImage 直接运行。冒烟还要求强杀壳之后服务端进程真正退出；服务端在壳消失后最多给关闭流程 15 秒，超时就把各线程调用栈写到数据目录的 `shutdown-timeout.txt` 并直接退出。发版只会带上装得上、启动得了的安装包。要检查已经发布的版本，手动运行 Installers 工作流并填版本号。
 - 发版时 Release 工作流调用同一个 Desktop 工作流，把各平台安装包和 `SHA256SUMS.txt` 挂到 GitHub Release 上（见第一部分「发版流程」）。
 - 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
-- 安装包**没有代码签名**。macOS 包只做 ad-hoc 签名，首次打开需要在「系统设置 → 隐私与安全性」中放行；Windows 会出现 SmartScreen 提示。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载。改用 Developer ID 签名和公证时保留这一项。
+- **macOS 签名和公证**。仓库配好下面五个 Apple secrets 后，Desktop 工作流用 Developer ID 给应用签名，由 Tauri 提交公证并装订票据，再对 dmg 签名、公证、装订（`apps/desktop/scripts/macos-signing.sh`）；安装测试随即要求 Gatekeeper 接受下载的 dmg 和应用，票据都已装订。没配时应用只有 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下，要到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`；这种包安装测试只给警告，**Release 工作流拒绝发布**（`require-signed`），除非运行时勾选 `unsigned-macos`：发布说明随之换成手动放行的步骤。排练不受限。五个 secrets 只配一部分会直接报错，因为签了名但没公证的应用照样被拦。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载，签名后也要保留这一项。
+- Windows 安装包**没有代码签名**，会出现 SmartScreen 提示。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
+- 更新提醒和服务端共用第一部分的「更新检查与提醒」：sidecar 设置 `THINGPRISM_DEPLOYMENT=desktop`，「发现新版本」按本机系统和架构给出 Release 上对应的安装包，用户下载后覆盖安装。应用内下载并覆盖安装（Tauri updater）还没做：它要另一把更新签名密钥（和 Developer ID 证书无关，私钥只放在发布环境）、Release 上的 `latest.json` 清单和发版流程的改动，约定见下文「桌面安装与更新」。
+
+### 配置 macOS 签名（仓库管理员操作一次）
+
+前提是加入 Apple Developer Program（个人或组织，每年 99 美元）。证书和密码只存进 GitHub Actions secrets，不进代码、不发给别人。
+
+1. **证书**：在装了 Xcode 的 Mac 上打开 Xcode → Settings → Accounts，登录开发者账号，选中团队后点 Manage Certificates，用「+」新建 **Developer ID Application**。也可以在 developer.apple.com 的 Certificates 页面用 CSR 创建后双击安装。
+2. **导出**：打开「钥匙串访问」，在「我的证书」里找到 `Developer ID Application: …`，连同下面的私钥一起导出为 `.p12`，设一个导出密码。
+3. **App 专用密码**：在 account.apple.com → 登录与安全 → App 专用密码 生成一个，公证用它登录，不用 Apple ID 本身的密码。
+4. **Team ID**：developer.apple.com/account → Membership details 里的 10 位团队 ID。
+5. **写入 secrets**：在仓库目录执行下面的命令。`gh secret set` 不带值时会提示输入，值不会留在命令历史里。也可以在 GitHub 仓库的 Settings → Secrets and variables → Actions 页面手动添加。
+
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE
+   gh secret set APPLE_CERTIFICATE_PASSWORD   # .p12 的导出密码
+   gh secret set APPLE_ID                     # 开发者账号的 Apple ID 邮箱
+   gh secret set APPLE_PASSWORD               # 第 3 步的 App 专用密码
+   gh secret set APPLE_TEAM_ID                # 第 4 步的 Team ID
+   ```
+
+6. **验证**：在任意分支手动运行一次 Release（不勾 publish）或 Desktop 工作流。两个 macOS 构建日志里出现 `Signing as: Developer ID Application: …` 和 dmg 的 `status: Accepted`，Installed 里两个 dmg 任务通过，说明签名和公证都生效了。之后发版时 Release 会强制检查这一点。
+
+证书过期（5 年）或换团队时，按 1–5 重新生成并覆盖 secrets 即可。
 
 以下是首个桌面正式版之前要落地的设计约定。
 

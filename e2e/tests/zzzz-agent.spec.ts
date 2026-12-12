@@ -85,7 +85,9 @@ test('@fresh an AI task asks before it publishes, and a follow-up cancels the po
 
     await expect(approval(page)).toBeVisible({ timeout: 30_000 })
     await expect(approval(page)).toContainText('发布：等你确认')
-    await expect(approval(page)).toContainText(`「${TITLE}」（小红书）到 ${ACCOUNT}`)
+    // Semi-automatic unless the model asks otherwise: the post is filled in and waits for the member.
+    await expect(approval(page)).toContainText(`「${TITLE}」（小红书）填进 ${ACCOUNT} 的发布页`)
+    await expect(approval(page)).toContainText('停在发布前等你点发布')
     await expect(status(page)).toHaveAttribute('data-status', 'waiting')
     await expect(steps(page).and(page.locator('[data-kind=tool][data-status=done]'))).toHaveCount(2)
 
@@ -229,7 +231,9 @@ test('@fresh an AI client connects over MCP with a read-only token until it is r
 test('@persisted AI tasks and schedules survive a container rebuild', async ({ page }) => {
   await openWorkspace(page)
   await nav(page, '全部任务')
-  await expect(page.locator('[data-testid=agent-task-row][data-status=done]')).toHaveCount(2)
+  // Only this file's tasks: zzzzzz-metrics runs a weekly review (复盘最近 7 天…) of its own.
+  const done = page.locator('[data-testid=agent-task-row][data-status=done]').filter({ hasNotText: '复盘最近 7 天' })
+  await expect(done).toHaveCount(2)
   await nav(page, '定时任务')
   await expect(page.getByTestId('schedule-row').filter({ hasText: '每日巡检' })).toContainText('上次：已完成')
 })

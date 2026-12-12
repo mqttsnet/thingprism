@@ -19,6 +19,7 @@ import { computed, ref } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import BrowserViewer from '@/features/accounts/components/BrowserViewer.vue'
+import JobMetricsPanel from '@/features/insights/components/JobMetricsPanel.vue'
 import { assetUrl } from '@/features/media/api'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
@@ -61,6 +62,8 @@ const OUTCOMES: Record<string, string> = {
 
 const canAct = computed(() => !!job.value?.can_act && can('operator'))
 const manual = computed(() => job.value?.status === 'awaiting_confirmation' && job.value.phase === 'manual')
+/** A semi-automatic post filled in on the platform, waiting for the member to publish it. */
+const ready = computed(() => manual.value && job.value?.mode === 'semi')
 const unsure = computed(() => job.value?.status === 'awaiting_confirmation' && job.value.phase !== 'manual')
 
 async function act(task: () => Promise<unknown>, done: string) {
@@ -92,6 +95,19 @@ function retry() {
     positiveText: '我看过了，没有发出去，重试',
     negativeText: '先去看看',
     onPositiveClick: () => act(() => retryJob(workspaceId.value, j.id, j.attempts), '已重新排队'),
+  })
+}
+
+/** Fill a semi-automatic post in again, e.g. after its page was closed. */
+function refill() {
+  if (!job.value) return
+  const j = job.value
+  dialog.info({
+    title: '重新填写这条？',
+    content: '执行节点会重新打开发布页再填一次，填好后同样停在发布前。如果你已经在平台上点过发布，请改点「已在平台发布」，不然会发两次。',
+    positiveText: '还没发，重新填写',
+    negativeText: '取消',
+    onPositiveClick: () => act(() => retryJob(workspaceId.value, j.id, j.attempts), '已重新安排填写'),
   })
 }
 
@@ -154,7 +170,11 @@ async function copy(text: string) {
           </p>
 
           <NAlert v-if="job.waiting" type="info" :show-icon="false" class="block">{{ job.waiting }}</NAlert>
-          <NAlert v-if="manual" type="warning" title="需要你在平台上完成" class="block">
+          <NAlert v-if="ready" type="info" title="已填好，等你发布" class="block" data-testid="job-ready">
+            {{ job.message }}
+            <p class="tip">点「打开页面发布」会打开执行节点填好的发布页。核对内容后在平台上点发布，再回来点「已在平台发布」。页面被关掉了也没关系，点「重新填写」再填一次。</p>
+          </NAlert>
+          <NAlert v-else-if="manual" type="warning" title="需要你在平台上完成" class="block">
             {{ job.message }}
             <p class="tip">点「打开浏览器完成」会打开已填好内容的页面，按平台要求补完后点发布，再回来确认。</p>
           </NAlert>
@@ -173,10 +193,13 @@ async function copy(text: string) {
 
           <div v-if="canAct" class="actions" data-testid="job-actions">
             <template v-if="job.status === 'awaiting_confirmation'">
-              <NButton v-if="manual" type="primary" :loading="acting" data-testid="job-finish" @click="finish">打开浏览器完成</NButton>
+              <NButton v-if="manual" type="primary" :loading="acting" data-testid="job-finish" @click="finish">
+                {{ ready ? '打开页面发布' : '打开浏览器完成' }}
+              </NButton>
               <NButton v-else secondary :loading="acting" @click="finish">打开浏览器查看</NButton>
               <NButton :type="manual ? 'default' : 'primary'" :loading="acting" data-testid="job-confirm" @click="confirming = true">已在平台发布</NButton>
-              <NButton :loading="acting" data-testid="job-not-published" @click="confirmNotPublished">没有发布</NButton>
+              <NButton v-if="ready" :loading="acting" data-testid="job-refill" @click="refill">重新填写</NButton>
+              <NButton v-else :loading="acting" data-testid="job-not-published" @click="confirmNotPublished">没有发布</NButton>
             </template>
             <template v-if="job.status === 'scheduled' || job.status === 'queued'">
               <NButton v-if="job.status === 'scheduled'" type="primary" secondary :loading="acting" @click="reschedule(true)">立即发布</NButton>
@@ -189,6 +212,8 @@ async function copy(text: string) {
             <NButton v-if="job.status === 'awaiting_confirmation'" quaternary :loading="acting" @click="cancel">放弃这条</NButton>
           </div>
           <p v-else-if="!job.can_act && can('operator')" class="tp-muted small">这个账号没有授权给你，只能查看。</p>
+
+          <JobMetricsPanel v-if="job.status === 'succeeded'" :workspace-id="workspaceId" :job-id="job.id" />
 
           <section class="section">
             <h3>

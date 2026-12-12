@@ -68,6 +68,7 @@ def transport(apis: Any) -> httpx2.MockTransport:
                 headers={k.lower(): v for k, v in request.headers.items()},
                 body=request.read(),
                 origin="http://mock",
+                multi={k: request.url.params.get_list(k) for k in request.url.params},
             )
         )
         return httpx2.Response(reply.status, content=reply.body, headers=reply.headers)
@@ -537,6 +538,23 @@ def test_tokens_are_refreshed_before_they_lapse(desk: Desk) -> None:
     disconnected = desk.client.delete(f"{desk.base}/accounts/{account_id}/connection")
     assert disconnected.status_code == 204
     assert desk.account_out(account_id)["status"] == "logged_out"
+
+
+def test_official_accounts_have_no_semi_automatic_mode(desk: Desk) -> None:
+    desk.register("x")
+    account_id = desk.connect("x", "樱花账号")
+    variant = desk.variant(desk.work(desk.photo), "x")
+    refused = desk.client.post(
+        f"{desk.base}/publish",
+        json={
+            "request_key": f"req-{uuid.uuid4()}",
+            "items": [{"variant_id": variant.document_id, "account_ids": [account_id]}],
+            "mode": "semi",
+        },
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["error"]["code"] == "semi_auto_unsupported"
+    assert desk.client.get(f"{desk.base}/publish/jobs").json()["total"] == 0
 
 
 def test_official_accounts_have_no_browser(desk: Desk) -> None:

@@ -121,14 +121,13 @@ def test_a_pasted_list_of_proxies(app: FastAPI, client: TestClient, workspace_id
     response = client.post(f"{base}/import", json={"proxies": lines})
     assert response.status_code == 200, response.text
     result = response.json()
-    assert [p["name"] for p in result["created"]] == ["a", "other user", "tls"]
+    assert [p["name"] for p in result["created"]] == ["a", "other user", "socks", "tls"]
     assert all(p["password_hint"] for p in result["created"][:2])
     assert [(s["address"], s["reason"][:6]) for s in result["skipped"]] == [
         ("203.0.113.1:3128", "已经有这个代"),
         ("proxy.example:8000", "已经有这个代"),
-        ("198.51.100.2:1080", "浏览器不支持"),
     ]
-    assert len(client.get(base).json()) == 4
+    assert len(client.get(base).json()) == 5
 
     add_member(app, workspace_id, "op@example.com", "operator")
     operator = TestClient(app)

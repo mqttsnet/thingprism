@@ -8,4 +8,15 @@ styles or code from any real platform. See the docstring in `server.py` for the 
 - Browser tests run it as the `mock-platforms` container on the stack's network (`e2e/run.sh`),
   and point ThingPrism at it with `THINGPRISM_PLATFORM_ORIGINS`.
 
+`official.py` stands in for the official APIs of the overseas platforms
+(`server/src/thingprism/integrations/official`): authorization, publishing and, for YouTube and
+Bluesky, reading post metrics. `POST /_mock/official/stats` sets the numbers a post reports. Server
+tests call it in-process (`server/tests/test_official.py`, `test_metrics.py`); browser tests reach it
+through `THINGPRISM_OFFICIAL_ORIGINS`.
+
+`/selfcheck` is an environment self-check page, and the server answers STUN on its own port over
+UDP and can be a SOCKS5 proxy with a password (`--socks-port`); `server/tests/test_browser.py`
+uses them to check that an environment's browser stays behind its proxy and away from the
+runner's machine.
+
 When a platform changes its page and an adapter is updated, update these pages in the same change.

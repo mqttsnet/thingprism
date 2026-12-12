@@ -1,6 +1,6 @@
 # ThingPrism — notes for contributors and coding agents
 
-Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md).
+Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md). Security design (encryption at rest, audit and security logs, two-factor sign-in) is in [docs/security.md](docs/security.md). File storage (local encryption, S3-compatible stores) and reusable material across workspace, personal and system scopes are in [docs/storage-and-library.md](docs/storage-and-library.md).
 
 ## Layout
 
@@ -31,6 +31,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Every workspace-scoped table has a `workspace_id`. Every workspace-scoped route lives under `/api/workspaces/{workspace_id}/…` and depends on `require_role(Role.X)`.
 - IDs are UUIDv7 (`thingprism.core.ids.uuid7`). Timestamps are timezone-aware UTC (`thingprism.core.db.utcnow`).
 - Errors are raised as `AppError` subclasses and returned as `{"error": {"code", "message", "details"}}`. User-facing messages are in Chinese. Codes are snake_case English.
+- Interface languages: the web app is being translated one area at a time. An area's texts live in a `messages.ts` next to it (`defineMessages` from `shared/i18n`, every language in `LOCALES`, today `zh-CN` and `en`; `app/i18n.test.ts` checks the keys match), used through vue-i18n's `useI18n().t`. The language follows the browser. Untranslated pages stay Chinese. Server messages stay Chinese; give the client a `code` it can translate.
 - Cookie-authenticated, state-changing requests must send `X-CSRF-Token`. The web client adds it automatically.
 - Frontend: Naive UI components; server state goes through TanStack Vue Query or the session store. Use the generated types (`Schemas['…']`) and never hand-write API types.
 - Look and feel: colours, radius and fonts are defined once in `apps/web/src/app/theme.ts` (coral `#FB9678` for actions, cyan `#03C9D7` for the current location; light and dark). Components use Naive UI's theme or the `--tp-*` CSS variables, never hard-coded colours. Icons come from `@tabler/icons-vue`. Pages start with `shared/ui/PageHeader.vue`. A feature plugs into the shell without editing it: `meta.nav` (section, label, order, icon, minRole) places a page in the side navigation, whose sections are declared once in `src/app/navigation.ts`; `meta.settings` makes it a settings page; `meta.open` mounts it outside any workspace (invitation links). A feature's `dashboard.ts` adds workbench stats, setup steps and panels, and its `commands.ts` adds 新建 entries, palette commands and search.
@@ -40,6 +41,13 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - AI never edits a document directly: model output becomes a Suggestion, and accepting it records an `ai_before` and an `ai_accept` revision. Browser tests script the model through `e2e/tests/mock-services.ts`.
 - Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
+
+## Finishing a change
+
+- Branch from `dev` and open the pull request into `dev`. `dev` reaches `main` only through a release (docs/release-maintenance.md).
+- When a change is done, commit it, push the branch and open the pull request in the same session. Commits that exist only on a local branch or in a worktree are lost when the worktree is removed.
+- Merge only after every check on the pull request has passed. Fix a failing check; re-run a job only when it never got a runner (cancelled with no steps). Never merge over a red check.
+- A session that hands work to other sessions passes these rules on in its brief.
 
 ## Commands
 

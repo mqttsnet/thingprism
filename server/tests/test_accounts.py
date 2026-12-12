@@ -188,7 +188,8 @@ def test_proxy_passwords_are_sealed_and_kept(
             "password": "b",
         },
     )
-    assert socks.status_code == 400 and socks.json()["error"]["code"] == "socks5_auth_unsupported"
+    # Chromium has no SOCKS5 login; the runner relays such a proxy and signs in for it.
+    assert socks.status_code == 201 and socks.json()["password_hint"]
     plain_socks = client.post(base, json={"name": "s5", "kind": "socks5", "host": "10.1.1.1", "port": 1080})
     assert plain_socks.status_code == 201
 

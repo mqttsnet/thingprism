@@ -1,6 +1,9 @@
 """Bluesky (AT Protocol): signs in with an app password, uploads blobs, creates a post record.
 
-No developer app is needed. Hashtags become tag facets, addressed by UTF-8 byte offsets.
+No developer app is needed. Hashtags become tag facets, addressed by UTF-8 byte offsets. Post
+metrics come from the public AppView (``app.bsky.feed.getPosts``), which needs no sign-in: likes,
+replies (comments), reposts plus quotes (shares) and bookmarks (saves) where it reports them.
+Bluesky has no view counts.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -10,6 +13,7 @@ from .base import (
     App,
     AuthExpired,
     Connector,
+    Counts,
     Credential,
     Grant,
     Post,
@@ -17,6 +21,7 @@ from .base import (
     Rejected,
     Submitting,
     Tokens,
+    count,
 )
 
 MAX_IMAGE = 976_560
@@ -57,8 +62,11 @@ class Bluesky(Connector):
     id = "bluesky"
     name = "Bluesky"
     auth = "password"
-    hosts: ClassVar[dict[str, str]] = {"pds": "https://bsky.social"}
+    hosts: ClassVar[dict[str, str]] = {"pds": "https://bsky.social", "appview": "https://public.api.bsky.app"}
     console = "https://bsky.app/settings/app-passwords"
+    metrics_read = ("likes", "comments", "shares", "saves")
+    metrics_need_auth = False
+    metrics_batch = 25
 
     def login(self, identifier: str, password: str) -> Grant:
         try:
@@ -130,3 +138,22 @@ class Bluesky(Connector):
         uri = str(data["uri"])
         handle = cred.extra.get("handle") or cred.uid
         return Receipt(post_id=uri, url=f"https://bsky.app/profile/{handle}/post/{uri.rsplit('/', 1)[-1]}")
+
+    def metrics(self, app: App | None, cred: Credential | None, post_ids: list[str]) -> dict[str, Counts]:
+        uris = [p for p in post_ids if p.startswith("at://")][: self.metrics_batch]
+        if not uris:
+            return {}
+        data = self.http.json(
+            "GET", self.http.url("appview", "/xrpc/app.bsky.feed.getPosts", [("uris", u) for u in uris])
+        )
+        out: dict[str, Counts] = {}
+        for post in data.get("posts") or []:
+            reposts, quotes = count(post.get("repostCount")), count(post.get("quoteCount"))
+            out[str(post.get("uri"))] = {
+                "views": None,
+                "likes": count(post.get("likeCount")),
+                "comments": count(post.get("replyCount")),
+                "shares": None if reposts is None else reposts + (quotes or 0),
+                "saves": count(post.get("bookmarkCount")),
+            }
+        return out

@@ -195,7 +195,7 @@
         "properties": {
           "accounts": {
             "items": {
-              "$ref": "#/components/schemas/AccountIn"
+              "$ref": "#/components/schemas/AccountImportRow"
             },
             "maxItems": 200,
             "minItems": 1,
@@ -231,6 +231,102 @@
           "skipped"
         ],
         "title": "AccountImportResult",
+        "type": "object"
+      },
+      "AccountImportRow": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Notes",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "platform": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_uid": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform Uid"
+          },
+          "proxy_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Id"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          },
+          "runner_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "platform",
+          "name"
+        ],
+        "title": "AccountImportRow",
         "type": "object"
       },
       "AccountIn": {
@@ -371,6 +467,13 @@
             ],
             "title": "Last Published At"
           },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSum"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -404,7 +507,8 @@
           "attention",
           "last_published_at",
           "last_problem",
-          "last_problem_at"
+          "last_problem_at",
+          "metrics"
         ],
         "title": "AccountInsight",
         "type": "object"
@@ -612,6 +716,17 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
           }
         },
         "required": [
@@ -1440,6 +1555,7 @@
       "Category": {
         "enum": [
           "publish_problem",
+          "publish_ready",
           "account_problem",
           "runner_offline",
           "member_joined",
@@ -2849,7 +2965,7 @@
             "type": "array"
           },
           "protocol": {
-            "default": 2,
+            "default": 3,
             "title": "Protocol",
             "type": "integer"
           },
@@ -2901,6 +3017,250 @@
           "last_used_at"
         ],
         "title": "IdentityOut",
+        "type": "object"
+      },
+      "ImportIn": {
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "ImportIn",
+        "type": "object"
+      },
+      "ImportResult": {
+        "properties": {
+          "ambiguous": {
+            "title": "Ambiguous",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "forbidden": {
+            "title": "Forbidden",
+            "type": "integer"
+          },
+          "invalid": {
+            "title": "Invalid",
+            "type": "integer"
+          },
+          "posts": {
+            "title": "Posts",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowResult"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "unmatched": {
+            "title": "Unmatched",
+            "type": "integer"
+          },
+          "written": {
+            "title": "Written",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "rows",
+          "written",
+          "posts",
+          "unchanged",
+          "ambiguous",
+          "unmatched",
+          "forbidden",
+          "invalid"
+        ],
+        "title": "ImportResult",
+        "type": "object"
+      },
+      "ImportRow": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "line": {
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MetricValues"
+          }
+        },
+        "required": [
+          "line",
+          "values"
+        ],
+        "title": "ImportRow",
+        "type": "object"
+      },
+      "ImportRowResult": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PostBrief"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "matched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched By"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RowStatus"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "written": {
+            "title": "Written",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line",
+          "status",
+          "message",
+          "matched_by",
+          "job",
+          "candidates",
+          "written",
+          "unchanged"
+        ],
+        "title": "ImportRowResult",
         "type": "object"
       },
       "InputAction": {
@@ -3077,6 +3437,17 @@
             "title": "Daily",
             "type": "array"
           },
+          "metric_posts": {
+            "title": "Metric Posts",
+            "type": "integer"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSum"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/ProblemCount"
@@ -3117,6 +3488,8 @@
           "works",
           "accounts",
           "problems",
+          "metrics",
+          "metric_posts",
           "truncated"
         ],
         "title": "InsightsOut",
@@ -3594,6 +3967,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -3693,6 +4069,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -3718,6 +4095,109 @@
           "attempts_detail"
         ],
         "title": "JobDetail",
+        "type": "object"
+      },
+      "JobMetrics": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_refresh": {
+            "title": "Can Refresh",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRecord"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_pull_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pull At"
+          },
+          "latest": {
+            "items": {
+              "$ref": "#/components/schemas/MetricPoint"
+            },
+            "title": "Latest",
+            "type": "array"
+          },
+          "next_pull_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Pull At"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          },
+          "reads": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Reads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "platform",
+          "post_id",
+          "latest",
+          "history",
+          "reads",
+          "can_refresh",
+          "next_pull_at",
+          "last_pull_at",
+          "last_error",
+          "can_edit"
+        ],
+        "title": "JobMetrics",
         "type": "object"
       },
       "JobOut": {
@@ -3815,6 +4295,9 @@
             "title": "Message",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode"
+          },
           "needs_review": {
             "title": "Needs Review",
             "type": "boolean"
@@ -3911,6 +4394,7 @@
           "status",
           "status_label",
           "phase",
+          "mode",
           "platform",
           "account_id",
           "account_name",
@@ -4362,6 +4846,30 @@
         "title": "MailTestResult",
         "type": "object"
       },
+      "ManualIn": {
+        "properties": {
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "values": {
+            "$ref": "#/components/schemas/MetricValues"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "ManualIn",
+        "type": "object"
+      },
       "McpInfo": {
         "description": "What a member needs to connect a client.",
         "properties": {
@@ -4797,6 +5305,265 @@
         ],
         "title": "MessageStatus",
         "type": "string"
+      },
+      "Metric": {
+        "enum": [
+          "views",
+          "likes",
+          "comments",
+          "shares",
+          "saves"
+        ],
+        "title": "Metric",
+        "type": "string"
+      },
+      "MetricPoint": {
+        "description": "The latest value of one metric of one post, and where it came from.",
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "value",
+          "source",
+          "observed_at"
+        ],
+        "title": "MetricPoint",
+        "type": "object"
+      },
+      "MetricRecord": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "value",
+          "source",
+          "observed_at",
+          "actor_name",
+          "created_at"
+        ],
+        "title": "MetricRecord",
+        "type": "object"
+      },
+      "MetricSum": {
+        "description": "One metric over several posts (or one): the sum of each post's latest value. Posts without\na value for it are left out, not counted as zero; ``value`` is None when no post has one.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "latest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest At"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "posts": {
+            "title": "Posts",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "value",
+          "posts",
+          "sources",
+          "latest_at"
+        ],
+        "title": "MetricSum",
+        "type": "object"
+      },
+      "MetricValues": {
+        "description": "Values to record; a metric left empty is not recorded (and not set to zero).",
+        "properties": {
+          "comments": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saves"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views"
+          }
+        },
+        "title": "MetricValues",
+        "type": "object"
+      },
+      "ModelCatalogOut": {
+        "description": "The models a saved service listed when last asked.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "fetched_at",
+          "error",
+          "stale"
+        ],
+        "title": "ModelCatalogOut",
+        "type": "object"
       },
       "ModelChoice": {
         "description": "A model members can pick in a conversation.",
@@ -5480,6 +6247,103 @@
         "title": "PlatformOut",
         "type": "object"
       },
+      "PostBrief": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "can_act": {
+            "title": "Can Act",
+            "type": "boolean"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          },
+          "receipt_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Url"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "work_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Id"
+          }
+        },
+        "required": [
+          "job_id",
+          "platform",
+          "account_id",
+          "account_name",
+          "work_id",
+          "title",
+          "finished_at",
+          "receipt_url",
+          "post_id",
+          "can_act"
+        ],
+        "title": "PostBrief",
+        "type": "object"
+      },
       "PostContent": {
         "properties": {
           "cover_asset_id": {
@@ -5520,6 +6384,60 @@
         "title": "PostContent",
         "type": "object"
       },
+      "PostMetrics": {
+        "description": "One published post (job) of a platform version, on one account.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "title": "Account Name",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSum"
+            },
+            "title": "Metrics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "account_id",
+          "account_name",
+          "finished_at",
+          "metrics"
+        ],
+        "title": "PostMetrics",
+        "type": "object"
+      },
       "PostOption": {
         "enum": [
           "visibility",
@@ -5544,6 +6462,11 @@
           "format": {
             "title": "Format",
             "type": "string"
+          },
+          "hold": {
+            "default": false,
+            "title": "Hold",
+            "type": "boolean"
           },
           "images": {
             "items": {
@@ -5611,7 +6534,7 @@
             "items": {
               "$ref": "#/components/schemas/Category"
             },
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Muted",
             "type": "array"
           }
@@ -5680,6 +6603,17 @@
       },
       "ProviderCreate": {
         "properties": {
+          "all_models": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Models"
+          },
           "api_key": {
             "anyOf": [
               {
@@ -5698,6 +6632,23 @@
             "title": "Base Url",
             "type": "string"
           },
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog"
+          },
           "is_default": {
             "default": false,
             "title": "Is Default",
@@ -5715,7 +6666,7 @@
               "minLength": 1,
               "type": "string"
             },
-            "maxItems": 50,
+            "maxItems": 500,
             "title": "Models",
             "type": "array"
           },
@@ -5740,9 +6691,40 @@
       },
       "ProviderOut": {
         "properties": {
+          "all_models": {
+            "title": "All Models",
+            "type": "boolean"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"
+          },
+          "catalog_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog At"
+          },
+          "catalog_count": {
+            "title": "Catalog Count",
+            "type": "integer"
+          },
+          "catalog_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Error"
           },
           "check_message": {
             "anyOf": [
@@ -5816,6 +6798,13 @@
           "protocol": {
             "$ref": "#/components/schemas/Protocol"
           },
+          "selected_models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Selected Models",
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -5829,6 +6818,11 @@
           "base_url",
           "model",
           "models",
+          "all_models",
+          "selected_models",
+          "catalog_count",
+          "catalog_at",
+          "catalog_error",
           "key_hint",
           "key_status",
           "is_default",
@@ -5843,6 +6837,17 @@
       },
       "ProviderUpdate": {
         "properties": {
+          "all_models": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Models"
+          },
           "api_key": {
             "anyOf": [
               {
@@ -5867,6 +6872,23 @@
               }
             ],
             "title": "Base Url"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog"
           },
           "enabled": {
             "anyOf": [
@@ -5911,7 +6933,7 @@
                   "minLength": 1,
                   "type": "string"
                 },
-                "maxItems": 50,
+                "maxItems": 500,
                 "type": "array"
               },
               {
@@ -6289,6 +7311,10 @@
             "title": "Items",
             "type": "array"
           },
+          "mode": {
+            "$ref": "#/components/schemas/PublishMode",
+            "default": "auto"
+          },
           "request_key": {
             "maxLength": 128,
             "minLength": 8,
@@ -6341,6 +7367,15 @@
         "title": "PublishItem",
         "type": "object"
       },
+      "PublishMode": {
+        "description": "Who clicks the platform's final publish button.",
+        "enum": [
+          "auto",
+          "semi"
+        ],
+        "title": "PublishMode",
+        "type": "string"
+      },
       "PublishResult": {
         "properties": {
           "batch_id": {
@@ -6388,6 +7423,11 @@
               }
             ],
             "title": "Next Scheduled At"
+          },
+          "ready": {
+            "default": 0,
+            "title": "Ready",
+            "type": "integer"
           },
           "today_succeeded": {
             "title": "Today Succeeded",
@@ -6566,6 +7606,18 @@
             "maxLength": 500,
             "title": "Message",
             "type": "string"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
           },
           "receipt_url": {
             "anyOf": [
@@ -7021,6 +8073,19 @@
           "viewer"
         ],
         "title": "Role",
+        "type": "string"
+      },
+      "RowStatus": {
+        "enum": [
+          "matched",
+          "written",
+          "unchanged",
+          "ambiguous",
+          "unmatched",
+          "forbidden",
+          "invalid"
+        ],
+        "title": "RowStatus",
         "type": "string"
       },
       "RunnerCreated": {
@@ -8012,6 +9077,15 @@
         ],
         "title": "SnapshotOut",
         "type": "object"
+      },
+      "Source": {
+        "enum": [
+          "official",
+          "import",
+          "manual"
+        ],
+        "title": "Source",
+        "type": "string"
       },
       "SourceKind": {
         "enum": [
@@ -9526,6 +10600,298 @@
         "title": "ToolInfo",
         "type": "object"
       },
+      "UpdateDownload": {
+        "description": "An installer of the release for the system this desktop app runs on.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "dmg",
+              "setup-exe",
+              "msi",
+              "appimage",
+              "deb",
+              "rpm"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "url",
+          "size"
+        ],
+        "title": "UpdateDownload",
+        "type": "object"
+      },
+      "UpdateError": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "UpdateError",
+        "type": "object"
+      },
+      "UpdateRelease": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "notes_by_language": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Notes By Language",
+            "type": "object"
+          },
+          "prerelease": {
+            "title": "Prerelease",
+            "type": "boolean"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "notes",
+          "url",
+          "published_at",
+          "prerelease"
+        ],
+        "title": "UpdateRelease",
+        "type": "object"
+      },
+      "UpdateSettingsIn": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "stable",
+              "preview"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "interval": {
+            "enum": [
+              "daily",
+              "weekly",
+              "off"
+            ],
+            "title": "Interval",
+            "type": "string"
+          },
+          "skipped_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Version"
+          }
+        },
+        "required": [
+          "interval",
+          "channel"
+        ],
+        "title": "UpdateSettingsIn",
+        "type": "object"
+      },
+      "UpdateStatus": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "stable",
+              "preview"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "current_version": {
+            "title": "Current Version",
+            "type": "string"
+          },
+          "database": {
+            "title": "Database",
+            "type": "string"
+          },
+          "deployment": {
+            "enum": [
+              "docker",
+              "desktop",
+              "source"
+            ],
+            "title": "Deployment",
+            "type": "string"
+          },
+          "downloads": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateDownload"
+            },
+            "title": "Downloads",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval": {
+            "enum": [
+              "daily",
+              "weekly",
+              "off"
+            ],
+            "title": "Interval",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateRelease"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_check_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check At"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "release_page": {
+            "title": "Release Page",
+            "type": "string"
+          },
+          "remote_runners": {
+            "title": "Remote Runners",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "boolean"
+          },
+          "skipped_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Version"
+          },
+          "update_available": {
+            "title": "Update Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_version",
+          "deployment",
+          "database",
+          "platform",
+          "enabled",
+          "interval",
+          "channel",
+          "skipped_version",
+          "checked_at",
+          "next_check_at",
+          "error",
+          "latest",
+          "update_available",
+          "skipped",
+          "downloads",
+          "remote_runners",
+          "release_page"
+        ],
+        "title": "UpdateStatus",
+        "type": "object"
+      },
       "Upstream": {
         "description": "Where a platform version stands against its master.",
         "properties": {
@@ -9847,6 +11213,49 @@
         "title": "VariantCreate",
         "type": "object"
       },
+      "VariantMetrics": {
+        "description": "A work's platform version: its posts' metrics summed, and each post (account).",
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSum"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostMetrics"
+            },
+            "title": "Posts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "platform",
+          "metrics",
+          "posts"
+        ],
+        "title": "VariantMetrics",
+        "type": "object"
+      },
       "VariantPage": {
         "properties": {
           "items": {
@@ -10122,6 +11531,13 @@
             "title": "Last At",
             "type": "string"
           },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSum"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
           "pending": {
             "title": "Pending",
             "type": "integer"
@@ -10133,6 +11549,10 @@
             "title": "Platforms",
             "type": "array"
           },
+          "published": {
+            "title": "Published",
+            "type": "integer"
+          },
           "succeeded": {
             "title": "Succeeded",
             "type": "integer"
@@ -10140,6 +11560,13 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantMetrics"
+            },
+            "title": "Variants",
+            "type": "array"
           },
           "work_id": {
             "anyOf": [
@@ -10164,7 +11591,10 @@
           "failed",
           "attention",
           "pending",
-          "last_at"
+          "last_at",
+          "published",
+          "metrics",
+          "variants"
         ],
         "title": "WorkInsight",
         "type": "object"
@@ -10299,7 +11729,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.0.4"
+    "version": "0.0.5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -14075,6 +15505,350 @@
         "summary": "Setup",
         "tags": [
           "workspace"
+        ]
+      }
+    },
+    "/api/updates": {
+      "get": {
+        "operationId": "getUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Updates",
+        "tags": [
+          "updates"
+        ]
+      }
+    },
+    "/api/updates/check": {
+      "post": {
+        "description": "Look for a new release now. Answers within about ten seconds, also when GitHub cannot be\nreached (``error`` says why).",
+        "operationId": "checkUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Check Updates",
+        "tags": [
+          "updates"
+        ]
+      }
+    },
+    "/api/updates/settings": {
+      "put": {
+        "operationId": "putUpdateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Put Update Settings",
+        "tags": [
+          "updates"
         ]
       }
     },
@@ -20884,6 +22658,274 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models": {
+      "get": {
+        "description": "The models the saved service listed when last asked. ``stale`` means it should be refreshed.",
+        "operationId": "getAIProviderModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Provider Models",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/ai/providers/{provider_id}/models/refresh": {
+      "post": {
+        "description": "Ask the saved service again which models it offers, with its saved key. A failure is returned in\n``error`` and the previous list is kept.",
+        "operationId": "refreshAIProviderModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Refresh Provider Models",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/ai/status": {
       "get": {
         "description": "Whether the assistant can be used, and why not. Manual editing never depends on it.",
@@ -26673,6 +28715,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/metrics/import": {
+      "post": {
+        "description": "Attach numbers from a table exported from the platform to published jobs. A row is written\nonly when it points at exactly one job (by the job chosen, the post's ID or its link).",
+        "operationId": "importMetrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Import Metrics",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -28814,6 +30990,416 @@
         "summary": "Finish Job",
         "tags": [
           "publishing"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/publish/jobs/{job_id}/metrics": {
+      "get": {
+        "description": "A published post's metrics: the latest value of each with its source and time, and history.",
+        "operationId": "getJobMetrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Job Metrics",
+        "tags": [
+          "metrics"
+        ]
+      },
+      "post": {
+        "description": "Record numbers a member read on the platform. Empty fields are not recorded.",
+        "operationId": "enterJobMetrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Enter Job Metrics",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/publish/jobs/{job_id}/metrics/refresh": {
+      "post": {
+        "description": "Read the post's metrics from the platform's official API now (at most every 5 minutes).",
+        "operationId": "refreshJobMetrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Refresh Job Metrics",
+        "tags": [
+          "metrics"
         ]
       }
     },

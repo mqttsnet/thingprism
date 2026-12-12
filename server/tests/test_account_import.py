@@ -108,3 +108,31 @@ def test_only_admins_import_and_lists_have_a_limit(
     add_member(app, workspace_id, "op@example.com", "operator")
     login_as(client, "op@example.com")
     assert _import(client, base, {"platform": "douyin", "name": "运营加的号"}).status_code == 403
+
+
+def test_skipped_rows_come_back_with_the_row_they_were_sent_with(
+    client: TestClient, workspace_id: str
+) -> None:
+    base = f"/api/workspaces/{workspace_id}"
+    client.post(f"{base}/accounts", json={"platform": "douyin", "name": "已有的号"})
+    result = _import(
+        client,
+        base,
+        {"platform": "douyin", "name": "新号", "row": 5},
+        {"platform": "douyin", "name": "已有的号", "row": 6},
+        {"platform": "weibo", "name": "微博号", "row": 9},
+        {"platform": "douyin", "name": "新号", "row": 12},
+        {"platform": "kuaishou", "name": "没写行号的重复"},
+        {"platform": "kuaishou", "name": "没写行号的重复"},
+    )
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert [a["name"] for a in body["created"]] == ["新号", "没写行号的重复"]
+    assert [(s["row"], s["name"]) for s in body["skipped"]] == [
+        (6, "已有的号"),
+        (9, "微博号"),
+        (12, "新号"),
+        (None, "没写行号的重复"),
+    ]
+    # Rows are numbered from 1, as a spreadsheet numbers them.
+    assert _import(client, base, {"platform": "douyin", "name": "第零行", "row": 0}).status_code == 422

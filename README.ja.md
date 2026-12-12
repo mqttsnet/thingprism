@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.4 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
+> ThingPrism 0.0.5 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
 
 ## 概要
 
@@ -206,7 +206,11 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 ### デスクトップアプリ（macOS・Windows・Linux）
 
-[最新のリリース](https://github.com/mqttsnet/thingprism/releases/latest)からお使いのシステム向けのインストーラーをダウンロードしてください。macOS は `.dmg`（Apple シリコンまたは Intel）、Windows x64 は `-setup.exe` または `.msi`、Linux x64 と arm64 は `.deb`・`.rpm`・`.AppImage` です。ダウンロードしたファイルはリリースの `SHA256SUMS.txt` で検証できます。インストーラーにはまだコード署名がありません。macOS では初回起動時に「システム設定 → プライバシーとセキュリティ」で許可し、Windows では SmartScreen の警告で「詳細情報 → 実行」を選んでください。
+[最新のリリース](https://github.com/mqttsnet/thingprism/releases/latest)からお使いのシステム向けのインストーラーをダウンロードしてください。macOS は `.dmg`（Apple シリコンまたは Intel）、Windows x64 は `-setup.exe` または `.msi`、Linux x64 と arm64 は `.deb`・`.rpm`・`.AppImage` です。ダウンロードしたファイルはリリースの `SHA256SUMS.txt` で検証できます。インストーラーにはまだコード署名がないため、初回はシステムに一度止められます。
+
+- **macOS**：ThingPrism を「アプリケーション」にドラッグして開きます。検証できないというメッセージが出たら「完了」を選び、「システム設定 → プライバシーとセキュリティ」で ThingPrism の横の「このまま開く」を選んでください。ターミナルで `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` を一度実行しても構いません。初回の起動は macOS がアプリを検査するため、最大 1 分ほどかかることがあります。
+- **Windows**：SmartScreen の警告で「詳細情報 → 実行」を選んでください。
+- **Linux**：`.AppImage` には FUSE 2（Ubuntu 24.04 は `libfuse2t64`、Ubuntu 22.04 と Debian は `libfuse2`、Fedora は `fuse-libs`）と実行権限（`chmod +x`）が必要です。`.deb` と `.rpm` は必要なものを一緒にインストールします。
 
 インストーラーを自分でビルドする場合：
 

@@ -47,11 +47,15 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.insights import api as insights_api
 from thingprism.modules.mcp import api as mcp_api
 from thingprism.modules.media import api as media_api
+from thingprism.modules.metrics import api as metrics_api
 from thingprism.modules.notifications import api as notifications_api
 from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.platforms import api as platforms_api
 from thingprism.modules.publishing import api as publishing_api
 from thingprism.modules.research import api as research_api
+from thingprism.modules.updates import api as updates_api
+from thingprism.modules.updates import service as updates
+from thingprism.modules.updates.checker import UpdateChecker
 from thingprism.modules.workspace import api as workspace_api
 
 log = logging.getLogger("thingprism")
@@ -91,6 +95,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         publisher = OfficialPublisher(session_factory, app.state.channel_deps)
         publisher.start()
         app.state.official_publisher = publisher
+        update_checker = UpdateChecker(session_factory, app.state.update_context)
+        update_checker.start()
         runners = None
         if settings.embedded_runner:
             runners = embedded.EmbeddedRunners(
@@ -111,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             mailer.stop()
             agents.stop()
             publisher.stop()
+            update_checker.stop()
             if runners is not None:
                 runners.stop()
             app.state.ai_runner.shutdown()
@@ -130,6 +137,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.blob_store.remove_stale_temp()
     app.state.secret_box = SecretBox(settings.load_secret_key())
     app.state.outbound = Outbound()
+    app.state.update_context = updates.Context(
+        version=__version__,
+        deployment=settings.deployment,
+        database=engine.dialect.name,
+        enabled=settings.update_check,
+        url=settings.update_url,
+        transport=app.state.outbound.transport,
+    )
     app.state.session_hub = SessionHub()
     app.state.channel_deps = ChannelDeps(
         box=app.state.secret_box,
@@ -145,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
     app.add_middleware(CSRFMiddleware)
+    app.add_middleware(health.VersionHeaderMiddleware)
     app.include_router(health.router)
     app.include_router(identity_api.router)
     app.include_router(admin_api.router)
@@ -158,6 +174,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_api.router)
     app.include_router(publishing_api.router)
     app.include_router(insights_api.router)
+    app.include_router(metrics_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(dispatch_api.router)
     app.include_router(notifications_api.router)
@@ -165,6 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(channels_api.router)
     app.include_router(channels_api.public)
     app.include_router(mcp_api.router)
+    app.include_router(updates_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

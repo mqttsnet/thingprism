@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Smoke-test a built desktop app: start it, wait for the bundled server and the web UI, check the
-// first-run state, then kill the app without letting it clean up and make sure its server stops too.
+// first-run state, then kill the app without letting it clean up and make sure its server process
+// exits too: one left behind would keep the database open.
 //
 //   node apps/desktop/scripts/smoke.mjs <app-binary> [--screenshot file.png]
 //
 // Linux needs a display (xvfb-run) and a session bus (dbus-run-session). --screenshot uses
 // ImageMagick's `import` and is meant for Xvfb.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -51,6 +52,35 @@ app.stdout.on('data', (chunk) => (output += chunk))
 app.stderr.on('data', (chunk) => (output += chunk))
 app.on('exit', () => (exited = true))
 
+// The server's processes (two: the one-file bootloader and the interpreter it starts), found by the
+// arguments the shell starts them with.
+function serverProcesses() {
+  const marker = `--port ${port} --exit-on-stdin-close`
+  const ours = (command) => command.includes('thingprism-server') && command.includes(marker)
+  if (process.platform === 'linux') {
+    return readdirSync('/proc')
+      .filter((pid) => /^\d+$/.test(pid))
+      .filter((pid) => {
+        try {
+          return ours(readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' '))
+        } catch {
+          return false
+        }
+      })
+      .map(Number)
+  }
+  if (process.platform === 'win32') {
+    const script = `Get-CimInstance Win32_Process -Filter "Name LIKE 'thingprism-server%'" | Where-Object { $_.CommandLine -like '*${marker}*' } | ForEach-Object { $_.ProcessId }`
+    const out = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' })
+    return out.split(/\s+/).filter(Boolean).map(Number)
+  }
+  const out = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
+  return out
+    .split('\n')
+    .filter(ours)
+    .map((line) => Number(line.trim().split(/\s+/)[0]))
+}
+
 const alive = (check) => async () => {
   if (exited) throw new Error('the app exited early')
   if (output.includes('server exited')) throw new Error('the bundled server exited')
@@ -83,4 +113,25 @@ try {
 
 app.kill('SIGKILL')
 await waitFor('the server to stop with the app', async () => !(await getJson('/api/health')), 30)
+try {
+  await waitFor('the server process to exit', async () => serverProcesses().length === 0, 30)
+} catch (error) {
+  const left = serverProcesses()
+  console.error(`server process still running after the app was killed: ${left.join(', ')}`)
+  // Do not leave it behind: it holds this script's output open and the CI step would never end.
+  for (const pid of left) {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // It exited meanwhile.
+    }
+  }
+  throw error
+}
 console.log('server stopped after the app was killed')
+// The server exits by itself when its shutdown hangs, and leaves its threads' stacks behind.
+const report = join(dataDir, 'shutdown-timeout.txt')
+if (existsSync(report)) {
+  console.log("::warning::the server's shutdown hung; it exited after its grace period")
+  console.log(readFileSync(report, 'utf8'))
+}

@@ -73,14 +73,20 @@ const card = (page: Page) => page.locator(`[data-testid=account-card][data-accou
 const jobs = (page: Page, status?: string) =>
   page.locator(`[data-testid=job-row]${status ? `[data-status=${status}]` : ''}`).filter({ hasText: ACCOUNT })
 
-/** Publish the 小红书 version from its editor with the one account, and land on the queue. */
-async function publishFromEditor(page: Page) {
+/**
+ * Publish the 小红书 version from its editor with the one account, and land on the queue.
+ * Semi-automatic is the dialog's default; `auto` lets the runner click publish too.
+ */
+async function publishFromEditor(page: Page, mode: 'auto' | 'semi' = 'auto') {
   await page.getByTestId('variant-publish').click()
   const dialog = page.locator('.n-modal').filter({ hasText: '用哪些账号' })
   await expect(dialog.getByTestId('publish-variant')).toHaveCount(1)
   // The only 小红书 account is ticked already.
   await expect(dialog.getByTestId(`pick-${ACCOUNT}`)).toHaveClass(/n-checkbox--checked/)
   await expect(dialog).toContainText(`→ ${ACCOUNT}`)
+  await expect(dialog.getByTestId('publish-mode-semi')).toHaveClass(/n-radio-button--checked/)
+  if (mode === 'auto') await dialog.getByTestId('publish-mode-auto').click()
+  await expect(dialog.getByTestId('publish-submit')).toHaveText(mode === 'semi' ? '开始填写（1 条）' : '加入发布队列（1 条）')
   await dialog.getByTestId('publish-submit').click()
   await expect(page).toHaveURL(/\/publish\?view=active$/)
 }
@@ -177,8 +183,8 @@ test('@fresh an account logs in through its browser and a platform version is pu
     await expect(page.getByTestId('insight-work')).toContainText(TITLE)
     await expect(page.getByTestId('insight-problem')).toContainText(['需要人工'])
     await expect(page.getByTestId('insight-account').filter({ hasText: ACCOUNT })).toContainText('需要人工')
-    // Views and likes are not fetched from the platforms, and the page says so.
-    await expect(page.getByTestId('metrics-not-connected')).toContainText('未接入')
+    // No platform numbers yet (zzzzzz-metrics adds them): every metric says 未接入, nothing is estimated.
+    await expect(page.getByTestId('insight-metrics').getByTestId('metric-missing')).toHaveCount(5)
   })
 
   await test.step('an admin exports a diagnostics package', async () => {
@@ -188,6 +194,33 @@ test('@fresh an account logs in through its browser and a platform version is pu
     const [file] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: '导出诊断包' }).click()])
     expect(file.suggestedFilename()).toMatch(/^thingprism-diagnostics-\d{8}-\d{4}\.zip$/)
     expect((await readFile(await file.path())).subarray(0, 2).toString()).toBe('PK')
+  })
+
+  await test.step('a semi-automatic post is filled in on the platform and waits for the member', async () => {
+    await openVariant(page, workspaceId, seeded)
+    await publishFromEditor(page, 'semi')
+    await page.goto(`/w/${workspaceId}/publish`)
+    const ready = jobs(page, 'awaiting_confirmation')
+    await expect(ready).toHaveCount(1, { timeout: 120_000 })
+    await expect(ready).toContainText('待你发布')
+    // Filled in and left before the publish button: the platform got nothing.
+    expect((await mock('state')).posts.xiaohongshu).toHaveLength(2)
+
+    await nav(page, '工作台')
+    const line = page.getByTestId('attention-item').filter({ hasText: '1 条已填好，等你发布' })
+    await expect(line).toBeVisible()
+    await line.getByRole('button', { name: '去发布' }).click()
+    await ready.click()
+    await expect(page.getByTestId('job-ready')).toContainText('已填好，等你发布')
+    // The member opens the page the runner kept, filled in, in the viewer.
+    await page.getByTestId('job-finish').click()
+    await expect(page.getByTestId('browser-frame')).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId('viewer-done').click()
+    // Not published this time: the member drops it, and it never went out.
+    await page.getByRole('button', { name: '放弃这条' }).click()
+    await expect(page.getByTestId('job-status')).toHaveText('已取消')
+    await page.keyboard.press('Escape')
+    expect((await mock('state')).posts.xiaohongshu).toHaveLength(2)
   })
 })
 

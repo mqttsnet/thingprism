@@ -48,6 +48,21 @@ class Phase(enum.StrEnum):
 REVIEW_PHASES = (Phase.SUBMITTING, Phase.MANUAL, Phase.UNKNOWN)
 
 
+class PublishMode(enum.StrEnum):
+    """Who clicks the platform's final publish button."""
+
+    AUTO = "auto"
+    """The runner fills the post in and publishes it."""
+    SEMI = "semi"
+    """The runner fills the post in and stops before publishing. The page is left open for a member,
+    who checks it, publishes it on the platform and then marks the job published."""
+
+
+PUBLISH_MODE_LABELS = {PublishMode.AUTO: "自动发布", PublishMode.SEMI: "半自动"}
+SEMI_READY_LABEL = "待你发布"
+"""The status label of a semi-automatic job that is filled in and waiting for the member."""
+
+
 class PublishItem(BaseModel):
     variant_id: uuid.UUID
     account_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
@@ -61,6 +76,8 @@ class PublishIn(BaseModel):
     """Publish at this time (timezone-aware); empty means now."""
     interval_minutes: int = Field(default=0, ge=0, le=1440)
     """Spread the jobs: each one starts this many minutes after the one before."""
+    mode: PublishMode = PublishMode.AUTO
+    """``semi``: fill the posts in and leave publishing to a member. Not for official-API accounts."""
 
 
 class JobOut(BaseModel):
@@ -69,6 +86,7 @@ class JobOut(BaseModel):
     status: JobStatus
     status_label: str
     phase: Phase
+    mode: PublishMode
     platform: str
     account_id: uuid.UUID | None
     account_name: str
@@ -178,6 +196,8 @@ class PublishSummary(BaseModel):
     counts: JobCounts
     attention: int
     """Jobs a member has to look at: awaiting confirmation, and failures of the last 7 days."""
+    ready: int = 0
+    """Of those awaiting confirmation: semi-automatic posts filled in and waiting to be published."""
     today_succeeded: int
     next_scheduled_at: datetime | None
 
@@ -189,6 +209,8 @@ class JobFact(BaseModel):
     work_id: uuid.UUID | None
     work_title: str
     """The work's title when it was queued."""
+    document_id: uuid.UUID | None
+    """The platform version (variant document) the job was queued from."""
     account_id: uuid.UUID | None
     account_name: str
     platform: str
@@ -197,6 +219,25 @@ class JobFact(BaseModel):
     """``platform`` (its receipt) or ``user`` (a member recorded it); set on succeeded jobs."""
     message: str
     created_at: datetime
+    finished_at: datetime | None
+
+
+class PostRef(BaseModel):
+    """A job as the metrics module sees it: which post on which account, and how to recognise it."""
+
+    job_id: uuid.UUID
+    workspace_id: uuid.UUID
+    platform: str
+    account_id: uuid.UUID | None
+    account_name: str
+    work_id: uuid.UUID | None
+    work_title: str
+    document_id: uuid.UUID | None
+    title: str
+    status: JobStatus
+    post_id: str | None
+    post_url: str | None
+    receipt_url: str | None
     finished_at: datetime | None
 
 

@@ -29,6 +29,13 @@ def test_health_reports_schema(client: TestClient, app: FastAPI) -> None:
     assert body["database"] == app.state.engine.dialect.name
 
 
+def test_every_response_names_the_server_version(client: TestClient) -> None:
+    """Open pages compare it with the version they were built as (and offer to reload)."""
+    version = client.get("/api/health").json()["version"]
+    assert client.get("/api/health").headers["x-thingprism-version"] == version
+    assert client.get("/api/auth/me").headers["x-thingprism-version"] == version  # errors too
+
+
 def test_models_match_migrations(app: FastAPI) -> None:
     """Fails when a model changes without a matching Alembic migration."""
     with app.state.engine.connect() as conn:

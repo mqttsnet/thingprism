@@ -34,7 +34,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.4 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> ThingPrism 0.0.5 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
 
 ## About
 
@@ -204,9 +204,19 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 Migrations run when the new version starts. On SQLite a backup is written to `/data/backups/` first; on PostgreSQL, take a `pg_dump` before you upgrade. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading data from the previous release (SQLite and PostgreSQL) and from every earlier published image. See [Release and maintenance](docs/release-maintenance.md).
 
+ThingPrism tells super admins when a new release is out (设置 → 关于与诊断 sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
+
+- **Built from source** (`make image && make up`): run `make update` in the checkout. It moves to the newest release tag (`TAG=v0.0.6` for another), rebuilds the image and restarts personal mode. It stops without changing anything if the checkout has local changes or commits that are not in the release. Running without Docker, use `scripts/update-source.sh --native`. Data stays in the volume, or in `.data/` (`THINGPRISM_DATA_DIR`) for a native run.
+- **Desktop app**: install the new package over the old one; the data directory is kept.
+- **Remote runners**: on each runner's computer, `docker pull mqttsnet/thingprism:latest` and recreate the container with the command you added it with. The 执行节点 (Runners) page marks runners whose version differs from the server.
+
 ### Desktop app (macOS, Windows, Linux)
 
-Download the installer for your system from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest): `.dmg` for macOS (Apple silicon or Intel), `-setup.exe` or `.msi` for Windows x64, and `.deb`, `.rpm` or `.AppImage` for Linux x64 and arm64. Check a download against the release's `SHA256SUMS.txt`. The installers are not code-signed yet: on macOS, allow the app under **System Settings → Privacy & Security** the first time you open it; on Windows, choose **More info → Run anyway** when SmartScreen warns.
+Download the installer for your system from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest): `.dmg` for macOS (Apple silicon or Intel), `-setup.exe` or `.msi` for Windows x64, and `.deb`, `.rpm` or `.AppImage` for Linux x64 and arm64. Check a download against the release's `SHA256SUMS.txt`. The installers are not code-signed yet, so the system stops them once:
+
+- **macOS**: drag ThingPrism into Applications and open it. When macOS says it cannot verify the app, choose **Done**, then go to **System Settings → Privacy & Security** and choose **Open Anyway** next to ThingPrism. Instead, you can run `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` once in Terminal. The first start can take up to a minute while macOS checks the app.
+- **Windows**: when SmartScreen warns, choose **More info → Run anyway**.
+- **Linux**: the `.AppImage` needs FUSE 2 (`libfuse2t64` on Ubuntu 24.04, `libfuse2` on Ubuntu 22.04 and Debian, `fuse-libs` on Fedora) and execute permission (`chmod +x`). The `.deb` and `.rpm` install what they need.
 
 To build the installers yourself:
 

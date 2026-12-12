@@ -1,4 +1,5 @@
-"""Official publishing APIs of platforms outside mainland China: OAuth and posting.
+"""Official publishing APIs of platforms outside mainland China: OAuth, posting and, where
+connected, reading a post's metrics (views, likes, comments, shares, saves).
 
 ``connector(platform, transport=…, base=…)`` returns the platform's connector. ``base`` points every
 host of the platform at one stand-in (tests and ``tools/mock-platforms``); never set it otherwise.
@@ -9,14 +10,17 @@ from collections.abc import Callable
 import httpx2
 
 from .base import (
+    METRICS,
     App,
     AuthExpired,
     Connector,
+    Counts,
     Credential,
     Failed,
     Grant,
     Http,
     Media,
+    NotConnected,
     NotReady,
     OfficialError,
     Post,
@@ -57,13 +61,16 @@ def connector(
 
 __all__ = [
     "CONNECTORS",
+    "METRICS",
     "App",
     "AuthExpired",
     "Connector",
+    "Counts",
     "Credential",
     "Failed",
     "Grant",
     "Media",
+    "NotConnected",
     "NotReady",
     "OfficialError",
     "Post",

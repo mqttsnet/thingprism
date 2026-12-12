@@ -34,7 +34,7 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.4 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 0.0.5 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
 
 ## 平台简介
 
@@ -206,7 +206,11 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 ### 桌面应用（macOS、Windows、Linux）
 
-从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载对应系统的安装包：macOS 用 `.dmg`（Apple 芯片或 Intel），Windows x64 用 `-setup.exe` 或 `.msi`，Linux x64 与 arm64 用 `.deb`、`.rpm` 或 `.AppImage`。可以用 Release 里的 `SHA256SUMS.txt` 校验下载的文件。安装包暂未签名：macOS 首次打开时需要在「系统设置 → 隐私与安全性」中放行；Windows 出现 SmartScreen 提示时选「更多信息 → 仍要运行」。
+从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载对应系统的安装包：macOS 用 `.dmg`（Apple 芯片或 Intel），Windows x64 用 `-setup.exe` 或 `.msi`，Linux x64 与 arm64 用 `.deb`、`.rpm` 或 `.AppImage`。可以用 Release 里的 `SHA256SUMS.txt` 校验下载的文件。安装包暂未签名，第一次打开时系统会拦一下：
+
+- **macOS**：把 ThingPrism 拖进「应用程序」再打开。系统提示无法验证时点「完成」，然后到「系统设置 → 隐私与安全性」，在 ThingPrism 旁边点「仍要打开」。也可以在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动时系统要检查应用，最长可能需要一分钟。
+- **Windows**：出现 SmartScreen 提示时选「更多信息 → 仍要运行」。
+- **Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`，Ubuntu 22.04 和 Debian 装 `libfuse2`，Fedora 装 `fuse-libs`），并加上执行权限（`chmod +x`）。`.deb` 和 `.rpm` 会自动装好依赖。
 
 自己构建安装包：
 

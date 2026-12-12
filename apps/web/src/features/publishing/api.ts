@@ -9,6 +9,7 @@ export type JobStatus = Schemas['JobStatus']
 export type JobCounts = Schemas['JobCounts']
 export type PublishSummary = Schemas['PublishSummary']
 export type PublishIn = Schemas['PublishIn']
+export type PublishMode = Schemas['PublishMode']
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
 
