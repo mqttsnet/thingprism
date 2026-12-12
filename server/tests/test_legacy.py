@@ -250,7 +250,7 @@ def test_everything_is_imported_once_and_nothing_is_published(
     assert sorted(j["completed_by"] for j in by_status["succeeded"]) == ["platform", "user"]
     assert all("没有继续发布" in j["message"] for j in by_status["cancelled"])
     assert all(j["account_id"] for j in jobs)
-    # Old jobs do not name their draft, so none is tied to a work by its title (docs/product-blueprint.md §4),
+    # Old jobs do not name their draft, so none is tied to a work by its title,
     # even when a draft of the same title was imported.
     assert "周末 vlog" in works and all(j["work_id"] is None for j in jobs)
 

@@ -1,6 +1,6 @@
 # ThingPrism — notes for contributors and coding agents
 
-Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model, milestones) and [docs/architecture.md](docs/architecture.md) before changing behavior. Product decisions and their reasons are in [docs/design-review.md](docs/design-review.md). Current milestone tasks are in [docs/claude-handoff.md](docs/claude-handoff.md). Security design (encryption at rest, audit and security logs, two-factor sign-in) is in [docs/security.md](docs/security.md). File storage (local encryption, S3-compatible stores) and reusable material across workspace, personal and system scopes are in [docs/storage-and-library.md](docs/storage-and-library.md).
+Read [docs/architecture.md](docs/architecture.md) before changing behavior, and [docs/release-maintenance.md](docs/release-maintenance.md) before touching releases, upgrades or migrations.
 
 ## Layout
 
@@ -14,7 +14,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 | `contracts/` | `openapi.json` generated from the server. Never edit it by hand: run `make openapi`. |
 | `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
 | `scripts/` | Version sync, image smoke test, upgrade rehearsals (`upgrade.sh`, `upgrade-release.sh` with the published images in `upgrade-from.txt`), released-migration check. |
-| `docs/` | Product, architecture, release, and handoff docs (Chinese). |
+| `docs/` | Architecture and release/upgrade docs (Chinese), release notes, README images. |
 
 ## Rules that tests enforce
 
@@ -30,7 +30,7 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 ## Conventions
 
 - Every workspace-scoped table has a `workspace_id`. Every workspace-scoped route lives under `/api/workspaces/{workspace_id}/…` and depends on `require_role(Role.X)`. Its router declares the workspace feature it belongs to, `dependencies=[Depends(requires_feature(Feature.X))]` (`test_workspace_routes_declare_their_feature`); agent and MCP tools carry the same `feature`. The permission catalogue (`<domain>.<action>`, risk, minimum role) is `modules/workspace/permissions.py`; a new kind of action gets a key there.
-- Platform roles (`users.platform_role`: superadmin, admin, user) are about the installation: users, sign-up, and each workspace's features and limits. They never open a workspace's content; platform-admin routes live in `modules/admin` and depend on `identity.PlatformAdmin` or `identity.SuperAdmin`. See docs/platform-users.md.
+- Platform roles (`users.platform_role`: superadmin, admin, user) are about the installation: users, sign-up, and each workspace's features and limits. They never open a workspace's content; platform-admin routes live in `modules/admin` and depend on `identity.PlatformAdmin` or `identity.SuperAdmin`.
 - IDs are UUIDv7 (`thingprism.core.ids.uuid7`). Timestamps are timezone-aware UTC (`thingprism.core.db.utcnow`).
 - Errors are raised as `AppError` subclasses and returned as `{"error": {"code", "message", "details"}}`. User-facing messages are in Chinese. Codes are snake_case English.
 - Interface languages: the web app is being translated one area at a time. An area's texts live in a `messages.ts` next to it (`defineMessages` from `shared/i18n`, every language in `LOCALES`, today `zh-CN` and `en`; `app/i18n.test.ts` checks the keys match), used through vue-i18n's `useI18n().t`. The language follows the browser. Untranslated pages stay Chinese. Server messages stay Chinese; give the client a `code` it can translate.
@@ -41,11 +41,12 @@ Read [docs/product-blueprint.md](docs/product-blueprint.md) (scope, domain model
 - Documents are Tiptap JSON checked by `server/src/thingprism/modules/content/document.py`. A new node or mark type is added there, in `render.py` (exports), in `apps/web/src/shared/ui/DocView.ts` and in the editor extensions, in one change.
 - Outbound HTTP goes through `integrations/` (`llm`, `web`, `official`). Overseas platforms are published only through their official APIs (`integrations/official`, one connector per platform); their tokens and developer app secrets are sealed like API keys, and tests point them at `tools/mock-platforms/official.py` with `THINGPRISM_OFFICIAL_ORIGINS`. Pages saved as sources are fetched with `integrations/web/fetch.py`, which only connects to public addresses; never fetch a user-supplied URL another way. Stored API keys are sealed with `core/crypto.py` (`SecretBox`) and shown only as a hint.
 - AI never edits a document directly: model output becomes a Suggestion, and accepting it records an `ai_before` and an `ai_accept` revision. Browser tests script the model through `e2e/tests/mock-services.ts`.
-- Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping. See docs/design-review.md §3 and §9.
+- Do not add fingerprint spoofing, anti-detection, captcha solving or platform scraping.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
 
 ## Finishing a change
 
+- The repository is public. Research notes, studies of other products or reference projects, design proposals, plans and handoff notes are not committed: keep them outside the repository. `docs/` documents only what is built and how to release and maintain it.
 - Branch from `dev` and open the pull request into `dev`. `dev` reaches `main` only through a release (docs/release-maintenance.md).
 - When a change is done, commit it, push the branch and open the pull request in the same session. Commits that exist only on a local branch or in a worktree are lost when the worktree is removed.
 - Merge only after every check on the pull request has passed. Fix a failing check; re-run a job only when it never got a runner (cancelled with no steps). Never merge over a red check.

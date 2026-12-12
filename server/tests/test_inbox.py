@@ -1,4 +1,4 @@
-"""The inbox, what the app polls, pop-up preferences and announcements (docs/notifications.md)."""
+"""The inbox, what the app polls, pop-up preferences and announcements."""
 
 import uuid
 from datetime import timedelta

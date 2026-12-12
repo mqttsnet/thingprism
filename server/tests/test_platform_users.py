@@ -450,7 +450,7 @@ def test_roles_endpoint(client: TestClient, owner: dict) -> None:
     assert catalogue["publishing.publish"]["feature"] == "publishing"
     assert catalogue["workspace.owner"]["roles"] == ["owner"]
     assert catalogue["audit.read"]["feature"] is None
-    # The keys docs/ai-core.md builds its capabilities on.
+    # The keys the agent's capabilities are built on.
     assert {"variants.write", "insights.read", "metrics.write"} <= catalogue.keys()
     assert catalogue["insights.read"]["feature"] == "publishing"
 

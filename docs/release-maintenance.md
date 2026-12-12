@@ -1,8 +1,8 @@
-# ThingPrism 更新与维护方案
+# ThingPrism 发版、升级与维护
 
-本方案描述 `mqttsnet/thingprism` 的发版、升级和恢复流程。升级要保护三类数据：正在编辑的内容、已保存的修订、已经入队或投递的任务快照。参见[产品蓝图](product-blueprint.md)和[架构](architecture.md)。
+本文描述 `mqttsnet/thingprism` 的发版、升级和恢复流程。升级要保护三类数据：正在编辑的内容、已保存的修订、已经入队或投递的任务快照。参见[架构](architecture.md)。
 
-方案分两部分。**第一部分**是发版流程和服务端镜像：一次发版同时发布 Docker 镜像和各平台的桌面安装包，统一挂在同一个 GitHub Release 上。**第二部分**是桌面端：未签名的安装包已随每次发版发布，签名、公证和自动更新在首个桌面正式版之前落地。
+本文分两部分。**第一部分**是发版流程和服务端镜像：一次发版同时发布 Docker 镜像和各平台的桌面安装包，统一挂在同一个 GitHub Release 上。**第二部分**是桌面端：未签名的安装包已随每次发版发布，签名、公证和自动更新在首个桌面正式版之前落地。
 
 ---
 
@@ -282,19 +282,6 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 换密钥：先用旧密钥签发一版信任新公钥的应用，等用户都更新到这一版后再换 secrets。只换 secrets 不改公钥，已安装的应用会拒绝所有新版本。
 
-下面先列参考项目的做法，再写 ThingPrism 已经落地的安装与更新流程。
-
-### 参考项目
-
-客户端体验参考 Cockpit Tools 稳定版 `v1.5.9`，构建与发布流程参考提交 `91381e18f275ca2177691a193f7d8a3712e8a6a7`。
-
-| Cockpit Tools 的实现 | ThingPrism 采用的做法 |
-| --- | --- |
-| 客户端分别处理检查、提醒、跳过此版本、下载和重启；Linux 按安装形态选择路径。[检查与偏好](https://github.com/jlcodes99/cockpit-tools/blob/v1.5.9/src/App.tsx#L2354-L2406) · [更新交互](https://github.com/jlcodes99/cockpit-tools/blob/v1.5.9/src/components/UpdateNotification.tsx#L265-L405) | 提供手动检查、自动检查开关、发行说明、稍后提醒、下载进度和失败原因。下载完成后由用户选择安装时机，更新窗口显示哪些投稿或登录操作仍在进行。 |
-| Tauri 配置内置公钥，先查询对应目标的清单，再尝试通用清单。[更新配置](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/src-tauri/tauri.conf.json#L120-L125) | 使用 ThingPrism 自有公钥、发布地址和系统/架构映射。已发给客户端的清单地址保持不变；以后改格式时，为仍受支持的客户端提供兼容清单。 |
-| 版本从一个入口同步，矩阵任务复用已构建的前端，发布先写草稿，最后汇总清单和校验和。[版本同步](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/scripts/sync-version.js#L9) · [共享前端](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/.github/workflows/build-matrix.yml#L216) · [发布工作流](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/.github/workflows/release.yml#L1114-L1274) | 一个标签同时构建三桌面和 Docker，嵌入同一份前端。CI 读取成品中的版本、提交和前端哈希，检查桌面 sidecar 与镜像包含同一版本的后端。 |
-| 公开后检查清单版本、签名字段和制品 URL 是否可达；启动阶段有记录，诊断做脱敏。[公开检查](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/scripts/release/verify_published_updater_manifests.cjs#L90-L166) · [启动诊断](https://github.com/jlcodes99/cockpit-tools/blob/91381e18f275ca2177691a193f7d8a3712e8a6a7/src-tauri/src/modules/diagnostics.rs#L148) | 发布前下载完整更新包，用受支持的旧客户端信任的公钥验签并实际升级。公开后从用户入口回读。故障报告标明失败发生在检查、下载、验签、停服务、迁移还是重启。 |
-
 ### 桌面安装与更新
 
 **用户看到的**：「发现新版本」对话框在桌面应用里先问壳能不能应用内更新。能的时候主按钮是「立即更新」，下载时显示进度，下载在壳里进行，关掉对话框也不会中断；下载完成后提示先保存正在编辑的内容（停服务时未保存的输入会丢失），用户点「安装并重新启动」才开始安装。不能应用内更新、或者任何一步失败时，对话框照旧列出本机对应的安装包，失败时写明失败在哪一步（检查、下载、验签、停服务、安装、重启）和原因，当前版本照常运行。
@@ -340,7 +327,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 ## 第三部分：手机应用
 
-iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示它的网页界面，本身不保存数据（docs/mobile-apps.md 的「当前实现」）。每次发版由 Release 工作流调用 Mobile 工作流，和桌面安装包一起检查、一起发布：
+iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示它的网页界面，本身不保存数据。每次发版由 Release 工作流调用 Mobile 工作流，和桌面安装包一起检查、一起发布：
 
 - **iOS**：`ThingPrism-X.Y.Z-ios-unsigned.ipa`，不签名。用户安装前自行签名（手机上的自签工具、AltStore、Sideloadly 或自己的证书），发布说明里有这一步。
 - **Android**：`ThingPrism-X.Y.Z-android.apk`。构建后检查包名、版本和签名，再装到 Android 模拟器上，连接一个替身服务器，确认能打开它的页面，也能切回连接页（`apps/mobile/scripts/android-smoke.sh`）。
@@ -349,6 +336,8 @@ iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示
 版本号跟随 `VERSION`：`make version-sync` 写入 iOS 的 `MARKETING_VERSION`（X.Y.Z）和 Android 的 `versionName`；两端的构建号（`CURRENT_PROJECT_VERSION`、`versionCode`）都按 X×1000000 + Y×1000 + Z 计算，所以只会增加。
 
 ### 配置 Android 发版密钥（仓库管理员操作一次）
+
+**已于 2026-12-12 配好**：四个 secrets 已写入，keystore 和密码由维护者离线备份。下面的步骤留作换密钥或重建时参考。
 
 没有配置时，APK 用 CI 机器的调试密钥签名。每次构建的签名都不同，用户升级前要先卸载旧版本，发布说明会注明这一点。配置一把固定的发版密钥后，新版本可以直接覆盖安装。密钥只存进 GitHub Actions secrets，不进代码、不发给别人。**一定要另外备份**：密钥丢了，已安装的用户只能卸载重装。
 

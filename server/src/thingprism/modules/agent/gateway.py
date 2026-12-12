@@ -1,5 +1,5 @@
 """The one way a tool runs, whoever asks for it: an AI task (a conversation or a schedule) or an MCP
-client (docs/ai-core.md §5.2).
+client.
 
 ``invoke`` finds the tool among those the member may use through this entry, validates the arguments,
 asks the hooks (``thingprism.core.hooks``, ``pre_tool_use``), decides whether a member must approve the

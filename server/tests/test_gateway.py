@@ -1,4 +1,4 @@
-"""One registry and one execution path for AI tasks and MCP clients (docs/ai-core.md §5): every tool is
+"""One registry and one execution path for AI tasks and MCP clients: every tool is
 well formed, MCP offers exactly what AI tasks get, publishing over MCP waits for a member in ThingPrism,
 and the audit log says what came through the AI assistant or MCP."""
 

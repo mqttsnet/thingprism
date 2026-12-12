@@ -6605,7 +6605,7 @@ export interface components {
         Risk: "read" | "write" | "publish";
         /**
          * Role
-         * @description Fixed roles; see docs/product-blueprint.md §2. Order is from most to least privileged.
+         * @description Fixed roles. Order is from most to least privileged.
          * @enum {string}
          */
         Role: "owner" | "admin" | "operator" | "editor" | "viewer";

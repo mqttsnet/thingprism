@@ -18,8 +18,8 @@ type Listener = (arrivals: Arrivals) => void
 
 /**
  * The live state behind the bell, the banners and the pop-ups: unread count, announcements in
- * effect, and what arrived since the app opened. It polls `…/notifications/pulse` (see
- * docs/notifications.md); when the server can push events (SSE), only `refresh` changes.
+ * effect, and what arrived since the app opened. It polls `…/notifications/pulse`.
+ * When the server can push events (SSE), only `refresh` changes.
  *
  * Nothing that was there when the app opened pops up: the first answer only sets the cursor.
  */

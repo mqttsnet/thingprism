@@ -9,7 +9,7 @@ from thingprism.modules.notifications.schemas import MailDelivery
 
 
 class Role(enum.StrEnum):
-    """Fixed roles; see docs/product-blueprint.md §2. Order is from most to least privileged."""
+    """Fixed roles. Order is from most to least privileged."""
 
     OWNER = "owner"
     ADMIN = "admin"

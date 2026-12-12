@@ -1,5 +1,5 @@
 """``ai.*``: only MCP clients get these. A publishing call over MCP does not run: it waits for a member
-to approve it in ThingPrism (docs/ai-core.md §6.3), and the client reads how it went with
+to approve it in ThingPrism, and the client reads how it went with
 ``get_approval``. An AI task shows its own waiting steps in ThingPrism, so it needs none of them."""
 
 import uuid

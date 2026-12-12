@@ -27,7 +27,7 @@
 
 [![Website](https://img.shields.io/badge/官网-mqttsnet.com-FB9678?style=for-the-badge)](https://mqttsnet.com)
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet/thingprism-181717?style=for-the-badge&logo=github)](https://github.com/mqttsnet/thingprism)
-[![Docs](https://img.shields.io/badge/文档-产品蓝图-2EA44F?style=for-the-badge)](docs/product-blueprint.md)
+[![Docs](https://img.shields.io/badge/文档-架构-2EA44F?style=for-the-badge)](docs/architecture.md)
 
 </div>
 
@@ -183,7 +183,7 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「设置 → 登录方式」中绑定。
 
-可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 平台管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区与功能」中决定每个工作区开通哪些模块、最多多少成员和平台账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。详见[平台用户与权限](docs/platform-users.md)。
+可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 平台管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区与功能」中决定每个工作区开通哪些模块、最多多少成员和平台账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
 
 ### 在其他电脑上运行执行节点
 
@@ -263,7 +263,7 @@ thingprism/
 ├── deploy/
 │   ├── docker/             # 运行镜像
 │   └── compose/            # 个人、团队、开发三套编排
-├── docs/                   # 产品与工程文档
+├── docs/                   # 架构与发版文档
 └── scripts/                # 版本同步、镜像冒烟测试、升级演练、品牌资源
 ```
 
@@ -271,11 +271,8 @@ thingprism/
 
 | 文档 | 内容 |
 |------|------|
-| [产品蓝图](docs/product-blueprint.md) | 范围、领域模型、目录、分期 |
 | [架构](docs/architecture.md) | 运行形态、进程、执行节点协议、技术栈、本地验证 |
 | [更新与维护](docs/release-maintenance.md) | 镜像与桌面端发布、升级、备份、恢复 |
-| [方案评审](docs/design-review.md) | 各项取舍及其依据 |
-| [开发交接](docs/claude-handoff.md) | 里程碑任务与验收标准 |
 
 贡献约定见 [AGENTS.md](AGENTS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
@@ -293,8 +290,6 @@ thingprism/
 | AI 任务与 MCP | 调用工具的 AI 任务（确认、追加要求、定时、模板）；带个人访问令牌的 MCP 服务 | 已完成（0.0.1） |
 | 海外平台 | 九个平台走官方接口：开发者应用、OAuth 与应用密码授权、自动续期、服务端发布 | 已完成（模拟接口） |
 | 下一步 | 用真实平台账号验证发布；发布 1.0 | 计划中 |
-
-各阶段的验收标准见[产品蓝图](docs/product-blueprint.md#5-分期与验收)。
 
 ## 使用与授权
 

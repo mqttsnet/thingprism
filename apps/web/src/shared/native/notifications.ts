@@ -8,7 +8,7 @@ import { currentShell, invokeDesktop } from './platform'
  * - desktop: `tauri-plugin-notification` replaces `window.Notification` with one that posts through
  *   the operating system, so the same calls work. It asks nothing in the app: the user manages it in
  *   the system settings. The badge goes on the Dock or taskbar icon.
- * - phones (later): local notifications in the foreground, push in the background (docs/notifications.md).
+ * - phones (later): local notifications in the foreground, push in the background.
  */
 export type SystemNotificationSupport = 'supported' | 'insecure' | 'unsupported'
 export type SystemNotificationPermission = 'granted' | 'denied' | 'default'
@@ -27,7 +27,7 @@ function api(): typeof Notification | undefined {
 }
 
 function support(): SystemNotificationSupport {
-  // The phone apps have no system notifications yet (push is a later step, docs/mobile-apps.md).
+  // The phone apps have no system notifications yet (push is a later step).
   if (!api() || currentShell() === 'mobile') return 'unsupported'
   if (currentShell() === 'desktop') return 'supported'
   return globalThis.isSecureContext ? 'supported' : 'insecure'
