@@ -88,10 +88,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
+      # No pnpm cache: with the repository's key nothing is installed, and saving a cache of a
+      # store that was never created fails the job.
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: pnpm
       - id: key
         env:
           HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
