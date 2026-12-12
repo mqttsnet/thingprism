@@ -186,6 +186,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(diagnostics_api.router)
     app.include_router(dispatch_api.router)
     app.include_router(notifications_api.router)
+    app.include_router(notifications_api.admin)
     app.include_router(agent_api.router)
     app.include_router(channels_api.router)
     app.include_router(channels_api.public)

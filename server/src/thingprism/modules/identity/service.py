@@ -87,6 +87,17 @@ def display_names(session: Session, user_ids: Collection[uuid.UUID | None]) -> d
     return {user_id: name for user_id, name in rows}
 
 
+def superadmin_ids(session: Session) -> list[uuid.UUID]:
+    """Active super admins, for installation-wide notices (a new version, for example)."""
+    return list(
+        session.scalars(
+            select(User.id).where(
+                User.platform_role == PlatformRole.SUPERADMIN, User.status == UserStatus.ACTIVE
+            )
+        ).all()
+    )
+
+
 def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, UserOut]:
     wanted = set(user_ids)
     if not wanted:

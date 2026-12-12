@@ -672,6 +672,7 @@ def _run_step(session: Session, task: AgentTask, step: AgentStep, deps: Deps) ->
             detail=step.summary,
             link=_link(task),
             ref_id=task.id,
+            level="warning",
         )
         return False
     if step.status == StepStatus.APPROVED.value and step.decided_by:
@@ -897,6 +898,7 @@ def _notify_end(session: Session, task: AgentTask) -> None:
         detail=(task.result if ok else task.error_message or "")[:400],
         link=_link(task),
         ref_id=task.id,
+        level="success" if ok else "error",
     )
 
 

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 
-import { MOCK_PLATFORMS, nav, openWorkspace, png } from './support'
+import { expect, MOCK_PLATFORMS, nav, openWorkspace, png, test } from './support'
 
 /**
  * Overseas platforms, published by the server through their official APIs. Here those APIs are the
