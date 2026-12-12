@@ -1,8 +1,10 @@
-"""Password hashing, opaque tokens and CSRF protection."""
+"""Password hashing, opaque tokens, CSRF protection, the request's client and security headers."""
 
 import hashlib
 import hmac
 import secrets
+from contextvars import ContextVar
+from dataclasses import dataclass
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -10,6 +12,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SESSION_COOKIE = "tp_session"
 CSRF_COOKIE = "tp_csrf"
@@ -64,3 +67,104 @@ class CSRFMiddleware(BaseHTTPMiddleware):
                 }
                 return JSONResponse(body, status_code=403)
         return await call_next(request)
+
+
+# ---------------------------------------------------------------- the client behind a request
+
+USER_AGENT_LENGTH = 200
+
+
+@dataclass(frozen=True, slots=True)
+class Client:
+    """Where a request came from, for the security log and per-address limits.
+
+    ``ip`` is the peer address, or the ``X-Forwarded-For`` address when the peer is one of
+    ``THINGPRISM_FORWARDED_ALLOW_IPS`` (uvicorn rewrites the scope before the app sees it).
+    """
+
+    ip: str | None
+    user_agent: str
+
+
+NO_CLIENT = Client(ip=None, user_agent="")
+_client: ContextVar[Client] = ContextVar("thingprism_client", default=NO_CLIENT)
+
+
+def current_client() -> Client:
+    """The client of the request being handled; empty outside a request (CLI, background jobs)."""
+    return _client.get()
+
+
+class ClientMiddleware:
+    """Make the request's address and user agent available to code that records events."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        peer = scope.get("client")
+        agent = next((v for k, v in scope.get("headers", []) if k == b"user-agent"), b"")
+        client = Client(
+            ip=str(peer[0])[:45] if peer else None,
+            user_agent=agent.decode("latin-1")[:USER_AGENT_LENGTH],
+        )
+        token = _client.set(client)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _client.reset(token)
+
+
+# ---------------------------------------------------------------- response headers
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+"""For the web app's pages. Naive UI injects styles at run time, hence ``'unsafe-inline'`` for
+styles only; scripts come from this site alone."""
+
+_HEADERS = (
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+    (b"x-frame-options", b"DENY"),
+)
+
+
+class SecurityHeadersMiddleware:
+    """Headers every response carries, plus a content security policy on the web app's pages.
+
+    A header the route already set is left alone (media downloads set their own policy). API
+    documentation pages load Swagger UI from a CDN and get no policy.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope.get("path", "")
+        page = not (path.startswith("/api/") or path.startswith("/redoc") or path.startswith("/docs"))
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers: list[tuple[bytes, bytes]] = list(message.get("headers", []))
+                present = {name.lower() for name, _ in headers}
+                headers.extend((name, value) for name, value in _HEADERS if name not in present)
+                content_type = next((v for k, v in headers if k.lower() == b"content-type"), b"")
+                if (
+                    page
+                    and content_type.startswith(b"text/html")
+                    and b"content-security-policy" not in present
+                ):
+                    headers.append((b"content-security-policy", CONTENT_SECURITY_POLICY.encode()))
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)

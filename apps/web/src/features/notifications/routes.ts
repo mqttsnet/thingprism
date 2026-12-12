@@ -60,7 +60,7 @@ const routes: RouteRecordRaw[] = [
       settings: {
         group: 'system',
         label: '系统公告',
-        order: 30,
+        order: 40,
         icon: IconWorldUpload,
         superadmin: true,
         description: '发给这台服务器上所有用户的公告，在每个工作区都能看到。',
