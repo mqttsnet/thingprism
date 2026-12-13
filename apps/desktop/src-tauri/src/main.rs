@@ -12,6 +12,10 @@
 //! What a browser does by itself, the shell does for the page (`main_window`): links that open a new
 //! tab go to the system browser (`mailto:` to the mail app), and downloads are saved to the Downloads
 //! folder. A web view on its own drops both.
+//!
+//! The server is started with `std::process`, not tauri-plugin-shell: that plugin injects a script
+//! into every page that takes over `target="_blank"` links and opens them with its own `open`
+//! command, which the page is not allowed to call, so those links did nothing.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -19,9 +23,10 @@ mod update;
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -29,9 +34,8 @@ use std::time::{Duration, Instant};
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
-use tauri_plugin_shell::ShellExt;
 
+/// The bundled server, next to the app's own program (`bundle.externalBin` in tauri.conf.json).
 const SIDECAR: &str = "thingprism-server";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
 /// The server gives its shutdown 15 seconds once its standard input closes, then exits regardless.
@@ -52,7 +56,7 @@ struct Place {
 
 struct Running {
     /// Dropping it closes the server's stdin, which asks it to shut down.
-    child: CommandChild,
+    stdin: ChildStdin,
     /// Set once the process has exited.
     exited: Arc<AtomicBool>,
 }
@@ -71,7 +75,6 @@ fn main() {
                 update::from_command_line(app.clone());
             }
         }))
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Server::default())
@@ -220,10 +223,9 @@ fn downloaded(webview: &tauri::Webview, path: Option<&Path>, success: bool) {
 }
 
 /// Starts the sidecar and returns the flag that is set when it exits.
-fn spawn_server(app: &AppHandle, place: &Place, mut log: File) -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
-    let (mut events, child) = app
-        .shell()
-        .sidecar(SIDECAR)?
+fn spawn_server(app: &AppHandle, place: &Place, log: File) -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
+    let mut command = Command::new(sidecar_path()?);
+    command
         .args([
             "all",
             "--host",
@@ -233,42 +235,75 @@ fn spawn_server(app: &AppHandle, place: &Place, mut log: File) -> Result<Arc<Ato
             "--exit-on-stdin-close",
         ])
         .env("THINGPRISM_DATA_DIR", &place.data_dir)
-        .spawn()?;
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // The server is a console program: without this it would open a console window.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = command.spawn()?;
+    let stdin = child.stdin.take().ok_or("the server has no standard input")?;
 
+    let log = Arc::new(Mutex::new(log));
+    if let Some(stdout) = child.stdout.take() {
+        copy_lines(stdout, log.clone());
+    }
+    if let Some(stderr) = child.stderr.take() {
+        copy_lines(stderr, log.clone());
+    }
     let exited = Arc::new(AtomicBool::new(false));
+    let exited_flag = exited.clone();
+    std::thread::spawn(move || {
+        let line = match child.wait() {
+            Ok(status) => format!("server exited ({status})"),
+            Err(error) => format!("cannot wait for the server: {error}"),
+        };
+        exited_flag.store(true, Ordering::SeqCst);
+        record(&log, &line);
+    });
+
     app.state::<Server>().running.lock().unwrap().replace(Running {
-        child,
+        stdin,
         exited: exited.clone(),
     });
-    let exited_flag = exited.clone();
-    tauri::async_runtime::spawn(async move {
-        while let Some(event) = events.recv().await {
-            let line = match event {
-                CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => {
-                    String::from_utf8_lossy(&bytes).trim_end().to_string()
-                }
-                CommandEvent::Error(message) => format!("sidecar error: {message}"),
-                CommandEvent::Terminated(status) => {
-                    exited_flag.store(true, Ordering::SeqCst);
-                    format!("server exited (code {:?}, signal {:?})", status.code, status.signal)
-                }
-                _ => continue,
-            };
-            eprintln!("[server] {line}");
-            let _ = writeln!(log, "{line}");
+    Ok(exited)
+}
+
+/// Where the bundled server is: next to this program, with `.exe` on Windows.
+fn sidecar_path() -> std::io::Result<PathBuf> {
+    let exe = tauri::utils::platform::current_exe()?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the app's program has no folder"))?;
+    Ok(dir.join(format!("{SIDECAR}{}", std::env::consts::EXE_SUFFIX)))
+}
+
+/// Copies what the server writes, line by line, to the log (and to this program's stderr).
+fn copy_lines(stream: impl Read + Send + 'static, log: Arc<Mutex<File>>) {
+    std::thread::spawn(move || {
+        for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
+            record(&log, String::from_utf8_lossy(&line).trim_end());
         }
     });
-    Ok(exited)
+}
+
+fn record(log: &Mutex<File>, line: &str) {
+    eprintln!("[server] {line}");
+    let _ = writeln!(log.lock().unwrap(), "{line}");
 }
 
 /// Asks the server to shut down and waits until its process is gone, so that it no longer holds the
 /// database, the data folder or its own program file. Used before installing an update.
 pub(crate) fn stop_server(app: &AppHandle) -> Result<(), String> {
-    let Some(Running { child, exited }) = app.state::<Server>().running.lock().unwrap().take() else {
+    let Some(Running { stdin, exited }) = app.state::<Server>().running.lock().unwrap().take() else {
         return Ok(());
     };
     // Closing its standard input is the shutdown signal (`--exit-on-stdin-close`).
-    drop(child);
+    drop(stdin);
     let started = Instant::now();
     while !exited.load(Ordering::SeqCst) {
         if started.elapsed() > STOP_TIMEOUT {
