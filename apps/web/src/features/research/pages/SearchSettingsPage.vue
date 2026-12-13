@@ -6,7 +6,7 @@ import { reactive, ref, watch } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
 
-import { putSearchSettings, useSearchSettings, type SearchSettingsIn } from '../api'
+import { putSearchSettings, searchWeb, useSearchSettings, type SearchSettingsIn } from '../api'
 
 const { workspaceId, isAdmin } = useWorkspace()
 const message = useMessage()
@@ -41,11 +41,22 @@ async function save() {
     })
     queryClient.setQueryData(['search-settings', workspaceId.value], saved)
     form.api_key = ''
-    message.success('已保存联网搜索设置')
+    if (saved.provider === 'none') message.success('已保存联网搜索设置')
+    else await trySearch()
   } catch (error) {
     message.error(error instanceof ApiError ? error.message : '保存失败')
   } finally {
     saving.value = false
+  }
+}
+
+/** A wrong address or key would otherwise only show up later, in 资料, as a failed search. */
+async function trySearch() {
+  try {
+    const { results } = await searchWeb(workspaceId.value, 'ThingPrism')
+    message.success(`已保存。试搜了一次，搜索服务返回 ${results.length} 条结果`)
+  } catch (error) {
+    message.warning(`已保存，但试搜失败：${error instanceof ApiError ? error.message : '连不上搜索服务'}`, { duration: 8000 })
   }
 }
 </script>
@@ -76,7 +87,7 @@ async function save() {
       <NAlert v-if="settings.data.value?.key_status === 'unreadable'" type="error" :bordered="false" class="alert">
         保存的密钥无法解密（服务密钥可能已更换），请重新填写。
       </NAlert>
-      <NButton type="primary" :loading="saving" @click="save">保存</NButton>
+      <NButton type="primary" :loading="saving" @click="save">{{ form.provider === 'none' ? '保存' : '保存并试搜' }}</NButton>
     </NForm>
   </NCard>
 </template>

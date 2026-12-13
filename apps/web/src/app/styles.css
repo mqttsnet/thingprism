@@ -5,6 +5,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Links in help text (router links between settings pages) take the theme's link colour instead of
+   the browser's blue. Zero specificity: any component's own link style wins. */
+:where(a) {
+  color: var(--tp-secondary);
+}
+
 .n-card:not(.n-card--embedded) {
   box-shadow: var(--tp-card-shadow);
 }
@@ -240,4 +246,12 @@ body {
 .tp-table-scroll {
   max-width: 100%;
   overflow-x: auto;
+}
+
+/* On a phone it keeps a readable width and scrolls, instead of squeezing every cell into a column
+   of single characters. */
+@media (max-width: 760px) {
+  .tp-table-scroll > table {
+    min-width: 560px;
+  }
 }

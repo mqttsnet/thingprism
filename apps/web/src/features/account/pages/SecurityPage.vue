@@ -24,6 +24,7 @@ import { api, ApiError, unwrap, type Schemas } from '@/shared/api/client'
 import { saveFile } from '@/shared/lib/download'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
 import { describeUserAgent } from '@/shared/lib/userAgent'
+import { copyText } from '@/shared/lib/clipboard'
 
 /** The signed-in user's own security: password, two-step sign-in, devices, and recent sign-in activity. */
 const session = useSession()
@@ -189,12 +190,8 @@ const codesText = computed(() =>
 )
 
 async function copyCodes() {
-  try {
-    await navigator.clipboard.writeText(codesText.value)
-    message.success('已复制恢复码')
-  } catch {
-    message.error('无法复制，请手动选中或下载')
-  }
+  if (await copyText(codesText.value)) message.success('已复制恢复码')
+  else message.error('无法复制，请手动选中或下载')
 }
 
 function downloadCodes() {

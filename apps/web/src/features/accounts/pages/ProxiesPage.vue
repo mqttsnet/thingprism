@@ -149,20 +149,20 @@ function remove(proxy: Proxy) {
               <th>名称</th>
               <th>地址</th>
               <th>出口</th>
-              <th>账号</th>
+              <th class="num">账号</th>
               <th />
             </tr>
           </thead>
           <tbody>
             <tr v-for="p in items" :key="p.id" data-testid="proxy-row">
-              <td>
+              <td class="name">
                 <strong>{{ p.name }}</strong>
                 <div class="tags"><NTag v-for="t in p.tags" :key="t" size="tiny" :bordered="false">{{ t }}</NTag></div>
               </td>
               <td class="mono">
                 {{ p.kind }}://{{ p.username ? `${p.username}:${p.password_hint ?? ''}@` : '' }}{{ p.host }}:{{ p.port }}
               </td>
-              <td>
+              <td class="exit">
                 <template v-if="p.check.error"><NTag type="error" size="small">不可用</NTag> <span class="tp-muted small">{{ p.check.error }}</span></template>
                 <template v-else-if="p.check.ip">
                   <span>{{ p.check.ip }}</span>
@@ -171,7 +171,7 @@ function remove(proxy: Proxy) {
                 <span v-else class="tp-muted small">未检测</span>
                 <div v-if="p.check.checked_at" class="tp-muted small">{{ formatTime(p.check.checked_at) }}</div>
               </td>
-              <td>{{ p.accounts }}</td>
+              <td class="num">{{ p.accounts }}</td>
               <td class="ops">
                 <NButton size="tiny" secondary :loading="checking === p.id" @click="check(p)">检测</NButton>
                 <NButton size="tiny" quaternary @click="edit(p)">编辑</NButton>
@@ -247,6 +247,7 @@ function remove(proxy: Proxy) {
   color: var(--tp-text-muted);
   font-weight: 500;
   text-align: left;
+  white-space: nowrap;
 }
 
 .table td {
@@ -255,9 +256,24 @@ function remove(proxy: Proxy) {
   vertical-align: top;
 }
 
+.name {
+  min-width: 10em;
+}
+
 .mono {
+  min-width: 18em;
   font-family: ui-monospace, monospace;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+/* Room for a check error, which can be a sentence. */
+.exit {
+  min-width: 14em;
+}
+
+.table .num {
+  white-space: nowrap;
+  text-align: right;
 }
 
 .small {
@@ -274,7 +290,6 @@ function remove(proxy: Proxy) {
   white-space: nowrap;
   text-align: right;
 }
-
 
 .moves {
   margin-bottom: 12px;

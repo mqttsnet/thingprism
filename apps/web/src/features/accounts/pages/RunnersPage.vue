@@ -11,6 +11,7 @@ import { errorText } from '@/shared/api/client'
 import { server } from '@/shared/api/server'
 import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import { copyText } from '@/shared/lib/clipboard'
 
 import { createRunner, deleteRunner, renameRunner, resetRunnerToken, useRefreshAccounts, useRunners, type Runner } from '../api'
 
@@ -31,6 +32,8 @@ const token = ref<{ name: string; token: string } | null>(null)
 const busy = ref(false)
 
 const serverUrl = location.origin
+/** This page was opened at a loopback address, which other computers and containers cannot reach. */
+const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.hostname.endsWith('.localhost')
 const command = computed(() => (token.value ? `thingprism runner --server ${serverUrl} --token ${token.value.token}` : ''))
 const dockerCommand = computed(() =>
   token.value
@@ -106,8 +109,8 @@ function remove(runner: Runner) {
 }
 
 async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
-  message.success('已复制')
+  if (await copyText(text)) message.success('已复制')
+  else message.error('复制失败，请手动选中文字复制')
 }
 </script>
 
@@ -179,6 +182,9 @@ async function copy(text: string) {
   <NModal :show="!!token" preset="card" :title="`「${token?.name}」的连接令牌`" style="width: min(720px, 94vw)" :mask-closable="false" @update:show="!$event && (token = null)">
     <template v-if="token">
       <NAlert type="warning" :show-icon="false">令牌只显示这一次。关闭后需要时可以更换一个新的。</NAlert>
+      <NAlert v-if="loopback" type="info" :show-icon="false" class="loopback" data-testid="runner-loopback">
+        命令里的 <code>{{ serverUrl }}</code> 是这台电脑的本机地址，别的电脑和 Docker 容器连不上。运行前把 <code>--server</code> 换成这台服务器在局域网或公网上的地址，例如 <code>http://192.168.1.5:8736</code>。
+      </NAlert>
       <p class="label">在要运行浏览器的电脑上执行（已安装 ThingPrism 服务端）：</p>
       <div class="code">
         <code data-testid="runner-command">{{ command }}</code>
@@ -239,7 +245,9 @@ async function copy(text: string) {
   gap: 4px;
 }
 
-
+.loopback {
+  margin-top: 8px;
+}
 
 .label {
   margin: 14px 0 6px;

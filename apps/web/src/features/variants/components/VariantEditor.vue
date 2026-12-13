@@ -48,6 +48,7 @@ import { ApiError } from '@/shared/api/client'
 import { download } from '@/shared/lib/download'
 import { formatTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import { copyText } from '@/shared/lib/clipboard'
 
 import { platformById, usePlatforms } from '../api'
 import { DELETE_CONFIRM, useDeleteVariant } from '../composables/useDeleteVariant'
@@ -245,8 +246,8 @@ const exportOptions = [
 
 async function exportAs(key: string) {
   if (key === 'copy') {
-    await navigator.clipboard.writeText(postCopy())
-    message.success('文案已复制，可以直接粘贴到平台')
+    if (await copyText(postCopy())) message.success('文案已复制，可以直接粘贴到平台')
+    else message.error('复制失败，可以改用「下载文案」')
     return
   }
   if (!(await sync.commit('save').then((r) => r !== 'failed')) || !sync.headRevisionId.value) {

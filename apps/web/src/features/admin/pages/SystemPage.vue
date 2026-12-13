@@ -17,7 +17,7 @@ import {
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
-import { PROVIDER_ICONS } from '@/app/auth/oauth'
+import { PROVIDER_ICONS, PROVIDER_NAMES, type OAuthProvider } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
 import { platformAtLeast } from '@/app/navigation'
 import { ApiError } from '@/shared/api/client'
@@ -94,6 +94,14 @@ async function testMail() {
 }
 
 const callbackBase = computed(() => system.data.value?.public_url ?? globalThis.location.origin)
+/** Every provider with its callback: the address is needed to register the app before it is on. */
+const providers = computed(() =>
+  (Object.keys(PROVIDER_NAMES) as OAuthProvider[]).map((id) => ({
+    id,
+    name: PROVIDER_NAMES[id],
+    enabled: !!system.data.value?.providers.some((p) => p.id === id),
+  })),
+)
 </script>
 
 <template>
@@ -153,19 +161,19 @@ const callbackBase = computed(() => system.data.value?.public_url ?? globalThis.
     </NCard>
 
     <NCard title="第三方登录" data-testid="provider-settings">
-      <ul v-if="system.data.value.providers.length" class="providers">
-        <li v-for="provider in system.data.value.providers" :key="provider.id">
+      <ul class="providers">
+        <li v-for="provider in providers" :key="provider.id" :data-testid="`provider-${provider.id}`">
           <component :is="PROVIDER_ICONS[provider.id]" :size="20" stroke="1.6" />
           <strong>{{ provider.name }}</strong>
-          <NTag size="small" type="success" :bordered="false">已开启</NTag>
-          <code class="tp-muted">{{ callbackBase }}/api/auth/oauth/{{ provider.id }}/callback</code>
+          <NTag v-if="provider.enabled" size="small" type="success" :bordered="false">已开启</NTag>
+          <NTag v-else size="small" :bordered="false">未开启</NTag>
+          <span class="callback tp-muted">回调地址 <code>{{ callbackBase }}/api/auth/oauth/{{ provider.id }}/callback</code></span>
         </li>
       </ul>
-      <p v-else class="tp-muted intro">还没有开启 Google 或 GitHub 登录。</p>
       <p class="tp-muted intro">
         由环境变量 THINGPRISM_GOOGLE_CLIENT_ID / THINGPRISM_GOOGLE_CLIENT_SECRET、THINGPRISM_GITHUB_CLIENT_ID / THINGPRISM_GITHUB_CLIENT_SECRET 开启，在 Google 或 GitHub 中登记上面的回调地址。第三方账号不会自动创建用户，只能登录已有用户或由用户自己绑定。
       </p>
-      <NAlert v-if="system.data.value.providers.length && !system.data.value.public_url" type="info" :bordered="false">
+      <NAlert v-if="!system.data.value.public_url" type="info" :bordered="false">
         没有设置 THINGPRISM_PUBLIC_URL，回调地址按访问地址推算。部署在 HTTPS 反向代理后面时请设置它。
       </NAlert>
     </NCard>
@@ -230,6 +238,10 @@ const callbackBase = computed(() => system.data.value?.public_url ?? globalThis.
   align-items: center;
   gap: 8px;
   padding: 6px 0;
+}
+
+.callback {
+  font-size: 12.5px;
 }
 
 code {

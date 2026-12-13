@@ -68,16 +68,53 @@ def check(
             return ProxyCheckResult(None, None, latency, "检测服务的回复看不懂")
         return ProxyCheckResult(str(data["ip"])[:64], _location(data), latency, None)
     except httpx2.ProxyError as exc:
-        return ProxyCheckResult(None, None, None, f"代理连接失败：{_short(exc)}")
+        return ProxyCheckResult(None, None, None, f"代理连接失败：{_reason(exc)}")
     except httpx2.TimeoutException:
         return ProxyCheckResult(None, None, None, "连接超时：代理没有响应")
     except httpx2.HTTPError as exc:
-        return ProxyCheckResult(None, None, None, f"连接失败：{_short(exc)}")
+        return ProxyCheckResult(None, None, None, f"连接失败：{_reason(exc)}")
     except ValueError:
         return ProxyCheckResult(None, None, None, "检测服务的回复看不懂")
     except SOCKSError as exc:
         # A SOCKS handshake that goes wrong raises the SOCKS library's own errors, not httpx's.
-        return ProxyCheckResult(None, None, None, f"代理连接失败：{_short(exc)}")
+        return ProxyCheckResult(None, None, None, f"代理连接失败：{_reason(exc)}")
+
+
+# What the network libraries say (English, lower-cased fragments) and what to tell the admin. The
+# first match wins, so the SOCKS "could not connect: Host unreachable" reply comes before the
+# operating system's own "unreachable".
+_REASONS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("invalid username/password", "407 "), "代理要求认证：用户名或密码不正确"),
+    (("from proxy server, but got",), "代理的认证方式对不上：检查这个代理要不要用户名和密码"),
+    (("proxy server could not connect",), "代理连不上外网"),
+    (
+        ("malformed reply", "not currently waiting"),
+        "代理的回应和所选类型对不上，检查类型（HTTP、HTTPS、SOCKS5）是否选对",
+    ),
+    (
+        (
+            "name or service not known",
+            "nodename nor servname",
+            "name resolution",
+            "getaddrinfo failed",
+            "no address associated",
+        ),
+        "找不到这个主机，检查地址是否写对",
+    ),
+    (("connection refused",), "对方拒绝连接，检查端口是否正确、代理是否在运行"),
+    (("network is unreachable", "no route to host", "host is unreachable"), "网络不通，连不到这个地址"),
+    (("connection reset", "server disconnected", "unexpected eof", "remote end closed"), "连接被对方断开"),
+    (("certificate verify failed",), "加密证书验证失败"),
+)
+
+
+def _reason(exc: Exception) -> str:
+    text = _short(exc)
+    lowered = text.lower()
+    for fragments, reason in _REASONS:
+        if any(fragment in lowered for fragment in fragments):
+            return reason
+    return text
 
 
 def _short(exc: Exception) -> str:
