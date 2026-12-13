@@ -75,15 +75,19 @@ function byIp(value: string | null) {
       <ol v-else class="events">
         <li v-for="e in items" :key="e.id" data-testid="security-row">
           <time class="tp-muted">{{ formatDateTime(e.created_at) }}</time>
-          <NTag v-if="e.failed" size="small" type="error" :bordered="false">{{ e.action_label }}</NTag>
-          <strong v-else>{{ e.action_label }}</strong>
-          <span v-if="e.email" class="who">{{ e.email }}</span>
-          <span v-if="e.actor_name && e.actor_id !== e.user_id" class="tp-muted">由 {{ e.actor_name }} 操作</span>
-          <span v-if="securityDetails(e)">{{ securityDetails(e) }}</span>
-          <span v-if="securitySource(e)" class="source tp-muted">
-            <a v-if="e.ip" href="#" @click.prevent="byIp(e.ip)">{{ securitySource(e) }}</a>
-            <template v-else>{{ securitySource(e) }}</template>
-          </span>
+          <div class="body">
+            <div class="line">
+              <NTag v-if="e.failed" size="small" type="error" :bordered="false">{{ e.action_label }}</NTag>
+              <strong v-else>{{ e.action_label }}</strong>
+              <span v-if="e.email" class="who">{{ e.email }}</span>
+              <span v-if="e.actor_name && e.actor_id !== e.user_id" class="tp-muted">由 {{ e.actor_name }} 操作</span>
+              <span v-if="securityDetails(e)">{{ securityDetails(e) }}</span>
+            </div>
+            <div v-if="securitySource(e)" class="source tp-muted">
+              <a v-if="e.ip" href="#" @click.prevent="byIp(e.ip)">{{ securitySource(e) }}</a>
+              <template v-else>{{ securitySource(e) }}</template>
+            </div>
+          </div>
         </li>
       </ol>
     </NSpin>
@@ -120,18 +124,29 @@ function byIp(value: string | null) {
 }
 
 .events li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 2px 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--tp-border);
   font-size: 13px;
 }
 
 time {
-  width: 150px;
   font-size: 12px;
+}
+
+.body {
+  display: grid;
+  gap: 2px;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
 }
 
 .who {
@@ -140,8 +155,6 @@ time {
 }
 
 .source {
-  flex-basis: 100%;
-  padding-left: 160px;
   font-size: 12px;
 }
 
@@ -158,12 +171,8 @@ time {
 }
 
 @media (max-width: 640px) {
-  time {
-    width: auto;
-  }
-
-  .source {
-    padding-left: 0;
+  .events li {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

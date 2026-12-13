@@ -24,6 +24,7 @@ import { useSession } from '@/app/auth/session'
 import { platformAtLeast } from '@/app/navigation'
 import { ApiError } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
+import { copyText } from '@/shared/lib/clipboard'
 
 import { createSignupLink, revokeSignupLink, signupUrl, useSignupLinks, useSystem, type SignupLink } from '../api'
 
@@ -61,12 +62,8 @@ function fail(error: unknown, fallback: string) {
 }
 
 async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    message.success(`已复制${what}`)
-  } catch {
-    message.error('复制失败，请手动选择复制')
-  }
+  if (await copyText(text)) message.success(`已复制${what}`)
+  else message.error('复制失败，请手动选择复制')
 }
 
 // ---------------------------------------------------------------- new link

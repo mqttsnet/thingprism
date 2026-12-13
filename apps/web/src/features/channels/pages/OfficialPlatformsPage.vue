@@ -8,6 +8,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { errorText } from '@/shared/api/client'
+import { copyText } from '@/shared/lib/clipboard'
 
 import {
   deleteOfficialApp,
@@ -112,8 +113,9 @@ function remove(app: OfficialApp) {
   })
 }
 
-function copy(text: string) {
-  void navigator.clipboard.writeText(text).then(() => message.success('已复制'))
+async function copy(text: string) {
+  if (await copyText(text)) message.success('已复制')
+  else message.error('复制失败，请手动选中文字复制')
 }
 
 const statusOf = (app: OfficialApp) =>

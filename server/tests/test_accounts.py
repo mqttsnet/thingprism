@@ -255,7 +255,34 @@ def test_a_proxy_that_does_not_speak_socks_is_a_failed_check() -> None:
     finally:
         thread.join(5)
         server.close()
-    assert not result.ok and result.error is not None and result.error.startswith("代理连接失败")
+    assert result.error == "代理连接失败：代理的回应和所选类型对不上，检查类型（HTTP、HTTPS、SOCKS5）是否选对"
+
+
+def test_proxy_check_errors_are_explained_in_chinese() -> None:
+    def fails(error: Exception) -> str | None:
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            raise error
+
+        return proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(handler)).error
+
+    assert (
+        fails(httpx2.ConnectError("[Errno -2] Name or service not known"))
+        == "连接失败：找不到这个主机，检查地址是否写对"
+    )
+    assert (
+        fails(httpx2.ConnectError("[Errno 111] Connection refused"))
+        == "连接失败：对方拒绝连接，检查端口是否正确、代理是否在运行"
+    )
+    assert (
+        fails(httpx2.ProxyError("407 Proxy Authentication Required"))
+        == "代理连接失败：代理要求认证：用户名或密码不正确"
+    )
+    assert (
+        fails(httpx2.ProxyError("Proxy Server could not connect: Host unreachable."))
+        == "代理连接失败：代理连不上外网"
+    )
+    # Anything else keeps the library's words, so a report still says what happened.
+    assert fails(httpx2.ConnectError("something new")) == "连接失败：something new"
 
 
 # ---------------------------------------------------------------- browser viewer

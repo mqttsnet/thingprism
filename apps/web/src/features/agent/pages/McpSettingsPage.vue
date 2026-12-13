@@ -24,6 +24,7 @@ import { computed, ref } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { ApiError } from '@/shared/api/client'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { copyText } from '@/shared/lib/clipboard'
 
 import {
   ACCESS,
@@ -104,8 +105,8 @@ function revoke(t: AccessToken) {
 }
 
 async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
-  message.success('已复制')
+  if (await copyText(text)) message.success('已复制')
+  else message.error('复制失败，请手动选中文字复制')
 }
 
 /** Ready-to-paste client settings; the token is filled in only right after it is created. */

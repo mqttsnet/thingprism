@@ -41,7 +41,7 @@ function pick(item: NotificationItem) {
     <NSkeleton v-if="!live.ready" text :repeat="3" />
     <template v-else>
       <AnnouncementItem v-for="a in shown" :key="a.id" :announcement="a" :workspace-id="workspaceId" clamp />
-      <ul v-if="unread.data.value?.items.length" class="unread">
+      <ul v-if="unread.data.value?.items.length" class="unread-list">
         <li v-for="item in unread.data.value.items" :key="item.id">
           <button type="button" @click="pick(item)">
             <component :is="LEVEL_ICON[item.level]" :size="16" stroke="1.8" :style="{ color: levelColor(item.level) }" />
@@ -77,19 +77,22 @@ function pick(item: NotificationItem) {
 </template>
 
 <style scoped>
+/* minmax(0, 1fr): long one-line titles are cut with an ellipsis instead of widening the card. */
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
-.unread {
+.unread-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.unread button {
+.unread-list button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -105,7 +108,7 @@ function pick(item: NotificationItem) {
   cursor: pointer;
 }
 
-.unread li:last-child button {
+.unread-list li:last-child button {
   border-bottom: 0;
 }
 

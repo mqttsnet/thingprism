@@ -206,7 +206,7 @@ function jobsLink(query: Record<string, string>) {
             <tbody>
               <template v-for="w in data.works" :key="w.work_id ?? w.title">
                 <tr data-testid="insight-work">
-                  <td>
+                  <td class="title">
                     <button
                       v-if="w.variants.length"
                       type="button"
@@ -272,7 +272,7 @@ function jobsLink(query: Record<string, string>) {
                 <td class="num" :class="{ bad: a.failed }">{{ a.failed }}</td>
                 <td v-for="m in columnMetrics" :key="m.key" class="num" :data-metric="m.key"><MetricValue :sum="sumOf(a.metrics, m.key)" /></td>
                 <td class="tp-muted when">{{ a.last_published_at ? formatTime(a.last_published_at) : '—' }}</td>
-                <td>
+                <td class="problem">
                   <template v-if="a.last_problem">
                     <span class="problem-text">{{ a.last_problem }}</span>
                     <span class="tp-muted small"> · {{ formatTime(a.last_problem_at!) }}</span>
@@ -444,6 +444,15 @@ h2 {
 
 .when {
   white-space: nowrap;
+}
+
+/* Text columns keep room to read when the numbers around them push the table wide. */
+.title {
+  min-width: 10em;
+}
+
+.problem {
+  min-width: 16em;
 }
 
 .badges {

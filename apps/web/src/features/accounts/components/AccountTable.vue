@@ -3,6 +3,7 @@ import { IconDots } from '@tabler/icons-vue'
 import { NButton, NDataTable, NDropdown, NTag, NTooltip, type DataTableColumns, type DataTableRowKey } from 'naive-ui'
 import { computed, h, type HTMLAttributes } from 'vue'
 
+import { usePhone } from '@/app/phone/platform'
 import type { ChannelInfo } from '@/features/channels/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatTime } from '@/shared/lib/format'
@@ -26,13 +27,17 @@ const who = computed(() => ({ isAdmin: props.isAdmin, canOperate: props.canOpera
 
 const muted = (text: string) => h('div', { class: 'tp-muted sub' }, text)
 
+// Pinned name and action columns would fill a phone screen and hide the ones between them.
+const phone = usePhone()
+const pin = <S extends 'left' | 'right'>(side: S) => (phone.value ? undefined : side)
+
 const columns = computed<DataTableColumns<Account>>(() => [
-  ...(props.canOperate ? [{ type: 'selection' as const, fixed: 'left' as const }] : []),
+  ...(props.canOperate ? [{ type: 'selection' as const, fixed: pin('left') }] : []),
   {
     title: '账号',
     key: 'name',
     minWidth: 220,
-    fixed: 'left',
+    fixed: pin('left'),
     sorter: (x, y) => x.name.localeCompare(y.name, 'zh-CN'),
     render: (a) => {
       const p = props.platform(a)
@@ -49,7 +54,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: '状态',
     key: 'status',
-    width: 130,
+    width: 120,
     sorter: (x, y) => x.status_label.localeCompare(y.status_label, 'zh-CN'),
     render: (a) => {
       const reason = a.paused ? a.paused_reason : a.status !== 'active' ? a.status_reason : null
@@ -68,7 +73,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: '正在',
     key: 'lease',
-    width: 110,
+    width: 100,
     render: (a) =>
       a.lease
         ? h('div', [
@@ -121,7 +126,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
   {
     title: '最近登录',
     key: 'last_login_at',
-    width: 100,
+    width: 160,
     sorter: (x, y) => (x.last_login_at ?? '').localeCompare(y.last_login_at ?? ''),
     render: (a) =>
       h('div', [
@@ -133,7 +138,7 @@ const columns = computed<DataTableColumns<Account>>(() => [
     title: '',
     key: 'actions',
     width: 110,
-    fixed: 'right',
+    fixed: pin('right'),
     render: (a) => {
       const next = nextStep(a, who.value, props.channel(a))
       const menu = actionMenu(a, who.value, props.channel(a))
