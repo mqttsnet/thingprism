@@ -16,6 +16,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import BrowserViewer from '@/features/accounts/components/BrowserViewer.vue'
@@ -28,6 +29,7 @@ import { formatDateTime } from '@/shared/lib/format'
 import { copyText } from '@/shared/lib/clipboard'
 
 import { cancelJob, confirmJob, finishByHand, rescheduleJob, retryJob, STATUS_TONE, useJob, useRefreshJobs } from '../api'
+import PlatformPauses from './PlatformPauses.vue'
 
 /**
  * One publish job: what is being sent (the frozen snapshot), each attempt, and the next step.
@@ -37,6 +39,7 @@ import { cancelJob, confirmJob, finishByHand, rescheduleJob, retryJob, STATUS_TO
 const props = defineProps<{ jobId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 const { workspaceId, can } = useWorkspace()
+const { t } = useI18n()
 const message = useMessage()
 const dialog = useDialog()
 const refresh = useRefreshJobs()
@@ -59,6 +62,11 @@ const OUTCOMES: Record<string, string> = {
   logged_out: '登录失效',
   interrupted: '中断',
   blocked: '代理出口变化，已停止',
+}
+
+function outcomeText(outcome: string, step: string | null) {
+  if (outcome === 'page_changed') return step ? t('publishing.reason.page_changed', { step }) : t('publishing.outcome.page_changed')
+  return OUTCOMES[outcome] ?? outcome
 }
 
 const canAct = computed(() => !!job.value?.can_act && can('operator'))
@@ -171,6 +179,7 @@ async function copy(text: string) {
           </p>
 
           <NAlert v-if="job.waiting" type="info" :show-icon="false" class="block">{{ job.waiting }}</NAlert>
+          <PlatformPauses v-if="job.status === 'queued' || job.status === 'scheduled'" :platform="job.platform" />
           <NAlert v-if="ready" type="info" title="已填好，等你发布" class="block" data-testid="job-ready">
             {{ job.message }}
             <p class="tip">点「打开页面发布」会打开执行节点填好的发布页。核对内容后在平台上点发布，再回来点「已在平台发布」。页面被关掉了也没关系，点「重新填写」再填一次。</p>
@@ -182,6 +191,16 @@ async function copy(text: string) {
           <NAlert v-else-if="unsure" type="warning" title="不确定有没有发出去" class="block">
             {{ job.message }}
             <p class="tip">请到平台的作品管理里看一看，然后告诉 ThingPrism 结果。确认前不会自动重试，避免重复发布。</p>
+          </NAlert>
+          <NAlert
+            v-else-if="job.status === 'failed' && job.reason === 'page_changed'"
+            type="error"
+            :title="t('publishing.reason.page_changed', { step: job.reason_step ?? '' })"
+            class="block"
+            data-testid="job-page-changed"
+          >
+            {{ job.message }}
+            <p class="tip">{{ t('publishing.reason.pageChangedHint') }}</p>
           </NAlert>
           <NAlert v-else-if="job.status === 'failed'" type="error" :show-icon="false" class="block">{{ job.message }}</NAlert>
           <NAlert v-else-if="job.status === 'succeeded'" type="success" :show-icon="false" class="block">
@@ -249,7 +268,7 @@ async function copy(text: string) {
                 v-for="a in [...job.attempts_detail].reverse()"
                 :key="a.attempt_no"
                 :type="a.outcome === 'succeeded' ? 'success' : a.outcome ? 'warning' : 'info'"
-                :title="`第 ${a.attempt_no} 次 · ${a.outcome ? (OUTCOMES[a.outcome] ?? a.outcome) : '进行中'}`"
+                :title="`第 ${a.attempt_no} 次 · ${a.outcome ? outcomeText(a.outcome, a.step) : '进行中'}`"
                 :time="formatDateTime(a.started_at)"
               >
                 <div class="small">{{ a.message }}</div>

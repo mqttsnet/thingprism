@@ -585,6 +585,19 @@ def on_audit(session: Session, event: Recorded) -> None:
             ref_id=event.account_id,
             level="warning",
         )
+    elif action == "publish.platform_paused":
+        # Once per pause: the pause is recorded once, however many page changes led to it.
+        platform = str(details.get("platform") or "")
+        notify(
+            session,
+            ws,
+            _admins(session, ws) - {event.actor_id},
+            Category.PLATFORM_PAUSED,
+            title=f"{platforms.platform_name(platform)}的发布队列已暂停",
+            detail=str(details.get("message") or ""),
+            link=f"/w/{ws}/publish?platform={platform}" if platform else f"/w/{ws}/publish",
+            level="error" if details.get("code") == "page_changed" else "warning",
+        )
     elif action == "member.joined":
         people = _admins(session, ws) - {event.target_id}
         role = details.get("role")
@@ -623,6 +636,7 @@ WATCHED = {
     "publish.succeeded",
     "account.verification_needed",
     "account.login_lost",
+    "publish.platform_paused",
     "member.joined",
     "member.role_changed",
 }

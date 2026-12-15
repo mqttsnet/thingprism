@@ -1650,6 +1650,17 @@
             "format": "date-time",
             "title": "Started At",
             "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
           }
         },
         "required": [
@@ -1658,6 +1669,7 @@
           "phase",
           "outcome",
           "message",
+          "step",
           "receipt_url",
           "exit_ip",
           "started_at",
@@ -2188,6 +2200,7 @@
           "publish_done",
           "account_problem",
           "runner_offline",
+          "platform_paused",
           "member_joined",
           "membership",
           "agent_approval",
@@ -3674,7 +3687,7 @@
             "type": "array"
           },
           "protocol": {
-            "default": 3,
+            "default": 4,
             "title": "Protocol",
             "type": "integer"
           },
@@ -4695,6 +4708,27 @@
             "title": "Platform",
             "type": "string"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Step"
+          },
           "receipt_url": {
             "anyOf": [
               {
@@ -4799,6 +4833,8 @@
           "finished_at",
           "attempts",
           "message",
+          "reason",
+          "reason_step",
           "waiting",
           "receipt_url",
           "completed_by",
@@ -5023,6 +5059,27 @@
             "title": "Platform",
             "type": "string"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Step"
+          },
           "receipt_url": {
             "anyOf": [
               {
@@ -5124,6 +5181,8 @@
           "finished_at",
           "attempts",
           "message",
+          "reason",
+          "reason_step",
           "waiting",
           "receipt_url",
           "completed_by",
@@ -5158,6 +5217,14 @@
         ],
         "title": "JobPage",
         "type": "object"
+      },
+      "JobReason": {
+        "description": "Why a job's last attempt stopped, when it is a reason people look for across jobs.",
+        "enum": [
+          "page_changed"
+        ],
+        "title": "JobReason",
+        "type": "string"
       },
       "JobRetryIn": {
         "properties": {
@@ -7080,6 +7147,15 @@
         "title": "PauseIn",
         "type": "object"
       },
+      "PauseReason": {
+        "description": "Why a platform's publishing queue is paused.",
+        "enum": [
+          "page_changed",
+          "manual"
+        ],
+        "title": "PauseReason",
+        "type": "string"
+      },
       "PermissionOut": {
         "properties": {
           "feature": {
@@ -7243,6 +7319,81 @@
           "semi_recommended"
         ],
         "title": "PlatformOut",
+        "type": "object"
+      },
+      "PlatformPauseIn": {
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "PlatformPauseIn",
+        "type": "object"
+      },
+      "PlatformPauseOut": {
+        "description": "A platform whose publishing queue is paused in this workspace.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "paused_at": {
+            "format": "date-time",
+            "title": "Paused At",
+            "type": "string"
+          },
+          "paused_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused By Name"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_name": {
+            "title": "Platform Name",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PauseReason"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_name",
+          "reason",
+          "step",
+          "message",
+          "paused_at",
+          "paused_by_name",
+          "waiting"
+        ],
+        "title": "PlatformPauseOut",
         "type": "object"
       },
       "PlatformRole": {
@@ -7544,7 +7695,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 11,
+                "maxItems": 12,
                 "type": "array"
               },
               {
@@ -7559,7 +7710,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 11,
+                "maxItems": 12,
                 "type": "array"
               },
               {
@@ -8863,6 +9014,18 @@
           },
           "state": {
             "$ref": "#/components/schemas/ReportState"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
           }
         },
         "required": [
@@ -8881,7 +9044,8 @@
           "failed",
           "needs_attention",
           "challenge",
-          "logged_out"
+          "logged_out",
+          "page_changed"
         ],
         "title": "ReportState",
         "type": "string"
@@ -38323,6 +38487,401 @@
           }
         },
         "summary": "Retry Job",
+        "tags": [
+          "publishing"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/publish/pauses": {
+      "get": {
+        "description": "Platforms whose publishing queue is paused here: their due jobs wait until it is resumed.",
+        "operationId": "listPlatformPauses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformPauseOut"
+                  },
+                  "title": "Response Listplatformpauses",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "List Pauses",
+        "tags": [
+          "publishing"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/publish/pauses/{platform}": {
+      "delete": {
+        "description": "Resume a platform's publishing queue: its due jobs start again.",
+        "operationId": "resumePlatform",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "title": "Platform",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Resume Platform",
+        "tags": [
+          "publishing"
+        ]
+      },
+      "put": {
+        "description": "Pause a platform's publishing queue (``publishing.queues``). Jobs already running finish;\ndue jobs wait. A queue also pauses by itself after repeated page changes.",
+        "operationId": "pausePlatform",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "title": "Platform",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformPauseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPauseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Pause Platform",
         "tags": [
           "publishing"
         ]

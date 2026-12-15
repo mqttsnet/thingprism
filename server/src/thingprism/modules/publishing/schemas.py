@@ -63,6 +63,23 @@ SEMI_READY_LABEL = "待你发布"
 """The status label of a semi-automatic job that is filled in and waiting for the member."""
 
 
+class JobReason(enum.StrEnum):
+    """Why a job's last attempt stopped, when it is a reason people look for across jobs."""
+
+    PAGE_CHANGED = "page_changed"
+    """The platform's publishing page was not what the adapter knows (``reason_step`` says where).
+    Nothing was sent."""
+
+
+class PauseReason(enum.StrEnum):
+    """Why a platform's publishing queue is paused."""
+
+    PAGE_CHANGED = "page_changed"
+    """By itself: the platform's page changed for several accounts in a short while."""
+    MANUAL = "manual"
+    """By an admin."""
+
+
 class PublishItem(BaseModel):
     variant_id: uuid.UUID
     account_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
@@ -125,6 +142,10 @@ class JobOut(BaseModel):
     finished_at: datetime | None
     attempts: int
     message: str
+    reason: JobReason | None
+    """Why the last attempt stopped, as a code a page can show and filter by."""
+    reason_step: str | None
+    """For ``page_changed``: the step of the platform's page that failed (``上传入口``…)."""
     waiting: str | None
     """Why a queued job is not running yet (account not signed in, paused, runner offline…)."""
     receipt_url: str | None
@@ -187,6 +208,8 @@ class AttemptOut(BaseModel):
     phase: Phase
     outcome: str | None
     message: str
+    step: str | None
+    """For ``outcome=page_changed``: the step of the platform's page that failed."""
     receipt_url: str | None
     exit_ip: str | None
     started_at: datetime
@@ -223,6 +246,27 @@ class PublishSummary(BaseModel):
     """Of those awaiting confirmation: semi-automatic posts filled in and waiting to be published."""
     today_succeeded: int
     next_scheduled_at: datetime | None
+
+
+class PlatformPauseIn(BaseModel):
+    reason: str = Field(default="", max_length=200)
+    """What the admin wrote down; empty is fine."""
+
+
+class PlatformPauseOut(BaseModel):
+    """A platform whose publishing queue is paused in this workspace."""
+
+    platform: str
+    platform_name: str
+    reason: PauseReason
+    step: str | None
+    """For ``page_changed``: the step of the page that failed most recently."""
+    message: str
+    paused_at: datetime
+    paused_by_name: str | None
+    """The admin who paused it; None when it paused by itself."""
+    waiting: int
+    """The platform's queued and scheduled jobs, which start once it is resumed."""
 
 
 class JobFact(BaseModel):

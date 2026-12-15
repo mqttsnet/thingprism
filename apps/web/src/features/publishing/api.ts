@@ -11,6 +11,7 @@ export type PublishSummary = Schemas['PublishSummary']
 export type PublishIn = Schemas['PublishIn']
 export type PublishMode = Schemas['PublishMode']
 export type Confirmation = Schemas['Confirmation']
+export type PlatformPause = Schemas['PlatformPauseOut']
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
 
@@ -113,8 +114,29 @@ export function useRefreshJobs() {
       client.invalidateQueries({ queryKey: ['publish-jobs'] }),
       client.invalidateQueries({ queryKey: ['publish-job'] }),
       client.invalidateQueries({ queryKey: ['publish-summary'] }),
+      client.invalidateQueries({ queryKey: ['platform-pauses'] }),
       client.invalidateQueries({ queryKey: ['accounts'] }),
     ])
+}
+
+/** Platforms whose publishing queue is paused in the workspace (by an admin, or after its page changed). */
+export function usePlatformPauses(workspaceId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
+  return useQuery({
+    queryKey: computed(() => ['platform-pauses', toValue(workspaceId)]),
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/publish/pauses', { params: { path: ws(toValue(workspaceId)) } })),
+    enabled: computed(() => toValue(enabled)),
+    refetchInterval: 30000,
+  })
+}
+
+const pausePath = (workspaceId: string, platform: string) => ({ path: { ...ws(workspaceId), platform } })
+
+export function pausePlatform(workspaceId: string, platform: string, reason = '') {
+  return unwrap(api.PUT('/api/workspaces/{workspace_id}/publish/pauses/{platform}', { params: pausePath(workspaceId, platform), body: { reason } }))
+}
+
+export function resumePlatform(workspaceId: string, platform: string) {
+  return unwrap(api.DELETE('/api/workspaces/{workspace_id}/publish/pauses/{platform}', { params: pausePath(workspaceId, platform) }))
 }
 
 export function publish(workspaceId: string, body: PublishIn) {

@@ -9,9 +9,11 @@ from .base import (
     Control,
     Handoff,
     Hooks,
+    PageChanged,
     PostInput,
     Receipt,
     guard,
+    page_path,
     set_cover,
     set_options,
     set_text,
@@ -36,6 +38,8 @@ UPLOAD_FAILED = re.compile(r"(上传失败|转码失败)")
 class VideoAdapter(Adapter):
     has_title = True
     gallery_hint = "图文作品"
+    upload_seconds: float = 300
+    """How long the video may take to upload before the page is handed to a person."""
 
     def _description(self, page: "Page") -> "Locator":
         return page.locator(
@@ -44,7 +48,7 @@ class VideoAdapter(Adapter):
             " textarea[placeholder*='描述'], textarea[placeholder*='简介']"
         )
 
-    def publish(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
+    def fill(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
         if post.format != "video" or post.video is None:
             raise Handoff(f"{self.gallery_hint}需要在平台上手动上传：请接管浏览器完成后回来确认")
         self.open_upload(page, hooks)
@@ -75,8 +79,14 @@ class VideoAdapter(Adapter):
                 raise Handoff("视频上传失败，请在平台上查看")
             return not visible_text(page, UPLOADING) and button.count() == 1 and button.first.is_enabled()
 
-        if not wait_until(uploaded, 300, 1.0):
-            raise Handoff("视频长时间没有上传完成，或发布按钮不唯一，请在平台上查看")
+        if not wait_until(uploaded, self.upload_seconds, 1.0):
+            if visible_text(page, UPLOADING):
+                raise Handoff("视频长时间没有上传完成，请在平台上查看")
+            buttons = button.count()
+            if buttons != 1:
+                found = "没有找到" if buttons == 0 else f"找到 {buttons} 个"
+                raise PageChanged("发布按钮", f"视频已上传完，{found}，页面 {page_path(page)}")
+            raise Handoff("视频上传后发布按钮一直不能点，请在平台上查看")
 
         def check() -> None:
             guard(page, self.portal, *paths)

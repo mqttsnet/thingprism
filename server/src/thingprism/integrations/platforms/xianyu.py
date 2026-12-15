@@ -28,7 +28,7 @@ class Xianyu(Adapter):
             return
         set_text(page, locator, text, what)
 
-    def publish(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
+    def fill(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
         if not post.images:
             raise Handoff("闲鱼宝贝至少需要一张图片")
         self.open_upload(page, hooks)

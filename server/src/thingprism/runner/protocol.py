@@ -12,9 +12,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-PROTOCOL = 3
+PROTOCOL = 4
 """2: login checks (``session_kind="check"``) and what they found in ``SessionEnd``.
-3: semi-automatic posts (``PostSpec.hold``): an older runner would publish them."""
+3: semi-automatic posts (``PostSpec.hold``): an older runner would publish them.
+4: ``page_changed`` reports with the ``step`` that failed: an older server would refuse them."""
 
 
 class MediaFile(BaseModel):
@@ -133,6 +134,11 @@ class ReportState(enum.StrEnum):
     """The platform asked for a check (captcha, slider, SMS). A person has to take over."""
     LOGGED_OUT = "logged_out"
     """The account is no longer signed in. Nothing was submitted."""
+    PAGE_CHANGED = "page_changed"
+    """The platform's publishing page loaded and the account was signed in, but a step the adapter
+    takes was not there (an element missing or not unique, a state that never came): the platform
+    has probably changed its page. ``step`` names it. Reported only before submitting; nothing was
+    sent, so it is safe to retry once the adapter is updated."""
 
 
 class Report(BaseModel):
@@ -142,6 +148,8 @@ class Report(BaseModel):
     receipt_url: str | None = Field(default=None, max_length=2048)
     post_id: str | None = Field(default=None, max_length=512)
     """The post's ID on the platform, when its official API returned one. Runners leave it empty."""
+    step: str | None = Field(default=None, max_length=80)
+    """For ``page_changed``: the step that failed (``上传入口``, ``发布按钮``…), no page content."""
     exit_ip: str | None = Field(default=None, max_length=64)
     exit_location: str | None = Field(default=None, max_length=120)
 

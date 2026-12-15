@@ -19,6 +19,8 @@ from .schemas import (
     JobPage,
     JobRetryIn,
     JobStatus,
+    PlatformPauseIn,
+    PlatformPauseOut,
     PublishCheck,
     PublishCheckIn,
     PublishIn,
@@ -35,6 +37,7 @@ router = APIRouter(
 )
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 Operator = Annotated[WorkspaceContext, Depends(require_role(Role.OPERATOR))]
+Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
 
 
 @router.post("", operation_id="publish", status_code=status.HTTP_201_CREATED)
@@ -123,3 +126,22 @@ def finish_job(ctx: Operator, session: DB, job_id: uuid.UUID) -> BrowserSessionO
     """Open the account's browser on the page the runner filled in, to finish the post by hand."""
     account_id = service.waiting_for_finish(session, ctx, job_id)
     return accounts.start_session(session, ctx, account_id, SessionKind.FINISH, job_id=job_id)
+
+
+@router.get("/pauses", operation_id="listPlatformPauses")
+def list_pauses(ctx: Viewer, session: DB) -> list[PlatformPauseOut]:
+    """Platforms whose publishing queue is paused here: their due jobs wait until it is resumed."""
+    return service.list_pauses(session, ctx)
+
+
+@router.put("/pauses/{platform}", operation_id="pausePlatform")
+def pause_platform(ctx: Admin, session: DB, platform: str, data: PlatformPauseIn) -> PlatformPauseOut:
+    """Pause a platform's publishing queue (``publishing.queues``). Jobs already running finish;
+    due jobs wait. A queue also pauses by itself after repeated page changes."""
+    return service.pause_platform(session, ctx, platform, data)
+
+
+@router.delete("/pauses/{platform}", operation_id="resumePlatform", status_code=status.HTTP_204_NO_CONTENT)
+def resume_platform(ctx: Admin, session: DB, platform: str) -> None:
+    """Resume a platform's publishing queue: its due jobs start again."""
+    service.resume_platform(session, ctx, platform)
