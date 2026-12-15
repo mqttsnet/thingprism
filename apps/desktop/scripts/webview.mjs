@@ -12,11 +12,12 @@
 //
 //   node apps/desktop/scripts/webview.mjs <app-binary> [--native-driver <path>]
 //
-// Needs tauri-driver on PATH (cargo install tauri-driver --locked) and the WebDriver of the
-// system's web view: WebKitWebDriver on Linux (package webkit2gtk-driver); on Windows msedgedriver
-// of the installed WebView2 runtime's version, which is downloaded unless --native-driver names one,
-// and rustc for webview-opener.rs. macOS has no WebDriver for its web view (WKWebView), so the test
-// cannot run there. Linux needs a display (xvfb-run) and a session bus (dbus-run-session).
+// Linux needs tauri-driver on PATH (cargo install tauri-driver --locked), WebKitWebDriver (package
+// webkit2gtk-driver), a display (xvfb-run) and a session bus (dbus-run-session). Windows needs
+// msedgedriver of the installed WebView2 runtime's version, which is downloaded unless
+// --native-driver names one, and rustc for webview-opener.rs; CI does not run it there yet (see
+// apps/desktop/README.md). macOS has no WebDriver for its web view (WKWebView), so the test cannot
+// run there.
 //
 // The app itself is not changed for the test. What it hands to the system's opener is caught in its
 // environment: a stand-in comes first on the app's PATH and writes each address to a file instead of
@@ -231,46 +232,77 @@ async function healthy() {
 
 let output = ''
 let failed = false
-const nativeDriver = windows ? (nativeDriverOption ?? (await edgeDriver())) : nativeDriverOption
-const tauriDriver = spawn(
-  'tauri-driver',
-  [
-    '--port',
-    String(driverPort),
-    '--native-port',
-    String(driverPort + 1),
-    ...(nativeDriver ? ['--native-driver', nativeDriver] : []),
-  ],
-  { env, stdio: ['ignore', 'pipe', 'pipe'] },
-)
-tauriDriver.stdout.on('data', (chunk) => (output += chunk))
-tauriDriver.stderr.on('data', (chunk) => (output += chunk))
-let driverExited = false
-tauriDriver.on('error', (error) => {
-  output += `cannot start tauri-driver: ${error.message}\n`
-  driverExited = true
-})
-tauriDriver.on('exit', () => (driverExited = true))
+const exited = new Set()
 
+/** Starts a program whose output goes to `output`, shown when the test fails. */
+function start(name, program, args, childEnv) {
+  const child = spawn(program, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stdout.on('data', (chunk) => (output += chunk))
+  child.stderr.on('data', (chunk) => (output += chunk))
+  child.on('error', (error) => {
+    output += `cannot start ${name}: ${error.message}\n`
+    exited.add(name)
+  })
+  child.on('exit', () => exited.add(name))
+  return child
+}
+
+async function answers(url) {
+  try {
+    return (await fetch(url, { signal: AbortSignal.timeout(2000) })).ok
+  } catch {
+    return false
+  }
+}
+
+// On Linux tauri-driver starts the app through WebKitWebDriver. On Windows the test starts the app
+// itself with the web view's remote debugging on, and msedgedriver attaches to it (the "attach"
+// way of learn.microsoft.com/microsoft-edge/webview2/how-to/webdriver): msedgedriver starting the
+// app itself, through tauri-driver, failed on the hosted runner with "DevToolsActivePort file
+// doesn't exist". The web view also gets a data folder of its own, so that nothing of an earlier
+// run of the app (the smoke test) is reused.
+const devtools = driverPort + 2
+let appProcess = null
+let webDriver = null
 try {
+  if (windows) {
+    const nativeDriver = nativeDriverOption ?? (await edgeDriver())
+    appProcess = start('the app', app, [], {
+      ...env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${devtools}`,
+      WEBVIEW2_USER_DATA_FOLDER: join(work, 'webview2'),
+    })
+    try {
+      await waitFor(
+        `the web view to take a debugger on port ${devtools}`,
+        async () => {
+          if (exited.has('the app')) throw new Error('the app exited')
+          return answers(`http://127.0.0.1:${devtools}/json/version`)
+        },
+        120,
+      )
+    } catch (error) {
+      output += `web view processes:\n${webViewProcesses()}\n`
+      throw error
+    }
+    webDriver = start('msedgedriver', nativeDriver, [`--port=${driverPort}`], process.env)
+  } else {
+    const args = ['--port', String(driverPort), '--native-port', String(driverPort + 1)]
+    if (nativeDriverOption) args.push('--native-driver', nativeDriverOption)
+    webDriver = start('tauri-driver', 'tauri-driver', args, env)
+  }
   await waitFor(
-    'tauri-driver',
+    'the WebDriver server',
     async () => {
-      if (driverExited) throw new Error('tauri-driver exited')
-      try {
-        return (await fetch(`${driver}/status`, { signal: AbortSignal.timeout(2000) })).ok
-      } catch {
-        return false
-      }
+      if (exited.size > 0) throw new Error(`${[...exited].join(', ')} exited`)
+      return answers(`${driver}/status`)
     },
     30,
   )
-  const created = await command(
-    'POST',
-    '/session',
-    { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } },
-    120,
-  )
+  const capabilities = windows
+    ? { browserName: 'webview2', 'ms:edgeOptions': { debuggerAddress: `127.0.0.1:${devtools}` } }
+    : { 'tauri:options': { application: app } }
+  const created = await command('POST', '/session', { capabilities: { alwaysMatch: capabilities } }, 120)
   session = created.sessionId
   console.log(`WebDriver session with ${created.capabilities?.browserName ?? 'the web view'} ${created.capabilities?.browserVersion ?? ''}`)
 
@@ -363,7 +395,10 @@ process.exit(0)
 
 // --- Clean-up ---------------------------------------------------------------------------------
 
-/** Ends the session (which closes the app), then makes sure that nothing of the test keeps running. */
+/**
+ * Ends the session and the app (on Linux ending the session closes it; on Windows the test started
+ * it), then makes sure that nothing of the test keeps running.
+ */
 async function stop() {
   if (session) {
     try {
@@ -372,15 +407,17 @@ async function stop() {
       console.error(`cannot end the WebDriver session: ${error.message}`)
     }
   }
-  if (windows && tauriDriver.pid) {
-    // tauri-driver does not stop msedgedriver on Windows.
-    try {
-      execFileSync('taskkill', ['/F', '/T', '/PID', String(tauriDriver.pid)], { stdio: 'ignore' })
-    } catch {
-      // It exited already.
+  if (windows) {
+    for (const child of [webDriver, appProcess]) {
+      if (!child?.pid) continue
+      try {
+        execFileSync('taskkill', ['/F', '/PID', String(child.pid)], { stdio: 'ignore' })
+      } catch {
+        // It exited already.
+      }
     }
   } else {
-    tauriDriver.kill('SIGTERM')
+    webDriver?.kill('SIGTERM')
   }
   // Closing the app closes the server's stdin, and the server stops by itself within its 15 seconds
   // of grace (smoke.mjs checks this).
@@ -399,8 +436,26 @@ async function stop() {
       rmSync(join(downloads, name), { force: true })
     }
   }
-  if (!failed) rmSync(work, { recursive: true, force: true, maxRetries: 5 })
-  else console.error(`kept ${work}`)
+  if (failed) {
+    console.error(`kept ${work}`)
+    return
+  }
+  try {
+    // The web view's own processes can hold its data folder for a moment after the app is gone.
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
+  } catch (error) {
+    console.log(`::warning::cannot remove ${work}: ${error.message}`)
+  }
+}
+
+/** The command lines of the WebView2 processes, to see what the app's web view was started with. */
+function webViewProcesses() {
+  try {
+    const script = `Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }`
+    return execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim() || '(none)'
+  } catch (error) {
+    return `cannot list them: ${error.message}`
+  }
 }
 
 /** msedgedriver of the WebView2 runtime's version (the web view of Windows apps), in `work`. */

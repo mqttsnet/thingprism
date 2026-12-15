@@ -22,7 +22,7 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 - The server stops by itself when its standard input closes. This happens whenever the shell exits, including when it crashes or is killed, so no server is left holding the database.
 - Only one instance runs at a time. Opening the app again focuses the existing window.
 - The pages served by the sidecar get only these Tauri permissions, and only in the main window and from `http://127.0.0.1:<port>`: post a system notification, ask for and check the notification permission (`tauri-plugin-notification`, which replaces the page's `window.Notification`), set the badge on the Dock or taskbar icon, and the four update commands of [Updates](#updates) (their permissions come from `src-tauri/build.rs`). Nothing else: no shell, no files. The capabilities are added at run time in `src-tauri/src/main.rs` (`allow_web_ui`), because the port is only known then.
-- The shell does two things a browser does by itself and a web view does not. Links that open a new window (`target="_blank"`, `window.open`) open in the default browser, `mailto:` links in the mail app, and links to the app's own pages stay in its window. Downloads (exports, the diagnostics bundle, recovery codes) are saved to the Downloads folder, with ` (1)` and so on when the name is taken, and the page says where each one went. See `main_window` in `src-tauri/src/main.rs`; the [WebView test](#webview-test) clicks through all of this on Windows and Linux. Do not add tauri-plugin-shell or tauri-plugin-opener: their page script takes over `target="_blank"` links and opens them with a command the page may not call, so the links do nothing (0.0.7). The shell starts the sidecar with `std::process`.
+- The shell does two things a browser does by itself and a web view does not. Links that open a new window (`target="_blank"`, `window.open`) open in the default browser, `mailto:` links in the mail app, and links to the app's own pages stay in its window. Downloads (exports, the diagnostics bundle, recovery codes) are saved to the Downloads folder, with ` (1)` and so on when the name is taken, and the page says where each one went. See `main_window` in `src-tauri/src/main.rs`; the [WebView test](#webview-test) clicks through all of this on Linux. Do not add tauri-plugin-shell or tauri-plugin-opener: their page script takes over `target="_blank"` links and opens them with a command the page may not call, so the links do nothing (0.0.7). The shell starts the sidecar with `std::process`.
 - System notifications show as ThingPrism in macOS Notification Center, Windows notifications and the Linux desktop's notification daemon. Whether they appear, and how, is set in the system: on macOS in System Settings → Notifications → ThingPrism. On macOS, clicking one brings ThingPrism to the front; it does not open the page the notice is about yet.
 - On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the one-file sidecar loads `libpython` and extension modules that it unpacks at start. Keep this entitlement: the Developer ID signed app needs it just the same.
 
@@ -91,33 +91,32 @@ The server gives its shutdown 15 seconds once the app is gone. If it has not fin
 ### WebView test
 
 ```bash
-# Linux
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x860x24' \
   node apps/desktop/scripts/webview.mjs apps/desktop/src-tauri/target/release/thingprism-desktop
-# Windows
-node apps/desktop/scripts/webview.mjs apps/desktop/src-tauri/target/release/thingprism-desktop.exe
 ```
 
-The smoke test only shows that the app starts; in 0.0.7 and 0.0.8 it passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/)), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
+The smoke test only shows that the app starts; in 0.0.7 and 0.0.8 it passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) with WebKitWebDriver), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
 
 - The `target="_blank"` link in the footer of the setup page, and `window.open()` from a click, hand their address to the system's opener exactly once. The app opens no window of its own and stays on its page.
 - A `mailto:` link goes to the system's opener, and the page stays where it was.
 - A `target="_blank"` link to the app's own server (`http://127.0.0.1:<port>/…`) opens in the app window and is not handed to the system.
 - A file from the server, downloaded the way exports are, lands in the Downloads folder; the same download again is saved with ` (1)`; a file made in the page, the way recovery codes are, lands there too. Each time the page gets the `thingprism:download` event with the saved name and path, and shows the name.
 
-Nothing in the app changes for the test. The system's opener is replaced in the app's environment by a stand-in that comes first on its `PATH` and writes each address to a file instead of opening it: `xdg-open` on Linux (the first launcher the `open` crate tries), and on Windows a `powershell.exe` built from `scripts/webview-opener.rs` (the `open` crate runs PowerShell with the address in `OPEN_RS_TARGET`). When an update of the `open` crate opens links another way, the stand-in has to follow. On Linux the Downloads folder, the web view's data and the logs are in a temporary folder (the Downloads folder through `user-dirs.dirs` in `XDG_CONFIG_HOME`); on Windows the Downloads folder is the user's, and the test deletes its files there.
+Nothing in the app changes for the test. The system's opener is replaced in the app's environment by an `xdg-open` that comes first on its `PATH` (the first launcher the `open` crate tries) and writes each address to a file instead of opening it. The Downloads folder (through `user-dirs.dirs` in `XDG_CONFIG_HOME`), the web view's data and the logs are in a temporary folder.
 
-Requirements: `cargo install tauri-driver --locked`, and the WebDriver of the system's web view. On Linux that is `WebKitWebDriver` (Debian and Ubuntu package `webkit2gtk-driver`). On Windows it is `msedgedriver` of the installed WebView2 runtime's version, which the test downloads unless `--native-driver <msedgedriver.exe>` names one; Windows also needs `rustc` for the stand-in. macOS has no WebDriver for its web view (WKWebView), so the test cannot run there.
+Requirements: `cargo install tauri-driver --locked`, `WebKitWebDriver` (Debian and Ubuntu package `webkit2gtk-driver`), a display and a session bus.
 
 Which checks run where, in the Desktop and Installers workflows:
 
 | | Smoke test of the build | WebView test of the build | Install and smoke test of each package |
 |---|---|---|---|
-| macOS (Apple silicon, Intel) | yes | no: no WebDriver for WKWebView | `.dmg` |
-| Windows x64 | yes | yes, msedgedriver | `-setup.exe`, `.msi` |
-| Linux x64, arm64 | yes | yes, WebKitWebDriver | `.deb`, `.rpm`, `.AppImage` |
+| macOS (Apple silicon, Intel) | yes | no: there is no WebDriver for WKWebView | `.dmg` |
+| Windows x64 | yes | no, not yet (below); only when the Desktop workflow is run by hand with **webview-windows** | `-setup.exe`, `.msi` |
+| Linux x64, arm64 | yes | yes | `.deb`, `.rpm`, `.AppImage` |
 
-On macOS nothing tests links and downloads automatically: when a change touches how the shell handles new windows, navigation or downloads, click through them by hand on a Mac.
+On macOS and Windows nothing tests links and downloads automatically yet: when a change touches how the shell handles new windows, navigation or downloads, click through them by hand there.
+
+**Windows.** The script has a Windows path, which has not passed on the hosted runner yet, so pull requests and releases do not run it. Started through tauri-driver, msedgedriver launches the app itself and then could not attach to its WebView2 ("session not created: DevToolsActivePort file doesn't exist", on `windows-2025`). The script therefore starts the app itself, with remote debugging on (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`) and a web view data folder of its own (`WEBVIEW2_USER_DATA_FOLDER`), and attaches msedgedriver to it (`ms:edgeOptions.debuggerAddress`, the "attach" way in [Microsoft's WebView2 WebDriver guide](https://learn.microsoft.com/microsoft-edge/webview2/how-to/webdriver)). It gets msedgedriver of the installed WebView2 runtime's version (or `--native-driver <msedgedriver.exe>`), and replaces the system's opener with a `powershell.exe` built from `scripts/webview-opener.rs` with `rustc`, because the `open` crate opens links on Windows by running PowerShell with the address in `OPEN_RS_TARGET`. The Downloads folder is the user's; the test deletes its files there. To try it, run the Desktop workflow by hand with **webview-windows** ticked, or `node apps/desktop/scripts/webview.mjs <thingprism-desktop.exe>` on Windows. Once it passes there, run it in the Windows build job for pull requests and releases too (the `if:` of the WebView test step in `.github/workflows/desktop.yml`).
 
 ### Installed packages
 
