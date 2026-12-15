@@ -15,6 +15,7 @@ import contextlib
 import hashlib
 import logging
 import sqlite3
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -92,7 +93,34 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
 
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
     cannot read the database can say which image migrated it. Raises ``SchemaMismatch``.
+
+    On PostgreSQL the whole check and upgrade holds an advisory lock: replicas that start together
+    migrate one after another, and the later ones find the schema current.
     """
+    with _exclusive(engine):
+        return _upgrade(engine, backup_dir, build)
+
+
+MIGRATION_LOCK = 0x74706D6967726174  # "tpmigrat"
+"""The PostgreSQL advisory lock key taken while migrating."""
+
+
+@contextlib.contextmanager
+def _exclusive(engine: Engine) -> Iterator[None]:
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as lock:
+        lock.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK})
+        lock.commit()
+        try:
+            yield
+        finally:
+            lock.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK})
+            lock.commit()
+
+
+def _upgrade(engine: Engine, backup_dir: Path | None, build: str | None) -> str | None:
     url = engine.url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(alembic_config(url))
     ours = migrations(scripts)

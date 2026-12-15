@@ -31,6 +31,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import SessionEnd
 
 from .hub import SessionHub as SessionHub
+from .hub import new_session_hub as new_session_hub
 from .models import (
     AccountGrant,
     AccountLease,
@@ -486,6 +487,11 @@ def embedded_runner(session: Session, workspace_id: uuid.UUID) -> Runner:
         # Another request or the embedded watcher made it first (uq_runners_embedded_workspace_id).
         return session.scalars(query).one()
     return runner
+
+
+def embedded_runner_ids(session: Session) -> list[uuid.UUID]:
+    """The runners that run inside the server (one per workspace)."""
+    return list(session.scalars(select(Runner.id).where(Runner.kind == RunnerKind.EMBEDDED.value)))
 
 
 def ensure_embedded_runners(session: Session) -> list[uuid.UUID]:
@@ -1773,15 +1779,15 @@ def sweep_sessions(session: Session) -> list[uuid.UUID]:
     return stale
 
 
-def recover_sessions(session: Session) -> int:
-    """After a restart no session is open any more: close them and free their accounts."""
-    rows = list(
-        session.scalars(
-            select(BrowserSession).where(
-                BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value])
-            )
-        )
+def recover_sessions(session: Session, runner_ids: Collection[uuid.UUID] | None = None) -> int:
+    """After a restart no session is open any more: close them and free their accounts. With
+    ``runner_ids``, only the sessions on those runners (the ones that ran in the stopped process)."""
+    query = select(BrowserSession).where(
+        BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value])
     )
+    if runner_ids is not None:
+        query = query.where(BrowserSession.runner_id.in_(list(runner_ids)))
+    rows = list(session.scalars(query))
     for row in rows:
         session_failed(session, row, "服务已重启，浏览器会话已结束")
     return len(rows)

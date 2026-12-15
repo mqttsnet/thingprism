@@ -195,11 +195,16 @@ class Sweeper:
                 log.exception("dispatch sweep failed")
 
 
-def recover(factory: sessionmaker[Session]) -> None:
-    """At startup: running jobs become awaiting confirmation, open browser sessions end."""
+def recover(factory: sessionmaker[Session], *, everything: bool) -> None:
+    """When this process takes over the scheduled work (at startup, or from a replica that stopped):
+    the jobs that were running in the previous process become awaiting confirmation and its browser
+    sessions end. Those are the ones on this server's runner and those it published through official
+    APIs. ``everything`` (SQLite, one process whose screens were in its memory): remote runners' too.
+    In team mode remote runners carry on: another replica answers their reports and frames."""
     with factory() as session:
-        jobs = publishing.recover_after_restart(session)
-        sessions = accounts.recover_sessions(session)
+        runners = None if everything else accounts.embedded_runner_ids(session)
+        jobs = publishing.recover_after_restart(session, runners)
+        sessions = accounts.recover_sessions(session, runners)
         session.commit()
     if jobs or sessions:
         log.warning(

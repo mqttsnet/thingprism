@@ -99,7 +99,7 @@ def send_registration_code(body: CodeRequest, request: Request, session: DB) -> 
     if mailer is None:
         raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="mail_not_configured")
     code = identity.new_code(session, email)
-    limit.hit(key)
+    limit.hit(key)  # in its own transaction: it counts even when the mail fails
     try:
         mailer.send(identity.code_message(email, code))
     except MailError as exc:
@@ -123,7 +123,7 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
     limit, key = _limit(request, "register")
     settings: Settings = request.app.state.settings
     user, pending = identity.register(session, body)
-    limit.hit(key)
+    limit.hit(key, session)  # counted with the sign-up (SQLite: this request holds the write lock)
     if not pending:
         service.create_workspace(session, user)
         token = identity.start_session(session, user, settings.session_days, method="register")

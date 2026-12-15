@@ -100,13 +100,13 @@ def frame(
         # Not this runner's session: tell it to stop, and leave the session alone.
         return FrameAck(closed=True, watching=False)
     if row.status not in ("requested", "open"):
-        hub.forget(session_id)
+        hub.forget(session, session_id)
         return FrameAck(closed=True, watching=False)
     accounts.runner_seen(session, runner_id)
     accounts.session_opened(session, row, meta.url or None)
     if meta.logged_in is not None:
         accounts.session_logged_in(session, row, meta.logged_in)
-    actions, closed, watching = hub.push_frame(session_id, jpeg, meta)
+    actions, closed, watching = hub.push_frame(session, session_id, jpeg, meta)
     return FrameAck(actions=actions, closed=closed, watching=watching)
 
 
@@ -125,15 +125,17 @@ def end_session(
         accounts.session_failed(session, row, data.reason or "浏览器会话异常结束")
     else:
         accounts.end_session(session, None, session_id, data.reason or "已关闭")
-    hub.forget(session_id)
+    hub.forget(session, session_id)
 
 
 def sweep(session: Session, hub: SessionHub, *, check_lead: timedelta | None = None) -> None:
-    """Periodic housekeeping: jobs whose runner went silent, sessions nobody serves any more, and
-    login checks for accounts with a post scheduled within ``check_lead`` (None: no checks)."""
+    """Periodic housekeeping: jobs whose runner went silent, sessions nobody serves any more (and
+    the screens of ended ones), and login checks for accounts with a post scheduled within
+    ``check_lead`` (None: no checks)."""
     publishing.sweep_lost(session)
     for session_id in accounts.sweep_sessions(session):
-        hub.forget(session_id)
+        hub.forget(session, session_id)
+    hub.prune(session)
     if check_lead is not None:
         now = utcnow()
         accounts.start_due_checks(

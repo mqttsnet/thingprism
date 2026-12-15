@@ -94,7 +94,7 @@ flowchart LR
   WORKER -- 官方接口 --> OVERSEAS(["海外平台"])
 ```
 
-所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
+所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。团队模式可以把这个进程启动多个副本、前面放负载均衡：每个副本都提供 API 和 Web 界面，排期和「本机」执行节点只在持有数据库中调度租约的那个副本里运行。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
 
 ## 核心特性
 
@@ -178,6 +178,14 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
 设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
+
+**多个副本。** 叠加 `deploy/compose/compose.team.replicas.yaml`，在同一个地址后面用 nginx 运行 `THINGPRISM_REPLICAS`（默认 2）份服务：
+
+```bash
+docker compose -f deploy/compose/compose.team.yaml -f deploy/compose/compose.team.replicas.yaml up -d
+```
+
+各副本共用数据库和数据卷，任何一个都能应答任何请求，包括远端执行节点和远程接管；注册限流按所有副本合计。后台任务（邮件、AI 任务、官方接口发布、登录检查、「本机」执行节点）同时只在一个副本里运行，即持有调度租约的那个。它停下后由另一个接手：正常退出时 5 秒内接手，崩溃时在它的租约到期（30 秒）后接手。升级时先拉取镜像，停掉 `thingprism` 服务再启动，不让新旧版本的副本同时服务。
 
 模型和搜索服务的 API Key 用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
 

@@ -9,10 +9,12 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | 形态 | 进程 | 数据 | 适用场景 |
 | --- | --- | --- | --- |
 | **个人模式** | 一个容器，`thingprism all` 在同一进程中运行 API、调度和执行节点 | SQLite（WAL）+ `/data` 卷 | 个人创作者、本地开发 |
-| **团队模式** | `api`（可多副本）、`worker`（同时只有一个在调度）、`runner`（一个或多个，可在远端） | PostgreSQL + `/data` 卷（之后可选 S3） | 团队共享账号与环境 |
+| **团队模式** | 服务进程（`thingprism all`）一个或多个副本，多个时前面放负载均衡，后台任务只在持有调度租约的那一个里运行；`runner`（一个或多个，可在远端） | PostgreSQL + 各副本共用的 `/data` 卷（之后可选 S3） | 团队共享账号与环境 |
 | **桌面应用** | Tauri 2 壳 + sidecar：壳启动内置的 `thingprism all`，WebView 加载它提供的界面 | SQLite + 系统应用数据目录 | 不想装 Docker 的个人用户 |
 
 移动 App（iOS、Android，`apps/mobile`）只做客户端：连接上面任意一种形态的服务端，显示它的网页界面，不在手机上运行服务端。
+
+**团队模式的多个副本**（`deploy/compose/compose.team.replicas.yaml`，叠加在 `compose.team.yaml` 上）：同一个服务启动 `THINGPRISM_REPLICAS`（默认 2）份，共用 PostgreSQL 和 `/data` 卷，前面的 nginx 用 Docker 的 DNS 把请求轮流分给各副本，连不上的副本换下一个。每个副本都提供网页、API 和执行节点接口，后台任务只在持有调度租约的副本里运行（见「进程与协议」）。各副本之间不靠进程内存共享状态：远程接管的画面和输入、注册限流的次数都在数据库里，首次初始化的令牌在共用的 `/data/setup-token` 里（第一个副本生成，其余照用）。同时启动的副本依次迁移：迁移在 PostgreSQL 的咨询锁里进行，后来的副本发现已经是最新。升级时先停掉所有副本（`docker compose … stop thingprism`），再用新镜像启动，不让新旧版本的副本同时服务。服务密钥没有用 `THINGPRISM_SECRET_KEY` 或 `THINGPRISM_SECRET_KEY_FILE` 给出时，由第一个启动的副本生成在共用的 `/data/secret-key` 里，其余副本读同一个文件。诊断包里的日志只来自响应这次请求的副本。
 
 **桌面应用的进程模型**（`apps/desktop/`）：
 
@@ -29,9 +31,9 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
             └───────────────┬───────────────────────────────┘
                             │ HTTP + SSE（状态推送）
   ┌─────────────────────────▼──────────────────────────┐
-  │ api      FastAPI，无状态                           │
-  │ worker   到期排期 → 就绪；维护模式；AI 后台任务    │  同一 Python 包、同一镜像
-  │          用数据库租约保证同时只有一个在调度       │  不同启动命令
+  │ api      FastAPI，团队模式可多副本                 │
+  │ 调度     到期排期 → 就绪；邮件；AI 后台任务        │  同一 Python 包、同一镜像
+  │          只在持有调度租约的那个进程里运行          │  同一个进程（thingprism all）
   └─────────────────────────┬──────────────────────────┘
                             │ SQLite（个人）/ PostgreSQL（团队）
   ┌─────────────────────────▼──────────────────────────┐
@@ -43,15 +45,20 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 进程与协议
 
-- **启动命令**：`thingprism all | api | runner | migrate | import-legacy | openapi`。镜像默认运行 `all`。目前 `api` 和 `all` 启动的是同一个进程（API、调度、超时清扫和「本机」执行节点；`THINGPRISM_EMBEDDED_RUNNER=false` 关掉本机节点），单独的 `worker` 还没有拆出来，所以团队模式现在也是一个服务容器。`runner` 是远端执行节点。`import-legacy` 只读地导入旧版数据目录，`--dry-run` 只报告将导入什么。
+- **启动命令**：`thingprism all | api | runner | migrate | import-legacy | openapi`。镜像默认运行 `all`。`api` 和 `all` 启动的是同一个进程：API、调度（超时清扫、邮件、AI 任务、官方接口发布等后台任务）和「本机」执行节点（`THINGPRISM_EMBEDDED_RUNNER=false` 关掉本机节点）。没有单独的 `worker` 命令：团队模式可以把这个进程启动多个副本，每个都提供 API 和网页，调度只在持有调度租约的那一个里运行（见下）。`runner` 是远端执行节点。`import-legacy` 只读地导入旧版数据目录，`--dry-run` 只报告将导入什么。
 - **队列在数据库中**。任务行带 `lease_owner` 和 `lease_expires_at`。PostgreSQL 用 `SELECT … FOR UPDATE SKIP LOCKED` 领取，SQLite 用单写事务领取。方言相关的代码只允许出现在领取这一处。首版不引入 Redis 或 Celery。
-- **调度唯一性**：`worker` 启动时争抢数据库中的调度租约并定期续约，拿不到就待命。个人模式中只有一个进程，同样走租约。
+- **调度租约**（`core/lease.py`，`server_leases` 表）：这些后台循环同时只在一个进程里运行：超时清扫（失联的任务和浏览器会话、登录检查排期、清理已结束会话的画面）、`Mailer`（邮件、执行节点离线提醒、清理旧通知）、`AgentRunner`（AI 任务和定时任务）、`OfficialPublisher`（官方接口发布、令牌续期、读取平台数据）、更新检查和「本机」执行节点。两个进程一起跑会重复合成和发送邮件、重复排登录检查、同时续期同一个平台令牌，或者让两个 Chromium 抢同一个资料目录。
+  - **团队模式（PostgreSQL）**：每个进程启动时争抢租约 `scheduler`。拿到的每 5 秒续约一次，租期 30 秒（`THINGPRISM_SCHEDULER_LEASE_SECONDS`，每六分之一续约一次）；拿不到的每 5 秒再看一次，其间只提供 API。持有者正常退出时先停掉这些循环再交还租约，其他副本下一次查看就接手；持有者崩溃、卡住或连不上数据库时，续约失败超过 20 秒它就自己停下这些循环，其他副本要等租约到期才接手，所以两个进程不会同时运行它们。到期按各进程自己的时钟判断，副本之间的时钟要同步。
+  - **接手时先收尾**：拿到租约的进程把上一个持有者进程里正在做的事收尾：执行中的 AI 任务回到队列，在「本机」执行节点上或经官方接口执行中的发布任务进入待确认（R4），「本机」执行节点上的浏览器会话结束。远端执行节点的任务和会话不受影响，其他副本照常应答它们的回报和画面。
+  - **「本机」执行节点**随租约在副本之间转移，浏览器资料在各副本共用的 `/data/environments/` 里；资料目录有文件锁（`integrations/browser`），同一个目录不会被两个浏览器同时打开。
+  - **个人模式（SQLite）**只有一个进程：启动时直接运行这些循环，不用租约表；重启时收尾所有执行中的任务和浏览器会话，远端执行节点的也一样（画面在进程内存里，见「远程接管」）。
+  - 新建、批准或继续 AI 任务时，接到请求的副本叫醒自己的 `AgentRunner`；它不持有租约时，任务等持有者下一轮领取（最多 5 秒）。
 - **执行节点协议**（`runner/protocol.py`，HTTP + `tpr_…` Bearer Token）：管理员添加节点时得到一次性显示的 Token → `hello` 上报版本、浏览器、支持的平台和持有的环境 → `next` 长轮询领取任务（只领自己持有环境的账号的任务，按空闲浏览器数量）→ `report` 回报尝试阶段（检测出口、提交中、成功、失败、需要人工、平台验证、登录失效）与回执 → `frame` 上传画面。执行节点主动连接服务端，可以位于 NAT 之后。个人模式的「本机」节点在进程内走同一套接口（`modules/dispatch/embedded.py`）。
 - **提交确认**：执行节点在点击平台的发布按钮前先回报「提交中」，服务端确认这次尝试仍然有效（没有被取消、没有更新的尝试）才允许点击。之后的超时、断线或重启都不会自动重发。
-- **邮件**（`modules/notifications`、`integrations/mail`）：每个工作区由管理员配置自己的 SMTP 服务器（密码用 `SecretBox` 加密），没有配置就不发任何邮件。邀请邮件和通知都先写入 `outbound_mail` 队列，由服务进程里的 `Mailer` 线程每 5 秒发送一轮，发信在事务之外进行；失败按 1、5、15、60 分钟重试，共 5 次，收件地址被拒绝时不再重试。通知来自操作记录：`audit.subscribe` 在记录事件的同一事务里把需要知道的事（发布失败或待确认、账号登录失效或需要验证、有人加入）写成每个人的通知事件；远端执行节点离线 5 分钟以上每次只提醒一次。一个人的通知等待 `THINGPRISM_NOTIFY_DELAY_SECONDS`（默认 120 秒）后合成一封。管理员收到全部，账号负责人和发布任务的创建人收到自己的；每个人可以在「设置 → 通知」里关掉某一类的邮件或实时提醒。
+- **邮件**（`modules/notifications`、`integrations/mail`）：每个工作区由管理员配置自己的 SMTP 服务器（密码用 `SecretBox` 加密），没有配置就不发任何邮件。邀请邮件和通知都先写入 `outbound_mail` 队列，由持有调度租约的进程里的 `Mailer` 线程每 5 秒发送一轮，发信在事务之外进行；失败按 1、5、15、60 分钟重试，共 5 次，收件地址被拒绝时不再重试。通知来自操作记录：`audit.subscribe` 在记录事件的同一事务里把需要知道的事（发布失败或待确认、账号登录失效或需要验证、有人加入）写成每个人的通知事件；远端执行节点离线 5 分钟以上每次只提醒一次。一个人的通知等待 `THINGPRISM_NOTIFY_DELAY_SECONDS`（默认 120 秒）后合成一封。管理员收到全部，账号负责人和发布任务的创建人收到自己的；每个人可以在「设置 → 通知」里关掉某一类的邮件或实时提醒。
 - **站内通知与公告**（`modules/notifications`）：`notify()` 总是写一条站内通知（`notifications`），满足条件时再写邮件事件；整台服务器的事（发现新版本）由 `notify_superadmins()` 写成没有工作区的通知，在每个工作区都看得到，不发邮件。已读的保留 90 天、未读的 365 天，`Mailer` 每小时清理一次。公告（`announcements`、`announcement_reads`）分工作区公告（管理员，可限定角色或指定成员）和系统公告（超级管理员），按 `starts_at`、`ends_at` 生效，展示为面板、横幅或弹窗。前端只轮询 `GET …/notifications/pulse?after=<游标>`（15 秒，页面在后台时 60 秒，回到前台立即），返回未读数、游标之后的新通知和生效中的公告；新通知在前台时提示，在后台时经 `shared/native` 发系统通知。桌面壳给本机服务的页面（仅 `http://127.0.0.1:<端口>`、仅主窗口）开放发通知和设置图标角标这四个权限，其余一概没有。
 - **状态刷新**：前端按需轮询（发布任务每 3 秒，空闲时 15 秒）。之后可改为 SSE 推送。
-- **远程接管**：容器和远端执行节点里的 Chromium 没有屏幕。扫码登录、平台验证、人工上架通过画面加输入转发完成：执行节点把 JPEG 截图发给服务端（有人在看时约每秒 4 帧），浏览器每 300 毫秒取一帧；点击、滚轮、按键和文字随下一次帧回执带回执行节点执行。成员只能看到画面，拿不到 Cookie。一次会话最长 30 分钟。
+- **远程接管**：容器和远端执行节点里的 Chromium 没有屏幕。扫码登录、平台验证、人工上架通过画面加输入转发完成：执行节点把 JPEG 截图发给服务端（有人在看时约每秒 4 帧），浏览器每 300 毫秒取一帧；点击、滚轮、按键和文字随下一次帧回执带回执行节点执行。成员只能看到画面，拿不到 Cookie。一次会话最长 30 分钟。画面和待执行的输入（`modules/accounts/hub.py`）：个人模式（SQLite）放在进程内存里；团队模式（PostgreSQL）放在 `browser_screens` 表里，每个会话一行，存最新一帧和最多 200 条待执行的输入，执行节点上传画面和成员发输入都锁这一行，每条输入只交给执行节点一次。执行节点和成员的浏览器连到不同副本也能接管。会话结束时删掉这一行，清扫时再删掉已结束会话留下的。
 
 ## 作品、修订与发布任务
 
@@ -67,7 +74,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
   - 「润色、缩写、改写」针对选区，结果是替换建议；「提纲、初稿」是插入建议。编辑器用 ProseMirror 的位置映射追踪选区：采纳时选区文字与生成时不同（或找不到），先弹出三栏对照，再由用户决定。采纳前后各记一个修订（`ai_before`、`ai_accept`），「撤销采纳」恢复 `ai_before`，同样记为新修订。
 - **AI 任务。**（`modules/agent`、`integrations/llm/tools.py`）成员交代一件事，模型用工具调用（OpenAI `tools` 或 Anthropic `tool_use`，非流式）一步步完成。
   - 工具在 `agent/capabilities/`（26 个，另有只给 MCP 的 `get_approval`），每个权限域一个文件。每个工具声明一个权限点（`modules/workspace/permissions.py` 的目录）：哪些角色能用、需要哪个工作区功能、风险级都由权限点推出；工具可以声明比权限点低的风险级（`list_runners`、`web_search` 是查看级，`tag_accounts` 是修改级），不能更高，`test_capabilities.py` 检查这一点。工具只调用其他模块的 `service`，和页面走同一套权限、账号授权和操作记录。按影响分三级：查看（直接执行）；修改（新建作品、生成平台稿、写成建议、保存笔记、检查登录、暂停账号、打标签）；发布（发布、重试、取消、改时间）。发布级每次都停在「等你确认」，由发起人或管理员批准；确认方式选「每个改动都问我」时修改级也要确认。批准的一步以批准人的身份执行。`propose_text` 生成的是与写作助手相同的建议（Suggestion），AI 不直接改文稿。
-  - 每个任务是数据库里的状态机（`agent_tasks`，排队、进行中、等你确认、完成、失败、已停止），每一步记在 `agent_steps`，与模型的对话记录存在任务上。服务进程里的 `AgentRunner` 每 5 秒领取任务，全局最多 3 个、每个工作区最多 2 个同时进行；请求模型在事务之外进行，结果写回后再决定下一步，所以重启后从停下的地方继续，超过 5 分钟没有心跳的任务重新排队。追加要求在同一个对话上继续。
+  - 每个任务是数据库里的状态机（`agent_tasks`，排队、进行中、等你确认、完成、失败、已停止），每一步记在 `agent_steps`，与模型的对话记录存在任务上。持有调度租约的进程里的 `AgentRunner` 每 5 秒领取任务，全局最多 3 个、每个工作区最多 2 个同时进行；请求模型在事务之外进行，结果写回后再决定下一步，所以重启后从停下的地方继续，超过 5 分钟没有心跳的任务重新排队。追加要求在同一个对话上继续。
   - 熔断：一个任务最多 40 次工具调用、最多发布到 20 个账号，连续 5 次出错就停。工具参数按 JSON Schema 校验，不合法时把原因返回给模型修正。较早的工具结果在发给模型时截短。
   - 轨迹：每次请求模型记为一条 `kind=model` 的步骤（模型、输入/输出/缓存/思考 token、耗时），它产生的文字和工具调用用 `parent_step_id` 指向它；工具调用记执行耗时（等确认的时间不算），任务上记 token 合计（`agent_tasks.usage`）。任务页显示「模型请求 N 次 · 输入 → 输出 token」，步骤列表里不列模型请求。token 按 OpenTelemetry GenAI 的口径统一（`integrations/llm/tools.py` 的 `Usage`）：输入含缓存，输出含思考；OpenAI 兼容协议读 `cached_tokens`（DeepSeek 读 `prompt_cache_hit_tokens`），Anthropic 把缓存读写加回输入。
   - 定时任务（`agent_schedules`：每天、工作日或每周某天的某个时间，按创建人的时区）以创建人的身份新建任务，上一次还没结束就跳过；创建人降为只读或离开后停用。等你确认的操作和定时任务的结果走通知（站内、实时提醒和邮件：「AI 任务等你确认」「定时 AI 任务的结果」）。
@@ -104,7 +111,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 - 每个平台一个连接器（`integrations/official/<平台>.py`，共用 `base.py` 的 `Http`、`Connector`）：授权地址、用授权码换令牌、续期、发布。HTTP 状态统一映射：401 是授权失效，429 和其他 4xx 是平台拒绝，5xx 和网络错误在发出发布请求前是暂时不可用、之后是结果未知。
 - `modules/channels`：开发者应用（`official_apps`，密钥用 `SecretBox` 加密）、对外访问地址（`channel_settings`）、账号授权（`account_connections`，令牌加密，带有效期、发布位置和续期错误）。授权请求的 `state` 是加密的（工作区、账号、成员、PKCE verifier、回调地址、过期时间），回调 `GET /api/channels/callback` 校验成员和角色后跳回「平台账号」。
-- 发布：`channels/worker.py` 的 `OfficialPublisher` 是服务端线程（默认 2 个并发，每 3 秒领取一次），通过 `publishing.claim_official` 领取已授权账号的任务，沿用同一套租约、尝试和阶段；尝试的 `runner_id` 为空。调用平台的发布请求之前报告「提交中」，之后没有应答就进入「待人工确认」。平台明确拒绝、授权失效直接结束（后者把账号设为「未授权」，任务等重新授权）。每 30 分钟续期一次快过期的令牌。
+- 发布：`channels/worker.py` 的 `OfficialPublisher` 是持有调度租约的进程里的线程（默认 2 个并发，每 3 秒领取一次），通过 `publishing.claim_official` 领取已授权账号的任务，沿用同一套租约、尝试和阶段；尝试的 `runner_id` 为空。调用平台的发布请求之前报告「提交中」，之后没有应答就进入「待人工确认」。平台明确拒绝、授权失效直接结束（后者把账号设为「未授权」，任务等重新授权）。每 30 分钟续期一次快过期的令牌。
 - 图片：Instagram、Threads、TikTok 图文由平台从 `GET /api/channels/media/{token}` 下载，链接用服务密钥签名、一天过期，地址取「对外访问地址」。其他平台由服务端上传（multipart、分片或二进制）。
 - 测试：`THINGPRISM_OFFICIAL_ORIGINS`（JSON，平台 → 地址）把某个平台的所有接口主机改到 `{地址}/{主机}`，只用于测试。`tools/mock-platforms/official.py` 是九个平台的模拟接口，`server/tests/test_official.py` 和 `e2e/tests/zzzzz-overseas.spec.ts` 都对着它跑。
 
@@ -153,7 +160,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **两步验证**：用户在「设置 → 账号安全」开启验证器（TOTP，`core/totp.py`，标准库实现，按 RFC 6238 测试向量测试）。密钥用服务密钥加密（`user_totp`），每一步的码只收一次（`last_step`）；同时生成 10 个一次性恢复码，只存摘要（`recovery_codes`），更换服务密钥后仍然能用。开启后，密码登录和 Google、GitHub 登录都先只发一个 5 分钟有效、加密的挑战 Cookie（`tp_mfa`，只发往 `/api/auth/`，`modules/identity/mfa.py`），过了第二步（`POST /api/auth/login/mfa`）才建立会话。超级管理员可以在用户列表重置某人的两步验证，服务器上也可以用 `thingprism users reset-mfa <邮箱>`。
 - **安全日志与登录防护**：实例级的 `security_events`（`modules/audit`）记录登录、失败、两步验证、设备下线、第三方账号绑定、注册和超级管理员的用户管理，附 IP 和浏览器；和工作区的操作记录分开存。超级管理员在「设置 → 系统 → 安全日志」查看，用户在「账号安全」看自己的。限速直接查这张表：同一邮箱 15 分钟内失败 10 次、同一 IP 50 次返回 429 `login_locked`，同一用户验证码错 5 次返回 `mfa_locked`；不存在的邮箱一样计数。会话记录 IP、浏览器、登录方式和最近活动，用户可以下线某台设备或其他全部设备。请求的客户端信息由 `core/security.py` 的 `ClientMiddleware` 放进上下文，服务层不用传参。客户端地址取自 uvicorn，`THINGPRISM_FORWARDED_ALLOW_IPS` 决定信任哪些代理的 `X-Forwarded-For`。所有响应带 `nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY`，网页另带 CSP（脚本只允许同源）。
 - **第三方登录**：可选 Google 和 GitHub（含 GitHub Enterprise Server），由部署方用环境变量开启。服务端走授权码流程加 PKCE（`integrations/oauth`、`modules/identity/oauth.py`）：发起时把 state、PKCE verifier、回调地址和登录后的去向封进一个 10 分钟有效、用服务密钥加密的 Cookie（`tp_oauth`，只发往 `/api/auth/oauth/`）；回调只接受与这个浏览器的 Cookie 一致的 state，防止登录 CSRF；登录后的去向只允许本站路径。只读取账号 ID、已验证邮箱和名称，访问令牌用完即弃。第三方账号按「提供方 + 账号 ID」绑定到用户（`user_identities`）；尚未绑定时，用已验证邮箱匹配已有用户并自动绑定，不会因此创建用户。用户在「账号与登录」页绑定或解除，密码始终可用。回调地址取 `THINGPRISM_PUBLIC_URL`，未设置时取请求地址。
-- **用户与注册**：平台角色是实例级的（`users.platform_role`：`superadmin`、`admin`、`user`），与工作区角色无关，也不给任何工作区的访问权；用户状态是 `users.status`（`pending`、`active`、`disabled`）。首次初始化的管理员是超级管理员；0021 迁移把原来的 `is_superadmin`、`is_active` 换成这两列。平台管理员（`identity.PlatformAdmin`）审核注册、管理普通用户、注册链接和每个工作区的功能与上限；超级管理员（`identity.SuperAdmin`）另外修改注册方式、新工作区的默认设置并任命管理员。不能停用自己或改自己的平台角色；忘记密码或误降级时用 `thingprism users list|reset-password|set-role` 在服务器上恢复。停用和重置密码都会删除对方的全部会话；待审核和已停用的用户输入正确密码后得到 `account_pending` / `account_disabled`，密码错误时与普通用户一样。注册方式（`system_settings.registration_mode`）有不开放、凭注册链接（`signup_links`：注册码用 `SecretBox` 加密保存、按摘要查找，人数上限和有效期，使用次数原子递增）和开放（可要求审核，用注册链接的人免审核）三种；邮箱验证可关，但注册方式不是「不开放」时要求邮箱验证就必须配置部署方的发信服务（`THINGPRISM_SMTP_*`，`app.state.system_mailer`），可限定邮箱域名。注册和发验证码按来源地址限流（`core/ratelimit.py`，进程内，每小时 10 次注册、20 次验证码）。这个发信服务只发注册验证码、审核通过的通知和超级管理员的测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。两者共用 `integrations/mail`。验证码 6 位、10 分钟有效，只存摘要（`email_codes`）；同一邮箱 60 秒内只发一次、每小时最多 5 次，每个验证码最多试 5 次，发出新码后旧码作废。邮件先发出再记录验证码，发信期间不占数据库写锁，发送失败也不留下可用的码。注册成功后创建用户和一个属于他的工作区（所有者，按 `workspace_defaults` 开通功能）并直接登录；需要审核时只创建待审核的用户，审核通过时再建工作区。第三方账号仍然不会创建用户。
+- **用户与注册**：平台角色是实例级的（`users.platform_role`：`superadmin`、`admin`、`user`），与工作区角色无关，也不给任何工作区的访问权；用户状态是 `users.status`（`pending`、`active`、`disabled`）。首次初始化的管理员是超级管理员；0021 迁移把原来的 `is_superadmin`、`is_active` 换成这两列。平台管理员（`identity.PlatformAdmin`）审核注册、管理普通用户、注册链接和每个工作区的功能与上限；超级管理员（`identity.SuperAdmin`）另外修改注册方式、新工作区的默认设置并任命管理员。不能停用自己或改自己的平台角色；忘记密码或误降级时用 `thingprism users list|reset-password|set-role` 在服务器上恢复。停用和重置密码都会删除对方的全部会话；待审核和已停用的用户输入正确密码后得到 `account_pending` / `account_disabled`，密码错误时与普通用户一样。注册方式（`system_settings.registration_mode`）有不开放、凭注册链接（`signup_links`：注册码用 `SecretBox` 加密保存、按摘要查找，人数上限和有效期，使用次数原子递增）和开放（可要求审核，用注册链接的人免审核）三种；邮箱验证可关，但注册方式不是「不开放」时要求邮箱验证就必须配置部署方的发信服务（`THINGPRISM_SMTP_*`，`app.state.system_mailer`），可限定邮箱域名。注册和发验证码按来源地址限流（`core/ratelimit.py`，每小时 10 次注册、20 次验证码）。次数记在 `rate_limit_hits` 表里，多个副本合起来算；注册成功才算一次（和注册在同一个事务里），发验证码在发信前单独记一次，发信失败也算。这个发信服务只发注册验证码、审核通过的通知和超级管理员的测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。两者共用 `integrations/mail`。验证码 6 位、10 分钟有效，只存摘要（`email_codes`）；同一邮箱 60 秒内只发一次、每小时最多 5 次，每个验证码最多试 5 次，发出新码后旧码作废。邮件先发出再记录验证码，发信期间不占数据库写锁，发送失败也不留下可用的码。注册成功后创建用户和一个属于他的工作区（所有者，按 `workspace_defaults` 开通功能）并直接登录；需要审核时只创建待审核的用户，审核通过时再建工作区。第三方账号仍然不会创建用户。
 - **功能开通与数据划分**：工作区是数据划分的单位。`workspaces.features` 决定它开通了哪些业务模块（`content`、`ai`、`accounts`、`publishing`，`FEATURE_REQUIRES` 约束依赖），`max_members`、`max_accounts` 是上限（只限制新增）。每个工作区路由器声明 `dependencies=[Depends(requires_feature(Feature.X))]`，没开通时返回 403 `feature_disabled`；`test_workspace_routes_declare_their_feature` 检查每个路由器都声明了。AI 任务和 MCP 的工具带 `feature`，只对开通的工作区可见；定时任务跳过没开通 AI 的工作区。前端按 `apps/web/src/app/workspaceFeatures.ts` 把功能文件夹映射到开通项，隐藏页面、命令和工作台条目，并在路由守卫里把链接送回工作台。权限点目录在 `modules/workspace/permissions.py`（`permissions_of(ctx)`、`require(ctx, key)`、`require_permission(key)`），路由目前仍按最低角色检查，下一步改用权限点。平台管理员只能看到工作区的归属和规模，看不到内容。
 - **出站请求**：读取网页资料只允许公网地址，防止 SSRF（`integrations/web/fetch.py`）。先解析域名，所有地址都必须是公网地址（IPv4 映射地址按 IPv4 判断）；连接固定到检查过的地址，Host 和 SNI 仍用原域名，避免 DNS 重绑定。跳转最多 5 次，每次重新检查；正文最多 10 MB。模型和搜索服务的地址由管理员配置，可以在本机或局域网（Ollama、自建 SearXNG）；互联网上的地址必须用 HTTPS。
 

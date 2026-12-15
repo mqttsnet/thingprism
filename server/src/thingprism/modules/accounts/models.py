@@ -2,7 +2,17 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    JSON,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -189,3 +199,28 @@ class BrowserSession(Timestamped, Base):
     ended_at: Mapped[datetime | None]
     end_reason: Mapped[str | None] = mapped_column(String(300))
     logged_in: Mapped[bool | None]
+
+
+class BrowserScreen(Base):
+    """What an open browser session shows and the input waiting for its page, for every API process
+    to see (team mode: the runner may post frames to one replica while the member polls another).
+    One row per session, deleted when the session ends (``hub.DatabaseHub``)."""
+
+    __tablename__ = "browser_screens"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("browser_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    frame: Mapped[bytes | None] = mapped_column(LargeBinary)
+    """The latest JPEG."""
+    seq: Mapped[int] = mapped_column(default=0)
+    """Counts the frames, so a viewer asks only for a newer one."""
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    """``FrameMeta`` of the latest frame: the page's address and title."""
+    pending: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    """``InputAction``s the member sent that the runner has not collected yet."""
+    closed: Mapped[bool] = mapped_column(default=False)
+    """The member closed the session; the runner closes the page when it next sends a frame."""
+    pushed_at: Mapped[datetime | None]
+    viewed_at: Mapped[datetime]
+    """When a viewer last asked for the frame (renewed at most once a second)."""

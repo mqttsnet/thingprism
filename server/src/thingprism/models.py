@@ -1,8 +1,11 @@
 """Import every module's ORM models so ``Base.metadata`` is complete (used by Alembic and tests).
 
-Add a line here when a module gains a ``models.py``.
+Add a line here when a module gains a ``models.py``. Two tables belong to ``core``: the scheduler
+lease (``core/lease.py``) and the rate limit counts (``core/ratelimit.py``).
 """
 
+from thingprism.core import lease as lease_models
+from thingprism.core import ratelimit as ratelimit_models
 from thingprism.core.db import Base
 from thingprism.modules.accounts import models as accounts_models
 from thingprism.modules.agent import models as agent_models
@@ -30,12 +33,14 @@ __all__ = [
     "channels_models",
     "content_models",
     "identity_models",
+    "lease_models",
     "legacy_models",
     "mcp_models",
     "media_models",
     "metrics_models",
     "notifications_models",
     "publishing_models",
+    "ratelimit_models",
     "research_models",
     "updates_models",
     "workspace_models",

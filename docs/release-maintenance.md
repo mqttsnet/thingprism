@@ -103,6 +103,16 @@ docker compose pull && docker compose up -d
 
 然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
 
+团队模式启动了多个副本（`compose.team.replicas.yaml`）时，先停掉所有副本再启动新版本，不让新旧版本的副本同时服务：
+
+```bash
+docker compose -f compose.team.yaml -f compose.team.replicas.yaml pull
+docker compose -f compose.team.yaml -f compose.team.replicas.yaml stop thingprism
+docker compose -f compose.team.yaml -f compose.team.replicas.yaml up -d
+```
+
+同时启动的副本依次迁移：迁移在 PostgreSQL 的咨询锁里进行，第一个副本迁移，其余的等它完成后发现已经是最新。
+
 - **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。数据卷里的素材文件不在这份备份里，重要数据建议升级前另外备份整个数据卷。团队模式（PostgreSQL）的服务不备份数据库，升级前先 `pg_dump`。
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
@@ -125,7 +135,7 @@ docker compose pull && docker compose up -d
 
 - **语言**：这些界面按浏览器（桌面版是系统）的语言显示中文或英文，发行说明按上文「发行说明是中英双语的」挑读者语言的部分。
 - **在哪里看到**：有新版本时，超级管理员在侧边栏底部看到「有新版本」，每个版本在每个浏览器里自动弹出一次「发现新版本」，里面有发行说明、这台服务对应的更新命令或安装包（桌面版按系统和架构挑出 dmg、exe/msi、deb/rpm/AppImage）、数据如何保留，以及「跳过此版本」「稍后」。「设置 → 关于与诊断」可以立即检查、改周期和渠道、恢复被跳过的版本。系统通知订阅 `updates.service.on_new_release`，每个更新的版本只通知一次（记在 `update_state.announced_version`），跳过的版本不通知。
-- **周期与多进程**：检查结果和设置存在 `update_state` 单行表里。到期的检查由一个进程用条件更新领取（5 分钟租约），团队模式多个进程也只请求一次。新装的服务启动 1 分钟后第一次检查；失败的检查 1 小时后重试，界面显示原因（网络不通、GitHub 限流等），保留上一次的结果。手动检查 10 秒内重复点只返回刚才的结果。
+- **周期与多进程**：检查结果和设置存在 `update_state` 单行表里。自动检查只在持有调度租约的进程里运行（见[架构](architecture.md)「调度租约」），到期的检查还要用条件更新领取（5 分钟租约），团队模式多个副本也只请求一次。新装的服务启动 1 分钟后第一次检查；失败的检查 1 小时后重试，界面显示原因（网络不通、GitHub 限流等），保留上一次的结果。手动检查 10 秒内重复点只返回刚才的结果。
 - **请求的内容**：只发一个带 `User-Agent: ThingPrism/<版本>` 的 GET，不带任何安装或用户信息。
 - **部署者的开关**：`THINGPRISM_UPDATE_CHECK=false` 完全关闭检查（内网或离线环境），`THINGPRISM_UPDATE_URL` 换成镜像的发行列表（GitHub Releases API 格式）。`THINGPRISM_DEPLOYMENT`（`docker`、`desktop`、`source`）决定给出哪种更新方式，镜像和桌面版自动设置。
 - **更新之后**：每个 API 响应带 `X-ThingPrism-Version`。已经打开的页面发现服务端版本变了，在顶部提示「刷新页面」，不会用旧页面的代码继续调新接口；服务重启的那几秒显示「正在重新连接」并自动探测；旧页面按需加载的文件在新版本里已不存在时自动刷新一次。新版本第一次打开时提示「已从 vA 更新到 vB」，可以查看更新内容。

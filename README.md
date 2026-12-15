@@ -94,7 +94,7 @@ flowchart LR
   WORKER -- official APIs --> OVERSEAS(["Overseas platforms"])
 ```
 
-One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
+One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. In team mode the same process can run as several replicas behind a load balancer: each serves the API and web UI, and the schedule and the built-in runner run in whichever replica holds the scheduler lease in the database. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
 
 ## Core Features
 
@@ -178,6 +178,14 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
 Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
+
+**Several replicas.** Add `deploy/compose/compose.team.replicas.yaml` to run `THINGPRISM_REPLICAS` (default 2) copies of the service behind nginx, on the same address:
+
+```bash
+docker compose -f deploy/compose/compose.team.yaml -f deploy/compose/compose.team.replicas.yaml up -d
+```
+
+The replicas share the database and the data volume, and any of them answers any request, remote runners and remote takeover included; sign-up limits count across all of them. Background work (mail, AI tasks, publishing through official APIs, login checks, the built-in runner) runs in one replica at a time, the one holding the scheduler lease. When it stops, another takes over: within 5 seconds after a clean shutdown, once its lease has run out (30 seconds) after a crash. To upgrade, pull the image, stop the `thingprism` service, then start it again, so that replicas of different versions never serve together.
 
 Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
