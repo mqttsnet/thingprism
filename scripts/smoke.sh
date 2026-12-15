@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Smoke-test a built image: non-root, migrates an empty volume, serves /api/health and the SPA,
-# survives a restart on the same volume. Usage: scripts/smoke.sh [image]
+# survives a restart on the same volume, backs up and restores. Usage: scripts/smoke.sh [image]
 set -euo pipefail
 
 IMAGE="${1:-thingprism:local}"
 NAME="thingprism-smoke-$$"
 VOLUME="${NAME}-data"
+RESTORED="${NAME}-restored-data"
 PORT="${SMOKE_PORT:-18736}"
+WORK="$(mktemp -d)"
 
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker volume rm "$VOLUME" >/dev/null 2>&1 || true
+  docker rm -f "$NAME" "${NAME}-restored" >/dev/null 2>&1 || true
+  docker volume rm "$VOLUME" "$RESTORED" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
 }
 trap cleanup EXIT
 
@@ -38,6 +41,24 @@ docker exec "$NAME" test -f /data/thingprism.db
 docker rm -f "$NAME" >/dev/null
 start
 echo "restart on same volume: ok"
+
+# A backup of the running server, through standard output, restores into a new volume (not under
+# the live server, which holds the data folder) and the restored installation starts.
+docker exec "$NAME" thingprism backup -o - >"${WORK}/backup.tar.gz"
+if docker exec -i "$NAME" thingprism restore - <"${WORK}/backup.tar.gz" 2>"${WORK}/refused.txt"; then
+  echo "restore ran under a live server" >&2
+  exit 1
+fi
+grep -q "先停止服务" "${WORK}/refused.txt"
+docker run --rm -i -v "${RESTORED}:/data" "$IMAGE" thingprism restore - <"${WORK}/backup.tar.gz" >/dev/null
+docker run -d --name "${NAME}-restored" -p "127.0.0.1:$((PORT + 1)):8736" -v "${RESTORED}:/data" "$IMAGE" >/dev/null
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$((PORT + 1))/api/health" 2>/dev/null | grep -q '"status":"ok"'; then break; fi
+  sleep 1
+done
+curl -fsS "http://127.0.0.1:$((PORT + 1))/api/health" | grep -q '"status":"ok"'
+docker exec "${NAME}-restored" test -s /data/secret-key
+echo "backup and restore: ok"
 
 # A database from a build this image does not know (a downgrade, another branch): the server says
 # so and exits instead of migrating, and restarting it again and again takes no backups.

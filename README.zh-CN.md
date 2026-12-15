@@ -115,7 +115,7 @@ flowchart LR
 | **团队** | 工作区与五种角色（所有者、管理员、运营、编辑、只读）；邀请链接、按账号授权和操作记录 |
 | **邮件** | 管理员接入任意 SMTP 邮箱（内置 QQ 邮箱、163、腾讯企业邮、阿里云邮件推送、Gmail、Outlook 预设）；邀请成员可以直接发邮件；发布失败或结果待确认、账号需要登录或验证、执行节点离线、有人加入，合成一封简短的通知邮件。每个人自己选收哪些 |
 | **复盘** | 按作品和账号统计结果，失败原因附处理建议；没有接入的平台数据显示为未接入，不做估算 |
-| **维护** | 脱敏诊断包、SQLite 迁移前自动备份、升级演练、只读导入旧版数据 |
+| **维护** | 脱敏诊断包、备份与恢复（`thingprism backup` / `restore`）、SQLite 迁移前自动备份、升级演练、只读导入旧版数据 |
 | **部署** | linux/amd64 和 linux/arm64 的 Docker 镜像（SQLite 或 PostgreSQL），以及 macOS、Windows、Linux 桌面应用 |
 
 ## 技术栈
@@ -202,7 +202,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把备份写到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 备份。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会用上一个版本（SQLite 和 PostgreSQL）以及所有更早发布过的镜像做升级演练。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`；要连素材文件和浏览器环境一起备份，或者用的是 PostgreSQL，升级前先用 `thingprism backup`（见下）。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会用上一个版本（SQLite 和 PostgreSQL）以及所有更早发布过的镜像做升级演练。详见[更新与维护](docs/release-maintenance.md)。
+
+**备份与恢复**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` 在服务运行时把数据库、素材文件、本机的浏览器环境和自动生成的服务密钥写进一个文件（SQLite 和 PostgreSQL 都适用，两者之间也能互相恢复）。恢复到一个没有数据的安装：先 `docker compose stop thingprism`，再 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`，然后 `docker compose up -d`。这个文件能解开保存的密码和登录状态，请妥善保管。详见[更新与维护](docs/release-maintenance.md)的「备份与恢复」。
 
 ### 桌面应用（macOS、Windows、Linux）
 

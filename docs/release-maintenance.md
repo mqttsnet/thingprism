@@ -74,7 +74,7 @@
    - **CI**：在发版提交上重跑完整的 CI 工作流（服务端 SQLite 与 PostgreSQL 测试、前端检查与测试、契约检查、镜像冒烟）。
    - **桌面安装包（desktop）**：调用 Desktop 工作流，在 macOS（Apple 芯片、Intel）、Windows x64、Linux x64 与 arm64 上构建，每个都冒烟：内置服务启动、界面打开、强杀壳后服务端随之退出。然后汇总（assets）：每个目标的安装包必须恰好一个、版本和架构都对、没有多余文件，生成 `SHA256SUMS.txt` 和下载表。
    - **镜像候选（candidate）**：只构建一次前端，打包进多架构镜像（amd64 + arm64），按 digest 推送到 Docker Hub（不带标签），记录 digest。
-   - **镜像验证（verify）**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试（含「库版本不认识时拒绝启动、不写备份」）、浏览器 e2e（SQLite 与 PostgreSQL）和升级演练 `scripts/upgrade-release.sh`：
+   - **镜像验证（verify）**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试（含「运行中备份、恢复到新数据卷」和「库版本不认识时拒绝启动、不写备份」）、浏览器 e2e（SQLite 与 PostgreSQL）和升级演练 `scripts/upgrade-release.sh`：
      - 候选必须原样包含当前 `latest` 的全部迁移文件（在两个镜像里按 SHA-256 比对）；
      - 用当前 `latest` 写入作品、修订、素材和模型配置，换成候选镜像挂同一数据卷启动，检查 healthy、`schema_revision == schema_head`、旧数据完整、能继续写入；SQLite 和 PostgreSQL 各跑一遍；
      - 对 `scripts/upgrade-from.txt` 里每个曾经发布过的镜像，再各跑一遍 SQLite 演练。Docker Hub 已经删掉的镜像跳过并告警。
@@ -103,7 +103,7 @@ docker compose pull && docker compose up -d
 
 然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
 
-- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。数据卷里的素材文件不在这份备份里，重要数据建议升级前另外备份整个数据卷。团队模式（PostgreSQL）的服务不备份数据库，升级前先 `pg_dump`。
+- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。这份自动备份只有数据库，不含素材文件和浏览器环境；团队模式（PostgreSQL）的服务不自动备份。升级前建议用 `thingprism backup` 备份整个安装（见「备份与恢复」）。
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
 
@@ -118,6 +118,42 @@ docker compose pull && docker compose up -d
 | 远端执行节点 | 在节点所在的电脑上 `docker pull mqttsnet/thingprism:latest`，用添加时的命令重建容器（令牌和数据卷不变） |
 
 `update-source.sh` 只沿发布往前走：本地有未提交的改动、检出的提交已经比目标版本新、或分支上有发布里没有的提交时，它停下并说明原因，不切换（那样的库可能有目标版本不认识的迁移）。数据不在代码目录的受版本管理部分：镜像在数据卷里，直接运行时在 `THINGPRISM_DATA_DIR`（默认是运行目录下的 `.data/`，已被 `.gitignore` 忽略）。用下载的源码压缩包运行的，把新版本解压到新目录，再把旧目录的 `.data/` 移过去，或把 `THINGPRISM_DATA_DIR` 指向原来的位置。`make image` 构建的镜像标记为 `THINGPRISM_DEPLOYMENT=source`，更新提示据此给出 `make update`，Release 工作流发布的镜像是 `docker`。
+
+### 备份与恢复
+
+`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
+
+- **包括**：数据库的全部表，从同一时刻的快照读出（SQLite 先用备份 API 复制一份，PostgreSQL 用可重复读的只读事务）；`blobs` 表列出的全部素材文件；本机执行节点的浏览器环境（`/data/environments/`，即账号的登录状态，Chromium 的缓存不带）；服务在数据目录里生成的服务密钥（`/data/secret-key`）。
+- **不包括**：远端执行节点上的浏览器环境（在那台电脑上）；通过 `THINGPRISM_SECRET_KEY` 或 `THINGPRISM_SECRET_KEY_FILE` 提供的密钥（和部署配置一起保管）；迁移前的自动备份、日志。
+- 每张表按行写成中立的格式（UUID 和时间写成文本，JSON 原样保留），不是 SQLite 或 PostgreSQL 的数据库文件，所以两种数据库的备份可以互相恢复，个人模式的数据也能这样搬到团队模式。
+- 数据库的结构版本要和执行备份的程序一致，所以用正在运行的那个版本执行（`docker compose exec` 就是）。
+- 备份文件含有解开模型 Key、平台授权、代理密码和账号登录状态所需的一切，权限是 0600，要像数据卷一样保管。默认写在数据卷的 `backups/` 里，数据卷坏了它也一起没了，要复制到别的机器或存储上。
+
+```bash
+# 在 compose 文件所在目录：直接写到本机的文件
+docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz
+
+# 或者写进数据卷，再复制出来
+docker compose exec thingprism thingprism backup
+docker compose cp thingprism:/data/backups/<文件名> .
+```
+
+选项：`-o <文件或文件夹>` 指定位置（`-` 写到标准输出）；`--without-secret-key` 不带生成的密钥（恢复时要把 `THINGPRISM_SECRET_KEY` 设成它）；`--without-environments` 不带浏览器环境。
+
+`thingprism restore <文件>`（`-` 从标准输入读）把备份恢复到一个**没有数据的安装**：新的数据卷、新建的 PostgreSQL 数据库，或者只启动过、还没初始化的服务。
+
+```bash
+docker compose stop thingprism
+docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz
+docker compose up -d
+```
+
+- **先停服务。** 服务运行时持有数据目录里的 `server.lock`，恢复会拒绝执行；恢复期间启动的服务会等它结束。Windows 上没有这把锁，桌面版要先退出应用。
+- **先核对再动手。** 备份的格式、来自哪个版本、结构版本这个程序认不认识（比它新或来自别的开发分支的备份会被拒绝，并说明用哪个版本恢复）、服务密钥对不对，都在写入任何东西之前检查。
+- **读完再替换。** 先按备份时的结构版本建表，载入全部数据，核对每张表的行数和每个素材文件的 SHA-256，之后才替换：SQLite 写进旁边的新文件，最后改名；PostgreSQL 在一个事务里完成。备份文件不完整（没下载完、被截断）时什么都不改。之后像普通升级一样迁移到当前版本，所以旧版本的备份可以直接恢复到新版本。
+- **已有数据时。** 个人模式（SQLite）加 `--replace`：现有的数据库、素材文件和浏览器环境先挪到 `backups/before-restore-<时间>/`，不删除。PostgreSQL 上只恢复到没有数据的数据库：新建一个，把 `THINGPRISM_DATABASE_URL` 指向它。
+- **服务密钥。** 备份带着密钥、部署又没有另外配置时，密钥恢复到 `/data/secret-key`。配置了密钥（环境变量或密钥文件）时，它必须和备份时的一致，否则拒绝恢复并说明原因。确实要换密钥恢复时加 `--ignore-secret-key`：之后模型和搜索服务的 Key、平台授权、代理和邮件密码要重新填写，两步验证要重新开启（恢复码仍可用），作品、素材和资料不受影响。
+- **桌面版。** 退出应用，用安装包里的服务程序执行同样的命令（macOS 是 `ThingPrism.app/Contents/MacOS/thingprism-server`），`THINGPRISM_DATA_DIR` 设为应用的数据目录（见 [apps/desktop/README.md](../apps/desktop/README.md)）。
 
 ### 更新检查与提醒
 
@@ -149,7 +185,7 @@ docker compose pull && docker compose up -d
 
 compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每次都只是输出同一段说明，不写数据、不做备份。按提示换回对应的镜像，或恢复备份即可。
 
-**服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，随数据卷备份即可；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
+**服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，`thingprism backup` 会把它一起备份；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
 
 服务启动时发现待执行的迁移，会先进入**维护模式**：
 
@@ -213,6 +249,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 | 相邻版本升级 | 用上一版本（`latest`）的数据卷升级，SQLite 和 PostgreSQL 都要通过；`scripts/upgrade-from.txt` 里更早的已发布镜像也要能升上来。作品、修订、素材、环境、任务和回执完整，升级后能继续写入。`make upgrade-release` 自动检查作品、修订、素材字节、加密的模型 Key 和升级后的写入；上一版本有任务和回执后，把它们加进 `scripts/upgrade_check.py` |
 | 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，以上数据完整，执行节点重新登记环境 |
+| 备份与恢复 | 运行中的服务备份后恢复到新的安装，每张表的每一行、素材字节、浏览器环境和加密的模型 Key 都能用；SQLite 和 PostgreSQL 之间互相恢复；截断的备份、比程序新的备份、密钥不对、服务还在运行时都拒绝并且不改动数据（`server/tests/test_backup.py`，SQLite 和 PostgreSQL 都跑；镜像里的命令由 `scripts/smoke.sh` 检查） |
 | 已排期和已发布任务的快照 | 从修订 A 创建任务，之后改为 B 并替换原图。升级后向模拟平台执行，只提交 A 的内容；已完成的任务仍显示 A 和原回执 |
 | 升级时有在途任务 | 已点发布但回执丢失的任务，升级后保持待核对，模拟平台的外部提交次数仍为 1 |
 | 迁移中断、磁盘不足 | 服务拒绝在不一致状态下调度；能从备份恢复；恢复后逐项核对数据 |
