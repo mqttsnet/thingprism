@@ -18,6 +18,17 @@
 	<string>ThingPrism</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mqttsnet.thingprism.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>thingprism</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
@@ -34,7 +45,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>拍照或录像，上传到素材库。</string>
+	<string>扫描电脑上的配对二维码连接 ThingPrism 服务器；拍照或录像，上传到素材库。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接局域网里的 ThingPrism 服务器。</string>
 	<key>NSMicrophoneUsageDescription</key>
