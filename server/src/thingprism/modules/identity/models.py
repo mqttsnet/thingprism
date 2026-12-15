@@ -54,8 +54,8 @@ class AuthSession(Timestamped, Base):
     ip: Mapped[str | None] = mapped_column(String(45))
     user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
     method: Mapped[str] = mapped_column(String(16), default="password", server_default="password")
-    """How the session began: ``password``, ``google``, ``github``, ``setup``, ``register`` or
-    ``invitation``."""
+    """How the session began: ``password``, ``google``, ``github``, ``setup``, ``register``,
+    ``invitation`` or ``pairing`` (a phone that scanned a pairing code)."""
     mfa: Mapped[bool] = mapped_column(default=False, server_default=false())
     """The sign-in passed a second factor."""
     last_seen_at: Mapped[datetime | None]

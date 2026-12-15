@@ -16,6 +16,7 @@ from thingprism.modules.mcp import models as mcp_models
 from thingprism.modules.media import models as media_models
 from thingprism.modules.metrics import models as metrics_models
 from thingprism.modules.notifications import models as notifications_models
+from thingprism.modules.phone import models as phone_models
 from thingprism.modules.publishing import models as publishing_models
 from thingprism.modules.research import models as research_models
 from thingprism.modules.updates import models as updates_models
@@ -35,6 +36,7 @@ __all__ = [
     "media_models",
     "metrics_models",
     "notifications_models",
+    "phone_models",
     "publishing_models",
     "research_models",
     "updates_models",

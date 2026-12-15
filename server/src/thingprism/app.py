@@ -10,7 +10,7 @@ from email.utils import parseaddr
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -20,6 +20,7 @@ from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
+from thingprism.core.lan import PhoneListener
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
 from thingprism.integrations.mail import Server, SmtpMailer
@@ -51,6 +52,8 @@ from thingprism.modules.media import api as media_api
 from thingprism.modules.metrics import api as metrics_api
 from thingprism.modules.notifications import api as notifications_api
 from thingprism.modules.notifications.mailer import Mailer
+from thingprism.modules.phone import api as phone_api
+from thingprism.modules.phone import service as phone
 from thingprism.modules.platforms import api as platforms_api
 from thingprism.modules.publishing import api as publishing_api
 from thingprism.modules.research import api as research_api
@@ -111,9 +114,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 origins=_platform_origins(settings),
             )
             runners.start()
+        phone.restore(session_factory, settings, app.state.phone_listener)
         try:
             yield
         finally:
+            app.state.phone_listener.stop()
             sweeper.stop()
             mailer.stop()
             agents.stop()
@@ -147,6 +152,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
     )
     app.state.session_hub = SessionHub()
+    # 允许手机连接 (desktop and source installs): the same app on 0.0.0.0:<port>, opened at run time.
+    app.state.phone_listener = PhoneListener(app, forwarded_allow_ips=settings.forwarded_allow_ips)
     app.state.channel_deps = ChannelDeps(
         box=app.state.secret_box,
         store=app.state.blob_store,
@@ -170,6 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health.router)
     app.include_router(identity_api.router)
+    app.include_router(phone_api.router)
     app.include_router(admin_api.router)
     app.include_router(workspace_api.router)
     app.include_router(media_api.router)
@@ -259,16 +267,23 @@ def _log_sign_in_providers(settings: Settings, clients: dict[OAuthProvider, OAut
 
 
 def _mount_spa(app: FastAPI, dist: Path) -> None:
+    """The web app at ``/`` and, when built (``apps/phone``, into ``dist/m``), the phone app at ``/m/``.
+    Paths that are not files get the app's ``index.html``, whose router shows the page."""
     dist = dist.resolve()
     if (dist / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
     index = dist / "index.html"
+    phone_index = dist / "m" / "index.html"
 
-    @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str) -> FileResponse:
+    @app.get("/{path:path}", include_in_schema=False, response_model=None)
+    def spa(path: str) -> FileResponse | RedirectResponse:
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
         candidate = (dist / path).resolve()
         if path and candidate.is_file() and candidate.is_relative_to(dist):
             return FileResponse(candidate)
+        if phone_index.is_file() and (path == "m" or path.startswith("m/")):
+            if path == "m":
+                return RedirectResponse("/m/", status_code=308)
+            return FileResponse(phone_index, headers={"Cache-Control": "no-cache"})
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

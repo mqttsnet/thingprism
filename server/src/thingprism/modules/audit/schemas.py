@@ -146,6 +146,8 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "auth.identity_linked": "绑定登录方式",
     "auth.identity_unlinked": "解除登录方式",
     "auth.registered": "注册",
+    "auth.pairing_code_created": "生成手机配对码",
+    "auth.pairing_failed": "手机配对失败",
     "admin.user_created": "新建用户",
     "admin.user_updated": "修改用户",
     "admin.password_reset": "重置密码",
@@ -158,10 +160,11 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "admin.signup_link_revoked": "作废注册链接",
     "admin.workspace_plan_changed": "修改工作区功能与上限",
     "admin.workspace_defaults_changed": "修改新工作区默认设置",
+    "admin.phone_access_changed": "修改手机连接",
     "system.setup": "首次初始化",
 }
 
-SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed"})
+SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed", "auth.pairing_failed"})
 
 
 class SecurityEventOut(BaseModel):

@@ -33,6 +33,8 @@ from thingprism.modules.identity.schemas import (
     UserStatus,
     UserUpdate,
 )
+from thingprism.modules.phone import service as phone
+from thingprism.modules.phone.schemas import PhoneAccessIn, PhoneAccessOut
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import (
     AdminWorkspace,
@@ -304,6 +306,21 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
             f"测试邮件没有发出去：{exc.message}", code="mail_failed", details={"detail": exc.detail}
         ) from None
     return MailTestOut(to=actor.email)
+
+
+# ---------------------------------------------------------------- phone access
+
+
+@router.put("/phone-access", operation_id="putPhoneAccess")
+def put_phone_access(
+    body: PhoneAccessIn, actor: identity.SuperAdmin, request: Request, session: DB
+) -> PhoneAccessOut:
+    """允许手机连接 on a desktop or source install: open (or close) a second listener on every
+    interface at ``port``, now, without a restart. 409 when the port cannot be opened (nothing is
+    saved then) and on Docker deployments."""
+    return phone.set_access(
+        session, request.app.state.settings, request.app.state.phone_listener, actor, body
+    )
 
 
 def _system(request: Request, session: Session) -> SystemOut:
