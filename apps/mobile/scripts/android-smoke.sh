@@ -2,9 +2,12 @@
 # Smoke-test the Android app on a running emulator, the way a user first meets it:
 #
 #   1. the app starts on the connect page;
-#   2. an address typed there is checked through the native HTTP probe (/api/health) and opened;
+#   2. an address typed there is checked through the native HTTP probe (/api/health) and the server's
+#      phone app (/m/) opened;
 #   3. the server's page runs inside the app (its user agent says ThingPrismApp);
-#   4. the server's page leads back to the app's own connect page, which lists the server as recent.
+#   4. the server's page leads back to the app's own connect page, which lists the server as recent;
+#   5. a pairing link (thingprism://pair?server=…&code=…, what the system camera opens from the QR
+#      code) reaches the running app, which opens <server>/m/pair?code=… there.
 #
 # A small stand-in server on this machine plays ThingPrism; the emulator reaches it at 10.0.2.2.
 # Usage: bash scripts/android-smoke.sh <apk> <out-dir>. The out-dir receives a screenshot and the UI
@@ -25,10 +28,13 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width">
 <title>stand-in</title>
 <p id="ua">loading</p>
+<p id="where"></p>
 <script>
   document.getElementById('ua').textContent =
     'SERVER PAGE ' + (navigator.userAgent.includes('ThingPrismApp') ? 'IN APP' : 'NOT IN APP')
-  setTimeout(() => { location.href = 'https://localhost/index.html?switch=1' }, 6000)
+  document.getElementById('where').textContent = 'AT ' + location.pathname + location.search
+  // The phone app's start page goes back to the connect page; the pairing page stays.
+  if (location.pathname === '/m/') setTimeout(() => { location.href = 'https://localhost/index.html?switch=1' }, 6000)
 </script>
 """
 
@@ -110,8 +116,13 @@ sleep 1
 adb shell input text "10.0.2.2:$port"
 adb shell input keyevent 66
 
-wait_for 2-server 'SERVER PAGE IN APP'
+wait_for 2-server 'SERVER PAGE IN APP' 'AT /m/'
 wait_for 3-switch '最近连接' "10.0.2.2:$port"
+
+# The system camera opens a scanned pairing link with the app (here: an intent, as the camera sends).
+link="thingprism://pair?server=http%3A%2F%2F10.0.2.2%3A$port&code=smoke-code"
+adb shell "am start -W -a android.intent.action.VIEW -d '$link' $pkg"
+wait_for 4-pair 'SERVER PAGE IN APP' 'AT /m/pair?code=smoke-code'
 
 # Only this app's crashes count. uiautomator, which reads the screen above, runs as a process of
 # its own and can die on the emulator ("FATAL EXCEPTION: UiAutomation") with nothing wrong in the app.

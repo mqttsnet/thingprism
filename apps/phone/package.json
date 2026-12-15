@@ -1,0 +1,38 @@
+{
+  "name": "@thingprism/phone",
+  "version": "0.0.9",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ionic/vue": "9.1.0",
+    "@ionic/vue-router": "9.1.0",
+    "@tabler/icons-vue": "^3.56.0",
+    "@tanstack/vue-query": "^5.108.7",
+    "@thingprism/web": "workspace:*",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/vue-3": "^3.35.2",
+    "openapi-fetch": "^0.17.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-i18n": "^11.4.29",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^31.0.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  }
+}

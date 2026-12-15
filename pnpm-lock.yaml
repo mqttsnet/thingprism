@@ -41,6 +41,9 @@ importers:
       '@capacitor/app':
         specifier: 8.1.2
         version: 8.1.2(@capacitor/core@8.6.3)
+      '@capacitor/barcode-scanner':
+        specifier: 3.1.6
+        version: 3.1.6(@capacitor/core@8.6.3)
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
@@ -54,6 +57,76 @@ importers:
       '@capacitor/cli':
         specifier: 8.6.3
         version: 8.6.3
+
+  apps/phone:
+    dependencies:
+      '@ionic/vue':
+        specifier: 9.1.0
+        version: 9.1.0(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      '@ionic/vue-router':
+        specifier: 9.1.0
+        version: 9.1.0(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      '@tabler/icons-vue':
+        specifier: ^3.56.0
+        version: 3.56.0(vue@3.5.47(typescript@5.9.3))
+      '@tanstack/vue-query':
+        specifier: ^5.108.7
+        version: 5.108.7(vue@3.5.47(typescript@5.9.3))
+      '@thingprism/web':
+        specifier: workspace:*
+        version: link:../web
+      '@tiptap/extensions':
+        specifier: ^3.35.2
+        version: 3.35.2(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)
+      '@tiptap/pm':
+        specifier: ^3.35.2
+        version: 3.35.2
+      '@tiptap/starter-kit':
+        specifier: ^3.35.2
+        version: 3.35.2
+      '@tiptap/vue-3':
+        specifier: ^3.35.2
+        version: 3.35.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.2(@tiptap/pm@3.35.2))(@tiptap/pm@3.35.2)(vue@3.5.47(typescript@5.9.3))
+      openapi-fetch:
+        specifier: ^0.17.0
+        version: 0.17.0
+      pinia:
+        specifier: ^4.1.0
+        version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3))
+      vue:
+        specifier: ^3.5.47
+        version: 3.5.47(typescript@5.9.3)
+      vue-i18n:
+        specifier: ^11.4.29
+        version: 11.4.29(vue@3.5.47(typescript@5.9.3))
+      vue-router:
+        specifier: ^5.6.1
+        version: 5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3))
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.0
+        version: 24.19.4
+      '@vitejs/plugin-vue':
+        specifier: ^6.1.1
+        version: 6.1.1(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3))
+      '@vue/test-utils':
+        specifier: ^2.6.0
+        version: 2.6.0(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@5.9.3))
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@24.19.4)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.4)(jsdom@31.0.1)(vite@8.4.2(@types/node@24.19.4))
+      vue-tsc:
+        specifier: ^3.4.1
+        version: 3.4.1(typescript@5.9.3)
 
   apps/web:
     dependencies:
@@ -193,6 +266,11 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
+  '@capacitor/barcode-scanner@3.1.6':
+    resolution: {integrity: sha512-4j52/ctJY8mcPdGPoN+GTT8jDclzyvNc4RGCXCuvf3XlP42Sata8bwxvLpWx1HochaNeYhuJ0G/FzFT+fTnlDA==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
   '@capacitor/cli@8.6.3':
     resolution: {integrity: sha512-HBZ5mb9CNv5TzEW+vjB3aWKi7JIZRb7ExxsVaH/OLd19qXlarWxc2vUXAKtM6Zl2LmTb/rX8hN1q1BvwO7gb7w==}
     engines: {node: '>=22.0.0'}
@@ -324,6 +402,10 @@ packages:
     resolution: {integrity: sha512-TshtaFQsovB4NWRBydbNFawql6yul7d5bMiW1WYYf17hd99V6xdDdk3vtF51bw6sLkxON3bDQpWsnUc9/hVo3g==}
     engines: {node: '>=16.0.0'}
 
+  '@ionic/core@9.1.0':
+    resolution: {integrity: sha512-t7VoXRxq8hZuQIANISkusHI8i8XKsBs9eE79V50coX6IkiWUhHB5V8iUappTniBYFll0EZ3iM6ebGCANSrnYbA==}
+    engines: {node: '>= 16'}
+
   '@ionic/utils-array@2.1.6':
     resolution: {integrity: sha512-0JZ1Zkp3wURnv8oq6Qt7fMPo5MpjbLoUoa9Bu2Q4PJuSDWM8H8gwF3dQO7VTeUj3/0o1IB1wGkFWZZYgUXZMUg==}
     engines: {node: '>=16.0.0'}
@@ -351,6 +433,12 @@ packages:
   '@ionic/utils-terminal@2.3.5':
     resolution: {integrity: sha512-3cKScz9Jx2/Pr9ijj1OzGlBDfcmx7OMVBt4+P1uRR0SSW4cm1/y3Mo4OY3lfkuaYifMNBW8Wz6lQHbs1bihr7A==}
     engines: {node: '>=16.0.0'}
+
+  '@ionic/vue-router@9.1.0':
+    resolution: {integrity: sha512-DbIyeZaoAL1KLv5krS5Lf0K8+fkv5dQbVsKBJSd6+CP7B1gz9KdRgg121GGV9drg2b+yWYZCgoQ0/IFulcELCg==}
+
+  '@ionic/vue@9.1.0':
+    resolution: {integrity: sha512-6wYrs0MpJEAKS0n2eVj6fdc3/lkiz1rukNNQDr29xiiXMc15D1GoWb0x2T+NVeqOh0uAy1f4WkW9+PRtBMdVRA==}
 
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
@@ -511,6 +599,67 @@ packages:
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+
+  '@rollup/rollup-darwin-arm64@4.44.0':
+    resolution: {integrity: sha512-VGF3wy0Eq1gcEIkSCr8Ke03CWT+Pm2yveKLaDvq51pPpZza3JX/ClxXOCmTYYq3us5MvEuNRTaeyFThCKRQhOA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@rollup/rollup-darwin-x64@4.44.0':
+    resolution: {integrity: sha512-fBkyrDhwquRvrTxSGH/qqt3/T0w5Rg0L7ZIDypvBPc1/gzjJle6acCpZ36blwuwcKD/u6oCE/sRWlUAcxLWQbQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@rollup/rollup-linux-arm64-gnu@4.44.0':
+    resolution: {integrity: sha512-ZTR2mxBHb4tK4wGf9b8SYg0Y6KQPjGpR4UWwTFdnmjB4qRtoATZ5dWn3KsDwGa5Z2ZBOE7K52L36J9LueKBdOQ==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rollup/rollup-linux-arm64-musl@4.44.0':
+    resolution: {integrity: sha512-GFWfAhVhWGd4r6UxmnKRTBwP1qmModHtd5gkraeW2G490BpFOZkFtem8yuX2NyafIP/mGpRJgTJ2PwohQkUY/Q==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@rollup/rollup-linux-x64-gnu@4.44.0':
+    resolution: {integrity: sha512-iUVJc3c0o8l9Sa/qlDL2Z9UP92UZZW1+EmQ4xfjTc1akr0iUFZNfxrXJ/R1T90h/ILm9iXEY6+iPrmYB3pXKjw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rollup/rollup-linux-x64-musl@4.44.0':
+    resolution: {integrity: sha512-PQUobbhLTQT5yz/SPg116VJBgz+XOtXt8D1ck+sfJJhuEsMj2jSej5yTdp8CvWBSceu+WW+ibVL6dm0ptG5fcA==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@rollup/rollup-win32-arm64-msvc@4.44.0':
+    resolution: {integrity: sha512-M0CpcHf8TWn+4oTxJfh7LQuTuaYeXGbk0eageVjQCKzYLsajWS/lFC94qlRqOlyC2KvRT90ZrfXULYmukeIy7w==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@rollup/rollup-win32-x64-msvc@4.44.0':
+    resolution: {integrity: sha512-Q2Mgwt+D8hd5FIPUuPDsvPR7Bguza6yTkJxspDGkZj7tBRn2y4KSWYuIXpftFSjBra76TbKerCV7rgFPQrn+wQ==}
+    cpu: [x64]
+    os: [win32]
+
+  '@stencil/core@4.45.6':
+    resolution: {integrity: sha512-nmg+4zTPOc691c4+ZJvjuGBghGWLS98H23CtHWrry9tWWhCzXIsXnB3qwNB3Mr1xJcTDNiWitMclW7jxD7H1+g==}
+    engines: {node: '>=16.0.0', npm: '>=7.10.0'}
+    hasBin: true
+
+  '@stencil/vue-output-target@0.15.2':
+    resolution: {integrity: sha512-q1C66Wl/qS6sXiWFAIglsFGlwwNjLcw+56jeR70g8PZyk7qXvzu3vdo4g7NGDL6FN03yc4+7CG/hqBrujUsrwg==}
+    peerDependencies:
+      '@stencil/core': '>=2.0.0 || >=3 || >=4.0.0 || ^5.0.0 || >=5.0.0-beta.18'
+      vue: ^3.4.38
+      vue-router: ^4.5.0 || ^5.0.0
+    peerDependenciesMeta:
+      '@stencil/core':
+        optional: true
+      vue-router:
+        optional: true
 
   '@tabler/icons-vue@3.56.0':
     resolution: {integrity: sha512-KaExe3bGt6lLJywxsfSo4HGJFqIHPdGJpEoGRqi0bRzoxqxbyKUTBMzq5sA6wzOzDQSWgzmyv6xsoVGUue8VFw==}
@@ -1357,6 +1506,9 @@ packages:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
     engines: {node: ^22.13.0 || >=24.0.0}
 
+  html5-qrcode@2.3.8:
+    resolution: {integrity: sha512-jsr4vafJhwoLVEDW3n1KvPnCCXWaQfRng0/EEYk1vNcQGcG/htAdhJX0be8YyqMoSz7+hZvOZSTAepsabiuhiQ==}
+
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
@@ -1386,6 +1538,9 @@ packages:
   ini@4.1.3:
     resolution: {integrity: sha512-X7rqawQBvfdjS10YU1y1YVreA3SsLrW9dX2CewP2EbBJM4ypVNLDkO5y04gejPwKIY9lR+7r9gn3rFPt/kmWFg==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
+
+  ionicons@8.1.1:
+    resolution: {integrity: sha512-VJjbZjjyzFmI0MAtlUKRprLpD4MbGbwcijk2aduu/a3jhGhlSUC/tQ2wM3p0/SF44/oDFdl0bdZMya3rZxnoyg==}
 
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
@@ -2394,6 +2549,11 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.3
 
+  '@capacitor/barcode-scanner@3.1.6(@capacitor/core@8.6.3)':
+    dependencies:
+      '@capacitor/core': 8.6.3
+      html5-qrcode: 2.3.8
+
   '@capacitor/cli@8.6.3':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
@@ -2530,6 +2690,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@ionic/core@9.1.0':
+    dependencies:
+      '@stencil/core': 4.45.6
+      ionicons: 8.1.1
+      tslib: 2.9.1
+
   '@ionic/utils-array@2.1.6':
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
@@ -2597,6 +2763,24 @@ snapshots:
       wrap-ansi: 7.0.0
     transitivePeerDependencies:
       - supports-color
+
+  '@ionic/vue-router@9.1.0(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@ionic/vue': 9.1.0(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+    transitivePeerDependencies:
+      - '@stencil/core'
+      - vue
+      - vue-router
+
+  '@ionic/vue@9.1.0(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      '@ionic/core': 9.1.0
+      '@stencil/vue-output-target': 0.15.2(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))
+      ionicons: 8.1.1
+    transitivePeerDependencies:
+      - '@stencil/core'
+      - vue
+      - vue-router
 
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
@@ -2715,6 +2899,48 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.1': {}
+
+  '@rollup/rollup-darwin-arm64@4.44.0':
+    optional: true
+
+  '@rollup/rollup-darwin-x64@4.44.0':
+    optional: true
+
+  '@rollup/rollup-linux-arm64-gnu@4.44.0':
+    optional: true
+
+  '@rollup/rollup-linux-arm64-musl@4.44.0':
+    optional: true
+
+  '@rollup/rollup-linux-x64-gnu@4.44.0':
+    optional: true
+
+  '@rollup/rollup-linux-x64-musl@4.44.0':
+    optional: true
+
+  '@rollup/rollup-win32-arm64-msvc@4.44.0':
+    optional: true
+
+  '@rollup/rollup-win32-x64-msvc@4.44.0':
+    optional: true
+
+  '@stencil/core@4.45.6':
+    optionalDependencies:
+      '@rollup/rollup-darwin-arm64': 4.44.0
+      '@rollup/rollup-darwin-x64': 4.44.0
+      '@rollup/rollup-linux-arm64-gnu': 4.44.0
+      '@rollup/rollup-linux-arm64-musl': 4.44.0
+      '@rollup/rollup-linux-x64-gnu': 4.44.0
+      '@rollup/rollup-linux-x64-musl': 4.44.0
+      '@rollup/rollup-win32-arm64-msvc': 4.44.0
+      '@rollup/rollup-win32-x64-msvc': 4.44.0
+
+  '@stencil/vue-output-target@0.15.2(@stencil/core@4.45.6)(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3)))(vue@3.5.47(typescript@5.9.3))':
+    dependencies:
+      vue: 3.5.47(typescript@5.9.3)
+    optionalDependencies:
+      '@stencil/core': 4.45.6
+      vue-router: 5.6.1(@vue/compiler-sfc@3.5.47)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.4.0)(vite@8.4.2(@types/node@24.19.4))(vue@3.5.47(typescript@5.9.3))
 
   '@tabler/icons-vue@3.56.0(vue@3.5.47(typescript@5.9.3))':
     dependencies:
@@ -3589,6 +3815,8 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
+  html5-qrcode@2.3.8: {}
+
   https-proxy-agent@7.0.6(supports-color@10.2.2):
     dependencies:
       agent-base: 7.1.4
@@ -3609,6 +3837,10 @@ snapshots:
   ini@1.3.8: {}
 
   ini@4.1.3: {}
+
+  ionicons@8.1.1:
+    dependencies:
+      '@stencil/core': 4.45.6
 
   is-alphabetical@2.0.1: {}
 

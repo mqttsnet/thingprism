@@ -9,6 +9,7 @@ import {
 import { useSession } from './auth/session'
 import { featureRoutes, openRoutes, settingsRoutes } from './features'
 import { pageLabel, settingsTree, type NavEntry, type SettingsEntry } from './navigation'
+import { goesToPhoneApp, phoneUrl } from './phoneApp'
 import { enabled, type Feature } from './workspaceFeatures'
 
 declare module 'vue-router' {
@@ -25,8 +26,6 @@ declare module 'vue-router' {
     navParent?: string
     /** Window title when it is not the navigation label. */
     title?: string
-    /** On a phone the page fills the screen, without the tab bar (an editor). */
-    immersive?: boolean
     /** Workspace feature the page belongs to, stamped from its folder (see ./features.ts). */
     feature?: Feature
   }
@@ -50,13 +49,6 @@ const routes: RouteRecordRaw[] = [
         meta: { nav: { section: 'home', label: '工作台', order: 0, icon: IconLayoutDashboard } },
       },
       ...featureRoutes,
-      {
-        // The phone's 我的 tab: everything without a tab of its own, settings and sign out.
-        path: 'me',
-        name: 'me',
-        component: () => import('./phone/MePage.vue'),
-        meta: { title: '我的' },
-      },
       {
         path: 'settings',
         component: () => import('./settings/SettingsLayout.vue'),
@@ -107,6 +99,11 @@ export async function guard(to: RouteLocationNormalized) {
   if (!session.loaded) await session.load()
 
   if (session.setupRequired) return to.name === 'setup' ? true : { name: 'setup' }
+  if (goesToPhoneApp(to)) {
+    // Phones use the phone app (/m/), a page of its own: leave this one.
+    window.location.replace(phoneUrl(to.fullPath))
+    return false
+  }
   if (to.meta.open) return true
   if (!session.user) {
     if (to.name === 'login' || to.name === 'register') return true

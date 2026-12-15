@@ -105,9 +105,9 @@ rebuild_native() {
   command -v pnpm >/dev/null || die "pnpm is not installed (corepack enable)"
   echo "Installing the server's dependencies…"
   (cd server && uv sync --frozen --no-dev)
-  echo "Building the web app…"
+  echo "Building the web app and the phone app…"
   pnpm install --frozen-lockfile
-  pnpm --filter @thingprism/web build
+  pnpm --filter '@thingprism/phone...' build
   cat <<EOF
 Done. Restart ThingPrism from the directory it ran in before (its data is in ./.data there unless
 THINGPRISM_DATA_DIR says otherwise):

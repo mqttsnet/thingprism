@@ -105,6 +105,12 @@ def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.
     return {u.id: UserOut.model_validate(u) for u in session.scalars(select(User).where(User.id.in_(wanted)))}
 
 
+def active_user(session: Session, user_id: uuid.UUID) -> UserOut | None:
+    """The user, if they exist and may sign in."""
+    user = session.get(User, user_id)
+    return UserOut.model_validate(user) if user is not None and user.status == UserStatus.ACTIVE else None
+
+
 def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
     return session.scalar(select(User.id).where(User.email == normalize_email(email)))
 
@@ -259,7 +265,7 @@ def start_session(
     """Sign ``user`` in: a new session, recorded with where it came from.
 
     ``method`` is how the user proved who they are (``password``, ``google``, ``github``,
-    ``setup``, ``register``, ``invitation``); ``factor`` the second factor, if one was checked
+    ``setup``, ``register``, ``invitation``, ``pairing``); ``factor`` the second factor, if one was checked
     (``totp`` or ``recovery``).
     """
     token = new_token()
@@ -1250,7 +1256,7 @@ def revoke_session(session: Session, user: UserOut, session_id: uuid.UUID) -> No
     row = session.get(AuthSession, session_id)
     if row is None or row.user_id != user.id:
         raise NotFound("这台设备已经退出登录", code="session_not_found")
-    details = {"session": str(row.id), "user_agent": row.user_agent, "ip": row.ip}
+    details = {"session": str(row.id), "user_agent": row.user_agent, "ip": row.ip, "method": row.method}
     session.delete(row)
     _own_event(session, "auth.session_revoked", user, details=details)
     session.flush()

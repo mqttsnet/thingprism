@@ -2,7 +2,7 @@
 # Build context: repository root.  docker build -f deploy/docker/Dockerfile .
 #
 # Stages
-#   web           build the Vue SPA once, on the build host's platform (the output is static files)
+#   web           build the Vue SPA and the phone app (at /m/) once, on the build host's platform
 #   browser       Python 3.13 + Chromium and its system libraries, for the runner (publishing)
 #   python-base   browser + uv
 #   server-dev    toolchain image for deploy/compose/compose.dev.yaml (source is bind-mounted)
@@ -21,10 +21,13 @@ WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
+COPY apps/phone/package.json apps/phone/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @thingprism/web
+    pnpm install --frozen-lockfile --filter '@thingprism/phone...'
 COPY apps/web apps/web
-RUN pnpm --filter @thingprism/web build
+COPY apps/phone apps/phone
+# The web app first, then the phone app into its dist/m/ (the phone app depends on the web app).
+RUN pnpm --filter '@thingprism/phone...' build
 
 FROM ${PYTHON_IMAGE} AS browser
 ARG PLAYWRIGHT_VERSION

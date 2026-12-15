@@ -21,6 +21,7 @@ const buildNumber = String(major * 1_000_000 + minor * 1_000 + patch)
 const targets = [
   ['package.json', /("version":\s*")[^"]+(")/],
   ['apps/web/package.json', /("version":\s*")[^"]+(")/],
+  ['apps/phone/package.json', /("version":\s*")[^"]+(")/],
   ['apps/desktop/package.json', /("version":\s*")[^"]+(")/],
   ['e2e/package.json', /("version":\s*")[^"]+(")/],
   ['server/pyproject.toml', /^(version\s*=\s*")[^"]+(")/m],

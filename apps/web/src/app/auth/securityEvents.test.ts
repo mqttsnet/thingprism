@@ -21,6 +21,18 @@ describe('securityDetails', () => {
     )
   })
 
+  it('describes phones paired with a QR code', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 ThingPrismApp'
+    expect(securityDetails(event('auth.login', { method: 'pairing', mfa: 'none' }))).toBe('通过手机扫码配对')
+    expect(securityDetails(event('auth.pairing_code_created', { minutes: 10 }))).toBe('10 分钟内有效，只能用一次')
+    expect(securityDetails(event('auth.pairing_failed', { reason: 'expired' }))).toBe('配对码已过期')
+    expect(securityDetails(event('auth.session_revoked', { method: 'pairing', user_agent: iphone }))).toBe(
+      '退出了配对的手机（手机 App · iOS）',
+    )
+    expect(securityDetails(event('admin.phone_access_changed', { enabled: true, port: 8736 }))).toBe('允许手机连接，端口 8736')
+    expect(securityDetails(event('admin.phone_access_changed', { enabled: false, port: 8736 }))).toBe('不再允许手机连接')
+  })
+
   it('describes what platform admins did', () => {
     expect(securityDetails(event('admin.user_updated', { status: 'disabled', platform_role: 'admin' }))).toBe('停用，设为平台管理员')
     expect(securityDetails(event('admin.user_updated', { platform_role: 'superadmin', cli: true }))).toBe(

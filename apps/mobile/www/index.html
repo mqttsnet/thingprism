@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>ThingPrism</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -14,6 +15,17 @@
         <p class="lead">连接你的 ThingPrism 服务器</p>
       </div>
 
+      <div id="scan-block" class="hidden">
+        <button id="scan" class="primary" type="button">扫码连接</button>
+        <p class="footnote">在电脑上打开 ThingPrism 的「设置 → 个人 → 手机 App」，扫那里的二维码：连接服务器并登录，不用输入地址和密码。</p>
+      </div>
+
+      <div id="recent" class="hidden">
+        <h2 class="section-title">最近连接</h2>
+        <div id="servers" class="group"></div>
+      </div>
+
+      <h2 class="section-title">添加服务器</h2>
       <form id="connect" novalidate>
         <div class="group">
           <label class="row">
@@ -26,25 +38,21 @@
               autocorrect="off"
               spellcheck="false"
               enterkeyhint="go"
-              placeholder="服务器地址"
-              aria-label="服务器地址"
+              placeholder="服务器地址或配对链接"
+              aria-label="服务器地址或配对链接"
             />
           </label>
         </div>
         <p id="message" class="message" role="status"></p>
-        <button id="submit" class="primary" type="submit">连接</button>
+        <button id="submit" class="secondary" type="submit">连接</button>
       </form>
 
-      <p class="hint">
-        填写在浏览器里打开 ThingPrism 的地址，例如 <code>https://thingprism.example.com</code> 或
-        <code>192.168.1.10:8736</code>。手机要能访问到这台服务器：Docker 版默认只监听本机，在同一局域网里连接时，
-        启动前设置 <code>THINGPRISM_BIND=0.0.0.0</code>。
+      <p class="footnote">
+        填写在浏览器里打开 ThingPrism 的地址，例如 <code>https://thingprism.example.com</code>、
+        <code>192.168.1.10:8736</code> 或 Tailscale 地址，然后用账号登录；也可以粘贴电脑上复制的配对链接。手机要能访问到这个地址：
+        桌面版要在电脑上打开「允许手机连接」，Docker 版在局域网里连接时启动前设置 <code>THINGPRISM_BIND=0.0.0.0</code>，从外网连接请用
+        HTTPS 域名或 Tailscale。
       </p>
-
-      <div id="recent" class="hidden">
-        <h2 class="section-title">最近连接</h2>
-        <div id="servers" class="group"></div>
-      </div>
     </main>
     <script src="app.js"></script>
     <script>

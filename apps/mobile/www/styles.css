@@ -1,7 +1,8 @@
 /*
  * The connect and error screens of the mobile shell. They are the only pages bundled in the app; the
- * rest of the UI is the web UI of the server the user connects to. Laid out like iOS settings:
- * large title, grouped inset lists, 44 pt rows. The brand colours mirror apps/web/src/app/theme.ts.
+ * rest of the UI is the phone app the server serves at /m/. Laid out like iOS settings: system
+ * grouped background, inset grouped lists with 44 pt rows and 16 pt margins, one primary action.
+ * The brand colours mirror apps/web/src/app/theme.ts; greys are iOS system colours.
  */
 :root {
   --primary: #fb9678;
@@ -81,8 +82,7 @@ h1 {
   margin: 28px 16px 6px;
   color: var(--text-muted);
   font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  font-weight: 400;
 }
 
 .group {
@@ -211,8 +211,20 @@ button {
   line-height: 1.5;
 }
 
-.hint code {
+.hint code,
+.footnote code {
   font-size: 12px;
+}
+
+.footnote {
+  margin: 8px 16px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#scan-block .primary {
+  margin-top: 0;
 }
 
 .hidden {

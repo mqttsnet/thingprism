@@ -9,6 +9,8 @@ export function describeUserAgent(userAgent: string): string {
 }
 
 function browserOf(ua: string): string | null {
+  // The ThingPrism mobile app (apps/mobile) appends this to its web view's user agent.
+  if (/\bThingPrismApp\b/.test(ua)) return '手机 App'
   if (/MicroMessenger\//.test(ua)) return '微信'
   if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge'
   if (/(OPR|Opera)\//.test(ua)) return 'Opera'

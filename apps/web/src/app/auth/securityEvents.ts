@@ -17,6 +17,7 @@ const METHODS: Record<string, string> = {
   email_code: '邮箱验证码',
   form: '注册表单（未验证邮箱）',
   invitation: '邀请链接',
+  pairing: '手机扫码配对',
 }
 const FACTORS: Record<string, string> = { totp: '验证器', recovery: '恢复码' }
 const REASONS: Record<string, string> = {
@@ -24,6 +25,12 @@ const REASONS: Record<string, string> = {
   unknown_email: '邮箱未注册',
   disabled: '用户已停用',
   pending: '账号等待审核',
+}
+const PAIRING_FAILURES: Record<string, string> = {
+  unknown: '配对码不对',
+  used: '配对码已经用过',
+  expired: '配对码已过期',
+  disabled: '用户已停用',
 }
 const MODES: Record<string, string> = { closed: '不开放注册', invite: '凭注册链接注册', open: '开放注册' }
 const STATUSES: Record<string, string> = { active: '启用', disabled: '停用' }
@@ -57,7 +64,12 @@ export function securityDetails(event: Pick<SecurityEvent, 'action' | 'details'>
     case 'auth.mfa_enabled':
       return signedOut(d.signed_out)
     case 'auth.session_revoked':
-      return d.others ? `退出了其他 ${String(d.count)} 台设备` : `退出了 ${describeUserAgent(text(d.user_agent))}`
+      if (d.others) return `退出了其他 ${String(d.count)} 台设备`
+      return d.method === 'pairing' ? `退出了配对的手机（${describeUserAgent(text(d.user_agent))}）` : `退出了 ${describeUserAgent(text(d.user_agent))}`
+    case 'auth.pairing_code_created':
+      return typeof d.minutes === 'number' ? `${d.minutes} 分钟内有效，只能用一次` : ''
+    case 'auth.pairing_failed':
+      return PAIRING_FAILURES[text(d.reason)] ?? ''
     case 'auth.identity_linked':
       return `${provider(d.provider)} ${text(d.label)}${d.matched_email ? '（邮箱相同，登录时自动绑定）' : ''}`
     case 'auth.identity_unlinked':
@@ -104,6 +116,8 @@ export function securityDetails(event: Pick<SecurityEvent, 'action' | 'details'>
       return plan(d)
     case 'admin.mfa_reset':
       return cli(d)
+    case 'admin.phone_access_changed':
+      return d.enabled ? `允许手机连接，端口 ${String(d.port)}` : '不再允许手机连接'
     default:
       return ''
   }

@@ -1,0 +1,159 @@
+/*
+ * The phone app's look: iOS. Ionic runs in iOS mode on both platforms; its colours come from the
+ * ThingPrism tokens (theme.ts). Here: the system font stack, the grouped background behind inset
+ * lists, and iOS system greys for separators and secondary text (light and dark).
+ */
+:root {
+  --ion-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', 'Noto Sans SC',
+    system-ui, sans-serif;
+  --tp-grouped: #f2f2f7;
+  --tp-cell: #ffffff;
+  --tp-label-secondary: rgba(60, 60, 67, 0.6);
+  --tp-separator: rgba(60, 60, 67, 0.29);
+  --tp-fill: rgba(120, 120, 128, 0.12);
+}
+
+.ion-palette-dark {
+  --tp-grouped: #000000;
+  --tp-cell: #1c1c1e;
+  --tp-label-secondary: rgba(235, 235, 245, 0.6);
+  --tp-separator: rgba(84, 84, 88, 0.65);
+  --tp-fill: rgba(118, 118, 128, 0.24);
+}
+
+/* Pages with inset grouped lists: grey page, cells on top; the large title sits on the page. */
+ion-content.grouped {
+  --background: var(--tp-grouped);
+  --ion-item-background: var(--tp-cell);
+}
+
+ion-content.grouped ion-header[collapse='condense'] ion-toolbar {
+  --background: var(--tp-grouped);
+  --border-width: 0;
+}
+
+ion-content.grouped ion-list.list-inset {
+  background: var(--tp-cell);
+}
+
+ion-list.list-inset {
+  margin-inline: 16px;
+  margin-block: 0 24px;
+  border-radius: 10px;
+}
+
+ion-list-header.group-title {
+  min-height: 0;
+  padding-top: 0;
+  padding-inline: 32px 16px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
+  color: var(--tp-label-secondary);
+}
+
+.group-footer {
+  margin: -18px 32px 24px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--tp-label-secondary);
+}
+
+.muted {
+  color: var(--tp-label-secondary);
+}
+
+ion-item {
+  --min-height: 44px;
+}
+
+ion-item .detail-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--tp-label-secondary);
+  white-space: normal;
+}
+
+/* One primary action at the bottom of a screen, as iOS sheets and forms have. */
+.primary-action {
+  padding: 8px 16px 24px;
+}
+
+.primary-action ion-button {
+  --border-radius: 12px;
+  min-height: 50px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 48px 32px;
+  text-align: center;
+  color: var(--tp-label-secondary);
+}
+
+.empty svg {
+  margin-bottom: 8px;
+  opacity: 0.5;
+}
+
+.tile {
+  display: inline-grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  margin-inline-end: 14px;
+  border-radius: 7px;
+  color: #ffffff;
+}
+
+/* The document view of the web app (shared/ui/DocView.ts), read on a phone. */
+.tp-doc {
+  font-size: 17px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.tp-doc h2 {
+  font-size: 22px;
+  margin: 24px 0 8px;
+}
+
+.tp-doc h3 {
+  font-size: 19px;
+  margin: 20px 0 8px;
+}
+
+.tp-doc p {
+  margin: 0 0 12px;
+}
+
+.tp-doc blockquote {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--tp-separator);
+  color: var(--tp-label-secondary);
+}
+
+.tp-doc figure {
+  margin: 16px 0;
+}
+
+.tp-doc img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.tp-doc figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--tp-label-secondary);
+}
+
+.tp-doc a {
+  color: var(--ion-color-primary);
+}

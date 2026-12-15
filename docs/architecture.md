@@ -4,15 +4,29 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 
 ## 运行形态
 
-服务端以 Docker 镜像交付，同一镜像支持两种部署；同一套服务端和前端也打包成桌面应用：
+服务端以 Docker 镜像交付，同一镜像支持两种部署；同一套服务端和前端也打包成桌面应用。Docker 版和桌面版都是**服务端版本**：各自对外提供一个地址（域名或端口），数据和执行都在那里。iOS 和 Android 应用是**手机壳**：连接一台服务端，显示它提供的手机界面，本身没有业务逻辑、不保存数据。
 
 | 形态 | 进程 | 数据 | 适用场景 |
 | --- | --- | --- | --- |
 | **个人模式** | 一个容器，`thingprism all` 在同一进程中运行 API、调度和执行节点 | SQLite（WAL）+ `/data` 卷 | 个人创作者、本地开发 |
 | **团队模式** | `api`（可多副本）、`worker`（同时只有一个在调度）、`runner`（一个或多个，可在远端） | PostgreSQL + `/data` 卷（之后可选 S3） | 团队共享账号与环境 |
 | **桌面应用** | Tauri 2 壳 + sidecar：壳启动内置的 `thingprism all`，WebView 加载它提供的界面 | SQLite + 系统应用数据目录 | 不想装 Docker 的个人用户 |
+| **手机应用** | Capacitor 8 壳（`apps/mobile`）：连接页选服务端，WebView 打开它的 `/m/` | 不保存数据 | 随身处理日常操作 |
 
-移动 App（iOS、Android，`apps/mobile`）只做客户端：连接上面任意一种形态的服务端，显示它的网页界面，不在手机上运行服务端。
+**手机界面**（`apps/phone`）是服务端在 `/m/` 提供的单页应用，App 和手机浏览器用的是同一套：
+
+- Ionic Vue 9（iOS 模式，两个平台都是 iOS 的样子：大标题、分组列表、操作表、侧滑返回，深浅色）。颜色从 `apps/web/src/app/theme.ts` 的设计令牌映射到 Ionic 的颜色变量，背景、分隔线和次要文字用 iOS 系统灰。
+- 只调用和网页相同的接口：接口客户端、生成类型和各功能的数据模块直接用网页的（`@/` 指向 `apps/web/src`），手机界面里没有业务逻辑。
+- 构建进网页的 `dist/m/`（`pnpm --filter '@thingprism/phone...' build` 先构建网页），随镜像和桌面 sidecar 发布，界面永远和服务端同版本。服务端把 `/m/*` 交给 `m/index.html`（`app.py` 的 `_mount_spa`）。
+- 宽度不足 760px 的浏览器打开网页时转到 `/m/` 的对应页面（`apps/web/src/app/phoneApp.ts`，首次初始化、注册和邀请链接除外）；「我的 → 电脑版页面」打开网页，在这个浏览器里记住，直到再打开 `/m/`。
+- 手机上只放日常操作：工作台（需要处理的事、今天的队列、公告）、作品（搜索、阅读、新建、改标题和正文、从相机或相册加图）、发布（选平台稿或从正文生成、授权给我的账号、半自动或自动、现在或定时、发布前核对；任务的重试、取消、改时间、待人工确认、远程浏览器）、账号（授权给我的账号：状态、检查登录、在远程浏览器里登录、暂停和恢复）、通知、AI 任务的确认、只读的复盘，以及「我的」（资料、密码、两步验证、登录设备、手机 App、通知偏好、语言、外观、工作区、服务器、退出）。成员和邀请、工作区和系统设置、AI 模型、联网搜索、邮件、发布渠道和开发者应用、代理、执行节点、账号的添加和批量操作、操作记录、安全日志、MCP 令牌、定时任务、排期日历、资料库、平台稿的平台字段、平台管理、诊断、旧版导入和备份留在电脑上。
+
+**手机连接与配对**（`modules/phone`、`core/lan.py`）：
+
+- **扫码配对**：成员在「设置 → 个人 → 手机 App」生成一次性配对码（10 分钟，只存摘要，每人每小时 10 个、每个来源地址 30 个；新码生成时旧的未用码作废），二维码内容是 `thingprism://pair?server=<地址>&code=<配对码>`。App 扫码（或系统相机打开 App、粘贴链接）后在 WebView 里打开 `<地址>/m/pair?code=…`，页面调用 `POST /api/auth/pair` 换取普通的登录会话（Cookie，`auth_sessions.method = pairing`），手机上原来的会话随之结束。配对码由已登录的成员生成，所以不再要求密码和两步验证。同一来源地址 15 分钟内失败 10 次返回 429 `pairing_locked`。生成（`auth.pairing_code_created`）、失败（`auth.pairing_failed`）、登录（`auth.login`，方式「手机扫码配对」）和退出（`auth.session_revoked`）都写安全日志；配对的手机在「登录设备」里标为手机 App，可以单独退出。
+- **允许手机连接**：桌面版和源码运行（`Settings.deployment` 不是 `docker`）的服务端只监听 `127.0.0.1`。超级管理员在同一页打开这个开关（`PUT /api/admin/phone-access`，存在 `phone_settings`，默认关闭，端口默认 8736、可改）后，服务进程用 `core/lan.py` 的 `PhoneListener` 在 `0.0.0.0:<端口>` 上另开一个 uvicorn 监听，在自己的线程里服务同一个应用（不跑 lifespan），不用重启；关掉即停，重启后按保存的设置恢复。端口被占用时返回 409 `port_in_use`，不保存。桌面窗口仍然走 `127.0.0.1` 的随机端口。Docker 部署没有这个开关：由端口映射和域名决定。
+- **地址**：`GET /api/auth/phone` 列出手机可以用的地址，供成员选择二维码带哪一个：`THINGPRISM_PUBLIC_URL`；监听打开时这台机器的局域网地址（私有 IPv4，`getifaddrs`）和 Tailscale 地址（100.64.0.0/10）加端口；以及打开页面用的地址（不是本机回环时）。都没有时给出原因（Docker 只监听本机，或没有允许手机连接）。局域网和 Tailscale 的 HTTP 地址 ThingPrism 本身不加密（Tailscale 加密整条隧道），端口不要映射到公网。部署方式见[部署与访问](deployment.md)。
+- **壳**（`apps/mobile`）：连接页（iOS 风格）有「扫码连接」（`@capacitor/barcode-scanner`）、最近连接的服务器和地址栏（也接受配对链接）。`thingprism://` 链接在 App 启动时由 `App.getLaunchUrl` 读取；App 运行中收到时，Android 的 `MainActivity`、iOS 的 `SceneDelegate` 把它交给连接页（`index.html?link=…`），连接页检查服务端后打开 `/m/pair`。壳只做这些路由，不放业务逻辑。
 
 **桌面应用的进程模型**（`apps/desktop/`）：
 
@@ -150,7 +164,7 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 - **凭据**：模型和搜索服务的 API Key、代理密码、邮件服务密码用 `THINGPRISM_SECRET_KEY` 加密后入库（`core/crypto.py`：HKDF 派生包装密钥，每个值一个随机数据密钥，AES-GCM，附加数据绑定用途和所属记录，密文不能挪作他用）。服务密钥依次取 `THINGPRISM_SECRET_KEY`、`THINGPRISM_SECRET_KEY_FILE` 指向的文件，都没有时在 `/data/secret-key` 生成一次（权限 0600）。至少 16 个字符。更换服务密钥后旧值无法解密，界面提示管理员重新填写。API Key 保存后只显示末四位。Cookie 只留在执行节点磁盘上。用户密码用 argon2 哈希。
 - **备份**：`thingprism backup` 在服务运行时把数据库（同一时刻的快照，按行写成与数据库无关的格式）、素材文件、本机执行节点的浏览器环境和生成的服务密钥写进一个归档；`thingprism restore` 只恢复到没有数据的安装，先按备份时的结构版本建表、载入并核对全部内容再替换，然后照常迁移到当前版本（`backup.py`，步骤见[更新与维护](release-maintenance.md)的「备份与恢复」）。服务运行时持有数据目录的 `server.lock`（`core/datalock.py`），恢复拿不到就拒绝执行。
 - **事务**：路由通过 `core.db.DB` 取得会话，它以 `scope="function"` 声明，在响应发出前提交。FastAPI 默认在响应发出后才运行依赖的收尾代码，那样客户端可能读到旧数据，或者收到成功而提交实际失败。`test_architecture.py` 检查每个路由。
-- **访问控制**：默认需要登录。会话 Cookie 设 `HttpOnly`、`SameSite=Lax`，修改类请求校验 CSRF Token。个人模式默认只监听 `127.0.0.1`。
+- **访问控制**：默认需要登录。会话 Cookie 设 `HttpOnly`、`SameSite=Lax`，修改类请求校验 CSRF Token。个人模式默认只监听 `127.0.0.1`；桌面版只有超级管理员打开「允许手机连接」时才在局域网上监听（见「运行形态」）。
 - **两步验证**：用户在「设置 → 账号安全」开启验证器（TOTP，`core/totp.py`，标准库实现，按 RFC 6238 测试向量测试）。密钥用服务密钥加密（`user_totp`），每一步的码只收一次（`last_step`）；同时生成 10 个一次性恢复码，只存摘要（`recovery_codes`），更换服务密钥后仍然能用。开启后，密码登录和 Google、GitHub 登录都先只发一个 5 分钟有效、加密的挑战 Cookie（`tp_mfa`，只发往 `/api/auth/`，`modules/identity/mfa.py`），过了第二步（`POST /api/auth/login/mfa`）才建立会话。超级管理员可以在用户列表重置某人的两步验证，服务器上也可以用 `thingprism users reset-mfa <邮箱>`。
 - **安全日志与登录防护**：实例级的 `security_events`（`modules/audit`）记录登录、失败、两步验证、设备下线、第三方账号绑定、注册和超级管理员的用户管理，附 IP 和浏览器；和工作区的操作记录分开存。超级管理员在「设置 → 系统 → 安全日志」查看，用户在「账号安全」看自己的。限速直接查这张表：同一邮箱 15 分钟内失败 10 次、同一 IP 50 次返回 429 `login_locked`，同一用户验证码错 5 次返回 `mfa_locked`；不存在的邮箱一样计数。会话记录 IP、浏览器、登录方式和最近活动，用户可以下线某台设备或其他全部设备。请求的客户端信息由 `core/security.py` 的 `ClientMiddleware` 放进上下文，服务层不用传参。客户端地址取自 uvicorn，`THINGPRISM_FORWARDED_ALLOW_IPS` 决定信任哪些代理的 `X-Forwarded-For`。所有响应带 `nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY`，网页另带 CSP（脚本只允许同源）。
 - **第三方登录**：可选 Google 和 GitHub（含 GitHub Enterprise Server），由部署方用环境变量开启。服务端走授权码流程加 PKCE（`integrations/oauth`、`modules/identity/oauth.py`）：发起时把 state、PKCE verifier、回调地址和登录后的去向封进一个 10 分钟有效、用服务密钥加密的 Cookie（`tp_oauth`，只发往 `/api/auth/oauth/`）；回调只接受与这个浏览器的 Cookie 一致的 state，防止登录 CSRF；登录后的去向只允许本站路径。只读取账号 ID、已验证邮箱和名称，访问令牌用完即弃。第三方账号按「提供方 + 账号 ID」绑定到用户（`user_identities`）；尚未绑定时，用已验证邮箱匹配已有用户并自动绑定，不会因此创建用户。用户在「账号与登录」页绑定或解除，密码始终可用。回调地址取 `THINGPRISM_PUBLIC_URL`，未设置时取请求地址。
@@ -177,6 +191,8 @@ ThingPrism 是 MqttsNet 社区的开源内容运营工作台，仓库为 `mqttsn
 | AI | OpenAI 兼容 Chat Completions（流式） | 本地模型通过 Ollama、LM Studio 等兼容端点接入 |
 | 交付 | Docker 多阶段构建，Docker Hub（`mqttsnet/thingprism`），amd64 + arm64 | 非 root 运行，数据在 `/data` |
 | 桌面 | Tauri 2.13、PyInstaller 6.22（服务端 sidecar） | 壳只负责启动、单实例和窗口，业务都在服务端与前端 |
+| 手机界面 | Ionic Vue 9（iOS 模式）、同一套 Vue Router 5、TanStack Vue Query、Tiptap | `apps/phone`，服务端在 `/m/` 提供；接口和数据模块用网页的 |
+| 手机壳 | Capacitor 8、`@capacitor/barcode-scanner` 3.1（Android 8.0 起） | `apps/mobile`，只有连接页和链接路由 |
 
 ## 本地开发与验收
 

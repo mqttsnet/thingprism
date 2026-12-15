@@ -47,7 +47,7 @@ describe('navigation', () => {
 
   it('lists settings pages by group; everyone sees the members, only admins change the workspace', () => {
     expect(keys(settingsTree(router.getRoutes(), 'admin'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-phone', 'settings-notifications', 'settings-mcp']],
       [
         'workspace',
         [
@@ -63,7 +63,7 @@ describe('navigation', () => {
       ['system', ['settings-about']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'editor'))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications', 'settings-mcp']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-phone', 'settings-notifications', 'settings-mcp']],
       ['workspace', ['settings-members']],
       ['system', ['settings-about']],
     ])
@@ -91,7 +91,7 @@ describe('navigation', () => {
       ['accounts', ['accounts', 'runners', 'proxies']],
     ])
     expect(keys(settingsTree(router.getRoutes(), 'admin', 'user', ['content']))).toEqual([
-      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-notifications']],
+      ['personal', ['settings-appearance', 'settings-sign-in', 'settings-security', 'settings-phone', 'settings-notifications']],
       ['workspace', ['settings-members', 'settings-search', 'settings-mail', 'settings-announcements', 'settings-audit']],
       ['system', ['settings-about']],
     ])
