@@ -177,7 +177,7 @@ export THINGPRISM_DB_PASSWORD='请设置强密码'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
+设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理（[示例](docs/deployment.md)），并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
 
 模型和搜索服务的 API Key 用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
 
@@ -225,10 +225,17 @@ pnpm --filter @thingprism/desktop build
 
 ### 手机应用（iOS、Android）
 
-手机应用连接你的 ThingPrism 服务器（Docker 版或桌面版），显示它为手机排版的网页界面：底部标签栏、iOS 风格的导航；应用本身不保存数据。用手机浏览器打开 ThingPrism 也是同样的布局。从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载，填写在浏览器里打开 ThingPrism 的地址即可。手机和服务器在同一局域网时，服务器启动前设置 `THINGPRISM_BIND=0.0.0.0`。
+Docker 版和桌面版是服务端，手机应用只是壳：连接你的服务器，显示它在 `/m/` 提供的手机界面。界面按 iOS 的样子设计（标签栏、大标题、分组列表，浅色和深色），只放日常操作：需要处理的事、写作和阅读作品（可以从相机或相册加图）、发布到授权给你的账号、处理等你确认的发布、检查账号登录并在远程浏览器里登录、确认 AI 任务、个人设置。其他功能留在电脑上。用手机浏览器打开 ThingPrism 也是这套界面。
+
+从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载后，有两种连接方式：
+
+- **扫码连接**：在电脑上打开「设置 → 个人 → 手机 App」，选手机能访问到的地址，用 App（或系统相机）扫二维码，手机就连上并登录了。二维码 10 分钟内有效、只能用一次，配对的手机出现在你的登录设备里。
+- **地址加密码**：填写服务器地址（域名、局域网地址或 Tailscale 地址），用账号登录。
+
+手机要能访问到服务器。桌面版由超级管理员在同一页打开「允许手机连接」，服务端会在电脑的网络上另开端口 8736（可以改）；Docker 版在局域网里用时，启动前设置 `THINGPRISM_BIND=0.0.0.0`。在外面用请走 Tailscale，或者在前面放 Nginx 并配置 HTTPS，不要把端口映射到公网。示例见[部署与访问](docs/deployment.md)。
 
 - **iOS**：`.ipa` 没有签名，安装前请自行签名：手机上的自签工具，电脑上的 AltStore、Sideloadly 配合 Apple ID，或者你自己的证书。
-- **Android**：直接安装 `.apk`，系统提示时允许浏览器或文件管理器安装应用。
+- **Android**（8.0 及以上）：直接安装 `.apk`，系统提示时允许浏览器或文件管理器安装应用。
 
 自己构建见 [apps/mobile](apps/mobile/README.md)。
 

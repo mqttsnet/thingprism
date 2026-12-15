@@ -364,10 +364,10 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 ## 第三部分：手机应用
 
-iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示它的网页界面，本身不保存数据。每次发版由 Release 工作流调用 Mobile 工作流，和桌面安装包一起检查、一起发布：
+iOS 和 Android 应用（`apps/mobile`）连接用户自己的服务器，显示它在 `/m/` 提供的手机界面（`apps/phone`，随镜像和桌面 sidecar 一起构建，所以界面总是和服务器同版本），本身不保存数据。每次发版由 Release 工作流调用 Mobile 工作流，和桌面安装包一起检查、一起发布：
 
 - **iOS**：`ThingPrism-X.Y.Z-ios-unsigned.ipa`，不签名。用户安装前自行签名（手机上的自签工具、AltStore、Sideloadly 或自己的证书），发布说明里有这一步。
-- **Android**：`ThingPrism-X.Y.Z-android.apk`。构建后检查包名、版本和签名，再装到 Android 模拟器上，连接一个替身服务器，确认能打开它的页面，也能切回连接页（`apps/mobile/scripts/android-smoke.sh`）。
+- **Android**：`ThingPrism-X.Y.Z-android.apk`。构建后检查包名、版本和签名，再装到 Android 模拟器上，连接一个替身服务器，确认能打开它的 `/m/`、能切回连接页，运行中收到配对链接 `thingprism://pair?…` 时会打开 `/m/pair?code=…`（`apps/mobile/scripts/android-smoke.sh`）。
 - 两个文件和桌面安装包一样列在下载表和 `SHA256SUMS.txt` 里（`scripts/release/desktop-assets.mjs`）。
 
 版本号跟随 `VERSION`：`make version-sync` 写入 iOS 的 `MARKETING_VERSION`（X.Y.Z）和 Android 的 `versionName`；两端的构建号（`CURRENT_PROJECT_VERSION`、`versionCode`）都按 X×1000000 + Y×1000 + Z 计算，所以只会增加。

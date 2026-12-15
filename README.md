@@ -177,7 +177,7 @@ export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
+Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front ([example](docs/deployment.md)), set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
 
 Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
@@ -233,10 +233,17 @@ The build bundles the server and web UI into a sidecar and produces the native i
 
 ### Mobile apps (iOS, Android)
 
-The phone apps connect to your ThingPrism server (Docker or desktop) and show its web UI, laid out for phones with a tab bar and iOS-style navigation; they keep no data of their own. The same layout is used when you open ThingPrism in a phone browser. Download them from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest), then enter the address you open ThingPrism at in a browser. To connect from a phone on your home network, start the server with `THINGPRISM_BIND=0.0.0.0`.
+The Docker image and the desktop app are the servers; the phone apps are only shells. They connect to your server and show the phone app it serves at `/m/`: an iOS-style app (tabs, large titles, grouped lists, light and dark) for routine work: what needs you, writing and reading works with photos from the camera, publishing to the accounts granted to you, handling posts that wait for you, checking and signing in accounts through the remote browser, AI approvals and your own settings. The rest stays on the computer. Phone browsers opening ThingPrism get the same app.
+
+Download them from the [latest release](https://github.com/mqttsnet/thingprism/releases/latest) and connect in one of two ways:
+
+- **Scan to connect**: on a computer, open 设置 → 个人 → 手机 App (Settings → Personal → Mobile app), pick the address the phone should use and scan the QR code with the app (or the phone's camera). The phone connects and signs in; the code works once, for ten minutes, and the phone is listed among your devices.
+- **Address and password**: enter the server's address (a domain, a LAN or a Tailscale address) and sign in.
+
+The phone must reach the server. On the desktop app, a super admin turns on 允许手机连接 (Allow phones to connect) on the same page: the server then also listens on the computer's network at port 8736 (changeable). With Docker, start the server with `THINGPRISM_BIND=0.0.0.0` on a home network. From anywhere else, use Tailscale or put Nginx with HTTPS in front; never forward the port to the internet. Examples: [Deployment and access](docs/deployment.md) (Chinese).
 
 - **iOS**: the `.ipa` is not signed. Sign it yourself before installing, with a self-signing app on the phone, AltStore or Sideloadly with your Apple ID, or your own certificate.
-- **Android**: install the `.apk`; allow your browser or file manager to install apps when Android asks.
+- **Android** (8.0 or later): install the `.apk`; allow your browser or file manager to install apps when Android asks.
 
 To build them yourself, see [apps/mobile](apps/mobile/README.md).
 
