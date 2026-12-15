@@ -115,7 +115,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); invitation links, per-account grants and an audit log |
 | **Email** | Admins connect any SMTP mailbox (presets for QQ Mail, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook); invitations go out by email, and failed or unconfirmed publishes, accounts that need a login, offline runners and new members arrive as a short digest. Everyone chooses what they get |
 | **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated |
-| **Maintenance** | Redacted diagnostics package, automatic SQLite backup before migrations, upgrade rehearsal, read-only import from the previous app |
+| **Maintenance** | Redacted diagnostics package, backup and restore (`thingprism backup` / `restore`), automatic SQLite backup before migrations, upgrade rehearsal, read-only import from the previous app |
 | **Deployment** | Docker images for linux/amd64 and linux/arm64 (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux |
 
 ## Tech Stack
@@ -204,7 +204,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-Migrations run when the new version starts. On SQLite a backup is written to `/data/backups/` first; on PostgreSQL, take a `pg_dump` before you upgrade. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading data from the previous release (SQLite and PostgreSQL) and from every earlier published image. See [Release and maintenance](docs/release-maintenance.md).
+Migrations run when the new version starts. On SQLite the database is backed up to `/data/backups/` first; to back up the files and browser profiles as well, or on PostgreSQL, run `thingprism backup` before you upgrade (below). With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading data from the previous release (SQLite and PostgreSQL) and from every earlier published image. See [Release and maintenance](docs/release-maintenance.md).
+
+**Backup and restore.** `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` writes the database, the files, this machine's browser profiles and the generated secret key into one file while the server runs (SQLite or PostgreSQL; a backup of either restores into either). To restore into an installation without data, run `docker compose stop thingprism`, then `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`, then `docker compose up -d`. The file opens the stored passwords and account logins: keep it safe. See 备份与恢复 in [Release and maintenance](docs/release-maintenance.md).
 
 ThingPrism tells super admins when a new release is out (设置 → 关于与诊断 sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
 
