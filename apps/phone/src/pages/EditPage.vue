@@ -149,10 +149,12 @@ let finishing: Promise<void> | null = null
 function finish(): Promise<void> {
   finishing ??= (async () => {
     try {
+      // Taken now: the editor may be gone once the save has answered.
+      const final = snapshot()
       if (!(await save()) || !changed || !documentId.value) return
       changed = false
       try {
-        const result = await createRevision(current.id, documentId.value, snapshot(), 'close', version, true)
+        const result = await createRevision(current.id, documentId.value, final, 'close', version, true)
         if (result.draft) loaded(result.draft)
       } catch {
         // The draft is saved; the revision is recorded the next time the work is saved.

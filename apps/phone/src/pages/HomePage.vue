@@ -13,7 +13,6 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useAccounts } from '@/features/accounts/api'
 import { fetchJobs, fetchSummary } from '@/features/publishing/api'
 import { api, unwrap } from '@/shared/api/client'
 
@@ -53,12 +52,15 @@ const waiting = useQuery({
   enabled: ai,
   refetchInterval: 30_000,
 })
-const accounts = useAccounts(() => current.id)
+const accounts = useQuery({
+  queryKey: computed(() => ['accounts', current.id, { usable: true }]),
+  queryFn: () =>
+    unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: { path: { workspace_id: current.id }, query: { usable: true } } })),
+  enabled: computed(() => !!current.id && current.has('accounts')),
+  refetchInterval: 30_000,
+})
 const lostLogin = computed(
-  () =>
-    (current.has('accounts') ? (accounts.data.value ?? []) : []).filter(
-      (a) => a.can_use && (a.status === 'logged_out' || a.status === 'needs_verification'),
-    ).length,
+  () => (accounts.data.value ?? []).filter((a) => a.status === 'logged_out' || a.status === 'needs_verification').length,
 )
 
 const attention = computed(() => [
