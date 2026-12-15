@@ -27,8 +27,9 @@ const triple =
   execFileSync('rustc', ['--print', 'host-tuple'], { encoding: 'utf8' }).trim()
 
 if (!process.argv.includes('--skip-web')) {
+  // The web app, then the phone app into its dist/m/ (`…` takes the phone app's dependencies too).
   // pnpm is a .cmd shim on Windows, which needs a shell; these arguments contain no spaces.
-  run('pnpm', ['--filter', '@thingprism/web', 'build'], { shell: windows })
+  run('pnpm', ['--filter', '@thingprism/phone...', 'build'], { shell: windows })
 }
 
 const venv = join(work, 'venv')

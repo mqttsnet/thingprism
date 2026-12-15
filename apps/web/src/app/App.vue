@@ -13,7 +13,7 @@ import { computed, watchEffect } from 'vue'
 
 import { useAppearance } from './appearance'
 import DownloadNotice from './downloads/DownloadNotice.vue'
-import { usePhone } from './phone/platform'
+import { usePhone } from './phoneApp'
 import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
 
@@ -22,8 +22,8 @@ const phone = usePhone()
 
 /*
  * Toasts (new notifications, a server update) start under the 64px header on a desktop, so the bell
- * and the account menu stay reachable. On a phone, messages drop from under the status bar and the
- * notch, and notifications from under the navigation bar (PhoneShell: 44px), across the screen.
+ * and the account menu stay reachable. On a phone that chose the computer pages, messages drop from
+ * under the status bar and the notch, and notifications across the screen.
  */
 const messageStyle = computed(() => (phone.value ? { top: 'calc(env(safe-area-inset-top) + 6px)' } : undefined))
 const notificationPlacement = computed(() => (phone.value ? 'top' : 'top-right'))

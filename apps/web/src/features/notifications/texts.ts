@@ -1,4 +1,4 @@
-import type { Role } from '@/app/navigation'
+import type { Role } from '@/app/roles'
 
 import type { ManagedAnnouncement } from './api'
 

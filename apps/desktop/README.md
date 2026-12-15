@@ -61,7 +61,7 @@ pnpm --filter @thingprism/desktop build
 
 This runs two steps:
 
-1. `scripts/build-sidecar.mjs` builds the web UI, installs the server into `apps/desktop/.build/venv` with the `desktop` dependency group, and freezes both into a single executable with PyInstaller (`sidecar/thingprism-server.spec`). The result is written to `src-tauri/binaries/thingprism-server-<target-triple>`.
+1. `scripts/build-sidecar.mjs` builds the web UI and the phone app (`apps/phone`, served at `/m/`), installs the server into `apps/desktop/.build/venv` with the `desktop` dependency group, and freezes both into a single executable with PyInstaller (`sidecar/thingprism-server.spec`). The result is written to `src-tauri/binaries/thingprism-server-<target-triple>`.
 2. `tauri build` compiles the shell and produces the installers under `src-tauri/target/release/bundle/`.
 
 To build only some formats, run the steps separately, for example `pnpm --filter @thingprism/desktop sidecar` and then `pnpm --filter @thingprism/desktop tauri build --bundles app`.

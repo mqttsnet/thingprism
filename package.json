@@ -10,7 +10,7 @@
   "packageManager": "pnpm@10.32.1",
   "scripts": {
     "dev": "pnpm --filter @thingprism/web dev",
-    "build": "pnpm --filter @thingprism/web build",
+    "build": "pnpm --filter '@thingprism/phone...' build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "eslint .",

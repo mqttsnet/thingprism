@@ -36,4 +36,10 @@ export default tseslint.config(
       'vue/html-self-closing': 'off',
     },
   },
+  {
+    // Ionic's components are web components: `slot="start"` places an element in their shadow DOM,
+    // not a Vue slot (Ionic's own lint setup turns this rule off).
+    files: ['apps/phone/**/*.vue'],
+    rules: { 'vue/no-deprecated-slot-attribute': 'off' },
+  },
 )

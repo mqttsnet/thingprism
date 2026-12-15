@@ -3,7 +3,7 @@ import { IconDots } from '@tabler/icons-vue'
 import { NButton, NDataTable, NDropdown, NTag, NTooltip, type DataTableColumns, type DataTableRowKey } from 'naive-ui'
 import { computed, h, type HTMLAttributes } from 'vue'
 
-import { usePhone } from '@/app/phone/platform'
+import { usePhone } from '@/app/phoneApp'
 import type { ChannelInfo } from '@/features/channels/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
 import { formatTime } from '@/shared/lib/format'

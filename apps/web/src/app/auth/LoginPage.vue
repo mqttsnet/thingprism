@@ -5,7 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/shared/api/client'
 
-import { appPlatform, switchServerUrl } from '../phone/platform'
+import { appPlatform, switchServerUrl } from '../phoneApp'
 import AuthLayout from './AuthLayout.vue'
 import {
   oauthErrorMessage,

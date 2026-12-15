@@ -25,10 +25,12 @@ WORKDIR /src
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
+COPY apps/phone/package.json apps/phone/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @thingprism/web
+    pnpm install --frozen-lockfile --filter '@thingprism/phone...'
 COPY apps/web apps/web
-RUN pnpm --filter @thingprism/web build
+COPY apps/phone apps/phone
+RUN pnpm --filter '@thingprism/phone...' build
 
 FROM ${PYTHON_IMAGE} AS sidecar
 ARG UV_VERSION
