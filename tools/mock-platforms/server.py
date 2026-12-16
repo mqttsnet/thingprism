@@ -29,7 +29,9 @@ Tests control it over HTTP:
     GET  /_mock/state                    posts, login and mode per site, proxied request count,
                                          STUN requests and SOCKS5 connections
     POST /_mock/reset
-    POST /_mock/mode    {"platform", "mode"}   normal | challenge | no-receipt | upload-fails
+    POST /_mock/mode    {"platform", "mode"}   normal | challenge | no-receipt | upload-fails |
+                                               page-changed (the upload input is not the one the
+                                               adapters know: it says no file type)
     POST /_mock/login   {"platform"}           every browser counts as signed in
     POST /_mock/logout  {"platform"}           every browser is signed out
     GET  /_mock/mail                     messages caught by the SMTP server, oldest first
@@ -70,7 +72,7 @@ PLATFORMS = {
     "xiaohongshu": "笔记创作平台（测试）",
     "xianyu": "闲置交易平台（测试）",
 }
-MODES = {"normal", "challenge", "no-receipt", "upload-fails"}
+MODES = {"normal", "challenge", "no-receipt", "upload-fails", "page-changed"}
 EXIT = {
     "ip": "203.0.113.10",
     "city": "Shanghai",

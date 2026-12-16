@@ -2943,6 +2943,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/publish/pauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pauses
+         * @description Platforms whose publishing queue is paused here: their due jobs wait until it is resumed.
+         */
+        get: operations["listPlatformPauses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/publish/pauses/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pause Platform
+         * @description Pause a platform's publishing queue (``publishing.queues``). Jobs already running finish;
+         *     due jobs wait. A queue also pauses by itself after repeated page changes.
+         */
+        put: operations["pausePlatform"];
+        post?: never;
+        /**
+         * Resume Platform
+         * @description Resume a platform's publishing queue: its due jobs start again.
+         */
+        delete: operations["resumePlatform"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/publish/summary": {
         parameters: {
             query?: never;
@@ -3906,6 +3951,8 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+            /** Step */
+            step: string | null;
         };
         /** AuditEventOut */
         AuditEventOut: {
@@ -4113,7 +4160,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "publish_problem" | "publish_ready" | "publish_done" | "account_problem" | "runner_offline" | "member_joined" | "membership" | "agent_approval" | "agent_report" | "announcement" | "system_update";
+        Category: "publish_problem" | "publish_ready" | "publish_done" | "account_problem" | "runner_offline" | "platform_paused" | "member_joined" | "membership" | "agent_approval" | "agent_report" | "announcement" | "system_update";
         /** CategoryPreference */
         CategoryPreference: {
             /** Channels */
@@ -4675,7 +4722,7 @@ export interface components {
             platforms: string[];
             /**
              * Protocol
-             * @default 3
+             * @default 4
              */
             protocol: number;
             /** Version */
@@ -5060,6 +5107,9 @@ export interface components {
             phase: components["schemas"]["Phase"];
             /** Platform */
             platform: string;
+            reason: components["schemas"]["JobReason"] | null;
+            /** Reason Step */
+            reason_step: string | null;
             /** Receipt Url */
             receipt_url: string | null;
             /** Scheduled At */
@@ -5155,6 +5205,9 @@ export interface components {
             phase: components["schemas"]["Phase"];
             /** Platform */
             platform: string;
+            reason: components["schemas"]["JobReason"] | null;
+            /** Reason Step */
+            reason_step: string | null;
             /** Receipt Url */
             receipt_url: string | null;
             /** Scheduled At */
@@ -5186,6 +5239,12 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * JobReason
+         * @description Why a job's last attempt stopped, when it is a reason people look for across jobs.
+         * @enum {string}
+         */
+        JobReason: "page_changed";
         /** JobRetryIn */
         JobRetryIn: {
             /** Reviewed Attempt */
@@ -5884,6 +5943,12 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * PauseReason
+         * @description Why a platform's publishing queue is paused.
+         * @enum {string}
+         */
+        PauseReason: "page_changed" | "manual";
         /** PermissionOut */
         PermissionOut: {
             feature: components["schemas"]["Feature"] | null;
@@ -5937,6 +6002,38 @@ export interface components {
             tips: string[];
             /** Title Max */
             title_max: number | null;
+        };
+        /** PlatformPauseIn */
+        PlatformPauseIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * PlatformPauseOut
+         * @description A platform whose publishing queue is paused in this workspace.
+         */
+        PlatformPauseOut: {
+            /** Message */
+            message: string;
+            /**
+             * Paused At
+             * Format: date-time
+             */
+            paused_at: string;
+            /** Paused By Name */
+            paused_by_name: string | null;
+            /** Platform */
+            platform: string;
+            /** Platform Name */
+            platform_name: string;
+            reason: components["schemas"]["PauseReason"];
+            /** Step */
+            step: string | null;
+            /** Waiting */
+            waiting: number;
         };
         /**
          * PlatformRole
@@ -6452,12 +6549,14 @@ export interface components {
             /** Receipt Url */
             receipt_url?: string | null;
             state: components["schemas"]["ReportState"];
+            /** Step */
+            step?: string | null;
         };
         /**
          * ReportState
          * @enum {string}
          */
-        ReportState: "checking" | "running" | "submitting" | "succeeded" | "failed" | "needs_attention" | "challenge" | "logged_out";
+        ReportState: "checking" | "running" | "submitting" | "succeeded" | "failed" | "needs_attention" | "challenge" | "logged_out" | "page_changed";
         /** RescheduleIn */
         RescheduleIn: {
             /** Scheduled At */
@@ -27551,6 +27650,319 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobOut"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listPlatformPauses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPauseOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pausePlatform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformPauseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPauseOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resumePlatform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {

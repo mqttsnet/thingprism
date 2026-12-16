@@ -72,9 +72,9 @@
 1. **准备（prepare）**：检查来源和版本：提交在 `main` 上，版本没发布过（git 标签和 Docker Hub 上都没有），各处版本号一致，所有迁移都已记入 `released.txt`，`X.Y` 与 `latest` 当前指向的提交是本次提交的祖先。任何一项不满足就停止，后面的阶段都不会开始。
 2. **以下四项并行，全部通过才进入发布：**
    - **CI**：在发版提交上重跑完整的 CI 工作流（服务端 SQLite 与 PostgreSQL 测试、前端检查与测试、契约检查、镜像冒烟）。
-   - **桌面安装包（desktop）**：调用 Desktop 工作流，在 macOS（Apple 芯片、Intel）、Windows x64、Linux x64 与 arm64 上构建，每个都冒烟：内置服务启动、界面打开、强杀壳后服务端随之退出。然后汇总（assets）：每个目标的安装包必须恰好一个、版本和架构都对、没有多余文件，生成 `SHA256SUMS.txt` 和下载表。
+   - **桌面安装包（desktop）**：调用 Desktop 工作流，在 macOS（Apple 芯片、Intel）、Windows x64、Linux x64 与 arm64 上构建，每个都冒烟：内置服务启动、界面打开、强杀壳后服务端随之退出。Linux 的构建还要通过 WebView 测试：在应用窗口里实际点击新窗口链接、`mailto:` 链接、本机页面链接和下载（见第二部分；Windows 还没跑通，macOS 没有 WebDriver）。然后汇总（assets）：每个目标的安装包必须恰好一个、版本和架构都对、没有多余文件，生成 `SHA256SUMS.txt` 和下载表。
    - **镜像候选（candidate）**：只构建一次前端，打包进多架构镜像（amd64 + arm64），按 digest 推送到 Docker Hub（不带标签），记录 digest。
-   - **镜像验证（verify）**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试（含「库版本不认识时拒绝启动、不写备份」）、浏览器 e2e（SQLite 与 PostgreSQL）和升级演练 `scripts/upgrade-release.sh`：
+   - **镜像验证（verify）**：在 amd64 和 arm64 上分别拉取候选 digest，跑冒烟测试（含「运行中备份、恢复到新数据卷」和「库版本不认识时拒绝启动、不写备份」）、浏览器 e2e（SQLite 与 PostgreSQL）和升级演练 `scripts/upgrade-release.sh`：
      - 候选必须原样包含当前 `latest` 的全部迁移文件（在两个镜像里按 SHA-256 比对）；
      - 用当前 `latest` 写入作品、修订、素材和模型配置，换成候选镜像挂同一数据卷启动，检查 healthy、`schema_revision == schema_head`、旧数据完整、能继续写入；SQLite 和 PostgreSQL 各跑一遍；
      - 对 `scripts/upgrade-from.txt` 里每个曾经发布过的镜像，再各跑一遍 SQLite 演练。Docker Hub 已经删掉的镜像跳过并告警。
@@ -103,7 +103,7 @@ docker compose pull && docker compose up -d
 
 然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
 
-- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。数据卷里的素材文件不在这份备份里，重要数据建议升级前另外备份整个数据卷。团队模式（PostgreSQL）的服务不备份数据库，升级前先 `pg_dump`。
+- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。这份自动备份只有数据库，不含素材文件和浏览器环境；团队模式（PostgreSQL）的服务不自动备份。升级前建议用 `thingprism backup` 备份整个安装（见「备份与恢复」）。
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
 
@@ -118,6 +118,42 @@ docker compose pull && docker compose up -d
 | 远端执行节点 | 在节点所在的电脑上 `docker pull mqttsnet/thingprism:latest`，用添加时的命令重建容器（令牌和数据卷不变） |
 
 `update-source.sh` 只沿发布往前走：本地有未提交的改动、检出的提交已经比目标版本新、或分支上有发布里没有的提交时，它停下并说明原因，不切换（那样的库可能有目标版本不认识的迁移）。数据不在代码目录的受版本管理部分：镜像在数据卷里，直接运行时在 `THINGPRISM_DATA_DIR`（默认是运行目录下的 `.data/`，已被 `.gitignore` 忽略）。用下载的源码压缩包运行的，把新版本解压到新目录，再把旧目录的 `.data/` 移过去，或把 `THINGPRISM_DATA_DIR` 指向原来的位置。`make image` 构建的镜像标记为 `THINGPRISM_DEPLOYMENT=source`，更新提示据此给出 `make update`，Release 工作流发布的镜像是 `docker`。
+
+### 备份与恢复
+
+`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
+
+- **包括**：数据库的全部表，从同一时刻的快照读出（SQLite 先用备份 API 复制一份，PostgreSQL 用可重复读的只读事务）；`blobs` 表列出的全部素材文件；本机执行节点的浏览器环境（`/data/environments/`，即账号的登录状态，Chromium 的缓存不带）；服务在数据目录里生成的服务密钥（`/data/secret-key`）。
+- **不包括**：远端执行节点上的浏览器环境（在那台电脑上）；通过 `THINGPRISM_SECRET_KEY` 或 `THINGPRISM_SECRET_KEY_FILE` 提供的密钥（和部署配置一起保管）；迁移前的自动备份、日志。
+- 每张表按行写成中立的格式（UUID 和时间写成文本，JSON 原样保留），不是 SQLite 或 PostgreSQL 的数据库文件，所以两种数据库的备份可以互相恢复，个人模式的数据也能这样搬到团队模式。
+- 数据库的结构版本要和执行备份的程序一致，所以用正在运行的那个版本执行（`docker compose exec` 就是）。
+- 备份文件含有解开模型 Key、平台授权、代理密码和账号登录状态所需的一切，权限是 0600，要像数据卷一样保管。默认写在数据卷的 `backups/` 里，数据卷坏了它也一起没了，要复制到别的机器或存储上。
+
+```bash
+# 在 compose 文件所在目录：直接写到本机的文件
+docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz
+
+# 或者写进数据卷，再复制出来
+docker compose exec thingprism thingprism backup
+docker compose cp thingprism:/data/backups/<文件名> .
+```
+
+选项：`-o <文件或文件夹>` 指定位置（`-` 写到标准输出）；`--without-secret-key` 不带生成的密钥（恢复时要把 `THINGPRISM_SECRET_KEY` 设成它）；`--without-environments` 不带浏览器环境。
+
+`thingprism restore <文件>`（`-` 从标准输入读）把备份恢复到一个**没有数据的安装**：新的数据卷、新建的 PostgreSQL 数据库，或者只启动过、还没初始化的服务。
+
+```bash
+docker compose stop thingprism
+docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz
+docker compose up -d
+```
+
+- **先停服务。** 服务运行时持有数据目录里的 `server.lock`，恢复会拒绝执行；恢复期间启动的服务会等它结束。Windows 上没有这把锁，桌面版要先退出应用。
+- **先核对再动手。** 备份的格式、来自哪个版本、结构版本这个程序认不认识（比它新或来自别的开发分支的备份会被拒绝，并说明用哪个版本恢复）、服务密钥对不对，都在写入任何东西之前检查。
+- **读完再替换。** 先按备份时的结构版本建表，载入全部数据，核对每张表的行数和每个素材文件的 SHA-256，之后才替换：SQLite 写进旁边的新文件，最后改名；PostgreSQL 在一个事务里完成。备份文件不完整（没下载完、被截断）时什么都不改。之后像普通升级一样迁移到当前版本，所以旧版本的备份可以直接恢复到新版本。
+- **已有数据时。** 个人模式（SQLite）加 `--replace`：现有的数据库、素材文件和浏览器环境先挪到 `backups/before-restore-<时间>/`，不删除。PostgreSQL 上只恢复到没有数据的数据库：新建一个，把 `THINGPRISM_DATABASE_URL` 指向它。
+- **服务密钥。** 备份带着密钥、部署又没有另外配置时，密钥恢复到 `/data/secret-key`。配置了密钥（环境变量或密钥文件）时，它必须和备份时的一致，否则拒绝恢复并说明原因。确实要换密钥恢复时加 `--ignore-secret-key`：之后模型和搜索服务的 Key、平台授权、代理和邮件密码要重新填写，两步验证要重新开启（恢复码仍可用），作品、素材和资料不受影响。
+- **桌面版。** 退出应用，用安装包里的服务程序执行同样的命令（macOS 是 `ThingPrism.app/Contents/MacOS/thingprism-server`），`THINGPRISM_DATA_DIR` 设为应用的数据目录（见 [apps/desktop/README.md](../apps/desktop/README.md)）。
 
 ### 更新检查与提醒
 
@@ -149,7 +185,7 @@ docker compose pull && docker compose up -d
 
 compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每次都只是输出同一段说明，不写数据、不做备份。按提示换回对应的镜像，或恢复备份即可。
 
-**服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，随数据卷备份即可；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
+**服务密钥要和数据一起保管。** 模型和搜索服务的 API Key 用 `THINGPRISM_SECRET_KEY` 加密入库。没有通过环境变量或 `THINGPRISM_SECRET_KEY_FILE` 提供时，服务在 `/data/secret-key` 生成一个，`thingprism backup` 会把它一起备份；通过环境变量或密钥文件提供时，要和部署配置一起保存。只恢复数据而换了服务密钥，已保存的 API Key 无法解密，设置页会提示管理员重新填写，作品和资料不受影响。
 
 服务启动时发现待执行的迁移，会先进入**维护模式**：
 
@@ -213,6 +249,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 | 相邻版本升级 | 用上一版本（`latest`）的数据卷升级，SQLite 和 PostgreSQL 都要通过；`scripts/upgrade-from.txt` 里更早的已发布镜像也要能升上来。作品、修订、素材、环境、任务和回执完整，升级后能继续写入。`make upgrade-release` 自动检查作品、修订、素材字节、加密的模型 Key 和升级后的写入；上一版本有任务和回执后，把它们加进 `scripts/upgrade_check.py` |
 | 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，以上数据完整，执行节点重新登记环境 |
+| 备份与恢复 | 运行中的服务备份后恢复到新的安装，每张表的每一行、素材字节、浏览器环境和加密的模型 Key 都能用；SQLite 和 PostgreSQL 之间互相恢复；截断的备份、比程序新的备份、密钥不对、服务还在运行时都拒绝并且不改动数据（`server/tests/test_backup.py`，SQLite 和 PostgreSQL 都跑；镜像里的命令由 `scripts/smoke.sh` 检查） |
 | 已排期和已发布任务的快照 | 从修订 A 创建任务，之后改为 B 并替换原图。升级后向模拟平台执行，只提交 A 的内容；已完成的任务仍显示 A 和原回执 |
 | 升级时有在途任务 | 已点发布但回执丢失的任务，升级后保持待核对，模拟平台的外部提交次数仍为 1 |
 | 迁移中断、磁盘不足 | 服务拒绝在不一致状态下调度；能从备份恢复；恢复后逐项核对数据 |
@@ -225,9 +262,20 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 ### 现状（M0 起）
 
 - `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- **WebView 测试**（`apps/desktop/scripts/webview.mjs`）：冒烟只证明应用能启动，0.0.7 和 0.0.8 冒烟全绿，但所有在新窗口打开的链接点了都没反应。所以 Linux（x64、arm64）的构建在冒烟之后，再通过 WebDriver（`tauri-driver` 加 WebKitWebDriver）在首次运行的初始化页上实际点击，要求：页脚的 `target="_blank"` 链接和点击触发的 `window.open()` 各交给系统打开程序恰好一次，应用不开自己的窗口、页面不动；`mailto:` 链接交给系统打开程序；指向本机服务（`http://127.0.0.1:<端口>`）的 `target="_blank"` 链接在应用窗口里打开、不交给系统；从服务端下载的文件保存到「下载」文件夹，同名再下载一次存成 ` (1)`，页面里生成的文件（恢复码那种）也保存到那里，每次页面都收到 `thingprism:download` 事件里的文件名和路径并显示文件名。应用本身不为测试做任何改动：测试只在应用的环境里把系统打开程序换成记录地址的 `xdg-open` 替身，排在 `PATH` 最前（`open` crate 第一个尝试它）；「下载」文件夹（通过 `XDG_CONFIG_HOME` 下的 `user-dirs.dirs` 指定）、WebView 数据和日志都放在临时目录。`tauri-driver` 的版本写在 `desktop.yml` 和 `apps/desktop/linux/Dockerfile` 两处，保持一致。
+  - **macOS 不跑**：WKWebView 没有 WebDriver，只有冒烟和安装测试。
+  - **Windows 暂时不跑**（PR、`main` 和发版都不跑），只有冒烟和安装测试。第一次在 `windows-2025` runner 上跑时，tauri-driver 让 msedgedriver 自己启动应用，应用和页面都起来了，msedgedriver 却连不上它的 WebView2（`session not created: DevToolsActivePort file doesn't exist`）。脚本改成自己启动应用，用环境变量打开 WebView2 的远程调试（`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`）并给它单独的数据目录（`WEBVIEW2_USER_DATA_FOLDER`），再让 msedgedriver 用 `debuggerAddress` 附加上去（微软 WebView2 WebDriver 文档里的 attach 方式）；系统打开程序换成用 `apps/desktop/scripts/webview-opener.rs` 编译的 `powershell.exe`（`open` crate 在 Windows 上用 PowerShell 打开地址，地址放在 `OPEN_RS_TARGET`）。这条路还没在 runner 上跑通过，所以只在手动运行 Desktop 工作流并勾选 `webview-windows` 时才跑。跑通之后，把 `desktop.yml` 里 WebView test 步骤的 `if:` 改成 Windows 也跑，PR 和发版就都会检查。
+  - 在 macOS 和 Windows 上，改动壳处理新窗口、导航或下载的代码时，要在真机上手动点一遍。
+
+  | | 构建冒烟 | 构建的 WebView 测试 | 安装后冒烟（Installers） |
+  | --- | --- | --- | --- |
+  | macOS（Apple 芯片、Intel） | 有 | 没有（无 WKWebView 的 WebDriver） | dmg |
+  | Windows x64 | 有 | 暂时没有（只在手动勾选 `webview-windows` 时跑） | setup.exe、msi |
+  | Linux x64、arm64 | 有 | 有（WebKitWebDriver） | deb、rpm、AppImage |
+
 - 每次构建之后，`.github/workflows/installers.yml` 把每个安装包按用户的方式装到干净的机器上再启动（`apps/desktop/scripts/installed.sh`）：dmg 拷进 `/Applications` 并按下载文件过一遍 Gatekeeper，Windows 两种安装包静默安装，deb 和 rpm 在干净的 Ubuntu 24.04、Debian 12、Fedora 42 容器里安装，AppImage 直接运行。冒烟还要求强杀壳之后服务端进程真正退出；服务端在壳消失后最多给关闭流程 15 秒，超时就把各线程调用栈写到数据目录的 `shutdown-timeout.txt` 并直接退出。发版只会带上装得上、启动得了的安装包。要检查已经发布的版本，手动运行 Installers 工作流并填版本号。
 - 发版时 Release 工作流调用同一个 Desktop 工作流，把各平台安装包和 `SHA256SUMS.txt` 挂到 GitHub Release 上（见第一部分「发版流程」）。
-- 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里用 Xvfb 冒烟和截图。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
+- 本地用 `make desktop-linux` 在 Docker 中构建 Linux 包，并在干净的 Debian 容器里装好 deb，用 Xvfb 冒烟、截图，再跑 WebView 测试。macOS 和 Windows 需要本机工具链（Rust、uv、Node），命令见 `apps/desktop/README.md`。
 - **macOS 签名和公证**。仓库配好下面五个 Apple secrets 后，Desktop 工作流用 Developer ID 给应用签名，由 Tauri 提交公证并装订票据，再对 dmg 签名、公证、装订（`apps/desktop/scripts/macos-signing.sh`）；安装测试随即要求 Gatekeeper 接受下载的 dmg 和应用，票据都已装订。没配时应用只有 ad-hoc 签名，从浏览器下载的副本会被 Gatekeeper 拦下，要到「系统设置 → 隐私与安全性」点「仍要打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`；这种包安装测试只给警告，**Release 工作流拒绝发布**（`require-signed`），除非运行时勾选 `unsigned-macos`：发布说明随之换成手动放行的步骤。排练不受限。五个 secrets 只配一部分会直接报错，因为签了名但没公证的应用照样被拦。macOS 包启用 hardened runtime，并通过 `apps/desktop/src-tauri/Entitlements.plist` 关闭库校验：单文件 sidecar 启动时解压出的 libpython 与扩展模块和应用分别签名，不关闭会被系统拒绝加载，签名后也要保留这一项。
 - Windows 安装包**没有代码签名**，会出现 SmartScreen 提示。
 - 应用版本取自 `apps/desktop/package.json`，由 `make version-sync` 与 `VERSION` 保持一致。桌面数据目录与 Docker 的 `/data` 结构相同，迁移和备份规则沿用第一部分。
@@ -323,7 +371,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 - Windows 只有 x64，没有区分按用户或按机器安装；含空格和中文的路径、目录锁和文件权限还没有专门验收。
 - 没有演练换密钥。约定见上文「配置更新签名密钥」。
 - 操作系统分发签名：Windows 安装包还没有代码签名（见「现状」）。
-- **桌面专项验收**：三个系统各自验证干净安装、文件选择、下载、外链、子进程回收、双窗口和资料目录重开。Windows 验证目录锁、文件权限、含空格和中文的路径。候选制品缺失、签名损坏、架构错误、公开渠道回读失败时，稳定入口仍指向可用版本。
+- **桌面专项验收**：三个系统各自验证干净安装、文件选择、子进程回收、双窗口和资料目录重开。下载和外链在 Linux 上已由 WebView 测试自动验证，Windows 和 macOS 上还没有。Windows 验证目录锁、文件权限、含空格和中文的路径。候选制品缺失、签名损坏、架构错误、公开渠道回读失败时，稳定入口仍指向可用版本。
 
 ## 第三部分：手机应用
 

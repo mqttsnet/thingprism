@@ -2,7 +2,10 @@
 
 An adapter fills in the platform's own publishing page the way a person would, in the account's
 own browser. It never solves a platform check, never retries a submit and never guesses: when a
-page does not look the way it expects, it stops and hands the page to a person (``Handoff``).
+page does not look the way it expects, it stops. When the page has finished loading and still
+lacks what the adapter looks for, the platform has probably changed it (``PageChanged``); when it
+has not finished loading, or something else needs a person, the page is handed to one
+(``Handoff``).
 """
 
 import logging
@@ -42,6 +45,19 @@ class Challenge(Outcome):
 
 class Superseded(Outcome):
     """The server refused this attempt (cancelled, superseded or blocked); stop quietly."""
+
+
+class PageChanged(Outcome):
+    """The platform's publishing page has loaded, the account is signed in and no check is in the
+    way, but what the adapter looks for at ``step`` is not there, or not once: the platform has
+    probably changed its page. Raised only before the final publish button is clicked, so nothing
+    was submitted. ``detail`` is a short technical note (what was missing, the page's path), never
+    page content."""
+
+    def __init__(self, step: str, detail: str) -> None:
+        self.step = " ".join(step.split())[:80]
+        self.detail = " ".join(detail.split())[:200]
+        super().__init__(f"平台页面变了：{self.step}（{self.detail}）")
 
 
 class Hooks(Protocol):
@@ -97,6 +113,8 @@ RECEIPT_AREAS = (
     "[role=alert], [role=status], [role=dialog], [aria-live], "
     "[class*=toast], [class*=Toast], [class*=message], [class*=notice], [class*=success]"
 )
+BUSY = re.compile(r"(上传中|正在上传|取消上传|转码中|处理中|加载中)")
+"""The page is still uploading or working on something: a step it has not shown yet is not missing."""
 COVER_SET = re.compile(r"(封面已上传|已设置封面)")
 COVER_FAILED = re.compile(r"(封面上传失败)")
 READY = "内容已经填好，停在了发布前。打开页面核对后在平台上点发布，发完回来点「已在平台发布」"
@@ -149,23 +167,68 @@ def wait_until(check: Callable[[], bool], seconds: float, step: float = 0.25) ->
         time.sleep(step)
 
 
+SETTLE_SECONDS = 10.0
+"""How much longer a page that has not finished loading gets before a missing step is put down to
+the network rather than to a changed page."""
+GRACE_SECONDS = 3.0
+"""How long a missing step is looked for again once the page has finished loading."""
+
+
+def page_path(page: "Page") -> str:
+    """The page's path, without its query (which may carry IDs): for technical notes."""
+    return urlsplit(page.url).path[:120]
+
+
+def settled(page: "Page", seconds: float | None = None) -> bool:
+    """Whether the page has finished loading (its ``load`` event), waiting up to ``seconds``
+    (``SETTLE_SECONDS``). A page still loading is a slow network or platform, not a changed page."""
+    try:
+        page.wait_for_load_state("load", timeout=(SETTLE_SECONDS if seconds is None else seconds) * 1000)
+        return page.evaluate("document.readyState") == "complete"
+    except Exception:
+        log.debug("the page did not finish loading", exc_info=True)
+        return False
+
+
+def _missing(page: "Page", found: Callable[[], bool], what: str) -> bool:
+    """After ``found`` failed for its whole wait: True when it is still missing on a page that has
+    finished loading and is not busy uploading (a page change), after one more short look. A page
+    still loading or uploading hands off: that is the network, not the page."""
+    if not settled(page):
+        raise Handoff(f"页面一直没有加载完，没有等到{what}。可能是网络慢，请稍后重试或接管浏览器查看")
+    if wait_until(found, GRACE_SECONDS):
+        return False
+    if visible_text(page, BUSY):
+        raise Handoff(f"页面还在上传或处理中，没有等到{what}。可能是网络慢，请在平台上查看")
+    return True
+
+
 def unique(locator: "Locator", seconds: float, what: str) -> "Locator":
-    """Exactly one visible match, or a handoff (more than one means the page is not what we know)."""
-    found = wait_until(lambda: _visible(locator).count() >= 1, seconds)
-    if not found:
-        raise Handoff(f"没有找到{what}，平台页面可能改版了，请手动完成")
-    matches = _visible(locator)
-    if matches.count() != 1:
-        raise Handoff(f"找到多个{what}，为避免填错已停止，请手动完成")
-    return matches.first
+    """Exactly one visible match. None, or more than one, on a loaded page means the page is not
+    the one the adapter knows (``PageChanged``)."""
+
+    def found() -> bool:
+        return _visible(locator).count() >= 1
+
+    if not wait_until(found, seconds) and _missing(locator.page, found, what):
+        raise PageChanged(what, f"没有找到，页面 {page_path(locator.page)}")
+    count = _visible(locator).count()
+    if count != 1:
+        raise PageChanged(what, f"找到 {count} 个，页面 {page_path(locator.page)}")
+    return _visible(locator).first
 
 
 def unique_input(locator: "Locator", seconds: float, what: str) -> "Locator":
-    """A file input (usually hidden): exactly one."""
-    if not wait_until(lambda: locator.count() >= 1, seconds):
-        raise Handoff(f"没有找到{what}，平台页面可能改版了，请手动完成")
-    if locator.count() != 1:
-        raise Handoff(f"找到多个{what}，为避免传错已停止，请手动完成")
+    """A file input (usually hidden): exactly one, or ``PageChanged`` as for ``unique``."""
+
+    def found() -> bool:
+        return locator.count() >= 1
+
+    if not wait_until(found, seconds) and _missing(locator.page, found, what):
+        raise PageChanged(what, f"没有找到，页面 {page_path(locator.page)}")
+    count = locator.count()
+    if count != 1:
+        raise PageChanged(what, f"找到 {count} 个，页面 {page_path(locator.page)}")
     return locator.first
 
 

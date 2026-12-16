@@ -109,10 +109,12 @@ e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL
 screenshots: ## Capture the README screenshots from the built image with made-up data (docs/images/screenshots)
 	./scripts/screenshots.sh $(IMAGE)
 
-desktop-linux: ## Build the Linux desktop packages in Docker and smoke-test them under Xvfb
+desktop-linux: ## Build the Linux desktop packages in Docker, smoke-test them and run the WebView test under Xvfb
 	docker build -f apps/desktop/linux/Dockerfile --target packages --output type=local,dest=apps/desktop/dist/linux .
 	docker build -f apps/desktop/linux/Dockerfile --target verify -t thingprism-desktop-verify .
 	docker run --rm -v "$(CURDIR)/apps/desktop/dist/linux:/out" thingprism-desktop-verify
+	docker run --rm thingprism-desktop-verify sh -c \
+		'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x860x24" node /opt/webview.mjs "$$(command -v thingprism-desktop)"'
 
 version-sync: ## Copy VERSION into package.json / pyproject.toml
 	node scripts/sync-version.mjs

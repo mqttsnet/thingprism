@@ -84,6 +84,7 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("publishing.read", "查看发布任务和排期", Risk.READ, Role.VIEWER),
     Permission("publishing.publish", "在授权给自己的账号上发布", Risk.PUBLISH, Role.OPERATOR),
     Permission("publishing.manage", "重试、取消、改时间、确认发布结果", Risk.PUBLISH, Role.OPERATOR),
+    Permission("publishing.queues", "暂停和恢复某个平台的发布队列", Risk.ADMIN, Role.ADMIN),
     Permission("insights.read", "查看复盘和帖子数据", Risk.READ, Role.VIEWER),
     Permission("metrics.write", "手填、导入和更新帖子数据", Risk.WRITE, Role.OPERATOR),
     Permission("workspace.read", "查看工作区和成员", Risk.READ, Role.VIEWER),

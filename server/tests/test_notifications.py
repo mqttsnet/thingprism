@@ -262,6 +262,7 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
         "publish_done": False,  # never by mail
         "account_problem": True,
         "runner_offline": True,
+        "platform_paused": True,
         "member_joined": True,
         "membership": True,
         "agent_approval": True,
