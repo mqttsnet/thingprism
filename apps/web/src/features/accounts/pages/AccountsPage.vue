@@ -8,6 +8,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { channelInfo, disconnect, startConnect, useConnections, useOfficialApps, useRefreshConnections } from '@/features/channels/api'
 import PasswordConnectDialog from '@/features/channels/components/PasswordConnectDialog.vue'
 import TargetDialog from '@/features/channels/components/TargetDialog.vue'
+import PlatformPauses from '@/features/publishing/components/PlatformPauses.vue'
 import { platformById, usePlatforms } from '@/features/variants/api'
 import { errorText } from '@/shared/api/client'
 import { saveFile } from '@/shared/lib/download'
@@ -346,6 +347,7 @@ function onEvent(account: Account, event: AccountEvent) {
     账号的浏览器运行在执行节点上，节点离线时不能登录和发布。「本机」节点随服务启动；其他节点要在那台电脑上运行起来。
     <RouterLink :to="{ name: 'runners', params: { workspaceId } }">查看执行节点</RouterLink>
   </NAlert>
+  <PlatformPauses />
 
   <NCard size="small" class="filters">
     <div class="filter-row">

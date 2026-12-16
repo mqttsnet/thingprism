@@ -210,6 +210,13 @@ class EnvironmentWorker:
         except platforms.Handoff as exc:
             send(ReportState.NEEDS_ATTENTION, str(exc))
             page = self._keep(task.job_id, page)
+        except platforms.PageChanged as exc:
+            if hooks.submitted:  # never after the click; if it were, a person checks (R4)
+                send(ReportState.NEEDS_ATTENTION, str(exc))
+                page = self._keep(task.job_id, page)
+            else:
+                log.warning("%s page changed at %s: %s", task.platform, exc.step, exc.detail)
+                send(ReportState.PAGE_CHANGED, str(exc), step=exc.step)
         except platforms.SetupIssue as exc:
             send(ReportState.NEEDS_ATTENTION if hooks.submitted else ReportState.FAILED, str(exc))
         except Exception as exc:

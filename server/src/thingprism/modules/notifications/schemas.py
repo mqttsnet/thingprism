@@ -16,6 +16,7 @@ class Category(enum.StrEnum):
     PUBLISH_DONE = "publish_done"
     ACCOUNT_PROBLEM = "account_problem"
     RUNNER_OFFLINE = "runner_offline"
+    PLATFORM_PAUSED = "platform_paused"
     MEMBER_JOINED = "member_joined"
     MEMBERSHIP = "membership"
     AGENT_APPROVAL = "agent_approval"
@@ -42,6 +43,7 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.PUBLISH_DONE: ("发布成功", "你创建的发布、你负责的账号发出去了"),
     Category.ACCOUNT_PROBLEM: ("账号需要登录或验证", "你负责的账号；管理员收到全部"),
     Category.RUNNER_OFFLINE: ("执行节点离线", "只发给管理员和所有者"),
+    Category.PLATFORM_PAUSED: ("平台的发布队列暂停了", "平台页面变了等原因，只发给管理员和所有者"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
     Category.MEMBERSHIP: ("你的角色变化", "管理员修改了你在这个工作区的角色"),
     Category.AGENT_APPROVAL: ("AI 任务等你确认", "你发起的 AI 任务要发布或修改时"),

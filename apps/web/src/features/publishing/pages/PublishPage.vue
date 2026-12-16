@@ -1,27 +1,44 @@
 <script setup lang="ts">
-import { IconCalendarEvent, IconPlus, IconSearch } from '@tabler/icons-vue'
-import { NBadge, NButton, NCard, NEmpty, NInput, NSelect, NSpin, NTab, NTabs } from 'naive-ui'
+import { IconCalendarEvent, IconPlayerPause, IconPlus, IconSearch } from '@tabler/icons-vue'
+import { NBadge, NButton, NCard, NEmpty, NInput, NSelect, NSpin, NTab, NTabs, useDialog, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { platformById, usePlatforms } from '@/features/variants/api'
+import { errorText } from '@/shared/api/client'
 import { formatDateTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
-import { STATUS_VIEWS, useJobs, useSummary, type JobCounts, type StatusView } from '../api'
+import {
+  pausePlatform,
+  STATUS_VIEWS,
+  useJobs,
+  usePlatformPauses,
+  useRefreshJobs,
+  useSummary,
+  type JobCounts,
+  type StatusView,
+} from '../api'
 import JobDrawer from '../components/JobDrawer.vue'
 import JobRow from '../components/JobRow.vue'
+import PlatformPauses from '../components/PlatformPauses.vue'
 import PublishDialog from '../components/PublishDialog.vue'
 
 /** Every publish job: what needs a person first, then what is queued, published and stopped. */
 const route = useRoute()
 const router = useRouter()
-const { workspaceId, workspace, can } = useWorkspace()
+const { workspaceId, workspace, can, allowed } = useWorkspace()
+const { t } = useI18n()
+const message = useMessage()
+const dialog = useDialog()
+const refresh = useRefreshJobs()
 const platforms = usePlatforms(workspaceId)
 const accounts = useAccounts(workspaceId)
 const summary = useSummary(workspaceId)
+const pauses = usePlatformPauses(workspaceId)
 
 const view = ref<StatusView>((route.query.view as StatusView) || 'attention')
 const platform = ref((route.query.platform as string) || '')
@@ -74,6 +91,31 @@ const accountOptions = computed(() => [
     .map((a) => ({ label: a.name, value: a.id })),
 ])
 
+/** An admin pauses the platform picked in the filter (its page changed, it is down…). */
+const canPause = computed(
+  () => !!platform.value && allowed('publishing.queues') && !(pauses.data.value ?? []).some((p) => p.platform === platform.value),
+)
+function pauseSelected() {
+  const id = platform.value
+  const name = platformById(platforms.data.value, id)?.name ?? id
+  dialog.warning({
+    title: t('publishing.pauses.pauseTitle', { platform: name }),
+    content: t('publishing.pauses.pauseText'),
+    positiveText: t('publishing.pauses.pause'),
+    negativeText: t('publishing.pauses.cancel'),
+    onPositiveClick: async () => {
+      try {
+        await pausePlatform(workspaceId.value, id)
+        message.success(t('publishing.pauses.paused', { platform: name }))
+      } catch (error) {
+        message.error(errorText(error, t('publishing.pauses.failed')))
+      } finally {
+        await refresh()
+      }
+    },
+  })
+}
+
 const EMPTY: Record<StatusView, string> = {
   attention: '没有需要处理的发布',
   active: '没有排队或定时的发布',
@@ -102,6 +144,8 @@ const EMPTY: Record<StatusView, string> = {
       </NButton>
     </template>
   </PageHeader>
+
+  <PlatformPauses />
 
   <div v-if="summary.data.value" class="stats">
     <div class="stat">
@@ -135,6 +179,10 @@ const EMPTY: Record<StatusView, string> = {
     <div class="bar">
       <NSelect v-model:value="platform" filterable :options="platformOptions" size="small" class="select" />
       <NSelect v-model:value="accountId" :options="accountOptions" size="small" class="select" filterable />
+      <NButton v-if="canPause" size="small" quaternary data-testid="pause-platform" @click="pauseSelected">
+        <template #icon><IconPlayerPause :size="14" /></template>
+        {{ t('publishing.pauses.pause') }}
+      </NButton>
       <NInput v-model:value="q" size="small" clearable placeholder="搜索标题、作品或账号" class="search">
         <template #prefix><IconSearch :size="16" /></template>
       </NInput>

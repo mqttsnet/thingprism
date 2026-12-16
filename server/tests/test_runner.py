@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from thingprism.integrations import browser as browsers
 from thingprism.integrations import platforms
+from thingprism.integrations.platforms import base
 from thingprism.integrations.platforms.xianyu import HANDOFF
 from thingprism.modules.dispatch.embedded import EmbeddedLink
 from thingprism.runner.agent import KEEP_SECONDS, Agent, EnvironmentWorker
@@ -313,6 +314,80 @@ def test_the_button_is_clicked_only_with_the_servers_agreement(
     assert len(mock.state.posts["douyin"]) == 1
 
 
+@pytest.mark.parametrize(("platform", "step"), [("douyin", "视频上传入口"), ("xianyu", "图片上传入口")])
+def test_a_changed_page_is_reported_as_a_page_change_and_nothing_is_sent(
+    platform: str, step: str, mock: Mock, browser: browsers.Browser, tmp_path: Path
+) -> None:
+    """The site was redesigned: its upload input no longer says which files it takes. Signed in,
+    no check showing, the page loaded: a page change at that step, not a hand-off."""
+    mock.control("login", platform=platform)
+    mock.control("mode", platform=platform, mode="page-changed")
+    post = platforms.PostInput(
+        format="video" if platform == "douyin" else "images",
+        title="陶杯",
+        text="釉色",
+        tags=[],
+        video=_file(tmp_path, "cup.mp4") if platform == "douyin" else None,
+        images=[] if platform == "douyin" else [_file(tmp_path, "a.png", png_bytes(1))],
+    )
+    hooks = Hooks()
+    with pytest.raises(platforms.PageChanged) as changed:
+        _adapter(mock, platform).publish(browser.new_page(), post, hooks)
+    assert changed.value.step == step
+    assert changed.value.detail.startswith("没有找到，页面 /") and "?" not in changed.value.detail
+    assert str(changed.value).startswith(f"平台页面变了：{step}")
+    assert hooks.asked == 0 and mock.state.posts[platform] == []
+
+    # A platform check on the changed page is still a platform check, and a signed-out account
+    # still has to sign in again: neither is a page change.
+    mock.control("mode", platform=platform, mode="challenge")
+    with pytest.raises(platforms.Challenge):
+        _adapter(mock, platform).publish(browser.new_page(), post, Hooks())
+    mock.control("mode", platform=platform, mode="page-changed")
+    mock.control("logout", platform=platform)
+    with pytest.raises(platforms.LoginRequired):
+        _adapter(mock, platform).publish(browser.new_page(), post, Hooks())
+
+
+def test_a_missing_step_is_a_page_change_only_on_a_page_that_has_loaded(
+    browser: browsers.Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(base, "SETTLE_SECONDS", 1.0)
+    monkeypatch.setattr(base, "GRACE_SECONDS", 1.0)
+    page = browser.new_page()
+    page.set_content("<p>发布笔记</p><button>发布</button><button>发布</button>")
+    with pytest.raises(platforms.PageChanged) as missing:
+        base.unique(page.get_by_placeholder("标题"), 0.5, "标题输入框")
+    assert missing.value.step == "标题输入框" and missing.value.detail.startswith("没有找到")
+    with pytest.raises(platforms.PageChanged, match="找到 2 个"):
+        base.unique(page.get_by_role("button", name="发布"), 0.5, "发布按钮")
+    with pytest.raises(platforms.PageChanged, match="视频上传入口"):
+        base.unique_input(page.locator("input[type=file]"), 0.5, "视频上传入口")
+    # A field that appears a moment after its wait, on a loaded page, is found.
+    page.evaluate(
+        "setTimeout(() => document.body.append(Object.assign(document.createElement('input'),"
+        " {placeholder: '标题'})), 700)"
+    )
+    assert base.unique(page.get_by_placeholder("标题"), 0.2, "标题输入框").is_visible()
+
+    # A page still loading (a picture that never arrives) is the network, not a changed page.
+    slow = browser.new_page()
+    slow.route("**/stalled.png", lambda route: None)
+    slow.set_content(
+        "<p>发布笔记</p><img src='https://stalled.test/stalled.png'>", wait_until="domcontentloaded"
+    )
+    with pytest.raises(platforms.Handoff, match="没有加载完"):
+        base.unique(slow.get_by_placeholder("标题"), 0.5, "标题输入框")
+    with pytest.raises(platforms.Handoff, match="没有加载完"):
+        base.unique_input(slow.locator("input[type=file]"), 0.5, "上传入口")
+
+    # Loaded, but still uploading: the next step has not come yet.
+    busy = browser.new_page()
+    busy.set_content("<p>发布笔记</p><p>上传中 30%</p>")
+    with pytest.raises(platforms.Handoff, match="上传或处理中"):
+        base.unique(busy.get_by_placeholder("标题"), 0.5, "标题输入框")
+
+
 def test_a_login_check_reads_the_page_and_sends_nothing(mock: Mock, browser: browsers.Browser) -> None:
     adapter = _adapter(mock, "xiaohongshu")
     assert adapter.check_login(browser.new_page()) == "signed_out"
@@ -554,6 +629,78 @@ def test_the_runner_checks_logins_in_the_background(
         [worker] = agent._workers.values()  # pyright: ignore[reportPrivateUsage]
         _wait(lambda: worker.browser is None and not worker.busy, 20)
         assert mock.state.posts["xiaohongshu"] == []
+    finally:
+        stop.set()
+        thread.join(timeout=20)
+
+
+def test_the_runner_reports_a_changed_page_and_the_job_fails_without_sending(
+    app: FastAPI, client: TestClient, workspace_id: str, mock: Mock, tmp_path: Path
+) -> None:
+    base_url = f"/api/workspaces/{workspace_id}"
+    runner = client.post(f"{base_url}/runners", json={"name": "本机"}).json()
+    account = client.post(
+        f"{base_url}/accounts", json={"platform": "xiaohongshu", "name": "主号", "runner_id": runner["id"]}
+    ).json()
+    mock.control("login", platform="xiaohongshu")
+    agent = Agent(
+        EmbeddedLink(
+            app.state.session_factory,
+            uuid.UUID(runner["id"]),
+            box=app.state.secret_box,
+            hub=app.state.session_hub,
+            store=app.state.blob_store,
+            check_url=f"{mock.url}/ipinfo",
+        ),
+        tmp_path,
+        version="test",
+        origins=mock.origins,
+    )
+    stop = threading.Event()
+    thread = threading.Thread(target=agent.run, args=(stop,), daemon=True)
+    thread.start()
+    _until_online(client, base_url, runner["id"])
+    try:
+        # The site counts every browser as signed in: a login check makes the account active.
+        sid = client.post(f"{base_url}/accounts/{account['id']}/sessions", json={"kind": "check"}).json()[
+            "id"
+        ]
+        _wait(lambda: client.get(f"{base_url}/browser-sessions/{sid}").json()["status"] == "closed")
+        assert client.get(f"{base_url}/accounts/{account['id']}").json()["status"] == "active"
+
+        mock.control("mode", platform="xiaohongshu", mode="page-changed")
+        image = upload(client, workspace_id, "cup.png", png_bytes(5))
+        editor = Editor(client, workspace_id, title="手作陶杯")
+        editor.save("手作陶杯", doc(para("青色的釉面。"), figure(image["id"], "")))
+        work = client.post(
+            f"{base_url}/works/{editor.work['id']}/variants", json={"platforms": ["xiaohongshu"]}
+        ).json()
+        variant = next(d["id"] for d in work["documents"] if d["kind"] == "variant")
+        job = client.post(
+            f"{base_url}/publish",
+            json={
+                "request_key": "runner-page-changed",
+                "items": [{"variant_id": variant, "account_ids": [account["id"]]}],
+            },
+        ).json()["jobs"][0]
+
+        done = _wait(
+            lambda: (
+                (j := client.get(f"{base_url}/publish/jobs/{job['id']}").json())["status"]
+                in {"succeeded", "failed", "awaiting_confirmation"}
+                and j
+            )
+        )
+        assert done["status"] == "failed", done["message"]
+        assert done["reason"] == "page_changed" and done["reason_step"] == "上传入口"
+        assert done["message"].startswith("平台页面变了：上传入口") and not done["needs_review"]
+        [attempt] = done["attempts_detail"]
+        assert attempt["outcome"] == "page_changed" and attempt["step"] == "上传入口"
+        assert mock.state.posts["xiaohongshu"] == []
+        # One page change on one account is not enough to pause the platform.
+        assert client.get(f"{base_url}/publish/pauses").json() == []
+        # Nothing is left open for a person: the job failed before anything was sent.
+        assert not any(uuid.UUID(job["id"]) in w.kept for w in agent._workers.values())  # pyright: ignore[reportPrivateUsage]
     finally:
         stop.set()
         thread.join(timeout=20)

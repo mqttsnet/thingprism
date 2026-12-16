@@ -30,6 +30,10 @@ function readers(platformName: (id: string) => string): Record<string, (value: u
     kind: (v) => SESSION_KINDS[String(v)] ?? String(v),
     name: (v) => String(v),
     message: (v) => String(v),
+    // Page changes and paused platform queues.
+    step: (v) => `步骤：${String(v)}`,
+    reports: (v) => `${String(v)} 次`,
+    waiting: (v) => `${String(v)} 条发布在等`,
     // 平台数据: values typed in, and the size of an import.
     ...Object.fromEntries(
       (Object.keys(METRIC_LABELS) as Metric[]).map((m) => [m, (v: unknown) => `${METRIC_LABELS[m]} ${Number(v).toLocaleString('zh-CN')}`]),

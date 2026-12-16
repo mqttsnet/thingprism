@@ -164,9 +164,12 @@
     render(...frame(el('h1', {}, site.nav[1]), el('p', { class: 'muted' }, '这里列出已发布的作品（测试站点不保存）。')))
   }
 
-  /** The upload step: a file input; `then(files)` continues with the chosen files. */
+  /**
+   * The upload step: a file input; `then(files)` continues with the chosen files. In the
+   * `page-changed` mode the site has "redesigned" it: the input no longer says which files it takes.
+   */
   function picker(accept, multiple, label, then) {
-    const input = el('input', { type: 'file', accept, multiple, hidden: true })
+    const input = el('input', { type: 'file', accept: M.mode === 'page-changed' ? null : accept, multiple, hidden: true })
     input.addEventListener('change', () => {
       const files = [...input.files].map((f) => f.name)
       if (files.length) then(files)

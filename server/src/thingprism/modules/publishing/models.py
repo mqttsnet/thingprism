@@ -86,6 +86,10 @@ class PublishJob(Base):
     reviewed_attempt: Mapped[int | None]
     completed_by: Mapped[str | None] = mapped_column(String(8))
     message: Mapped[str] = mapped_column(String(500), default="")
+    reason: Mapped[str | None] = mapped_column(String(32))
+    """Why the last attempt stopped, as a code, when it is one people look for (``page_changed``)."""
+    reason_step: Mapped[str | None] = mapped_column(String(80))
+    """For ``page_changed``: the step of the platform's page that failed."""
     receipt_url: Mapped[str | None] = mapped_column(String(2048))
     post_id: Mapped[str | None] = mapped_column(String(512))
     """The post's ID on the platform: from an official API's receipt, or confirmed in a metrics import."""
@@ -101,7 +105,11 @@ class PublishAttempt(Base):
     """One run of a job on a runner. Reports carry ``attempt_no``; stale ones are dropped (R3)."""
 
     __tablename__ = "publish_attempts"
-    __table_args__ = (UniqueConstraint("job_id", "attempt_no", name="uq_publish_attempts_job_id_attempt_no"),)
+    __table_args__ = (
+        UniqueConstraint("job_id", "attempt_no", name="uq_publish_attempts_job_id_attempt_no"),
+        # Recent attempts by how they ended: page changes and successes per platform.
+        Index("ix_publish_attempts_outcome_ended_at", "outcome", "ended_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("publish_jobs.id", ondelete="CASCADE"), index=True)
@@ -110,7 +118,30 @@ class PublishAttempt(Base):
     phase: Mapped[str] = mapped_column(String(16), default="ready")
     outcome: Mapped[str | None] = mapped_column(String(24))
     message: Mapped[str] = mapped_column(String(500), default="")
+    step: Mapped[str | None] = mapped_column(String(80))
+    """For ``outcome=page_changed``: the step of the platform's page that failed."""
     receipt_url: Mapped[str | None] = mapped_column(String(2048))
     exit_ip: Mapped[str | None] = mapped_column(String(64))
     started_at: Mapped[datetime] = mapped_column(default=utcnow)
     ended_at: Mapped[datetime | None]
+
+
+class PlatformQueue(Base):
+    """A platform's publishing queue in one workspace, once it has been paused. While ``resumed_at``
+    is empty it is paused: the platform's due jobs wait (nobody claims them) until an admin resumes
+    it. Paused by an admin (``reason=manual``) or by itself after the platform's page changed for
+    several accounts in a short while (``page_changed``). The columns describe the latest pause."""
+
+    __tablename__ = "platform_queues"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    platform: Mapped[str] = mapped_column(String(32), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(32))
+    message: Mapped[str] = mapped_column(String(300), default="")
+    step: Mapped[str | None] = mapped_column(String(80))
+    paused_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    paused_at: Mapped[datetime] = mapped_column(default=utcnow)
+    resumed_at: Mapped[datetime | None]
+    """When an admin resumed it; empty while paused. Page changes before it no longer count."""

@@ -2,6 +2,7 @@
 import { IconSend } from '@tabler/icons-vue'
 import { NButton, NCard, NTag } from 'naive-ui'
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { platformById, usePlatforms } from '@/features/variants/api'
@@ -15,6 +16,7 @@ import PublishDialog from './PublishDialog.vue'
 /** Where a work has been published, and a way to publish its platform versions. */
 const props = defineProps<{ workspaceId: string; workId: string; variantIds: string[] }>()
 const { can } = useWorkspace()
+const { t } = useI18n()
 const platforms = usePlatforms(() => props.workspaceId)
 const jobs = useJobs(
   () => props.workspaceId,
@@ -42,6 +44,9 @@ const publishing = ref(false)
           <PlatformBadge :short="platformById(platforms.data.value, job.platform)?.short ?? '?'" size="small" />
           <span class="account">{{ job.account_name }}</span>
           <span class="tp-muted small">{{ formatTime(job.scheduled_at ?? job.finished_at ?? job.created_at) }}</span>
+          <NTag v-if="job.reason === 'page_changed'" type="error" size="small" round :bordered="false" data-testid="job-page-changed">
+            {{ t('publishing.reason.page_changed', { step: job.reason_step ?? '' }) }}
+          </NTag>
           <NTag :type="STATUS_TONE[job.status]" size="small" round>{{ job.status_label }}</NTag>
         </button>
       </li>

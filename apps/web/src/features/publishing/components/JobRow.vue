@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NTag } from 'naive-ui'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { assetUrl } from '@/features/media/api'
 import PlatformBadge from '@/features/variants/components/PlatformBadge.vue'
@@ -11,6 +12,7 @@ import { STATUS_TONE, type Job } from '../api'
 /** One job in a list: what, where, when, and why it waits or stopped. */
 const props = defineProps<{ job: Job; workspaceId: string; platformName: string; platformShort: string }>()
 defineEmits<{ open: [] }>()
+const { t } = useI18n()
 
 const when = computed(() => {
   const j = props.job
@@ -32,6 +34,9 @@ const note = computed(() => props.job.waiting ?? (props.job.status === 'succeede
         <NTag :type="STATUS_TONE[job.status]" size="small" round>{{ job.status_label }}</NTag>
         <NTag v-if="job.mode === 'semi' && job.status !== 'awaiting_confirmation'" size="small" round :bordered="false" data-testid="job-semi">
           半自动
+        </NTag>
+        <NTag v-if="job.reason === 'page_changed'" type="error" size="small" round :bordered="false" data-testid="job-page-changed">
+          {{ t('publishing.reason.page_changed', { step: job.reason_step ?? '' }) }}
         </NTag>
       </span>
       <span class="line tp-muted small">
