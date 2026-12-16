@@ -13,6 +13,10 @@ Rules:
 
 A semi-automatic job (``mode=semi``) never reaches ``submitting``: the runner fills the post in and
 hands the page to a member, who publishes it on the platform and confirms it here.
+
+A platform's queue can be paused per workspace (``PlatformQueue``): its due jobs wait until an admin
+resumes it. It pauses by itself when the platform's page changed (``page_changed``) for several
+accounts in a short while, so one change does not fail account after account.
 """
 
 import hashlib
@@ -22,7 +26,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -51,7 +55,7 @@ from thingprism.runner.protocol import (
     ReportState,
 )
 
-from .models import PublicationSnapshot, PublishAttempt, PublishJob, PublishRequest
+from .models import PlatformQueue, PublicationSnapshot, PublishAttempt, PublishJob, PublishRequest
 from .schemas import (
     ACTIVE,
     JOB_STATUS_LABELS,
@@ -67,10 +71,14 @@ from .schemas import (
     JobFact,
     JobOut,
     JobPage,
+    JobReason,
     JobRetryIn,
     JobStatus,
     OfficialTask,
+    PauseReason,
     Phase,
+    PlatformPauseIn,
+    PlatformPauseOut,
     PostRef,
     PublishCheck,
     PublishCheckIn,
@@ -90,6 +98,13 @@ LOST_RUNNER = timedelta(seconds=accounts.ONLINE_SECONDS * 2)
 STUCK = timedelta(minutes=30)
 """A running job without any report for this long is treated as interrupted."""
 OPTION_KEYS = ("visibility", "allow_download", "declaration")
+PAGE_CHANGES_BEFORE_PAUSE = 3
+PAGE_CHANGE_ACCOUNTS = 2
+PAGE_CHANGE_WINDOW = timedelta(hours=1)
+"""A platform's queue pauses by itself after this many page changes on at least this many accounts
+within this window, with no successful post on the platform since (and none before a resume
+counts). One account alone may see a page the platform is still trying out; that account's own
+breaker (``accounts.FAILURES_BEFORE_PAUSE``) covers it."""
 SEMI_READY = "内容已经填好，停在了发布前。打开页面核对后在平台上点发布，发完回来点「已在平台发布」"
 
 
@@ -398,11 +413,22 @@ def enqueue(session: Session, ctx: WorkspaceContext, data: PublishIn) -> Publish
 # ---------------------------------------------------------------- reading
 
 
-def _waiting(job: PublishJob, states: dict[uuid.UUID, accounts.AccountState], now: datetime) -> str | None:
+def _waiting(
+    job: PublishJob,
+    states: dict[uuid.UUID, accounts.AccountState],
+    paused: dict[str, PlatformQueue],
+    now: datetime,
+) -> str | None:
     if job.status not in (JobStatus.QUEUED.value, JobStatus.SCHEDULED.value):
         return None
     if job.status == JobStatus.SCHEDULED.value and job.scheduled_at and job.scheduled_at > now:
         return None
+    queue = paused.get(job.platform)
+    if queue is not None:
+        name = platforms.platform_name(job.platform)
+        if queue.reason == PauseReason.PAGE_CHANGED.value:
+            return f"{name}的发布页变了，发布队列已暂停，管理员恢复后自动开始"
+        return f"{name}的发布队列已被管理员暂停，恢复后自动开始"
     state = states.get(job.account_id) if job.account_id else None
     if state is None:
         return "账号已删除"
@@ -438,6 +464,7 @@ def _jobs_out(session: Session, ctx: WorkspaceContext, jobs: list[PublishJob]) -
         )
     }
     states = accounts.account_states(session, {j.account_id for j in jobs if j.account_id})
+    paused = _paused(session, ctx.workspace_id)
     allowed = accounts.granted_ids(session, ctx)
     names = identity.display_names(session, [j.created_by for j in jobs])
     now = utcnow()
@@ -468,7 +495,9 @@ def _jobs_out(session: Session, ctx: WorkspaceContext, jobs: list[PublishJob]) -
                 finished_at=job.finished_at,
                 attempts=job.attempts,
                 message=job.message,
-                waiting=_waiting(job, states, now),
+                reason=JobReason(job.reason) if job.reason in JobReason._value2member_map_ else None,
+                reason_step=job.reason_step if job.reason else None,
+                waiting=_waiting(job, states, paused, now),
                 receipt_url=job.receipt_url,
                 completed_by=job.completed_by,
                 can_act=allowed is None or (job.account_id is not None and job.account_id in allowed),
@@ -625,6 +654,7 @@ def get_job(session: Session, ctx: WorkspaceContext, job_id: uuid.UUID) -> JobDe
                 phase=Phase(a.phase),
                 outcome=a.outcome,
                 message=a.message,
+                step=a.step,
                 receipt_url=a.receipt_url,
                 exit_ip=a.exit_ip,
                 started_at=a.started_at,
@@ -939,6 +969,7 @@ def retry(session: Session, ctx: WorkspaceContext, job_id: uuid.UUID, data: JobR
     job.reviewed_attempt = data.reviewed_attempt
     job.completed_by = None
     job.finished_at = None
+    job.reason = job.reason_step = None
     job.message = "已重新排队"
     job.updated_at = utcnow()
     _release(session, job)
@@ -1077,7 +1108,7 @@ def claim(
     candidates = list(
         session.scalars(
             select(PublishJob)
-            .where(PublishJob.account_id.in_(candidates_accounts), _due(now))
+            .where(PublishJob.account_id.in_(candidates_accounts), _due(now), _platform_open())
             .order_by(func.coalesce(PublishJob.scheduled_at, PublishJob.created_at), PublishJob.position)
             .limit(20)
         )
@@ -1113,6 +1144,15 @@ def _due(now: datetime) -> Any:
     )
 
 
+def _platform_open() -> Any:
+    """The job's platform is not paused in its workspace."""
+    return ~exists().where(
+        PlatformQueue.workspace_id == PublishJob.workspace_id,
+        PlatformQueue.platform == PublishJob.platform,
+        PlatformQueue.resumed_at.is_(None),
+    )
+
+
 def _begin(
     session: Session, job: PublishJob, account_id: uuid.UUID, runner_id: uuid.UUID | None, now: datetime
 ) -> PublishAttempt | None:
@@ -1130,6 +1170,8 @@ def _begin(
             phase=Phase.READY.value,
             attempts=PublishJob.attempts + 1,
             message="执行中",
+            reason=None,
+            reason_step=None,
             updated_at=now,
         )
         .execution_options(synchronize_session=False)
@@ -1173,7 +1215,7 @@ def claim_official(
     candidates = list(
         session.scalars(
             select(PublishJob)
-            .where(PublishJob.account_id.in_(ready), _due(now))
+            .where(PublishJob.account_id.in_(ready), _due(now), _platform_open())
             .order_by(func.coalesce(PublishJob.scheduled_at, PublishJob.created_at), PublishJob.position)
             .limit(20)
         )
@@ -1309,6 +1351,36 @@ def _apply(session: Session, attempt: PublishAttempt, job: PublishJob, data: Rep
         _release(session, job)
         if job.account_id:
             accounts.login_lost(session, job.account_id, message or "发布时发现账号未登录", actor=actor)
+        return Ack(ok=True, stop=True)
+
+    if state == ReportState.PAGE_CHANGED and not submitted:
+        # The platform's page is not what the adapter knows, and nothing was sent: a plain failure,
+        # safe to retry once the adapter is updated. Repeated on several accounts, the platform's
+        # queue pauses.
+        step = " ".join((data.step or "").split())[:80] or "未知步骤"
+        job.status = JobStatus.FAILED.value
+        job.reason = JobReason.PAGE_CHANGED.value
+        job.reason_step = step
+        job.message = f"平台页面变了：{step}。没有发出，平台适配更新后可以重试"
+        job.finished_at = now
+        _end_attempt(attempt, ReportState.PAGE_CHANGED.value, message or job.message, now)
+        attempt.step = step
+        _release(session, job)
+        paused = job.account_id is not None and accounts.job_finished(
+            session, job.account_id, succeeded=False, reason=job.message
+        )
+        _audit(
+            session,
+            None,
+            "publish.failed",
+            job,
+            actor=actor,
+            reason=job.message,
+            code=JobReason.PAGE_CHANGED.value,
+            step=step,
+            paused=paused,
+        )
+        _watch_platform(session, job, step, now)
         return Ack(ok=True, stop=True)
 
     if state == ReportState.FAILED and not submitted:
@@ -1485,3 +1557,227 @@ def import_history(session: Session, ctx: WorkspaceContext, item: HistoryIn) -> 
     session.add(job)
     session.flush()
     return job.id
+
+
+# ---------------------------------------------------------------- platform queues
+
+
+def _paused(session: Session, workspace_id: uuid.UUID) -> dict[str, PlatformQueue]:
+    return {
+        q.platform: q
+        for q in session.scalars(
+            select(PlatformQueue).where(
+                PlatformQueue.workspace_id == workspace_id, PlatformQueue.resumed_at.is_(None)
+            )
+        )
+    }
+
+
+def _platform_attempts(workspace_id: uuid.UUID, platform: str, *columns: Any) -> Any:
+    return (
+        select(*columns)
+        .select_from(PublishAttempt)
+        .join(PublishJob, PublishJob.id == PublishAttempt.job_id)
+        .where(PublishJob.workspace_id == workspace_id, PublishJob.platform == platform)
+    )
+
+
+def page_changes(
+    session: Session, workspace_id: uuid.UUID, platform: str, now: datetime
+) -> list[tuple[uuid.UUID | None, str | None]]:
+    """The platform's page changes (account, step) that count towards pausing its queue: definite
+    ones (before submitting) within ``PAGE_CHANGE_WINDOW``, after its last successful post and its
+    last resume."""
+    since = now - PAGE_CHANGE_WINDOW
+    succeeded = session.scalar(
+        _platform_attempts(workspace_id, platform, PublishAttempt.ended_at)
+        .where(PublishAttempt.outcome == "succeeded", PublishAttempt.ended_at > since)
+        .order_by(PublishAttempt.ended_at.desc())
+        .limit(1)
+    )
+    queue = session.get(PlatformQueue, (workspace_id, platform))
+    for later in (succeeded, queue.resumed_at if queue else None):
+        if later is not None and later > since:
+            since = later
+    rows = session.execute(
+        _platform_attempts(workspace_id, platform, PublishJob.account_id, PublishAttempt.step).where(
+            PublishAttempt.outcome == ReportState.PAGE_CHANGED.value,
+            PublishAttempt.phase == Phase.READY.value,
+            PublishAttempt.ended_at > since,
+        )
+    ).all()
+    return [(row.account_id, row.step) for row in rows]
+
+
+def _watch_platform(session: Session, job: PublishJob, step: str, now: datetime) -> bool:
+    """After a page change: pause the platform's queue in the job's workspace when the page changed
+    often enough, on enough accounts (``PAGE_CHANGES_BEFORE_PAUSE``). True if it paused now; the
+    pause is recorded once, and the admins hear of it once (notifications)."""
+    queue = session.get(PlatformQueue, (job.workspace_id, job.platform))
+    if queue is not None and queue.resumed_at is None:
+        return False
+    session.flush()
+    found = page_changes(session, job.workspace_id, job.platform, now)
+    hit = {account_id for account_id, _ in found if account_id is not None}
+    if len(found) < PAGE_CHANGES_BEFORE_PAUSE or len(hit) < PAGE_CHANGE_ACCOUNTS:
+        return False
+    name = platforms.platform_name(job.platform)
+    hours = int(PAGE_CHANGE_WINDOW.total_seconds() // 3600)
+    message = (
+        f"平台页面变了：{step}。{hours} 小时内 {len(hit)} 个账号的 {len(found)} 次发布停在了平台页面上，"
+        f"已暂停{name}的发布队列。排队的发布会等着，适配更新后点「恢复」"
+    )[:300]
+    if not _pause(
+        session, job.workspace_id, job.platform, PauseReason.PAGE_CHANGED, message, step, None, now
+    ):
+        return False
+    audit.record(
+        session,
+        None,
+        "publish.platform_paused",
+        workspace_id=job.workspace_id,
+        actor="风控",
+        target_type="platform",
+        target_label=name,
+        details={
+            "platform": job.platform,
+            "code": PauseReason.PAGE_CHANGED.value,
+            "step": step,
+            "steps": sorted({s for _, s in found if s}),
+            "reports": len(found),
+            "accounts": len(hit),
+            "message": message,
+        },
+    )
+    return True
+
+
+def _pause(
+    session: Session,
+    workspace_id: uuid.UUID,
+    platform: str,
+    reason: PauseReason,
+    message: str,
+    step: str | None,
+    user_id: uuid.UUID | None,
+    now: datetime,
+) -> bool:
+    """Pause the platform's queue unless it is paused already. True if this call paused it (two
+    reports at once pause it once)."""
+    values: dict[str, Any] = {
+        "reason": reason.value,
+        "message": message[:300],
+        "step": step,
+        "paused_by": user_id,
+        "paused_at": now,
+        "resumed_at": None,
+    }
+    key = (workspace_id, platform)
+    queue = session.get(PlatformQueue, key)
+    if queue is None:
+        try:
+            with session.begin_nested():
+                session.add(PlatformQueue(workspace_id=workspace_id, platform=platform, **values))
+            return True
+        except IntegrityError:  # paused at the same moment by another report
+            queue = session.get(PlatformQueue, key)
+    if queue is None or queue.resumed_at is None:
+        return False
+    paused = session.execute(
+        update(PlatformQueue)
+        .where(
+            PlatformQueue.workspace_id == workspace_id,
+            PlatformQueue.platform == platform,
+            PlatformQueue.resumed_at.is_not(None),
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    session.expire(queue)
+    return paused.rowcount == 1  # type: ignore[attr-defined]
+
+
+def _pauses_out(
+    session: Session, workspace_id: uuid.UUID, rows: list[PlatformQueue]
+) -> list[PlatformPauseOut]:
+    if not rows:
+        return []
+    names = identity.display_names(session, [r.paused_by for r in rows])
+    waiting = dict(
+        session.execute(
+            select(PublishJob.platform, func.count())
+            .where(
+                PublishJob.workspace_id == workspace_id,
+                PublishJob.platform.in_([r.platform for r in rows]),
+                PublishJob.status.in_([JobStatus.QUEUED.value, JobStatus.SCHEDULED.value]),
+            )
+            .group_by(PublishJob.platform)
+        ).all()
+    )
+    return [
+        PlatformPauseOut(
+            platform=r.platform,
+            platform_name=platforms.platform_name(r.platform),
+            reason=PauseReason(r.reason)
+            if r.reason in PauseReason._value2member_map_
+            else PauseReason.MANUAL,
+            step=r.step,
+            message=r.message,
+            paused_at=r.paused_at,
+            paused_by_name=names.get(r.paused_by) if r.paused_by else None,
+            waiting=waiting.get(r.platform, 0),
+        )
+        for r in sorted(rows, key=lambda q: q.paused_at)
+    ]
+
+
+def list_pauses(session: Session, ctx: WorkspaceContext) -> list[PlatformPauseOut]:
+    """The platforms whose publishing queue is paused in this workspace."""
+    return _pauses_out(session, ctx.workspace_id, list(_paused(session, ctx.workspace_id).values()))
+
+
+def pause_platform(
+    session: Session, ctx: WorkspaceContext, platform: str, data: PlatformPauseIn
+) -> PlatformPauseOut:
+    """An admin pauses a platform's queue (its page changed, the platform is down…). Already paused:
+    nothing changes."""
+    platforms.platform(platform)
+    name = platforms.platform_name(platform)
+    message = data.reason.strip() or f"管理员暂停了{name}的发布队列"
+    if _pause(session, ctx.workspace_id, platform, PauseReason.MANUAL, message, None, ctx.user.id, utcnow()):
+        audit.record(
+            session,
+            ctx,
+            "publish.platform_paused",
+            target_type="platform",
+            target_label=name,
+            details={"platform": platform, "code": PauseReason.MANUAL.value, "message": message},
+        )
+        session.flush()
+    queue = session.get_one(PlatformQueue, (ctx.workspace_id, platform))
+    return _pauses_out(session, ctx.workspace_id, [queue])[0]
+
+
+def resume_platform(session: Session, ctx: WorkspaceContext, platform: str) -> None:
+    """An admin resumes a platform's queue: its due jobs start again. Page changes from before no
+    longer count towards the next pause. Not paused: nothing changes."""
+    platforms.platform(platform)
+    queue = session.get(PlatformQueue, (ctx.workspace_id, platform))
+    if queue is None or queue.resumed_at is not None:
+        return
+    [out] = _pauses_out(session, ctx.workspace_id, [queue])
+    queue.resumed_at = utcnow()
+    audit.record(
+        session,
+        ctx,
+        "publish.platform_resumed",
+        target_type="platform",
+        target_label=out.platform_name,
+        details={
+            "platform": platform,
+            "code": out.reason.value,
+            "paused_at": out.paused_at.isoformat(),
+            "waiting": out.waiting,
+        },
+    )
+    session.flush()

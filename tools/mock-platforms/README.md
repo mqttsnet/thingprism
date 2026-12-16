@@ -25,4 +25,8 @@ per platform in `SETTINGS` in `static/mock.js`). What was chosen is sent with th
 and `settings`, so tests can check what the adapter set. The 快手 page has no AI declaration on
 purpose: the adapter must hand that to a person instead of guessing.
 
+In the `page-changed` mode a site's upload input no longer says which files it takes, the way a
+redesign breaks what an adapter looks for: the adapter must report a page change (`PageChanged`)
+rather than hand the page to a person, and nothing must be sent.
+
 When a platform changes its page and an adapter is updated, update these pages in the same change.

@@ -35,6 +35,10 @@ PROBLEMS: dict[str, tuple[str, str]] = {
     "logged_out": ("登录失效", "账号需要重新登录，登录后任务会继续。"),
     "interrupted": ("执行中断", "执行节点停止或失联；不确定有没有发出的任务交给人核对。"),
     "blocked": ("代理出口变化", "代理的出口地址和上次不同，按设置停止了发布。"),
+    "page_changed": (
+        "平台页面变了",
+        "平台改了发布页，执行节点找不到要填的地方，没有发出。多个账号遇到时会暂停这个平台的队列，适配更新后重试。",
+    ),
 }
 PENDING = {JobStatus.SCHEDULED, JobStatus.QUEUED, JobStatus.RUNNING}
 WORKS_SHOWN = 100

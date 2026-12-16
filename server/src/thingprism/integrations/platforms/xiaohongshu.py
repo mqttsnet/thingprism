@@ -10,9 +10,11 @@ from .base import (
     Control,
     Handoff,
     Hooks,
+    PageChanged,
     PostInput,
     Receipt,
     guard,
+    page_path,
     receipt,
     set_cover,
     set_options,
@@ -59,7 +61,7 @@ class Xiaohongshu(Adapter):
             return "发布成功"
         return None
 
-    def publish(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
+    def fill(self, page: "Page", post: PostInput, hooks: Hooks) -> Receipt:
         video = post.format == "video"
         if video and post.video is None:
             raise Handoff("视频笔记缺少视频")
@@ -78,7 +80,7 @@ class Xiaohongshu(Adapter):
         file_input = unique_input(page.locator(f"input[type=file][accept*='{accept}']"), 12, "上传入口")
         files = [str(post.video)] if video else [str(p) for p in post.images]
         if len(files) > 1 and not file_input.evaluate("e => e.multiple"):
-            raise Handoff("上传入口只能选一个文件，请手动上传图片")
+            raise PageChanged("上传入口", f"只能选一个文件，页面 {page_path(page)}")
         hooks.progress("上传视频" if video else f"上传 {len(files)} 张图片")
         file_input.set_input_files(files, timeout=30_000)
 
@@ -106,6 +108,10 @@ class Xiaohongshu(Adapter):
 
         button = page.get_by_role("button", name=re.compile(r"^\s*发布\s*$")).filter(visible=True)
         if not wait_until(lambda: button.count() == 1 and button.first.is_enabled(), 30, 0.5):
+            buttons = button.count()
+            if buttons != 1:
+                found = "没有找到" if buttons == 0 else f"找到 {buttons} 个"
+                raise PageChanged("发布按钮", f"素材已处理完，{found}，页面 {page_path(page)}")
             raise Handoff("发布按钮不可用，请在平台上查看")
 
         def check() -> None:

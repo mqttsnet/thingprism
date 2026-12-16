@@ -1,11 +1,13 @@
-"""Command line: ``thingprism api | all | runner | migrate | users | openapi``.
+"""Command line: ``thingprism api | all | runner | migrate | users | backup | restore | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
 process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
 server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
 ``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
 sign-in turned off) from the server's own shell, e.g.
-``docker exec -it thingprism thingprism users reset-password me@example.com``.
+``docker exec -it thingprism thingprism users reset-password me@example.com``. ``backup`` writes
+the whole installation into one archive while the server runs; ``restore`` puts one back into an
+installation without data, with the server stopped (``thingprism.backup``).
 """
 
 import argparse
@@ -24,7 +26,7 @@ from pathlib import Path
 import uvicorn
 
 from thingprism import __version__
-from thingprism.core import migrate
+from thingprism.core import datalock, migrate
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
 
@@ -97,6 +99,42 @@ def main(argv: list[str] | None = None) -> None:
     role.add_argument("email")
     role.add_argument("role", choices=["superadmin", "admin", "user"])
 
+    backup = commands.add_parser(
+        "backup",
+        help="write the database, files, this machine's browser profiles and the secret key into one archive "
+        "(the server can keep running)",
+    )
+    backup.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="file or folder to write to (default: <data folder>/backups/); - writes to standard output",
+    )
+    backup.add_argument(
+        "--without-secret-key",
+        action="store_true",
+        help="leave out the generated secret key (restoring then needs THINGPRISM_SECRET_KEY set to it)",
+    )
+    backup.add_argument(
+        "--without-environments", action="store_true", help="leave out the browser profiles (account logins)"
+    )
+    restore = commands.add_parser(
+        "restore", help="restore a backup into an installation without data (stop the server first)"
+    )
+    restore.add_argument("archive", help="the backup file; - reads standard input")
+    restore.add_argument(
+        "--replace",
+        action="store_true",
+        help="move the data already here (SQLite database, files, browser profiles) to "
+        "<data folder>/backups/before-restore-<time>/ first",
+    )
+    restore.add_argument(
+        "--ignore-secret-key",
+        action="store_true",
+        help="restore even though the secret key differs from the backup's (stored credentials must then be "
+        "entered again)",
+    )
+
     openapi = commands.add_parser("openapi", help="write the OpenAPI document")
     openapi.add_argument("--output", type=Path, default=None)
 
@@ -133,6 +171,10 @@ def _run(args: argparse.Namespace) -> None:
         _import_legacy(args)
     elif args.command == "users":
         _users(args)
+    elif args.command == "backup":
+        _backup(args)
+    elif args.command == "restore":
+        _restore(args)
 
 
 APP = "thingprism.app:create_app"
@@ -148,6 +190,8 @@ def _serve(args: argparse.Namespace) -> None:
     settings = Settings()
     host = args.host or settings.host
     port = args.port or settings.port
+    # Held until the process ends: ``thingprism restore`` refuses to run under a live server.
+    _lock = datalock.hold_shared(settings.data_dir)
     if args.reload:
         uvicorn.run(
             APP,
@@ -292,6 +336,78 @@ def _users(args: argparse.Namespace) -> None:
         except AppError as exc:
             session.rollback()
             raise SystemExit(exc.message) from None
+
+
+def _backup(args: argparse.Namespace) -> None:
+    from thingprism import backup
+
+    settings = Settings()
+    to_stdout = args.output == "-"
+    out = sys.stderr if to_stdout else sys.stdout
+    if to_stdout and sys.stdout.isatty():
+        raise SystemExit("备份是二进制文件，不能直接输出到终端。用 -o 文件名，或把输出重定向到文件。")
+    try:
+        report = backup.create(
+            settings,
+            None if to_stdout or args.output is None else Path(args.output),
+            stream=sys.stdout.buffer if to_stdout else None,
+            secret_key=not args.without_secret_key,
+            environments=not args.without_environments,
+        )
+    except backup.BackupError as exc:
+        raise SystemExit(str(exc)) from None
+    if report.path is not None:
+        size = (
+            f"{report.size / (1 << 20):.1f} MB" if report.size >= 1 << 20 else f"{report.size / 1024:.0f} KB"
+        )
+        print(f"备份已写到 {report.path}（{size}）", file=out)
+    print(f"数据库：{report.tables} 张表，{report.rows} 行（结构版本 {report.revision}）", file=out)
+    print(f"素材文件：{report.blobs} 个", file=out)
+    if report.missing_blobs:
+        print(f"注意：{len(report.missing_blobs)} 个素材文件在数据目录里找不到，没有备份。", file=out)
+    print(f"浏览器环境：{report.environments} 个", file=out)
+    if report.environments_in_use:
+        print(
+            f"注意：{report.environments_in_use} 个环境的浏览器正开着，它们的副本可能缺少最近几秒的改动。",
+            file=out,
+        )
+    if report.unknown_tables:
+        names = ", ".join(report.unknown_tables)
+        print(f"注意：数据库里这些表不是 ThingPrism 的，没有备份：{names}", file=out)
+    if report.secret_key:
+        print("服务密钥：已包含。这个文件能解开保存的密码和登录状态，请妥善保管。", file=out)
+    else:
+        print("服务密钥：未包含。恢复时要把 THINGPRISM_SECRET_KEY 设成同一个密钥。", file=out)
+
+
+def _restore(args: argparse.Namespace) -> None:
+    from thingprism import backup
+
+    settings = Settings()
+    source = sys.stdin.buffer if args.archive == "-" else Path(args.archive)
+    try:
+        report = backup.restore(
+            settings, source, replace=args.replace, ignore_secret_key=args.ignore_secret_key
+        )
+    except backup.BackupError as exc:
+        raise SystemExit(str(exc)) from None
+    print(f"已恢复 ThingPrism {report.version} 在 {report.created_at} 做的备份。")
+    print(f"数据库：{report.tables} 张表，{report.rows} 行")
+    if report.migrated_to:
+        print(f"数据库结构已从 {report.revision} 升级到 {report.migrated_to}。")
+    print(f"素材文件：{report.blobs} 个；浏览器环境：{report.environments} 个")
+    if report.missing_blobs:
+        print(f"注意：备份时就缺少 {len(report.missing_blobs)} 个素材文件，用到它们的图片会打不开。")
+    if report.key is backup.KeyOutcome.RESTORED:
+        print(f"服务密钥：已从备份恢复到 {settings.data_dir / 'secret-key'}。")
+    elif report.key is backup.KeyOutcome.IGNORED:
+        print(
+            "注意：服务密钥和备份时不同。保存的模型 Key、平台授权、代理和邮件密码要重新填写，"
+            "两步验证要重新开启。"
+        )
+    if report.moved_aside is not None:
+        print(f"原来的数据已挪到 {report.moved_aside}。")
+    print("现在可以启动 ThingPrism。")
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:

@@ -115,7 +115,7 @@ flowchart LR
 | **チーム** | ワークスペースと 5 つのロール（オーナー、管理者、運用、編集、閲覧）。招待リンク、アカウント単位の権限付与、操作ログ |
 | **メール** | 管理者が任意の SMTP メールボックスを設定（QQ メール、163、Tencent Exmail、Alibaba Cloud、Gmail、Outlook のプリセットあり）。招待をメールで送り、投稿の失敗や未確認、ログインが必要なアカウント、オフラインの実行ノード、新しいメンバーを短いまとめメールで知らせます。受け取る内容は各自で選べます |
 | **振り返り** | 作品・アカウントごとの結果、失敗理由と対処のアドバイス。未接続のプラットフォーム指標は推定せず「未接続」と表示 |
-| **保守** | 匿名化した診断パッケージ、マイグレーション前の SQLite 自動バックアップ、アップグレードのリハーサル、旧アプリからの読み取り専用インポート |
+| **保守** | 匿名化した診断パッケージ、バックアップと復元（`thingprism backup` / `restore`）、マイグレーション前の SQLite 自動バックアップ、アップグレードのリハーサル、旧アプリからの読み取り専用インポート |
 | **デプロイ** | linux/amd64・linux/arm64 の Docker イメージ（SQLite または PostgreSQL）と、macOS・Windows・Linux 向けデスクトップアプリ |
 
 ## 技術スタック
@@ -210,7 +210,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先に `/data/backups/` へバックアップを書き出します。PostgreSQL ではアップグレード前に `pg_dump` でバックアップしてください。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、直前のリリース（SQLite と PostgreSQL）と、それ以前に公開したすべてのイメージからのアップグレードを検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先にデータベースを `/data/backups/` へバックアップします。素材ファイルやブラウザ環境も含めてバックアップする場合や PostgreSQL の場合は、アップグレード前に `thingprism backup` を実行してください（下記）。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、直前のリリース（SQLite と PostgreSQL）と、それ以前に公開したすべてのイメージからのアップグレードを検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+
+**バックアップと復元**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` で、サーバーを止めずにデータベース、素材ファイル、このマシンのブラウザ環境、自動生成されたサービスキーを 1 つのファイルに書き出します（SQLite と PostgreSQL のどちらでも使え、互いに復元できます）。データのないインストールに復元するには、`docker compose stop thingprism` のあと `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz` を実行し、`docker compose up -d` で起動します。このファイルで保存済みのパスワードやログイン状態を開けるため、大切に保管してください。詳しくは[リリースと保守](docs/release-maintenance.md)の「备份与恢复」を参照してください。
 
 ### デスクトップアプリ（macOS・Windows・Linux）
 

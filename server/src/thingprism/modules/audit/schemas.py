@@ -71,6 +71,8 @@ ACTION_LABELS: dict[str, str] = {
     "publish.unknown": "结果未知，待核对",
     "publish.ready": "已填好，等成员发布",
     "publish.confirmed": "人工核对",
+    "publish.platform_paused": "暂停平台发布队列",
+    "publish.platform_resumed": "恢复平台发布队列",
     "publish.metrics_entered": "手填平台数据",
     "publish.metrics_imported": "导入平台数据",
     "settings.models_changed": "修改模型配置",

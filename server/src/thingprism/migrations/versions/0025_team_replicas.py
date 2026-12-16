@@ -1,8 +1,8 @@
 """team replicas: the scheduler lease, rate limit counts shared by every API process, and the
 screens of browser sessions in the database (PostgreSQL)
 
-Revision ID: 0024
-Revises: 0023
+Revision ID: 0025
+Revises: 0024
 Create Date: 2026-12-16
 """
 
@@ -13,8 +13,8 @@ from alembic import op
 
 import thingprism.core.db
 
-revision: str = "0024"
-down_revision: str | None = "0023"
+revision: str = "0025"
+down_revision: str | None = "0024"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

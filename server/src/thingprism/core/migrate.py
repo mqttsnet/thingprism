@@ -166,6 +166,31 @@ def _upgrade(engine: Engine, backup_dir: Path | None, build: str | None) -> str 
     return backup
 
 
+def create_schema(connection: Connection, revision: str) -> None:
+    """Create the tables of an empty database as they were at ``revision`` (restoring a backup).
+
+    Runs in the connection's transaction, which the caller commits.
+    """
+    config = alembic_config(connection.engine.url.render_as_string(hide_password=False))
+    config.attributes["connection"] = connection
+    command.upgrade(config, revision)
+
+
+def read_history(connection: Connection) -> list[dict[str, object]]:
+    """The migration history table's rows, oldest revision first."""
+    if not inspect(connection).has_table(HISTORY):
+        return []
+    rows = connection.execute(select(_history).order_by(_history.c.revision)).mappings()
+    return [dict(row) for row in rows]
+
+
+def write_history(connection: Connection, rows: list[dict[str, object]]) -> None:
+    """Put back the history rows of a restored database."""
+    _history.create(connection, checkfirst=True)
+    if rows:
+        connection.execute(_history.insert(), rows)
+
+
 def _recorded(connection: Connection) -> dict[str, _Applied]:
     """The history table by revision, empty when there is none yet."""
     if not inspect(connection).has_table(HISTORY):

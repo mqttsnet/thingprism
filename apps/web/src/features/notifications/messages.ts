@@ -21,6 +21,7 @@ export default defineMessages({
         publish_done: { label: '发布成功', description: '你创建的发布、你负责的账号发出去了' },
         account_problem: { label: '账号需要登录或验证', description: '你负责的账号；管理员收到全部' },
         runner_offline: { label: '执行节点离线', description: '只发给管理员和所有者' },
+        platform_paused: { label: '平台的发布队列暂停了', description: '平台页面变了等原因，只发给管理员和所有者' },
         member_joined: { label: '有人通过邀请加入', description: '只发给管理员和所有者' },
         membership: { label: '你的角色变化', description: '管理员修改了你在这个工作区的角色' },
         agent_approval: { label: 'AI 任务等你确认', description: '你发起的 AI 任务要发布或修改时' },
@@ -251,6 +252,7 @@ export default defineMessages({
           description: 'Accounts you look after; admins get all of them',
         },
         runner_offline: { label: 'A runner went offline', description: 'Admins and owners only' },
+        platform_paused: { label: "A platform's publishing paused", description: 'Its page changed, for example; admins and owners only' },
         member_joined: { label: 'Someone joined by invitation', description: 'Admins and owners only' },
         membership: { label: 'Your role changed', description: 'An admin changed your role in this workspace' },
         agent_approval: {

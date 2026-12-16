@@ -115,7 +115,7 @@ flowchart LR
 | **팀** | 워크스페이스와 다섯 가지 역할(소유자, 관리자, 운영, 편집, 읽기 전용). 초대 링크, 계정별 권한 부여, 작업 기록 |
 | **이메일** | 관리자가 SMTP 메일함을 연결(QQ 메일, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook 프리셋 제공). 초대를 메일로 보내고, 게시 실패·미확인, 로그인이 필요한 계정, 오프라인 실행 노드, 새 멤버를 짧은 요약 메일로 알립니다. 받을 알림은 각자 선택합니다 |
 | **회고** | 작품·계정별 결과, 실패 사유와 조치 안내. 연결되지 않은 플랫폼 지표는 추정하지 않고 '미연결'로 표시 |
-| **유지보수** | 민감 정보를 가린 진단 패키지, 마이그레이션 전 SQLite 자동 백업, 업그레이드 리허설, 이전 앱 데이터 읽기 전용 가져오기 |
+| **유지보수** | 민감 정보를 가린 진단 패키지, 백업과 복원(`thingprism backup` / `restore`), 마이그레이션 전 SQLite 자동 백업, 업그레이드 리허설, 이전 앱 데이터 읽기 전용 가져오기 |
 | **배포** | linux/amd64, linux/arm64 Docker 이미지(SQLite 또는 PostgreSQL)와 macOS·Windows·Linux 데스크톱 앱 |
 
 ## 기술 스택
@@ -210,7 +210,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 `/data/backups/`에 백업을 남기고, PostgreSQL은 업그레이드 전에 `pg_dump`로 백업하세요. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 직전 릴리스(SQLite와 PostgreSQL)와 그 이전에 공개한 모든 이미지에서의 업그레이드를 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. 소재 파일과 브라우저 환경까지 백업하려면, 또는 PostgreSQL을 쓴다면 업그레이드 전에 `thingprism backup`을 실행하세요(아래 참고). `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 직전 릴리스(SQLite와 PostgreSQL)와 그 이전에 공개한 모든 이미지에서의 업그레이드를 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+
+**백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스, 소재 파일, 이 컴퓨터의 브라우저 환경, 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 이 파일로 저장된 비밀번호와 로그인 상태를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
 
 ### 데스크톱 앱(macOS, Windows, Linux)
 
