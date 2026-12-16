@@ -745,8 +745,9 @@ class ModelRequest:
 
 
 def recover(session: Session) -> int:
-    """At startup no worker is alive: running tasks go back to the queue (their last finished step
-    is saved; a model request in flight is simply made again)."""
+    """When this process takes over the scheduled work (at startup, or from a replica that stopped),
+    no worker is alive: running tasks go back to the queue (their last finished step is saved; a
+    model request in flight is simply made again)."""
     result = session.execute(
         update(AgentTask)
         .where(AgentTask.status == TaskStatus.RUNNING.value)

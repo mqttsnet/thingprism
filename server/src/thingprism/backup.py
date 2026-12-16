@@ -24,6 +24,7 @@ The archive holds what opens the stored credentials and the accounts' logins: it
 as the data folder itself.
 """
 
+import base64
 import contextlib
 import enum
 import gzip
@@ -53,6 +54,7 @@ from sqlalchemy import (
     Column,
     Connection,
     Engine,
+    LargeBinary,
     MetaData,
     String,
     Table,
@@ -114,6 +116,10 @@ CACHE_DIRS = frozenset(
 LOCKS = frozenset({"SingletonLock", "SingletonCookie", "SingletonSocket"})
 """Chromium's markers of a profile in use (links and a socket): never copied."""
 
+TRANSIENT_TABLES = frozenset({"server_leases", "rate_limit_hits", "browser_screens"})
+"""Rows that only matter to the server processes running now (the scheduler lease, rate limit
+counts, remote-takeover screens): left out of backups. The tables themselves are restored empty."""
+
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _TABLE_MEMBER = re.compile(r"database/([a-z0-9_]+)\.jsonl")
 _BLOB_MEMBER = re.compile(r"blobs/([0-9a-f]{2})/([0-9a-f]{2})/([0-9a-f]{64})")
@@ -132,6 +138,7 @@ _KINDS: tuple[tuple[type[TypeEngine[Any]], str], ...] = (
     (Boolean, "bool"),
     (Integer, "int"),  # BigInteger is an Integer
     (String, "str"),  # Text and Enum are Strings
+    (LargeBinary, "bytes"),
 )
 _RESTORE_TYPES: dict[str, Callable[[], TypeEngine[Any]]] = {
     "datetime": UTCDateTime,
@@ -140,6 +147,7 @@ _RESTORE_TYPES: dict[str, Callable[[], TypeEngine[Any]]] = {
     "bool": Boolean,
     "int": BigInteger,
     "str": String,
+    "bytes": LargeBinary,
 }
 
 
@@ -170,6 +178,8 @@ def _encode(kind: str, value: Any) -> Any:
         return str(value)
     if kind == "datetime":
         return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
+    if kind == "bytes":
+        return base64.b64encode(value).decode()
     if isinstance(value, enum.Enum):
         return value.value
     return value
@@ -185,6 +195,8 @@ def _decode(kind: str, value: Any) -> Any:
     if kind == "json":
         parsed = json.loads(value)
         return JSON.NULL if parsed is None else parsed
+    if kind == "bytes":
+        return base64.b64decode(value)
     return value
 
 
@@ -343,7 +355,11 @@ def _write(
         with tempfile.TemporaryDirectory(prefix=".backup-", dir=settings.data_dir) as work:
             for table, spec in zip(tables, specs, strict=True):
                 dump = Path(work) / f"{table.name}.jsonl"
-                rows[table.name] = _dump_table(connection, table, spec, dump, blob_digests)
+                if table.name in TRANSIENT_TABLES:
+                    dump.write_text("")
+                    rows[table.name] = 0
+                else:
+                    rows[table.name] = _dump_table(connection, table, spec, dump, blob_digests)
                 _add_file(tar, f"database/{table.name}.jsonl", dump)
                 dump.unlink()
         report.tables = len(tables)

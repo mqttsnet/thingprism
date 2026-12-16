@@ -121,6 +121,8 @@ def _rows(url: str) -> dict[str, list[list[Any]]]:
         with engine.connect() as connection:
             result: dict[str, list[list[Any]]] = {}
             for table in Base.metadata.sorted_tables:
+                if table.name in backup.TRANSIENT_TABLES:
+                    continue
                 spec = backup._spec(table)
                 query = select(*(backup._read_expression(table.c[n], k) for n, k in spec["columns"]))
                 rows = connection.execute(query.order_by(*table.primary_key.columns))

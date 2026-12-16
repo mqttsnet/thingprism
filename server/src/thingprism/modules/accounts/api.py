@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
@@ -247,8 +248,8 @@ def _environment(account: AccountOut, **change: uuid.UUID | None) -> Environment
 # ---------------------------------------------------------------- browser sessions
 
 
-def _with_page(out: BrowserSessionOut, hub: SessionHub) -> BrowserSessionOut:
-    _, seq, meta = hub.frame(out.id)
+def _with_page(session: Session, out: BrowserSessionOut, hub: SessionHub) -> BrowserSessionOut:
+    seq, meta = hub.page(session, out.id)
     return out.model_copy(
         update={"page_title": meta.title or None, "frame_seq": seq, "url": meta.url or out.url}
     )
@@ -268,7 +269,7 @@ def start_session(ctx: Operator, session: DB, account_id: uuid.UUID, data: Sessi
 
 @router.get("/browser-sessions/{session_id}", operation_id="getBrowserSession")
 def get_session(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub) -> BrowserSessionOut:
-    return _with_page(service.get_session(session, ctx, session_id), hub)
+    return _with_page(session, service.get_session(session, ctx, session_id), hub)
 
 
 @router.get(
@@ -280,8 +281,8 @@ def get_session(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub) -> 
 def get_frame(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub, after: int = 0) -> Response:
     """The page as the runner sees it (JPEG). ``after``: the frame number the viewer already has."""
     service.check_session_access(session, ctx, session_id)
-    jpeg, seq, _ = hub.frame(session_id)
-    if jpeg is None or seq <= after:
+    jpeg, seq = hub.frame(session, session_id, after)
+    if jpeg is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
     return Response(
         jpeg, media_type="image/jpeg", headers={"X-Frame-Seq": str(seq), "Cache-Control": "no-store"}
@@ -303,15 +304,15 @@ def send_input(ctx: Operator, session: DB, session_id: uuid.UUID, data: InputBat
             raise AppError("不支持这个按键", code="key_not_allowed", details={"key": action.key})
         if action.type in ("click", "dblclick", "scroll") and (action.x is None or action.y is None):
             raise AppError("缺少点击位置", code="missing_position")
-    hub.add_input(session_id, data.actions)
+    hub.add_input(session, session_id, data.actions)
 
 
 @router.post("/browser-sessions/{session_id}/close", operation_id="closeBrowserSession")
 def close_session(ctx: Operator, session: DB, session_id: uuid.UUID, hub: Hub) -> BrowserSessionOut:
     service.check_session_access(session, ctx, session_id)
     service.end_session(session, ctx, session_id, "成员已关闭")
-    hub.close(session_id)
-    return _with_page(service.get_session(session, ctx, session_id), hub)
+    hub.close(session, session_id)
+    return _with_page(session, service.get_session(session, ctx, session_id), hub)
 
 
 # ---------------------------------------------------------------- proxies

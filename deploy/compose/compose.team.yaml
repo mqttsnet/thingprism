@@ -8,6 +8,8 @@
 # the `thingprism runner --server … --token …` command to start it. Set
 # THINGPRISM_EMBEDDED_RUNNER=false to publish only through those. Put an HTTPS reverse proxy in
 # front and set THINGPRISM_COOKIE_SECURE=true before exposing it beyond localhost.
+#
+# Several replicas of the service behind a load balancer: add compose.team.replicas.yaml.
 
 name: thingprism-team
 
@@ -30,6 +32,9 @@ services:
   thingprism:
     image: ${THINGPRISM_IMAGE:-mqttsnet/thingprism:latest}
     restart: unless-stopped
+    # Time to finish open requests (runners wait up to 15 s for work) and hand the background work
+    # over; stopped sooner, the next start waits for the scheduler lease to run out (30 s).
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy

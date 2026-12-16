@@ -94,7 +94,7 @@ flowchart LR
   WORKER -- 공식 API --> OVERSEAS(["해외 플랫폼"])
 ```
 
-모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
+모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. 팀 모드에서는 이 프로세스를 로드 밸런서 뒤에서 여러 레플리카로 실행할 수 있습니다. 각 레플리카가 API와 웹 UI를 제공하고, 예약 처리와 내장 실행 노드는 데이터베이스의 스케줄러 리스를 가진 레플리카에서만 실행됩니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
 
 ## 주요 기능
 
@@ -178,6 +178,14 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
 직접 빌드한 이미지를 쓰려면 `THINGPRISM_IMAGE=thingprism:local`을 설정하세요. 서비스는 기본적으로 `127.0.0.1:8736`에서만 수신합니다. 다른 컴퓨터에서 접속하려면 앞단에 HTTPS 리버스 프록시를 두고 `THINGPRISM_BIND=0.0.0.0`과 `THINGPRISM_COOKIE_SECURE=true`를 설정하세요.
+
+**여러 레플리카.** `deploy/compose/compose.team.replicas.yaml`을 함께 지정하면 같은 주소의 nginx 뒤에서 서비스를 `THINGPRISM_REPLICAS`(기본 2)개 실행합니다.
+
+```bash
+docker compose -f deploy/compose/compose.team.yaml -f deploy/compose/compose.team.replicas.yaml up -d
+```
+
+레플리카는 데이터베이스와 데이터 볼륨을 함께 쓰고, 원격 실행 노드와 원격 조작을 포함해 어떤 요청이든 어느 레플리카나 응답할 수 있습니다. 가입 횟수 제한은 모든 레플리카를 합쳐 셉니다. 백그라운드 작업(메일, AI 작업, 공식 API 게시, 로그인 확인, 내장 실행 노드)은 스케줄러 리스를 가진 레플리카 하나에서만 실행됩니다. 그 레플리카가 멈추면 다른 레플리카가 이어받습니다. 정상 종료라면 5초 안에, 비정상 종료라면 그 리스의 기한(30초)이 지난 뒤입니다. 업그레이드할 때는 이미지를 받은 뒤 `thingprism` 서비스를 멈추고 다시 시작해, 서로 다른 버전의 레플리카가 동시에 동작하지 않게 하세요.
 
 모델과 검색 서비스의 API Key는 서비스 키로 암호화해 저장합니다. `THINGPRISM_SECRET_KEY`(16자 이상)나 `THINGPRISM_SECRET_KEY_FILE`을 설정하지 않으면 `/data/secret-key`에 생성되므로 데이터 볼륨과 함께 백업하세요. 키가 바뀌면 관리자가 API Key를 다시 입력해야 합니다.
 

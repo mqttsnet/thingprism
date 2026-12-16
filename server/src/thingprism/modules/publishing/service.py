@@ -22,6 +22,7 @@ accounts in a short while, so one change does not fail account after account.
 import hashlib
 import json
 import uuid
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -1436,9 +1437,17 @@ def _interrupt(session: Session, job: PublishJob, message: str, actor: str) -> N
     _audit(session, None, "publish.unknown", job, actor=actor, state="interrupted")
 
 
-def recover_after_restart(session: Session) -> int:
-    """Every job still running when the server stopped becomes awaiting confirmation (R4)."""
-    jobs = list(session.scalars(select(PublishJob).where(PublishJob.status == JobStatus.RUNNING.value)))
+def recover_after_restart(session: Session, runner_ids: Collection[uuid.UUID] | None = None) -> int:
+    """Every job still running when the server stopped becomes awaiting confirmation (R4). With
+    ``runner_ids``, only the jobs that ran in the stopped process: on those runners, or published by
+    the server itself through an official API."""
+    query = select(PublishJob).where(PublishJob.status == JobStatus.RUNNING.value)
+    if runner_ids is not None:
+        query = query.join(
+            PublishAttempt,
+            and_(PublishAttempt.job_id == PublishJob.id, PublishAttempt.attempt_no == PublishJob.attempts),
+        ).where(or_(PublishAttempt.runner_id.is_(None), PublishAttempt.runner_id.in_(list(runner_ids))))
+    jobs = list(session.scalars(query))
     for job in jobs:
         _interrupt(session, job, "上次执行时服务重启了", "系统")
     session.flush()

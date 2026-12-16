@@ -3,12 +3,13 @@
 import logging
 import os
 import secrets
+import time
 from functools import cached_property
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("thingprism")
@@ -58,6 +59,13 @@ class Settings(BaseSettings):
 
     runner_max_browsers: int = 3
     """Browser environments a runner keeps open at the same time."""
+
+    scheduler_lease_seconds: float = Field(default=30, ge=1)
+    """Team mode with several API processes: the background work (mail, AI tasks, the sweeper,
+    official publishing, this server's runner) runs in the one holding the scheduler lease, which
+    renews it every sixth of this time; the others look as often. When the holder stops cleanly,
+    another takes over at its next look; when it crashes, once this long has passed since its last
+    renewal."""
 
     notify_delay_seconds: float = 120
     """How long a member's notifications wait before going out together in one mail."""
@@ -219,11 +227,20 @@ class Settings(BaseSettings):
         else:
             path = self.data_dir / "secret-key"
             if not path.exists():
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w") as out:
-                    out.write(secrets.token_urlsafe(48) + "\n")
-                log.warning("Generated a secret key in %s. Back it up with the data volume.", path)
+                try:
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    pass  # a replica starting at the same time on the same volume made it
+                else:
+                    with os.fdopen(fd, "w") as out:
+                        out.write(secrets.token_urlsafe(48) + "\n")
+                    log.warning("Generated a secret key in %s. Back it up with the data volume.", path)
             value = path.read_text().strip()
+            for _ in range(20):  # still being written by that replica
+                if value:
+                    break
+                time.sleep(0.1)
+                value = path.read_text().strip()
             source = str(path)
         if len(value) < MIN_SECRET_LENGTH:
             raise ValueError(f"The secret key from {source} must be at least {MIN_SECRET_LENGTH} characters")

@@ -1,6 +1,6 @@
 """The thread that moves AI tasks forward (see ``service``): it starts scheduled tasks, claims queued
 ones and works each in a small pool until it waits for a member or ends. Model requests are made
-outside any transaction."""
+outside any transaction. It runs in the process holding the scheduler lease (``core/lease.py``)."""
 
 import logging
 import threading
@@ -100,8 +100,10 @@ class AgentRunner:
     def _steps(self, task_id: uuid.UUID) -> None:
         while True:
             if self._stop.is_set():
-                with self._factory.begin() as session:
-                    service.interrupted(session, task_id)
+                # Stopped (shutdown, or another process took the scheduled work over): the task stays
+                # running until the process that runs the work next puts it back in the queue
+                # (``service.recover``). Writing it here could race that process, which may have
+                # picked it up already.
                 return
             with self._factory.begin() as session:
                 request = service.advance(session, task_id, self.deps)
@@ -119,9 +121,13 @@ class AgentRunner:
             except LLMError as exc:
                 if exc.detail:
                     log.info("model request failed (%s, %s): %s", exc.kind, exc.status, exc.detail)
+                if self._stop.is_set():
+                    return
                 with self._factory.begin() as session:
                     service.model_failed(session, task_id, f"model_{exc.kind}", exc.message)
                 return
+            if self._stop.is_set():
+                return  # the answer is dropped; the request is made again when the task goes on
             with self._factory.begin() as session:
                 service.record_answer(
                     session, task_id, answer, duration_ms=int((time.perf_counter() - started) * 1000)

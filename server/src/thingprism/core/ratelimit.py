@@ -1,41 +1,80 @@
-"""A small in-process rate limit for public endpoints (sign-up). Each API process keeps its own
-counts, so with several replicas the limit applies per replica."""
+"""A rate limit for public endpoints (sign-up), counted in the database so that every API process of
+an installation enforces the same limit: with several replicas a client gets ``limit`` tries in all,
+not ``limit`` per replica."""
 
 import math
-import threading
-import time
-from collections import deque
+import uuid
+from datetime import datetime, timedelta
+
+from sqlalchemy import Index, String, delete, select
+from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
+
+from .db import Base, utcnow
+from .ids import uuid7
+
+
+class RateLimitHit(Base):
+    """One counted request (a sign-up, an emailed code) by a client. Kept for the limit's window."""
+
+    __tablename__ = "rate_limit_hits"
+    __table_args__ = (Index("ix_rate_limit_hits_bucket_subject_at", "bucket", "subject", "at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    bucket: Mapped[str] = mapped_column(String(40))
+    """Which limit counted it (``register``, ``code``)."""
+    subject: Mapped[str] = mapped_column(String(200))
+    """Who was counted, e.g. the client's address."""
+    at: Mapped[datetime]
 
 
 class RateLimit:
-    def __init__(self, limit: int, window_seconds: float) -> None:
+    """At most ``limit`` hits per key within ``window_seconds``."""
+
+    def __init__(
+        self, factory: sessionmaker[Session], bucket: str, limit: int, window_seconds: float
+    ) -> None:
+        self._factory = factory
+        self.bucket = bucket
         self.limit = limit
-        self.window = window_seconds
-        self._hits: dict[str, deque[float]] = {}
-        self._lock = threading.Lock()
+        self.window = timedelta(seconds=window_seconds)
 
     def wait(self, key: str) -> int:
         """Seconds until ``key`` may go again; 0 if it may go now."""
-        with self._lock:
-            hits = self._prune(key, time.monotonic())
-            if len(hits) < self.limit:
-                return 0
-            return max(1, math.ceil(hits[0] + self.window - time.monotonic()))
+        now = utcnow()
+        with self._factory() as session:
+            recent = session.scalars(
+                select(RateLimitHit.at)
+                .where(
+                    RateLimitHit.bucket == self.bucket,
+                    RateLimitHit.subject == key[:200],
+                    RateLimitHit.at > now - self.window,
+                )
+                .order_by(RateLimitHit.at.desc())
+                .limit(self.limit)
+            ).all()
+        if len(recent) < self.limit:
+            return 0
+        # Free again once the oldest of the newest ``limit`` hits leaves the window.
+        return max(1, math.ceil((recent[-1] + self.window - now).total_seconds()))
 
-    def hit(self, key: str) -> None:
-        with self._lock:
-            now = time.monotonic()
-            self._prune(key, now).append(now)
+    def hit(self, key: str, session: Session | None = None) -> None:
+        """Count a request. With ``session`` it is counted in that transaction (and rolled back with
+        it); without, in its own, which commits at once."""
+        if session is not None:
+            self._hit(session, key)
+            return
+        with self._factory.begin() as own:
+            self._hit(own, key)
 
     def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
+        with self._factory.begin() as session:
+            session.execute(delete(RateLimitHit).where(RateLimitHit.bucket == self.bucket))
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        hits = self._hits.setdefault(key, deque())
-        while hits and hits[0] <= now - self.window:
-            hits.popleft()
-        if not hits and len(self._hits) > 10_000:
-            self._hits = {k: v for k, v in self._hits.items() if v}
-            self._hits[key] = hits
-        return hits
+    def _hit(self, session: Session, key: str) -> None:
+        now = utcnow()
+        session.add(RateLimitHit(bucket=self.bucket, subject=key[:200], at=now))
+        session.execute(
+            delete(RateLimitHit).where(
+                RateLimitHit.bucket == self.bucket, RateLimitHit.at <= now - self.window
+            )
+        )
