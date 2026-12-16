@@ -95,9 +95,12 @@ try {
   if (!setup?.required) throw new Error(`expected first-run setup, got ${JSON.stringify(setup)}`)
   console.log('first-run setup is pending')
 
-  await waitFor('the web UI', alive(() => output.includes('ThingPrism is ready')), 30)
+  // The shell says it is ready once its window exists. A first WebView2 start can be slow: under a
+  // second on the windows-2025 runner image of 2026-12-07, 16 s and then over 30 s on the one of
+  // 2026-12-13.
+  await waitFor('the web UI', alive(() => output.includes('ThingPrism is ready')), 120)
   // Only the window fetches the SPA's bundled assets: this proves it left the splash.
-  await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 30)
+  await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 60)
   console.log('web UI opened')
   // The page's permission for the update commands (allow_web_ui in main.rs) is granted at start.
   const refused = /in-app updates are unavailable: .*/.exec(output)
