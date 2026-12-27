@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
-from thingprism.core.errors import Conflict, Forbidden
+from thingprism.core.errors import Conflict
 from thingprism.integrations.providers.base import LoginMethod
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import Share
@@ -19,6 +19,7 @@ from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.schemas import PoolOut
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.proxies.schemas import ProxyOut
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .content import Account, Content, Login, Made, Place, Pool, Proxy, Seen
@@ -77,6 +78,8 @@ def collect(session: Session, ctx: WorkspaceContext, box: SecretBox, ids: Collec
 def _chosen(
     session: Session, ctx: WorkspaceContext, ids: Collection[uuid.UUID]
 ) -> list[list[accounts.Account]]:
+    """Only what ``every_login`` tells the member of: their own logins and the workspace's API keys. A seat
+    is a login of its holder, but the subscription is the team's, and stays with it."""
     wanted = set(ids)
     groups: dict[uuid.UUID, list[accounts.Account]] = {}
     for row in accounts.every_login(session, ctx):
@@ -84,11 +87,10 @@ def _chosen(
     chosen = [g for g in groups.values() if wanted & {r.id for r in g}]
     if len(wanted) > sum(len(wanted & {r.id for r in g}) for g in chosen):
         raise accounts.AccountNotFound("账号不存在")
-    # Stricter than using it: a pool that was granted to somebody does not let them take it along.
-    open_to_me = devices.usable_by(session, ctx)
+    seats = {s.account_id for s in sharing.seats(session, ctx.workspace_id)}
     for group in chosen:
-        if any(row.device_id is not None and row.device_id not in open_to_me for row in group):
-            raise Forbidden.because(reason("transfer_not_yours", name=group[0].name))
+        if any(row.id in seats for row in group):
+            raise Conflict.because(reason("transfer_seat", name=group[0].name))
     return chosen
 
 

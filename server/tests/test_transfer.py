@@ -14,10 +14,12 @@ from thingprism.integrations.bundle import Cost
 from thingprism.integrations.proxies import ProxyError
 from thingprism.integrations.proxies.device import CheckResult
 from thingprism.integrations.proxies.exit import ExitInfo
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.environments import service as environment
 from thingprism.modules.identity.models import User
 from thingprism.modules.proxies.models import Proxy
+from thingprism.modules.sharing.models import SeatPlan, Share
 from thingprism.modules.transfer import comparing
 
 from .conftest import add_member, login_as, login_owner
@@ -105,7 +107,7 @@ def test_an_account_is_the_same_on_the_other_side(hub: Hub) -> None:
     )  # fmt: skip
     hub.call("PATCH", f"/accounts/{account}", json={"tags": ["重要"], "color": "h210", "cli_timezone": True})
     hub.call("PUT", f"/accounts/{account}/otp", json={"secret": OTP})
-    code = hub.call("POST", f"/accounts/{account}/otp/code")["code"]
+    before = accounts.otp_secret(hub.app.state.secret_box, hub.row(account))
     file = export(hub, account)
 
     preview = hub.call("POST", "/transfer/preview", json={"file": file, "password": PASSWORD})
@@ -128,7 +130,8 @@ def test_an_account_is_the_same_on_the_other_side(hub: Hub) -> None:
     assert (out["email"], out["plan"], out["device_id"]) == ("Abroad@example.com", "Plus", str(here.id))
     assert (out["status"], out["status_reason"]["code"]) == ("needs_login", "never_signed_in")
     assert out["is_default"] is True
-    assert hub.call("POST", f"/accounts/{out['id']}/otp/code")["code"] == code
+    after = accounts.otp_secret(hub.app.state.secret_box, hub.row(out["id"]))
+    assert before is not None and after == before
     [saved] = hub.call("GET", "/proxies")
     assert (saved["name"], saved["host"], saved["username"]) == ("新加坡", "sg.example.com", "me")
     assert out["proxy_id"] == saved["id"]
@@ -427,16 +430,30 @@ def test_only_who_may_and_only_what_is_theirs(hub: Hub) -> None:
     login_owner(hub.client)
     with hub.session() as session:
         owner_id = session.query(User).filter_by(email="owner@example.com").one().id
-    private = hub.account("私人", computer=hub.computer("我的", owner_id=owner_id, embedded=False))
-    pool = {"name": "一起用", "provider": TOOL, "account_ids": [str(private)]}
-    hub.call("POST", "/pools", status=201, json=pool)
+    computer = hub.computer("我的", owner_id=owner_id, embedded=False)
+    private = hub.account("私人", computer=computer, owner_id=owner_id)
     add_member(hub.app, hub.workspace_id, "boss@example.com", "owner")
     login_as(hub.client, "boss@example.com")
     mine = {"ids": [str(private)], "password": PASSWORD}
     error = hub.refused("POST", "/transfer/export", json=mine)
-    assert error["code"] in ("transfer_not_yours", "account_not_found")
+    assert error["code"] == "account_not_found", "another person's login is not there at all"
     gone = {"ids": [str(uuid.uuid4())], "password": PASSWORD}
     assert hub.refused("POST", "/transfer/export", json=gone)["code"] == "account_not_found"
+
+
+def test_a_seat_stays_with_the_team(hub: Hub) -> None:
+    account = hub.account("公司的席位", computer=hub.computer())
+    with hub.session() as session:
+        plan = SeatPlan(workspace_id=hub.ws, name="Team", provider=TOOL, places=3)
+        session.add(plan)
+        session.flush()
+        owner_id = session.query(User).filter_by(email="owner@example.com").one().id
+        share = Share(workspace_id=hub.ws, user_id=owner_id, kind="seat", seat_plan_id=plan.id)
+        share.account_id = account
+        session.add(share)
+    body = {"ids": [str(account)], "password": PASSWORD}
+    error = hub.refused("POST", "/transfer/export", json=body)
+    assert error["code"] == "transfer_seat" and error["params"] == {"name": "公司的席位"}
 
 
 def test_only_owners_export_and_the_log_names_the_accounts(hub: Hub) -> None:

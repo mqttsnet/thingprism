@@ -81,7 +81,7 @@ def restore(
                 _skipped(account, Reason(code=exc.code, text=exc.message, params=exc.params))
             )
         else:
-            first = accounts.logins(session, work.rows[_supported(account)[0].key])[0]
+            first = accounts.logins(session, work.rows[_supported(account)[0].key], ctx)[0]
             (work.done.updated if existing is not None else work.done.added).append(first.id)
     _pools(work, content.pools, wanted)
     for row in work.rows.values():
@@ -176,7 +176,7 @@ def _proxies(work: _Work, incoming: Sequence[Proxy], wanted: set[str]) -> dict[s
 def _one(
     work: _Work, account: Account, existing: accounts.Account | None, proxy_id: uuid.UUID | None
 ) -> None:
-    group = accounts.logins(work.session, existing) if existing is not None else []
+    group = accounts.logins(work.session, existing, work.ctx) if existing is not None else []
     if existing is not None:
         _bring_up_to_date(work, account, existing, proxy_id)
     name = account.name.strip() if existing is not None else _free_name(work, account.name)

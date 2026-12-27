@@ -969,13 +969,13 @@
     "params": [],
     "text": "先安装并打开一次这个工具"
   },
-  "hint/transfer_not_yours": {
-    "params": [],
-    "text": "先取消勾选它，或者请对方自己导出"
-  },
   "hint/transfer_proxy_local": {
     "params": [],
     "text": "换一个这里已经有的代理"
+  },
+  "hint/transfer_seat": {
+    "params": [],
+    "text": "先取消勾选它，再导出其他账号"
   },
   "hint/transfer_secret_unreadable": {
     "params": [],
@@ -2460,12 +2460,6 @@
     "params": [],
     "text": "这里已经有了"
   },
-  "transfer_not_yours": {
-    "params": [
-      "name"
-    ],
-    "text": "「{name}」登录在别人的电脑上，只有本人能导出"
-  },
   "transfer_nothing_chosen": {
     "params": [],
     "text": "先选至少一个要导入的账号"
@@ -2473,6 +2467,12 @@
   "transfer_proxy_local": {
     "params": [],
     "text": "它用的是原来那台电脑上的代理软件，这里要有同样的代理才能用"
+  },
+  "transfer_seat": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是团队给的席位，不能带走，到新电脑上重新登录一次"
   },
   "transfer_secret_unreadable": {
     "params": [
