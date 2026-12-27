@@ -415,6 +415,9 @@ def _restore(args: argparse.Namespace) -> None:
     print(f"数据库：{report.tables} 张表，{report.rows} 行")
     if report.migrated_to:
         print(f"数据库结构已从 {report.revision} 升级到 {report.migrated_to}。")
+        if report.revision < backup.CLEARED_BY:
+            print("作品、素材和平台账号只有 0.0.x 才有，已经不在里面了。")
+            print("要回到原来的版本，加 --replace --no-upgrade 再恢复一次。")
     if report.key is backup.KeyOutcome.RESTORED:
         print(f"服务密钥：已从备份恢复到 {settings.data_dir / 'secret-key'}。")
     elif report.key is backup.KeyOutcome.IGNORED:

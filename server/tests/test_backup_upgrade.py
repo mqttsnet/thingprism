@@ -142,9 +142,12 @@ def test_a_copy_of_the_same_is_kept_once(old: tuple[Settings, Engine]) -> None:
     first = backup.before_upgrade(settings, engine, OLD)
     assert first is not None
     first = first.rename(folder / f"20261201T000000Z-{OLD}.tar.gz")
-    (folder / f".20261201T000001Z-{OLD}.tar.gz.partial").write_bytes(b"killed while writing")
+    killed, writing = (folder / f".2026120{n}T000000Z-{OLD}.tar.gz.{n}.partial" for n in (1, 2))
+    killed.write_bytes(b"half")
+    os.utime(killed, (0, 0))
+    writing.write_bytes(b"by another server that starts at the same moment")
     assert backup.before_upgrade(settings, engine, OLD) == first
-    assert list(folder.iterdir()) == [first]
+    assert sorted(folder.iterdir()) == sorted([first, writing])
     with engine.begin() as connection:
         connection.execute(text("UPDATE works SET title = '改过的'"))
     second = backup.before_upgrade(settings, engine, OLD)

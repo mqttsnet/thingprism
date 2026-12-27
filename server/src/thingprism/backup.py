@@ -41,9 +41,11 @@ import json
 import logging
 import os
 import re
+import secrets
 import sqlite3
 import tarfile
 import tempfile
+import time
 import uuid
 import zlib
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -251,8 +253,10 @@ def before_upgrade(settings: Settings, engine: Engine, revision: str) -> Path | 
             return None
     folder = settings.data_dir / "backups"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for stale in folder.glob(f".*-{revision}.tar.gz.partial"):  # left by a process killed while writing
-        stale.unlink(missing_ok=True)
+    for left in folder.glob(f".*-{revision}.tar.gz.*.partial"):  # by a process killed while writing
+        with contextlib.suppress(FileNotFoundError):  # another server that starts now writes one, too
+            if left.stat().st_mtime < time.time() - 3600:
+                left.unlink()
     earlier = sorted(folder.glob(f"[0-9]*Z-{revision}.tar.gz"))
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = _dump_as_it_is(settings, engine, revision, folder / f"{stamp}-{revision}.tar.gz")
@@ -302,7 +306,7 @@ def _write_file(
     only: Collection[str] | None = None,
 ) -> None:
     """Complete or not at all. ``only``: see ``_write``."""
-    partial = target.with_name(f".{target.name}.partial")
+    partial = target.with_name(f".{target.name}.{secrets.token_hex(4)}.partial")
     try:
         fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as file, _snapshot(engine, settings.data_dir) as connection:
