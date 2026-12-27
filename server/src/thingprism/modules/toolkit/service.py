@@ -413,6 +413,8 @@ def list_sources(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) 
 
 
 def save_sources(session: Session, ctx: WorkspaceContext, data: Sequence[ToolkitSourceIn]) -> None:
+    """Which tools the page reads, for everybody in the workspace. So it is for admins."""
+    workspace.require(ctx, "toolkit.share")
     row = session.get(ToolkitSettings, ctx.workspace_id)
     if row is None:
         row = ToolkitSettings(workspace_id=ctx.workspace_id, sources_off=[])

@@ -1478,6 +1478,10 @@
     "params": [],
     "text": "看不出是哪一家，请在前面写上名字"
   },
+  "import_unreadable": {
+    "params": [],
+    "text": "从这一行起读不懂，请检查它是不是完整的 CSV"
+  },
   "in_use": {
     "params": [],
     "text": "正在用"

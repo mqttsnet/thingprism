@@ -352,6 +352,7 @@ export const REASONS_EN: Record<string, string> = {
   import_no_key: 'There is no API key on this line',
   import_twice: 'This key is in the list already',
   import_unknown_provider: 'It is not clear whose key this is. Write the name in front of it',
+  import_unreadable: 'From this line on it cannot be read. Check that it is a complete CSV',
   in_use: 'In use',
   'instance.temporary_gone': 'The temporary window “{name}” has expired and is deleted',
   instance_gone: 'This window does not exist',

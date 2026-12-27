@@ -179,3 +179,17 @@ def test_the_page_begins_with_ones_own_computer(
         own = session.scalars(select(Device).where(Device.name == "Laptop")).one().id
         found = {row.device_id for row in session.scalars(select(ToolkitItem))}
     assert found == {own}
+
+
+def test_what_the_page_reads_is_set_by_admins(hub: Hub, bens: tuple[Path, dict[str, str]]) -> None:
+    """It counts for everybody in the workspace."""
+    body = [{"id": "claude", "enabled": False}]
+    assert hub.refused("PUT", "/toolkit/sources", params=bens[1], json=body)["code"] == "permission_denied"
+    _person(hub, "ada@example.com", "admin")
+    hub.call("PUT", "/toolkit/sources", params=bens[1], json=body)
+
+
+def test_what_is_nested_without_end_cannot_be_read(hub: Hub, bens: tuple[Path, dict[str, str]]) -> None:
+    for text in ("[mcp_servers.x]\ncommand = " + "[" * 40_000, '{"mcpServers":' + '{"a":' * 15_000 + "1"):
+        found = hub.call("POST", "/toolkit/check", params=bens[1], json={"kind": "mcp", "text": text})
+        assert found["problem"]["code"] == "toolkit_paste_unreadable"

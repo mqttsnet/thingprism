@@ -66,7 +66,7 @@ def read_paste(text: str, readers: Iterable[Reader]) -> list[Pasted]:
 def _json(text: str) -> dict[str, Any]:
     try:
         data = jsonc.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise EditFailed("toolkit_paste_unreadable") from None
     for key in ("mcpServers", "servers", "mcp"):
         if isinstance(data.get(key), dict):
@@ -79,7 +79,7 @@ def _json(text: str) -> dict[str, Any]:
 def _toml(text: str) -> dict[str, Any]:
     try:
         found = tomlfile.loads(text).get("mcp_servers")
-    except ValueError:
+    except (ValueError, RecursionError):  # nested without end is no configuration either
         raise EditFailed("toolkit_paste_unreadable") from None
     return found if isinstance(found, dict) else {}
 
