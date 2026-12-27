@@ -1,6 +1,6 @@
 import { defineMessages } from '@/shared/i18n'
 
-/** Texts of a window's terminal in the page, of the windows of one computer. */
+/** Texts of a window's terminal in the page, of the windows of one computer, and of moving a conversation. */
 export default defineMessages({
   'zh-CN': {
     terminal: {
@@ -34,6 +34,22 @@ export default defineMessages({
       noWindows: '现在没有窗口',
       unseen: '桌面版只能启动和停止，画面要到那台电脑上看',
       newWindow: '在这台开新窗口',
+      move: {
+        action: '换台电脑接着做',
+        title: '在另一台电脑接着做',
+        hint: '对话会加密传过去；代码不会传，请先用 Git 同步好',
+        device: '哪台电脑',
+        folder: '代码在那台电脑的哪个文件夹',
+        folderHint: '那边的完整路径',
+        folderExample: '~/code/shop',
+        account: '用哪个账号',
+        usual: '那台电脑常用的',
+        needFolder: '写上那台电脑上的文件夹',
+        noTarget: '没有能用的电脑：要在线，并且在那台登录过 {tool}',
+        go: '接着做',
+        moving: '正在传过去，可能要一分钟',
+        done: '已在「{device}」上接着做',
+      },
     },
   },
   en: {
@@ -68,6 +84,22 @@ export default defineMessages({
       noWindows: 'No windows right now',
       unseen: 'Desktop apps can only be started and stopped; what they show is on that computer',
       newWindow: 'New window there',
+      move: {
+        action: 'Go on elsewhere',
+        title: 'Go on with it on another computer',
+        hint: 'The conversation goes there encrypted. The code does not: bring it over with Git first',
+        device: 'Computer',
+        folder: 'Folder with the code over there',
+        folderHint: 'Its full path on that computer',
+        folderExample: '~/code/shop',
+        account: 'Account',
+        usual: 'The usual one there',
+        needFolder: 'Enter the folder on that computer',
+        noTarget: 'No computer to go on with: it has to be online and signed in to {tool}',
+        go: 'Go on there',
+        moving: 'On its way, this may take a minute',
+        done: 'Goes on at “{device}”',
+      },
     },
   },
 })

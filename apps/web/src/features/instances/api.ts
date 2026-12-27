@@ -87,6 +87,16 @@ export function useInstanceApi() {
           }),
         ),
       ),
+    /** Go on with it on another computer; the answer is the window that opens there. */
+    move: (conversationId: string, body: Schemas['MoveIn']) =>
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/conversations/{conversation_id}/move', {
+            params: inWorkspace(workspaceId.value, { conversation_id: conversationId }),
+            body,
+          }),
+        ),
+      ),
     /** Take one off the list until it can no longer be taken back; answers how to put it back. */
     hide: (id: string) => {
       const before = client.getQueryData<Instance[]>(listKey())

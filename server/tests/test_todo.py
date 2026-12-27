@@ -82,6 +82,13 @@ def test_a_window_waits_for_approval(hub: Hub) -> None:
     assert hub.call("GET", "/todo") == []
 
 
+def test_a_window_elsewhere_is_approved_from_here_when_its_screen_can_be_seen(hub: Hub) -> None:
+    there = hub.computer("公司 Mac", embedded=False)
+    window(hub, there, "桌面版")
+    window(hub, there, "命令行", screen=True, state_since=utcnow() + timedelta(minutes=1))
+    assert [item["action"] for item in hub.call("GET", "/todo")] == ["look", "approve"]
+
+
 def test_other_peoples_computers_are_not_told_about(hub: Hub) -> None:
     add_member(hub.app, hub.workspace_id, "member@example.com", "member")
     members = hub.call("GET", "/members")

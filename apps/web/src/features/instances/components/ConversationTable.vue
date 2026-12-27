@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
+import { useMoveConversation } from '@/features/terminal/useMoveConversation'
 import { t } from '@/shared/i18n/text'
 import { stampText } from '@/shared/lib/time'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Icon from '@/shared/ui/Icon.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useConversations, useInstances } from '../api'
@@ -16,8 +18,9 @@ defineProps<{ now: Date; editable: boolean }>()
 const conversations = useConversations()
 const windows = useInstances()
 const accounts = useAccounts()
-const { providerIcon } = useVendors()
+const { providerById, providerIcon } = useVendors()
 const actions = useWindowActions()
+const elsewhere = useMoveConversation()
 
 const windowName = (id: string | null, project: string) => windows.data.value?.find((w) => w.id === id)?.name ?? project
 const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.name ?? t('windows.accountGone')) : '')
@@ -45,7 +48,12 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
               <span class="who"><Icon :name="providerIcon(c.provider) ?? 'run'" :size="16" />{{ accountName(c.account_id) }}</span>
             </td>
             <td class="col-low tp-sub cell-nowrap">{{ stampText(c.updated_at, now) }}</td>
-            <td class="end"><UiButton v-if="editable" size="s" icon="play" @click="actions.resume(c)">{{ t('windows.goOn') }}</UiButton></td>
+            <td class="end">
+              <span v-if="editable" class="ways">
+                <IconButton v-if="providerById.get(c.provider)?.supports.includes('move_conversation')" icon="swap" :label="t('terminal.move.action')" @click="elsewhere.open(c)" />
+                <UiButton size="s" icon="play" @click="actions.resume(c)">{{ t('windows.goOn') }}</UiButton>
+              </span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -62,5 +70,11 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
 
 .end {
   text-align: right;
+}
+
+.ways {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 </style>

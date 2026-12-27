@@ -90,7 +90,7 @@ def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
                     pool_id=window.pool_id,
                 ),
                 provider=window.provider,
-                action="approve" if elsewhere is None else "look",
+                action="approve" if elsewhere is None or window.screen else "look",
                 since=window.state_since,
             )
         )

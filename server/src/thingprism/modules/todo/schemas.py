@@ -35,5 +35,6 @@ class TodoOut(BaseModel):
     provider: str | None = None
     """The tool or site it is about, for its icon and name."""
     action: TodoAction
-    """What the one button does. ``approve`` brings the window to the front: the yes is given there."""
+    """What the one button does. ``approve`` shows the window, in the page or on its computer: the yes is
+    given there."""
     since: datetime | None = None
