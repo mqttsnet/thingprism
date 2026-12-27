@@ -248,7 +248,9 @@ def test_a_month_of_200_000_records_is_added_up_quickly(hub: Hub) -> None:
         if session.get_bind().dialect.name == "sqlite":
             explain(session, plans)
         started = time.perf_counter()
-        out = service.report(session, hub.ws, days=30, tz=ZoneInfo("Asia/Shanghai"), names=service.Names())
+        # At the time of the last record: in the evening it is already the next day in Shanghai.
+        shanghai = ZoneInfo("Asia/Shanghai")
+        out = service.report(session, hub.ws, days=30, tz=shanghai, names=service.Names(), now=NOON)
         seconds = time.perf_counter() - started
     assert out.requests == count and out.total.total == count * 115
     assert len(out.by_account) == 8 and len(out.by_project) == 20
