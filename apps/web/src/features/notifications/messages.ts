@@ -8,6 +8,7 @@ import { defineMessages } from '@/shared/i18n'
 export default defineMessages({
   'zh-CN': {
     notifications: {
+      title: '通知',
       levels: { info: '通知', success: '好消息', warning: '提醒', error: '紧急' },
       displays: {
         panel: { label: '工作台公告栏', hint: '出现在工作台的「公告与提醒」和通知中心里' },
@@ -16,20 +17,16 @@ export default defineMessages({
       },
       status: { scheduled: '待发布', active: '展示中', ended: '已结束' },
       categories: {
-        publish_problem: { label: '发布失败或结果待确认', description: '你创建的发布、你负责的账号；管理员收到全部' },
-        publish_ready: { label: '半自动发布已填好，等你发布', description: '你创建的发布、你负责的账号；管理员收到全部' },
-        publish_done: { label: '发布成功', description: '你创建的发布、你负责的账号发出去了' },
-        account_problem: { label: '账号需要登录或验证', description: '你负责的账号；管理员收到全部' },
-        runner_offline: { label: '执行节点离线', description: '只发给管理员和所有者' },
-        platform_paused: { label: '平台的发布队列暂停了', description: '平台页面变了等原因，只发给管理员和所有者' },
+        quota_low: { label: '额度快用完', description: '你能用的账号低于提醒线时' },
+        account_switched: { label: '自动换号', description: '号池换到另一个账号时，附上原因' },
+        all_used_up: { label: '号池都用完了', description: '附上最早什么时候恢复' },
+        sign_in_needed: { label: '需要重新登录', description: '账号的登录过期时' },
+        proxy_problem: { label: '代理出了问题', description: '连不上、出口变了或快到期' },
         member_joined: { label: '有人通过邀请加入', description: '只发给管理员和所有者' },
         membership: { label: '你的角色变化', description: '管理员修改了你在这个工作区的角色' },
-        agent_approval: { label: 'AI 任务等你确认', description: '你发起的 AI 任务要发布或修改时' },
-        agent_report: { label: '定时 AI 任务的结果', description: '你设置的定时任务完成或出错时，附上报告摘要' },
         announcement: { label: '新公告', description: '管理员发布了给你看的公告' },
         system_update: { label: '发现新版本', description: '这台服务器有新版本可以更新，只发给超级管理员' },
       },
-      roles: { owner: '所有者', admin: '管理员', operator: '运营', editor: '编辑', viewer: '只读' },
       announcement: '公告',
       announcements: '公告',
       systemAnnouncement: '系统公告',
@@ -182,6 +179,7 @@ export default defineMessages({
         withdrawFailed: '撤回失败',
       },
       mail: {
+        title: '发信邮箱',
         status: { queued: '等待发送', sending: '发送中', sent: '已发送', failed: '发送失败' },
         kinds: { invitation: '邀请', digest: '通知' },
         presets: {
@@ -230,6 +228,7 @@ export default defineMessages({
   },
   en: {
     notifications: {
+      title: 'Notifications',
       levels: { info: 'Notice', success: 'Good news', warning: 'Heads-up', error: 'Urgent' },
       displays: {
         panel: { label: 'Workbench only', hint: 'Shown on the workbench (公告与提醒) and in the notification center' },
@@ -238,35 +237,16 @@ export default defineMessages({
       },
       status: { scheduled: 'Scheduled', active: 'Showing', ended: 'Ended' },
       categories: {
-        publish_problem: {
-          label: 'A post failed or needs checking',
-          description: 'Posts you created and accounts you look after; admins get all of them',
-        },
-        publish_ready: {
-          label: 'A semi-automatic post is filled in and waits for you',
-          description: 'Posts you created and accounts you look after; admins get all of them',
-        },
-        publish_done: { label: 'A post went out', description: 'Posts you created and accounts you look after' },
-        account_problem: {
-          label: 'An account needs signing in or verifying',
-          description: 'Accounts you look after; admins get all of them',
-        },
-        runner_offline: { label: 'A runner went offline', description: 'Admins and owners only' },
-        platform_paused: { label: "A platform's publishing paused", description: 'Its page changed, for example; admins and owners only' },
-        member_joined: { label: 'Someone joined by invitation', description: 'Admins and owners only' },
-        membership: { label: 'Your role changed', description: 'An admin changed your role in this workspace' },
-        agent_approval: {
-          label: 'An AI task needs your approval',
-          description: 'When an AI task you started wants to publish or change something',
-        },
-        agent_report: {
-          label: 'Results of scheduled AI tasks',
-          description: 'When a scheduled task you set up finishes or fails, with a summary of its report',
-        },
-        announcement: { label: 'New announcements', description: 'An admin published an announcement for you' },
-        system_update: { label: 'A new version is available', description: 'This server can be updated; super admins only' },
+        quota_low: { label: 'A quota runs low', description: 'When an account you can use falls below the reminder line' },
+        account_switched: { label: 'Accounts switched by themselves', description: 'When a pool moved to another account, and why' },
+        all_used_up: { label: 'A pool is used up', description: 'With the time the first account comes back' },
+        sign_in_needed: { label: 'Signing in is needed', description: 'When the sign-in of an account has expired' },
+        proxy_problem: { label: 'A proxy has a problem', description: 'It cannot connect, has a new address or expires soon' },
+        member_joined: { label: 'Someone joined through an invitation', description: 'Only for admins and owners' },
+        membership: { label: 'Your role changed', description: 'When an admin changes your role in this workspace' },
+        announcement: { label: 'A new announcement', description: 'When an admin publishes one for you' },
+        system_update: { label: 'A new version is available', description: 'For this server; only for super admins' },
       },
-      roles: { owner: 'Owner', admin: 'Admin', operator: 'Operator', editor: 'Editor', viewer: 'Viewer' },
       announcement: 'Announcement',
       announcements: 'Announcements',
       systemAnnouncement: 'System announcement',
@@ -427,6 +407,7 @@ export default defineMessages({
         withdrawFailed: 'Could not withdraw it',
       },
       mail: {
+        title: 'Outgoing mail',
         status: { queued: 'Queued', sending: 'Sending', sent: 'Sent', failed: 'Failed' },
         kinds: { invitation: 'Invitation', digest: 'Notifications' },
         presets: {

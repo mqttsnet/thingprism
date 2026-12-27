@@ -237,10 +237,6 @@ async function toggleSkip() {
         <li>{{ dataLine }}</li>
         <li v-if="status.database === 'postgresql'">{{ t('updates.dialog.safePostgres') }}</li>
         <li>{{ t('updates.dialog.safeNoDowngrade') }}</li>
-        <i18n-t v-if="status.remote_runners" keypath="updates.dialog.safeRunners" tag="li" scope="global">
-          <template #count>{{ status.remote_runners }}</template>
-          <template #pull><code>docker pull mqttsnet/thingprism:latest</code></template>
-        </i18n-t>
         <li>{{ t('updates.dialog.safeRefresh') }}</li>
       </ul>
     </template>

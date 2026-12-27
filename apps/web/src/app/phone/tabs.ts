@@ -1,52 +1,31 @@
-import { IconUser } from '@tabler/icons-vue'
-import type { Component } from 'vue'
+import type { NavPage } from '../navigation'
 
-import type { NavPage, NavTreeSection } from '../navigation'
+/** The phone's tab bar: the pages used every day; everything else is listed on 更多. */
+export const TAB_PAGES: readonly string[] = ['overview', 'accounts', 'pools', 'instances']
 
-/**
- * The phone's tab bar: the areas used every day get a tab, in navigation order; everything else
- * (AI tasks, accounts, review, settings) is listed on 我的. A section the member may not open has
- * no tab.
- */
-export const TAB_SECTIONS: readonly string[] = ['home', 'content', 'library', 'publish']
-
-/** Tab labels are short: five fit across a phone. */
-const SHORT_LABELS: Record<string, string> = { library: '素材' }
-
-export const ME_ROUTE = 'me'
+export const MORE_ROUTE = 'more'
 
 export interface PhoneTab {
   key: string
   label: string
-  icon: Component
-  /** The pages the tab switches between (a segmented control when there are several). */
-  pages: NavPage[]
+  icon: string
 }
 
-export function phoneTabs(tree: NavTreeSection[]): PhoneTab[] {
-  const tabs: PhoneTab[] = tree
-    .filter((section) => TAB_SECTIONS.includes(section.key))
-    .map((section) => ({
-      key: section.key,
-      label: SHORT_LABELS[section.key] ?? section.label,
-      icon: section.icon,
-      pages: section.pages,
-    }))
-  tabs.push({ key: ME_ROUTE, label: '我的', icon: IconUser, pages: [] })
-  return tabs
+export function phoneTabs(pages: readonly NavPage[]): PhoneTab[] {
+  return [...pages.filter((page) => TAB_PAGES.includes(page.key)), { key: MORE_ROUTE, label: 'nav.more', icon: 'more' }]
 }
 
-/** Sections without a tab, listed on 我的. */
-export function moreSections(tree: NavTreeSection[]): NavTreeSection[] {
-  return tree.filter((section) => !TAB_SECTIONS.includes(section.key))
+/** Pages without a tab, listed on 更多 (the settings are listed there page by page). */
+export function morePages(pages: readonly NavPage[]): NavPage[] {
+  return pages.filter((page) => !TAB_PAGES.includes(page.key) && page.key !== 'settings')
 }
 
-/** The tab a page belongs to: its section's, or 我的 for everything reached from there. */
-export function tabOf(tabs: PhoneTab[], pageKey: string): string {
-  return tabs.find((tab) => tab.pages.some((page) => page.key === pageKey))?.key ?? ME_ROUTE
+/** The tab a page belongs to: its own, or 更多 for everything reached from there. */
+export function tabOf(pageKey: string): string {
+  return TAB_PAGES.includes(pageKey) ? pageKey : MORE_ROUTE
 }
 
-/** Whether a page is the top of its tab (no back button). */
-export function isTabRoot(tabs: PhoneTab[], pageKey: string): boolean {
-  return pageKey === ME_ROUTE || tabs.some((tab) => tab.pages.some((page) => page.key === pageKey))
+/** Whether a page is the top of its tab (no way back). */
+export function isTabRoot(pageKey: string): boolean {
+  return pageKey === MORE_ROUTE || TAB_PAGES.includes(pageKey)
 }

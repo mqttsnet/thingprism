@@ -25,7 +25,10 @@ describe('notification texts', () => {
     const server = { key: 'member_joined', label: '有人通过邀请加入', description: '只发给管理员和所有者' }
     expect(categoryText(translator, server)).toEqual({ label: server.label, description: server.description })
     i18n.global.locale.value = 'en'
-    expect(categoryText(translator, server)).toEqual({ label: 'Someone joined by invitation', description: 'Admins and owners only' })
+    expect(categoryText(translator, server)).toEqual({
+      label: 'Someone joined through an invitation',
+      description: 'Only for admins and owners',
+    })
   })
 
   it("keep the server's name for a category the interface does not know", () => {
@@ -45,7 +48,7 @@ describe('notification texts', () => {
     expect(audienceText(translator, announcement({ user_ids: ['gone'] }), {})).toBe('1 位指定成员')
 
     i18n.global.locale.value = 'en'
-    expect(audienceText(translator, announcement({ min_role: 'operator' }), names)).toBe('Operator and above')
+    expect(audienceText(translator, announcement({ min_role: 'member' }), names)).toBe('Member and above')
     expect(audienceText(translator, announcement({ user_ids: ['u1', 'u2'] }), names)).toBe('Members: Ann, Bo')
   })
 })

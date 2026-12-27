@@ -1,8 +1,7 @@
 import type { Schemas } from '@/shared/api/client'
+import { t } from '@/shared/i18n/text'
 import { describeUserAgent } from '@/shared/lib/userAgent'
 
-import { PLATFORM_ROLE_LABELS, type PlatformRole } from '../navigation'
-import { FEATURE_LABELS, type Feature } from '../workspaceFeatures'
 
 import { PROVIDER_NAMES, type OAuthProvider } from './oauth'
 
@@ -31,12 +30,12 @@ const STATUSES: Record<string, string> = { active: '启用', disabled: '停用' 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const method = (value: unknown) => METHODS[text(value)] ?? text(value)
 const provider = (value: unknown) => PROVIDER_NAMES[text(value) as OAuthProvider] ?? text(value)
-const role = (value: unknown) => PLATFORM_ROLE_LABELS[text(value) as PlatformRole] ?? text(value)
+const role = (value: unknown) => t(`platformRoles.${text(value)}`)
 const cli = (d: Record<string, unknown>) => (d.cli ? '在服务器命令行操作' : '')
 const limit = (value: unknown, unit: string) => (typeof value === 'number' ? `${value} ${unit}` : '不限')
 /** 「内容创作、AI 助手与任务；成员 3 人，平台账号不限」 */
 function plan(d: Record<string, unknown>): string {
-  const features = Array.isArray(d.features) ? (d.features as Feature[]).map((f) => FEATURE_LABELS[f] ?? f) : []
+  const features = Array.isArray(d.features) ? (d.features as string[]).map((f) => t(`features.${f}`)) : []
   return `${features.join('、') || '不开通任何功能'}；成员 ${limit(d.max_members, '人')}，平台账号 ${limit(d.max_accounts, '个')}`
 }
 const signedOut = (value: unknown) => (typeof value === 'number' && value > 0 ? `其他 ${value} 台设备已退出登录` : '')

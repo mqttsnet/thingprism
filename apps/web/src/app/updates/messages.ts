@@ -46,8 +46,6 @@ export default defineMessages({
         backupDesktop: '数据目录的 backups 文件夹',
         safePostgres: '团队模式（PostgreSQL）不会自动备份数据库，更新前请先用 pg_dump 备份。',
         safeNoDowngrade: '不支持降级：更新后要回到旧版本，需要恢复更新前的备份。',
-        safeRunners:
-          '有 {count} 个执行节点在其他电脑上运行，要升级到同一版本：在那台电脑上执行 {pull}，再用添加时的命令重建容器（令牌和数据卷不变）。「执行节点」页会标出版本不一致的节点。',
         safeRefresh: '更新完成后，已经打开的页面会提示刷新。',
         skip: '跳过此版本',
         unskip: '恢复提醒这个版本',
@@ -145,8 +143,6 @@ export default defineMessages({
         backupDesktop: 'the backups folder of the data directory',
         safePostgres: 'Team mode (PostgreSQL) does not back the database up by itself: take a pg_dump before you update.',
         safeNoDowngrade: 'Downgrades are not supported: going back to an older version means restoring a backup from before the update.',
-        safeRunners:
-          '{count} runner(s) run on other computers and need the same version: on each of them run {pull}, then recreate the container with the command it was added with (the token and data volume stay). The Runners page marks runners on another version.',
         safeRefresh: 'Pages that are already open offer to reload once the update is done.',
         skip: 'Skip this version',
         unskip: 'Remind me about this version',

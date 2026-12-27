@@ -27,5 +27,5 @@ export default defineConfig({
     // Bind mounts on Docker Desktop can coalesce file events; compose.dev.yaml turns polling on.
     watch: process.env.THINGPRISM_WATCH_POLLING ? { usePolling: true, interval: 300 } : undefined,
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: ['./src/app/testSetup.ts'] },
 })

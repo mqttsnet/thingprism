@@ -9,21 +9,15 @@ describe('appearance', () => {
     setActivePinia(createPinia())
   })
 
-  it('cycles auto → light → dark → auto and remembers explicit choices only', () => {
+  it('remembers explicit choices only', () => {
     const appearance = useAppearance()
     expect(appearance.mode).toBe('auto')
 
-    appearance.cycle()
-    expect(appearance.mode).toBe('light')
-    expect(appearance.dark).toBe(false)
-    expect(localStorage.getItem(APPEARANCE_KEY)).toBe('light')
-
-    appearance.cycle()
+    appearance.set('dark')
     expect(appearance.dark).toBe(true)
     expect(localStorage.getItem(APPEARANCE_KEY)).toBe('dark')
 
-    appearance.cycle()
-    expect(appearance.mode).toBe('auto')
+    appearance.set('auto')
     expect(localStorage.getItem(APPEARANCE_KEY)).toBeNull()
   })
 

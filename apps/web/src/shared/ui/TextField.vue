@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { onMounted, ref, useId } from 'vue'
+
+/** A line (or, with `rows`, a box) of text with its label above and what is wrong with it below. */
+defineOptions({ inheritAttrs: false })
+const props = defineProps<{
+  label: string
+  hideLabel?: boolean
+  placeholder?: string
+  hint?: string
+  error?: string | null
+  type?: 'text' | 'email' | 'password' | 'url' | 'date'
+  rows?: number
+  mono?: boolean
+  autofocus?: boolean
+  autocomplete?: string
+}>()
+const model = defineModel<string>({ required: true })
+
+const id = useId()
+const input = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
+// Not `autofocus`: browsers honour that only while the page loads.
+onMounted(() => props.autofocus && input.value?.focus({ preventScroll: true }))
+defineExpose({ focus: () => input.value?.focus() })
+</script>
+
+<template>
+  <div class="field">
+    <label :for="id" :class="{ 'tp-visually-hidden': hideLabel }">{{ label }}</label>
+    <textarea
+      v-if="rows"
+      :id="id"
+      ref="input"
+      v-model="model"
+      v-bind="$attrs"
+      :class="{ mono, bad: error }"
+      :rows="rows"
+      :placeholder="placeholder"
+      :aria-invalid="!!error || undefined"
+      :aria-describedby="error || hint ? `${id}-note` : undefined"
+      :data-autofocus="autofocus || undefined"
+      spellcheck="false"
+    />
+    <input
+      v-else
+      :id="id"
+      ref="input"
+      v-model="model"
+      v-bind="$attrs"
+      :class="{ mono, bad: error }"
+      :type="type ?? 'text'"
+      :placeholder="placeholder"
+      :autocomplete="autocomplete ?? 'off'"
+      :aria-invalid="!!error || undefined"
+      :aria-describedby="error || hint ? `${id}-note` : undefined"
+      :data-autofocus="autofocus || undefined"
+      spellcheck="false"
+    />
+    <p v-if="error || hint" :id="`${id}-note`" class="tp-sub" :class="{ 'tp-warn': error }" :role="error ? 'alert' : undefined">
+      {{ error || hint }}
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.field {
+  margin-top: 14px;
+}
+
+label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+}
+
+input,
+textarea {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+  transition: border-color 0.16s;
+}
+
+input {
+  height: 42px;
+  padding: 0 13px;
+}
+
+textarea {
+  padding: 11px 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.mono {
+  font-family: var(--tp-mono);
+  font-size: 13px;
+}
+
+::placeholder {
+  color: var(--tp-text-faint);
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--tp-secondary);
+  background: var(--tp-surface);
+  outline: none;
+}
+
+.bad {
+  border-color: var(--tp-warning);
+}
+
+p {
+  margin-top: 6px;
+}
+</style>

@@ -15,7 +15,18 @@ vi.mock('./api', () => ({
 const { useLiveNotifications, POLL_VISIBLE_MS } = await import('./live')
 
 function note(id: string, title = id): NotificationItem {
-  return { id, category: 'publish_problem', level: 'error', title, detail: '', link: '', read: false, created_at: '2026-12-12T00:00:00Z' }
+  return {
+    id,
+    category: 'proxy_problem',
+    level: 'error',
+    title,
+    title_reason: null,
+    detail: '',
+    detail_reason: null,
+    link: '',
+    read: false,
+    created_at: '2026-12-12T00:00:00Z',
+  }
 }
 
 function notice(id: string, extra: Partial<Announcement> = {}): Announcement {

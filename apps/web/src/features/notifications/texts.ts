@@ -37,6 +37,6 @@ export function audienceText({ t }: Translator, item: ManagedAnnouncement, names
     if (count > Math.min(known.length, SHOWN_NAMES)) return t('notifications.manager.audience.membersMore', { names: shown, count })
     return t('notifications.manager.audience.members', { names: shown })
   }
-  if (item.min_role) return t('notifications.manager.audience.role', { role: t(`notifications.roles.${item.min_role as Role}`) })
+  if (item.min_role) return t('notifications.manager.audience.role', { role: t(`roles.${item.min_role as Role}`) })
   return t('notifications.manager.audience.all')
 }

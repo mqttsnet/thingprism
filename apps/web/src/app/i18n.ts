@@ -1,14 +1,14 @@
-import { createI18n } from 'vue-i18n'
-
-import { DEFAULT_LOCALE, detectLocale, LOCALES, type Locale, type MessageTree, type Messages } from '@/shared/i18n'
+import { LOCALES, type Locale, type MessageTree, type Messages } from '@/shared/i18n'
+import { i18n } from '@/shared/i18n/text'
 
 /**
- * The interface texts: every `messages.ts` of the app and of each feature, merged per language (each
- * file keeps its own top-level keys). See shared/i18n for how languages are chosen and added.
+ * The interface texts: every `messages.ts` of the app, the shared parts, each feature and each
+ * vendor, merged per language. Each file keeps its own top-level keys.
  */
-export const messageModules = import.meta.glob<{ default: Messages }>(['./**/messages.ts', '../features/*/messages.ts'], {
-  eager: true,
-})
+export const messageModules = import.meta.glob<{ default: Messages }>(
+  ['./**/messages.ts', '../shared/**/*messages.ts', '../features/*/messages.ts', '../providers/**/messages.ts'],
+  { eager: true },
+)
 
 export function mergeMessages(modules: Record<string, { default: Messages }>): Record<Locale, MessageTree> {
   const merged = Object.fromEntries(LOCALES.map((locale) => [locale, {}])) as Record<Locale, MessageTree>
@@ -23,11 +23,6 @@ export function mergeMessages(modules: Record<string, { default: Messages }>): R
   return merged
 }
 
-export const i18n = createI18n({
-  legacy: false,
-  locale: detectLocale(),
-  fallbackLocale: DEFAULT_LOCALE,
-  messages: mergeMessages(messageModules),
-  missingWarn: import.meta.env.DEV,
-  fallbackWarn: false,
-})
+for (const [locale, messages] of Object.entries(mergeMessages(messageModules))) i18n.global.setLocaleMessage(locale, messages)
+
+export { i18n }

@@ -1,0 +1,90 @@
+/* Lists are real tables: `<table class="tp-table">`. Rows that open something are `tr.is-link`. */
+.tp-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--tp-border);
+  background: var(--tp-surface);
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tp-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--tp-border);
+  vertical-align: middle;
+}
+
+.tp-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.tp-table .is-link {
+  cursor: pointer;
+}
+
+.tp-table .is-link:hover td,
+.tp-table .is-current td {
+  background: var(--tp-soft);
+}
+
+.tp-table .is-link:active td {
+  background: var(--tp-soft-strong);
+}
+
+/* Grey surfaces inside a grey row turn white, so they stay visible (components read --tp-inset). */
+.tp-table .is-link:hover,
+.tp-table .is-current {
+  --tp-inset: var(--tp-surface);
+}
+
+.tp-table .cell-lead {
+  width: 34px;
+  padding-right: 0;
+}
+
+.tp-table .cell-actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.tp-table .cell-nowrap {
+  white-space: nowrap;
+}
+
+.tp-checkbox {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--tp-text);
+}
+
+[data-theme='dark'] .tp-checkbox {
+  accent-color: var(--tp-secondary);
+}
+
+/* The least important columns go first when it gets narrow. */
+@media (max-width: 1080px) {
+  .tp-table .col-low {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .tp-table .col-mid {
+    display: none;
+  }
+}

@@ -1,34 +1,22 @@
 <script setup lang="ts">
-import {
-  darkTheme,
-  dateZhCN,
-  NConfigProvider,
-  NDialogProvider,
-  NGlobalStyle,
-  NMessageProvider,
-  NNotificationProvider,
-  zhCN,
-} from 'naive-ui'
+import { darkTheme, dateZhCN, NConfigProvider, NDialogProvider, NMessageProvider, zhCN } from 'naive-ui'
 import { computed, watchEffect } from 'vue'
+
+import DialogHost from '@/shared/ui/DialogHost.vue'
+import NoticeHost from '@/shared/ui/NoticeHost.vue'
+import ToastHost from '@/shared/ui/ToastHost.vue'
 
 import { useAppearance } from './appearance'
 import DownloadNotice from './downloads/DownloadNotice.vue'
-import { usePhone } from './phone/platform'
-import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
+import { cssVariables, darkPalette, lightPalette, themeOverrides, withMoreContrast } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
 
 const appearance = useAppearance()
-const phone = usePhone()
 
-/*
- * Toasts (new notifications, a server update) start under the 64px header on a desktop, so the bell
- * and the account menu stay reachable. On a phone, messages drop from under the status bar and the
- * notch, and notifications from under the navigation bar (PhoneShell: 44px), across the screen.
- */
-const messageStyle = computed(() => (phone.value ? { top: 'calc(env(safe-area-inset-top) + 6px)' } : undefined))
-const notificationPlacement = computed(() => (phone.value ? 'top' : 'top-right'))
-const notificationStyle = computed(() => ({ top: phone.value ? 'calc(env(safe-area-inset-top) + 52px)' : '72px' }))
-const palette = computed(() => (appearance.dark ? darkPalette : lightPalette))
+const palette = computed(() => {
+  const plain = appearance.dark ? darkPalette : lightPalette
+  return appearance.moreContrast ? withMoreContrast(plain, appearance.dark) : plain
+})
 const overrides = computed(() => themeOverrides(palette.value))
 
 watchEffect(() => {
@@ -45,16 +33,17 @@ watchEffect(() => {
     :theme-overrides="overrides"
     :locale="zhCN"
     :date-locale="dateZhCN"
+    abstract
   >
-    <NGlobalStyle />
-    <NMessageProvider :container-style="messageStyle">
-      <NNotificationProvider :placement="notificationPlacement" :max="4" :container-style="notificationStyle">
-        <NDialogProvider>
-          <RouterView />
-          <ServerNotice />
-          <DownloadNotice />
-        </NDialogProvider>
-      </NNotificationProvider>
+    <NMessageProvider>
+      <NDialogProvider>
+        <ServerNotice />
+        <DownloadNotice />
+        <RouterView />
+        <DialogHost />
+        <NoticeHost />
+        <ToastHost />
+      </NDialogProvider>
     </NMessageProvider>
   </NConfigProvider>
 </template>
