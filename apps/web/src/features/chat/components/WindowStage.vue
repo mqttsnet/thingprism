@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import OtpBox from '@/features/accounts/components/OtpBox.vue'
 import type { Account } from '@/features/accounts/api'
@@ -10,6 +10,7 @@ import Halo from '@/shared/ui/Halo.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { WebView } from '../api'
+import { embedded } from '../embedded'
 
 /**
  * A page that is in a browser window of its own: what it is doing, and the way to it. That browser does
@@ -27,6 +28,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ open: []; close: []; confirm: [] }>()
 
+/** The app may show it right here. Which way it takes is known when it opens, so nothing is promised before. */
+const maybeHere = ref(false)
+onMounted(async () => (maybeHere.value = (await embedded.support()).native))
+
 const site = computed(() => props.provider?.name ?? props.view?.title ?? '')
 const state = computed(() => props.view?.state ?? 'closed')
 const isOpen = computed(() => state.value === 'open' || state.value === 'cut')
@@ -40,7 +45,7 @@ const text = computed<{ title: string; description?: string; look?: 'running' | 
   const why = reasonText(props.view?.reason)
   if (why) return { title: t('chat.closedBecause'), description: why, look: 'bad' }
   if (props.needsLogin) return { title: t('chat.signIn', { site: site.value }), description: t('chat.signInHint') }
-  return { title: t('chat.openTitle', { site: site.value }), description: t('chat.openHint') }
+  return { title: t('chat.openTitle', { site: site.value }), description: t(maybeHere.value ? 'chat.openHintInApp' : 'chat.openHint') }
 })
 </script>
 
