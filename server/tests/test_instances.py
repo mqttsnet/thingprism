@@ -6,6 +6,7 @@ import signal
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -230,6 +231,22 @@ def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> N
         )
 
 
+@contextmanager
+def lent_by(world: World, user_id: uuid.UUID, device_id: uuid.UUID) -> Iterator[None]:
+    """As if the server's own computer were this person's, opened to the team."""
+    with world.app.state.session_factory.begin() as session:
+        device = session.get_one(Device, device_id)
+        before = {name: getattr(device, name) for name in ("kind", "owner_id", "access", "allow_run")}
+        device.kind, device.owner_id, device.access, device.allow_run = "runner", user_id, "workspace", True
+    try:
+        yield
+    finally:
+        with world.app.state.session_factory.begin() as session:
+            device = session.get_one(Device, device_id)
+            for name, value in before.items():
+                setattr(device, name, value)
+
+
 def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     """On the server's own computer, which everybody in the workspace sees."""
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
@@ -253,11 +270,19 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     for secret in (account, row["conversation_id"], world.computer.project.name, "ann@private", "我的窗口"):
         assert secret not in told
     url = f"{world.url}/instances/{made['id']}"
-    attempts = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
-    attempts += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
-    attempts += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
-    assert {answer.json()["error"]["code"] for answer in attempts} == {"window_private", "permission_denied"}
-    assert attempts[1].json()["error"]["code"] == "permission_denied", "closing is for who looks after it"
+
+    def attempts() -> list[str]:
+        answers = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
+        answers += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
+        answers += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
+        return [answer.json()["error"]["code"] for answer in answers]
+
+    assert set(attempts()) == {"device_is_servers_own"}
+    # The same window on a computer of hers that she has opened to the team: it is still hers alone.
+    with lent_by(world, ann, uuid.UUID(row["device_id"])):
+        refused = attempts()
+    assert set(refused) == {"window_private", "permission_denied"}
+    assert refused[1] == "permission_denied", "closing is for who looks after it"
     assert world.client.get(f"{world.url}/conversations").json() == []
     resumed = world.client.post(f"{world.url}/conversations/{talked['id']}/resume", json={})
     assert resumed.status_code == 404
