@@ -1,7 +1,9 @@
 """Asking a member's computer about its tools' files, and waiting for the answer.
 
 Every request goes through ``devices.service``, which decides whether this member may do that on that
-computer. The answers hold what the files say now, so each of them brings the list up to date.
+computer, and only its own person asks it anything here: an MCP server is a program that then runs as
+them, and what is written into the files of their tools works in all their windows. The answers hold what
+the files say now, so each of them brings the list up to date.
 """
 
 import queue
@@ -15,10 +17,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, BadGateway, Conflict
+from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden
 from thingprism.core.reasons import reason as any_reason
 from thingprism.core.schemas import Reason
 from thingprism.modules.devices import service as devices
+from thingprism.modules.devices.service import Device
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import merging
@@ -32,19 +35,33 @@ _waiting: dict[str, queue.SimpleQueue[dict[str, Any]]] = {}
 _lock = threading.Lock()
 
 
+def is_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> bool:
+    """Whether it is this person's computer. That others may use it does not make it theirs."""
+    return devices.belongs_to(devices.get(session, ctx.workspace_id, device_id), ctx.user)
+
+
+def require_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Device:
+    row = devices.require_use(session, device_id, ctx.user.id, "run")
+    if not is_own(session, ctx, device_id):
+        raise Forbidden.because(reason("toolkit_owner_only", name=row.name))
+    return row
+
+
 def device_for(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID:
-    """The computer a page is about: the one it names, else the server's own, else the member's."""
+    """The computer a page is about: the one it names, else one of the member's own, the server's first."""
     if device_id is not None:
         devices.get(session, ctx.workspace_id, device_id)
         return devices.require_use(session, device_id, ctx.user.id, "view").id
     usable = devices.usable_by(session, ctx)
     here = devices.local(session, ctx.workspace_id)
-    if here is not None and here.id in usable:
-        return here.id
-    known = sorted(usable, key=lambda id: (not devices.online(session, id), str(id)))
-    if not known:
+    if not usable:
         raise Conflict.because(reason("toolkit_no_device"))
-    return known[0]
+
+    def order(id: uuid.UUID) -> tuple[bool, bool, bool, str]:
+        server = here is not None and here.id == id
+        return not is_own(session, ctx, id), not server, not devices.online(session, id), str(id)
+
+    return min(usable, key=order)
 
 
 def _is_here(session: Session, workspace_id: uuid.UUID, device_id: uuid.UUID) -> bool:
@@ -63,7 +80,7 @@ def ask(
 ) -> dict[str, Any]:
     """Commits what was done so far, since the computer answers into the same database. Raises the
     computer's reason, or that it is silent."""
-    row = devices.require_use(session, device_id, ctx.user.id, "run")
+    row = require_own(session, ctx, device_id)
     devices.require_online(session, device_id)
     ref = f"toolkit:{uuid.uuid4().hex}"
     answers: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()

@@ -3346,6 +3346,12 @@
     "params": [],
     "text": "这个工具不支持这类内容"
   },
+  "toolkit_owner_only": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是别人的电脑，这些会以主人的身份运行，只有主人能添加、修改和检查"
+  },
   "toolkit_paste_unreadable": {
     "params": [],
     "text": "没有认出内容，请粘贴地址、启动命令或配置"

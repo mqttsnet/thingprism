@@ -755,6 +755,7 @@ export const REASONS_EN: Record<string, string> = {
   toolkit_not_found: 'Its content was not found; another program may have deleted it',
   toolkit_not_from_github: 'It was not installed from GitHub, so there is no version to compare',
   toolkit_not_supported: 'This tool cannot take this kind of thing',
+  toolkit_owner_only: '“{name}” is somebody else’s computer. These run there as its owner, so only the owner can add, change or check them',
   toolkit_paste_unreadable: 'It was not recognised. Paste an address, a command or a configuration',
   toolkit_public_docker: 'This MCP cannot run on the server; only ones at a remote address can be offered to apps',
   toolkit_public_unknown: 'Only an MCP added here can be offered to apps. Add it once more',

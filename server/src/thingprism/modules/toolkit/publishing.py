@@ -1,8 +1,8 @@
 """MCP servers that are also offered to other applications, through the gateway's ``/mcp``.
 
 This server connects to them itself. One at an address can be reached from anywhere; one that is a
-program would run right here, so that needs this server's own computer and a member who may run things
-on it. Without that check an admin of one workspace could start programs on a server many people share.
+program would run right here, so that needs somebody who may run things on this server's own computer.
+Without that check an admin of one workspace could start programs on a server many people share.
 """
 
 import uuid
@@ -16,7 +16,7 @@ from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import merging, sign_ins
+from . import asking, merging, sign_ins
 from .models import ToolkitItem
 from .reasons import reason
 
@@ -40,7 +40,7 @@ def check(session: Session, ctx: WorkspaceContext, row: ToolkitItem) -> None:
         here = devices.local(session, ctx.workspace_id)
         if here is None or not _is_here(row, here.id):
             raise Conflict.because(reason("toolkit_public_docker"))
-        devices.require_use(session, here.id, ctx.user.id, "run")
+        asking.require_own(session, ctx, here.id)
 
 
 def public_servers(session: Session, workspace_id: uuid.UUID) -> list[PublicServer]:

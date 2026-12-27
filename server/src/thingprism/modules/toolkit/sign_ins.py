@@ -194,8 +194,16 @@ def look(session: Session, item_id: uuid.UUID, server: Server) -> dict[str, Any]
     if complete is server:
         return None
     session.commit()
-    with hiding(*complete.secrets.values()):
-        found = as_dict(probe(complete, addresses=_rule))
+    return look_from_here(complete)
+
+
+def look_from_here(server: Server) -> dict[str, Any]:
+    """One at an address, asked by this server instead of a computer: only where our rule for addresses
+    lets us, so that nobody looks around in our network this way."""
+    if server.transport == "stdio":
+        raise ValueError("a program is started on a computer, never here")
+    with hiding(*server.secrets.values()):
+        found = as_dict(probe(server, addresses=_rule))
     problem, params = found.pop("problem"), found.pop("params")
     return found | {"reason": reason(problem, **params).model_dump() if problem else None}
 
