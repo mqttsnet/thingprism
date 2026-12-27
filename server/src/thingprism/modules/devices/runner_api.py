@@ -72,11 +72,13 @@ async def ask(device_id: DeviceID, data: Ask, request: Request) -> Work:
             return service.next_commands(session, device_id, data)
 
     deadline = time.monotonic() + data.wait_seconds
+    keep_awake: bool | None = None
     while True:
         rung = service.bell.count(device_id)
         work = await run_in_threadpool(look)
-        if work.commands:
+        if work.commands or (keep_awake is not None and work.keep_awake != keep_awake):
             return work
+        keep_awake = work.keep_awake
         while service.bell.count(device_id) == rung:
             if time.monotonic() >= deadline:
                 return work

@@ -4799,6 +4799,8 @@ export interface components {
         };
         /** Ask */
         Ask: {
+            /** Awake */
+            awake?: string | null;
             /**
              * Wait Seconds
              * @default 20
@@ -5164,6 +5166,8 @@ export interface components {
             /** Accounts */
             accounts: number;
             allow: components["schemas"]["DeviceAllow"];
+            /** Awake */
+            awake: ("off" | "idle" | "battery" | "holding" | "unavailable") | null;
             clock?: components["schemas"]["Reason"] | null;
             /**
              * Container
@@ -5178,6 +5182,8 @@ export interface components {
             id: string;
             /** Is This */
             is_this: boolean;
+            /** Keep Awake */
+            keep_awake: boolean;
             /**
              * Kind
              * @enum {string}
@@ -5241,6 +5247,8 @@ export interface components {
             /** Access */
             access?: ("owner" | "workspace") | null;
             allow?: components["schemas"]["DeviceAllow"] | null;
+            /** Keep Awake */
+            keep_awake?: boolean | null;
             /** Name */
             name?: string | null;
         };
@@ -9302,6 +9310,8 @@ export interface components {
         Work: {
             /** Commands */
             commands?: components["schemas"]["Command"][];
+            /** Keep Awake */
+            keep_awake?: boolean | null;
         };
         /** WorkspaceOut */
         WorkspaceOut: {

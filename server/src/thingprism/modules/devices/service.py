@@ -326,6 +326,8 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         accounts=accounts if mine else 0,
         allow=DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage),
         granted=_granted(row) if row.kind == "peer" and mine else None,
+        keep_awake=row.keep_awake and mine,
+        awake=row.awake if mine else None,  # type: ignore[arg-type]
     )
 
 
@@ -367,7 +369,8 @@ def _granted(row: Device) -> DeviceAllow:
 
 def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: DeviceUpdate) -> DeviceOut:
     row = get(session, ctx.workspace_id, device_id)
-    _require_owner(ctx, row, widening=data.access is not None or data.allow is not None)
+    owners = data.access is not None or data.allow is not None or data.keep_awake is not None
+    _require_owner(ctx, row, widening=owners)
     changed = data.model_dump(exclude_none=True)
     if data.name is not None:
         row.name = data.name.strip()
@@ -377,6 +380,11 @@ def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: 
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage
+    if data.keep_awake is not None:
+        same = Device.kind == "embedded" if row.kind == "embedded" else Device.id == row.id
+        for each in session.scalars(select(Device).where(same)):  # one computer, a row in every workspace
+            each.keep_awake = data.keep_awake
+            ring_after_commit(session, each.id)
     if data.access is not None or data.allow is not None:
         signed_in.ended(session, [device_id])  # who looks into a window there is asked again
     row.updated_at = utcnow()
@@ -580,8 +588,11 @@ def _open(row: DeviceCommand) -> Command | None:
 def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     """What the computer should do now. What it was given before and does not know of is given again:
     the answer that carried it was lost."""
-    if session.get(Device, device_id) is None:  # disconnected while it was waiting
+    device = session.get(Device, device_id)
+    if device is None:  # disconnected while it was waiting
         raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+    if ask.awake != device.awake:
+        device.awake = ask.awake
     known = set(ask.working)
     rows = session.scalars(
         select(DeviceCommand)
@@ -599,7 +610,7 @@ def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
             continue
         row.state, row.sent_at = "sent", utcnow()
         commands.append(command)
-    return Work(commands=commands[:BATCH])
+    return Work(commands=commands[:BATCH], keep_awake=device.keep_awake)
 
 
 def answer(session: Session, device_id: uuid.UUID, result: CommandResult) -> None:

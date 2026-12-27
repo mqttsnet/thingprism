@@ -31,6 +31,7 @@ from thingprism.integrations.providers.common.custom_tool import CommandUnclear,
 from thingprism.integrations.providers.common.files import read_json, write_json
 from thingprism.integrations.providers.registry import Registry, registry
 
+from .awake import Awake
 from .carrying import Carrying
 from .environments import Environments
 from .environments.commands import PageCommands
@@ -84,6 +85,7 @@ class Host:
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
         self.preparer = self.supervisor.preparer
         self.environments = environments or Environments(profiles, self.machine)
+        self.awake = Awake(self.machine)
         self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
         self.moves = Moves(self.supervisor)
         self.carrying = Carrying(self.supervisor)
@@ -168,6 +170,11 @@ class Host:
     def end(self) -> None:
         """Windows of official tools go on without us. Pages of accounts do not: their way out ends."""
         self.environments.stop()
+        self.awake.stop()
+
+    def stay_awake(self) -> None:
+        """After every look at the windows: hold this computer while one of them works, or let it go."""
+        self.awake.look(self.supervisor.busiest())
 
     # ------------------------------------------------------------ what is here
 

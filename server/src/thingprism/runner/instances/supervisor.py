@@ -214,6 +214,17 @@ class Supervisor:
         self.records.put(fresh)
         return fresh.state(reason=reason("relay_ended") if lost else None)
 
+    def busiest(self) -> Activity:
+        """What the busiest window is doing, as of the last ``look``: working, asking the user, or neither.
+        A tool that does not tell counts as neither."""
+        found = {
+            record.activity
+            for record in self.records.all()
+            if record.activity in (Activity.BUSY, Activity.WAITING)
+            and processes.state(record.process) is Known.RUNNING
+        }
+        return next((a for a in (Activity.BUSY, Activity.WAITING) if a in found), Activity.IDLE)
+
     def all(self) -> list[RunState]:
         """Every window, for the greeting after a restart. Not being sure ends nothing."""
         states: list[RunState] = []

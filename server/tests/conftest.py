@@ -21,12 +21,14 @@ from sqlalchemy import text
 from thingprism.app import create_app
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
+from thingprism.integrations.providers.base import Machine
 from thingprism.integrations.web import Outbound
 from thingprism.models import Base
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import NewUser
 from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
+from thingprism.runner import awake
 from thingprism.runner.environments import browsers
 
 from .fakes import FakeMailer
@@ -137,6 +139,21 @@ def no_real_browser(
 
     for name in ("open", "open_new", "open_new_tab"):
         monkeypatch.setattr(webbrowser, name, refuse)
+
+
+@pytest.fixture(autouse=True)
+def lets_the_computer_sleep(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Windows of tests do not keep the computer awake that runs them. The stand-in in a test's own folder
+    may be used."""
+    own, hold_for = tmp_path_factory.getbasetemp(), awake.hold_for
+
+    def only_ours(machine: Machine) -> awake.Hold | None:
+        found = machine.find_command("systemd-inhibit") if machine.system == "linux" else None
+        return hold_for(machine) if found is not None and found.is_relative_to(own) else None
+
+    monkeypatch.setattr(awake, "hold_for", only_ours)
 
 
 @pytest.fixture

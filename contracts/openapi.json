@@ -1894,6 +1894,18 @@
       },
       "Ask": {
         "properties": {
+          "awake": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Awake"
+          },
           "wait_seconds": {
             "default": 20,
             "maximum": 30.0,
@@ -2859,6 +2871,24 @@
           "allow": {
             "$ref": "#/components/schemas/DeviceAllow"
           },
+          "awake": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "idle",
+                  "battery",
+                  "holding",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Awake"
+          },
           "clock": {
             "anyOf": [
               {
@@ -2891,6 +2921,10 @@
           },
           "is_this": {
             "title": "Is This",
+            "type": "boolean"
+          },
+          "keep_awake": {
+            "title": "Keep Awake",
             "type": "boolean"
           },
           "kind": {
@@ -3013,7 +3047,9 @@
           "terminals",
           "accounts",
           "allow",
-          "granted"
+          "granted",
+          "keep_awake",
+          "awake"
         ],
         "title": "DeviceOut",
         "type": "object"
@@ -3142,6 +3178,17 @@
                 "type": "null"
               }
             ]
+          },
+          "keep_awake": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Awake"
           },
           "name": {
             "anyOf": [
@@ -15169,6 +15216,17 @@
             },
             "title": "Commands",
             "type": "array"
+          },
+          "keep_awake": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Awake"
           }
         },
         "title": "Work",
