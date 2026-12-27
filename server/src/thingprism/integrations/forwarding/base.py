@@ -109,7 +109,11 @@ def number(answer: Any, name: str) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+_NO_TAGS = str.maketrans({"<": "＜", ">": "＞", "\r": " ", "\n": " "})
+
+
 def one_line(notice: Notice) -> str:
     """For places with nothing but text. The product's name comes first: people see whose it is, and
-    robots that ask for a key word find one."""
-    return f"ThingPrism：{notice.title}"
+    robots that ask for a key word find one. A title may hold the name somebody gave to a window, and in
+    these places a tag calls people, or a whole group: its brackets become others that only look so."""
+    return f"ThingPrism：{notice.title}".translate(_NO_TAGS)

@@ -99,6 +99,15 @@ def test_each_service_gets_the_title_in_its_own_form() -> None:
     }
 
 
+@pytest.mark.parametrize("place", ["feishu", "wecom", "dingtalk"])
+def test_a_name_calls_nobody_in_a_group(place: str) -> None:
+    title = '窗口「<at user_id="all">所有人</at>」在等你\n第二行'
+    body = json.dumps(
+        PLACES[place].post(Target(ADDRESSES[place]), Notice(title, "k", NOTICE.at)).body, ensure_ascii=False
+    )
+    assert "<" not in body and "\\n" not in body and "所有人" in body
+
+
 def test_servers_of_ones_own_below_a_path() -> None:
     receiver = Receiver()
     assert receiver.send("ntfy", "https://home.example/push/alerts")["topic"] == "alerts"

@@ -95,6 +95,11 @@ register_reasons(
             "Outgoing mail has no address of this site yet, which the link in an invitation needs",
         ),
         "mail_switched_off": ("发信邮箱已关闭", "Outgoing mail was switched off"),
+        "mail_address_needs_password": (
+            "换到另一个邮件服务器或去掉加密，要把密码再填一次：密码只发给填它时的那个服务器",
+            "For another mail server, or without encryption, enter the password again: it is sent only to"
+            " the server it was entered for",
+        ),
         "mail_password_unreadable": (
             "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 管理 → 发信邮箱」里重新填写",
             "The mail password cannot be read (the service key may have changed). Enter it again under"
@@ -205,6 +210,8 @@ def save_settings(
             workspace_id=ctx.workspace_id, host=data.host, port=data.port, security=data.security
         )
         session.add(row)
+    elif data.password is None and not _keeps_password(row, data):
+        row.password_sealed = None
     row.enabled = data.enabled
     row.host = data.host.strip()
     row.port = data.port
@@ -229,6 +236,18 @@ def save_settings(
         details={"enabled": data.enabled, "host": row.host, "port": row.port},
     )
     return get_settings(session, ctx)
+
+
+def _keeps_password(row: MailSettings, data: MailSettingsIn) -> bool:
+    """The saved password goes only where it was meant to go, and never less protected than before: whoever
+    changes the form may be somebody who does not know it."""
+    moved = (data.host.strip().lower(), data.port) != (row.host.lower(), row.port)
+    bare = data.security == "none" and row.security != "none"
+    if not row.password_sealed or not (moved or bare):
+        return True
+    if data.username.strip():
+        raise MailNotReady.because(reason("mail_address_needs_password"))
+    return False  # nobody signs in there, so there is nothing to keep it for
 
 
 def _password(row: MailSettings, box: SecretBox) -> str | None:
@@ -260,7 +279,8 @@ def send_test(
     password = form.password
     if password is None:
         saved = _settings(session, ctx.workspace_id)
-        password = _password(saved, box) if saved else None
+        if saved is not None:
+            password = _password(saved, box) if _keeps_password(saved, form) else None
     server = mail.Server(
         host=form.host.strip(),
         port=form.port,

@@ -392,6 +392,7 @@ export const REASONS_EN: Record<string, string> = {
   low_five_hour: '{left}% of the 5 hours left, below {limit}%',
   low_month: '{left}% of the month left, below {limit}%',
   low_week: '{left}% of the week left, below {limit}%',
+  mail_address_needs_password: 'For another mail server, or without encryption, enter the password again: it is sent only to the server it was entered for',
   mail_auth_failed: 'The mail server refused the user name or password. Many providers want an app password here, not the one for signing in',
   mail_disconnected: 'The mail server closed the connection. Check that port and encryption fit (465 mostly SSL, 587 STARTTLS)',
   mail_for_codes_missing: 'No mail service is configured (THINGPRISM_SMTP_HOST), so codes for signing up cannot be sent. Configure one, or turn off e-mail verification',

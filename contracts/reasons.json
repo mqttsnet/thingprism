@@ -1673,6 +1673,10 @@
     ],
     "text": "本周额度剩 {left}%，低于 {limit}%"
   },
+  "mail_address_needs_password": {
+    "params": [],
+    "text": "换到另一个邮件服务器或去掉加密，要把密码再填一次：密码只发给填它时的那个服务器"
+  },
   "mail_auth_failed": {
     "params": [],
     "text": "邮件服务拒绝了用户名或密码。很多邮箱要用授权码，而不是登录密码"
