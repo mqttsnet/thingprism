@@ -34,6 +34,7 @@ from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.providers.common.custom_tool import provider_id
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
+from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import PlatformRole, UserOut
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -218,6 +219,38 @@ def count_remote(session: Session) -> int:
 # ------------------------------------------------------------------ who may use one
 
 
+LOOKS = frozenset(
+    {
+        Kind.DETECT,
+        Kind.QUOTA,
+        Kind.USAGE_READ,
+        Kind.CONVERSATIONS,
+        Kind.TOOLKIT_SCAN,
+        Kind.PROXY_CHECK,
+        Kind.STOP,
+        Kind.SIGN_IN_CANCEL,
+        Kind.SIGN_IN_DROP,
+        Kind.SIGN_IN_BACK,
+        Kind.FORGET_ACCOUNT,
+        Kind.FORGET_WINDOW,
+        Kind.FORGET_FOLDER,
+        Kind.PAGE_FORGET,
+    }
+)
+"""What the server asks by itself: to look, to end something, to clean up."""
+RUNS = frozenset(Kind) - LOOKS
+"""Everything else is done for a person, and ``send`` wants to know for whom. A new kind is among these
+until it is put above."""
+
+
+def _only_looks(kind: str, payload: dict[str, Any]) -> bool:
+    if kind == Kind.TOOLKIT_SCAN:
+        return "check" not in payload  # with it an MCP server is started, to see whether it answers
+    if kind == Kind.PAGE_ACT:
+        return payload.get("action") == "close"
+    return kind in LOOKS
+
+
 def _is_open_to(row: Device, user_id: uuid.UUID | None) -> bool:
     return row.access == "workspace" or (row.owner_id is not None and row.owner_id == user_id)
 
@@ -230,14 +263,46 @@ def _allows(row: Device, what: Use) -> bool:
 
 def require_use(session: Session, device_id: uuid.UUID, user_id: uuid.UUID | None, what: Use) -> Device:
     """Raises ``Forbidden`` unless this person may do ``what`` on the computer: it is theirs or opened to
-    the workspace, and it allows that. The member's role is checked by the route."""
+    the workspace, and it allows that. The member's role is checked by the route.
+
+    The server's own computer is looked at by everybody, and used only by whoever runs the server: what is
+    started there runs with everything the server has, the data of every workspace included. No setting
+    and no role in a workspace opens it."""
     row = session.get(Device, device_id)
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
+    if what != "view":
+        _keep_the_server(session, row, user_id)
     if not _is_open_to(row, user_id):
         raise Forbidden.because(reason("device_private", name=row.name))
     if not _allows(row, what):
         raise Forbidden.because(reason("device_not_allowed", name=row.name))
+    return row
+
+
+def _keep_the_server(session: Session, row: Device, user_id: uuid.UUID | None) -> None:
+    if row.kind == "embedded" and not identity.runs_the_server(session, user_id):
+        raise Forbidden.because(reason("device_is_servers_own"))
+
+
+def usual(session: Session, ctx: WorkspaceContext) -> Device | None:
+    """Where this member works when no computer is named: the server's own for whoever runs the server,
+    else one of theirs, the one that was there last. ``None``: they have to connect one first."""
+    here = local(session, ctx.workspace_id)
+    if here is not None and belongs_to(here, ctx.user):
+        return here
+    mine = select(Device).where(Device.workspace_id == ctx.workspace_id, Device.owner_id == ctx.user.id)
+    return max(session.scalars(mine), key=lambda d: d.last_seen_at or d.created_at, default=None)
+
+
+def require_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Device:
+    """For deciding which programs a computer runs. That is up to the person whose computer it is, however
+    far they opened it to others: a program put in the place of a tool would run as them, in their windows
+    too."""
+    row = get(session, ctx.workspace_id, device_id)
+    require_use(session, device_id, ctx.user.id, "manage")
+    if not belongs_to(row, ctx.user):
+        raise Forbidden.because(reason("device_owner_only"))
     return row
 
 
@@ -324,11 +389,17 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         tools=[DeviceTool.model_validate(t) for t in row.tools] if mine else [],
         terminals=[DeviceTerminal.model_validate(t) for t in row.terminals] if mine else [],
         accounts=accounts if mine else 0,
-        allow=DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage),
+        allow=_allowed(row, ctx),
         granted=_granted(row) if row.kind == "peer" and mine else None,
         keep_awake=row.keep_awake and mine,
         awake=row.awake if mine else None,  # type: ignore[arg-type]
     )
+
+
+def _allowed(row: Device, ctx: WorkspaceContext) -> DeviceAllow:
+    if row.kind == "embedded" and not belongs_to(row, ctx.user):
+        return DeviceAllow(view=row.allow_view, run=False, manage=False)
+    return DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage)
 
 
 def other_version(protocol: int | None, name: str = "") -> Reason | None:
@@ -372,11 +443,11 @@ def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: 
     owners = data.access is not None or data.allow is not None or data.keep_awake is not None
     _require_owner(ctx, row, widening=owners)
     changed = data.model_dump(exclude_none=True)
+    if row.kind == "embedded" and (data.access is not None or data.allow is not None):
+        raise Conflict.because(reason("device_is_servers_own"))
     if data.name is not None:
         row.name = data.name.strip()
     if data.access is not None:
-        if row.kind == "embedded":
-            raise Conflict.because(reason("device_is_shared"))
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage
@@ -467,12 +538,19 @@ def send(
     payload: dict[str, Any],
     ref: str | None,
     *,
+    by: uuid.UUID | None = None,
     origin: tuple[uuid.UUID, uuid.UUID] | None = None,
 ) -> uuid.UUID:
-    """Ask a computer to do something. The answer comes to the ``on_result`` functions of ``kind``."""
+    """Ask a computer to do something. The answer comes to the ``on_result`` functions of ``kind``.
+
+    ``by``: the person it is done for, also when it is done later or by a rule of theirs. Everything that
+    reaches a computer goes through here, so this is where the server's own computer is kept: what is not
+    in ``LOOKS`` and names nobody is refused there, whatever was checked or forgotten before."""
     row = session.get(Device, device_id)
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
+    if not _only_looks(kind, payload):
+        _keep_the_server(session, row, by)
     command = DeviceCommand(
         workspace_id=row.workspace_id,
         device_id=device_id,
@@ -521,13 +599,14 @@ def ask(
     payload: dict[str, Any],
     ref: str | None = None,
     *,
+    by: uuid.UUID | None = None,
     seconds: float = ASK_SECONDS,
 ) -> dict[str, Any]:
     """Ask a computer and wait for its answer: a dialog is open and shows it at once. The answer is handed
     over in memory and written nowhere. What has to be written down goes into an ``on_result`` function all
     the same, since the answer may come after nobody waits any longer; it has run when this returns."""
     require_online(session, device_id)
-    command_id = send(session, device_id, kind, payload, ref)
+    command_id = send(session, device_id, kind, payload, ref, by=by)
     answer = _waiting[command_id] = queue.SimpleQueue()
     try:
         session.commit()  # the computer sees the command only now

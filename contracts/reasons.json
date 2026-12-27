@@ -448,10 +448,6 @@
     "params": [],
     "text": "请写程序的名字，或者从头写完整的路径"
   },
-  "custom_owner_only": {
-    "params": [],
-    "text": "只有这台电脑的主人能添加或修改自定义工具"
-  },
   "custom_too_many": {
     "params": [
       "limit"
@@ -490,9 +486,9 @@
     "params": [],
     "text": "这台就是服务器自己，不能断开"
   },
-  "device_is_shared": {
+  "device_is_servers_own": {
     "params": [],
-    "text": "这台就是服务器自己，整个工作区共用"
+    "text": "这台就是服务器自己，只有管理这台服务器的人能在上面运行程序。请连接一台你自己的电脑"
   },
   "device_leaving": {
     "params": [
@@ -527,6 +523,10 @@
       "name"
     ],
     "text": "「{name}」上的 ThingPrism 是旧版本，请更新它"
+  },
+  "device_owner_only": {
+    "params": [],
+    "text": "这台电脑运行哪些程序，只有它的主人能决定"
   },
   "device_private": {
     "params": [

@@ -16,7 +16,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from thingprism.app import create_app
 from thingprism.core.config import Settings
@@ -25,6 +25,7 @@ from thingprism.integrations.providers.base import Machine
 from thingprism.integrations.web import Outbound
 from thingprism.models import Base
 from thingprism.modules.identity import service as identity
+from thingprism.modules.identity.models import User
 from thingprism.modules.identity.schemas import NewUser
 from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
@@ -198,6 +199,12 @@ def add_member(app: FastAPI, workspace_id: str, email: str, role: str) -> None:
             session, NewUser(email=email, display_name=email.split("@")[0], password=MEMBER_PASSWORD)
         )
         session.add(Membership(workspace_id=uuid.UUID(workspace_id), user_id=user.id, role=Role(role)))
+
+
+def runs_the_server(app: FastAPI, email: str) -> None:
+    """Only then may somebody start anything on the server's own computer (test_server_computer.py)."""
+    with app.state.session_factory.begin() as session:
+        session.scalars(select(User).where(User.email == email)).one().platform_role = "superadmin"
 
 
 def login_as(client: TestClient, email: str) -> None:

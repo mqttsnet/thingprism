@@ -20,7 +20,7 @@ from thingprism.modules.webviews import looking, service
 from thingprism.modules.webviews.exits import exits
 
 from .chat_site import FAKE
-from .conftest import add_member, login_as, login_owner
+from .conftest import add_member, login_as, login_owner, runs_the_server
 from .hub import Computer, Hub
 
 
@@ -101,6 +101,7 @@ def test_a_page_that_does_not_open_says_why(hub: Hub, computer: Computer, accoun
 
 def test_nobody_else_opens_somebodys_page(hub: Hub, computer: Computer, account: str) -> None:
     add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    runs_the_server(hub.app, "ann@example.com")
     login_as(hub.client, "ann@example.com")
     view = open_page(hub, account)["id"]
     login_owner(hub.client)  # not even the owner of the workspace reads along

@@ -30,7 +30,7 @@ from thingprism.modules.workspace.models import Workspace
 from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
-from .conftest import add_member, login_as, login_owner
+from .conftest import add_member, login_as, login_owner, runs_the_server
 from .fake_tools import SECRET, alive
 
 
@@ -231,9 +231,10 @@ def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> N
 
 
 def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
-    """On the server's own computer, which everybody in the workspace may use."""
+    """On the server's own computer, which everybody in the workspace sees."""
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
     add_member(world.app, world.workspace_id, "bob@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
     account = world.account("codex", "ann@private.example", owner_id=ann)
@@ -278,6 +279,7 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
 
 def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = world.client.get("/api/auth/me").json()["id"]
     account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
@@ -294,6 +296,7 @@ def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None
 
 def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = world.client.get("/api/auth/me").json()["id"]
     account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
@@ -617,7 +620,7 @@ def test_only_the_owner_of_a_computer_adds_programs(world: World) -> None:
     assert own_tool(world).status_code == 201
     add_member(world.app, world.workspace_id, "admin@example.com", "admin")
     login_as(world.client, "admin@example.com")
-    assert own_tool(world).json()["error"]["code"] == "custom_owner_only"
+    assert own_tool(world).json()["error"]["code"] == "device_is_servers_own"
 
 
 def custom_account(world: World, provider: str, name: str) -> str:

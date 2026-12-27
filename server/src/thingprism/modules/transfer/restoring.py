@@ -120,8 +120,8 @@ def restore(
 def _device(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID | None:
     """Where the tools will be signed in. Without a computer it is asked for at the first sign-in."""
     if device_id is None:
-        local = devices.local(session, ctx.workspace_id)
-        return local.id if local is not None else None
+        usual = devices.usual(session, ctx)
+        return usual.id if usual is not None else None
     devices.get(session, ctx.workspace_id, device_id)
     return devices.require_use(session, device_id, ctx.user.id, "manage").id
 

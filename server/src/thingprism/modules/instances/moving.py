@@ -60,21 +60,26 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
     ) as t:  # fmt: skip
         t.step("expect", "看看那台电脑能不能接着做")
         there = devices.ask(
-            session, target.id, Kind.CONVERSATION_EXPECT, about | number | {"working_dir": data.working_dir}
+            session,
+            target.id,
+            Kind.CONVERSATION_EXPECT,
+            about | number | {"working_dir": data.working_dir},
+            by=ctx.user.id,
         )
         t.step("pack", "把对话加密打包")
         packed = devices.ask(
             session, source.id, Kind.CONVERSATION_PACK, about | number | {"public_key": there["public_key"]},
-            seconds=CARRY_SECONDS,
+            by=ctx.user.id, seconds=CARRY_SECONDS,
         )  # fmt: skip
         t.step("place", "传到那台电脑")
         folder = str(there["working_dir"])
         devices.ask(
             session, target.id, Kind.CONVERSATION_PLACE,
-            about | number | {"working_dir": folder, "sealed": packed["sealed"]}, seconds=CARRY_SECONDS,
+            about | number | {"working_dir": folder, "sealed": packed["sealed"]},
+            by=ctx.user.id, seconds=CARRY_SECONDS,
         )  # fmt: skip
         t.step("away", "原来的电脑上收起这个对话")
-        devices.send(session, source.id, Kind.CONVERSATION_AWAY, about, None)
+        devices.send(session, source.id, Kind.CONVERSATION_AWAY, about, None, by=ctx.user.id)
         session.refresh(row)
         row.device_id, row.project, row.instance_id = target.id, folder, None
         if row.account_id is not None:  # else it is theirs without one, and stays so

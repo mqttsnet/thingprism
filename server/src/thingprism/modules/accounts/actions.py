@@ -67,7 +67,7 @@ def run(
         devices.require_use(session, row.device_id, ctx.user.id, "run")
         spec = service.tool_spec(session, box, row.id).model_dump(mode="json")
         payload = {**spec, "name": name, "arguments": arguments}
-        devices.send(session, row.device_id, "action", payload, str(row.id))
+        devices.send(session, row.device_id, "action", payload, str(row.id), by=ctx.user.id)
         return ActionRun(state="running", message=reason("action_sent"), result={}, trace_id=t.id)
 
 

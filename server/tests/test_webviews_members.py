@@ -13,7 +13,7 @@ from thingprism.modules.sharing import service as sharing
 from thingprism.modules.sharing.schemas import ShareRef
 
 from .chat_site import FAKE
-from .conftest import add_member, login_as, login_owner
+from .conftest import add_member, login_as, login_owner, runs_the_server
 from .hub import Hub
 from .test_live import _stream, short
 from .test_webviews import fake_vendor, in_app, open_in_app, open_page, shell
@@ -30,6 +30,7 @@ def me(hub: Hub) -> uuid.UUID:
 def ann(hub: Hub) -> uuid.UUID:
     """A member who is signed in here."""
     add_member(hub.app, hub.workspace_id, ANN, "member")
+    runs_the_server(hub.app, ANN)
     login_as(hub.client, ANN)
     return me(hub)
 

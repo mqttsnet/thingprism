@@ -114,7 +114,9 @@ def old(hub: Hub, tmp_path: Path) -> Iterator[Machine]:
 
 @pytest.fixture
 def new(hub: Hub, tmp_path: Path) -> Iterator[Machine]:
-    machine = Machine(hub, tmp_path / "new", "公司的 MacBook", embedded=False)
+    with hub.session() as session:
+        person = session.scalars(select(User.id).where(User.email == OWNER["email"])).one()
+    machine = Machine(hub, tmp_path / "new", "公司的 MacBook", embedded=False, owner_id=person)
     yield machine
     machine.close()
 

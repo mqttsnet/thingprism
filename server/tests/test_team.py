@@ -143,7 +143,7 @@ def test_nobody_learns_of_an_account_that_belongs_to_somebody_else(hub: Hub, adm
 
 
 def test_an_account_belongs_to_whoever_signs_it_in(hub: Hub, admin: Person) -> None:
-    hub.computer()
+    hub.computer("laptop", owner_id=admin.id, embedded=False)
     body = {"provider": TOOL, "method": "browser", "name": "甲"}
     begun = admin.call("POST", "/sign-ins", status=201, json=body)
     assert hub.refused("GET", f"/sign-ins/{begun['id']}")["status"] == 404, "its link and code are theirs too"
@@ -163,6 +163,7 @@ def test_an_account_belongs_to_whoever_signs_it_in(hub: Hub, admin: Person) -> N
 def test_two_people_may_have_the_same_account_without_knowing_it(hub: Hub, admin: Person) -> None:
     """Both have a login of one tool under one account of the workspace's: neither takes the other's."""
     hub.computer()
+    hub.computer("laptop", owner_id=admin.id, embedded=False)
     key = hub.account("公司", provider=KEY_PROVIDER)
     first = {"provider": TOOL, "method": "browser", "account_id": str(key)}
     mine = hub.call("POST", "/sign-ins", status=201, json=first)["account_id"]

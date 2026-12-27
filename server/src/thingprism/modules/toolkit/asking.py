@@ -90,7 +90,7 @@ def ask(
     here = _is_here(session, ctx.workspace_id, device_id)
     asked = utcnow()
     try:
-        devices.send(session, device_id, kind, {**payload, "with_secrets": here}, ref)
+        devices.send(session, device_id, kind, {**payload, "with_secrets": here}, ref, by=ctx.user.id)
         session.commit()
         try:
             result = answers.get(timeout=seconds)

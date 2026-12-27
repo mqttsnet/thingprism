@@ -205,8 +205,8 @@ def plan(
             ways[key] = _own(by_key[key])
     else:
         way = _here(session, ctx, box, data.proxy)
-    local = devices.local(session, ctx.workspace_id) if data.device_id is None else None
-    device_id = local.id if local is not None else data.device_id
+    usual = devices.usual(session, ctx) if data.device_id is None else None
+    device_id = usual.id if usual is not None else data.device_id
     seen = environment.seen(session, ctx.workspace_id, device_id, None)
     return Plan(chosen, ways, way, by_key, Seen.model_validate(seen))
 

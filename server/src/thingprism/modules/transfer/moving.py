@@ -119,7 +119,7 @@ def start(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transfe
         collecting.record(session, ctx, found, sign_ins=[row.name for _, row in moving])
         t.step("ask", "请电脑收起登录并加密")
         for item, public in zip(move.items, publics, strict=True):
-            _send(session, item, Kind.SIGN_IN_PACK, public=base64.b64encode(public).decode())
+            _send(session, item, Kind.SIGN_IN_PACK, by=ctx.user.id, public=base64.b64encode(public).decode())
     return move
 
 
@@ -153,16 +153,17 @@ def _not_twice(session: Session, rows: Sequence[accounts.Account], states: Seque
 
 
 def _own(device: devices.Device, ctx: WorkspaceContext) -> bool:
-    """A sign-in goes only from and to a computer of the person themselves; the server's own counts as one
-    for the owners, who are the only ones to move anything."""
-    return device.owner_id is None or device.owner_id == ctx.user.id
+    """A sign-in goes only from and to a computer of the person themselves."""
+    return devices.belongs_to(device, ctx.user)
 
 
-def _send(session: Session, item: SignInMoveItem, kind: Kind, **more: Any) -> None:
+def _send(
+    session: Session, item: SignInMoveItem, kind: Kind, *, by: uuid.UUID | None = None, **more: Any
+) -> None:
     if item.device_id is None or item.account_id is None:
         return  # the computer was disconnected or the account removed, with all it had there
     payload = {"provider": item.provider, "account_id": str(item.account_id), **more}
-    devices.send(session, item.device_id, kind, payload, str(item.id))
+    devices.send(session, item.device_id, kind, payload, str(item.id), by=by)
 
 
 @devices.on_result(Kind.SIGN_IN_PACK)
@@ -397,6 +398,8 @@ class Door:
 
     device_id: uuid.UUID
     keys: dict[uuid.UUID, bytes]
+    by: uuid.UUID
+    """Whose sign-ins they are."""
 
 
 def open_door(
@@ -408,11 +411,11 @@ def open_door(
         return None
     numbers = [str(uuid7()) for _ in range(number)]
     try:
-        answer = devices.ask(session, device_id, Kind.SIGN_IN_KEY, {"numbers": numbers})
+        answer = devices.ask(session, device_id, Kind.SIGN_IN_KEY, {"numbers": numbers}, by=ctx.user.id)
         keys = {uuid.UUID(n): base64.b64decode(answer["keys"][n], validate=True) for n in numbers}
     except (AppError, KeyError, TypeError, binascii.Error):
         return None
-    return Door(device_id, keys)
+    return Door(device_id, keys, ctx.user.id)
 
 
 def _digest(sealed: bytes) -> str:
@@ -454,7 +457,7 @@ def take_in(
     }
     session.add(SignInTaken(digest=_digest(sealed), account_id=row.id, use_until=use_until))
     session.flush()
-    devices.send(session, door.device_id, Kind.SIGN_IN_UNPACK, payload, str(row.id))
+    devices.send(session, door.device_id, Kind.SIGN_IN_UNPACK, payload, str(row.id), by=door.by)
     row.status_reason = reason("sign_in_arriving")
     return True
 

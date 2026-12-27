@@ -100,6 +100,19 @@ def superadmin_ids(session: Session) -> list[uuid.UUID]:
     )
 
 
+def runs_the_server(session: Session, user_id: uuid.UUID | None) -> bool:
+    """Whether this person answers for the installation itself (superadmin), as the database says now.
+    A workspace's owner need not: everybody who signs up may have a workspace of their own."""
+    if user_id is None:
+        return False
+    found = select(User.id).where(
+        User.id == user_id,
+        User.platform_role == PlatformRole.SUPERADMIN,
+        User.status == UserStatus.ACTIVE,
+    )
+    return session.scalar(found) is not None
+
+
 def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, UserOut]:
     wanted = set(user_ids)
     if not wanted:

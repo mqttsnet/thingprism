@@ -53,7 +53,14 @@ def start_for_computer(session: Session, ctx: WorkspaceContext, device: Device) 
 def _send(session: Session, ctx: WorkspaceContext, place: EnvironmentPlace, spec: Check) -> None:
     with trace("environment.check", "检查环境", area="web", workspace_id=ctx.workspace_id, lasting=True):
         place.check_state, place.check_reason = "running", None
-        devices.send(session, place.device_id, "page_check", spec.model_dump(mode="json"), str(place.id))
+        devices.send(
+            session,
+            place.device_id,
+            "page_check",
+            spec.model_dump(mode="json"),
+            str(place.id),
+            by=ctx.user.id,
+        )
 
 
 @devices.on_result("page_check")

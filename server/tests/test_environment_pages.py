@@ -9,7 +9,7 @@ from thingprism.modules.environments import service as environments
 from thingprism.modules.environments.service import Owner
 from thingprism.modules.proxies.models import Proxy
 
-from .conftest import add_member, login_as
+from .conftest import add_member, login_as, runs_the_server
 from .hub import Computer, Hub
 
 
@@ -99,6 +99,7 @@ def test_a_member_changes_the_environment_of_their_own_sign_in(hub: Hub, compute
 
 def test_a_proxy_that_was_taken_back_stops_everything_whatever_is_set(hub: Hub, computer: Computer) -> None:
     add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    runs_the_server(hub.app, "ann@example.com")
     login_as(hub.client, "ann@example.com")
     ann = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
     account = hub.account(owner_id=ann, proxy_id=proxy(hub))

@@ -157,7 +157,9 @@ def show(session: Session, ctx: WorkspaceContext, box: SecretBox, data: WebViewO
         row.opened_by, row.shown_at, row.engine = ctx.user.id, utcnow(), engine
         session.flush()
         if engine == "browser":
-            devices.send(session, device.id, "page_open", spec.model_dump(mode="json"), str(row.id))
+            devices.send(
+                session, device.id, "page_open", spec.model_dump(mode="json"), str(row.id), by=ctx.user.id
+            )
         else:
             row.in_app = True  # the shell asks for the rest itself, see ``for_shell``
             _close_oldest(session, ctx)
@@ -199,7 +201,7 @@ def act(session: Session, account: Account, row: WebView, action: str, text: str
             exits.resume(row.id)
     elif row.device_id is not None:
         payload = {"identity_id": str(account.identity_id), "action": action, "text": text}
-        devices.send(session, row.device_id, "page_act", payload, str(row.id))
+        devices.send(session, row.device_id, "page_act", payload, str(row.id), by=row.opened_by)
 
 
 @devices.on_result("page_open")

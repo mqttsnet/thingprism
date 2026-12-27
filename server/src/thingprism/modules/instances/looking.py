@@ -39,6 +39,8 @@ class _Place:
     device_id: uuid.UUID
     run_id: uuid.UUID
     here: bool
+    by: uuid.UUID
+    """Who looks, and types."""
 
 
 def _place(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> _Place:
@@ -49,7 +51,7 @@ def _place(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> _
     if not row.screen:
         raise Conflict.because(reason("no_screen"))
     device = devices.get(session, ctx.workspace_id, row.device_id)
-    return _Place(row.device_id, row.run_id, device.kind == "embedded")
+    return _Place(row.device_id, row.run_id, device.kind == "embedded", ctx.user.id)
 
 
 class Looking:
@@ -73,7 +75,7 @@ class Looking:
         def ask(number: uuid.UUID) -> None:
             payload = {"run_id": str(place.run_id), "number": str(number), "watch": watch}
             with self._factory.begin() as session:
-                devices.send(session, place.device_id, Kind.SCREEN_OPEN, payload, None)
+                devices.send(session, place.device_id, Kind.SCREEN_OPEN, payload, None, by=place.by)
 
         way = (
             devices.lines.here(place.run_id, watch=watch)

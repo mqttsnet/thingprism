@@ -108,13 +108,13 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
 
 
 def _usual_device(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> uuid.UUID | None:
-    """Where the account is signed in; for a pool or a key, the server's own computer."""
+    """Where the account is signed in; for a pool or a key, where this member usually works."""
     if data.account_id is not None:
         account = accounts.get(session, ctx, data.account_id)
         if account.device_id is not None:
             return account.device_id
-    local = devices.local(session, ctx.workspace_id)
-    return local.id if local is not None else None
+    usual = devices.usual(session, ctx)
+    return usual.id if usual is not None else None
 
 
 def check_binding(

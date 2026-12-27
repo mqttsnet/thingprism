@@ -116,7 +116,7 @@ def test_an_earlier_conversation_stays_private_while_it_goes_on_with_a_team_acco
     # Going on with it under an account of her own would show her all of it.
     mine = world.account("claude", "ann@example.com")
     switched = world.post(window["id"], "switch", account_id=mine, keep_conversation=True)
-    assert (switched.status_code, switched.json()["error"]["code"]) == (403, "window_private")
+    assert (switched.status_code, switched.json()["error"]["code"]) == (403, "device_is_servers_own")
     assert world.client.get(f"{world.url}/instances/{window['id']}/screen").status_code == 403
 
     login_owner(world.client)

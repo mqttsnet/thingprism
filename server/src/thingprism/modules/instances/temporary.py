@@ -35,7 +35,7 @@ def keep(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, path: 
     if row.device_id is None or not row.working_dir:
         raise Conflict.because(reason("temporary_empty"))
     payload = {"instance_id": str(row.id), "path": path}
-    devices.ask(session, row.device_id, Kind.KEEP_FOLDER, payload, str(row.id))
+    devices.ask(session, row.device_id, Kind.KEEP_FOLDER, payload, str(row.id), by=ctx.user.id)
     session.refresh(row)
     windows.record(session, ctx, "instance.kept", row)
 
