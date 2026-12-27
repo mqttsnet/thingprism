@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
@@ -41,6 +41,7 @@ from thingprism.modules.environments import service as environments
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -119,6 +120,8 @@ __all__ = [
 
 COLOR_SLOTS = tuple("12345678")
 """The palette of the page (``--s1`` to ``--s8``)."""
+OF_THE_TEAM = frozenset({"name", "plan", "expires_on"})
+"""Fields of a seat that its holder does not change."""
 SHARED = ("name", "color", "tags", "note", "proxy_id", "cli_timezone", "otp_sealed")
 """Columns that belong to the whole account and are the same in all of its rows."""
 NOTE_FOR = timedelta(days=7)
@@ -702,6 +705,8 @@ def update(
     row = get(session, ctx, account_id)
     require_change(ctx, row)
     given = data.model_fields_set
+    if given & OF_THE_TEAM:
+        require_no_seat(session, row)
     group = logins(session, row, ctx)
     proxy_before = row.proxy_id
     if "proxy_id" in given:
@@ -808,6 +813,7 @@ def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> No
     """Remove the whole account. The sign-in on its computer is deleted there too."""
     row = get(session, ctx, account_id)
     require_change(ctx, row)
+    require_no_seat(session, row)
     group = logins(session, row, ctx)
     _audit(session, ctx, "account.deleted", row, {"providers": [r.provider for r in group]})
     for login in group:
@@ -818,6 +824,7 @@ def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
     """Remove one login of an account; the last one takes the account with it."""
     row = get(session, ctx, account_id)
     require_change(ctx, row)
+    require_no_seat(session, row)
     _audit(session, ctx, "account.deleted", row, {"providers": [row.provider]})
     remove(session, row)
 
@@ -1009,6 +1016,13 @@ devices.connect_accounts(_DeviceAccounts())
 
 def require_manage(ctx: WorkspaceContext) -> None:
     workspace.require(ctx, "accounts.manage")
+
+
+def require_no_seat(session: Session, row: Account) -> None:
+    """A seat is the team's. Its holder signs in, refreshes it and chooses how they work with it; what it
+    is called, until when it is paid and that it goes is decided under 团队 → 席位."""
+    if sharing.is_seat(session, row.id):
+        raise Forbidden("这是团队给的席位，名称、到期日和收回都在「团队 → 席位」里", code="seat_of_the_team")
 
 
 def require_change(ctx: WorkspaceContext, row: Account) -> None:

@@ -2456,6 +2456,10 @@
     "params": [],
     "text": "这个席位没有给你"
   },
+  "seat_of_the_team": {
+    "params": [],
+    "text": "这是团队给的席位，名称、到期日和收回都在「团队 → 席位」里"
+  },
   "seat_other_vendor": {
     "params": [],
     "text": "这个席位是另一家的"

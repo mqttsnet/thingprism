@@ -146,6 +146,12 @@ def seats(session: Session, workspace_id: uuid.UUID) -> list[Share]:
     return [r for r in shares(session, workspace_id) if r.kind == "seat"]
 
 
+def is_seat(session: Session, account_id: uuid.UUID) -> bool:
+    """Whether this login is a seat the team pays for. Whoever holds it works with it; it is not theirs."""
+    found = select(Share.id).where(Share.kind == "seat", Share.account_id == account_id)
+    return session.scalar(found) is not None
+
+
 def seat_of(
     session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, plan_id: uuid.UUID
 ) -> Share | None:

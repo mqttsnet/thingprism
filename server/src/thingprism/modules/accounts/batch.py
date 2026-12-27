@@ -75,6 +75,7 @@ def _apply(
             service.update(session, ctx, row.id, AccountUpdate(proxy_id=_id(data.value)), box)
         case "set_pool":
             service.require_change(ctx, row)
+            service.require_no_seat(session, row)
             pool_id = _id(data.value)
             if pool_id is None:
                 pools().leave(session, ctx, row.id)

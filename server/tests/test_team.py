@@ -372,8 +372,9 @@ def test_everything_is_taken_back_when_a_member_goes(hub: Hub, member: Person) -
     assert (before["seats"], before["shares"], before["private_accounts"]) == (1, 2, 2)
     result = hub.call("DELETE", f"/members/{member.id}")
 
-    [todo] = result["left_to_do"]
-    assert todo == before["left_to_do"][0] and todo["what"]["code"] == "seat_left_at_vendor"
+    todo = {one["what"]["code"]: one for one in result["left_to_do"]}
+    assert todo.keys() == {"seat_left_at_vendor", "device_leaving"}, "the seat is still signed out there"
+    assert todo["seat_left_at_vendor"] in before["left_to_do"]
     with hub.session() as session:
         assert session.scalars(select(Share)).all() == []
         assert set(session.scalars(select(Account.id))) == {key}, "nothing of theirs stays in the workspace"
@@ -458,13 +459,33 @@ def test_time_nobody_knows_is_not_zero(hub: Hub, member: Person) -> None:
     assert out["seconds"] is None and out["groups"][0]["rows"][0]["untimed"] == 1
 
 
+def test_a_seat_is_the_teams_and_its_holder_works_with_it(hub: Hub, member: Person) -> None:
+    body = {"provider": TOOL, "name": "Team", "places": 1}
+    seat = hub.call("POST", "/team/seats", status=201, json=body)["id"]
+    share(hub, member, "seat", seat)
+    account = take_seat(hub, member, seat, hub.computer("笔记本", owner_id=member.id, embedded=False))
+    page = f"/accounts/{account}"
+    for method, path, more in (
+        ("PATCH", page, {"json": {"name": "我的"}}),
+        ("PATCH", page, {"json": {"expires_on": "2030-01-01"}}),
+        ("DELETE", page, {}),
+    ):
+        assert member.refused(method, path, **more)["code"] == "seat_of_the_team", f"{method} {more}"
+    done = member.call("POST", "/accounts/batch", json={"ids": [str(account)], "action": "delete"})
+    assert done["done"] == [] and member.call("GET", page)["name"] != "我的"
+
+    for mine in ({"color": "3"}, {"note": "x"}, {"proxy_id": None}, {"cli_timezone": True}):
+        member.call("PATCH", page, json=mine)
+    member.call("POST", f"{page}/refresh")
+
+
 def test_a_seat_counts_under_its_own_name(hub: Hub, member: Person) -> None:
     seat = hub.call("POST", "/team/seats", status=201, json={"provider": TOOL, "name": "Team", "places": 1})[
         "id"
     ]
     share(hub, member, "seat", seat)
     account = take_seat(hub, member, seat, hub.computer("笔记本", owner_id=member.id, embedded=False))
-    member.call("PATCH", f"/accounts/{account}", json={"name": "只有我这样叫它"})
+    member.call("PATCH", f"/accounts/{account}", status=403, json={"name": "x"})
     spend(hub, member, 42, "a", account_id=account)
     [row] = hub.call("GET", "/team/usage")["groups"][0]["rows"]
     assert (row["account_name"], row["seat"], row["tokens"]) == ("Team", True, 42)

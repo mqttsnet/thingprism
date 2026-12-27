@@ -557,6 +557,7 @@ export const REASONS_EN: Record<string, string> = {
   seat_left_at_vendor: 'Remove this seat of “{name}” in the admin console of {vendor}. We cannot do that for you',
   seat_needs_subscription: 'API keys have no seats. Put them into a pool and share that',
   seat_not_yours: 'This seat was not given to you',
+  seat_of_the_team: 'This is a seat of the team. Its name, end date and taking it back are under Team → Seats',
   seat_other_vendor: 'This seat is for another vendor',
   seat_plan_gone: 'This seat is gone',
   seats_in_use: '{count} are given away. Take them back first',
