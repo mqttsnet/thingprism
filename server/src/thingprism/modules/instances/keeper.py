@@ -23,6 +23,7 @@ Job = Callable[[Session, datetime], None]
 
 def _late_commands(session: Session, now: datetime) -> None:
     devices.sweep(session, now)
+    devices.leaving.forget_lost(session, now)
 
 
 def _look_after_pools(session: Session, now: datetime) -> None:
@@ -31,7 +32,8 @@ def _look_after_pools(session: Session, now: datetime) -> None:
 
 
 def _reachable(session: Session, now: datetime) -> list[Device]:
-    return [d for d in session.scalars(select(Device)) if devices.is_online(d, now)]
+    rows = session.scalars(select(Device).where(Device.leaving_at.is_(None)))
+    return [d for d in rows if devices.is_online(d, now)]
 
 
 def _count_tokens(session: Session, now: datetime) -> None:

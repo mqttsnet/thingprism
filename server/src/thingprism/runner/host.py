@@ -326,11 +326,15 @@ class Host:
     # ------------------------------------------------------------ removing
 
     def _forget(self, command: Command, reply: Reply) -> None:
-        """The account was removed: its directory goes, with the sign-in that only it had."""
+        """The account was removed: its directory goes, with the sign-in that only it had. A window that
+        still works with it is closed first, in the way that lets the tool save: the account is gone for
+        good, and leaving its sign-in behind because of a window would be worse than closing that."""
         account_id = str(uuid.UUID(str(command.payload["account_id"])))
         home = self.profiles.find("account", account_id)
-        if home is not None and self.supervisor.in_use(home):
-            raise ToolFailed(reason("account_in_use"))
+        if home is not None:
+            self.supervisor.close_all_of(home)
+            if self.supervisor.in_use(home):
+                raise ToolFailed(reason("account_in_use"))
         text = "删除这个账号在这台电脑上的目录"
         with _trace(command, "account.forget", text):
             self.profiles.remove("account", account_id)

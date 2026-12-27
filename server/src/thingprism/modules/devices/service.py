@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound
+from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import LogEvent, current_trace_id, deliver
 from thingprism.integrations.providers.base import Provider
@@ -47,7 +47,7 @@ from thingprism.runner.protocol import (
     Work,
 )
 
-from . import clocks
+from . import clocks, leaving
 from .known_tools import custom_tools
 from .known_tools import learn_custom_tools as learn_custom_tools
 from .models import Device, DeviceCommand, DeviceCustomTool
@@ -183,7 +183,7 @@ bell = _Bell()
 
 def get(session: Session, workspace_id: uuid.UUID, device_id: uuid.UUID) -> Device:
     row = session.get(Device, device_id)
-    if row is None or row.workspace_id != workspace_id:
+    if row is None or row.workspace_id != workspace_id or row.leaving_at is not None:
         raise NotFound("这台电脑不存在", code="device_gone")
     return row
 
@@ -255,6 +255,7 @@ def usable_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
     rows = session.execute(
         select(Device.id).where(
             Device.workspace_id == ctx.workspace_id,
+            Device.leaving_at.is_(None),
             or_(Device.access == "workspace", Device.owner_id == ctx.user.id),
         )
     )
@@ -265,7 +266,9 @@ def usable_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
 
 
 def listing(session: Session, ctx: WorkspaceContext) -> list[DeviceOut]:
-    rows = session.scalars(select(Device).where(Device.workspace_id == ctx.workspace_id)).all()
+    rows = session.scalars(
+        select(Device).where(Device.workspace_id == ctx.workspace_id, Device.leaving_at.is_(None))
+    ).all()
     counts = _accounts.count(session, ctx.workspace_id) if _accounts else {}
     shown = [out(row, ctx, counts.get(row.id, 0)) for row in rows]
     return sorted(shown, key=lambda d: (not d.is_this, not d.mine, d.name.lower()))
@@ -376,6 +379,7 @@ def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Non
     row = get(session, ctx.workspace_id, device_id)
     if row.kind == "embedded":
         raise Conflict.because(reason("device_is_server"))
+    ring_after_commit(session, device_id)  # it may be waiting for work: it hears so at once
     _require_owner(ctx, row, widening=False)
     _audit(session, ctx, "device.removed", row, {})
     session.delete(row)
@@ -462,7 +466,7 @@ def send(
         },
     )  # fmt: skip
     command.payload_sealed = _seal(whole, command.id)
-    _ring_after_commit(session, device_id)
+    ring_after_commit(session, device_id)
     return command.id
 
 
@@ -509,7 +513,7 @@ def ask(
 _TO_RING = "thingprism.devices.ring"
 
 
-def _ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
+def ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
     session.info.setdefault(_TO_RING, set()).add(device_id)
 
 
@@ -546,6 +550,8 @@ def _open(row: DeviceCommand) -> Command | None:
 def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     """What the computer should do now. What it was given before and does not know of is given again:
     the answer that carried it was lost."""
+    if session.get(Device, device_id) is None:  # disconnected while it was waiting
+        raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
     known = set(ask.working)
     rows = session.scalars(
         select(DeviceCommand)
@@ -574,8 +580,12 @@ def answer(session: Session, device_id: uuid.UUID, result: CommandResult) -> Non
     if result.final:
         row.state, row.finished_at = "done" if result.ok else "failed", utcnow()
         row.payload_sealed = ""  # it may have held a password; it is not needed any more
-    ahead = session.scalar(select(Device.clock_ahead).where(Device.id == device_id)) or 0
-    _tell(session, row, clocks.answer_in_our_time(result, ahead))
+    device = session.get(Device, device_id)
+    if device is None or device.leaving_at is not None:
+        session.flush()
+        leaving.finish(session, device)  # nobody here waits for the answer
+        return
+    _tell(session, row, clocks.answer_in_our_time(result, device.clock_ahead or 0))
 
 
 def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
@@ -583,7 +593,7 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
         # Asked by a paired computer: it fetches the answer, nobody here waits for it.
         answer_there = result.model_copy(update={"id": row.origin_command_id})
         row.answers = [*row.answers, answer_there.model_dump(mode="json")]
-        _ring_after_commit(session, row.origin_device_id)
+        ring_after_commit(session, row.origin_device_id)
         return
     device = session.get(Device, row.device_id)
     if device is None:
@@ -659,7 +669,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
             why = reason("device_restarted", name=row.name)
             _tell(session, command, CommandResult(id=command.id, ok=False, reason=why))
     happened(session, device_id, Happened(runs=hello.runs))
-    for handler in _greetings:
+    for handler in _greetings if row.leaving_at is None else ():
         with session.begin_nested():
             handler(session, row, hello.runs)
     return row
@@ -671,8 +681,8 @@ def seen(session: Session, device_id: uuid.UUID) -> None:
 
 def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
     row = session.get(Device, device_id)
-    if row is None:
-        return
+    if row is None or row.leaving_at is not None:
+        return  # what happens there is nobody's business here any more
     news = clocks.news_in_our_time(news, row.clock_ahead)
     if news.runs:
         for handler in _runs:

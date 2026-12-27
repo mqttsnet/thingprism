@@ -31,7 +31,7 @@ from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
 from .conftest import add_member, login_as, login_owner
-from .fake_tools import SECRET
+from .fake_tools import SECRET, alive
 
 
 class World:
@@ -274,6 +274,25 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     assert world.get(made["id"])["theirs"] and world.post(made["id"], "stop").status_code == 200
     login_as(world.client, "ann@example.com")
     world.until(made["id"], lambda r: r["state"] == "stopped")
+
+
+def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None:
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = world.client.get("/api/auth/me").json()["id"]
+    account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    pid, home = world.computer.tools.started[-1]["pid"], world.computer.profiles.find("account", account)
+    assert home is not None and home.is_dir()
+    login_owner(world.client)
+    gone = world.client.delete(f"{world.url}/members/{ann}")
+    assert gone.status_code == 200 and gone.json()["left_to_do"] == []
+    assert world.client.get(f"{world.url}/instances").json() == []
+    # On the workspace's computer the window is closed and the sign-in deleted, in whatever order the
+    # computer gets to it.
+    wait_until(lambda: not home.exists(), 40)
+    wait_until(lambda: not alive(pid))
 
 
 def test_closing_the_window_by_hand_is_noticed(world: World) -> None:

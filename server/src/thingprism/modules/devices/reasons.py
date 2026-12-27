@@ -17,6 +17,7 @@ register_reasons(
         "device_not_allowed": "「{name}」不允许从这里做这件事",
         "device_no_route": "不在同一个网络",
         "device_route_off": "没有开启",
+        "device_leaving": "「{name}」上还有团队的登录要退出，等它下次联网会自动完成",
         "device_newer": (
             "「{name}」上的 ThingPrism 比服务器新，请更新服务器",
             "ThingPrism on “{name}” is newer than the server. Update the server",

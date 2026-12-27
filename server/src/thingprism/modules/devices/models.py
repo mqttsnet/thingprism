@@ -70,6 +70,9 @@ class Device(Timestamped, Base):
     """``owner``: only its owner may use it; others see its name. ``workspace``: every member may, within
     their role. Only the owner may widen it; the server's own computer is the workspace's."""
 
+    leaving_at: Mapped[datetime | None]
+    """Its owner has left the workspace. It only takes what still has to come off, see ``leaving.py``."""
+
     allow_view: Mapped[bool] = mapped_column(default=True)
     allow_run: Mapped[bool] = mapped_column(default=True)
     allow_manage: Mapped[bool] = mapped_column(default=False)

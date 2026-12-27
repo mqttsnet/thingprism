@@ -100,6 +100,7 @@ export const REASONS_EN: Record<string, string> = {
   device_gone: 'This computer does not exist',
   device_is_server: 'This is the server itself and cannot be disconnected',
   device_is_shared: 'This is the server itself; the whole workspace uses it',
+  device_leaving: '“{name}” still has to sign out of an account of the team. It does so when it is online next',
   device_newer: 'ThingPrism on “{name}” is newer than the server. Update the server',
   device_no_route: 'Not on the same network',
   device_not_allowed: '“{name}” does not allow this from here',

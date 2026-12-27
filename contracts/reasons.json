@@ -412,6 +412,12 @@
     "params": [],
     "text": "这台就是服务器自己，整个工作区共用"
   },
+  "device_leaving": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上还有团队的登录要退出，等它下次联网会自动完成"
+  },
   "device_newer": {
     "params": [
       "name"
