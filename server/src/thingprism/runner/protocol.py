@@ -59,6 +59,8 @@ class Kind(enum.StrEnum):
     CONVERSATION_AWAY = "conversation_away"
     """Taking one to another computer, see ``carrying``."""
     SCREEN_OPEN = "screen_open"
+    LAST_WORDS = "last_words"
+    """What a program said that ended right at its start, see ``screens.last_words``."""
     """Somebody wants to see a window: connect its screen to the server under the given number."""
     CUSTOM_CHECK = "custom_check"
     """Look for the program of a tool the user wants to add."""

@@ -117,6 +117,7 @@ class Host:
             Kind.TOOLKIT_APPLY: self._toolkit,
             Kind.PROXY_CHECK: self._proxy_check,
             Kind.CUSTOM_CHECK: self._custom_check,
+            Kind.LAST_WORDS: self._last_words,
             **PageCommands(self.environments).all(),
             Kind.CONVERSATION_EXPECT: self.carrying.expect,
             Kind.CONVERSATION_PACK: self.carrying.pack,
@@ -243,6 +244,9 @@ class Host:
         reply({"ok": True, "candidates": [str(p) for p in find(provider, self.machine())][:20]})
 
     # ------------------------------------------------------------ windows
+
+    def _last_words(self, command: Command, reply: Reply) -> None:
+        reply({"text": self.supervisor.last_words.of(_instance(command))})
 
     def _launch(self, command: Command, reply: Reply) -> None:
         spec = LaunchSpec.model_validate(command.payload)

@@ -22,6 +22,8 @@ from . import process as processes
 from . import scripts
 from .process import ProcessId
 
+NOT_STARTED = ("126", "127")
+"""How a shell says that there is no such program, or that it may not be run."""
 TERMINAL_SECONDS = 60.0
 """A terminal that starts cold, and the user's answer to "may ThingPrism control it?"."""
 APP_SECONDS = 60.0
@@ -54,8 +56,10 @@ def in_terminal(
     run: Run | None = None,
     *,
     settle: float | None = None,
+    ended_at_once: Callable[[], None] = lambda: None,
 ) -> ProcessId:
-    """``settle``: how long it has to stay open to count as opened, see ``has_settled``."""
+    """``settle``: how long it has to stay open to count as opened, see ``has_settled``.
+    ``ended_at_once`` is called while our own terminal still has what the program said."""
     files = scripts.Files.of(folder, window.run_id, machine.system)
     chosen = choose(machine, terminal)
     scripts.write(
@@ -73,10 +77,15 @@ def in_terminal(
         else:
             open_script(chosen, files.script, machine, run)
         return _wait(files, SETTLE_SECONDS if settle is None else settle)
-    except BaseException:
+    except BaseException as exc:
         files.remove()
+        early = exc.reason if isinstance(exc, ToolFailed) and exc.reason.code == "tool_ended_early" else None
         if chosen.id == OURS.id:
+            if early is not None:
+                ended_at_once()
             screens.stop(folder, window.run_id)
+        if early is not None and early.params.get("exit_code") in NOT_STARTED:
+            raise ToolFailed(reason("tool_not_started", tool=window.program.stem)) from exc
         raise
 
 

@@ -225,3 +225,13 @@ def record(session: Session, ctx: WorkspaceContext, action: str, row: Instance) 
         account_id=None if private else row.active_account_id or row.account_id,
         details={"provider": row.provider},
     )
+
+
+def last_words(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> str | None:
+    """Why it did not open, in the program's own words. The computer has them in memory for a few minutes;
+    they pass through here and are written down nowhere."""
+    row = mine(session, ctx, instance_id)
+    if row.state != "failed" or row.device_id is None:
+        return None
+    text = devices.ask(session, row.device_id, Kind.LAST_WORDS, {"instance_id": str(row.id)}).get("text")
+    return str(text) if text else None

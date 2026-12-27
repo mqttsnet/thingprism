@@ -232,6 +232,7 @@ LOOKS = frozenset(
         Kind.QUOTA,
         Kind.USAGE_READ,
         Kind.CONVERSATIONS,
+        Kind.LAST_WORDS,
         Kind.TOOLKIT_SCAN,
         Kind.PROXY_CHECK,
         Kind.STOP,

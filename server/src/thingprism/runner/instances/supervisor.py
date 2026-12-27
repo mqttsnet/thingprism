@@ -37,6 +37,7 @@ from thingprism.integrations.providers.base import (
 from ..protocol import LaunchSpec, RunState, SwitchSpec, ToolSpec
 from ..reasons import reason
 from ..screens import known as screens
+from ..screens.last_words import LastWords
 from ..terminals import Run
 from . import opening, relays
 from . import process as processes
@@ -81,6 +82,7 @@ class Supervisor:
         self.profiles.prepare()
         self.run_folder = self.profiles.run
         self.records = Records(self.run_folder)
+        self.last_words = LastWords()
         self.spaces = Spaces(self.profiles, self.records, preparer.registry)
         self.temporary = TemporaryFolders(self.profiles, self.works_in)
         self._open_terminal = open_terminal
@@ -397,6 +399,7 @@ class Supervisor:
             working_dir=Path(spec.working_dir),
         )
         t.step("launch", "打开窗口，等程序出现", terminal=spec.terminal, resume=bool(spec.resume))
+        self.last_words.forget(spec.instance_id)
         since = self._now()
         process = self._run(spec, ready, window, user_data, settle)
         record = Record(
@@ -434,7 +437,13 @@ class Supervisor:
         desktop = desktop_of(spec, ready)
         if desktop is None:
             return opening.in_terminal(
-                window, self.run_folder, ready.machine, spec.terminal, self._open_terminal, settle=settle
+                window,
+                self.run_folder,
+                ready.machine,
+                spec.terminal,
+                self._open_terminal,
+                settle=settle,
+                ended_at_once=lambda: self.last_words.take(spec.instance_id, self.run_folder, window.run_id),
             )
         argument = desktop.user_data_flag.format(path=user_data) if user_data else None
         added = {k: v for k, v in window.env.items() if ready.machine.environ.get(k) != v}

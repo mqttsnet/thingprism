@@ -13,7 +13,7 @@ import pytest
 
 from thingprism.integrations.providers.base import ToolFailed
 from thingprism.runner.instances import process as processes
-from thingprism.runner.screens import attach, known, wire
+from thingprism.runner.screens import attach, known, last_words, wire
 from thingprism.runner.screens.keys import Modes
 from thingprism.runner.screens.known import ScreenId
 from thingprism.runner.screens.questions import Questions
@@ -256,7 +256,9 @@ def test_the_users_own_terminal_can_attach_and_leave(tmp_path: Path) -> None:
         computer.close()
 
 
-def test_a_tool_that_ends_at_once_leaves_nothing_behind(tmp_path: Path) -> None:
+def test_a_tool_that_ends_at_once_leaves_nothing_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     computer = Computer(tmp_path)
     try:
         account = computer.account("claude")
@@ -266,6 +268,13 @@ def test_a_tool_that_ends_at_once_leaves_nothing_behind(tmp_path: Path) -> None:
             computer.supervisor.start(computer.spec(account, terminal="thingprism"))
         assert caught.value.reason.code == "tool_ended_early"
         assert [p.name for p in computer.profiles.run.iterdir() if "screen" in p.name] == []
+        # Nobody was looking yet, so what it said is kept for a while, and until it is opened again.
+        words = computer.supervisor.last_words
+        (instance_id,) = words._kept
+        said = words.of(instance_id)
+        assert said is not None and "Error: something went wrong" in said and "\x1b" not in said
+        monkeypatch.setattr(last_words, "KEPT_SECONDS", -1.0)
+        assert words.of(instance_id) is None
     finally:
         computer.close()
 
