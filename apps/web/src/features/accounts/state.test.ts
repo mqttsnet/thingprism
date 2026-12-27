@@ -82,6 +82,9 @@ describe('accountState', () => {
   it('knows who can start and who needs somebody', () => {
     expect(usable(account(), context)).toBe(true)
     expect(usable(account({ status: 'paused' }), context)).toBe(false)
+    // A tool somebody added: only the tool itself knows who is signed in, which is no reason to wait.
+    const added = account({ status: 'unknown', provider: 'custom:1' }, null)
+    expect([code(added), usable(added, context), needsAttention(added, context)]).toEqual(['inside', true, false])
     expect(needsAttention(account({ status: 'paused', expires_on: '2026-12-28' }), context)).toBe(false)
     // Taken to another computer on purpose.
     const moved = account({ status: 'needs_login', status_reason: { code: 'signed_in_elsewhere', text: '搬走了', params: {} } })

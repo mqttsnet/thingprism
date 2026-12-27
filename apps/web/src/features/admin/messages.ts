@@ -148,10 +148,10 @@ export default defineMessages({
       tab: {
         users: 'Users',
         workspaces: 'Workspaces',
-        registration: 'Sign-up and sign-in',
-        mail: 'Mail server',
-        announcements: 'Announcements',
-        security: 'Security log',
+        registration: 'Sign-up',
+        mail: 'Mail',
+        announcements: 'Notices',
+        security: 'Security',
       },
       announcement: { scope: 'For whom', workspace: 'This workspace', system: 'Everybody' },
       user: {

@@ -53,7 +53,7 @@ const action = computed(() => {
     :flow="row.key"
     :to="{ name: 'accounts', params: { workspaceId }, query: { id: account.id } }"
     :name="account.name"
-    :value="code === 'needs_login' ? '—' : windowValue(lead)"
+    :value="code === 'needs_login' || code === 'inside' ? '—' : windowValue(lead)"
     :stuck="row.stuck"
     :quiet="code === 'cooldown'"
     :action="action"
@@ -66,7 +66,7 @@ const action = computed(() => {
     <template #icon><Icon :name="vendorIcon(account.vendor_id)" :size="16" /></template>
     <span :class="{ 'tp-warn': warn }">{{ detail }}</span>
     <template #meter>
-      <Meter :value="row.stuck ? 0 : row.remaining" :label="t('overview.left', { name: account.name })" :color="meter" :height="5" />
+      <Meter v-if="code !== 'inside'" :value="row.stuck ? 0 : row.remaining" :label="t('overview.left', { name: account.name })" :color="meter" :height="5" />
     </template>
   </RowFrame>
 </template>

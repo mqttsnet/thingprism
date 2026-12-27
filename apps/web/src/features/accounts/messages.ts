@@ -276,7 +276,7 @@ export default defineMessages({
     },
     accountState: {
       ok: '正常',
-      inside: '登录在工具里看',
+      inside: '在工具里看',
       paused: '已停用',
       moved: '登录在另一台电脑上',
       needs_login: '需要登录',
@@ -575,7 +575,7 @@ export default defineMessages({
     },
     accountState: {
       ok: 'OK',
-      inside: 'Signed in inside the tool',
+      inside: 'See in the tool',
       paused: 'Off',
       moved: 'Signed in on another computer',
       needs_login: 'Signed out',

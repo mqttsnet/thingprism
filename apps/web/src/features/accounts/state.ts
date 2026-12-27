@@ -71,7 +71,8 @@ export function needsAttention(account: Account, context: StateContext): boolean
 
 /** Whether work could start with it right now. */
 export function usable(account: Account, context: StateContext): boolean {
-  return accountState(account, context).code === 'ok'
+  const { code } = accountState(account, context)
+  return code === 'ok' || code === 'inside'
 }
 
 /** Colour of an account's quota bars: grey when it is out of use, amber when little is left. */

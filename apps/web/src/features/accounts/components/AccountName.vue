@@ -20,8 +20,8 @@ const { vendorIcon } = useVendors()
       <span class="line">
         <b class="tp-ellipsis">{{ account.name }}</b>
         <template v-if="!plain">
-          <span v-if="account.is_default" class="tp-tag">{{ t('common.default') }}</span>
-          <span v-for="tag in account.tags" :key="tag" class="tp-tag">{{ tag }}</span>
+          <span v-if="account.is_default" class="tp-tag spare">{{ t('common.default') }}</span>
+          <span v-for="tag in account.tags" :key="tag" class="tp-tag spare">{{ tag }}</span>
         </template>
       </span>
       <span class="tp-sub tp-ellipsis">{{ accountHint(account, preferences.hideEmails) }}</span>
@@ -30,6 +30,13 @@ const { vendorIcon } = useVendors()
 </template>
 
 <style scoped>
+/* The name comes first when there is little room. */
+@container page (max-width: 52rem) {
+  .spare {
+    display: none;
+  }
+}
+
 .account {
   display: flex;
   align-items: center;
