@@ -4,6 +4,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
 import { useMoveConversation } from '@/features/terminal/useMoveConversation'
 import { t } from '@/shared/i18n/text'
+import { shortPath } from '@/shared/lib/path'
 import { stampText } from '@/shared/lib/time'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
@@ -27,7 +28,7 @@ const devices = useDevices()
 const canMove = (c: Conversation) =>
   devices.byId.value.get(c.device_id)?.mine && providerById.value.get(c.provider)?.supports.includes('move_conversation')
 
-const windowName = (id: string | null, project: string) => windows.data.value?.find((w) => w.id === id)?.name ?? project
+const windowName = (id: string | null, project: string) => windows.data.value?.find((w) => w.id === id)?.name ?? shortPath(project)
 const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.name ?? t('windows.accountGone')) : '')
 </script>
 

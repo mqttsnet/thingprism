@@ -10,11 +10,13 @@ import type { Instance } from '../api'
 import { isOpen, STATE_TONES } from '../state'
 
 /** Whether a window runs, for how long, and what is in its way when it does not. */
-const props = defineProps<{ window: Instance; now: Date }>()
+const props = defineProps<{ window: Instance; now: Date; cut?: 'down' | 'changed' }>()
 
+const held = computed(() => !!props.cut && isOpen(props.window))
 const detail = computed(() => {
   const { window: w, now } = props
   if (w.state_reason) return reasonText(w.state_reason)
+  if (held.value) return t(props.cut === 'down' ? 'accountState.proxy_down' : 'accountState.exit_changed')
   if (isOpen(w)) {
     return [w.started_at && durationText(w.started_at, now), w.verified && t('windows.verified')].filter(Boolean).join(' · ')
   }
@@ -24,8 +26,8 @@ const detail = computed(() => {
 </script>
 
 <template>
-  <span class="state"><StatusDot :tone="STATE_TONES[window.state]" />{{ t(`windows.state.${window.state}`) }}</span>
-  <span class="tp-sub detail" :title="isOpen(window) && window.verified ? t('windows.verifiedHint') : undefined">{{ detail }}</span>
+  <span class="state"><StatusDot :tone="held ? 'warn' : STATE_TONES[window.state]" />{{ t(`windows.state.${window.state}`) }}</span>
+  <span class="tp-sub detail" :class="{ 'tp-warn': held }" :title="isOpen(window) && window.verified ? t('windows.verifiedHint') : undefined">{{ detail }}</span>
 </template>
 
 <style scoped>
@@ -38,6 +40,7 @@ const detail = computed(() => {
 
 .detail {
   display: block;
-  max-width: 220px;
+  max-width: 240px;
+  text-wrap: balance;
 }
 </style>
