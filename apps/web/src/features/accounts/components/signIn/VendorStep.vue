@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useCustomToolFlow } from '@/features/customTools/flow'
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
 import { t } from '@/shared/i18n/text'
 import Banner from '@/shared/ui/Banner.vue'
+import EmptyState from '@/shared/ui/EmptyState.vue'
+import SearchField from '@/shared/ui/SearchField.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useAccountRights } from '../../useAccountRights'
-import { useVendors, vendorName, type Use, type VendorInfo } from '../../vendors'
+import { calledSo, useVendors, vendorName, type Use, type VendorInfo } from '../../vendors'
 
 /** Whose account it is. API keys come last, behind one entry: they are for the gateway only. */
 const props = defineProps<{ /** What the account is wanted for, where that is known already. */ use?: Use }>()
@@ -27,14 +29,16 @@ const usesOf = (vendor: VendorInfo) => [
   ...(vendor.chat ? [t('signIn.useChat')] : []),
 ]
 const wanted = computed(() => (props.use === 'gateway' ? undefined : props.use))
+const words = ref('')
+const found = computed(() => vendors.value.filter((v) => calledSo(v, words.value)))
 const groups = computed(() =>
   (['intl', 'cn'] as const)
-    .map((region) => ({ region, vendors: vendors.value.filter((v) => v.region === region && !v.added && usesOf(v).length && (!wanted.value || v[wanted.value])) }))
+    .map((region) => ({ region, vendors: found.value.filter((v) => v.region === region && !v.added && usesOf(v).length && (!wanted.value || v[wanted.value])) }))
     .filter((group) => group.vendors.length),
 )
 const { manages } = useAccountRights()
 const forWork = computed(() => wanted.value !== 'chat')
-const added = computed(() => (forWork.value ? vendors.value.filter((v) => v.added) : []))
+const added = computed(() => (forWork.value ? found.value.filter((v) => v.added) : []))
 /** A command is run on the computer it is added to, so only on one of one's own. */
 const adds = computed(() => forWork.value && ready.value.some((d) => d.mine))
 /** Keys are the workspace's, so only who looks after its accounts adds them. */
@@ -46,6 +50,8 @@ const keys = computed(() => manages.value && !wanted.value && vendors.value.some
     {{ t('signIn.connectFirst') }}
     <template #action><UiButton size="s" @click="connect.start">{{ t('devices.connect.title') }}</UiButton></template>
   </Banner>
+  <SearchField v-model="words" class="find" :label="t('signIn.find')" :placeholder="t('signIn.find')" />
+  <EmptyState v-if="!groups.length && !added.length" icon="search" :title="t('signIn.notFound', { words: words.trim() })" :description="adds ? t('signIn.notFoundHint') : undefined" />
   <section v-for="group in groups" :key="group.region">
     <h3 class="tp-heading">{{ t(`signIn.region.${group.region}`) }}</h3>
     <div class="grid">
@@ -79,6 +85,11 @@ const keys = computed(() => manages.value && !wanted.value && vendors.value.some
 </template>
 
 <style scoped>
+.find {
+  width: 100%;
+  margin-top: 14px;
+}
+
 .first {
   margin-top: 14px;
 }

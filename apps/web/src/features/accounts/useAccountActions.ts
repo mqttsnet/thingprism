@@ -7,7 +7,7 @@ import { askText, choose, splitWords, type Option } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
 
 import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
-import { useVendors } from './vendors'
+import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
 
 /**
  * What can be done with accounts, one or many at a time. The row menu, the batch bar and the drawer
@@ -17,7 +17,7 @@ export function useAccountActions() {
   const api = useAccountApi()
   const pools = usePools()
   const proxies = useProxies()
-  const { providerName } = useVendors()
+  const { providerName, providerById } = useVendors()
 
   const change = (account: Account, body: AccountUpdate) => attempt(api.update(account.id, body), t('common.failed'))
 
@@ -74,7 +74,8 @@ export function useAccountActions() {
         chosen: current === p.id,
       })),
     ]
-    const proxyId = await choose({ title: t('accounts.pickProxy'), description: about(list), options })
+    const deaf = list.flatMap((a) => a.logins.map((l) => providerById.value.get(l.provider))).find(ignoresProxy)
+    const proxyId = await choose({ title: t('accounts.pickProxy'), description: deaf ? ignoresProxyText(deaf) : about(list), options })
     if (proxyId === null) return false
     const done = await changeMany(list, 'set_proxy', proxyId || null)
     if (!done) return false

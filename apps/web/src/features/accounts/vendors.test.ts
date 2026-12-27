@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { groupVendors, isAdded, ownVendor, toolIcon, type Provider } from './vendors'
+import { calledSo, groupVendors, ignoresProxy, isAdded, ownVendor, toolIcon, type Provider } from './vendors'
 
 const vendors = new Map([
   ['openai', { icon: 'openai' }],
@@ -34,5 +34,24 @@ describe('tools people added themselves', () => {
     expect(ownVendor({ vendor_id: 'custom' }, 'custom:1').vendor_id).toBe('custom:1')
     expect(ownVendor({ vendor_id: 'openai' }, 'codex').vendor_id).toBe('openai')
     expect([isAdded('custom'), isAdded('custom:1'), isAdded(null)]).toEqual([false, true, false])
+  })
+})
+
+describe('looking for an AI', () => {
+  const provider = (fields: Partial<Provider>) => ({ kind: 'tool', use: 'work', supports: ['proxy'], ...fields }) as Provider
+  const openai = { id: 'openai', name: 'OpenAI', icon: 'openai', region: 'intl' as const, work: provider({ id: 'codex', name: 'Codex' }), chat: provider({ id: 'chatgpt', name: 'ChatGPT' }) }
+
+  it('finds it by the name of what people use, not only by that of its maker', () => {
+    for (const words of ['open', 'chatgpt', ' Codex ', '']) expect(calledSo(openai, words)).toBe(true)
+    expect(calledSo(openai, 'claude')).toBe(false)
+  })
+
+  it('finds it by a name it had before', () => {
+    const xai = { ...openai, id: 'xai', name: 'xAI', chat: undefined, work: provider({ id: 'grok', name: 'Grok Build' }) }
+    expect(calledSo(xai, 'cursor')).toBe(true)
+  })
+
+  it('says of a tool whether it keeps to a proxy, and nothing of a website', () => {
+    expect([ignoresProxy(provider({ supports: [] })), ignoresProxy(provider({})), ignoresProxy(provider({ kind: 'web', supports: [] })), ignoresProxy(undefined)]).toEqual([true, false, false, false])
   })
 })

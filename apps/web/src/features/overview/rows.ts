@@ -32,7 +32,7 @@ export const MOST_ROWS = 7
 /** Accounts outside every pool, below the pools. */
 const LOOSE_ACCOUNTS = 3
 
-const STUCK: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 'exit_changed']
+const STUCK: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 'proxy_gone', 'exit_changed']
 type Accounts = ReadonlyMap<string, Account>
 
 function accountRow(account: Account, users: string[], context: StateContext): AccountRow {
