@@ -81,6 +81,13 @@ function serverProcesses() {
     .map((line) => Number(line.trim().split(/\s+/)[0]))
 }
 
+/** Every cookie of an answer. Debian's own Node (18) has no `getSetCookie` and joins them with commas, which
+ * also stand in their dates. */
+function setCookies(headers) {
+  if (headers.getSetCookie) return headers.getSetCookie()
+  return (headers.get('set-cookie') ?? '').split(/,\s*(?=[^;,=\s]+=)/).filter(Boolean)
+}
+
 /** Finishes the first-run setup and returns the ids of the AI vendors the server offers. */
 async function vendors() {
   const send = async (path, init) => {
@@ -98,7 +105,7 @@ async function vendors() {
       setup_token: readFileSync(join(dataDir, 'setup-token'), 'utf8').trim(),
     }),
   })
-  const headers = { cookie: made.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ') }
+  const headers = { cookie: setCookies(made.headers).map((cookie) => cookie.split(';')[0]).join('; ') }
   const [workspace] = await (await send('/api/workspaces', { headers })).json()
   const providers = await (await send(`/api/workspaces/${workspace.id}/providers`, { headers })).json()
   return providers.map((provider) => provider.id)
