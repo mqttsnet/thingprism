@@ -81,10 +81,7 @@ The first administrator is the super admin; under **Settings → System** they m
 | `THINGPRISM_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy addresses trusted for `X-Forwarded-For`; set it to your reverse proxy so the security log records visitors' addresses |
 | `THINGPRISM_SETUP_TOKEN` | generated into `/data/setup-token` | Token for creating the first administrator |
 | `THINGPRISM_EMBEDDED_RUNNER` | `true` | Run the built-in runner in the server process |
-| `THINGPRISM_RUNNER_MAX_BROWSERS` | `3` | Browser environments a runner keeps open at once |
-| `THINGPRISM_LOGIN_CHECK_LEAD_HOURS` | `2` | Check logins of accounts with a post scheduled this soon; `0` turns it off |
 | `THINGPRISM_NOTIFY_DELAY_SECONDS` | `120` | How long a member's email notifications wait before going out together in one message |
-| `THINGPRISM_MAX_UPLOAD_MB` | `512` | Largest single asset upload |
 | `THINGPRISM_PUBLIC_URL` | taken from each request | Address people open ThingPrism at; the Google and GitHub callbacks are built from it |
 | `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` | | Offer "使用 Google 登录" |
 | `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET` | | Offer "使用 GitHub 登录"; `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server |
