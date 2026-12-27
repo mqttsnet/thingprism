@@ -3,11 +3,33 @@
     "params": [],
     "text": "账号操作：…"
   },
+  "account.export": {
+    "params": [],
+    "text": "导出账号"
+  },
+  "account.import": {
+    "params": [],
+    "text": "导入账号"
+  },
+  "account.import_check": {
+    "params": [],
+    "text": "导入前检查环境"
+  },
+  "account.import_preview": {
+    "params": [],
+    "text": "打开导出的文件"
+  },
   "account.login_lost": {
     "params": [
       "name"
     ],
     "text": "「{name}」的登录失效了"
+  },
+  "account.moved": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录搬走了"
   },
   "account.resting": {
     "params": [
@@ -124,6 +146,39 @@
   "base_url_needs_key": {
     "params": [],
     "text": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址"
+  },
+  "bundle_damaged": {
+    "params": [],
+    "text": "这个文件不完整，或者被改动过，打不开"
+  },
+  "bundle_newer": {
+    "params": [],
+    "text": "这个文件是更新版本的 ThingPrism 导出的，请先更新这里的 ThingPrism"
+  },
+  "bundle_not_ours": {
+    "params": [],
+    "text": "这不是 ThingPrism 导出的文件"
+  },
+  "bundle_password_length": {
+    "params": [
+      "least",
+      "most"
+    ],
+    "text": "密码要 {least} 到 {most} 位"
+  },
+  "bundle_password_wrong": {
+    "params": [],
+    "text": "密码不对，请再试一次"
+  },
+  "bundle_too_costly": {
+    "params": [],
+    "text": "打开这个文件要占用太多内存，没有打开"
+  },
+  "bundle_too_large": {
+    "params": [
+      "limit"
+    ],
+    "text": "内容太多，一个文件最多 {limit} MB"
   },
   "cannot_change_self": {
     "params": [],
@@ -478,6 +533,22 @@
     "params": [],
     "text": "在窗口设置里改一下启动参数"
   },
+  "hint/bundle_damaged": {
+    "params": [],
+    "text": "重新传一次这个文件；还不行就在原来的电脑上再导出一次"
+  },
+  "hint/bundle_newer": {
+    "params": [],
+    "text": "更新以后再导入"
+  },
+  "hint/bundle_not_ours": {
+    "params": [],
+    "text": "选择以 .tpx 结尾的那个文件"
+  },
+  "hint/bundle_too_large": {
+    "params": [],
+    "text": "分几次导出，每次少选几个账号"
+  },
   "hint/claude_desktop_unproven": {
     "params": [],
     "text": "现在先用命令行打开"
@@ -785,6 +856,18 @@
   "hint/toolkit_tool_missing": {
     "params": [],
     "text": "先安装并打开一次这个工具"
+  },
+  "hint/transfer_not_yours": {
+    "params": [],
+    "text": "先取消勾选它，或者请对方自己导出"
+  },
+  "hint/transfer_proxy_local": {
+    "params": [],
+    "text": "换一个这里已经有的代理"
+  },
+  "hint/transfer_secret_unreadable": {
+    "params": [],
+    "text": "在这个账号里重新填写，再导出一次"
   },
   "hint/unexpected_error": {
     "params": [],
@@ -1712,6 +1795,10 @@
     "params": [],
     "text": "看看这个窗口是不是已经开着"
   },
+  "step/collect": {
+    "params": [],
+    "text": "收集账号、代理和号池"
+  },
   "step/copy": {
     "params": [],
     "text": "复制设置，不带登录信息"
@@ -1732,6 +1819,10 @@
     "params": [],
     "text": "打开窗口，等程序出现"
   },
+  "step/lock": {
+    "params": [],
+    "text": "用密码加密"
+  },
   "step/new_account": {
     "params": [],
     "text": "确认新账号能用"
@@ -1739,6 +1830,10 @@
   "step/official": {
     "params": [],
     "text": "运行官方登录程序"
+  },
+  "step/open": {
+    "params": [],
+    "text": "用密码打开文件"
   },
   "step/page": {
     "params": [],
@@ -1751,6 +1846,10 @@
   "step/queue": {
     "params": [],
     "text": "另一个登录正在进行，排队等它结束"
+  },
+  "step/restore": {
+    "params": [],
+    "text": "添加代理、账号和号池"
   },
   "step/send": {
     "params": [],
@@ -2106,6 +2205,30 @@
   "totp_unreadable": {
     "params": [],
     "text": "验证器暂时无法使用（服务密钥已更换），请用恢复码登录后重新绑定"
+  },
+  "transfer_here_already": {
+    "params": [],
+    "text": "这里已经有了"
+  },
+  "transfer_not_yours": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录在别人的电脑上，只有本人能导出"
+  },
+  "transfer_nothing_chosen": {
+    "params": [],
+    "text": "先选至少一个要导入的账号"
+  },
+  "transfer_proxy_local": {
+    "params": [],
+    "text": "它用的是原来那台电脑上的代理软件，这里要有同样的代理才能用"
+  },
+  "transfer_secret_unreadable": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」保存的密钥打不开（服务密钥可能换过），请重新填写后再导出"
   },
   "unauthorized": {
     "params": [],

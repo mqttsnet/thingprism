@@ -3050,6 +3050,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/transfer/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Import
+         * @description What a website saw of each account, next to what it would see here with the chosen proxy. Changes
+         *     nothing.
+         */
+        post: operations["checkImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/transfer/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export To File
+         * @description The accounts with their proxies, pools, API keys and settings, locked with the password. Without
+         *     their sign-ins: over there each is signed in once.
+         */
+        post: operations["exportToFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/transfer/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import From File
+         * @description Add the chosen accounts with their proxies and pools. What cannot be added is named with the
+         *     reason; the rest is there.
+         */
+        post: operations["importFromFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/transfer/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Import
+         * @description What is in the file, and which of it is here already. Changes nothing.
+         */
+        post: operations["previewImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/usage": {
         parameters: {
             query?: never;
@@ -3154,6 +3237,30 @@ export interface components {
             done: string[];
             /** Skipped */
             skipped: components["schemas"]["Skipped"][];
+        };
+        /**
+         * AccountCheck
+         * @description What a website would see of the account here, next to what it saw before.
+         */
+        AccountCheck: {
+            /** Country Changed */
+            country_changed: boolean;
+            /** Direct */
+            direct: boolean;
+            exit_before: components["schemas"]["ProxyExit"] | null;
+            exit_here: components["schemas"]["ProxyExit"] | null;
+            /**
+             * Exit Verdict
+             * @enum {string}
+             */
+            exit_verdict: "same" | "changed" | "unknown";
+            /** Key */
+            key: string;
+            /** Latency Ms */
+            latency_ms: number | null;
+            problem: components["schemas"]["Reason"] | null;
+            /** Rows */
+            rows: components["schemas"]["CheckRow"][];
         };
         /** AccountImport */
         AccountImport: {
@@ -3847,6 +3954,23 @@ export interface components {
             /** What */
             what: string;
         };
+        /** CheckRow */
+        CheckRow: {
+            /** Before */
+            before: string | null;
+            /** Here */
+            here: string | null;
+            /**
+             * Item
+             * @enum {string}
+             */
+            item: "timezone" | "locale" | "system" | "browser" | "webgl" | "canvas";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "same" | "changed" | "different" | "unknown";
+        };
         /** CodeRequest */
         CodeRequest: {
             /** Email */
@@ -4410,6 +4534,17 @@ export interface components {
             last_used_at: string | null;
             provider: components["schemas"]["OAuthProvider"];
         };
+        /** ImportChoice */
+        ImportChoice: {
+            /**
+             * If Here
+             * @default skip
+             * @enum {string}
+             */
+            if_here: "skip" | "replace" | "both";
+            /** Key */
+            key: string;
+        };
         /** ImportSkipped */
         ImportSkipped: {
             /** Line */
@@ -4686,6 +4821,19 @@ export interface components {
             port: number;
             /** Program */
             program: string;
+        };
+        /**
+         * LockedFile
+         * @description An export file and its password. Both are used for this one request and kept nowhere.
+         */
+        LockedFile: {
+            /** File */
+            file: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
         };
         /**
          * LogEventOut
@@ -6741,6 +6889,147 @@ export interface components {
             secret: string;
             /** Uri */
             uri: string;
+        };
+        /** TransferAccount */
+        TransferAccount: {
+            /** Color */
+            color: string | null;
+            /** Here */
+            here: string | null;
+            /** Here Name */
+            here_name: string | null;
+            /** Key */
+            key: string;
+            /** Locale */
+            locale: string | null;
+            /** Logins */
+            logins: components["schemas"]["TransferLogin"][];
+            /** Name */
+            name: string;
+            problem: components["schemas"]["Reason"] | null;
+            /** Provider */
+            provider: string;
+            proxy: components["schemas"]["TransferProxy"] | null;
+            /** Timezone */
+            timezone: string | null;
+            /** Vendor Id */
+            vendor_id: string;
+        };
+        /** TransferCheck */
+        TransferCheck: {
+            /** Accounts */
+            accounts: string[];
+            /** Device Id */
+            device_id?: string | null;
+            /** File */
+            file: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /**
+             * Proxy
+             * @default own
+             */
+            proxy: "own" | string;
+        };
+        /** TransferExport */
+        TransferExport: {
+            /** Ids */
+            ids: string[];
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** TransferImport */
+        TransferImport: {
+            /** Accounts */
+            accounts: components["schemas"]["ImportChoice"][];
+            /** Device Id */
+            device_id?: string | null;
+            /** File */
+            file: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /**
+             * Proxy
+             * @default own
+             */
+            proxy: "own" | string;
+        };
+        /** TransferImported */
+        TransferImported: {
+            /** Added */
+            added: string[];
+            /** Not In Pool */
+            not_in_pool: string[];
+            /** Proxies Added */
+            proxies_added: number;
+            /** Skipped */
+            skipped: components["schemas"]["TransferSkipped"][];
+            /** To Sign In */
+            to_sign_in: string[];
+            /** Trace Id */
+            trace_id: string;
+            /** Updated */
+            updated: string[];
+        };
+        /** TransferLogin */
+        TransferLogin: {
+            /** Email */
+            email: string | null;
+            /** Plan */
+            plan: string | null;
+            /** Provider */
+            provider: string;
+            /**
+             * Sign In
+             * @enum {string}
+             */
+            sign_in: "carried" | "key" | "needed";
+            use: components["schemas"]["Use"] | null;
+        };
+        /** TransferPreview */
+        TransferPreview: {
+            /** Accounts */
+            accounts: components["schemas"]["TransferAccount"][];
+            /** Computer */
+            computer: string;
+            /**
+             * Made At
+             * Format: date-time
+             */
+            made_at: string;
+            /** Pools */
+            pools: string[];
+            /** System */
+            system: string;
+            /** Version */
+            version: string;
+        };
+        /** TransferProxy */
+        TransferProxy: {
+            exit: components["schemas"]["ProxyExit"] | null;
+            /** Here */
+            here: string | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /** TransferSkipped */
+        TransferSkipped: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            reason: components["schemas"]["Reason"];
         };
         /** UnreadCount */
         UnreadCount: {
@@ -27594,6 +27883,434 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolkitItemOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountCheck"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportToFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferExport"];
+            };
+        };
+        responses: {
+            /** @description A ``.tpx`` file, locked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importFromFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferImported"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LockedFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPreview"];
                 };
             };
             /** @description Bad Request */

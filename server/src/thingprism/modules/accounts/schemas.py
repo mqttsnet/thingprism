@@ -102,7 +102,7 @@ class AccountOut(BaseModel):
     created_at: datetime
 
 
-def _clean(values: list[str], limit: int) -> list[str]:
+def clean(values: list[str], limit: int) -> list[str]:
     seen = dict.fromkeys(v.strip() for v in values if v.strip())
     return list(seen)[:limit]
 
@@ -155,7 +155,7 @@ class AccountUpdate(BaseModel):
     @field_validator("tags")
     @classmethod
     def _no_blanks(cls, value: list[str] | None) -> list[str] | None:
-        return None if value is None else _clean(value, MAX_TAGS)
+        return None if value is None else clean(value, MAX_TAGS)
 
     @field_validator("timezone")
     @classmethod

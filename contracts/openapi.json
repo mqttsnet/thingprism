@@ -80,6 +80,93 @@
         "title": "AccountBatchResult",
         "type": "object"
       },
+      "AccountCheck": {
+        "description": "What a website would see of the account here, next to what it saw before.",
+        "properties": {
+          "country_changed": {
+            "title": "Country Changed",
+            "type": "boolean"
+          },
+          "direct": {
+            "title": "Direct",
+            "type": "boolean"
+          },
+          "exit_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyExit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exit_here": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyExit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exit_verdict": {
+            "enum": [
+              "same",
+              "changed",
+              "unknown"
+            ],
+            "title": "Exit Verdict",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CheckRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "direct",
+          "exit_before",
+          "exit_here",
+          "latency_ms",
+          "exit_verdict",
+          "country_changed",
+          "problem",
+          "rows"
+        ],
+        "title": "AccountCheck",
+        "type": "object"
+      },
       "AccountImport": {
         "properties": {
           "text": {
@@ -2043,6 +2130,62 @@
         "title": "Changed",
         "type": "object"
       },
+      "CheckRow": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "here": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Here"
+          },
+          "item": {
+            "enum": [
+              "timezone",
+              "locale",
+              "system",
+              "browser",
+              "webgl",
+              "canvas"
+            ],
+            "title": "Item",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "same",
+              "changed",
+              "different",
+              "unknown"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "before",
+          "here",
+          "verdict"
+        ],
+        "title": "CheckRow",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "email": {
@@ -3697,6 +3840,30 @@
         "title": "IdentityOut",
         "type": "object"
       },
+      "ImportChoice": {
+        "properties": {
+          "if_here": {
+            "default": "skip",
+            "enum": [
+              "skip",
+              "replace",
+              "both"
+            ],
+            "title": "If Here",
+            "type": "string"
+          },
+          "key": {
+            "pattern": "^[a-z][0-9]{1,5}$",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ImportChoice",
+        "type": "object"
+      },
       "ImportSkipped": {
         "properties": {
           "line": {
@@ -4624,6 +4791,29 @@
           "added"
         ],
         "title": "LocalProxyOut",
+        "type": "object"
+      },
+      "LockedFile": {
+        "description": "An export file and its password. Both are used for this one request and kept nowhere.",
+        "properties": {
+          "file": {
+            "maxLength": 33554436,
+            "title": "File",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "file",
+          "password"
+        ],
+        "title": "LockedFile",
         "type": "object"
       },
       "LogEventOut": {
@@ -10672,6 +10862,497 @@
           "uri"
         ],
         "title": "TotpSetupOut",
+        "type": "object"
+      },
+      "TransferAccount": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "here": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Here"
+          },
+          "here_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Here Name"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "logins": {
+            "items": {
+              "$ref": "#/components/schemas/TransferLogin"
+            },
+            "title": "Logins",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransferProxy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "vendor_id": {
+            "title": "Vendor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "color",
+          "vendor_id",
+          "provider",
+          "logins",
+          "proxy",
+          "timezone",
+          "locale",
+          "here",
+          "here_name",
+          "problem"
+        ],
+        "title": "TransferAccount",
+        "type": "object"
+      },
+      "TransferCheck": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "pattern": "^[a-z][0-9]{1,5}$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Accounts",
+            "type": "array"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "file": {
+            "maxLength": 33554436,
+            "title": "File",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "const": "own",
+                "type": "string"
+              },
+              {
+                "format": "uuid",
+                "type": "string"
+              }
+            ],
+            "default": "own",
+            "title": "Proxy"
+          }
+        },
+        "required": [
+          "file",
+          "password",
+          "accounts"
+        ],
+        "title": "TransferCheck",
+        "type": "object"
+      },
+      "TransferExport": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "ids",
+          "password"
+        ],
+        "title": "TransferExport",
+        "type": "object"
+      },
+      "TransferImport": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ImportChoice"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Accounts",
+            "type": "array"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          },
+          "file": {
+            "maxLength": 33554436,
+            "title": "File",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "proxy": {
+            "anyOf": [
+              {
+                "const": "own",
+                "type": "string"
+              },
+              {
+                "format": "uuid",
+                "type": "string"
+              }
+            ],
+            "default": "own",
+            "title": "Proxy"
+          }
+        },
+        "required": [
+          "file",
+          "password",
+          "accounts"
+        ],
+        "title": "TransferImport",
+        "type": "object"
+      },
+      "TransferImported": {
+        "properties": {
+          "added": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "not_in_pool": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not In Pool",
+            "type": "array"
+          },
+          "proxies_added": {
+            "title": "Proxies Added",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/TransferSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "to_sign_in": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "To Sign In",
+            "type": "array"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          },
+          "updated": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "updated",
+          "skipped",
+          "to_sign_in",
+          "not_in_pool",
+          "proxies_added",
+          "trace_id"
+        ],
+        "title": "TransferImported",
+        "type": "object"
+      },
+      "TransferLogin": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "sign_in": {
+            "enum": [
+              "carried",
+              "key",
+              "needed"
+            ],
+            "title": "Sign In",
+            "type": "string"
+          },
+          "use": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Use"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "use",
+          "email",
+          "plan",
+          "sign_in"
+        ],
+        "title": "TransferLogin",
+        "type": "object"
+      },
+      "TransferPreview": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/TransferAccount"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "computer": {
+            "title": "Computer",
+            "type": "string"
+          },
+          "made_at": {
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "pools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pools",
+            "type": "array"
+          },
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "made_at",
+          "version",
+          "computer",
+          "system",
+          "accounts",
+          "pools"
+        ],
+        "title": "TransferPreview",
+        "type": "object"
+      },
+      "TransferProxy": {
+        "properties": {
+          "exit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyExit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "here": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Here"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "exit",
+          "here"
+        ],
+        "title": "TransferProxy",
+        "type": "object"
+      },
+      "TransferSkipped": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "reason"
+        ],
+        "title": "TransferSkipped",
         "type": "object"
       },
       "UnreadCount": {
@@ -37704,6 +38385,542 @@
         "summary": "Renew",
         "tags": [
           "toolkit"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/transfer/check": {
+      "post": {
+        "description": "What a website saw of each account, next to what it would see here with the chosen proxy. Changes\nnothing.",
+        "operationId": "checkImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountCheck"
+                  },
+                  "title": "Response Checkimport",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Check Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/transfer/export": {
+      "post": {
+        "description": "The accounts with their proxies, pools, API keys and settings, locked with the password. Without\ntheir sign-ins: over there each is signed in once.",
+        "operationId": "exportToFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "A ``.tpx`` file, locked"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Export To File",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/transfer/import": {
+      "post": {
+        "description": "Add the chosen accounts with their proxies and pools. What cannot be added is named with the\nreason; the rest is there.",
+        "operationId": "importFromFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferImported"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Import From File",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/transfer/preview": {
+      "post": {
+        "description": "What is in the file, and which of it is here already. Changes nothing.",
+        "operationId": "previewImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockedFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Preview Import",
+        "tags": [
+          "transfer"
         ]
       }
     },

@@ -46,6 +46,7 @@ from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
 from . import quota
 from . import watching as watching  # what open pages hear is said there
+from .arriving import Brought, arrived, describe, keep_otp, left, otp_secret, sign_in_with_key
 from .cooldown import ErrorKind
 from .models import Account, AccountSettings
 from .ports import Pools, connect_pools, pools
@@ -76,17 +77,24 @@ from .state import (
 __all__ = [
     "Account",
     "AccountState",
+    "Brought",
     "ErrorKind",
     "Pools",
+    "arrived",
     "connect_pools",
     "cool_down",
+    "describe",
     "failed",
     "get",
     "in_use",
+    "keep_otp",
+    "left",
+    "otp_secret",
     "read_soon",
     "record_quota",
     "secret",
     "set_status",
+    "sign_in_with_key",
     "states",
     "succeeded",
     "tool_spec",
@@ -200,6 +208,11 @@ def _all(session: Session, workspace_id: uuid.UUID) -> list[Account]:
             .order_by(Account.created_at, Account.id)
         )
     )
+
+
+def every_login(session: Session, ctx: WorkspaceContext) -> list[Account]:
+    """All logins this member may learn of."""
+    return _all(session, ctx.workspace_id)
 
 
 def rows_of(session: Session, workspace_id: uuid.UUID, ids: Collection[uuid.UUID]) -> list[Account]:
@@ -540,7 +553,7 @@ def add(
         device_id=device_id,
         draft=draft,
         tags=[],
-        options=_options(found, {}),
+        options=checked_options(found, {}),
         status=AccountStatus.UNKNOWN.value,
     )
     if belongs_to is not None:
@@ -627,7 +640,7 @@ def update(
             data.share.history,
         )
     if data.options is not None:
-        row.options = _options(provider(row.provider), data.options)
+        row.options = checked_options(provider(row.provider), data.options)
     if "base_url" in given and row.kind == ProviderKind.API:
         _change_address(row, data.base_url, with_key=data.api_key is not None)
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
@@ -657,7 +670,7 @@ def _pause(session: Session, ctx: WorkspaceContext, group: Sequence[Account], pa
     _audit(session, ctx, "account.paused" if paused else "account.resumed", group[0])
 
 
-def _options(found: Provider, values: dict[str, Any]) -> dict[str, Any]:
+def checked_options(found: Provider, values: dict[str, Any]) -> dict[str, Any]:
     """The provider's own settings, checked by its own model. Nothing else looks at them."""
     if found.options_model is None:
         return {}

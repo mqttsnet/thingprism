@@ -40,6 +40,7 @@ ACTION_LABELS: dict[str, str] = {
     "account.deleted": "删除账号",
     "account.imported": "导入账号",
     "account.exported": "导出账号",
+    "account.moved": "登录搬到另一台电脑",
     "account.signed_in": "登录账号",
     "account.login_lost": "登录失效",
     "account.paused": "停用账号",
