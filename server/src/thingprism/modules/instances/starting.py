@@ -81,11 +81,16 @@ def spec(
     account: Account,
     run_id: uuid.UUID,
     *,
+    person: uuid.UUID | None = None,
     resume: str | None = None,
 ) -> LaunchSpec:
+    """``person``: who starts it. A proxy of the window's own has to be shared with them still."""
     tool = accounts.tool_spec(session, box, account.id)
     proxy = tool.proxy
     if row.proxy_id is not None:  # the window's own proxy goes before the account's
+        uses = [(person, row.proxy_id)] if person is not None else []
+        for why in proxies.withheld(session, row.workspace_id, uses).values():
+            raise Conflict.because(why)
         found = proxies.endpoint(session, box, row.proxy_id)
         proxy = ProxySpec(
             kind=found.kind,

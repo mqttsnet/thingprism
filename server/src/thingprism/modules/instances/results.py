@@ -47,19 +47,19 @@ def _end(run: InstanceRun, why: Reason | None, at: datetime | None = None, code:
         run.ended_at, run.end_code, run.exit_code = at or utcnow(), why.code if why else None, code
 
 
-def _tell(row: Instance, name: str, text: str, why: Reason | None = None) -> None:
+def _tell(row: Instance, what: Reason, *, failed: bool = False) -> None:
     """How the action ended, in the trace it began in."""
     refs = {"instance_id": row.id, "device_id": row.device_id, "account_id": row.active_account_id}
     event(
-        why.code if why else name,
-        why.text if why else text,
+        what.code,
+        what.text,
+        params=what.params,
         area="instance",
-        level="error" if why else "info",
-        state="failed" if why else "ok",
+        level="error" if failed else "info",
+        state="failed" if failed else "ok",
         workspace_id=row.workspace_id,
         refs=refs,
         trace_id=row.trace_id,
-        params=why.params if why else {"name": row.name},
     )
 
 
@@ -98,13 +98,13 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
             return
         run.ended_at = run.end_code = None
         _opened(session, row, run, RunState.model_validate(result["run"]))
-        _tell(row, "instance.start", f"「{row.name}」打开了")
+        _tell(row, reason("instance.opened", name=row.name))
         return
     why = _why(result) or reason("computer_error")
     _end(run, why)
     if current:
         row.state, row.state_reason = "failed", why.model_dump()
-        _tell(row, "instance.start", "", why)
+        _tell(row, why, failed=True)
         _signed_out(session, run.account_id, why)
 
 
@@ -140,7 +140,7 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
         _opened(session, row, again, now)
         undone = reason("switch_undone")
         row.state_reason = undone.model_dump()
-        _tell(row, "instance.switch", "", undone)
+        _tell(row, undone, failed=True)
         _signed_out(session, run.account_id, why)
         return
     _opened(session, row, run, now)
@@ -148,7 +148,7 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
         row.pool_id = plan.pool_id
         row.account_id = None if plan.pool_id is not None else plan.account_id
     watching.switched(session, row, from_account, plan.reason)
-    _tell(row, "instance.switch", f"「{row.name}」换好了账号")
+    _tell(row, reason("instance.changed", name=row.name))
     if row.pool_id is not None:
         pools.record_switch(
             session,
@@ -171,7 +171,7 @@ def _left(row: Instance, before: InstanceRun | None, why: Reason) -> None:
     else:
         row.state = "running"
     row.state_reason = why.model_dump()
-    _tell(row, "instance.switch", "", why)
+    _tell(row, why, failed=True)
 
 
 def _signed_out(session: Session, account_id: uuid.UUID | None, why: Reason | None) -> None:
@@ -193,11 +193,11 @@ def stopped(session: Session, _device: Device, ref: str | None, result: dict[str
     if ended or (why is not None and why.code == "window_not_found"):
         _end(run, reason("window_closed"))
         row.state, row.state_reason, row.verified = "stopped", None, False
-        _tell(row, "instance.stop", f"「{row.name}」关好了")
+        _tell(row, reason("instance.closed", name=row.name))
         return
     row.state = "running"
     row.state_reason = why.model_dump() if why else None
-    _tell(row, "instance.stop", "", why or reason("window_not_closed"))
+    _tell(row, why or reason("window_not_closed"), failed=True)
 
 
 @devices.on_result(Kind.VERIFY)
@@ -264,7 +264,8 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
         row.state, row.verified = "failed" if failed else "stopped", False
         row.state_reason = told if failed else None
         if row.trace_id:
-            _tell(row, "instance.closed", f"「{row.name}」关了", now.reason if failed else None)
+            why = now.reason if failed else None
+            _tell(row, why or reason("instance.closed", name=row.name), failed=failed)
         return
     if now.state == "unknown":
         row.state, row.state_reason = "unknown", told

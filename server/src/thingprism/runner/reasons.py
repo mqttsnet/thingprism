@@ -8,6 +8,15 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "computer.window_open": "在这台电脑上打开窗口",
+        "computer.window_switch": "在这台电脑上换账号",
+        "computer.window_close": "在这台电脑上关闭窗口",
+        "computer.account_forget": "删除这个账号在这台电脑上的文件夹",
+        "computer.folder_keep": "把临时文件夹存到别处",
+        "computer.folder_forget": "删除临时文件夹",
+        "window.open": "打开窗口",
+        "window.close": "关闭窗口",
+        "window.switch": "换账号",
         "tool_path_missing": "这个位置没有文件",
         "tool_path_invalid": "这个位置的程序不是 {tool}",
         "tool_ended_early": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里",

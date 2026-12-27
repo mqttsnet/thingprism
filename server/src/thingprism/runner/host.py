@@ -144,7 +144,8 @@ class Host:
     def _broken(command: Command, reply: Reply, why: Reason) -> None:
         event(
             why.code, why.text, area="device", level="error", state="failed",
-            trace_id=command.trace_id, workspace_id=command.workspace_id, detail={"kind": command.kind},
+            params=why.params, trace_id=command.trace_id, workspace_id=command.workspace_id,
+            detail={"kind": command.kind},
         )  # fmt: skip
         reply(failure(why), ok=False, reason=why)
 
@@ -245,7 +246,7 @@ class Host:
 
     def _launch(self, command: Command, reply: Reply) -> None:
         spec = LaunchSpec.model_validate(command.payload)
-        with _trace(command, "instance.device", "在这台电脑上打开窗口"):
+        with _trace(command, "computer.window_open"):
             record = self.supervisor.start(
                 spec, lambda why: reply({"waiting": why.model_dump()}, final=False)
             )
@@ -257,13 +258,13 @@ class Host:
         paths = payload.pop("tool_paths", None) or {}
         spec = SwitchSpec.model_validate(payload)
         spec.to.tool_paths = spec.back.tool_paths = paths
-        with _trace(command, "instance.device", "在这台电脑上换账号"):
+        with _trace(command, "computer.window_switch"):
             done = self.supervisor.switch(spec)
         result = _run(done.record) | {"switched": done.account_changed}
         reply(result | ({"reason": done.reason.model_dump()} if done.reason else {}), reason=done.reason)
 
     def _stop(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.device", "在这台电脑上关闭窗口"):
+        with _trace(command, "computer.window_close"):
             state = self.supervisor.stop(_instance(command))
         reply({"run": state.model_dump(mode="json")}, ok=state.state == "ended", reason=state.reason)
 
@@ -350,8 +351,7 @@ class Host:
             self.supervisor.close_all_of(home)
             if self.supervisor.in_use(home):
                 raise ToolFailed(reason("account_in_use"))
-        text = "删除这个账号在这台电脑上的文件夹"
-        with _trace(command, "account.forget", text):
+        with _trace(command, "computer.account_forget"):
             self.profiles.remove("account", account_id)
             for key in list(self.profiles.all("window")):
                 if key.endswith(window_key("", account_id)):
@@ -366,12 +366,12 @@ class Host:
         reply({"ok": True})
 
     def _keep_folder(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.keep", "把临时文件夹存到别处"):
+        with _trace(command, "computer.folder_keep"):
             kept = self.supervisor.keep_folder(_instance(command), str(command.payload["path"]))
         reply({"path": str(kept)})
 
     def _forget_folder(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.forget", "删除临时文件夹"):
+        with _trace(command, "computer.folder_forget"):
             self.supervisor.forget_folder(_instance(command))
         reply({"ok": True})
 
@@ -431,9 +431,9 @@ def _instance(command: Command) -> uuid.UUID:
     return uuid.UUID(str(command.payload["instance_id"]))
 
 
-def _trace(command: Command, name: str, text: str) -> AbstractContextManager[Trace]:
+def _trace(command: Command, name: str) -> AbstractContextManager[Trace]:
     """A part of the action the server began."""
-    return trace(name, text, trace_id=command.trace_id, workspace_id=command.workspace_id)
+    return trace(name, reason(name).text, trace_id=command.trace_id, workspace_id=command.workspace_id)
 
 
 def _run(record: Record) -> dict[str, Any]:

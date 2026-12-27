@@ -133,7 +133,7 @@ def check_binding(
     Takes the ids and not the row: looking them up writes a changed row to the database first, and an id
     that does not exist would fail there instead of being named here."""
     if proxy_id is not None:
-        proxies.get(session, ctx.workspace_id, proxy_id)
+        proxies.visible(session, ctx, proxy_id)
     if pool_id is not None:
         pool = pools.require_use(session, ctx, pool_id)
         if pool.use != "launch" or pool.provider != provider:
@@ -165,6 +165,8 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
         given["open_mode"] = data.open_mode.value
     changed = {name: value for name, value in given.items() if value is not None or name in NULLABLE}
     after = {name: changed.get(name, getattr(row, name)) for name in ("account_id", "pool_id", "proxy_id")}
+    if after["proxy_id"] == row.proxy_id:
+        after["proxy_id"] = None  # it may stay when something else is changed; a start asks again
     check_binding(session, ctx, row.provider, **after)
     if "args" in changed:
         starting.check_args(session, ctx, row.provider, row.device_id, changed["args"] or "")

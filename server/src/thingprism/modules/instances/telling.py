@@ -86,6 +86,8 @@ def _person(session: Session, row: Instance) -> uuid.UUID | None:
     run = session.get(InstanceRun, row.run_id) if row.run_id is not None else None
     if run is not None and run.started_by is not None:
         return run.started_by
+    if row.created_by is not None:
+        return row.created_by
     device = session.get(Device, row.device_id) if row.device_id is not None else None
     return device.owner_id if device is not None else None
 

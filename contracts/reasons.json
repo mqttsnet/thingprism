@@ -353,6 +353,30 @@
     "params": [],
     "text": "这台电脑读不懂这个操作，两边的版本可能不一样"
   },
+  "computer.account_forget": {
+    "params": [],
+    "text": "删除这个账号在这台电脑上的文件夹"
+  },
+  "computer.folder_forget": {
+    "params": [],
+    "text": "删除临时文件夹"
+  },
+  "computer.folder_keep": {
+    "params": [],
+    "text": "把临时文件夹存到别处"
+  },
+  "computer.window_close": {
+    "params": [],
+    "text": "在这台电脑上关闭窗口"
+  },
+  "computer.window_open": {
+    "params": [],
+    "text": "在这台电脑上打开窗口"
+  },
+  "computer.window_switch": {
+    "params": [],
+    "text": "在这台电脑上换账号"
+  },
   "computer_error": {
     "params": [],
     "text": "这台电脑上出了意外错误，请看日志"
@@ -1495,6 +1519,42 @@
   "in_use": {
     "params": [],
     "text": "正在用"
+  },
+  "instance.changed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」换好了账号"
+  },
+  "instance.closed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」关好了"
+  },
+  "instance.opened": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」打开了"
+  },
+  "instance.start": {
+    "params": [
+      "name"
+    ],
+    "text": "启动「{name}」"
+  },
+  "instance.stop": {
+    "params": [
+      "name"
+    ],
+    "text": "关闭「{name}」"
+  },
+  "instance.switch": {
+    "params": [
+      "name"
+    ],
+    "text": "给「{name}」换账号"
   },
   "instance.temporary_gone": {
     "params": [
@@ -3610,6 +3670,18 @@
   "web.shell": {
     "params": [],
     "text": "软件里的页面没有打开"
+  },
+  "window.close": {
+    "params": [],
+    "text": "关闭窗口"
+  },
+  "window.open": {
+    "params": [],
+    "text": "打开窗口"
+  },
+  "window.switch": {
+    "params": [],
+    "text": "换账号"
   },
   "window_already_open": {
     "params": [],

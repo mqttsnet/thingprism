@@ -10,6 +10,12 @@ __all__ = ["fix_for", "reason"]
 
 register_reasons(
     {
+        "instance.start": "启动「{name}」",
+        "instance.opened": "「{name}」打开了",
+        "instance.stop": "关闭「{name}」",
+        "instance.closed": "「{name}」关好了",
+        "instance.switch": "给「{name}」换账号",
+        "instance.changed": "「{name}」换好了账号",
         "window_no_device": "这个窗口原来的电脑已经断开，请选一台电脑",
         "window_no_account": "这个窗口还没有选账号",
         "window_wrong_tool": "这个账号不是 {tool} 的，换一个",

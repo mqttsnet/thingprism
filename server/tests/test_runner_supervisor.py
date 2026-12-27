@@ -177,6 +177,27 @@ def test_an_account_that_is_not_signed_in_leaves_the_window_alone(computer: Comp
     assert processes.state(record.process) == "running"
 
 
+def test_a_tool_that_keeps_conversations_apart_is_not_closed_for_a_switch(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another account could not go on with it. Said before anything is touched."""
+    first = signed_in(computer, "claude", "a@example.com")
+    second = signed_in(computer, "claude", "b@example.com")
+    spec = computer.spec(first)
+    record = computer.supervisor.start(spec)
+    wait_until(
+        lambda: computer.supervisor.look() or computer.supervisor.running(spec.instance_id).conversation_id
+    )
+    isolation = computer.supervisor.preparer.provider("claude").isolation
+    assert isolation is not None
+    apart = tuple(shared for shared in isolation.shared if shared.group != "history")
+    monkeypatch.setattr(type(isolation), "shared", apart)
+    to = spec.model_copy(update={"account": second, "run_id": uuid.uuid4()})
+    why = failure(lambda: computer.supervisor.switch(SwitchSpec(to=to, back=spec, wait_seconds=5)))
+    assert why == "conversation_not_shared"
+    assert processes.state(record.process) == "running"
+
+
 @pytest.mark.parametrize("tool", TOOLS)
 def test_a_failed_switch_opens_the_old_account_again(computer: Computer, tool: str) -> None:
     first, second = signed_in(computer, tool, "a@example.com"), signed_in(computer, tool, "b@example.com")

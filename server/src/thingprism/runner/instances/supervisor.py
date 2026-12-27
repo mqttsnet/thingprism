@@ -92,7 +92,7 @@ class Supervisor:
     def start(self, spec: LaunchSpec, say: Say | None = None) -> Record:
         """Open a window. Raises ``ToolFailed``; then nothing of the attempt is left. ``say`` is told when
         the user has to do something first."""
-        with self._acting(spec.instance_id), _trace("instance.start", "打开窗口", spec) as t:
+        with self._acting(spec.instance_id), _trace("window.open", spec) as t:
             t.step("check", "看看这个窗口是不是已经开着")
             self._not_open(spec.instance_id)
             spec = self._placed(spec)
@@ -107,14 +107,14 @@ class Supervisor:
             record = self.records.get(instance_id)
             if record is None:
                 raise ToolFailed(reason("window_not_found"))
-            with _trace("instance.stop", "关闭窗口", record.spec) as t:
+            with _trace("window.close", record.spec) as t:
                 t.step("stop", "让程序保存并退出")
                 return self._stop(record, grace)
 
     def switch(self, spec: SwitchSpec) -> Switched:
         """Go on with another account. Raises ``ToolFailed`` when the window was left as it was, or
         when it is gone and could not be opened again (``switch_lost``)."""
-        with self._acting(spec.to.instance_id), _trace("instance.switch", "换账号", spec.to) as t:
+        with self._acting(spec.to.instance_id), _trace("window.switch", spec.to) as t:
             record = self.running(spec.to.instance_id)
             spec = spec.model_copy(update={"to": self._placed(spec.to), "back": self._placed(spec.back)})
             ready = self._prepare(spec.to, t)
@@ -169,7 +169,7 @@ class Supervisor:
             ready = self._prepare(back, t)
             return Switched(self._open(back, ready, t), account_changed=False, reason=why)
         except ToolFailed as exc:
-            event("instance.switch", exc.reason.text, level="error", detail={"code": exc.reason.code})
+            event(exc.reason.code, exc.reason.text, params=exc.reason.params, level="error")
             raise ToolFailed(reason("switch_lost")) from exc
         finally:
             if ready is not None:
@@ -451,6 +451,9 @@ class Supervisor:
     def _conversation_to_keep(self, record: Record, ready: Ready, spec: SwitchSpec, t: Trace) -> str | None:
         if not spec.keep_conversation:
             return None
+        isolation = ready.provider.isolation
+        if isolation is None or not any(s.group == "history" for s in isolation.shared):
+            raise ToolFailed(reason("conversation_not_shared"))  # this tool keeps them apart
         shared = (record.share if record.managed else ["history"], ready.homes)
         if "history" not in shared[0] or (ready.homes.account and "history" not in ready.homes.share):
             raise ToolFailed(reason("conversation_not_shared"))
@@ -528,6 +531,6 @@ def _look_lock(instance_id: uuid.UUID) -> str:
     return f"look:{instance_id}"
 
 
-def _trace(name: str, text: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
+def _trace(name: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
     refs = {"instance_id": spec.instance_id, "account_id": spec.account.id}
-    return trace(name, text, area="instance", refs=refs)
+    return trace(name, reason(name).text, area="instance", refs=refs)

@@ -22,7 +22,9 @@ from thingprism.modules.accounts import service as account_service
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.devices.models import Device
+from thingprism.modules.identity.models import User
 from thingprism.modules.instances.keeper import InstanceKeeper
+from thingprism.modules.instances.models import Instance
 from thingprism.modules.notifications.models import Notification
 from thingprism.modules.pools.models import Pool
 from thingprism.modules.proxies.models import Proxy
@@ -337,6 +339,40 @@ def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None
     # computer gets to it.
     wait_until(lambda: not home.exists(), 40)
     wait_until(lambda: not alive(pid))
+
+
+def test_a_member_uses_only_proxies_that_were_given_to_them(world: World) -> None:
+    with world.app.state.session_factory.begin() as session:
+        proxy = Proxy(
+            workspace_id=uuid.UUID(world.workspace_id), name="台湾", kind="http", host="127.0.0.1", port=1
+        )
+        session.add(proxy)
+        session.flush()
+        proxy_id = str(proxy.id)
+    add_member(world.app, world.workspace_id, "bob@example.com", "member")
+    runs_the_server(world.app, "bob@example.com")
+    login_as(world.client, "bob@example.com")
+    account = world.account("codex", "bob@private.example", owner_id=member_id(world, "bob@example.com"))
+    window = {"name": "x", "provider": "codex", "working_dir": "/srv", "start": False, "account_id": account}
+    refused = world.client.post(f"{world.url}/instances", json=window | {"proxy_id": proxy_id})
+    assert refused.status_code == 404 and "台湾" not in refused.text
+    # One that was theirs and was taken back stays in the window, and the window does not start.
+    account = world.account("codex", "bob@private.example", owner_id=member_id(world, "bob@example.com"))
+    login_as(world.client, "bob@example.com")
+    made = world.client.post(
+        f"{world.url}/instances", json=window | {"proxy_id": None, "account_id": account}
+    )
+    url = f"{world.url}/instances/{made.json()['id']}"
+    with world.app.state.session_factory.begin() as session:
+        session.get_one(Instance, uuid.UUID(made.json()["id"])).proxy_id = uuid.UUID(proxy_id)
+    assert world.client.patch(url, json={"name": "y"}).status_code == 200
+    started = world.client.post(f"{url}/start")
+    assert (started.status_code, started.json()["error"]["code"]) == (409, "proxy_not_shared")
+
+
+def member_id(world: World, email: str) -> uuid.UUID:
+    with world.app.state.session_factory() as session:
+        return session.scalars(select(User.id).where(User.email == email)).one()
 
 
 def test_closing_the_window_by_hand_is_noticed(world: World) -> None:
