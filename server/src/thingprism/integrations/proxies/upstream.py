@@ -7,8 +7,9 @@ connection. Destination names are passed on to the proxy and never resolved here
 
 import asyncio
 import ipaddress
-import socket
 import ssl
+
+from thingprism.integrations.web.addresses import AddressRefused
 
 from .endpoint import ProxyEndpoint, ProxyError, ProxyErrorCode, bracketed
 
@@ -62,21 +63,38 @@ async def open_proxy(endpoint: ProxyEndpoint, *, seconds: float) -> Stream:
     tls = ssl.create_default_context() if endpoint.kind == "https" else None
     try:
         async with asyncio.timeout(seconds):
-            return await asyncio.open_connection(
-                host, endpoint.port, ssl=tls, server_hostname=host if tls else None, limit=MAX_HEAD
-            )
+            found = await asyncio.to_thread(endpoint.addresses.addresses, host, endpoint.port)
+            return await _first_that_answers(found, endpoint.port, tls, host if tls else None)
+    except AddressRefused as exc:
+        if exc.code == "address_unknown":
+            raise ProxyError("proxy_unreachable", "找不到这个主机，检查地址是否写对") from None
+        raise ProxyError("proxy_not_allowed", "这台服务器不允许使用这个地址上的代理") from None
     except TimeoutError:
         raise ProxyError("proxy_timeout", "连接代理超时，检查地址和端口") from None
     except ssl.SSLCertVerificationError:
         raise ProxyError("proxy_tls", "代理的加密证书不可信") from None
     except ssl.SSLError:
         raise ProxyError("proxy_protocol", "代理没有使用加密连接，类型应该是 HTTP 或 SOCKS5") from None
-    except socket.gaierror:
-        raise ProxyError("proxy_unreachable", "找不到这个主机，检查地址是否写对") from None
     except ConnectionRefusedError:
         raise ProxyError("proxy_unreachable", "对方拒绝连接，检查端口是否正确、代理是否在运行") from None
     except OSError:
         raise ProxyError("proxy_unreachable", "连不上代理，检查地址和网络") from None
+
+
+async def _first_that_answers(
+    addresses: list[str], port: int, tls: ssl.SSLContext | None, name: str | None
+) -> Stream:
+    """Many hosts have an IPv6 address that leads nowhere, so the next one is tried."""
+    failure: OSError | None = None
+    for address in addresses:
+        try:
+            return await asyncio.open_connection(address, port, ssl=tls, server_hostname=name, limit=MAX_HEAD)
+        except ssl.SSLError:
+            raise
+        except OSError as exc:
+            failure = failure or exc
+    assert failure is not None  # noqa: S101 - there is at least one address
+    raise failure
 
 
 async def read_head(reader: asyncio.StreamReader) -> bytes:

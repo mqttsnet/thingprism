@@ -25,6 +25,7 @@ from thingprism.core.schemas import Reason
 from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure, send
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
+from thingprism.integrations.web import AddressRule
 from thingprism.modules.accounts import service as accounts
 
 from . import apps, records, routing
@@ -74,8 +75,10 @@ class Gateway:
         factory: sessionmaker[Session],
         box: SecretBox,
         *,
+        addresses: AddressRule | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
+        self._addresses = addresses or AddressRule()
         self.transport = transport
         """Tests put a scripted service here."""
         self._factory = factory
@@ -196,7 +199,10 @@ class Gateway:
                 if exc.kind == "too_many_parallel" and attempt < AGAIN:
                     await asyncio.sleep(min(exc.retry_after or AGAIN_AFTER, 5.0))
                     continue
-                if exc.switches and exc.kind != "proxy_down":  # the proxy has its own checks
+                if exc.switches and exc.kind not in (
+                    "proxy_down",
+                    "address_refused",
+                ):  # not the account's fault
                     await self._with_session(lambda session, exc=exc: _failed(session, route, exc))
                 raise
             await self._with_session(
@@ -254,11 +260,11 @@ class Gateway:
 
     def new_client(self, proxy: ProxyEndpoint | None) -> httpx2.AsyncClient:
         """Leads through the account's proxy, and nowhere without it: the environment's own proxy
-        settings are ignored."""
-        return httpx2.AsyncClient(
-            proxy=proxy.url if proxy is not None and self.transport is None else None,
-            transport=self.transport,
-            trust_env=False,
+        settings are ignored. An address the user has typed in keeps to the installation's rule."""
+        if self.transport is not None:
+            return httpx2.AsyncClient(transport=self.transport, trust_env=False)
+        return self._addresses.async_client(
+            proxy=proxy.url if proxy is not None else None,
             limits=httpx2.Limits(max_connections=200, max_keepalive_connections=20),
         )
 

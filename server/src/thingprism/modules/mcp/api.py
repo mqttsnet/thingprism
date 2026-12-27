@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, AppError, Forbidden
 from thingprism.modules.gateway import service as gateway
-from thingprism.modules.gateway.service import Refused, key_of
+from thingprism.modules.gateway.service import Refused, came_from, key_of
 from thingprism.modules.workspace.schemas import Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
 
@@ -81,7 +81,7 @@ def mcp(
     """MCP for a member's own programs, with a personal access token."""
     if not _same_origin(request, origin):
         raise Forbidden("不接受来自其他网站的请求", code="origin_refused")
-    caller = placed(service.authenticate(session, workspace_id, authorization), _ip(request))
+    caller = placed(service.authenticate(session, workspace_id, authorization), came_from(request))
     return _respond(Conversation(session, caller, request.app.state.public_mcp).answer(payload))
 
 
@@ -94,7 +94,7 @@ async def door_mcp(request: Request) -> Response:
     the gateway's switch and its setting of where requests may come from."""
     if not _same_origin(request, request.headers.get("origin")):
         return _refuse(403, "origin_refused", "不接受来自其他网站的请求")
-    key, ip = key_of(request), _ip(request)
+    key, ip = key_of(request), came_from(request)
     if wait := request.app.state.gateway.wrong_keys.wait(ip or "?"):
         return _refuse(429, "too_many_requests", "试的次数太多了，请稍后再试", wait)
     try:
@@ -133,10 +133,6 @@ async def door_mcp(request: Request) -> Response:
 def door_other() -> Response:
     """Clients ask whether there is a stream to listen to, or a session to end. There is neither."""
     return Response(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"})
-
-
-def _ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
 
 
 async def _payload(request: Request) -> Any:

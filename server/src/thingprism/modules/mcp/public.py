@@ -7,7 +7,10 @@ left out, so that the others stay usable; the log says why.
 
 import contextlib
 import hashlib
+import hmac
+import json
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -19,6 +22,7 @@ from thingprism.core.redact import hiding
 from thingprism.core.trace import event
 from thingprism.integrations.toolkit.client import Link, McpFailed, RefusedCall, connect
 from thingprism.integrations.toolkit.probe import list_tools
+from thingprism.integrations.web import AddressRule
 from thingprism.modules.toolkit.service import PublicServer
 from thingprism.runner.this_computer import ThisMachine
 
@@ -60,19 +64,23 @@ class _Open:
 class PublicServers:
     """One per process, kept in ``app.state.public_mcp``."""
 
-    def __init__(self, environ: Environ = lambda: None) -> None:
-        """``environ``: the environment of the user's shell, asked when a program is started."""
+    def __init__(self, environ: Environ = lambda: None, addresses: AddressRule | None = None) -> None:
+        """``environ``: the environment of the user's shell, asked when a program is started.
+        ``addresses``: what this installation may reach."""
         self._environ = environ
-        self._open: dict[tuple[uuid.UUID, str], _Open] = {}
+        self._addresses = addresses
+        self._open: dict[tuple[uuid.UUID, bytes], _Open] = {}
+        self._mark = secrets.token_bytes(32)
+        """For telling entries apart without keeping their secrets as keys of a dictionary."""
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
         self._closed = False
 
     @classmethod
-    def on_this_computer(cls) -> Self:
+    def on_this_computer(cls, addresses: AddressRule | None = None) -> Self:
         """Programs find what they need as in the user's own terminal."""
         machine = ThisMachine()
-        return cls(lambda: machine().environ)
+        return cls(lambda: machine().environ, addresses)
 
     def tools(self, workspace_id: uuid.UUID, servers: Sequence[PublicServer]) -> list[dict[str, Any]]:
         return [{**tool, "name": name} for name, (_, tool) in self._names(workspace_id, servers).items()]
@@ -146,10 +154,18 @@ class PublicServers:
             return held.tools
 
     def _held(self, server: PublicServer) -> _Open:
-        # The digest is part of the key: a server that was changed is another one.
-        key = (server.item_id, server.server.digest)
+        # The whole entry with its secrets is the key: with another password it is another server, and
+        # what was opened with the old one must not go on. (``Server.digest`` leaves secrets out.)
+        entry = json.dumps(server.server.as_dict(), sort_keys=True).encode()
+        key = (server.item_id, hmac.digest(self._mark, entry, "sha256"))
         with self._lock:
-            return self._open.setdefault(key, _Open())
+            old = [k for k in self._open if k[0] == server.item_id and k != key]
+            dropped = [self._open.pop(k) for k in old]
+            held = self._open.setdefault(key, _Open())
+        for one in dropped:
+            # An answer that is on its way may end; nobody waits for that here.
+            threading.Thread(target=_let_go, args=(one,), name="mcp-replaced", daemon=True).start()
+        return held
 
     def _connected(self, server: PublicServer, held: _Open) -> Link:
         """Call it with the lock held. Raises ``McpFailed``."""
@@ -157,7 +173,7 @@ class PublicServers:
             return held.link
         _drop(held)
         environ = self._environ() if server.server.transport == "stdio" else None
-        link = connect(server.server, environ)
+        link = connect(server.server, environ, self._addresses)
         try:
             held.tools = list_tools(link, link.greet(GREET_SECONDS), GREET_SECONDS)
         except McpFailed:

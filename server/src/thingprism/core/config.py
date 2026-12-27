@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     """IP information service used to check proxy exits (JSON with ``ip``, ``city``, ``region``,
     ``country``)."""
 
+    allow_private_addresses: bool = True
+    """Whether addresses that users type in (model services, MCP servers, webhooks, proxies) may lead
+    into this server's own network. Right on one's own computer, where Ollama runs next to ThingPrism;
+    ``false`` for a server that many people share, or its members could look around in there. Link-local
+    addresses, where clouds keep the machine's passwords, are never reached."""
+
     deployment: Literal["docker", "desktop", "source"] = "source"
     """How this server was installed, which decides how an update is applied. The published Docker
     image sets ``docker`` and the desktop app ``desktop``; a source checkout, run directly or built

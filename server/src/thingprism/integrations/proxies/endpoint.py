@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 from urllib.parse import quote
 
+from thingprism.integrations.web.addresses import AddressRule
+
 ProxyKind = Literal["http", "https", "socks5"]
 KINDS: tuple[ProxyKind, ...] = ("http", "https", "socks5")
 
@@ -22,6 +24,9 @@ class ProxyEndpoint:
     port: int
     username: str | None = None
     password: str | None = field(default=None, repr=False)
+    addresses: AddressRule = field(default_factory=AddressRule, repr=False, compare=False)
+    """What may be reached from here. A server that many share keeps to its own rule; on a user's
+    computer a proxy program next to ThingPrism is the usual case."""
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -64,6 +69,7 @@ ProxyErrorCode = Literal[
     "proxy_timeout",
     "proxy_auth",  # the proxy wants a username and password, or refused them
     "proxy_protocol",  # something answers, but not as a proxy of this type
+    "proxy_not_allowed",  # its address is one that may not be reached from here
     "proxy_tls",  # the certificate of an HTTPS proxy
     "target_unreachable",  # the proxy works, but cannot reach the destination
     "target_refused",  # the destination is not allowed

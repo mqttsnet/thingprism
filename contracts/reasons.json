@@ -67,6 +67,18 @@
     "params": [],
     "text": "已交给那台电脑，完成后日志里会显示"
   },
+  "address_never": {
+    "params": [],
+    "text": "这个地址不能使用"
+  },
+  "address_private": {
+    "params": [],
+    "text": "这个地址在内网里，这台服务器不允许访问内网地址"
+  },
+  "address_unknown": {
+    "params": [],
+    "text": "找不到这个地址，请检查有没有写错"
+  },
   "all_used_up": {
     "params": [],
     "text": "都用完了"
@@ -997,6 +1009,10 @@
     "params": [],
     "text": "太久没有回应"
   },
+  "mcp_too_long": {
+    "params": [],
+    "text": "它的回答太长，没有读完"
+  },
   "mcp_unreachable": {
     "params": [],
     "text": "连不上这个地址"
@@ -1454,6 +1470,10 @@
   "proxy_no_backup": {
     "params": [],
     "text": "请选一个备用代理"
+  },
+  "proxy_not_allowed": {
+    "params": [],
+    "text": "代理的地址在内网里，这台服务器不允许使用"
   },
   "proxy_not_found": {
     "params": [],
@@ -2061,6 +2081,10 @@
   "update_check_disabled": {
     "params": [],
     "text": "部署者关闭了更新检查（THINGPRISM_UPDATE_CHECK=false），请到 Release 页面查看新版本"
+  },
+  "upstream_address_refused": {
+    "params": [],
+    "text": "这个账号的地址在内网里，这台服务器不允许访问"
   },
   "upstream_bad_request": {
     "params": [],

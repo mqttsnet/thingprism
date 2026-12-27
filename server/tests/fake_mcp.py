@@ -42,9 +42,15 @@ def main(mode: str) -> None:
                 error = {"code": -32050, "message": "There is no such page"}
                 print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "error": error}), flush=True)
                 continue
+            if asked["arguments"].get("page") == "flood":
+                sys.stdout.write("x" * 5_000_000)
+                sys.stdout.flush()
+                continue
             if asked["arguments"].get("page") == "crash":
                 raise SystemExit(4)
             said = f"{asked['name']} {asked['arguments'].get('page')} pid={os.getpid()}"
+            if asked["arguments"].get("page") == "key":
+                said = os.environ.get("KEY", "")
             result = {"content": [{"type": "text", "text": said}]}
         answer = {"jsonrpc": "2.0", "id": message["id"], "result": result}
         if mode == "refuses":

@@ -10,6 +10,7 @@ import time
 import uuid
 from collections.abc import Callable, Collection
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -20,6 +21,7 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.proxies.device import CheckResult, check_endpoint
+from thingprism.integrations.web import AddressRule
 
 from . import checks
 from .checks import Task
@@ -47,11 +49,13 @@ class ProxyMonitor:
         check_url: str,
         *,
         probe: Prober = check_endpoint,
+        addresses: AddressRule | None = None,
         transport: httpx2.BaseTransport | None = None,
         every: float = EVERY,
         start_delay: float = START_DELAY,
     ) -> None:
         self.probe = probe
+        self._addresses = addresses or AddressRule()
         self.transport = transport
         """For the questions about IP quality."""
         self._factory = factory
@@ -117,6 +121,7 @@ class ProxyMonitor:
 
     def _ask(self, endpoint: ProxyEndpoint, *, look_up_exit: bool) -> CheckResult:
         hosts = list(checks.targets().values())
+        endpoint = replace(endpoint, addresses=self._addresses)
         return self.probe(endpoint, hosts, look_up_exit=look_up_exit, check_url=self._check_url)
 
     def _quality(self, proxy_ids: Collection[uuid.UUID]) -> None:

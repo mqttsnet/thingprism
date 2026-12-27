@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 import httpx2
 
 from thingprism.integrations.proxies import ProxyEndpoint
+from thingprism.integrations.web.addresses import AddressRule
 
 from .errors import UpstreamFailure, connection_failure
 from .upstream import Upstream
@@ -66,20 +67,21 @@ def check_key(
     proxy: ProxyEndpoint | None,
     *,
     options: Mapping[str, Any] | None = None,
+    addresses: AddressRule | None = None,
     transport: httpx2.BaseTransport | None = None,
 ) -> UpstreamFailure | None:
     """Try a key by asking for the list of models, which costs nothing. ``None``: it works.
+
+    ``addresses``: what this installation may reach.
 
     A service without such a list answers 404; whether the key is good shows with the first request.
     """
     vendor = upstream.configured(options or {})
     try:
-        with httpx2.Client(
-            proxy=proxy.url if proxy and transport is None else None,
-            transport=transport,
-            timeout=TIMEOUT,
-            follow_redirects=False,
-            trust_env=False,
+        with (
+            httpx2.Client(transport=transport)
+            if transport is not None
+            else (addresses or AddressRule()).client(proxy=proxy.url if proxy else None, timeout=TIMEOUT)
         ) as client:
             response = client.get(vendor.models_url(base_url), headers=vendor.models_headers(key))
     except Exception as exc:

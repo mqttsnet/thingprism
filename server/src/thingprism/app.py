@@ -25,7 +25,7 @@ from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityH
 from thingprism.housekeeping import Housekeeper
 from thingprism.integrations.mail import Server, SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
-from thingprism.integrations.web import Outbound
+from thingprism.integrations.web import AddressRule, Outbound
 from thingprism.modules.accounts import api as accounts_api
 from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.activity import api as activity_api
@@ -137,12 +137,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     instances.configure(box=app.state.secret_box)
     toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir)
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
-    app.state.proxy_monitor = ProxyMonitor(session_factory, app.state.secret_box, settings.proxy_check_url)
-    app.state.gateway = Gateway(session_factory, app.state.secret_box)
+    addresses = AddressRule(own_network=settings.allow_private_addresses)
+    app.state.proxy_monitor = ProxyMonitor(
+        session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
+    )
+    app.state.gateway = Gateway(session_factory, app.state.secret_box, addresses=addresses)
     app.state.gateway_models = ModelLists(session_factory, app.state.secret_box, app.state.gateway)
-    app.state.public_mcp = PublicServers.on_this_computer()
+    app.state.public_mcp = PublicServers.on_this_computer(addresses)
     app.state.gateway_listener = GatewayListener(app, settings.port + 1, [gateway_api.protocol, mcp_api.door])
-    app.state.outbound = Outbound()
+    app.state.outbound = Outbound(addresses=addresses)
     app.state.update_context = updates.Context(
         version=__version__,
         deployment=settings.deployment,

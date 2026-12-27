@@ -8,6 +8,7 @@ import httpx2
 
 from thingprism.core.reasons import register_reasons
 from thingprism.core.redact import redact
+from thingprism.integrations.web.addresses import AddressRefused
 
 FailureKind = Literal[
     # Another account may do better.
@@ -18,6 +19,7 @@ FailureKind = Literal[
     "forbidden",
     "upstream_error",  # the service is broken, overloaded or silent
     "proxy_down",
+    "address_refused",  # this server may not reach where the account's address leads
     # The request itself is the problem: nobody else would answer it.
     "too_long",
     "model_not_found",
@@ -34,6 +36,7 @@ SWITCHING: frozenset[FailureKind] = frozenset(
         "forbidden",
         "upstream_error",
         "proxy_down",
+        "address_refused",
     }
 )
 
@@ -45,6 +48,7 @@ TEXTS: dict[FailureKind, str] = {
     "forbidden": "这个密钥没有权限，或所在地区不能用",
     "upstream_error": "模型服务暂时不可用",
     "proxy_down": "账号的代理连不上",
+    "address_refused": "这个账号的地址在内网里，这台服务器不允许访问",
     "too_long": "对话太长，超过了模型的上限",
     "model_not_found": "这家没有这个模型",
     "bad_request": "请求的内容不被接受",
@@ -99,6 +103,8 @@ class RequestError(ValueError):
 def connection_failure(exc: Exception) -> UpstreamFailure:
     """A request that got no answer at all."""
     name = type(exc).__name__
+    if isinstance(exc, AddressRefused):
+        return UpstreamFailure("upstream_error" if exc.code == "address_unknown" else "address_refused")
     if isinstance(exc, httpx2.ProxyError) or name in ("SOCKSError", "ProtocolError"):
         return UpstreamFailure("proxy_down")
     if isinstance(exc, httpx2.HTTPError | OSError):

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from thingprism.integrations.toolkit.client import Link
+from thingprism.integrations.web import AddressRule
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.logs.models import LogEventRow
 from thingprism.modules.mcp import public
@@ -318,6 +319,28 @@ def test_the_door_beside_the_gateway(hub: Hub) -> None:
     assert broken.status_code == 400
 
 
+def test_behind_a_reverse_proxy_nobody_is_here(hub: Hub) -> None:
+    """A proxy on this machine makes everybody look like this machine."""
+    token = _token(hub.client, hub.workspace_id, "write")["token"]
+    here = Client(hub.app, hub.workspace_id, token)
+    listed = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+    def tools(**headers: str) -> set[str]:
+        given = {name.replace("_", "-"): value for name, value in headers.items()}
+        return {t["name"] for t in here.post(listed, **given).json()["result"]["tools"]}
+
+    assert tools() == LOOKING | CHANGING
+    for headers in (
+        {"x_forwarded_for": "203.0.113.5"},
+        {"x_forwarded_for": "127.0.0.1"},  # passed on as a stranger has sent it
+        {"x_real_ip": "127.0.0.1"},
+        {"forwarded": "for=203.0.113.5"},
+        {"x_forwarded_proto": "https"},
+        {"via": "1.1 proxy"},
+    ):
+        assert tools(**headers) == LOOKING, headers
+
+
 def test_the_door_obeys_the_gateways_settings(hub: Hub) -> None:
     ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
     keys = [_app_key(hub), _token(hub.client, hub.workspace_id)["token"]]
@@ -460,6 +483,50 @@ def test_nobody_waits_for_ever(hub: Hub, servers: PublicServers, monkeypatch: py
     assert time.monotonic() - began < 5
 
 
+def test_a_replaced_key_is_not_used_any_more(hub: Hub, servers: PublicServers) -> None:
+    """Somebody changes only the secret, for example because it leaked: what was opened with the old one
+    must not answer the next question."""
+    hub.computer()
+    id = uuid.UUID(_publish(hub))
+    app = Client(hub.app, None, _app_key(hub))
+    before = _said(app, "notes__read", page="key")
+    (held,) = servers._open.values()
+    old = held.link
+    assert CANARY in before and isinstance(old, Link)
+    with hub.session() as session:
+        row = session.get_one(ToolkitItem, id)
+        known = merging.unseal(row)
+        assert known is not None
+        digest = row.digest
+        row.complete_sealed = merging.seal(id, known | {"env": {"KEY": "another-secret"}})
+    after = _said(app, "notes__read", page="key")
+    assert "another-secret" in after and CANARY not in after
+    deadline = time.monotonic() + 10
+    while old.is_open:
+        assert time.monotonic() < deadline, "the old one still runs"
+        time.sleep(0.05)
+    assert len(servers._open) == 1
+    assert not any(CANARY.encode() in key[1] or b"another-secret" in key[1] for key in servers._open)
+    with hub.session() as session:
+        assert session.get_one(ToolkitItem, id).digest == digest  # the fingerprint cannot tell, on purpose
+
+
+def test_an_answer_without_end_is_cut_off(
+    hub: Hub, servers: PublicServers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from thingprism.integrations.toolkit import client as mcp_client
+
+    hub.computer()
+    _publish(hub)
+    app = Client(hub.app, None, _app_key(hub))
+    _said(app, "notes__read", page="a")
+    monkeypatch.setattr(mcp_client, "MAX_ANSWER", 100_000)
+    assert app.refusal("notes__read", page="flood") == "mcp_server_failed"
+    for held in servers._open.values():
+        held.failed_at = None
+    assert _said(app, "notes__read", page="a")  # started again, and in order
+
+
 def test_idle_servers_are_let_go(hub: Hub, servers: PublicServers) -> None:
     hub.computer()
     _publish(hub)
@@ -517,12 +584,8 @@ def test_a_server_at_an_address_needs_no_computer(
             return httpx2.Response(202)
         return httpx2.Response(200, json={"id": message["id"], "result": results[message["method"]]})
 
-    original = httpx2.Client
     transport = httpx2.MockTransport(handle)
-    monkeypatch.setattr(
-        "thingprism.integrations.toolkit.client.httpx2.Client",
-        lambda **kw: original(transport=transport, **kw),
-    )
+    monkeypatch.setattr(AddressRule, "client", lambda _, **kw: httpx2.Client(transport=transport, **kw))
     remote = {"transport": "http", "url": "https://mcp.example/x", "headers": {"Authorization": CANARY}}
     _publish(hub, "far", command="", args=[], env={}, **remote)
     app = Client(hub.app, None, _app_key(hub))

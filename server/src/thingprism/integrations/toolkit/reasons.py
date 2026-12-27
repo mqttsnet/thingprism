@@ -34,6 +34,7 @@ register_reasons(
         "mcp_timeout": "太久没有回应",
         "mcp_ended": "启动后就退出了，请看日志里它的输出",
         "mcp_unreachable": "连不上这个地址",
+        "mcp_too_long": "它的回答太长，没有读完",
         "mcp_refused": "对方返回错误 {status}",
         "mcp_not_mcp": "对方不是 MCP 服务",
         "mcp_old_transport": "它用的是旧的 SSE 连接方式，这里没法检查，工具里也许能用",

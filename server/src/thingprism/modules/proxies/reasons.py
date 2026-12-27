@@ -12,6 +12,10 @@ register_reasons(
             "代理连不上，请检查地址、端口和它是否在运行",
             "The proxy cannot be reached. Check its address and port, and whether it is running",
         ),
+        "proxy_not_allowed": (
+            "代理的地址在内网里，这台服务器不允许使用",
+            "The proxy is in a local network, which this server may not reach",
+        ),
         "proxy_timeout": ("代理没有回应", "The proxy did not answer"),
         "proxy_auth": ("代理不接受这个用户名和密码", "The proxy does not accept this user name and password"),
         "proxy_protocol": (

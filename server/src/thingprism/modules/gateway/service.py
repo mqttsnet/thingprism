@@ -12,6 +12,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .apps import PREFIX, Caller, Refused, authenticate, check_place, key_of, scope_of
 from .listener import GatewayListener, lan_address
 from .models import GatewaySettings
+from .origin import came_from
 from .reasons import reason
 from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
 
@@ -20,6 +21,7 @@ __all__ = [
     "Caller",
     "Refused",
     "authenticate",
+    "came_from",
     "check_place",
     "key_of",
     "read_settings",

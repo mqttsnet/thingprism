@@ -21,6 +21,7 @@ from thingprism.modules.workspace.service import WorkspaceContext, require_permi
 from . import apps, catalog, records, service
 from .apps import Caller, Refused, key_of
 from .listener import GatewayListener
+from .origin import came_from
 from .schemas import (
     GatewayAliasIn,
     GatewayAppCreated,
@@ -177,7 +178,7 @@ async def _body(request: Request) -> dict[str, Any] | None:
 async def _answer(request: Request, speaks: Protocol) -> Response:
     gateway: Gateway = request.app.state.gateway
     try:
-        caller = await gateway.caller(key_of(request), request.client.host if request.client else None)
+        caller = await gateway.caller(key_of(request), came_from(request))
     except Refused as exc:
         return _refused(exc, speaks)
     body = await _body(request)
@@ -222,7 +223,7 @@ async def models(request: Request) -> Response:
     gateway: Gateway = request.app.state.gateway
     speaks: Protocol = "messages" if "anthropic-version" in request.headers else "chat"
     try:
-        caller = await gateway.caller(key_of(request), request.client.host if request.client else None)
+        caller = await gateway.caller(key_of(request), came_from(request))
     except Refused as exc:
         return _refused(exc, speaks)
 
