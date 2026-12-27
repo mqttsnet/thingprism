@@ -38,6 +38,7 @@ pub type OnClick = Arc<dyn Fn(Click) + Send + Sync>;
 /// Whether the system shows what this app sends.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
+#[allow(dead_code)] // not every system can give each of these answers
 pub enum Permission {
     Granted,
     /// The user has switched them off.
