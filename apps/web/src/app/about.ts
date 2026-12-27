@@ -16,6 +16,9 @@ export const LINKS = {
   thinglinks: 'https://github.com/mqttsnet/thinglinks',
 } as const
 
+/** From 0.1 back to 0.0.x, for both databases (docs/release-maintenance.md). */
+export const WAY_BACK = `${LINKS.repository}/blob/main/docs/release-maintenance.md#:~:text=%E4%BB%8E%200.0.x%20%E5%8D%87%E7%BA%A7%E5%88%B0%200.1`
+
 export const COMMUNITY = {
   name: 'MqttsNet',
   site: 'mqttsnet.com',
