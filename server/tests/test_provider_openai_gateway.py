@@ -1,0 +1,37 @@
+"""OpenAI behind the gateway."""
+
+from thingprism.integrations.providers.openai.gateway import GATEWAY
+
+from .vendor_gateway import CHAT, ask, says_done
+
+
+def test_every_client_is_answered() -> None:
+    says_done(GATEWAY)
+
+
+def test_claude_code_reaches_it_through_responses() -> None:
+    sent = ask(GATEWAY, "messages", "gpt-5.5", temperature=0.3)
+    assert sent.url == "https://api.openai.com/v1/responses"
+    assert sent.body["reasoning"]["effort"] == "high" and sent.body["store"] is False
+    assert "temperature" not in sent.body and "max_output_tokens" in sent.body
+    sent = ask(GATEWAY, "messages", "gpt-5.5", output_config={"effort": "max"})
+    assert sent.body["reasoning"]["effort"] == "xhigh"
+    # The older models do not think, but can be steered.
+    sent = ask(GATEWAY, "messages", "gpt-4.1", temperature=0.3)
+    assert "reasoning" not in sent.body and sent.body["temperature"] == 0.3
+
+
+def test_its_own_clients_are_passed_on() -> None:
+    sent = ask(GATEWAY, "chat", "gpt-5.5", temperature=0.3)
+    assert sent.body == CHAT | {
+        "model": "gpt-5.5",
+        "temperature": 0.3,
+        "stream_options": {"include_usage": True},
+    }
+
+
+def test_only_models_that_talk_are_listed() -> None:
+    names = ["gpt-5.5", "o4-mini", "codex-mini", "chatgpt-5", "gpt-image-2", "text-embedding-3", "whisper-1"]
+    names += ["gpt-realtime", "gpt-4o-transcribe", "sora-2", "babbage-002", "omni-moderation"]
+    found = [model.id for model in GATEWAY.read_models({"data": [{"id": name} for name in names]})]
+    assert found == ["chatgpt-5", "codex-mini", "gpt-5.5", "o4-mini"]

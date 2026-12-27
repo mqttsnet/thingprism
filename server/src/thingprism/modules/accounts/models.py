@@ -1,191 +1,193 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.schemas import Reason
 
 
-class Proxy(Timestamped, Base):
-    """An outbound proxy an environment's browser goes through. The password is sealed."""
+class Account(Timestamped, Base):
+    """One login: a person's account at a vendor, signed in for one of its tools, as an API key, or on
+    its website. The logins of the same person at the same vendor share ``identity_id``; to the user
+    they are one account."""
 
-    __tablename__ = "proxies"
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    name: Mapped[str] = mapped_column(String(80))
-    kind: Mapped[str] = mapped_column(String(8))
-    host: Mapped[str] = mapped_column(String(253))
-    port: Mapped[int]
-    username: Mapped[str | None] = mapped_column(String(128))
-    password_sealed: Mapped[str | None] = mapped_column(Text)
-    password_hint: Mapped[str | None] = mapped_column(String(8))
-    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
-    check_ip: Mapped[str | None] = mapped_column(String(64))
-    check_location: Mapped[str | None] = mapped_column(String(120))
-    check_latency_ms: Mapped[int | None]
-    check_error: Mapped[str | None] = mapped_column(String(300))
-    checked_at: Mapped[datetime | None]
-    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
-
-
-class Runner(Timestamped, Base):
-    """A process that holds environments and drives their browsers.
-
-    ``embedded`` runs inside the server (personal mode); ``remote`` connects with a token.
-    """
-
-    __tablename__ = "runners"
+    __tablename__ = "accounts"
     __table_args__ = (
-        # One embedded runner per workspace, however many requests ask for it at once.
-        Index(
-            "uq_runners_embedded_workspace_id",
-            "workspace_id",
-            unique=True,
-            sqlite_where=text("kind = 'embedded'"),
-            postgresql_where=text("kind = 'embedded'"),
-        ),
+        UniqueConstraint("identity_id", "provider"),
+        Index("ix_accounts_workspace_id_provider", "workspace_id", "provider"),
     )
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    name: Mapped[str] = mapped_column(String(80))
-    kind: Mapped[str] = mapped_column(String(16))
-    token_digest: Mapped[str | None] = mapped_column(String(64), unique=True)
-    version: Mapped[str] = mapped_column(String(32), default="")
-    capabilities: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    last_seen_at: Mapped[datetime | None]
-
-
-class PlatformAccount(Timestamped, Base):
-    """An account on a publishing platform, used through its environment."""
-
-    __tablename__ = "platform_accounts"
-    __table_args__ = (Index("ix_platform_accounts_workspace_id_platform", "workspace_id", "platform"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
-    platform: Mapped[str] = mapped_column(String(32))
+    identity_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    """The first login's own ID. ``name``, ``tags``, ``note``, the proxy, the region and the one-time
+    code belong to the whole account and are the same in all of its rows (``service.shared``)."""
+    draft: Mapped[bool] = mapped_column(default=False)
+    """Made for a sign-in that has not succeeded yet: in no list, and removed when it is given up."""
+    provider: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(8))
+    """``tool``, ``api`` or ``web``: the provider's kind, kept so that the account still makes sense
+    when its provider fails to load."""
+    login_method: Mapped[str] = mapped_column(String(16))
     name: Mapped[str] = mapped_column(String(80))
-    platform_uid: Mapped[str | None] = mapped_column(String(128))
-    status: Mapped[str] = mapped_column(String(24), default="logged_out")
-    status_reason: Mapped[str | None] = mapped_column(String(300))
+    email: Mapped[str | None] = mapped_column(String(254))
+    plan: Mapped[str | None] = mapped_column(String(40))
+    expires_on: Mapped[date | None]
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    notes: Mapped[str] = mapped_column(String(500), default="")
-    paused_at: Mapped[datetime | None]
-    paused_reason: Mapped[str | None] = mapped_column(String(300))
-    failure_streak: Mapped[int] = mapped_column(default=0)
-    last_login_at: Mapped[datetime | None]
-    last_checked_at: Mapped[datetime | None]
-    """When a login check last finished, whatever it found. Checks before a scheduled post skip
-    accounts checked recently."""
+    note: Mapped[str] = mapped_column(String(500), default="")
+    projects: Mapped[list[str]] = mapped_column(JSON, default=list)
+    """Project folders that use this account by themselves; one folder has one account per provider."""
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    """The provider's own settings, checked by its ``options_model``. Nothing here reads them."""
+
+    status: Mapped[str] = mapped_column(String(16), default="unknown")
+    """``ok``, ``needs_login`` or ``unknown``. Pausing is separate, so resuming restores this."""
+    status_reason: Mapped[Reason | None]
+    paused: Mapped[bool] = mapped_column(default=False)
+    is_default: Mapped[bool] = mapped_column(default=False)
+    """The one used when nothing else is said; at most one per provider in a workspace."""
+
+    proxy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proxies.id"), index=True)
+    """No ON DELETE action on purpose: a proxied account must never become a direct one by accident."""
+    device_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="SET NULL"), index=True
+    )
+    """Where the account is signed in; ``None`` for API keys, which need no device."""
+    timezone: Mapped[str | None] = mapped_column(String(64))
+    """``None``: follow the proxy's exit. ``device``: follow the computer. Else an IANA name."""
+    locale: Mapped[str | None] = mapped_column(String(16))
+    """As ``timezone``, with a BCP 47 tag."""
+    cli_timezone: Mapped[bool] = mapped_column(default=False)
+    share_skills: Mapped[bool] = mapped_column(default=True)
+    share_mcp: Mapped[bool] = mapped_column(default=True)
+    share_history: Mapped[bool] = mapped_column(default=True)
+    environment_note: Mapped[Reason | None]
+    environment_changed_at: Mapped[datetime | None]
+    """The last change of what the provider sees (exit, time zone, device), so a member can tell."""
+
+    identity_key: Mapped[str | None] = mapped_column(String(64))
+    """A fingerprint of the provider's account ID: the same account signed in twice is noticed."""
+    identity_hint: Mapped[str | None] = mapped_column(String(80))
+    """The installation ID the official program made for this account, masked. Shown, never compared."""
+    base_url: Mapped[str | None] = mapped_column(String(2048))
+    secret_sealed: Mapped[str | None] = mapped_column(Text)
+    key_hint: Mapped[str | None] = mapped_column(String(16))
+    otp_sealed: Mapped[str | None] = mapped_column(Text)
+
+    last_used_at: Mapped[datetime | None]
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
+    def __init__(self, **values: Any) -> None:
+        # Decided here and not at the flush, because the second ID depends on the first.
+        values.setdefault("id", uuid7())
+        values.setdefault("identity_id", values["id"])
+        super().__init__(**values)
 
-class AccountGrant(Timestamped, Base):
-    """A member allowed to use an account. Removed with the membership."""
 
-    __tablename__ = "account_grants"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["workspace_id", "user_id"],
-            ["memberships.workspace_id", "memberships.user_id"],
-            ondelete="CASCADE",
-            name="fk_account_grants_membership",
-        ),
-    )
+class QuotaState(Base):
+    """The latest reading of an account's quota as a whole: where from, when, and what went wrong."""
+
+    __tablename__ = "quota_states"
 
     account_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("platform_accounts.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True)
-    workspace_id: Mapped[uuid.UUID]
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(40), default="")
+    observed_at: Mapped[datetime | None]
+    """When the numbers were read. A failed reading keeps the numbers and this time."""
+    error: Mapped[Reason | None]
+    attempts: Mapped[int] = mapped_column(default=0)
+    """Failed readings in a row."""
+    asked_at: Mapped[datetime | None]
+    next_at: Mapped[datetime | None] = mapped_column(index=True)
+    """When to read again; ``None`` means now."""
+    confirm: Mapped[bool] = mapped_column(default=False)
+    """A number jumped back up before its reset: read once more before believing it."""
 
 
-class Environment(Timestamped, Base):
-    """An isolated browser profile for one account: its own data directory, locale, time zone,
-    window size and proxy, held by one runner. No fingerprint changes of any kind."""
+class QuotaWindowRow(Base):
+    """One limit of an account in the latest reading: five hours, a week, or one model's share."""
 
-    __tablename__ = "environments"
-    __table_args__ = (UniqueConstraint("account_id", name="uq_environments_account_id"),)
+    __tablename__ = "quota_windows"
+    __table_args__ = (UniqueConstraint("account_id", "kind", "scope"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("platform_accounts.id", ondelete="CASCADE"))
-    runner_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("runners.id", ondelete="SET NULL"), index=True
-    )
-    proxy_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("proxies.id", ondelete="SET NULL"), index=True
-    )
-    locale: Mapped[str] = mapped_column(String(16), default="zh-CN")
-    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Shanghai")
-    viewport_width: Mapped[int] = mapped_column(default=1280)
-    viewport_height: Mapped[int] = mapped_column(default=800)
-    block_on_exit_change: Mapped[bool] = mapped_column(default=False)
-    exit_ip: Mapped[str | None] = mapped_column(String(64))
-    exit_location: Mapped[str | None] = mapped_column(String(120))
-    exit_checked_at: Mapped[datetime | None]
-    exit_changed_at: Mapped[datetime | None]
-    """Set when the exit address differs from the one seen before; cleared when a member confirms."""
-    previous_exit_ip: Mapped[str | None] = mapped_column(String(64))
-    last_started_at: Mapped[datetime | None]
-    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
-
-
-class AccountLease(Base):
-    """Rule R1: one operation per account at a time (a publish job, a login or a takeover).
-
-    A publish job whose result is unknown keeps the lease until a member confirms it.
-    """
-
-    __tablename__ = "account_leases"
-
-    account_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("platform_accounts.id", ondelete="CASCADE"), primary_key=True
-    )
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    holder_kind: Mapped[str] = mapped_column(String(16))
-    holder_id: Mapped[uuid.UUID]
-    holder_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    runner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runners.id", ondelete="SET NULL"))
-    acquired_at: Mapped[datetime] = mapped_column(default=utcnow)
-    expires_at: Mapped[datetime | None]
-
-
-class BrowserSession(Timestamped, Base):
-    """A member working in an account's browser through the screen stream: logging in, passing a
-    platform check or finishing a post by hand. Holds the account's lease while open."""
-
-    __tablename__ = "browser_sessions"
-    __table_args__ = (Index("ix_browser_sessions_runner_id_status", "runner_id", "status"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("platform_accounts.id", ondelete="CASCADE"))
-    runner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runners.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(16))
-    status: Mapped[str] = mapped_column(String(16), default="requested")
-    url: Mapped[str | None] = mapped_column(String(2048))
-    job_id: Mapped[uuid.UUID | None]
-    """The publish job being finished by hand, for ``kind=finish``."""
+    """``five_hour``, ``day``, ``week``, ``month`` or ``credits``."""
+    scope: Mapped[str] = mapped_column(String(80), default="")
+    """Empty for the whole account, else the model or model family it is about."""
+    remaining: Mapped[int | None]
+    """Percent left, 0-100. ``None`` is unknown, which is not 0."""
+    amount: Mapped[str | None] = mapped_column(String(40))
+    """What is left as the provider says it, for a balance: ``$18.20``."""
+    resets_at: Mapped[datetime | None]
+
+
+class Cooldown(Base):
+    """An account resting after an error, as a whole (``scope`` empty) or for one model."""
+
+    __tablename__ = "cooldowns"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    scope: Mapped[str] = mapped_column(String(120), primary_key=True, default="")
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(24), default="")
+    """The class of error, so that a different one starts counting afresh."""
+    streak: Mapped[int] = mapped_column(default=0)
+    until: Mapped[datetime | None]
+    """``None`` while errors are only being counted."""
+    reason: Mapped[Reason | None]
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SignIn(Timestamped, Base):
+    """One attempt to sign an account in. A device runs it and reports; see ``sign_ins``."""
+
+    __tablename__ = "sign_ins"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(String(40))
+    method: Mapped[str] = mapped_column(String(16))
+    pool_id: Mapped[uuid.UUID | None]
+    """The pool the account joins once it is signed in."""
+    state: Mapped[str] = mapped_column(String(16), default="starting", index=True)
+    url: Mapped[str | None] = mapped_column(String(4096))
+    user_code: Mapped[str | None] = mapped_column(String(40))
+    message: Mapped[Reason | None]
+    trace_id: Mapped[str | None] = mapped_column(String(32))
     started_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    opened_at: Mapped[datetime | None]
-    heartbeat_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime]
     ended_at: Mapped[datetime | None]
-    end_reason: Mapped[str | None] = mapped_column(String(300))
-    logged_in: Mapped[bool | None]
+
+
+class AccountSettings(Base):
+    """How a workspace reads quota. No row means the defaults."""
+
+    __tablename__ = "account_settings"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    quota_refresh_minutes: Mapped[int]
+    low_quota_percent: Mapped[int]
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)

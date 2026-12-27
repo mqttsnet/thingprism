@@ -1,0 +1,84 @@
+"""The runner protocol over HTTP, for ``thingprism runner`` and paired computers.
+
+A runner signs in with ``Authorization: Bearer <token>``, given to it once when it was paired.
+"""
+
+import asyncio
+import time
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from thingprism.core.db import DB
+from thingprism.core.errors import ERROR_RESPONSES, AppError, Unauthorized
+from thingprism.core.security import token_digest
+from thingprism.runner.protocol import PROTOCOL, Ask, CommandResult, Happened, Hello, Welcome, Work
+
+from . import service
+from .models import Device
+
+BELL_SECONDS = 0.2
+
+router = APIRouter(prefix="/api/runner", tags=["runner"], responses=ERROR_RESPONSES)
+
+
+def current_device(session: DB, authorization: Annotated[str, Header()] = "") -> uuid.UUID:
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() == "bearer" and token.strip():
+        digest = token_digest(token.strip())
+        device_id = session.scalar(select(Device.id).where(Device.token_digest == digest))
+        if device_id is not None:
+            return device_id
+    raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+
+
+DeviceID = Annotated[uuid.UUID, Depends(current_device)]
+
+
+@router.post("/hello", operation_id="runnerHello")
+def hello(device_id: DeviceID, session: DB, data: Hello) -> Welcome:
+    if data.protocol != PROTOCOL:
+        raise AppError(
+            f"两边的 ThingPrism 版本不一样（{data.protocol} 和 {PROTOCOL}），请都更新到最新",
+            code="protocol_mismatch",
+            params={"theirs": data.protocol, "ours": PROTOCOL},
+        )
+    row = service.greet(session, device_id, data)
+    return Welcome(device_id=row.id, workspace_id=row.workspace_id, name=row.name)
+
+
+@router.post("/ask", operation_id="runnerAsk")
+async def ask(device_id: DeviceID, data: Ask, request: Request) -> Work:
+    """Long poll: returns as soon as there is something to do, or after ``wait_seconds``. Waiting holds
+    neither a thread nor a database connection, so many computers can wait at once."""
+    factory: sessionmaker[Session] = request.app.state.session_factory
+
+    def look() -> Work:
+        with factory.begin() as session:
+            service.seen(session, device_id)
+            return service.next_commands(session, device_id, data)
+
+    deadline = time.monotonic() + data.wait_seconds
+    while True:
+        rung = service.bell.count(device_id)
+        work = await run_in_threadpool(look)
+        if work.commands:
+            return work
+        while service.bell.count(device_id) == rung:
+            if time.monotonic() >= deadline:
+                return work
+            await asyncio.sleep(BELL_SECONDS)
+
+
+@router.post("/answer", operation_id="runnerAnswer", status_code=status.HTTP_204_NO_CONTENT)
+def answer(device_id: DeviceID, session: DB, data: CommandResult) -> None:
+    service.answer(session, device_id, data)
+
+
+@router.post("/happened", operation_id="runnerHappened", status_code=status.HTTP_204_NO_CONTENT)
+def happened(device_id: DeviceID, session: DB, data: Happened) -> None:
+    service.happened(session, device_id, data)

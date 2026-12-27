@@ -119,7 +119,10 @@ def update_profile(session: Session, user: UserOut, data: ProfileUpdate) -> User
     record = session.get(User, user.id)
     if record is None:  # pragma: no cover - the session's user exists
         raise Unauthorized("请先登录")
-    record.display_name = data.display_name.strip()
+    if data.display_name is not None:
+        record.display_name = data.display_name.strip()
+    if data.language is not None:
+        record.language = data.language
     session.flush()
     return UserOut.model_validate(record)
 

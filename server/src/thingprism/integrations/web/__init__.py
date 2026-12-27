@@ -1,4 +1,4 @@
-"""Outbound web access: reading public pages (``fetch``) and web search providers (``search``)."""
+"""Outbound web access: reading public pages (``fetch``) and the releases API (``releases``)."""
 
 import socket
 from dataclasses import dataclass, field

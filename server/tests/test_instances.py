@@ -1,0 +1,373 @@
+"""Windows through the API, down to the (fake) official tools: server, computer and tools together."""
+
+import json
+import os
+import signal
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from thingprism.core.db import utcnow
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
+from thingprism.modules.accounts import service as account_service
+from thingprism.modules.accounts.models import Account
+from thingprism.modules.devices.embedded import EmbeddedRunners
+from thingprism.modules.devices.models import Device
+from thingprism.modules.instances.keeper import InstanceKeeper
+from thingprism.modules.pools.models import Pool
+from thingprism.modules.proxies.models import Proxy
+from thingprism.modules.usage.models import UsageRecord
+from thingprism.modules.workspace.models import Workspace
+from thingprism.runner.host import Host
+
+from .computer import Computer, wait_until
+from .fake_tools import SECRET
+
+
+class World:
+    """A server with its own computer, an owner who is signed in, and accounts that really exist there."""
+
+    def __init__(self, app: FastAPI, client: TestClient, workspace_id: str, computer: Computer) -> None:
+        self.app, self.client, self.computer = app, client, computer
+        self.workspace_id = workspace_id
+        self.url = f"/api/workspaces/{workspace_id}"
+        host = Host(computer.profiles, machine=computer.machine, supervisor=computer.supervisor,
+                    open_url=computer.opened.append)  # fmt: skip
+        self.runners = EmbeddedRunners(app.state.session_factory, settings=app.state.settings, host=host)
+        self.keeper = InstanceKeeper(app.state.session_factory, box=app.state.secret_box)
+        self.runners.start()
+        wait_until(lambda: self.devices() and self.devices()[0]["tools"])
+
+    def close(self) -> None:
+        self.runners.stop()
+        time.sleep(0.3)
+
+    def devices(self) -> list[dict[str, Any]]:
+        return self.client.get(f"{self.url}/devices").json()
+
+    def account(self, provider: str, email: str, **more: Any) -> str:
+        """An account that is signed in on this computer."""
+        with self.app.state.session_factory.begin() as session:
+            device = session.scalars(select(Device)).first()
+            row = Account(
+                workspace_id=uuid.UUID(self.workspace_id), provider=provider, kind="tool",
+                name=email.split("@")[0], share_history=True, email=email, device_id=device.id,
+                login_method="link", **more,
+            )  # fmt: skip
+            row.identity_id = row.id = uuid.uuid4()
+            session.add(row)
+            account_id = row.id
+        self.computer.sign_in(self.computer.account(provider).model_copy(update={"id": account_id}), email)
+        return str(account_id)
+
+    def quota(self, account_id: str, remaining: int) -> None:
+        reading = QuotaReading(
+            windows=[
+                QuotaWindow(kind="five_hour", remaining=remaining, resets_at=utcnow() + timedelta(hours=3))
+            ],
+            source="test",
+            observed_at=utcnow(),
+        )
+        with self.app.state.session_factory.begin() as session:
+            account_service.record_quota(session, uuid.UUID(account_id), reading)
+
+    def create(self, provider: str, account_id: str | None = None, **more: Any) -> dict[str, Any]:
+        body = {"name": "商城后端", "provider": provider, "account_id": account_id,
+                "working_dir": str(self.computer.project), **more}  # fmt: skip
+        response = self.client.post(f"{self.url}/instances", json=body)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    def get(self, instance_id: str) -> dict[str, Any]:
+        return self.client.get(f"{self.url}/instances/{instance_id}").json()
+
+    def until(self, instance_id: str, check: Callable[[dict[str, Any]], object]) -> dict[str, Any]:
+        found: dict[str, Any] = {}
+
+        def look() -> object:
+            found.update(self.get(instance_id))
+            return check(found)
+
+        try:
+            wait_until(look, 25)
+        except AssertionError:
+            raise AssertionError(found) from None
+        return found
+
+    def post(self, instance_id: str, action: str, **body: Any):
+        return self.client.post(f"{self.url}/instances/{instance_id}/{action}", json=body)
+
+
+@pytest.fixture
+def world(app: FastAPI, client: TestClient, workspace_id: str, tmp_path: Path) -> Iterator[World]:
+    computer = Computer(tmp_path)
+    made = World(app, client, workspace_id, computer)
+    yield made
+    computer.close()
+    made.close()
+
+
+def running(row: dict[str, Any]) -> bool:
+    return row["state"] in ("running", "waiting")
+
+
+def test_the_computer_and_its_tools_are_listed(world: World) -> None:
+    (device,) = world.devices()
+    assert device["is_this"] and device["online"] and device["route"] == "self" and device["mine"]
+    assert {(t["provider"], t["mode"]) for t in device["tools"]} == {("codex", "cli"), ("claude", "cli")}
+    assert [t["id"] for t in device["terminals"]] == ["xterm"]
+
+
+@pytest.mark.parametrize("tool", ["codex", "claude"])
+def test_open_use_and_close(world: World, tool: str) -> None:
+    account = world.account(tool, "a@example.com")
+    made = world.create(tool, account)
+    assert made["state"] in ("launching", "running")
+    row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    assert row["verified"] and row["active_account_id"] == account and row["started_at"]
+    assert row["conversation_id"] == world.computer.tools.started[0]["conversation"]
+    assert world.post(made["id"], "start").json()["error"]["code"] == "window_already_open"
+    assert world.post(made["id"], "stop").json()["state"] == "stopping"
+    row = world.until(made["id"], lambda r: r["state"] == "stopped")
+    assert row["state_reason"] is None and row["fix"] is None
+    assert world.client.delete(f"{world.url}/instances/{made['id']}").status_code == 204
+
+
+def test_a_window_moves_to_another_account_and_back_when_that_fails(world: World) -> None:
+    first, second = world.account("codex", "a@example.com"), world.account("codex", "b@example.com")
+    made = world.create("codex", first)
+    conversation = world.until(made["id"], lambda r: running(r) and r["conversation_id"])["conversation_id"]
+    assert world.post(made["id"], "switch", account_id=second).json()["state"] == "switching"
+    row = world.until(made["id"], running)
+    assert (row["account_id"], row["active_account_id"]) == (second, second)
+    assert row["conversation_id"] == conversation and row["verified"]
+    # Back to the first one, which now does not open.
+    world.computer.tools.set(refuse="a@example.com")
+    world.post(made["id"], "switch", account_id=first)
+    row = world.until(made["id"], lambda r: running(r) and r["state_reason"])
+    assert row["state_reason"]["code"] == "switch_undone" and row["fix"] == "retry"
+    assert (row["account_id"], row["active_account_id"]) == (second, second)
+    assert world.computer.tools.started[-1]["resumed"] == conversation
+
+
+def test_an_account_that_is_signed_out_says_so_and_offers_to_sign_in(world: World) -> None:
+    account = world.account("claude", "a@example.com")
+    home = world.computer.profiles.find("account", account)
+    assert home is not None
+    (home / ".credentials.json").unlink()
+    made = world.create("claude", account)
+    row = world.until(made["id"], lambda r: r["state"] == "failed")
+    assert (row["state_reason"]["code"], row["fix"]) == ("sign_in_missing", "sign_in")
+    shown = world.client.get(f"{world.url}/accounts/{account}").json()
+    assert shown["status"] == "needs_login"
+    trace = world.client.get(f"{world.url}/logs/traces/{row['trace_id']}").json()
+    assert "sign_in_missing" in json.dumps(trace)
+
+
+OWNED = {"account_id": Account, "pool_id": Pool, "proxy_id": Proxy}
+
+
+def owned(workspace_id: uuid.UUID, field: str) -> Account | Pool | Proxy:
+    """Something a window can be bound to, in that workspace."""
+    number = uuid.uuid4()
+    if field == "account_id":
+        return Account(id=number, identity_id=number, workspace_id=workspace_id, name="x", provider="codex",
+                       kind="tool", login_method="link")  # fmt: skip
+    if field == "pool_id":
+        return Pool(id=number, workspace_id=workspace_id, name="x", provider="codex", use="launch")
+    return Proxy(id=number, workspace_id=workspace_id, name="x", kind="http", host="proxy.example", port=8080)
+
+
+@pytest.mark.parametrize("field", OWNED)
+def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> None:
+    """An account, a pool or a proxy of another workspace is as unknown as one that does not exist."""
+    with world.app.state.session_factory.begin() as session:
+        other = Workspace(name="别人的")
+        session.add(other)
+        session.flush()
+        here = uuid.UUID(world.workspace_id)
+        usual, own, foreign = owned(here, "account_id"), owned(here, field), owned(other.id, field)
+        session.add_all([usual, own, foreign])
+        session.flush()
+        usual_id, own_id, foreign_id = str(usual.id), str(own.id), str(foreign.id)
+    windows = f"{world.url}/instances"
+    settings = {"name": "x", "provider": "codex", "working_dir": str(world.computer.project), "start": False}
+    bound = {"account_id": usual_id, "pool_id": None, "proxy_id": None}
+
+    def attempts(value: str) -> list[Any]:
+        """Every way to bind a window: making one, changing one, and switching a closed one."""
+        with_it = {field: value} if field != "proxy_id" else {"account_id": usual_id, field: value}
+        answers = [world.client.post(windows, json=settings | with_it)]
+        changes = [lambda made: world.client.patch(f"{windows}/{made}", json={field: value})]
+        if field != "proxy_id":
+            changes.append(lambda made: world.post(made, "switch", **{field: value}))
+        for change in changes:
+            made = world.client.post(windows, json=settings | {"account_id": usual_id}).json()["id"]
+            answers.append(change(made))
+            now = world.get(made)
+            if answers[-1].is_success:
+                assert now[field] == value
+            else:
+                assert {name: now[name] for name in bound} == bound
+        return answers
+
+    assert all(answer.is_success for answer in attempts(own_id))
+    code = f"{field.removesuffix('_id')}_not_found"
+    for wrong in (str(uuid.uuid4()), foreign_id):
+        assert [(a.status_code, a.json()["error"]["code"]) for a in attempts(wrong)] == [(404, code)] * (
+            2 if field == "proxy_id" else 3
+        )
+
+
+def test_closing_the_window_by_hand_is_noticed(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    os.kill(world.computer.tools.started[0]["pid"], signal.SIGTERM)
+    assert world.until(made["id"], lambda r: r["state"] == "stopped")["state_reason"] is None
+
+
+def test_a_tool_that_waits_for_the_user_shows(world: World) -> None:
+    account = world.account("claude", "a@example.com")
+    made = world.create("claude", account)
+    world.until(made["id"], running)
+    world.computer.tools.set(waiting=True)
+    world.until(made["id"], lambda r: r["state"] == "waiting")
+    assert world.client.post(f"{world.url}/instances/stop-all").json() == {"stopping": 1}
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+
+
+def test_a_pool_chooses_the_account_and_its_switch_is_recorded_once(world: World) -> None:
+    accounts = [world.account("codex", f"{n}@example.com") for n in ("a", "b")]
+    body = {"name": "工作", "use": "launch", "provider": "codex", "account_ids": accounts, "on_low": "auto"}
+    pool = world.client.post(f"{world.url}/pools", json=body).json()
+    world.quota(accounts[0], 80)
+    world.quota(accounts[1], 60)
+    made = world.create("codex", pool_id=pool["id"])
+    row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    assert (row["pool_id"], row["account_id"], row["active_account_id"]) == (pool["id"], None, accounts[0])
+    # Used up: the pool moves the window by itself, once, and stays bound.
+    world.quota(accounts[0], 0)
+    world.keeper.tick(utcnow() + timedelta(minutes=2))
+    after = world.until(made["id"], lambda r: running(r) and r["active_account_id"] == accounts[1])
+    assert after["pool_id"] == pool["id"] and after["conversation_id"] == row["conversation_id"]
+    world.keeper.tick(utcnow() + timedelta(minutes=4))
+    (event,) = world.client.get(f"{world.url}/pools/{pool['id']}/events").json()
+    assert (event["from_account_id"], event["to_account_id"]) == (accounts[0], accounts[1])
+    assert event["automatic"] and event["instance_id"] == made["id"]
+    # By hand to one account: that is the binding now, and no event of the pool.
+    for _ in range(2):  # a sudden recovery is believed only when it is read twice
+        world.quota(accounts[0], 90)
+    response = world.post(made["id"], "switch", account_id=accounts[0])
+    assert response.status_code == 200, response.text
+    row = world.until(made["id"], lambda r: running(r) and r["active_account_id"] == accounts[0])
+    assert (row["account_id"], row["pool_id"]) == (accounts[0], None)
+    assert len(world.client.get(f"{world.url}/pools/{pool['id']}/events").json()) == 1
+
+
+def test_tokens_are_counted_for_the_window_that_used_them(world: World) -> None:
+    first, second = world.account("claude", "a@example.com"), world.account("claude", "b@example.com")
+    made = world.create("claude", first)
+    row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    conversation = row["conversation_id"]
+    file = next((world.computer.home / ".claude" / "projects").glob(f"*/{conversation}.jsonl"))
+
+    def said(number: str, at: str) -> None:
+        usage = {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "cache_read_input_tokens": 3,
+            "cache_creation_input_tokens": 4,
+        }
+        line = {"type": "assistant", "sessionId": conversation, "cwd": "/x", "timestamp": at,
+                "message": {"id": number, "model": "claude-opus-5", "usage": usage}}  # fmt: skip
+        with file.open("a") as out:
+            out.write(json.dumps(line) + "\n")
+
+    said("m1", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    said("old", "2026-01-01T00:00:00Z")
+    world.keeper.tick(utcnow())
+
+    def records() -> dict[str, UsageRecord]:
+        with world.app.state.session_factory() as session:
+            return {r.external_id: r for r in session.scalars(select(UsageRecord))}
+
+    wait_until(lambda: len(records()) == 2)
+    found = records()
+    assert str(found["m1"].account_id) == first and str(found["m1"].instance_id) == made["id"]
+    assert found["old"].account_id is None and found["old"].instance_id is None
+    assert second
+
+
+def test_earlier_conversations_and_going_on_with_one(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = world.create("codex", account)
+    conversation = world.until(made["id"], lambda r: running(r) and r["conversation_id"])["conversation_id"]
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    world.keeper.tick(utcnow())
+    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
+    (item,) = world.client.get(f"{world.url}/conversations").json()
+    assert (item["title"], item["project"]) == ("fix the totals", str(world.computer.project))
+    assert (item["instance_id"], item["account_id"]) == (made["id"], account)
+    resumed = world.client.post(f"{world.url}/conversations/{item['id']}/resume").json()
+    assert resumed["id"] == made["id"]
+    world.until(made["id"], running)
+    assert world.computer.tools.started[-1]["resumed"] == conversation
+
+
+def test_a_restart_of_thingprism_leaves_the_windows_open(world: World) -> None:
+    """An update of the app restarts the server. The official tools must not notice."""
+    account = world.account("codex", "a@example.com")
+    made = world.create("codex", account)
+    before = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    world.runners.stop()
+    time.sleep(0.5)
+    pid = world.computer.tools.started[0]["pid"]
+    host = Host(world.computer.profiles, machine=world.computer.machine,
+                supervisor=world.computer.new_supervisor())  # fmt: skip
+    world.computer.supervisor = host.supervisor
+    world.runners = EmbeddedRunners(
+        world.app.state.session_factory, settings=world.app.state.settings, host=host
+    )
+    world.runners.start()
+    time.sleep(1)
+    after = world.get(made["id"])
+    assert running(after) and after["conversation_id"] == before["conversation_id"]
+    assert host.supervisor.running(uuid.UUID(made["id"])).process.pid == pid
+    assert len(world.computer.tools.started) == 1
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+
+
+def test_no_secret_reaches_the_server(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    path = Path(world.app.state.settings.data_dir) / "test.db"
+    for file in (path, path.with_name(path.name + "-wal")):
+        if file.exists():
+            assert SECRET.encode() not in file.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"provider": "nothing"}, "tool_unknown"),
+        ({"provider": "claude", "open_mode": "desktop"}, "tool_unknown"),
+        ({"provider": "claude"}, "window_wrong_tool"),
+    ],
+)
+def test_what_does_not_fit_is_refused(world: World, body: dict[str, str], code: str) -> None:
+    account = world.account("codex", "a@example.com")
+    whole = {"name": "x", "provider": "codex", "account_id": account, "working_dir": "/x"} | body
+    response = world.client.post(f"{world.url}/instances", json=whole)
+    assert response.json()["error"]["code"] == code

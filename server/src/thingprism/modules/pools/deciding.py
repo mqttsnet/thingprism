@@ -1,0 +1,146 @@
+"""Putting the policy's question: which account of the pool now? Everybody who needs one asks ``pick``,
+so a launch, a running window, the page and the gateway get the same answer."""
+
+import hashlib
+import uuid
+from collections.abc import Collection, Sequence
+from dataclasses import replace
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.errors import NotFound
+from thingprism.modules.accounts import service as accounts
+
+from . import policy
+from .models import ConversationBinding, Pool, PoolMemberRow
+from .policy import Choice, Member, Rules, Window
+from .ports import windows
+from .schemas import ActiveUse
+
+KEEP_BINDING = timedelta(days=7)
+"""How long an idle gateway conversation keeps its account."""
+
+
+class PoolNotFound(NotFound):
+    code = "pool_not_found"
+
+
+def get(session: Session, workspace_id: uuid.UUID, pool_id: uuid.UUID) -> Pool:
+    pool = session.get(Pool, pool_id)
+    if pool is None or pool.workspace_id != workspace_id:
+        raise PoolNotFound("号池不存在")
+    return pool
+
+
+def member_rows(session: Session, pool_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, list[PoolMemberRow]]:
+    """Each pool's accounts in their order, main ones first."""
+    out: dict[uuid.UUID, list[PoolMemberRow]] = {p: [] for p in pool_ids}
+    for row in session.scalars(
+        select(PoolMemberRow)
+        .where(PoolMemberRow.pool_id.in_(set(pool_ids)))
+        .order_by(PoolMemberRow.backup, PoolMemberRow.position)
+    ):
+        out[row.pool_id].append(row)
+    return out
+
+
+def rules_of(pool: Pool) -> Rules:
+    return Rules(
+        strategy=pool.strategy,  # type: ignore[arg-type]
+        limit_five_hour=pool.limit_five_hour,
+        limit_week=pool.limit_week,
+        pinned=pool.pinned_account_id,
+        sticky=pool.sticky,
+    )
+
+
+def members_of(
+    session: Session,
+    pool: Pool,
+    rows: Sequence[PoolMemberRow],
+    active: Sequence[ActiveUse],
+    now: datetime,
+    *,
+    model: str = "",
+) -> list[Member]:
+    """The pool's accounts as the policy sees them."""
+    found = accounts.rows_of(session, pool.workspace_id, [r.account_id for r in rows])
+    states = accounts.states(session, found, now, scope=model)
+    rules = rules_of(pool)
+    out: list[Member] = []
+    for row in rows:
+        state = states.get(row.account_id)
+        if state is None:
+            continue
+        member = Member(
+            account_id=row.account_id,
+            position=row.position,
+            backup=row.backup,
+            paused=row.paused,
+            limit_five_hour=row.limit_five_hour,
+            disabled=state.row.paused,
+            blocked=state.blocked,
+            resting_until=state.resting_until,
+            windows=tuple(
+                Window(w.kind, w.remaining, w.resets_at)
+                for w in state.quota.windows
+                if w.scope in ("", model)
+            ),
+            fresh=state.fresh,
+            in_use=sum(1 for a in active if a.account_id == row.account_id),
+            last_used_at=state.row.last_used_at,
+            last_picked_at=row.last_picked_at,
+            left_at=row.left_at,
+        )
+        if member.left_at is not None and policy.recovered(rules, member, now):
+            member = replace(member, left_at=None)
+        out.append(member)
+    return out
+
+
+def pick(
+    session: Session,
+    workspace_id: uuid.UUID,
+    pool_id: uuid.UUID,
+    now: datetime,
+    *,
+    model: str = "",
+    conversation: str = "",
+    exclude: Collection[uuid.UUID] = frozenset(),
+    only: Collection[uuid.UUID] | None = None,
+) -> Choice:
+    """The account to use now, and why; or why there is none, and when one comes back.
+
+    ``model``: rests that are about this model only count too. ``conversation``: the same one keeps its
+    account while that works. ``exclude``: accounts this request has already tried. ``only``: accounts
+    that have what is asked for."""
+    pool = get(session, workspace_id, pool_id)
+    rows = member_rows(session, [pool.id])[pool.id]
+    active = windows().active(session, workspace_id)
+    members = [
+        m
+        for m in members_of(session, pool, rows, active, now, model=model)
+        if m.account_id not in exclude and (only is None or m.account_id in only)
+    ]
+    key = (pool.id, hashlib.sha256(conversation.encode()).hexdigest())
+    binding = session.get(ConversationBinding, key) if conversation and pool.sticky else None
+    choice = policy.choose(rules_of(pool), members, now, bound=binding.account_id if binding else None)
+    if choice.account_id is None:
+        return choice
+    for row in rows:
+        if row.account_id == choice.account_id:
+            row.last_picked_at = now
+    if conversation and pool.sticky:
+        if binding is None:
+            binding = ConversationBinding(
+                pool_id=pool.id, digest=key[1], workspace_id=workspace_id, account_id=choice.account_id
+            )
+            session.add(binding)
+        binding.account_id, binding.used_at = choice.account_id, now
+    return choice
+
+
+def forget_old_bindings(session: Session, now: datetime) -> None:
+    session.execute(delete(ConversationBinding).where(ConversationBinding.used_at < now - KEEP_BINDING))

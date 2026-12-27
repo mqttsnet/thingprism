@@ -1,1787 +1,802 @@
-"""Platform accounts and what they run on: environments, proxies, runners, grants and leases.
+"""The list of accounts: reading it, adding API keys, changing and removing accounts.
 
-Rule R1 lives here: every operation on an account (a publish job, a login, a takeover) first takes
-the account's lease, a row keyed by the account. A second operation finds the row and waits or is
-refused. A job whose result is unknown keeps its lease until a member has checked it.
+To the user an account is one person at one vendor. Here it is one row per *login* (the vendor's tool,
+its website, a key), because each has its own sign-in, quota and pool; ``identity_id`` holds them
+together. What belongs to the person (name, tags, note, proxy, region, one-time code) is written to all
+of the rows at once, so no code that has one login in hand needs to look for the others.
+
+Other modules come in here: ``get``, ``usable``, ``secret``, ``record_quota``, ``states`` and what
+happened to an account (``failed``, ``succeeded``, ``touch``, ``set_status``).
 """
 
-import hashlib
-import secrets
 import uuid
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime, timedelta
-from urllib.parse import quote
+from typing import Any
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import IntegrityError
+from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
-from thingprism.integrations.proxies import ProxyCheckResult
-from thingprism.modules.audit import service as audit
-from thingprism.modules.audit.schemas import AuditPage
-from thingprism.modules.identity import service as identity
-from thingprism.modules.platforms import service as platforms
-from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
-from thingprism.modules.workspace.service import WorkspaceContext
-from thingprism.runner.protocol import SessionEnd
-
-from .hub import SessionHub as SessionHub
-from .models import (
-    AccountGrant,
-    AccountLease,
-    BrowserSession,
-    Environment,
-    PlatformAccount,
-    Proxy,
-    Runner,
+from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.schemas import Reason
+from thingprism.core.trace import register_hints
+from thingprism.integrations.providers.base import (
+    LoginMethod,
+    Provider,
+    ProviderKind,
+    QuotaReading,
+    ShareGroup,
+    Use,
 )
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.audit import service as audit
+from thingprism.modules.devices import service as devices
+from thingprism.modules.notifications import service as notifications
+from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.proxies import service as proxies
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
+
+from . import quota
+from .cooldown import ErrorKind
+from .models import Account, AccountSettings
+from .ports import Pools, connect_pools, pools
 from .schemas import (
-    ACCOUNT_STATUS_LABELS,
-    AccountImportResult,
-    AccountImportRow,
-    AccountIn,
+    AccountLoginOut,
     AccountOut,
-    AccountSkip,
+    AccountSettingsIO,
     AccountStatus,
     AccountUpdate,
-    BrowserSessionOut,
-    EnvironmentOut,
-    EnvironmentUpdate,
-    LeaseHolder,
-    LeaseOut,
-    ProxyCheck,
-    ProxyImportResult,
-    ProxyIn,
-    ProxyKind,
-    ProxyOut,
-    ProxySkip,
-    RunnerCreated,
-    RunnerIn,
-    RunnerKind,
-    RunnerOut,
-    SessionKind,
-    SessionStatus,
+    QuotaOut,
+    Share,
+)
+from .state import (
+    AccountState,
+    cool_down,
+    failed,
+    in_use,
+    set_status,
+    settings_of,
+    states,
+    status,
+    succeeded,
+    touch,
 )
 
-ONLINE_SECONDS = 45
-"""A runner that has not called in for this long is shown as offline."""
-SESSION_IDLE_SECONDS = 60
-"""A browser session whose runner stopped sending frames for this long is closed."""
-CHECK_RUN_SECONDS = 180
-"""A login check sends no frames; one that started and has not reported after this long is closed."""
-CHECK_QUEUE_SECONDS = 1800
-"""A login check still waiting for its runner after this long is dropped."""
-CHECK_RECENT = timedelta(hours=6)
-"""Before a scheduled post, accounts checked or logged in this recently are not checked again."""
-AUTO_CHECKS_PER_SWEEP = 10
-FAILURES_BEFORE_PAUSE = 3
-"""Consecutive failed jobs after which an account's queue is paused (a platform may be limiting it)."""
-EMBEDDED_RUNNER_NAME = "本机"
+__all__ = [
+    "Account",
+    "AccountState",
+    "ErrorKind",
+    "Pools",
+    "connect_pools",
+    "cool_down",
+    "failed",
+    "get",
+    "in_use",
+    "read_soon",
+    "record_quota",
+    "secret",
+    "set_status",
+    "states",
+    "succeeded",
+    "tool_spec",
+    "touch",
+    "usable",
+]
+
+SHARED = ("name", "tags", "note", "proxy_id", "timezone", "locale", "cli_timezone", "otp_sealed")
+"""Columns that belong to the whole account and are the same in all of its rows."""
+NOTE_FOR = timedelta(days=7)
+"""How long a change of what the vendor sees is pointed out."""
+LOW_AGAIN = timedelta(hours=12)
+SIGNED_OUT = frozenset({"sign_in_needed", "sign_in_not_found", "api_key_refused"})
+"""Reasons of a failed reading that mean the sign-in is gone, not that reading went wrong."""
+
+register_reasons(
+    {
+        "env_exit_changed": "{date} 换过出口",
+        "env_proxy_changed": "{date} 换过代理",
+        "env_region_changed": "{date} 改过时区或语言",
+        "env_device_changed": "{date} 换过电脑",
+        "provider_missing": "这个版本里没有它的支持",
+    }
+)
+register_hints(
+    {
+        "account_not_found": ("刷新一下列表", None),
+        "account_limit": ("请管理员提高这个工作区的账号上限", None),
+        "api_key_missing": ("粘贴 API Key 再保存", "relogin"),
+        "key_unreadable": ("重新填写这个 API Key", "relogin"),
+    }
+)
 
 
-class AccountBusy(Conflict):
-    def __init__(self, message: str = "这个账号正在执行其他操作，请稍后再试", **details: object) -> None:
-        super().__init__(message, code="account_busy", details=details or None)
+class AccountNotFound(NotFound):
+    code = "account_not_found"
 
 
-# ---------------------------------------------------------------- helpers
+class ProviderUnknown(NotFound):
+    code = "provider_not_found"
 
 
-def _account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> PlatformAccount:
-    account = session.get(PlatformAccount, account_id)
-    if account is None or account.workspace_id != ctx.workspace_id:
-        raise NotFound("账号不存在")
-    return account
+def seal_context(account_id: uuid.UUID) -> str:
+    return f"account:{account_id}"
 
 
-def _environment(session: Session, account_id: uuid.UUID) -> Environment:
-    return session.execute(select(Environment).where(Environment.account_id == account_id)).scalar_one()
+def provider(provider_id: str) -> Provider:
+    found = registry.get(provider_id)
+    if found is None:
+        raise ProviderUnknown("这个版本里没有这一家的支持", details={"provider": provider_id})
+    return found
 
 
-def _proxy(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID) -> Proxy:
-    proxy = session.get(Proxy, proxy_id)
-    if proxy is None or proxy.workspace_id != ctx.workspace_id:
-        raise NotFound("代理不存在")
-    return proxy
+def use_of(row: Account) -> Use:
+    """What the login is for. Falls back to its kind when the provider is missing from this build."""
+    found = registry.get(row.provider)
+    if found is not None:
+        return found.descriptor.use
+    return {"tool": Use.WORK, "api": Use.GATEWAY, "web": Use.CHAT}.get(row.kind, Use.WORK)
 
 
-def _runner(session: Session, ctx: WorkspaceContext, runner_id: uuid.UUID) -> Runner:
-    runner = session.get(Runner, runner_id)
-    if runner is None or runner.workspace_id != ctx.workspace_id:
-        raise NotFound("执行节点不存在")
-    return runner
+def vendor_of(provider_id: str) -> str:
+    found = registry.get(provider_id)
+    return found.descriptor.vendor_id if found else provider_id
 
 
-def account_owner(session: Session, account_id: uuid.UUID) -> uuid.UUID | None:
-    """The member responsible for an account (负责人), if any."""
-    return session.scalar(select(PlatformAccount.owner_id).where(PlatformAccount.id == account_id))
+# ---------------------------------------------------------------- reading
 
 
-def offline_runners(
-    session: Session, workspace_id: uuid.UUID, now: datetime
-) -> list[tuple[uuid.UUID, str, datetime]]:
-    """Remote runners that have been seen before and are offline now: ID, name, last seen."""
-    rows = session.scalars(
-        select(Runner).where(
-            Runner.workspace_id == workspace_id,
-            Runner.kind == RunnerKind.REMOTE.value,
-            Runner.last_seen_at.is_not(None),
-        )
-    ).all()
-    return [(r.id, r.name, r.last_seen_at) for r in rows if r.last_seen_at and not runner_online(r, now)]
+def get(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Account:
+    """One login. Drafts too: a sign-in that has not finished needs its account."""
+    row = session.get(Account, account_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise AccountNotFound("账号不存在")
+    return row
 
 
-def count_remote_runners(session: Session) -> int:
-    """Remote runners that have connected at least once, in every workspace. They are updated
-    separately from the server (see the update check)."""
-    return (
-        session.scalar(
-            select(func.count())
-            .select_from(Runner)
-            .where(Runner.kind == RunnerKind.REMOTE.value, Runner.last_seen_at.is_not(None))
-        )
-        or 0
-    )
-
-
-def runner_online(runner: Runner, now: datetime | None = None) -> bool:
-    if runner.last_seen_at is None:
-        return False
-    return (now or utcnow()) - runner.last_seen_at < timedelta(seconds=ONLINE_SECONDS)
-
-
-def _is_admin(ctx: WorkspaceContext) -> bool:
-    return ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
-
-
-def granted_ids(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID] | None:
-    """Accounts the member may use; ``None`` means all of them (owners and admins)."""
-    if _is_admin(ctx):
-        return None
-    if ROLE_RANK[ctx.role] < ROLE_RANK[Role.OPERATOR]:
-        return set()
-    return set(
+def logins(session: Session, row: Account) -> list[Account]:
+    """All logins of the same account, the first one first."""
+    return list(
         session.scalars(
-            select(AccountGrant.account_id).where(
-                AccountGrant.workspace_id == ctx.workspace_id, AccountGrant.user_id == ctx.user.id
-            )
-        ).all()
-    )
-
-
-def can_use(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> bool:
-    allowed = granted_ids(session, ctx)
-    return allowed is None or account_id in allowed
-
-
-def require_use(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> PlatformAccount:
-    """The account, if the member may publish with it, log in to it or take it over (rule R6)."""
-    account = _account(session, ctx, account_id)
-    if not can_use(session, ctx, account_id):
-        raise Forbidden("你没有使用这个账号的权限，请联系管理员授权", code="account_not_granted")
-    return account
-
-
-# ---------------------------------------------------------------- proxies
-
-
-def _proxy_out(proxy: Proxy, used: int) -> ProxyOut:
-    return ProxyOut(
-        id=proxy.id,
-        name=proxy.name,
-        kind=ProxyKind(proxy.kind),
-        host=proxy.host,
-        port=proxy.port,
-        username=proxy.username,
-        password_hint=proxy.password_hint,
-        tags=list(proxy.tags or []),
-        check=ProxyCheck(
-            ip=proxy.check_ip,
-            location=proxy.check_location,
-            latency_ms=proxy.check_latency_ms,
-            error=proxy.check_error,
-            checked_at=proxy.checked_at,
-        ),
-        accounts=used,
-        created_at=proxy.created_at,
-    )
-
-
-def _proxy_usage(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
-    rows = session.execute(
-        select(Environment.proxy_id, func.count())
-        .where(Environment.workspace_id == workspace_id, Environment.proxy_id.is_not(None))
-        .group_by(Environment.proxy_id)
-    ).all()
-    return {proxy_id: count for proxy_id, count in rows if proxy_id is not None}
-
-
-def list_proxies(session: Session, ctx: WorkspaceContext) -> list[ProxyOut]:
-    usage = _proxy_usage(session, ctx.workspace_id)
-    proxies = session.scalars(
-        select(Proxy).where(Proxy.workspace_id == ctx.workspace_id).order_by(Proxy.created_at)
-    ).all()
-    return [_proxy_out(p, usage.get(p.id, 0)) for p in proxies]
-
-
-def _seal_password(proxy: Proxy, password: str | None, box: SecretBox) -> None:
-    if password is None:
-        return
-    if password == "":
-        proxy.password_sealed = None
-        proxy.password_hint = None
-        return
-    proxy.password_sealed = box.seal(password, context=f"proxy:{proxy.id}")
-    proxy.password_hint = key_hint(password)
-
-
-def create_proxy(session: Session, ctx: WorkspaceContext, data: ProxyIn, box: SecretBox) -> ProxyOut:
-    proxy = Proxy(
-        workspace_id=ctx.workspace_id,
-        name=data.name.strip(),
-        kind=data.kind.value,
-        host=data.host.strip(),
-        port=data.port,
-        username=data.username or None,
-        tags=_clean_tags(data.tags),
-    )
-    session.add(proxy)
-    session.flush()
-    _seal_password(proxy, data.password, box)
-    audit.record(
-        session,
-        ctx,
-        "proxy.created",
-        target_type="proxy",
-        target_id=proxy.id,
-        target_label=proxy.name,
-        proxy_id=proxy.id,
-    )
-    session.flush()
-    return _proxy_out(proxy, 0)
-
-
-def _proxy_key(kind: str, host: str, port: int, username: str | None) -> tuple[str, str, int, str]:
-    return (kind, host.strip().lower(), port, (username or "").strip())
-
-
-def import_proxies(
-    session: Session, ctx: WorkspaceContext, items: list[ProxyIn], box: SecretBox
-) -> ProxyImportResult:
-    """Save a pasted list of proxies. One already saved with the same type, address and user, or
-    repeated in the list, is skipped, as is one the rules refuse; the others are saved."""
-    rows = session.execute(
-        select(Proxy.kind, Proxy.host, Proxy.port, Proxy.username).where(
-            Proxy.workspace_id == ctx.workspace_id
+            select(Account)
+            .where(Account.workspace_id == row.workspace_id, Account.identity_id == row.identity_id)
+            .order_by(Account.created_at, Account.id)
         )
     )
-    seen = {_proxy_key(*row) for row in rows}
-    created: list[ProxyOut] = []
-    skipped: list[ProxySkip] = []
-    for item in items:
-        address = f"{item.host.strip()}:{item.port}"
-        key = _proxy_key(item.kind.value, item.host, item.port, item.username)
-        if key in seen:
-            skipped.append(ProxySkip(address=address, reason="已经有这个代理"))
-            continue
-        try:
-            with session.begin_nested():
-                created.append(create_proxy(session, ctx, item, box))
-        except AppError as exc:
-            skipped.append(ProxySkip(address=address, reason=exc.message))
-            continue
-        seen.add(key)
-    return ProxyImportResult(created=created, skipped=skipped)
 
 
-def update_proxy(
-    session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, data: ProxyIn, box: SecretBox
-) -> ProxyOut:
-    proxy = _proxy(session, ctx, proxy_id)
-    address_changed = (proxy.kind, proxy.host, proxy.port) != (data.kind.value, data.host.strip(), data.port)
-    proxy.name = data.name.strip()
-    proxy.kind = data.kind.value
-    proxy.host = data.host.strip()
-    proxy.port = data.port
-    proxy.username = data.username or None
-    proxy.tags = _clean_tags(data.tags)
-    _seal_password(proxy, data.password, box)
-    if address_changed:
-        proxy.check_ip = proxy.check_location = proxy.check_error = None
-        proxy.check_latency_ms = None
-        proxy.checked_at = None
-    proxy.updated_at = utcnow()
-    audit.record(
-        session,
-        ctx,
-        "proxy.updated",
-        target_type="proxy",
-        target_id=proxy.id,
-        target_label=proxy.name,
-        proxy_id=proxy.id,
-        details={"address_changed": address_changed},
-    )
-    session.flush()
-    return _proxy_out(proxy, _proxy_usage(session, ctx.workspace_id).get(proxy.id, 0))
-
-
-def delete_proxy(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID) -> None:
-    proxy = _proxy(session, ctx, proxy_id)
-    used = _proxy_usage(session, ctx.workspace_id).get(proxy.id, 0)
-    if used:
-        raise Conflict(
-            f"有 {used} 个账号的运行环境正在使用这个代理，先为它们换一个代理",
-            code="proxy_in_use",
-            details={"accounts": used},
-        )
-    audit.record(
-        session,
-        ctx,
-        "proxy.deleted",
-        target_type="proxy",
-        target_id=proxy.id,
-        target_label=proxy.name,
-        proxy_id=proxy.id,
-    )
-    session.delete(proxy)
-    session.flush()
-
-
-def proxy_url(proxy: Proxy, box: SecretBox, *, with_credentials: bool = True) -> str:
-    """``scheme://[user:password@]host:port`` for a client going through the proxy."""
-    host = f"[{proxy.host}]" if ":" in proxy.host and not proxy.host.startswith("[") else proxy.host
-    auth = ""
-    if with_credentials and proxy.username:
-        password = ""
-        if proxy.password_sealed:
-            try:
-                password = box.open(proxy.password_sealed, context=f"proxy:{proxy.id}")
-            except SecretUnreadable:
-                raise AppError(
-                    "代理密码无法解密（密钥已更换），请重新填写代理密码", code="proxy_password_unreadable"
-                ) from None
-        auth = f"{quote(proxy.username, safe='')}:{quote(password, safe='')}@"
-    return f"{proxy.kind}://{auth}{host}:{proxy.port}"
-
-
-def proxy_for_runner(session: Session, proxy_id: uuid.UUID | None, box: SecretBox) -> dict[str, str] | None:
-    """The proxy as a browser takes it (server, username, password)."""
-    if proxy_id is None:
-        return None
-    proxy = session.get(Proxy, proxy_id)
-    if proxy is None:
-        return None
-    password = ""
-    if proxy.password_sealed:
-        try:
-            password = box.open(proxy.password_sealed, context=f"proxy:{proxy.id}")
-        except SecretUnreadable:
-            raise AppError(
-                "代理密码无法解密（密钥已更换），请重新填写代理密码", code="proxy_password_unreadable"
-            ) from None
-    out = {"server": proxy_url(proxy, box, with_credentials=False), "url": proxy_url(proxy, box)}
-    if proxy.username:
-        out |= {"username": proxy.username, "password": password}
-    return out
-
-
-def record_proxy_check(
-    session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, result: ProxyCheckResult
-) -> ProxyOut:
-    proxy = _proxy(session, ctx, proxy_id)
-    proxy.check_ip = result.ip
-    proxy.check_location = result.location
-    proxy.check_latency_ms = result.latency_ms
-    proxy.check_error = result.error
-    proxy.checked_at = utcnow()
-    audit.record(
-        session,
-        ctx,
-        "proxy.checked",
-        target_type="proxy",
-        target_id=proxy.id,
-        target_label=proxy.name,
-        proxy_id=proxy.id,
-        details={"ip": result.ip, "location": result.location, "error": result.error},
-    )
-    session.flush()
-    return _proxy_out(proxy, _proxy_usage(session, ctx.workspace_id).get(proxy.id, 0))
-
-
-def proxy_check_url(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, box: SecretBox) -> str:
-    return proxy_url(_proxy(session, ctx, proxy_id), box)
-
-
-def _clean_tags(tags: Collection[str]) -> list[str]:
-    out: list[str] = []
-    for tag in tags:
-        tag = " ".join(tag.split())[:20]
-        if tag and tag not in out:
-            out.append(tag)
-    return out
-
-
-# ---------------------------------------------------------------- runners
-
-
-def _digest(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def _runner_out(runner: Runner, environments: int, now: datetime) -> RunnerOut:
-    caps = runner.capabilities or {}
-    return RunnerOut(
-        id=runner.id,
-        name=runner.name,
-        kind=RunnerKind(runner.kind),
-        online=runner_online(runner, now),
-        last_seen_at=runner.last_seen_at,
-        version=runner.version,
-        platforms=list(caps.get("platforms") or []),
-        browser=caps.get("browser"),
-        environments=environments,
-    )
-
-
-def _runner_usage(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
-    rows = session.execute(
-        select(Environment.runner_id, func.count())
-        .where(Environment.workspace_id == workspace_id, Environment.runner_id.is_not(None))
-        .group_by(Environment.runner_id)
-    ).all()
-    return {runner_id: count for runner_id, count in rows if runner_id is not None}
-
-
-def list_runners(session: Session, ctx: WorkspaceContext, *, embedded: bool) -> list[RunnerOut]:
-    if embedded:
-        embedded_runner(session, ctx.workspace_id)
-    usage = _runner_usage(session, ctx.workspace_id)
-    now = utcnow()
-    runners = session.scalars(
-        select(Runner).where(Runner.workspace_id == ctx.workspace_id).order_by(Runner.created_at)
-    ).all()
-    return [_runner_out(r, usage.get(r.id, 0), now) for r in runners]
-
-
-def embedded_runner(session: Session, workspace_id: uuid.UUID) -> Runner:
-    """The runner inside this server process (personal mode). Created on first use."""
-    query = select(Runner).where(
-        Runner.workspace_id == workspace_id, Runner.kind == RunnerKind.EMBEDDED.value
-    )
-    runner = session.scalar(query)
-    if runner is not None:
-        return runner
-    try:
-        with session.begin_nested():
-            runner = Runner(
-                workspace_id=workspace_id, name=EMBEDDED_RUNNER_NAME, kind=RunnerKind.EMBEDDED.value
-            )
-            session.add(runner)
-    except IntegrityError:
-        # Another request or the embedded watcher made it first (uq_runners_embedded_workspace_id).
-        return session.scalars(query).one()
-    return runner
-
-
-def ensure_embedded_runners(session: Session) -> list[uuid.UUID]:
-    """The embedded runner of every workspace, made for workspaces that have none yet.
-
-    The server's watcher calls this, so a new workspace's runner is online before its first
-    account is added and that account can log in right away.
-    """
-    rows = session.execute(
-        select(Runner.workspace_id, Runner.id).where(Runner.kind == RunnerKind.EMBEDDED.value)
-    ).all()
-    have = {workspace_id: runner_id for workspace_id, runner_id in rows}
-    for workspace_id in workspace.workspace_ids(session):
-        if workspace_id not in have:
-            have[workspace_id] = embedded_runner(session, workspace_id).id
-    return list(have.values())
-
-
-def create_runner(session: Session, ctx: WorkspaceContext, data: RunnerIn) -> RunnerCreated:
-    token = "tpr_" + secrets.token_urlsafe(32)
-    runner = Runner(
-        workspace_id=ctx.workspace_id,
-        name=data.name.strip(),
-        kind=RunnerKind.REMOTE.value,
-        token_digest=_digest(token),
-    )
-    session.add(runner)
-    session.flush()
-    audit.record(
-        session, ctx, "runner.created", target_type="runner", target_id=runner.id, target_label=runner.name
-    )
-    out = _runner_out(runner, 0, utcnow())
-    return RunnerCreated(**out.model_dump(), token=token)
-
-
-def reset_runner_token(session: Session, ctx: WorkspaceContext, runner_id: uuid.UUID) -> RunnerCreated:
-    runner = _runner(session, ctx, runner_id)
-    if runner.kind != RunnerKind.REMOTE.value:
-        raise Conflict("本机执行节点不使用令牌", code="runner_embedded")
-    token = "tpr_" + secrets.token_urlsafe(32)
-    runner.token_digest = _digest(token)
-    runner.last_seen_at = None
-    audit.record(
-        session,
-        ctx,
-        "runner.token_reset",
-        target_type="runner",
-        target_id=runner.id,
-        target_label=runner.name,
-    )
-    session.flush()
-    out = _runner_out(runner, _runner_usage(session, ctx.workspace_id).get(runner.id, 0), utcnow())
-    return RunnerCreated(**out.model_dump(), token=token)
-
-
-def rename_runner(session: Session, ctx: WorkspaceContext, runner_id: uuid.UUID, data: RunnerIn) -> RunnerOut:
-    runner = _runner(session, ctx, runner_id)
-    runner.name = data.name.strip()
-    session.flush()
-    return _runner_out(runner, _runner_usage(session, ctx.workspace_id).get(runner.id, 0), utcnow())
-
-
-def delete_runner(session: Session, ctx: WorkspaceContext, runner_id: uuid.UUID) -> None:
-    runner = _runner(session, ctx, runner_id)
-    if runner.kind == RunnerKind.EMBEDDED.value:
-        raise Conflict("本机执行节点随服务运行，不能删除", code="runner_embedded")
-    if session.scalar(
-        select(func.count()).select_from(AccountLease).where(AccountLease.runner_id == runner.id)
-    ):
-        raise Conflict("这个执行节点上还有进行中的操作，先等它们结束或处理完待核对的任务", code="runner_busy")
-    used = _runner_usage(session, ctx.workspace_id).get(runner.id, 0)
-    if used:
-        for env in session.scalars(select(Environment).where(Environment.runner_id == runner.id)):
-            env.runner_id = None
-            _logged_out(session, env.account_id, "执行节点已删除，换到新节点后需要重新登录")
-    audit.record(
-        session, ctx, "runner.deleted", target_type="runner", target_id=runner.id, target_label=runner.name
-    )
-    session.delete(runner)
-    session.flush()
-
-
-def authenticate_runner(session: Session, token: str) -> uuid.UUID | None:
-    """The remote runner this token belongs to."""
-    if not token.startswith("tpr_"):
-        return None
-    return session.scalar(
-        select(Runner.id).where(Runner.token_digest == _digest(token), Runner.kind == RunnerKind.REMOTE.value)
-    )
-
-
-def runner_seen(
-    session: Session,
-    runner_id: uuid.UUID,
-    *,
-    version: str | None = None,
-    capabilities: dict[str, object] | None = None,
-) -> None:
-    values: dict[str, object] = {"last_seen_at": utcnow()}
-    if version is not None:
-        values["version"] = version[:32]
-    if capabilities is not None:
-        values["capabilities"] = capabilities
-    session.execute(update(Runner).where(Runner.id == runner_id).values(**values))
-
-
-def get_runner(session: Session, runner_id: uuid.UUID) -> Runner:
-    return session.get_one(Runner, runner_id)
-
-
-# ---------------------------------------------------------------- accounts
-
-
-def _environment_out(
-    env: Environment, runners: dict[uuid.UUID, Runner], proxies: dict[uuid.UUID, Proxy], now: datetime
-) -> EnvironmentOut:
-    runner = runners.get(env.runner_id) if env.runner_id else None
-    proxy = proxies.get(env.proxy_id) if env.proxy_id else None
-    return EnvironmentOut(
-        id=env.id,
-        runner_id=env.runner_id,
-        runner_name=runner.name if runner else None,
-        runner_online=bool(runner and runner_online(runner, now)),
-        proxy_id=env.proxy_id,
-        proxy_name=proxy.name if proxy else None,
-        locale=env.locale,
-        timezone=env.timezone,
-        viewport_width=env.viewport_width,
-        viewport_height=env.viewport_height,
-        block_on_exit_change=env.block_on_exit_change,
-        exit_ip=env.exit_ip,
-        exit_location=env.exit_location,
-        exit_checked_at=env.exit_checked_at,
-        exit_changed=env.exit_changed_at is not None,
-        previous_exit_ip=env.previous_exit_ip,
-        last_started_at=env.last_started_at,
-    )
-
-
-def _accounts_out(
-    session: Session, ctx: WorkspaceContext, accounts: list[PlatformAccount]
-) -> list[AccountOut]:
-    if not accounts:
-        return []
-    ids = [a.id for a in accounts]
-    envs = {
-        e.account_id: e for e in session.scalars(select(Environment).where(Environment.account_id.in_(ids)))
-    }
-    leases = {
-        lease.account_id: lease
-        for lease in session.scalars(select(AccountLease).where(AccountLease.account_id.in_(ids)))
-    }
-    runners = {
-        r.id: r for r in session.scalars(select(Runner).where(Runner.workspace_id == ctx.workspace_id))
-    }
-    proxies = {p.id: p for p in session.scalars(select(Proxy).where(Proxy.workspace_id == ctx.workspace_id))}
-    allowed = granted_ids(session, ctx)
-    admin = _is_admin(ctx)
-    grants: dict[uuid.UUID, list[uuid.UUID]] = {}
-    if admin:
-        for account_id, user_id in session.execute(
-            select(AccountGrant.account_id, AccountGrant.user_id).where(AccountGrant.account_id.in_(ids))
-        ):
-            grants.setdefault(account_id, []).append(user_id)
-    names = identity.display_names(
-        session, [*(a.owner_id for a in accounts), *(lease.holder_user_id for lease in leases.values())]
-    )
-    checking = set(
+def _all(session: Session, workspace_id: uuid.UUID) -> list[Account]:
+    return list(
         session.scalars(
-            select(BrowserSession.account_id).where(
-                BrowserSession.account_id.in_(ids),
-                BrowserSession.kind == SessionKind.CHECK.value,
-                BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
-            )
+            select(Account)
+            .where(Account.workspace_id == workspace_id, Account.draft.is_(False))
+            .order_by(Account.created_at, Account.id)
         )
     )
-    now = utcnow()
-    out: list[AccountOut] = []
-    for a in accounts:
-        lease = leases.get(a.id)
-        official = platforms.is_official(a.platform)
-        status = AccountStatus(a.status)
-        out.append(
-            AccountOut(
-                id=a.id,
-                platform=a.platform,
-                name=a.name,
-                platform_uid=a.platform_uid,
-                official=official,
-                status=status,
-                status_label="未授权"
-                if official and status == AccountStatus.LOGGED_OUT
-                else ACCOUNT_STATUS_LABELS[status],
-                status_reason=a.status_reason,
-                tags=list(a.tags or []),
-                owner_id=a.owner_id,
-                owner_name=names.get(a.owner_id) if a.owner_id else None,
-                notes=a.notes,
-                paused=a.paused_at is not None,
-                paused_reason=a.paused_reason,
-                last_login_at=a.last_login_at,
-                last_checked_at=a.last_checked_at,
-                checking=a.id in checking,
-                environment=_environment_out(envs[a.id], runners, proxies, now),
-                lease=LeaseOut(
-                    holder_kind=LeaseHolder(lease.holder_kind),
-                    holder_id=lease.holder_id,
-                    holder_user_name=names.get(lease.holder_user_id) if lease.holder_user_id else None,
-                    acquired_at=lease.acquired_at,
-                    expires_at=lease.expires_at,
-                )
-                if lease
-                else None,
-                can_use=allowed is None or a.id in allowed,
-                grants=grants.get(a.id, []) if admin else None,
-                created_at=a.created_at,
-            )
-        )
-    return out
 
 
-def list_accounts(
-    session: Session, ctx: WorkspaceContext, *, platform: str | None = None, usable: bool = False
-) -> list[AccountOut]:
-    query = select(PlatformAccount).where(PlatformAccount.workspace_id == ctx.workspace_id)
-    if platform:
-        query = query.where(PlatformAccount.platform == platform)
-    if usable:
-        allowed = granted_ids(session, ctx)
-        if allowed is not None:
-            query = query.where(PlatformAccount.id.in_(allowed or {uuid.UUID(int=0)}))
-    accounts = list(session.scalars(query.order_by(PlatformAccount.platform, PlatformAccount.created_at)))
-    return _accounts_out(session, ctx, accounts)
+def rows_of(session: Session, workspace_id: uuid.UUID, ids: Collection[uuid.UUID]) -> list[Account]:
+    """The logins with these IDs that are in the workspace and signed in at least once."""
+    wanted = set(ids)
+    return [r for r in _all(session, workspace_id) if r.id in wanted]
 
 
-def get_account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
-    return _accounts_out(session, ctx, [_account(session, ctx, account_id)])[0]
+def api_accounts(session: Session, workspace_id: uuid.UUID) -> list[Account]:
+    """Every API key account the gateway may use; ``usable`` says whether it can right now."""
+    return [
+        r
+        for r in _all(session, workspace_id)
+        if r.kind == ProviderKind.API and not r.paused and not _personal_only(r.provider)
+    ]
 
 
-def account_activity(
-    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, *, limit: int, offset: int
-) -> AuditPage:
-    """The account's entries in the audit log, for those who may use it."""
-    require_use(session, ctx, account_id)
-    return audit.list_events(session, ctx, account_id=account_id, limit=limit, offset=offset)
+def _personal_only(provider_id: str) -> bool:
+    found = registry.get(provider_id)
+    return found is not None and found.descriptor.personal_only
 
 
-def account_names(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str]]:
-    """``(platform, name)`` by account ID, for other modules' listings."""
-    if not account_ids:
-        return {}
-    rows = session.execute(
-        select(PlatformAccount.id, PlatformAccount.platform, PlatformAccount.name).where(
-            PlatformAccount.id.in_(set(account_ids))
-        )
-    )
-    return {account_id: (platform, name) for account_id, platform, name in rows}
+def list_accounts(session: Session, ctx: WorkspaceContext, *, use: Use | None = None) -> list[AccountOut]:
+    out = _outs(session, ctx.workspace_id, _all(session, ctx.workspace_id))
+    return [a for a in out if use is None or any(login.use == use for login in a.logins)]
 
 
-def _check_owner(session: Session, ctx: WorkspaceContext, owner_id: uuid.UUID | None) -> None:
-    if owner_id is not None and workspace.role_of(session, ctx.workspace_id, owner_id) is None:
-        raise AppError("负责人必须是工作区成员", code="owner_not_member")
+def account_out(session: Session, row: Account) -> AccountOut:
+    """The whole account a login belongs to."""
+    return _outs(session, row.workspace_id, [r for r in logins(session, row) if not r.draft or r is row])[0]
 
 
-def create_account(session: Session, ctx: WorkspaceContext, data: AccountIn, *, embedded: bool) -> AccountOut:
-    account = _new_account(session, ctx, data, embedded=embedded)
-    return get_account(session, ctx, account.id)
+def names(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, tuple[str, str]]:
+    """Login -> (name, provider), for pages that only name accounts."""
+    return {r.id: (r.name, r.provider) for r in _all(session, workspace_id)}
 
 
-def import_accounts(
-    session: Session, ctx: WorkspaceContext, items: list[AccountImportRow], *, embedded: bool
-) -> AccountImportResult:
-    """Add a pasted list of accounts. One already in the workspace (same platform and name, or same
-    platform ID) or repeated in the list is skipped, as is one the rules refuse (unknown platform,
-    proxy or runner, owner not a member), each with the row number it was sent with; the others are
-    added, logged out."""
-    names: set[tuple[str, str]] = set()
-    uids: set[tuple[str, str]] = set()
-    for platform, name, uid in session.execute(
-        select(PlatformAccount.platform, PlatformAccount.name, PlatformAccount.platform_uid).where(
-            PlatformAccount.workspace_id == ctx.workspace_id
-        )
-    ):
-        names.add((platform, name.casefold()))
-        if uid:
-            uids.add((platform, uid))
-    created: list[PlatformAccount] = []
-    skipped: list[AccountSkip] = []
-    for item in items:
-        name = item.name.strip()
-        uid = (item.platform_uid or "").strip()
-        reason: str | None = None
-        if uid and (item.platform, uid) in uids:
-            reason = "已经有平台 ID 相同的账号"
-        elif (item.platform, name.casefold()) in names:
-            reason = "已经有同名的账号"
-        else:
-            try:
-                with session.begin_nested():
-                    created.append(_new_account(session, ctx, item, embedded=embedded))
-            except AppError as exc:
-                reason = exc.message
-        if reason:
-            skipped.append(AccountSkip(platform=item.platform, name=name, reason=reason, row=item.row))
-            continue
-        names.add((item.platform, name.casefold()))
-        if uid:
-            uids.add((item.platform, uid))
-    return AccountImportResult(created=_accounts_out(session, ctx, created), skipped=skipped)
-
-
-def account_counts(session: Session, workspace_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
-    """Platform accounts per workspace (for platform admins and limits)."""
+def account_counts(session: Session, workspace_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
     if not workspace_ids:
         return {}
     rows = session.execute(
-        select(PlatformAccount.workspace_id, func.count())
-        .where(PlatformAccount.workspace_id.in_(workspace_ids))
-        .group_by(PlatformAccount.workspace_id)
+        select(Account.workspace_id, func.count(func.distinct(Account.identity_id)))
+        .where(Account.workspace_id.in_(set(workspace_ids)), Account.draft.is_(False))
+        .group_by(Account.workspace_id)
     )
     return {workspace_id: count for workspace_id, count in rows}
 
 
-def _check_account_limit(session: Session, ctx: WorkspaceContext) -> None:
-    limit = workspace.account_limit(session, ctx.workspace_id)
-    if limit is not None and account_counts(session, [ctx.workspace_id]).get(ctx.workspace_id, 0) >= limit:
-        raise Conflict(f"这个工作区最多 {limit} 个平台账号，已经满了。请联系平台管理员", code="account_limit")
-
-
-def _new_account(
-    session: Session, ctx: WorkspaceContext, data: AccountIn, *, embedded: bool
-) -> PlatformAccount:
-    if not data.name.strip():
-        raise AppError("账号名称不能为空", code="name_required")
-    _check_account_limit(session, ctx)
-    platforms.platform(data.platform)
-    _check_owner(session, ctx, data.owner_id)
-    official = platforms.is_official(data.platform)
-    if official:
-        # Published by the server through the platform's API: no browser, runner or proxy.
-        data = data.model_copy(update={"proxy_id": None, "runner_id": None})
-    if data.proxy_id:
-        _proxy(session, ctx, data.proxy_id)
-    runner_id = data.runner_id
-    if runner_id:
-        _runner(session, ctx, runner_id)
-    elif embedded and not official:
-        runner_id = embedded_runner(session, ctx.workspace_id).id
-    account = PlatformAccount(
-        workspace_id=ctx.workspace_id,
-        platform=data.platform,
-        name=data.name.strip(),
-        platform_uid=(data.platform_uid or "").strip() or None,
-        tags=_clean_tags(data.tags),
-        owner_id=data.owner_id,
-        notes=data.notes.strip(),
-        status=AccountStatus.LOGGED_OUT.value,
-    )
-    session.add(account)
-    session.flush()
-    session.add(
-        Environment(
-            workspace_id=ctx.workspace_id, account_id=account.id, runner_id=runner_id, proxy_id=data.proxy_id
-        )
-    )
-    audit.record(
-        session,
-        ctx,
-        "account.created",
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        proxy_id=data.proxy_id,
-        details={"platform": account.platform},
-    )
-    session.flush()
-    return account
-
-
-def update_account(
-    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, data: AccountUpdate
-) -> AccountOut:
-    account = _account(session, ctx, account_id)
-    changed = data.model_dump(exclude_unset=True)
-    if "owner_id" in changed:
-        _check_owner(session, ctx, data.owner_id)
-        account.owner_id = data.owner_id
-    if data.name is not None:
-        account.name = data.name.strip()
-    if "platform_uid" in changed:
-        account.platform_uid = (data.platform_uid or "").strip() or None
-    if data.tags is not None:
-        account.tags = _clean_tags(data.tags)
-    if data.notes is not None:
-        account.notes = data.notes.strip()
-    if data.disabled is not None:
-        if data.disabled:
-            account.status = AccountStatus.DISABLED.value
-            account.status_reason = "管理员停用"
-        elif account.status == AccountStatus.DISABLED.value:
-            account.status = AccountStatus.LOGGED_OUT.value
-            account.status_reason = "重新启用，登录后可以使用"
-    account.updated_at = utcnow()
-    audit.record(
-        session,
-        ctx,
-        "account.updated",
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        details={"fields": sorted(changed)},
-    )
-    session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def delete_account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> uuid.UUID:
-    """Remove the account and its environment. Returns the environment ID, whose browser profile
-    the runner deletes the next time it calls in."""
-    account = _account(session, ctx, account_id)
-    lease = session.get(AccountLease, account.id)
-    if lease is not None:
-        raise AccountBusy("账号正在登录、接管或有待核对的发布任务，处理完后才能删除")
-    env = _environment(session, account.id)
-    audit.record(
-        session,
-        ctx,
-        "account.deleted",
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        details={"platform": account.platform},
-    )
-    session.delete(account)
-    session.flush()
-    return env.id
-
-
-def set_grants(
-    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, user_ids: Collection[uuid.UUID]
-) -> AccountOut:
-    account = _account(session, ctx, account_id)
-    operators = workspace.member_ids(session, ctx.workspace_id, Role.OPERATOR)
-    wanted = set(user_ids)
-    strangers = wanted - operators.keys()
-    if strangers:
-        raise AppError(
-            "只能把账号授权给运营及以上角色的成员",
-            code="grant_not_operator",
-            details={"user_ids": sorted(map(str, strangers))},
-        )
-    current = set(
-        session.scalars(select(AccountGrant.user_id).where(AccountGrant.account_id == account.id)).all()
-    )
-    names = identity.display_names(session, wanted ^ current)
-    for user_id in wanted - current:
-        session.add(AccountGrant(account_id=account.id, user_id=user_id, workspace_id=ctx.workspace_id))
-        audit.record(
-            session,
-            ctx,
-            "account.granted",
-            target_type="member",
-            target_id=user_id,
-            target_label=names.get(user_id, ""),
-            account_id=account.id,
-            details={"account": account.name},
-        )
-    for user_id in current - wanted:
-        session.execute(
-            delete(AccountGrant).where(AccountGrant.account_id == account.id, AccountGrant.user_id == user_id)
-        )
-        audit.record(
-            session,
-            ctx,
-            "account.revoked",
-            target_type="member",
-            target_id=user_id,
-            target_label=names.get(user_id, ""),
-            account_id=account.id,
-            details={"account": account.name},
-        )
-    session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def pause_account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, reason: str) -> AccountOut:
-    account = require_use(session, ctx, account_id)
-    if account.paused_at is None:
-        account.paused_at = utcnow()
-        account.paused_reason = reason.strip() or "手动暂停"
-        audit.record(
-            session,
-            ctx,
-            "account.paused",
-            target_type="account",
-            target_id=account.id,
-            target_label=account.name,
-            account_id=account.id,
-            details={"reason": account.paused_reason},
-        )
-        session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def resume_account(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
-    account = require_use(session, ctx, account_id)
-    if account.paused_at is not None:
-        account.paused_at = None
-        account.paused_reason = None
-        account.failure_streak = 0
-        audit.record(
-            session,
-            ctx,
-            "account.resumed",
-            target_type="account",
-            target_id=account.id,
-            target_label=account.name,
-            account_id=account.id,
-        )
-        session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def update_environment(
-    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, data: EnvironmentUpdate
-) -> AccountOut:
-    account = _account(session, ctx, account_id)
-    if platforms.is_official(account.platform) and (data.runner_id or data.proxy_id):
-        raise Conflict(
-            f"{platforms.platform_name(account.platform)}通过官方接口发布，不使用执行节点和代理",
-            code="official_account",
-        )
-    env = _environment(session, account.id)
-    if data.runner_id:
-        _runner(session, ctx, data.runner_id)
-    if data.proxy_id:
-        _proxy(session, ctx, data.proxy_id)
-    if session.get(AccountLease, account.id) is not None and (
-        data.runner_id != env.runner_id or data.proxy_id != env.proxy_id
-    ):
-        raise AccountBusy("账号正在使用中，等当前操作结束后再换执行节点或代理")
-    before = {"runner_id": env.runner_id, "proxy_id": env.proxy_id}
-    if data.runner_id != env.runner_id and env.runner_id is not None:
-        # The browser profile (and its login) stays on the old runner.
-        _logged_out(session, account.id, "换了执行节点，需要在新节点上重新登录")
-    if data.proxy_id != env.proxy_id:
-        env.exit_ip = env.exit_location = env.previous_exit_ip = None
-        env.exit_checked_at = env.exit_changed_at = None
-    env.runner_id = data.runner_id
-    env.proxy_id = data.proxy_id
-    env.locale = data.locale
-    env.timezone = data.timezone
-    env.viewport_width = data.viewport_width
-    env.viewport_height = data.viewport_height
-    env.block_on_exit_change = data.block_on_exit_change
-    env.updated_at = utcnow()
-    audit.record(
-        session,
-        ctx,
-        "account.environment_changed",
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        proxy_id=data.proxy_id,
-        details={k: str(v) if v else None for k, v in before.items()}
-        | {"locale": data.locale, "timezone": data.timezone},
-    )
-    session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def confirm_exit(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
-    """A member accepts the proxy's new exit address."""
-    account = require_use(session, ctx, account_id)
-    env = _environment(session, account.id)
-    if env.exit_changed_at is not None:
-        env.exit_changed_at = None
-        env.previous_exit_ip = None
-        audit.record(
-            session,
-            ctx,
-            "account.exit_confirmed",
-            target_type="account",
-            target_id=account.id,
-            target_label=account.name,
-            account_id=account.id,
-            proxy_id=env.proxy_id,
-            details={"ip": env.exit_ip},
-        )
-        session.flush()
-    return get_account(session, ctx, account.id)
-
-
-def _logged_out(session: Session, account_id: uuid.UUID, reason: str) -> None:
-    account = session.get_one(PlatformAccount, account_id)
-    if account.status != AccountStatus.DISABLED.value:
-        account.status = AccountStatus.LOGGED_OUT.value
-        account.status_reason = reason
-
-
-# ---------------------------------------------------------------- what runners and publishing need
-
-
-@dataclass(frozen=True, slots=True)
-class AccountState:
-    """What decides whether an account's queued jobs can start."""
-
-    status: str
-    paused_reason: str | None
-    runner_name: str | None
-    runner_online: bool
-    lease_holder: uuid.UUID | None
-
-
-def account_states(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AccountState]:
-    if not account_ids:
-        return {}
-    ids = set(account_ids)
-    leases = {
-        lease.account_id: lease.holder_id
-        for lease in session.scalars(select(AccountLease).where(AccountLease.account_id.in_(ids)))
-    }
+def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) -> list[AccountOut]:
     now = utcnow()
-    out: dict[uuid.UUID, AccountState] = {}
-    for account, runner in session.execute(
-        select(PlatformAccount, Runner)
-        .join(Environment, Environment.account_id == PlatformAccount.id)
-        .outerjoin(Runner, Runner.id == Environment.runner_id)
-        .where(PlatformAccount.id.in_(ids))
-    ):
-        out[account.id] = AccountState(
-            status=account.status,
-            paused_reason=account.paused_reason if account.paused_at is not None else None,
-            runner_name=runner.name if runner else None,
-            runner_online=bool(runner and runner_online(runner, now)),
-            lease_holder=leases.get(account.id),
+    known = states(session, rows, now)
+    pool_of = pools().pool_of(session, workspace_id)
+    refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
+    grouped: dict[uuid.UUID, list[Account]] = {}
+    for row in rows:
+        grouped.setdefault(row.identity_id, []).append(row)
+
+    def reading(row: Account) -> QuotaOut | None:
+        return known[row.id].quota.out(now, refresh)
+
+    out: list[AccountOut] = []
+    for group in grouped.values():
+        first = group[0]
+        state, why = status(first)
+        rest = known[first.id]
+        out.append(
+            AccountOut(
+                id=first.id,
+                vendor_id=vendor_of(first.provider),
+                logins=[_login(r, reading(r), pool_of.get(r.id)) for r in group],
+                provider=first.provider,
+                kind=ProviderKind(first.kind),
+                use=use_of(first),
+                login_method=LoginMethod(first.login_method),
+                name=first.name,
+                email=first.email,
+                plan=first.plan,
+                expires_on=first.expires_on,
+                tags=list(first.tags),
+                note=first.note,
+                status=state,
+                status_reason=why,
+                is_default=first.is_default,
+                pool_id=pool_of.get(first.id),
+                proxy_id=first.proxy_id,
+                device_id=first.device_id,
+                timezone=first.timezone,
+                locale=first.locale,
+                cli_timezone=first.cli_timezone,
+                share=Share(skills=first.share_skills, mcp=first.share_mcp, history=first.share_history),
+                options=dict(first.options),
+                quota=reading(first),
+                cooldown_until=rest.resting_until,
+                cooldown_reason=rest.resting_reason,
+                key_hint=first.key_hint,
+                base_url=first.base_url,
+                has_otp=first.otp_sealed is not None,
+                identity_hint=first.identity_hint,
+                environment_note=_environment(first, now),
+                projects=list(first.projects),
+                last_used_at=max((r.last_used_at for r in group if r.last_used_at), default=None),
+                created_at=first.created_at,
+            )
         )
     return out
 
 
-def runner_names(session: Session, runner_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
-    if not runner_ids:
-        return {}
-    rows = session.execute(select(Runner.id, Runner.name).where(Runner.id.in_(set(runner_ids))))
-    return {runner_id: name for runner_id, name in rows}
-
-
-def runner_last_seen(session: Session, runner_id: uuid.UUID) -> datetime | None:
-    return session.scalar(select(Runner.last_seen_at).where(Runner.id == runner_id))
-
-
-def environment_for(session: Session, account_id: uuid.UUID) -> Environment:
-    return _environment(session, account_id)
-
-
-def account_row(session: Session, account_id: uuid.UUID) -> PlatformAccount | None:
-    return session.get(PlatformAccount, account_id)
-
-
-def dispatchable_accounts(session: Session, runner_id: uuid.UUID) -> list[uuid.UUID]:
-    """Accounts on this runner that may start a job now: logged in, not paused, not disabled and
-    not leased (R1)."""
-    leased = select(AccountLease.account_id)
-    return list(
-        session.scalars(
-            select(PlatformAccount.id)
-            .join(Environment, Environment.account_id == PlatformAccount.id)
-            .where(
-                Environment.runner_id == runner_id,
-                PlatformAccount.status == AccountStatus.ACTIVE.value,
-                PlatformAccount.paused_at.is_(None),
-                PlatformAccount.id.not_in(leased),
-            )
-        ).all()
+def _login(row: Account, reading: QuotaOut | None, pool_id: uuid.UUID | None) -> AccountLoginOut:
+    state, why = status(row)
+    return AccountLoginOut(
+        account_id=row.id,
+        provider=row.provider,
+        use=use_of(row),
+        email=row.email,
+        plan=row.plan,
+        status=state,
+        status_reason=why,
+        quota=reading,
+        pool_id=pool_id,
+        is_default=row.is_default,
     )
 
 
-def acquire_lease(
-    session: Session,
-    account: PlatformAccount,
-    holder: LeaseHolder,
-    holder_id: uuid.UUID,
-    *,
-    user_id: uuid.UUID | None = None,
-    runner_id: uuid.UUID | None = None,
-) -> bool:
-    """Take the account's lease. False when someone else holds it."""
-    if session.get(AccountLease, account.id) is not None:
-        return False
+def _environment(row: Account, now: datetime) -> Reason | None:
+    changed = row.environment_changed_at
+    return row.environment_note if changed is not None and now - changed < NOTE_FOR else None
+
+
+# ---------------------------------------------------------------- what others ask
+
+
+def usable(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Reason | None:
+    """Why the account cannot be used now; ``None``: it can."""
+    row = get(session, workspace_id, account_id)
+    now = utcnow()
+    return states(session, [row], now)[row.id].why_not(now)
+
+
+def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | None:
+    """Why this member may not use the account; ``None``: they may. An account signed in on somebody's
+    own computer is theirs, unless it is in a pool that was granted to the member. Members who are not
+    admins need the pool's grant for every account in a pool."""
+    if row.id in pools().shared_with(session, ctx):
+        return None
+    if row.device_id is not None and row.device_id not in devices.usable_by(session, ctx):
+        return reason("account_private")
+    return None
+
+
+def secret(session: Session, box: SecretBox, account_id: uuid.UUID) -> str:
+    """The API key in the clear: for a request of the gateway or the start of a tool, never to show."""
+    row = session.get(Account, account_id)
+    if row is None:
+        raise AccountNotFound("账号不存在")
+    if row.secret_sealed is None:
+        return ""
     try:
-        with session.begin_nested():
-            session.add(
-                AccountLease(
-                    account_id=account.id,
-                    workspace_id=account.workspace_id,
-                    holder_kind=holder.value,
-                    holder_id=holder_id,
-                    holder_user_id=user_id,
-                    runner_id=runner_id,
-                )
-            )
-    except IntegrityError:
-        return False
-    return True
+        return box.open(row.secret_sealed, context=seal_context(row.id))
+    except SecretUnreadable:
+        raise Conflict(
+            "保存的 API Key 打不开（服务密钥可能换过），请重新填写", code="key_unreadable"
+        ) from None
 
 
-def release_lease(session: Session, account_id: uuid.UUID, holder_id: uuid.UUID) -> None:
-    session.execute(
-        delete(AccountLease).where(AccountLease.account_id == account_id, AccountLease.holder_id == holder_id)
+def region(session: Session, row: Account) -> tuple[str | None, str | None]:
+    """Time zone and language of the account's own windows; ``None``: as the computer."""
+    auto = proxies.region(session, row.proxy_id) if row.proxy_id is not None else (None, None)
+
+    def pick(chosen: str | None, automatic: str | None) -> str | None:
+        return automatic if chosen is None else None if chosen == "device" else chosen
+
+    return pick(row.timezone, auto[0]), pick(row.locale, auto[1])
+
+
+def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSpec:
+    """Everything a computer needs to run something for the account: the only place where a login turns
+    into what is sent to a device. Refuses while the account's proxy is down, because without it the
+    program would show the computer's own address."""
+    row = session.get(Account, account_id)
+    if row is None:
+        raise AccountNotFound("账号不存在")
+    proxy = None
+    if row.proxy_id is not None:
+        if (down := proxies.blocked(session, row.proxy_id)) is not None:
+            raise Conflict.because(down)
+        found = proxies.endpoint(session, box, row.proxy_id)
+        proxy = ProxySpec(
+            kind=found.kind,
+            host=found.host,
+            port=found.port,
+            username=found.username,
+            password=found.password,
+        )
+    timezone, locale = region(session, row)
+    share: dict[ShareGroup, bool] = {
+        "history": row.share_history,
+        "skills": row.share_skills,
+        "mcp": row.share_mcp,
+        "settings": True,
+    }
+    return ToolSpec(
+        account=AccountSpec(
+            id=row.id,
+            provider=row.provider,
+            email=row.email,
+            existing=row.login_method == LoginMethod.EXISTING,
+            share=[name for name, on in share.items() if on],
+            timezone=timezone,
+            locale=locale,
+            cli_timezone=row.cli_timezone,
+            api_key=secret(session, box, row.id) or None,
+            base_url=row.base_url,
+            options=dict(row.options),
+        ),
+        proxy=proxy,
     )
 
 
-def lease_of(session: Session, account_id: uuid.UUID) -> AccountLease | None:
-    return session.get(AccountLease, account_id)
+def read_soon(session: Session, account_id: uuid.UUID) -> None:
+    """Have the quota read at the next opportunity: somebody has to decide and the numbers are old."""
+    quota.hurry(session, account_id, utcnow())
 
 
-def job_finished(
-    session: Session, account_id: uuid.UUID, *, succeeded: bool, reason: str | None = None
-) -> bool:
-    """Count consecutive failures; pause the account's queue after too many. True if it was paused now."""
-    account = session.get(PlatformAccount, account_id)
-    if account is None:
-        return False
-    if succeeded:
-        account.failure_streak = 0
-        return False
-    account.failure_streak += 1
-    if account.failure_streak >= FAILURES_BEFORE_PAUSE and account.paused_at is None:
-        account.paused_at = utcnow()
-        account.paused_reason = (
-            f"连续 {account.failure_streak} 次发布失败，已暂停这个账号的队列。检查后点「恢复」继续"
-        )
-        audit.record(
-            session,
-            None,
-            "account.paused",
-            workspace_id=account.workspace_id,
-            actor="风控",
-            target_type="account",
-            target_id=account.id,
-            target_label=account.name,
-            account_id=account.id,
-            details={"reason": account.paused_reason, "last_error": reason},
-        )
-        return True
-    return False
-
-
-def platform_challenge(session: Session, account_id: uuid.UUID, message: str) -> None:
-    """The platform asked for a check (captcha, slider, SMS…): a person has to take over."""
-    account = session.get(PlatformAccount, account_id)
-    if account is None:
-        return
-    account.status = AccountStatus.NEEDS_VERIFICATION.value
-    account.status_reason = message[:300]
-    if account.paused_at is None:
-        account.paused_at = utcnow()
-        account.paused_reason = "平台要求验证，处理完后恢复"
-    audit.record(
-        session,
-        None,
-        "account.verification_needed",
-        workspace_id=account.workspace_id,
-        actor="执行节点",
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        details={"message": message[:300]},
-    )
-
-
-def official_dispatchable(session: Session, platform_ids: Collection[str]) -> list[uuid.UUID]:
-    """Accounts that publish through an official API and may start a job now: connected, not
-    paused, not disabled and not leased (R1)."""
-    if not platform_ids:
-        return []
-    leased = select(AccountLease.account_id)
-    return list(
-        session.scalars(
-            select(PlatformAccount.id).where(
-                PlatformAccount.platform.in_(list(platform_ids)),
-                PlatformAccount.status == AccountStatus.ACTIVE.value,
-                PlatformAccount.paused_at.is_(None),
-                PlatformAccount.id.not_in(leased),
-            )
-        )
-    )
-
-
-def connected(
-    session: Session, ctx: WorkspaceContext | None, account_id: uuid.UUID, uid: str, name: str
+def record_quota(
+    session: Session, account_id: uuid.UUID, reading: QuotaReading, now: datetime | None = None
 ) -> None:
-    """An official-API account was authorized: it can publish. Records who connected it."""
-    account = session.get_one(PlatformAccount, account_id)
-    now = utcnow()
-    if account.status != AccountStatus.DISABLED.value:
-        account.status = AccountStatus.ACTIVE.value
-        account.status_reason = None
-    account.platform_uid = uid[:128] or account.platform_uid
-    account.last_login_at = now
-    account.last_checked_at = now
-    account.updated_at = now
-    audit.record(
+    """Take in a reading, whoever made it: a device, or an answer that passed through the gateway."""
+    row = session.get(Account, account_id)
+    if row is None:
+        return
+    now = now or utcnow()
+    chosen = settings_of(session, row.workspace_id)
+    taken = quota.record(session, row.workspace_id, row.id, reading, now)
+    if reading.error is not None and reading.error.code in SIGNED_OUT:
+        set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
+    elif reading.error is None:
+        if row.status != AccountStatus.OK:
+            set_status(session, row, AccountStatus.OK)
+        row.plan = reading.plan or row.plan
+    quota.plan_next(
         session,
-        ctx,
-        "account.connected",
-        workspace_id=account.workspace_id,
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        details={"platform": account.platform, "as": name[:120]},
+        row.id,
+        now,
+        every=timedelta(minutes=chosen.quota_refresh_minutes),
+        in_use=in_use(row, now),
+        limit=chosen.low_quota_percent,
+    )
+    if taken:
+        _tell_low(session, row, chosen.low_quota_percent)
+
+
+def _tell_low(session: Session, row: Account, limit: int) -> None:
+    """An account that is in no pool: nobody else watches it. Pools speak for their own."""
+    left = quota.known(session, [row.id])[row.id].tightest()
+    if left is None or left >= limit or row.paused:
+        return
+    if row.id in pools().pool_of(session, row.workspace_id):
+        return
+    notifications.notify_admins(
+        session,
+        row.workspace_id,
+        Category.QUOTA_LOW,
+        title=reason("note_quota_low", name=row.name, left=left),
+        link=f"/w/{row.workspace_id}/accounts?account={row.identity_id}",
+        ref_id=row.id,
+        level="warning",
+        quiet_for=LOW_AGAIN,
     )
 
 
-def login_lost(session: Session, account_id: uuid.UUID, message: str, *, actor: str = "执行节点") -> None:
-    account = session.get(PlatformAccount, account_id)
-    if account is None or account.status == AccountStatus.DISABLED.value:
-        return
-    was_logged_out = account.status == AccountStatus.LOGGED_OUT.value
-    account.status = AccountStatus.LOGGED_OUT.value
-    account.status_reason = message[:300]
-    if was_logged_out:
-        return
-    audit.record(
-        session,
-        None,
-        "account.login_lost",
-        workspace_id=account.workspace_id,
-        actor=actor,
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        details={"message": message[:300]},
-    )
+# ---------------------------------------------------------------- adding
 
 
-def exit_seen(
-    session: Session, account_id: uuid.UUID, ip: str | None, location: str | None
-) -> tuple[bool, bool]:
-    """Record the proxy exit an environment saw. Returns ``(changed, block)``: the exit differs from
-    the one seen before, and the environment is set to stop publishing when it does."""
-    env = _environment(session, account_id)
-    now = utcnow()
-    changed = bool(ip and env.exit_ip and ip != env.exit_ip)
-    if changed:
-        env.previous_exit_ip = env.exit_ip
-        env.exit_changed_at = now
-        account = session.get_one(PlatformAccount, account_id)
-        audit.record(
-            session,
-            None,
-            "account.exit_changed",
-            workspace_id=env.workspace_id,
-            actor="执行节点",
-            target_type="account",
-            target_id=account_id,
-            target_label=account.name,
-            account_id=account_id,
-            proxy_id=env.proxy_id,
-            details={"from": env.exit_ip, "to": ip, "blocked": env.block_on_exit_change},
+def check_limit(session: Session, workspace_id: uuid.UUID) -> None:
+    limit = workspace.account_limit(session, workspace_id)
+    if limit is not None and account_counts(session, [workspace_id]).get(workspace_id, 0) >= limit:
+        raise Conflict(
+            f"这个工作区最多 {limit} 个账号，已经满了", code="account_limit", params={"limit": limit}
         )
-    if ip:
-        env.exit_ip = ip
-        env.exit_location = location
-    env.exit_checked_at = now
-    env.last_started_at = now
-    block = env.exit_changed_at is not None and env.block_on_exit_change
-    return changed, block
 
 
-def environments_on(session: Session, runner_id: uuid.UUID) -> set[uuid.UUID]:
-    """Environments whose browser profiles the runner keeps; it is told to delete the others.
-
-    The embedded runners of all workspaces keep their profiles in the server's one data directory,
-    so each of them sees the others' too and keeps them: deleting another workspace's profiles
-    would sign its accounts out.
-    """
-    runner = session.get_one(Runner, runner_id)
-    if runner.kind == RunnerKind.EMBEDDED:
-        embedded = select(Runner.id).where(Runner.kind == RunnerKind.EMBEDDED)
-        held = Environment.runner_id.in_(embedded)
-    else:
-        held = Environment.runner_id == runner_id
-    return set(session.scalars(select(Environment.id).where(held)).all())
+def new_name(session: Session, workspace_id: uuid.UUID, found: Provider) -> str:
+    """``Codex``, then ``Codex 2``: what an account is called until somebody names it."""
+    taken = {r.name for r in _all(session, workspace_id)}
+    base = found.descriptor.name
+    return next(n for n in (base, *(f"{base} {i}" for i in range(2, 10_000))) if n not in taken)
 
 
-# ---------------------------------------------------------------- browser sessions
-
-
-def _session_out(row: BrowserSession, names: dict[uuid.UUID, str]) -> BrowserSessionOut:
-    return BrowserSessionOut(
-        id=row.id,
-        account_id=row.account_id,
-        kind=SessionKind(row.kind),
-        status=SessionStatus(row.status),
-        url=row.url,
-        started_by_name=names.get(row.started_by) if row.started_by else None,
-        created_at=row.created_at,
-        opened_at=row.opened_at,
-        ended_at=row.ended_at,
-        end_reason=row.end_reason,
-        logged_in=row.logged_in,
-    )
-
-
-def _browser_session(session: Session, ctx: WorkspaceContext, session_id: uuid.UUID) -> BrowserSession:
-    row = session.get(BrowserSession, session_id)
-    if row is None or row.workspace_id != ctx.workspace_id:
-        raise NotFound("浏览器会话不存在")
-    return row
-
-
-def start_session(
+def add(
     session: Session,
     ctx: WorkspaceContext,
-    account_id: uuid.UUID,
-    kind: SessionKind,
+    found: Provider,
     *,
-    job_id: uuid.UUID | None = None,
-    url: str | None = None,
-) -> BrowserSessionOut:
-    """Open the account's browser for a member (log in, pass a platform check, finish a post), or
-    queue a background login check.
-
-    Takes the account's lease, except when finishing a job that already holds it, and for a check,
-    which takes it when its runner picks the check up (``claim_check``).
-    """
-    account = require_use(session, ctx, account_id)
-    if account.status == AccountStatus.DISABLED.value:
-        raise Conflict("账号已停用", code="account_disabled")
-    if platforms.is_official(account.platform):
-        raise Conflict(
-            f"{platforms.platform_name(account.platform)}通过官方接口发布，不需要打开浏览器；在账号上点「授权」连接即可",
-            code="official_account",
-        )
-    env = _environment(session, account.id)
-    runner = session.get(Runner, env.runner_id) if env.runner_id else None
-    if runner is None:
-        raise Conflict("这个账号还没有指定执行节点，先在运行环境里选择一个", code="no_runner")
-    if not runner_online(runner):
-        raise Conflict(f"执行节点「{runner.name}」不在线", code="runner_offline")
-    open_row = session.scalar(
-        select(BrowserSession).where(
-            BrowserSession.account_id == account.id,
-            BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
-        )
-    )
-    if (
-        open_row is not None
-        and open_row.kind == SessionKind.CHECK.value
-        and open_row.status == SessionStatus.REQUESTED.value
-        and kind != SessionKind.CHECK
-    ):
-        # A member wants the browser: a check still waiting for its turn gives way.
-        session_failed(session, open_row, "有成员要使用浏览器，这次检查已取消")
-        open_row = None
-    if open_row is not None:
-        is_check = open_row.kind == SessionKind.CHECK.value
-        if (is_check == (kind == SessionKind.CHECK)) and open_row.started_by == ctx.user.id:
-            return _session_out(open_row, identity.display_names(session, [open_row.started_by]))
-        if is_check:
-            raise AccountBusy("这个账号正在检查登录，稍等一会儿")
-        if kind == SessionKind.CHECK:
-            raise AccountBusy("这个账号的浏览器正在使用，用完再检查")
-        raise AccountBusy("其他成员正在操作这个账号的浏览器")
-    row = BrowserSession(
+    method: LoginMethod,
+    name: str = "",
+    proxy_id: uuid.UUID | None = None,
+    device_id: uuid.UUID | None = None,
+    draft: bool = False,
+    belongs_to: Account | None = None,
+) -> Account:
+    """A new login: an account of its own, or another login of ``belongs_to``."""
+    if belongs_to is None:
+        check_limit(session, ctx.workspace_id)
+        if proxy_id is not None:
+            proxies.get(session, ctx.workspace_id, proxy_id)
+    row = Account(
         workspace_id=ctx.workspace_id,
-        account_id=account.id,
-        runner_id=runner.id,
-        kind=kind.value,
-        job_id=job_id,
-        url=url,
-        started_by=ctx.user.id,
-        heartbeat_at=utcnow(),
+        provider=found.id,
+        kind=found.descriptor.kind.value,
+        login_method=method.value,
+        name=name.strip()[:80] or new_name(session, ctx.workspace_id, found),
+        proxy_id=proxy_id,
+        device_id=device_id,
+        draft=draft,
+        tags=[],
+        projects=[],
+        options=_options(found, {}),
+        status=AccountStatus.UNKNOWN.value,
     )
+    if belongs_to is not None:
+        row.identity_id = belongs_to.identity_id
+        for column in SHARED:
+            setattr(row, column, getattr(belongs_to, column))
     session.add(row)
     session.flush()
-    if kind == SessionKind.CHECK:
-        # The lease is taken when the runner picks the check up (``claim_check``), so a long queue of
-        # checks does not hold accounts that have posts to send.
-        if session.get(AccountLease, account.id) is not None:
-            raise AccountBusy()
-        return _session_out(row, identity.display_names(session, [ctx.user.id]))
-    lease = session.get(AccountLease, account.id)
-    if kind == SessionKind.FINISH:
-        if lease is None or lease.holder_id != job_id:
-            raise Conflict("这条任务不在等待人工完成", code="job_not_waiting")
-    elif not acquire_lease(
-        session,
-        account,
-        LeaseHolder.LOGIN if kind == SessionKind.LOGIN else LeaseHolder.TAKEOVER,
-        row.id,
-        user_id=ctx.user.id,
-        runner_id=runner.id,
+    return row
+
+
+def joined(
+    session: Session, ctx: WorkspaceContext | None, row: Account, *, pool_id: uuid.UUID | None
+) -> None:
+    """The login works: it is in the list from now on, and in the pool chosen for it (unless whoever
+    chose it has left the workspace meanwhile)."""
+    row.draft = False
+    if row.kind != ProviderKind.API and use_of(row) == Use.WORK and _default(session, row) is None:
+        row.is_default = True
+    session.flush()
+    if pool_id is not None and ctx is not None:
+        pools().join(session, ctx, pool_id, row.id)
+
+
+def keep_key(box: SecretBox, row: Account, api_key: str) -> None:
+    row.secret_sealed = box.seal(api_key, context=seal_context(row.id)) if api_key else None
+    row.key_hint = key_hint(api_key) if api_key else None
+
+
+# ---------------------------------------------------------------- changing
+
+
+def update(
+    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, data: AccountUpdate, box: SecretBox
+) -> AccountOut:
+    """Change what was given. Fields of the whole account go to all of its logins."""
+    row = get(session, ctx.workspace_id, account_id)
+    given = data.model_fields_set
+    group = logins(session, row)
+    before = {f: getattr(row, f) for f in ("proxy_id", "timezone", "locale")}
+    if "proxy_id" in given and data.proxy_id is not None:
+        proxies.get(session, ctx.workspace_id, data.proxy_id)
+    for field in given & {"proxy_id", "timezone", "locale"}:
+        _set_all(group, field, getattr(data, field))
+    for field in given & {"name", "tags", "note", "cli_timezone"}:
+        if (value := getattr(data, field)) is not None:
+            _set_all(group, field, value.strip() if isinstance(value, str) else value)
+    if "paused" in given and data.paused is not None:
+        _pause(session, ctx, group, data.paused)
+    for field in given & {"plan", "expires_on"}:
+        setattr(row, field, getattr(data, field))
+    if data.share is not None:
+        row.share_skills, row.share_mcp, row.share_history = (
+            data.share.skills,
+            data.share.mcp,
+            data.share.history,
+        )
+    if data.projects is not None:
+        _take_projects(session, row, data.projects)
+    if data.options is not None:
+        row.options = _options(provider(row.provider), data.options)
+    if "base_url" in given and row.kind == ProviderKind.API:
+        row.base_url = (data.base_url or "").strip() or None
+    if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
+        keep_key(box, row, data.api_key.strip())
+        set_status(session, row, AccountStatus.UNKNOWN)
+    if row.proxy_id != before["proxy_id"]:
+        note_environment(group, "env_proxy_changed")
+    elif (row.timezone, row.locale) != (before["timezone"], before["locale"]):
+        note_environment(group, "env_region_changed")
+    row.updated_at = utcnow()
+    session.flush()
+    changed = sorted(given - {"api_key", "paused"} | ({"api_key"} if data.api_key else set()))
+    if changed:
+        _audit(session, ctx, "account.updated", row, {"fields": changed})
+    return account_out(session, row)
+
+
+def _set_all(group: Iterable[Account], field: str, value: Any) -> None:
+    for row in group:
+        setattr(row, field, value)
+
+
+def _pause(session: Session, ctx: WorkspaceContext, group: Sequence[Account], paused: bool) -> None:
+    if all(r.paused == paused for r in group):
+        return
+    _set_all(group, "paused", paused)
+    _audit(session, ctx, "account.paused" if paused else "account.resumed", group[0])
+
+
+def _take_projects(session: Session, row: Account, folders: Sequence[str]) -> None:
+    """A folder uses one account per provider: naming it here takes it from the others."""
+    row.projects = list(folders)
+    for other in session.scalars(
+        select(Account).where(
+            Account.workspace_id == row.workspace_id,
+            Account.provider == row.provider,
+            Account.id != row.id,
+        )
     ):
-        raise AccountBusy()
+        if kept := set(other.projects) & set(folders):
+            other.projects = [p for p in other.projects if p not in kept]
+
+
+def _options(found: Provider, values: dict[str, Any]) -> dict[str, Any]:
+    """The provider's own settings, checked by its own model. Nothing else looks at them."""
+    if found.options_model is None:
+        return {}
+    try:
+        return found.options_model.model_validate(values).model_dump(mode="json")
+    except ValidationError as exc:
+        details = [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
+        raise AppError("这些设置不正确", code="options_invalid", details=details) from None
+
+
+def note_environment(group: Iterable[Account], code: str) -> None:
+    """Remember that what the vendor sees of the account has changed. Staying the same is safer."""
+    now = utcnow()
+    for row in group:
+        row.environment_note = reason(code, date=now.date().isoformat())
+        row.environment_changed_at = now
+
+
+def _default(session: Session, row: Account) -> Account | None:
+    return session.scalar(
+        select(Account).where(
+            Account.workspace_id == row.workspace_id,
+            Account.provider == row.provider,
+            Account.is_default.is_(True),
+        )
+    )
+
+
+def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
+    row = get(session, ctx.workspace_id, account_id)
+    if use_of(row) != Use.WORK:
+        raise Conflict("只有工作用的账号可以设为默认", code="default_not_possible")
+    current = _default(session, row)
+    if current is not row:
+        if current is not None:
+            current.is_default = False
+        row.is_default = True
+        session.flush()
+        _audit(session, ctx, "account.default_changed", row)
+    return account_out(session, row)
+
+
+# ---------------------------------------------------------------- removing
+
+
+def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
+    """Remove the whole account. The sign-in on its computer is deleted there too."""
+    row = get(session, ctx.workspace_id, account_id)
+    group = logins(session, row)
+    _audit(session, ctx, "account.deleted", row, {"providers": [r.provider for r in group]})
+    for login in group:
+        remove(session, login)
+
+
+def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
+    """Remove one login of an account; the last one takes the account with it."""
+    row = get(session, ctx.workspace_id, account_id)
+    _audit(session, ctx, "account.deleted", row, {"providers": [row.provider]})
+    remove(session, row)
+
+
+def remove(session: Session, row: Account) -> None:
+    """Delete one login, here and on its computer."""
+    if row.device_id is not None and row.login_method != LoginMethod.EXISTING:
+        # Nobody else has this sign-in; leaving it behind would leave a key to the account on the disk.
+        devices.send(
+            session,
+            row.device_id,
+            "forget_account",
+            {"provider": row.provider, "account_id": str(row.id)},
+            None,
+        )
+    session.delete(row)
+    session.flush()
+
+
+def _audit(
+    session: Session, ctx: WorkspaceContext, action: str, row: Account, details: dict[str, Any] | None = None
+) -> None:
     audit.record(
         session,
         ctx,
-        "account.login_started" if kind == SessionKind.LOGIN else "account.takeover_started",
+        action,
         target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        proxy_id=env.proxy_id,
-        details={"session_id": str(row.id), "kind": kind.value},
+        target_id=row.id,
+        target_label=row.name,
+        account_id=row.id,
+        proxy_id=row.proxy_id,
+        details={"provider": row.provider, **(details or {})},
     )
-    session.flush()
-    return _session_out(row, identity.display_names(session, [ctx.user.id]))
 
 
-def get_session(session: Session, ctx: WorkspaceContext, session_id: uuid.UUID) -> BrowserSessionOut:
-    row = _browser_session(session, ctx, session_id)
-    if not can_use(session, ctx, row.account_id):
-        raise Forbidden("你没有使用这个账号的权限", code="account_not_granted")
-    return _session_out(row, identity.display_names(session, [row.started_by]))
+# ---------------------------------------------------------------- settings
 
 
-def check_session_access(session: Session, ctx: WorkspaceContext, session_id: uuid.UUID) -> BrowserSession:
-    row = _browser_session(session, ctx, session_id)
-    if not can_use(session, ctx, row.account_id):
-        raise Forbidden("你没有使用这个账号的权限", code="account_not_granted")
-    return row
+def get_settings(session: Session, ctx: WorkspaceContext) -> AccountSettingsIO:
+    return settings_of(session, ctx.workspace_id)
 
 
-def end_session(
-    session: Session, ctx: WorkspaceContext | None, session_id: uuid.UUID, reason: str
-) -> BrowserSession | None:
-    """Close a session (from the member, the runner or a sweep) and release its lease."""
-    row = session.get(BrowserSession, session_id)
+def save_settings(session: Session, ctx: WorkspaceContext, data: AccountSettingsIO) -> AccountSettingsIO:
+    row = session.get(AccountSettings, ctx.workspace_id)
     if row is None:
-        return None
-    if ctx is not None and row.workspace_id != ctx.workspace_id:
-        raise NotFound("浏览器会话不存在")
-    if row.status in (SessionStatus.CLOSED.value, SessionStatus.FAILED.value):
-        return row
-    row.status = SessionStatus.CLOSED.value
-    row.ended_at = utcnow()
-    row.end_reason = reason[:300]
-    if row.kind != SessionKind.FINISH.value:
-        release_lease(session, row.account_id, row.id)
-    account = session.get(PlatformAccount, row.account_id)
-    if account is not None and row.kind != SessionKind.CHECK.value:
-        audit.record(
-            session,
-            ctx,
-            "account.login_finished" if row.kind == SessionKind.LOGIN.value else "account.takeover_finished",
-            workspace_id=row.workspace_id,
-            actor=None if ctx else "系统",
-            target_type="account",
-            target_id=account.id,
-            target_label=account.name,
-            account_id=account.id,
-            details={"session_id": str(row.id), "reason": row.end_reason, "logged_in": row.logged_in},
-        )
-    session.flush()
-    return row
-
-
-def session_opened(session: Session, row: BrowserSession, url: str | None) -> None:
-    """The runner has the page open (a frame arrived). Heartbeats are written at most every 5 s."""
-    now = utcnow()
-    if row.status == SessionStatus.REQUESTED.value:
-        row.status = SessionStatus.OPEN.value
-        row.opened_at = now
-    if row.heartbeat_at is None or now - row.heartbeat_at > timedelta(seconds=5):
-        row.heartbeat_at = now
-    if url and url[:2048] != row.url:
-        row.url = url[:2048]
-
-
-def session_failed(session: Session, row: BrowserSession, reason: str) -> None:
-    if row.status in (SessionStatus.CLOSED.value, SessionStatus.FAILED.value):
-        return
-    row.status = SessionStatus.FAILED.value
-    row.ended_at = utcnow()
-    row.end_reason = reason[:300]
-    if row.kind != SessionKind.FINISH.value:
-        release_lease(session, row.account_id, row.id)
-
-
-def session_logged_in(session: Session, row: BrowserSession, logged_in: bool) -> bool:
-    """The runner saw whether the account is signed in. True when it just became signed in."""
-    account = session.get(PlatformAccount, row.account_id)
-    if account is None:
-        return False
-    if not logged_in:
-        if row.logged_in:
-            row.logged_in = False
-        return False
-    first = not row.logged_in
-    row.logged_in = True
-    if account.status != AccountStatus.ACTIVE.value or first:
-        _signed_in(account)
-        account.last_login_at = utcnow()
-    return first
-
-
-def _signed_in(account: PlatformAccount) -> None:
-    was = account.status
-    account.status = AccountStatus.ACTIVE.value
-    account.status_reason = None
-    if (
-        was == AccountStatus.NEEDS_VERIFICATION.value
-        and account.paused_reason == "平台要求验证，处理完后恢复"
-    ):
-        account.paused_at = None
-        account.paused_reason = None
-
-
-def requested_sessions(session: Session, runner_id: uuid.UUID, *, checks: bool) -> list[BrowserSession]:
-    """Sessions waiting for this runner, oldest first: the ones members asked for, or login checks."""
-    kind = BrowserSession.kind == SessionKind.CHECK.value
-    return list(
-        session.scalars(
-            select(BrowserSession)
-            .where(
-                BrowserSession.runner_id == runner_id,
-                BrowserSession.status == SessionStatus.REQUESTED.value,
-                kind if checks else ~kind,
-            )
-            .order_by(BrowserSession.created_at)
-        )
-    )
-
-
-def claim_check(session: Session, row: BrowserSession, runner_id: uuid.UUID) -> bool:
-    """The runner is about to start this login check: take the account's lease. False while the
-    account is busy; the check then waits for a later turn."""
-    account = session.get(PlatformAccount, row.account_id)
-    if account is None:
-        return False
-    return acquire_lease(
-        session, account, LeaseHolder.CHECK, row.id, user_id=row.started_by, runner_id=runner_id
-    )
-
-
-def check_finished(session: Session, row: BrowserSession, end: SessionEnd) -> None:
-    """A login check ended on its runner: put what it found on the account and in the audit log."""
-    if row.status in (SessionStatus.CLOSED.value, SessionStatus.FAILED.value):
-        return
-    account = session.get(PlatformAccount, row.account_id)
-    if account is None:
-        session_failed(session, row, "账号已删除")
-        return
-    if end.failed:
-        result = end.reason or "检查没有完成"
-        session_failed(session, row, result)
+        row = AccountSettings(workspace_id=ctx.workspace_id, **data.model_dump())
+        session.add(row)
     else:
-        if end.exit_ip:
-            exit_seen(session, account.id, end.exit_ip, end.exit_location)
-        if account.status == AccountStatus.DISABLED.value:
-            result = "账号已停用，没有改动状态"
-        elif end.challenge:
-            result = "平台要求验证"
-            platform_challenge(
-                session, account.id, "检查登录时平台要求验证（验证码、滑块或短信），请接管浏览器处理"
-            )
-        elif end.logged_in:
-            result = "登录正常"
-            _signed_in(account)
-        elif end.logged_in is False and account.status == AccountStatus.LOGGED_OUT.value:
-            result = "仍未登录"  # the reason it already shows (never logged in, expired…) still holds
-        elif end.logged_in is False:
-            result = "登录已失效"
-            login_lost(session, account.id, "检查时发现登录已失效，需要重新登录")
-        else:
-            result = end.reason or "没有看出是否已登录"
-        row.logged_in = end.logged_in
-        row.status = SessionStatus.CLOSED.value
-        row.ended_at = utcnow()
-        row.end_reason = result[:300]
-        release_lease(session, account.id, row.id)
-    account.last_checked_at = utcnow()
-    env = _environment(session, account.id)
-    actor = identity.display_names(session, [row.started_by]).get(row.started_by) if row.started_by else None
-    audit.record(
-        session,
-        None,
-        "account.checked",
-        workspace_id=account.workspace_id,
-        actor=actor or "系统（发布前检查）",
-        actor_id=row.started_by,
-        target_type="account",
-        target_id=account.id,
-        target_label=account.name,
-        account_id=account.id,
-        proxy_id=env.proxy_id,
-        details={"result": row.end_reason, "logged_in": end.logged_in, "exit_ip": end.exit_ip},
-    )
+        row.quota_refresh_minutes = data.quota_refresh_minutes
+        row.low_quota_percent = data.low_quota_percent
+        row.updated_at = utcnow()
     session.flush()
+    return data
 
 
-def start_due_checks(session: Session, account_ids: Collection[uuid.UUID]) -> int:
-    """Before scheduled posts: queue a login check for each account that has not been checked or
-    logged in recently, so an expired login shows while there is still time to log in again.
-    Returns how many checks were queued."""
-    if not account_ids:
-        return 0
-    now = utcnow()
-    recent = now - CHECK_RECENT
-    started = 0
-    candidates = session.scalars(
-        select(PlatformAccount)
-        .where(
-            PlatformAccount.id.in_(account_ids),
-            PlatformAccount.status == AccountStatus.ACTIVE.value,
-            PlatformAccount.paused_at.is_(None),
-        )
-        .order_by(PlatformAccount.id)
-    )
-    for account in candidates:
-        if started >= AUTO_CHECKS_PER_SWEEP:
-            break
-        if any(t is not None and t > recent for t in (account.last_checked_at, account.last_login_at)):
-            continue
-        if session.get(AccountLease, account.id) is not None:
-            continue
-        env = _environment(session, account.id)
-        runner = session.get(Runner, env.runner_id) if env.runner_id else None
-        if runner is None or not runner_online(runner, now):
-            continue
-        busy_or_recent = session.scalar(
-            select(BrowserSession.id)
+# ---------------------------------------------------------------- for proxies and devices
+
+
+class _ProxyUsers:
+    """What the proxies module asks about accounts (``proxies.service.ProxyUsers``)."""
+
+    def count(self, session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        rows = session.execute(
+            select(Account.proxy_id, func.count(func.distinct(Account.identity_id)))
             .where(
-                BrowserSession.account_id == account.id,
-                (BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]))
-                | ((BrowserSession.kind == SessionKind.CHECK.value) & (BrowserSession.created_at > recent)),
+                Account.workspace_id == workspace_id,
+                Account.proxy_id.is_not(None),
+                Account.draft.is_(False),
             )
-            .limit(1)
+            .group_by(Account.proxy_id)
         )
-        if busy_or_recent is not None:
-            continue
-        session.add(
-            BrowserSession(
-                workspace_id=account.workspace_id,
-                account_id=account.id,
-                runner_id=runner.id,
-                kind=SessionKind.CHECK.value,
-                heartbeat_at=now,
-            )
-        )
-        started += 1
-    session.flush()
-    return started
+        return {proxy_id: count for proxy_id, count in rows if proxy_id is not None}
 
-
-def session_row(session: Session, session_id: uuid.UUID) -> BrowserSession | None:
-    return session.get(BrowserSession, session_id)
-
-
-def sweep_sessions(session: Session) -> list[uuid.UUID]:
-    """Close sessions whose runner stopped answering, and login checks that waited or ran too long.
-    Returns their IDs."""
-    now = utcnow()
-    cutoff = now - timedelta(seconds=SESSION_IDLE_SECONDS)
-    is_check = BrowserSession.kind == SessionKind.CHECK.value
-    rows = session.scalars(
-        select(BrowserSession).where(
-            BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value]),
-            is_check | (BrowserSession.heartbeat_at < cutoff),
-        )
-    )
-    stale: list[uuid.UUID] = []
-    for row in rows:
-        if row.kind != SessionKind.CHECK.value:
-            reason = "执行节点没有响应，浏览器会话已结束"
-        elif row.status == SessionStatus.REQUESTED.value:
-            if row.created_at > now - timedelta(seconds=CHECK_QUEUE_SECONDS):
-                continue
-            reason = "等了 30 分钟还没轮到执行节点，这次检查已取消"
-        else:
-            if (row.opened_at or row.created_at) > now - timedelta(seconds=CHECK_RUN_SECONDS):
-                continue
-            reason = "执行节点没有回报检查结果"
-        session_failed(session, row, reason)
-        stale.append(row.id)
-    return stale
-
-
-def recover_sessions(session: Session) -> int:
-    """After a restart no session is open any more: close them and free their accounts."""
-    rows = list(
-        session.scalars(
-            select(BrowserSession).where(
-                BrowserSession.status.in_([SessionStatus.REQUESTED.value, SessionStatus.OPEN.value])
+    def move(
+        self,
+        session: Session,
+        ctx: WorkspaceContext,
+        from_id: uuid.UUID,
+        to_id: uuid.UUID | None,
+        *,
+        pause: bool,
+    ) -> int:
+        """Take every account off a proxy that is about to go. Without another proxy they go direct
+        only when the user said so; otherwise they are paused, never quietly exposed."""
+        rows = list(
+            session.scalars(
+                select(Account).where(Account.workspace_id == ctx.workspace_id, Account.proxy_id == from_id)
             )
         )
-    )
-    for row in rows:
-        session_failed(session, row, "服务已重启，浏览器会话已结束")
-    return len(rows)
+        for row in rows:
+            row.proxy_id = to_id
+            row.paused = row.paused or pause
+        note_environment(rows, "env_proxy_changed")
+        session.flush()
+        return len({r.identity_id for r in rows})
+
+    def distribute(self, session: Session, ctx: WorkspaceContext, proxy_ids: Sequence[uuid.UUID]) -> int:
+        """Give every account without a proxy the one that has the fewest."""
+        if not proxy_ids:
+            return 0
+        load = {p: 0 for p in proxy_ids}
+        load |= {p: n for p, n in self.count(session, ctx.workspace_id).items() if p in load}
+        groups: dict[uuid.UUID, list[Account]] = {}
+        for row in _all(session, ctx.workspace_id):
+            if row.proxy_id is None:
+                groups.setdefault(row.identity_id, []).append(row)
+        for group in groups.values():
+            chosen = min(proxy_ids, key=lambda p: load[p])
+            load[chosen] += 1
+            _set_all(group, "proxy_id", chosen)
+            note_environment(group, "env_proxy_changed")
+        session.flush()
+        return len(groups)
+
+    def exit_changed(self, session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> None:
+        rows = session.scalars(
+            select(Account).where(Account.workspace_id == workspace_id, Account.proxy_id == proxy_id)
+        )
+        note_environment(rows, "env_exit_changed")
+
+
+class _DeviceAccounts:
+    """What the devices module asks about accounts (``devices.service.connect_accounts``)."""
+
+    def count(self, session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        rows = session.execute(
+            select(Account.device_id, func.count())
+            .where(
+                Account.workspace_id == workspace_id,
+                Account.device_id.is_not(None),
+                Account.draft.is_(False),
+            )
+            .group_by(Account.device_id)
+        )
+        return {device_id: count for device_id, count in rows if device_id is not None}
+
+
+proxies.connect_users(_ProxyUsers())
+devices.connect_accounts(_DeviceAccounts())
+
+
+def require_manage(ctx: WorkspaceContext) -> None:
+    workspace.require(ctx, "accounts.manage")

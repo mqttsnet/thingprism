@@ -114,9 +114,9 @@ def test_platform_admin_actions_are_recorded(client: TestClient, owner: dict) ->
     client.patch(user, json={"status": "disabled", "platform_role": "user", "display_name": "New"})
     client.put(f"{user}/password", json={"password": "another long one"})
     space = client.post(f"{user}/workspaces", json={"name": "项目空间"}).json()["id"]
-    plan = {"features": ["content"], "max_members": 3, "max_accounts": None}
+    plan = {"features": ["accounts"], "max_members": 3, "max_accounts": None}
     assert client.put(f"/api/admin/workspaces/{space}/plan", json=plan).status_code == 200
-    defaults = {"features": ["content", "ai"], "max_members": None, "max_accounts": 5}
+    defaults = {"features": ["accounts", "gateway"], "max_members": None, "max_accounts": 5}
     assert client.put("/api/admin/workspace-defaults", json=defaults).status_code == 200
     link = client.post("/api/admin/signup-links", json={"note": "活动", "max_uses": 10, "days": 7}).json()
     client.delete(f"/api/admin/signup-links/{link['id']}")
@@ -286,7 +286,7 @@ def test_devices_can_be_listed_and_signed_out(client: TestClient, app: FastAPI, 
 
 
 def test_nobody_signs_out_someone_elses_device(client: TestClient, app: FastAPI, workspace_id: str) -> None:
-    add_member(app, workspace_id, MEMBER, "editor")
+    add_member(app, workspace_id, MEMBER, "member")
     member = TestClient(app)
     login_as(member, MEMBER)
     owner_session = client.get("/api/auth/sessions").json()[0]["id"]

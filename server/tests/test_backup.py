@@ -25,17 +25,17 @@ from thingprism import backup, cli
 from thingprism.app import create_app
 from thingprism.core import datalock, migrate
 from thingprism.core.config import Settings
+from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import create_db_engine
 from thingprism.models import Base
+from thingprism.modules.accounts.models import Account
 
-from .conftest import OWNER, SECRET_KEY, png_bytes, upload, use_csrf
-from .test_content import Editor, doc, para
+from .conftest import OWNER, SECRET_KEY, use_csrf
 
 OTHER_KEY = "another-secret-key-for-tests-0002"
 
 
-def figure(asset_id: str) -> dict[str, Any]:
-    return {"type": "figure", "attrs": {"assetId": asset_id, "caption": "图一"}}
+API_KEY = "sk-backup-0001"
 
 
 @pytest.fixture
@@ -74,44 +74,35 @@ def _settings(data_dir: Path, url: str | None, key: str | None = SECRET_KEY) -> 
 
 
 @pytest.fixture
-def populated(
-    app: FastAPI, client: TestClient, workspace_id: str, settings: Settings
-) -> Iterator[dict[str, Any]]:
-    """An installation with a work (two revisions, the second pointing at the first), an image, a
-    model provider whose key is sealed, and a browser profile of this machine's runner."""
-    image = png_bytes(4242)
-    asset = upload(client, workspace_id, "cup.png", image)
-    editor = Editor(client, workspace_id)
-    editor.save("陶杯", doc(para("拉坯")))
-    editor.save("陶杯 · 上釉", doc(para("拉坯"), figure(asset["id"])))
-    provider = client.post(
-        f"/api/workspaces/{workspace_id}/ai/providers",
-        json={
-            "name": "测试模型",
-            "base_url": "https://model.test/v1",
-            "model": "demo",
-            "api_key": "sk-backup-0001",
-        },
-    )
-    assert provider.status_code == 201, provider.text
-    profile = settings.data_dir / "environments" / str(uuid.uuid4())
-    (profile / "Default" / "Cache").mkdir(parents=True)
-    (profile / "Default" / "Cookies").write_bytes(b"cookie jar")
-    (profile / "Default" / "Cache" / "data_0").write_bytes(b"cached page")
-    (profile / "thingprism-session-cookies.json").write_text("[]")
-    (profile / "SingletonLock").symlink_to("host-1234")
+def populated(app: FastAPI, client: TestClient, workspace_id: str) -> uuid.UUID:
+    """An installation in use: a user, a workspace and an account whose API key is sealed."""
+    box: SecretBox = app.state.secret_box
+    with app.state.session_factory.begin() as session:
+        account = Account(
+            workspace_id=uuid.UUID(workspace_id),
+            provider="custom",
+            kind="api",
+            login_method="api_key",
+            name="公司",
+            tags=["主力"],
+        )
+        session.add(account)
+        session.flush()
+        account.secret_sealed = box.seal(API_KEY, context=f"account:{account.id}")
+        return account.id
+
+
+def _api_key(settings: Settings, account_id: uuid.UUID) -> str | None:
+    """The account's key as the restored installation reads it; ``None``: it cannot."""
+    app = create_app(settings)
+    with app.state.session_factory() as session:
+        sealed = session.get_one(Account, account_id).secret_sealed
+    app.state.engine.dispose()
+    assert sealed
     try:
-        yield {
-            "workspace_id": workspace_id,
-            "document_id": editor.document_id,
-            "asset": asset,
-            "image": image,
-            "profile": profile.name,
-        }
-    finally:
-        for path in sorted(profile.rglob("*"), reverse=True):
-            path.unlink() if path.is_file() or path.is_symlink() else path.rmdir()
-        profile.rmdir()
+        return app.state.secret_box.open(sealed, context=f"account:{account_id}")
+    except SecretUnreadable:
+        return None
 
 
 def _rows(url: str) -> dict[str, list[list[Any]]]:
@@ -150,38 +141,47 @@ def _signed_in(app: FastAPI) -> Iterator[TestClient]:
 
 
 def test_a_restored_installation_has_everything_back(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
 
     assert made.path is not None and made.path.parent == tmp_path
     assert made.path.stat().st_mode & 0o777 == 0o600
-    assert (made.blobs, made.missing_blobs, made.environments, made.environments_in_use) == (1, [], 1, 1)
     assert made.secret_key is False  # the tests' key comes from the environment, not the data folder
 
     target = _settings(tmp_path / "restored", new_database())
     restored = backup.restore(target, made.path)
 
     assert restored.key is backup.KeyOutcome.MATCHES
-    assert (restored.rows, restored.blobs, restored.environments) == (made.rows, 1, 1)
+    assert restored.rows == made.rows
     assert _rows(target.resolved_database_url) == _rows(settings.resolved_database_url)
-    profile = target.data_dir / "environments" / populated["profile"]
-    assert (profile / "Default" / "Cookies").read_bytes() == b"cookie jar"
-    assert (profile / "thingprism-session-cookies.json").is_file()
-    assert not (profile / "Default" / "Cache").exists()
-    assert not os.path.lexists(profile / "SingletonLock")
-
+    assert _api_key(target, populated) == API_KEY
     with _signed_in(create_app(target)) as client:
-        base = f"/api/workspaces/{populated['workspace_id']}"
-        assert client.get(populated["asset"]["content_url"]).content == populated["image"]
-        revisions = client.get(f"{base}/documents/{populated['document_id']}/revisions").json()
-        assert len(revisions) == 2
-        providers = client.get(f"{base}/ai/providers").json()
-        assert [p["key_status"] for p in providers] == ["ok"]
+        assert [w["name"] for w in client.get("/api/workspaces").json()] == ["我的工作区"]
+
+
+def test_sign_ins_of_official_programs_are_not_in_a_backup(
+    settings: Settings, populated: uuid.UUID, tmp_path: Path
+) -> None:
+    """A sign-in has one home: a copy renewed somewhere else would sign both out."""
+    assert settings.runner_dir is not None
+    home = settings.runner_dir / "accounts" / str(populated)
+    home.mkdir(parents=True)
+    (home / "auth.json").write_text("CANARY-SIGN-IN")
+
+    made = backup.create(settings, tmp_path)
+
+    assert made.path is not None
+    with tarfile.open(made.path) as tar:
+        names = tar.getnames()
+        assert all(n.startswith("database/") or n in ("manifest.json", "contents.json") for n in names)
+        for member in tar.getmembers():
+            file = tar.extractfile(member)
+            assert file is not None and b"CANARY-SIGN-IN" not in file.read()
 
 
 def test_a_generated_secret_key_travels_with_the_backup(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     key_file = settings.data_dir / "secret-key"
     key_file.write_text(SECRET_KEY + "\n")
@@ -198,13 +198,11 @@ def test_a_generated_secret_key_travels_with_the_backup(
     assert restored.key is backup.KeyOutcome.RESTORED
     assert (target.data_dir / "secret-key").read_text().strip() == SECRET_KEY
     assert (target.data_dir / "secret-key").stat().st_mode & 0o777 == 0o600
-    with _signed_in(create_app(target)) as client:
-        providers = client.get(f"/api/workspaces/{populated['workspace_id']}/ai/providers").json()
-        assert [p["key_status"] for p in providers] == ["ok"]
+    assert _api_key(target, populated) == API_KEY
 
 
 def test_another_secret_key_is_refused_unless_asked_for(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -212,18 +210,16 @@ def test_another_secret_key_is_refused_unless_asked_for(
 
     with pytest.raises(backup.BackupError, match="--ignore-secret-key"):
         backup.restore(target, made.path)
-    assert not (target.data_dir / "blobs").exists()
+    assert not (target.data_dir / "thingprism.db").exists()
 
     restored = backup.restore(target, made.path, ignore_secret_key=True)
 
     assert restored.key is backup.KeyOutcome.IGNORED
-    with _signed_in(create_app(target)) as client:
-        providers = client.get(f"/api/workspaces/{populated['workspace_id']}/ai/providers").json()
-        assert [p["key_status"] for p in providers] == ["unreadable"]
+    assert _api_key(target, populated) is None
 
 
 def test_an_installation_with_data_is_only_replaced_when_asked(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -241,13 +237,11 @@ def test_an_installation_with_data_is_only_replaced_when_asked(
 
     assert again.moved_aside is not None
     assert (again.moved_aside / "thingprism.db").is_file()
-    assert (again.moved_aside / "blobs").is_dir()
-    assert (again.moved_aside / "environments" / populated["profile"]).is_dir()
     assert _rows(target.resolved_database_url) == _rows(settings.resolved_database_url)
 
 
 def test_a_fresh_installation_counts_as_empty(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     """A server started once (schema, generated key, setup token, no users) can take a restore."""
     made = backup.create(settings, tmp_path)
@@ -265,7 +259,7 @@ def test_a_fresh_installation_counts_as_empty(
 
 
 def test_nothing_changes_when_the_archive_is_cut_short(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -275,9 +269,6 @@ def test_nothing_changes_when_the_archive_is_cut_short(
     for cut in (whole[: len(whole) // 2], whole[:-200]):
         with pytest.raises(backup.BackupError, match="没有改动现有数据"):
             backup.restore(target, io.BytesIO(cut))
-        assert not (target.data_dir / "blobs").exists()
-        assert not (target.data_dir / "environments").exists()
-        assert not any(target.data_dir.glob(".restore-*"))
         if target.is_sqlite:
             assert not any(target.data_dir.glob("thingprism.db*"))
 
@@ -299,7 +290,7 @@ def _rewrite_manifest(archive: Path, change: Callable[[dict[str, Any]], None]) -
 
 
 def test_a_backup_from_a_newer_build_is_refused(
-    settings: Settings, populated: dict[str, Any], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -311,7 +302,13 @@ def test_a_backup_from_a_newer_build_is_refused(
     def other_line(manifest: dict[str, Any]) -> None:
         manifest["history"][-1]["sha256"] = "0" * 64
 
+    def old_product(manifest: dict[str, Any]) -> None:
+        manifest["format"] = 1
+        manifest["version"] = "0.0.9"
+
     target = _settings(tmp_path / "restored", None)
+    with pytest.raises(backup.BackupError, match=r"旧版 ThingPrism（0\.0\.9）"):
+        backup.restore(target, _rewrite_manifest(made.path, old_product))
     with pytest.raises(backup.BackupError, match=r"9\.9\.9 或更新的版本"):
         backup.restore(target, _rewrite_manifest(made.path, newer))
     with pytest.raises(backup.BackupError, match="另一条开发线"):
@@ -320,7 +317,7 @@ def test_a_backup_from_a_newer_build_is_refused(
 
 
 def test_restore_refuses_while_a_server_runs(
-    settings: Settings, populated: dict[str, Any], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -337,7 +334,7 @@ def test_restore_refuses_while_a_server_runs(
 
 
 def test_a_database_behind_this_build_is_not_backed_up(
-    settings: Settings, populated: dict[str, Any], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, tmp_path: Path
 ) -> None:
     made = backup.create(settings, tmp_path)
     assert made.path is not None
@@ -377,7 +374,7 @@ def test_json_null_and_sql_null_stay_apart(tmp_path: Path) -> None:
 
 
 def test_postgresql_and_sqlite_trade_places(
-    settings: Settings, populated: dict[str, Any], new_database: Callable[[], str | None], tmp_path: Path
+    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
 ) -> None:
     url = new_database()
     if url is None:
@@ -398,7 +395,7 @@ def test_postgresql_and_sqlite_trade_places(
 
 def test_the_commands_stream_through_standard_output_and_input(
     settings: Settings,
-    populated: dict[str, Any],
+    populated: uuid.UUID,
     new_database: Callable[[], str | None],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

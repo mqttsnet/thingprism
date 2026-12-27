@@ -23,7 +23,7 @@ from .conftest import MEMBER_PASSWORD, OWNER, SETUP_TOKEN, add_member, use_csrf
 from .fakes import FakeMailer
 
 NEW = {"email": "new.person@example.com", "display_name": "New Person", "password": "new person password"}
-ALL = ["content", "ai", "accounts", "publishing"]
+ALL = ["accounts", "gateway"]
 
 
 def registration(
@@ -228,7 +228,7 @@ def test_setup_chooses_who_may_sign_up(client: TestClient) -> None:
 
 def test_platform_admins_manage_users_not_admins(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     add_member(app, workspace_id, "ops@example.com", "viewer")
-    add_member(app, workspace_id, "user@example.com", "editor")
+    add_member(app, workspace_id, "user@example.com", "member")
     client.patch(
         f"/api/admin/users/{user_row(client, 'ops@example.com')['id']}", json={"platform_role": "admin"}
     )
@@ -255,7 +255,7 @@ def test_platform_admins_manage_users_not_admins(client: TestClient, app: FastAP
     )
     assert made.json()["error"]["code"] == "superadmin_required"
     assert new_link(ops)["created_by_name"] == "ops"
-    plan = ops.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["content"]})
+    plan = ops.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["accounts"]})
     assert plan.status_code == 200
     assert ops.put("/api/admin/workspace-defaults", json={"features": ALL}).json()["error"]["code"] == (
         "superadmin_required"
@@ -272,62 +272,43 @@ def owner_id(client: TestClient) -> str:
 
 def test_features_gate_routes(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     base = f"/api/workspaces/{workspace_id}"
-    assert client.get(f"{base}/ai/status").status_code == 200
+    assert client.get(f"{base}/mcp/tokens").status_code == 200
 
-    response = client.put(
-        f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["content", "accounts"]}
-    )
+    response = client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["accounts"]})
 
     assert response.status_code == 200, response.text
-    assert response.json()["features"] == ["content", "accounts"]
-    for path in ("/ai/status", "/agent/tasks", "/publish/jobs", "/insights", "/mcp/tokens"):
-        refused = client.get(f"{base}{path}")
-        assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled"), path
-    assert "AI 助手与任务" in client.get(f"{base}/ai/status").json()["error"]["message"]
-    assert client.get(f"{base}/works").status_code == 200
-    assert client.get(f"{base}/accounts").status_code == 200
+    assert response.json()["features"] == ["accounts"]
+    refused = client.get(f"{base}/mcp/tokens")
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled")
+    assert "网关与 MCP" in refused.json()["error"]["message"]
     assert client.get(f"{base}/members").status_code == 200  # every workspace has members
     mine = client.get("/api/workspaces").json()[0]
-    assert mine["features"] == ["content", "accounts"]
-    assert "content.write" in mine["permissions"] and "ai.use" not in mine["permissions"]
+    assert mine["features"] == ["accounts"]
+    assert "accounts.use" in mine["permissions"] and "gateway.read" not in mine["permissions"]
 
     add_member(app, workspace_id, "viewer@example.com", "viewer")
     stranger = signed_in(app, "viewer@example.com")
     client.delete(f"{base}/members/{user_row(client, 'viewer@example.com')['id']}")
-    assert stranger.get(f"{base}/ai/status").status_code == 404  # not a member: no hint it exists
+    assert stranger.get(f"{base}/mcp/tokens").status_code == 404  # not a member: no hint it exists
 
 
 def test_a_plan_must_be_complete(client: TestClient, workspace_id: str) -> None:
-    response = client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["publishing"]})
+    response = client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["gateway"]})
 
     assert response.status_code == 422
-    assert "账号与环境" in response.text
+    assert "账号与工作" in response.text
 
 
-def test_ai_tools_follow_features(client: TestClient, workspace_id: str) -> None:
+def test_mcp_needs_the_gateway_feature(client: TestClient, workspace_id: str) -> None:
     base = f"/api/workspaces/{workspace_id}"
-    client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["content", "ai"]})
-
-    names = {t["name"] for t in client.get(f"{base}/agent/tools").json()}
-
-    assert {"list_works", "propose_text", "workspace_overview"} <= names
-    assert not names & {"publish", "list_accounts", "list_publish_jobs"}
-
-
-def test_mcp_needs_the_ai_feature(client: TestClient, workspace_id: str) -> None:
-    base = f"/api/workspaces/{workspace_id}"
-    token = client.post(f"{base}/mcp/tokens", json={"name": "cli", "access": "publish"}).json()["token"]
+    token = client.post(f"{base}/mcp/tokens", json={"name": "cli", "access": "write"}).json()["token"]
     call = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     headers = {"authorization": f"Bearer {token}"}
-    tools = TestClient(client.app).post(f"{base}/mcp", json=call, headers=headers).json()["result"]["tools"]  # type: ignore[arg-type]
-    assert "publish" in {t["name"] for t in tools}
+    other = TestClient(client.app)  # type: ignore[arg-type]
+    assert other.post(f"{base}/mcp", json=call, headers=headers).status_code == 200
 
-    client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["content", "ai"]})
-    tools = TestClient(client.app).post(f"{base}/mcp", json=call, headers=headers).json()["result"]["tools"]  # type: ignore[arg-type]
-    assert "publish" not in {t["name"] for t in tools}
-
-    client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["content"]})
-    refused = TestClient(client.app).post(f"{base}/mcp", json=call, headers=headers)  # type: ignore[arg-type]
+    client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["accounts"]})
+    refused = other.post(f"{base}/mcp", json=call, headers=headers)
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled")
 
 
@@ -337,9 +318,9 @@ def test_defaults_for_new_workspaces(client: TestClient, app: FastAPI, owner: di
         "max_members": None,
         "max_accounts": None,
     }
-    plan = {"features": ["ai", "content"], "max_members": 3, "max_accounts": 5}
+    plan = {"features": ["accounts"], "max_members": 3, "max_accounts": 5}
     saved = client.put("/api/admin/workspace-defaults", json=plan).json()
-    assert saved == {**plan, "features": ["content", "ai"]}
+    assert saved == plan
 
     client.post(
         "/api/admin/users",
@@ -347,7 +328,7 @@ def test_defaults_for_new_workspaces(client: TestClient, app: FastAPI, owner: di
     )
 
     made = signed_in(app, "made@example.com", "made by admin 1").get("/api/workspaces").json()
-    assert made[0]["features"] == ["content", "ai"]
+    assert made[0]["features"] == ["accounts"]
     listed = client.get("/api/admin/workspaces", params={"q": "made@"}).json()
     assert [(w["name"], w["max_members"], w["max_accounts"]) for w in listed["items"]] == [
         ("Made 的工作区", 3, 5)
@@ -355,25 +336,9 @@ def test_defaults_for_new_workspaces(client: TestClient, app: FastAPI, owner: di
     assert client.get("/api/workspaces").json()[0]["features"] == ALL  # existing ones keep theirs
 
 
-def test_account_limit(client: TestClient, workspace_id: str) -> None:
-    base = f"/api/workspaces/{workspace_id}"
-    client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ALL, "max_accounts": 1})
-    assert client.post(f"{base}/accounts", json={"platform": "xiaohongshu", "name": "a"}).status_code == 201
-
-    response = client.post(f"{base}/accounts", json={"platform": "xiaohongshu", "name": "b"})
-
-    assert (response.status_code, response.json()["error"]["code"]) == (409, "account_limit")
-    imported = client.post(
-        f"{base}/accounts/import", json={"accounts": [{"platform": "douyin", "name": "c"}]}
-    ).json()
-    assert imported["created"] == [] and "最多 1 个" in imported["skipped"][0]["reason"]
-    listed = client.get("/api/admin/workspaces").json()["items"][0]
-    assert (listed["account_count"], listed["member_count"]) == (1, 1)
-
-
 def test_member_limit(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ALL, "max_members": 1})
-    token = client.post(f"/api/workspaces/{workspace_id}/invitations", json={"role": "editor"}).json()[
+    token = client.post(f"/api/workspaces/{workspace_id}/invitations", json={"role": "member"}).json()[
         "token"
     ]
 
@@ -384,7 +349,7 @@ def test_member_limit(client: TestClient, app: FastAPI, workspace_id: str) -> No
 
 
 def test_another_workspace_for_a_user(client: TestClient, app: FastAPI, workspace_id: str) -> None:
-    add_member(app, workspace_id, "lead@example.com", "editor")
+    add_member(app, workspace_id, "lead@example.com", "member")
     lead = user_row(client, "lead@example.com")
 
     made = client.post(f"/api/admin/users/{lead['id']}/workspaces", json={"name": "项目 A"})
@@ -394,7 +359,7 @@ def test_another_workspace_for_a_user(client: TestClient, app: FastAPI, workspac
     theirs = client.get("/api/admin/workspaces", params={"user": lead["id"]}).json()
     assert sorted(w["name"] for w in theirs["items"]) == ["我的工作区", "项目 A"]
     spaces = signed_in(app, "lead@example.com").get("/api/workspaces").json()
-    assert [(w["name"], w["role"]) for w in spaces] == [("我的工作区", "editor"), ("项目 A", "owner")]
+    assert [(w["name"], w["role"]) for w in spaces] == [("我的工作区", "member"), ("项目 A", "owner")]
     # The super admin who made it is not a member: it shows in the admin list, not in theirs.
     assert made.json()["id"] not in {w["id"] for w in client.get("/api/workspaces").json()}
 
@@ -403,13 +368,13 @@ def test_another_workspace_for_a_user(client: TestClient, app: FastAPI, workspac
 
 
 def test_role_presets_nest() -> None:
-    order = [Role.VIEWER, Role.EDITOR, Role.OPERATOR, Role.ADMIN, Role.OWNER]
+    order = [Role.VIEWER, Role.MEMBER, Role.ADMIN, Role.OWNER]
     for lower, higher in itertools.pairwise(order):
         assert permissions.ROLE_PERMISSIONS[lower] < permissions.ROLE_PERMISSIONS[higher]
     assert permissions.ROLE_PERMISSIONS[Role.OWNER] == {p.key for p in permissions.PERMISSIONS}
     for p in permissions.PERMISSIONS:
         assert p.domain in permissions.FEATURE_OF_DOMAIN, p.key
-    assert "publishing.publish" not in permissions.permissions_for(Role.OWNER, frozenset({Feature.CONTENT}))
+    assert "gateway.manage" not in permissions.permissions_for(Role.OWNER, frozenset({Feature.ACCOUNTS}))
     assert "workspace.members" in permissions.permissions_for(Role.ADMIN, frozenset())
 
 
@@ -418,41 +383,39 @@ def test_require_permission() -> None:
     is the route dependency, and refuses an unknown key when the route is declared."""
     user = UserOut(id=uuid.uuid4(), email="e@example.com", display_name="E", platform_role=PlatformRole.USER)
     ctx = workspace.WorkspaceContext(
-        workspace_id=uuid.uuid4(), user=user, role=Role.EDITOR, features=frozenset({Feature.CONTENT})
+        workspace_id=uuid.uuid4(), user=user, role=Role.MEMBER, features=frozenset({Feature.ACCOUNTS})
     )
-    workspace.require(ctx, "variants.write")
+    workspace.require(ctx, "instances.use")
     with pytest.raises(workspace.PermissionDenied) as denied:
         workspace.require(ctx, "workspace.members")
     assert denied.value.details == {"permission": "workspace.members"}
     with pytest.raises(workspace.FeatureDisabled):
-        workspace.require(ctx, "ai.use")
+        workspace.require(ctx, "mcp.connect")
     with pytest.raises(KeyError):
         workspace.require_permission("nothing.here")
-    assert callable(workspace.require_permission("content.write"))
+    assert callable(workspace.require_permission("accounts.read"))
 
-    # What other modules (AI capabilities, MCP) read through the service.
-    publish = workspace.permission("publishing.publish")
-    assert (publish.risk, publish.domain, publish.feature) == (
-        workspace.Risk.PUBLISH,
-        "publishing",
-        Feature.PUBLISHING,
+    # What other modules (MCP tools) read through the service.
+    manage = workspace.permission("gateway.manage")
+    assert (manage.risk, manage.domain, manage.feature) == (
+        workspace.Risk.ADMIN,
+        "gateway",
+        Feature.GATEWAY,
     )
-    assert publish in workspace.PERMISSIONS
+    assert manage in workspace.PERMISSIONS
     assert workspace.permissions_of(ctx) == permissions.permissions_for(
-        Role.EDITOR, frozenset({Feature.CONTENT})
+        Role.MEMBER, frozenset({Feature.ACCOUNTS})
     )
 
 
 def test_roles_endpoint(client: TestClient, owner: dict) -> None:
     catalogue = {p["key"]: p for p in client.get("/api/roles").json()}
 
-    assert catalogue["publishing.publish"]["roles"] == ["owner", "admin", "operator"]
-    assert catalogue["publishing.publish"]["feature"] == "publishing"
+    assert catalogue["instances.use"]["roles"] == ["owner", "admin", "member"]
+    assert catalogue["instances.use"]["feature"] == "accounts"
+    assert catalogue["gateway.read"]["feature"] == "gateway"
     assert catalogue["workspace.owner"]["roles"] == ["owner"]
     assert catalogue["audit.read"]["feature"] is None
-    # The keys the agent's capabilities are built on.
-    assert {"variants.write", "insights.read", "metrics.write"} <= catalogue.keys()
-    assert catalogue["insights.read"]["feature"] == "publishing"
 
 
 # ---------------------------------------------------------------- command line

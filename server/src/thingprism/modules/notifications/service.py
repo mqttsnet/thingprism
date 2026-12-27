@@ -1,11 +1,11 @@
 """Notifications, announcements and mail.
 
-- **Notifications** are things one member should know about (a failed publish, an account to log in
-  again, an AI task waiting for them). They come from the audit log (``audit.subscribe``) and from
-  other modules through ``notify``, in the transaction that records them. Every one lands in the
+- **Notifications** are things one member should know about (an account to sign in again, a pool that is
+  used up). Other modules send them with ``notify`` or ``notify_admins`` in the transaction that records
+  the change; member events come from the audit log (``audit.subscribe``). Every one lands in the
   member's inbox; the app polls ``pulse`` and pops up the categories the member did not mute.
 - **Mail** is one more channel: while the workspace has mail turned on, each member's notifications
-  also wait ``delay`` and go out together in one digest, so a burst of failures is one message. The
+  also wait ``delay`` and go out together in one digest, so a burst of problems is one message. The
   ``Mailer`` thread sends queued mail outside any transaction and retries a few times.
 - **Announcements** are notices with a lifetime, from workspace admins (to the workspace, a role or
   some members) and from super admins (to everyone on this server).
@@ -24,14 +24,13 @@ from sqlalchemy.orm import Session
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.schemas import Reason
 from thingprism.integrations import mail
-from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.audit.schemas import Recorded
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import PlatformRole, UserOut
-from thingprism.modules.platforms import service as platforms
-from thingprism.modules.publishing import service as publishing
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.schemas import UpdateRelease
 from thingprism.modules.workspace import service as workspace
@@ -77,7 +76,6 @@ from .schemas import (
 MAX_ATTEMPTS = 5
 RETRY_AFTER = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15), timedelta(hours=1))
 STUCK_AFTER = timedelta(minutes=10)
-RUNNER_OFFLINE_AFTER = timedelta(minutes=5)
 DIGEST_LIMIT = 30
 PERMANENT = {"recipient_refused"}
 KEEP_READ = timedelta(days=90)
@@ -86,6 +84,25 @@ PULSE_LIMIT = 10
 
 
 Status = Literal["queued", "sending", "sent", "failed"]
+
+register_reasons(
+    {
+        "note_member_joined": ("{name} 通过邀请加入了工作区", "{name} joined the workspace by invitation"),
+        "note_role_changed": (
+            "{actor} 改了你在工作区「{workspace}」的角色",
+            "{actor} changed your role in the workspace “{workspace}”",
+        ),
+        "note_role_owner": ("角色：所有者", "Role: owner"),
+        "note_role_admin": ("角色：管理员", "Role: admin"),
+        "note_role_member": ("角色：成员", "Role: member"),
+        "note_role_viewer": ("角色：只读", "Role: viewer"),
+        "note_update": ("ThingPrism {version} 可以更新了", "ThingPrism {version} is available"),
+        "note_update_how": (
+            "到「设置 → 关于」看更新内容和升级方法",
+            "See what is new and how to update in Settings → About",
+        ),
+    }
+)
 
 
 class MailFailed(AppError):
@@ -389,14 +406,23 @@ def update_preferences(
 # ---------------------------------------------------------------- notifications
 
 
+def _said(title: Reason, detail: Reason | None) -> dict[str, Any]:
+    return {
+        "title": title.text[:200],
+        "title_reason": title,
+        "detail": detail.text[:500] if detail else "",
+        "detail_reason": detail,
+    }
+
+
 def notify(
     session: Session,
     workspace_id: uuid.UUID,
     user_ids: Iterable[uuid.UUID | None],
     category: Category,
     *,
-    title: str,
-    detail: str = "",
+    title: Reason,
+    detail: Reason | None = None,
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
@@ -412,7 +438,7 @@ def notify(
         return 0
     by_mail = NotificationChannel.EMAIL in CHANNELS[category] and mail_enabled(session, workspace_id)
     prefs = _preferences(session, workspace_id, set(people)) if by_mail else {}
-    title, detail, link = title[:200], detail[:500], link[:300]
+    link = link[:300]
     for user_id in people:
         session.add(
             Notification(
@@ -420,8 +446,7 @@ def notify(
                 user_id=user_id,
                 category=category.value,
                 level=level,
-                title=title,
-                detail=detail,
+                **_said(title, detail),
                 link=link,
                 ref_id=ref_id,
             )
@@ -432,8 +457,7 @@ def notify(
                     workspace_id=workspace_id,
                     user_id=user_id,
                     category=category.value,
-                    title=title,
-                    detail=detail,
+                    **_said(title, detail),
                     link=link,
                     ref_id=ref_id,
                 )
@@ -446,8 +470,8 @@ def notify_users(
     user_ids: Iterable[uuid.UUID | None],
     category: Category,
     *,
-    title: str,
-    detail: str = "",
+    title: Reason,
+    detail: Reason | None = None,
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
@@ -463,8 +487,7 @@ def notify_users(
                 user_id=user_id,
                 category=category.value,
                 level=level,
-                title=title[:200],
-                detail=detail[:500],
+                **_said(title, detail),
                 link=link[:300],
                 ref_id=ref_id,
             )
@@ -476,8 +499,8 @@ def notify_superadmins(
     session: Session,
     category: Category,
     *,
-    title: str,
-    detail: str = "",
+    title: Reason,
+    detail: Reason | None = None,
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
@@ -499,147 +522,84 @@ def _admins(session: Session, workspace_id: uuid.UUID) -> set[uuid.UUID | None]:
     return set(workspace.member_ids(session, workspace_id, Role.ADMIN))
 
 
-def _publish_place(details: dict[str, object]) -> str:
-    platform = details.get("platform")
-    return " · ".join(
-        p
-        for p in (
-            platforms.platform_name(str(platform)) if platform else "",
-            str(details.get("account") or ""),
+def notify_admins(
+    session: Session,
+    workspace_id: uuid.UUID,
+    category: Category,
+    *,
+    title: Reason,
+    detail: Reason | None = None,
+    link: str = "",
+    ref_id: uuid.UUID | None = None,
+    level: Level = "info",
+    quiet_for: timedelta | None = None,
+) -> int:
+    """``notify`` for the admins and owners, who look after accounts, pools and proxies. With
+    ``quiet_for``, nothing is sent when the same thing (category and ``ref_id``) was told that
+    recently, so a state that is checked every few minutes is reported once."""
+    if quiet_for is not None and ref_id is not None:
+        told = session.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.workspace_id == workspace_id,
+                Notification.ref_id == ref_id,
+                Notification.category == category.value,
+                Notification.created_at > utcnow() - quiet_for,
+            )
         )
-        if p
+        if told:
+            return 0
+    return notify(
+        session,
+        workspace_id,
+        _admins(session, workspace_id),
+        category,
+        title=title,
+        detail=detail,
+        link=link,
+        ref_id=ref_id,
+        level=level,
     )
 
 
 def on_audit(session: Session, event: Recorded) -> None:
-    """Turn the audit events members care about into notifications."""
-    action = event.action
-    if action not in WATCHED:
+    """Turn the audit events about members into notifications."""
+    if event.action not in WATCHED:
         return
     ws = event.workspace_id
     details = event.details
     label = event.target_label or "未命名"
-    job_link = f"/w/{ws}/publish?job={event.target_id}" if event.target_id else f"/w/{ws}/publish"
-    if action in ("publish.failed", "publish.unknown", "publish.ready"):
-        people = _admins(session, ws)
-        if event.target_id:
-            people.add(publishing.job_creator(session, event.target_id))
-        if event.account_id:
-            people.add(accounts.account_owner(session, event.account_id))
-        category = Category.PUBLISH_PROBLEM
-        if action == "publish.failed":
-            title = f"发布失败：{label}"
-            reason = str(details.get("reason") or "")
-        elif action == "publish.ready":
-            category = Category.PUBLISH_READY
-            title = f"已填好，等你发布：{label}"
-            reason = "内容已经填进平台的发布页，核对后在平台上点发布"
-        else:
-            title = f"发布结果待确认：{label}"
-            reason = (
-                "执行中断，不确定是否已经发出，请到平台上核对"
-                if details.get("state") == "interrupted"
-                else "平台没有给出明确结果，请到平台上核对"
-            )
-        notify(
-            session,
-            ws,
-            people,
-            category,
-            title=title,
-            detail=" · ".join(p for p in (_publish_place(details), reason) if p),
-            link=job_link,
-            ref_id=event.target_id,
-            level="error" if action == "publish.failed" else "warning",
-        )
-    elif action == "publish.succeeded":
-        people: set[uuid.UUID | None] = set()
-        if event.target_id:
-            people.add(publishing.job_creator(session, event.target_id))
-        if event.account_id:
-            people.add(accounts.account_owner(session, event.account_id))
-        notify(
-            session,
-            ws,
-            people,
-            Category.PUBLISH_DONE,
-            title=f"发布成功：{label}",
-            detail=_publish_place(details),
-            link=job_link,
-            ref_id=event.target_id,
-            level="success",
-        )
-    elif action in ("account.verification_needed", "account.login_lost"):
-        people = _admins(session, ws)
-        if event.account_id:
-            people.add(accounts.account_owner(session, event.account_id))
-        verb = "需要验证" if action == "account.verification_needed" else "需要重新登录"
-        notify(
-            session,
-            ws,
-            people,
-            Category.ACCOUNT_PROBLEM,
-            title=f"账号{verb}：{label}",
-            detail=str(details.get("message") or ""),
-            link=f"/w/{ws}/accounts?account={event.account_id}" if event.account_id else f"/w/{ws}/accounts",
-            ref_id=event.account_id,
-            level="warning",
-        )
-    elif action == "publish.platform_paused":
-        # Once per pause: the pause is recorded once, however many page changes led to it.
-        platform = str(details.get("platform") or "")
-        notify(
-            session,
-            ws,
-            _admins(session, ws) - {event.actor_id},
-            Category.PLATFORM_PAUSED,
-            title=f"{platforms.platform_name(platform)}的发布队列已暂停",
-            detail=str(details.get("message") or ""),
-            link=f"/w/{ws}/publish?platform={platform}" if platform else f"/w/{ws}/publish",
-            level="error" if details.get("code") == "page_changed" else "warning",
-        )
-    elif action == "member.joined":
-        people = _admins(session, ws) - {event.target_id}
+    if event.action == "member.joined":
         role = details.get("role")
         notify(
             session,
             ws,
-            people,
+            _admins(session, ws) - {event.target_id},
             Category.MEMBER_JOINED,
-            title=f"{label} 通过邀请加入了工作区",
-            detail=f"角色：{ROLE_LABELS[Role(role)]}" if role in Role._value2member_map_ else "",
+            title=reason("note_member_joined", name=label),
+            detail=reason(f"note_role_{role}") if role in Role._value2member_map_ else None,
             link=f"/w/{ws}/settings/members",
             ref_id=event.target_id,
         )
-    elif action == "member.role_changed" and event.target_id and event.target_id != event.actor_id:
-        before, after = details.get("from"), details.get("to")
+    elif event.target_id and event.target_id != event.actor_id:
+        after = details.get("to")
         if after not in Role._value2member_map_:
             return
-        was = f"，之前是「{ROLE_LABELS[Role(before)]}」" if before in Role._value2member_map_ else ""
         name = workspace.workspace_name(session, ws)
         notify(
             session,
             ws,
             [event.target_id],
             Category.MEMBERSHIP,
-            title=f"你在工作区「{name}」的角色变为「{ROLE_LABELS[Role(after)]}」",
-            detail=f"由 {event.actor_name} 修改{was}",
+            title=reason("note_role_changed", workspace=name, actor=event.actor_name),
+            detail=reason(f"note_role_{after}"),
             link=f"/w/{ws}",
             ref_id=event.target_id,
         )
 
 
-WATCHED = {
-    "publish.failed",
-    "publish.unknown",
-    "publish.ready",
-    "publish.succeeded",
-    "account.verification_needed",
-    "account.login_lost",
-    "publish.platform_paused",
-    "member.joined",
-    "member.role_changed",
-}
+WATCHED = {"member.joined", "member.role_changed"}
 
 audit.subscribe(on_audit)
 
@@ -650,45 +610,13 @@ def on_new_release(session: Session, release: UpdateRelease) -> None:
     notify_superadmins(
         session,
         Category.SYSTEM_UPDATE,
-        title=f"ThingPrism {release.version} 可以更新了",
-        detail="到「设置 → 关于与诊断」看更新内容和升级方法",
+        title=reason("note_update", version=release.version),
+        detail=reason("note_update_how"),
         link="/w/-/settings/about",
     )
 
 
 updates.on_new_release(on_new_release)
-
-
-def check_runners(session: Session, now: datetime) -> int:
-    """Runners offline for a while, once per outage. Returns how many admins were told."""
-    count = 0
-    for workspace_id in workspace.workspace_ids(session):
-        for runner_id, name, last_seen in accounts.offline_runners(session, workspace_id, now):
-            if now - last_seen < RUNNER_OFFLINE_AFTER:
-                continue
-            told = session.scalar(
-                select(func.count())
-                .select_from(Notification)
-                .where(
-                    Notification.ref_id == runner_id,
-                    Notification.category == Category.RUNNER_OFFLINE.value,
-                    Notification.created_at > last_seen,
-                )
-            )
-            if told:
-                continue
-            count += notify(
-                session,
-                workspace_id,
-                _admins(session, workspace_id),
-                Category.RUNNER_OFFLINE,
-                title=f"执行节点离线：{name}",
-                detail="这个节点上的账号暂时不能登录和发布。检查那台电脑和网络，节点重新连上后会自动继续。",
-                link=f"/w/{workspace_id}/runners",
-                ref_id=runner_id,
-                level="warning",
-            )
-    return count
 
 
 # ---------------------------------------------------------------- inbox
@@ -708,7 +636,9 @@ def _notification_out(row: Notification) -> NotificationOut:
         category=Category(row.category),
         level=cast(Level, row.level),
         title=row.title,
+        title_reason=row.title_reason,
         detail=row.detail,
+        detail_reason=row.detail_reason,
         link=row.link,
         read=row.read_at is not None,
         created_at=row.created_at,

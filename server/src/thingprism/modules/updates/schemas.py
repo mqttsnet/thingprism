@@ -78,7 +78,4 @@ class UpdateStatus(BaseModel):
     """``latest`` is newer, but super admins chose to skip it."""
     downloads: list[UpdateDownload]
     """Desktop app only: the installers of ``latest`` for this system."""
-    remote_runners: int
-    """Runners on other computers. They have to be updated too when a release changes the runner
-    protocol, and the release notes say so."""
     release_page: str

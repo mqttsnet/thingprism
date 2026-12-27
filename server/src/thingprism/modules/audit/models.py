@@ -30,8 +30,8 @@ class AuditEvent(Base):
     proxy_id: Mapped[uuid.UUID | None]
     details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     via: Mapped[str | None] = mapped_column(String(64))
-    """What the member acted through when it was not a page: ``agent:<task>``, ``schedule:<schedule>``
-    or ``mcp:<token>`` (``thingprism.core.invocation``)."""
+    """What the member acted through when it was not a page: ``mcp:<token>``
+    (``thingprism.core.invocation``)."""
     via_label: Mapped[str | None] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

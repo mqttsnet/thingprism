@@ -16,7 +16,6 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict
 from thingprism.integrations.web import releases
 from thingprism.integrations.web.releases import Release, ReleaseError
-from thingprism.modules.accounts import service as accounts
 from thingprism.modules.identity.schemas import UserOut
 
 from .models import UpdateState
@@ -111,7 +110,6 @@ def status(session: Session, ctx: Context) -> UpdateStatus:
         update_available=newer and not skipped,
         skipped=skipped,
         downloads=_downloads(row.latest, ctx) if newer and ctx.deployment == "desktop" else [],
-        remote_runners=accounts.count_remote_runners(session),
         release_page=RELEASE_PAGE,
     )
 

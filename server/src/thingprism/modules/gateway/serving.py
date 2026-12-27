@@ -1,0 +1,284 @@
+"""Answering an application: ask an account, and the next one when it fails.
+
+A request goes to another account only while the application has received nothing; what has begun
+stays where it is, or its beginning would be said twice (``integrations.llm.exchange`` sees to that).
+The database is only touched between the steps, on other threads, and never held while a model speaks.
+"""
+
+import asyncio
+import contextlib
+import logging
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+import anyio.to_thread
+import httpx2
+from sqlalchemy.orm import Session, sessionmaker
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
+from thingprism.core.ratelimit import RateLimit
+from thingprism.core.schemas import Reason
+from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure, send
+from thingprism.integrations.llm.exchange import CODECS, Answer
+from thingprism.integrations.proxies import ProxyEndpoint
+from thingprism.modules.accounts import service as accounts
+
+from . import apps, records, routing
+from .apps import Caller, Refused
+from .reasons import reason
+from .records import Step, Story
+from .routing import Route
+
+log = logging.getLogger("thingprism.gateway")
+
+MOST_ACCOUNTS = 6
+"""How many accounts one request may try."""
+AGAIN = 2
+"""How often to ask the same account again when it only has too much to do at once."""
+AGAIN_AFTER = 1.0
+PER_MINUTE = 600
+WRONG_KEYS = 20
+CLIENTS = 32
+
+STATUS = {
+    "rate_limited": 429,
+    "quota_exhausted": 429,
+    "too_many_parallel": 429,
+    "too_long": 400,
+    "model_not_found": 404,
+    "bad_request": 400,
+    "content_refused": 400,
+}
+"""What the application sees. A refused upstream key is our problem and not the application's: 502."""
+
+
+@dataclass(slots=True)
+class Reply:
+    """What goes back over HTTP."""
+
+    status: int
+    body: dict[str, Any] | None = None
+    chunks: AsyncIterator[bytes] | None = None
+    retry_after: int | None = None
+
+
+class Gateway:
+    """One per process, kept in ``app.state.gateway``."""
+
+    def __init__(
+        self,
+        factory: sessionmaker[Session],
+        box: SecretBox,
+        *,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.transport = transport
+        """Tests put a scripted service here."""
+        self._factory = factory
+        self._box = box
+        self._clients: OrderedDict[str, httpx2.AsyncClient] = OrderedDict()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self.requests = RateLimit(PER_MINUTE, 60)
+        self.wrong_keys = RateLimit(WRONG_KEYS, 60)
+
+    # -------------------------------------------------------------- who asks
+
+    async def caller(self, key: str, client_ip: str | None) -> Caller:
+        """The application behind a key. Raises ``Refused``."""
+        place = client_ip or "?"
+        if wait := self.wrong_keys.wait(place):
+            raise Refused(reason("gateway_too_often"), 429, wait)
+
+        def look() -> Caller:
+            with self._factory() as session:
+                return apps.authenticate(session, key, client_ip)
+
+        try:
+            caller = await anyio.to_thread.run_sync(look)
+        except Refused as exc:
+            if exc.status == 401:
+                self.wrong_keys.hit(place)
+            raise
+        if wait := self.requests.wait(str(caller.app_id)):
+            raise Refused(reason("gateway_too_often"), 429, wait)
+        self.requests.hit(str(caller.app_id))
+        return caller
+
+    # -------------------------------------------------------------- the answer
+
+    async def answer(
+        self, caller: Caller, protocol: Protocol, body: dict[str, Any], headers: Mapping[str, str]
+    ) -> Reply:
+        """Never raises for anything an application or a vendor did."""
+        story = Story(caller, protocol, streamed=body.get("stream") is True)
+        try:
+            answer = await self._ask(story, body, headers)
+        except Refused as exc:
+            return await self._refuse(story, exc.reason, exc.status, exc.retry_after)
+        except RequestError as exc:
+            story.status, story.note = 400, reason("upstream_bad_request")
+            await self._write(story)
+            return Reply(400, CODECS[protocol].write_error(400, exc.message, "invalid_request"))
+        except UpstreamFailure as exc:
+            status = STATUS.get(exc.kind, 502)
+            wait = round(exc.retry_after) if exc.retry_after is not None else None
+            detail = exc.detail if not exc.switches else ""
+            return await self._refuse(story, reason(exc.reason_code), status, wait, detail)
+        except asyncio.CancelledError:
+            story.status, story.note = 499, reason("gateway_client_left")
+            with anyio.CancelScope(shield=True):
+                await self._write(story)
+            raise
+        story.outcome = answer.outcome
+        if answer.chunks is None:
+            await self._write(story)
+            return Reply(200, answer.body)
+        return Reply(200, chunks=self._passed_on(story, answer))
+
+    async def _refuse(
+        self, story: Story, why: Reason, status: int, retry_after: int | None, detail: str = ""
+    ) -> Reply:
+        story.status, story.note = status, why
+        await self._write(story)
+        message = f"{why.text}（{detail}）" if detail else why.text
+        body = CODECS[story.protocol].write_error(status, message, why.code)
+        return Reply(status, body, retry_after=retry_after)
+
+    async def _ask(self, story: Story, body: dict[str, Any], headers: Mapping[str, str]) -> Answer:
+        """The first answer. Raises ``Refused``, ``RequestError`` or the last ``UpstreamFailure``."""
+        hint = headers.get("x-claude-code-session-id") or headers.get("session_id") or ""
+        story.asked = str(body.get("model") or "")[:200]
+
+        def settle(session: Session) -> routing.Wanted:
+            apps.check_limit(session, story.caller, utcnow())
+            return routing.settle(session, story.caller, story.protocol, body, hint)
+
+        wanted = await self._with_session(settle)
+        story.model, story.conversation = wanted.model, wanted.conversation
+        last: UpstreamFailure | None = None
+        for _ in range(MOST_ACCOUNTS):
+            tried = {step.account_id for step in story.steps}
+            try:
+                route = await self._with_session(
+                    lambda session, tried=tried: routing.next_route(
+                        session, self._box, story.caller, wanted, tried, utcnow()
+                    )
+                )
+            except Refused:
+                if last is not None:
+                    raise last from None  # what the vendor said tells more than "nobody is left"
+                raise
+            step = Step(route.provider, route.account_id, route.account_name)
+            story.steps.append(step)
+            try:
+                return await self._one(route, story.protocol, body, headers)
+            except UpstreamFailure as exc:
+                step.left_because = exc.reason_code
+                if not exc.switches:
+                    raise
+                last = exc
+        assert last is not None  # noqa: S101 - the loop ran at least once
+        raise last
+
+    async def _one(
+        self, route: Route, protocol: Protocol, body: dict[str, Any], headers: Mapping[str, str]
+    ) -> Answer:
+        """Ask one account, again after a moment when it is only busy."""
+        client = self._client(route.proxy)
+        for attempt in range(AGAIN + 1):
+            try:
+                answer = await send(client, route.target, protocol, body, headers=headers)
+            except UpstreamFailure as exc:
+                if exc.kind == "too_many_parallel" and attempt < AGAIN:
+                    await asyncio.sleep(min(exc.retry_after or AGAIN_AFTER, 5.0))
+                    continue
+                if exc.switches and exc.kind != "proxy_down":  # the proxy has its own checks
+                    await self._with_session(lambda session, exc=exc: _failed(session, route, exc))
+                raise
+            await self._with_session(
+                lambda session: accounts.succeeded(session, route.account_id, route.scope)
+            )
+            return answer
+        raise AssertionError("unreachable")
+
+    async def _passed_on(self, story: Story, answer: Answer) -> AsyncIterator[bytes]:
+        assert answer.chunks is not None  # noqa: S101 - only called for streams
+        try:
+            async for chunk in answer.chunks:
+                yield chunk
+        except (asyncio.CancelledError, GeneratorExit):
+            story.status, story.note = 499, reason("gateway_client_left")
+            raise
+        finally:
+            with anyio.CancelScope(shield=True):
+                with contextlib.suppress(Exception):
+                    await answer.aclose()
+                if (failure := answer.outcome.failure) is not None:
+                    story.status, story.note = 502, reason(failure.reason_code)
+                await self._write(story)
+
+    # -------------------------------------------------------------- database and connections
+
+    async def _with_session[T](self, work: Callable[[Session], T]) -> T:
+        def run() -> T:
+            with self._factory.begin() as session:
+                return work(session)
+
+        return await anyio.to_thread.run_sync(run)
+
+    async def _write(self, story: Story) -> None:
+        """Keeping records must not cost the application its answer."""
+        try:
+            await self._with_session(lambda session: records.write(session, story))
+        except Exception:
+            log.exception("a gateway request could not be recorded")
+
+    def _client(self, proxy: ProxyEndpoint | None) -> httpx2.AsyncClient:
+        """A client per proxy, kept open, so that not every request begins with a handshake."""
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop:  # another event loop cannot use the old connections
+            self._clients.clear()
+            self._loop = loop
+        key = proxy.url if proxy is not None else ""
+        client = self._clients.pop(key, None)
+        if client is None or client.is_closed:
+            client = self.new_client(proxy)
+        self._clients[key] = client
+        if len(self._clients) > CLIENTS:
+            self._clients.popitem(last=False)  # closed when its last request is over
+        return client
+
+    def new_client(self, proxy: ProxyEndpoint | None) -> httpx2.AsyncClient:
+        """Leads through the account's proxy, and nowhere without it: the environment's own proxy
+        settings are ignored."""
+        return httpx2.AsyncClient(
+            proxy=proxy.url if proxy is not None and self.transport is None else None,
+            transport=self.transport,
+            trust_env=False,
+            limits=httpx2.Limits(max_connections=200, max_keepalive_connections=20),
+        )
+
+    async def close(self) -> None:
+        clients, self._clients = list(self._clients.values()), OrderedDict()
+        for client in clients:
+            with contextlib.suppress(Exception):
+                await client.aclose()
+
+
+def _failed(session: Session, route: Route, exc: UpstreamFailure) -> None:
+    """How long the account rests is decided there, with the same rules as for windows. What is about
+    the whole account counts for all of its models."""
+    whole = exc.kind in ("quota_exhausted", "unauthorized", "forbidden")
+    accounts.failed(
+        session,
+        route.account_id,
+        "" if whole else route.scope,
+        exc.kind,
+        utcnow(),
+        retry_after=timedelta(seconds=exc.retry_after) if exc.retry_after is not None else None,
+        resets_at=exc.resets_at,
+    )

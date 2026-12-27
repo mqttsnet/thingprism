@@ -1,368 +1,291 @@
 import enum
 import uuid
-from datetime import datetime
-from typing import Annotated, Literal
+import zoneinfo
+from datetime import date, datetime
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from thingprism.runner.protocol import InputAction
+from thingprism.core.schemas import Reason
+from thingprism.integrations.providers.base import LoginMethod, ProviderKind, QuotaWindow, Use
+
+MAX_TAGS = 20
+MAX_PROJECTS = 100
 
 
 class AccountStatus(enum.StrEnum):
-    LOGGED_OUT = "logged_out"
-    ACTIVE = "active"
-    NEEDS_VERIFICATION = "needs_verification"
-    DISABLED = "disabled"
+    OK = "ok"
+    NEEDS_LOGIN = "needs_login"
+    PAUSED = "paused"
+    UNKNOWN = "unknown"
+    """Nobody has looked yet: an imported key, for example."""
 
 
-ACCOUNT_STATUS_LABELS = {
-    AccountStatus.LOGGED_OUT: "未登录",
-    AccountStatus.ACTIVE: "正常",
-    AccountStatus.NEEDS_VERIFICATION: "需要验证",
-    AccountStatus.DISABLED: "已停用",
-}
+class QuotaOut(BaseModel):
+    windows: list[QuotaWindow]
+    source: str
+    observed_at: datetime | None
+    """When the numbers were read; ``None``: never."""
+    stale: bool
+    """Too old to act on. The numbers are still the last ones read, with their time."""
+    error: Reason | None
+    """Why the latest reading failed."""
 
 
-class ProxyKind(enum.StrEnum):
-    HTTP = "http"
-    HTTPS = "https"
-    SOCKS5 = "socks5"
+class Share(BaseModel):
+    """What the account has in common with the other accounts of the same tool on its computer."""
+
+    skills: bool = True
+    mcp: bool = True
+    history: bool = True
+    """Without it a conversation cannot go on under another account."""
 
 
-class RunnerKind(enum.StrEnum):
-    EMBEDDED = "embedded"
-    REMOTE = "remote"
+class AccountLoginOut(BaseModel):
+    """One of an account's logins: for a tool, as an API key, or on the website."""
 
-
-class LeaseHolder(enum.StrEnum):
-    JOB = "job"
-    LOGIN = "login"
-    TAKEOVER = "takeover"
-    CHECK = "check"
-
-
-class SessionKind(enum.StrEnum):
-    LOGIN = "login"
-    TAKEOVER = "takeover"
-    FINISH = "finish"
-    """Finish a post by hand after the runner filled it in (e.g. 闲鱼 listings)."""
-    CHECK = "check"
-    """Open the platform in the background and see whether the account is still signed in. Nobody
-    watches; the runner ends it on its own."""
-
-
-class SessionStatus(enum.StrEnum):
-    REQUESTED = "requested"
-    OPEN = "open"
-    CLOSED = "closed"
-    FAILED = "failed"
-
-
-# ---------------------------------------------------------------- proxies
-
-
-class ProxyIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    kind: ProxyKind = ProxyKind.HTTP
-    host: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.\-:\[\]]+$")
-    port: int = Field(ge=1, le=65535)
-    username: str | None = Field(default=None, max_length=128)
-    password: str | None = Field(default=None, max_length=256)
-    """``None`` keeps the stored password; an empty string removes it."""
-    tags: list[str] = Field(default_factory=list, max_length=20)
-
-
-class ProxyCheck(BaseModel):
-    ip: str | None
-    location: str | None
-    latency_ms: int | None
-    error: str | None
-    checked_at: datetime | None
-
-
-class ProxyOut(BaseModel):
-    id: uuid.UUID
-    name: str
-    kind: ProxyKind
-    host: str
-    port: int
-    username: str | None
-    password_hint: str | None
-    tags: list[str]
-    check: ProxyCheck
-    accounts: int
-    """Environments that use it."""
-    created_at: datetime
-
-
-# ---------------------------------------------------------------- runners
-
-
-class RunnerIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-
-
-class RunnerOut(BaseModel):
-    id: uuid.UUID
-    name: str
-    kind: RunnerKind
-    online: bool
-    last_seen_at: datetime | None
-    version: str
-    platforms: list[str]
-    browser: str | None
-    environments: int
-
-
-class RunnerCreated(RunnerOut):
-    token: str
-    """Shown once; the runner presents it as ``Authorization: Bearer <token>``."""
-
-
-# ---------------------------------------------------------------- accounts
-
-
-class EnvironmentOut(BaseModel):
-    id: uuid.UUID
-    runner_id: uuid.UUID | None
-    runner_name: str | None
-    runner_online: bool
-    proxy_id: uuid.UUID | None
-    proxy_name: str | None
-    locale: str
-    timezone: str
-    viewport_width: int
-    viewport_height: int
-    block_on_exit_change: bool
-    exit_ip: str | None
-    exit_location: str | None
-    exit_checked_at: datetime | None
-    exit_changed: bool
-    previous_exit_ip: str | None
-    last_started_at: datetime | None
-
-
-class EnvironmentUpdate(BaseModel):
-    runner_id: uuid.UUID | None = None
-    proxy_id: uuid.UUID | None = None
-    locale: str = Field(default="zh-CN", min_length=2, max_length=16)
-    timezone: str = Field(default="Asia/Shanghai", min_length=1, max_length=64)
-    viewport_width: int = Field(default=1280, ge=800, le=2560)
-    viewport_height: int = Field(default=800, ge=600, le=1600)
-    block_on_exit_change: bool = False
-
-
-class LeaseOut(BaseModel):
-    holder_kind: LeaseHolder
-    holder_id: uuid.UUID
-    holder_user_name: str | None
-    acquired_at: datetime
-    expires_at: datetime | None
-
-
-class AccountIn(BaseModel):
-    platform: str = Field(min_length=1, max_length=32)
-    name: str = Field(min_length=1, max_length=80)
-    platform_uid: str | None = Field(default=None, max_length=128)
-    tags: list[str] = Field(default_factory=list, max_length=20)
-    owner_id: uuid.UUID | None = None
-    notes: str = Field(default="", max_length=500)
-    proxy_id: uuid.UUID | None = None
-    runner_id: uuid.UUID | None = None
-
-
-class AccountUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
-    platform_uid: str | None = Field(default=None, max_length=128)
-    tags: list[str] | None = Field(default=None, max_length=20)
-    owner_id: uuid.UUID | None = None
-    notes: str | None = Field(default=None, max_length=500)
-    disabled: bool | None = None
+    account_id: uuid.UUID
+    provider: str
+    use: Use
+    email: str | None
+    plan: str | None
+    status: AccountStatus
+    status_reason: Reason | None
+    quota: QuotaOut | None
+    pool_id: uuid.UUID | None
+    is_default: bool
 
 
 class AccountOut(BaseModel):
+    """A person's account at a vendor. ``id``, ``provider``, the status and the quota are those of the
+    login that was added first; ``logins`` has all of them."""
+
     id: uuid.UUID
-    platform: str
+    vendor_id: str
+    logins: list[AccountLoginOut]
+    provider: str
+    kind: ProviderKind
+    use: Use
+    login_method: LoginMethod
     name: str
-    platform_uid: str | None
-    official: bool
-    """Published through the platform's official API: authorized instead of logged in, no browser."""
-    status: AccountStatus
-    status_label: str
-    status_reason: str | None
+    email: str | None
+    plan: str | None
+    expires_on: date | None
     tags: list[str]
-    owner_id: uuid.UUID | None
-    owner_name: str | None
-    notes: str
-    paused: bool
-    paused_reason: str | None
-    last_login_at: datetime | None
-    last_checked_at: datetime | None
-    """When a login check last finished (whatever it found)."""
-    checking: bool
-    """A login check is waiting for its runner or running."""
-    environment: EnvironmentOut
-    lease: LeaseOut | None
-    can_use: bool
-    """The member may publish, log in and take over with it."""
-    grants: list[uuid.UUID] | None
-    """Members allowed to use it; only shown to admins."""
+    note: str
+    status: AccountStatus
+    status_reason: Reason | None
+    is_default: bool
+    pool_id: uuid.UUID | None
+    proxy_id: uuid.UUID | None
+    device_id: uuid.UUID | None
+    timezone: str | None
+    """``None``: follows the proxy's exit. ``device``: follows the computer. Else an IANA name."""
+    locale: str | None
+    cli_timezone: bool
+    share: Share
+    options: dict[str, Any]
+    quota: QuotaOut | None
+    """``None``: the provider reports none."""
+    cooldown_until: datetime | None
+    cooldown_reason: Reason | None
+    key_hint: str | None
+    base_url: str | None
+    has_otp: bool
+    identity_hint: str | None
+    environment_note: Reason | None
+    projects: list[str]
+    last_used_at: datetime | None
     created_at: datetime
 
 
-class AccountImportRow(AccountIn):
-    row: int | None = Field(default=None, ge=1)
-    """Where the account was in the pasted table or file, as a spreadsheet numbers rows. Only echoed
-    back on a skipped row, so the person can find and fix it."""
+def _clean(values: list[str], limit: int) -> list[str]:
+    seen = dict.fromkeys(v.strip() for v in values if v.strip())
+    return list(seen)[:limit]
 
 
-class AccountImport(BaseModel):
-    accounts: list[AccountImportRow] = Field(min_length=1, max_length=200)
+class AccountIn(BaseModel):
+    """A new account with an API key. Every other kind is added by signing in (``POST /sign-ins``)."""
+
+    provider: str = Field(max_length=40)
+    name: str = Field(default="", max_length=80)
+    api_key: str = Field(default="", max_length=1000)
+    """Empty only where the service wants none, such as a model on this computer."""
+    base_url: str | None = Field(default=None, max_length=2048)
+    proxy_id: uuid.UUID | None = None
+    pool_id: uuid.UUID | None = None
+    tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
+    note: str = Field(default="", max_length=500)
 
 
-class AccountSkip(BaseModel):
-    platform: str
-    name: str
-    reason: str
-    row: int | None = None
-    """The row number sent with the account, if any."""
+class AccountUpdate(BaseModel):
+    """What is given changes; the rest stays. ``null`` clears where that means something."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    plan: str | None = Field(default=None, max_length=40)
+    expires_on: date | None = None
+    tags: list[str] | None = Field(default=None, max_length=MAX_TAGS)
+    note: str | None = Field(default=None, max_length=500)
+    paused: bool | None = None
+    proxy_id: uuid.UUID | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    locale: str | None = Field(
+        default=None, max_length=16, pattern=r"^(device|[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*)$"
+    )
+    cli_timezone: bool | None = None
+    share: Share | None = None
+    projects: list[str] | None = Field(default=None, max_length=MAX_PROJECTS)
+    options: dict[str, Any] | None = None
+    api_key: str | None = Field(default=None, min_length=1, max_length=1000)
+    base_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("tags", "projects")
+    @classmethod
+    def _no_blanks(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _clean(value, MAX_PROJECTS)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, value: str | None) -> str | None:
+        if value in (None, "device"):
+            return value
+        try:
+            zoneinfo.ZoneInfo(value)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            raise ValueError("没有这个时区") from None
+        return value
 
 
-class AccountImportResult(BaseModel):
-    created: list[AccountOut]
-    skipped: list[AccountSkip]
-    """Rows for accounts already there (same platform and name, or same platform ID), repeated in
-    the list, or refused, each with the reason."""
-
-
-class GrantsUpdate(BaseModel):
-    user_ids: list[uuid.UUID] = Field(max_length=500)
-
-
-class PauseIn(BaseModel):
-    reason: str = Field(default="", max_length=300)
-
-
-# ---------------------------------------------------------------- batch changes
-
-
-class BatchPause(BaseModel):
-    action: Literal["pause"]
-    reason: str = Field(default="", max_length=300)
-
-
-class BatchResume(BaseModel):
-    action: Literal["resume"]
-
-
-class BatchTags(BaseModel):
-    action: Literal["add_tags", "remove_tags"]
-    tags: list[str] = Field(min_length=1, max_length=20)
-
-
-class BatchOwner(BaseModel):
-    action: Literal["set_owner"]
-    owner_id: uuid.UUID | None
-    """``null`` clears the owner."""
-
-
-class BatchProxy(BaseModel):
-    action: Literal["set_proxy"]
-    proxy_id: uuid.UUID | None
-    """``null`` connects directly from the runner's network."""
-
-
-class BatchRunner(BaseModel):
-    action: Literal["set_runner"]
-    runner_id: uuid.UUID
-
-
-class BatchGrants(BaseModel):
-    action: Literal["grant", "revoke"]
-    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
-
-
-class BatchDelete(BaseModel):
-    action: Literal["delete"]
-
-
-class BatchCheck(BaseModel):
-    action: Literal["check_login"]
-    """Start a login check on each account; the results arrive in the accounts' status."""
-
-
-BatchChange = Annotated[
-    BatchPause
-    | BatchResume
-    | BatchTags
-    | BatchOwner
-    | BatchProxy
-    | BatchRunner
-    | BatchGrants
-    | BatchDelete
-    | BatchCheck,
-    Field(discriminator="action"),
+BatchAction = Literal[
+    "pause", "resume", "delete", "refresh", "set_proxy", "set_pool", "add_tag", "remove_tag"
 ]
-
-OPERATOR_BATCH_ACTIONS = frozenset({"pause", "resume", "check_login"})
-"""What an operator may do to several accounts at once; everything else needs an admin."""
 
 
 class AccountBatch(BaseModel):
-    account_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
-    change: BatchChange
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    action: BatchAction
+    value: str | None = Field(default=None, max_length=80)
+    """The proxy's or pool's ID (``null``: none), or the tag."""
 
 
-class BatchSkip(BaseModel):
-    account_id: uuid.UUID
-    name: str
-    reason: str
+class Skipped(BaseModel):
+    id: uuid.UUID
+    reason: Reason
 
 
 class AccountBatchResult(BaseModel):
     done: list[uuid.UUID]
-    skipped: list[BatchSkip]
-    """Accounts left as they were, each with the reason (busy, not granted, a job waiting for review…)."""
+    skipped: list[Skipped]
 
 
-class ProxyImport(BaseModel):
-    proxies: list[ProxyIn] = Field(min_length=1, max_length=200)
+class AccountImport(BaseModel):
+    text: str = Field(min_length=1, max_length=200_000)
+    """One account per line, or a CSV with a header, such as our own export. See ``transfer``."""
 
 
-class ProxySkip(BaseModel):
-    address: str
-    reason: str
+class ImportSkipped(BaseModel):
+    line: int
+    reason: Reason
 
 
-class ProxyImportResult(BaseModel):
-    created: list[ProxyOut]
-    skipped: list[ProxySkip]
-    """Lines already saved (same type, address and user) or refused, each with the reason."""
+class AccountImportResult(BaseModel):
+    created: list[AccountOut]
+    skipped: list[ImportSkipped]
 
 
-# ---------------------------------------------------------------- browser sessions
+# ---------------------------------------------------------------- signing in
+
+SignInStateName = Literal[
+    "starting", "waiting_browser", "waiting_paste", "waiting_code", "checking", "done", "failed", "cancelled"
+]
 
 
-class SessionStart(BaseModel):
-    kind: SessionKind = SessionKind.LOGIN
+class SignInCreate(BaseModel):
+    provider: str = Field(max_length=40)
+    method: LoginMethod
+    name: str = Field(default="", max_length=80)
+    pool_id: uuid.UUID | None = None
+    proxy_id: uuid.UUID | None = None
+    device_id: uuid.UUID | None = None
+    """``None``: this server's own computer."""
+    account_id: uuid.UUID | None = None
+    """Sign this account in again; with another provider of the same vendor: add that login to it."""
+    api_key: str | None = Field(default=None, max_length=1000)
+    base_url: str | None = Field(default=None, max_length=2048)
 
 
-class BrowserSessionOut(BaseModel):
+class SignInPaste(BaseModel):
+    text: str = Field(min_length=1, max_length=8192)
+
+
+class SignInOut(BaseModel):
     id: uuid.UUID
-    account_id: uuid.UUID
-    kind: SessionKind
-    status: SessionStatus
+    provider: str
+    method: LoginMethod
+    state: SignInStateName
     url: str | None
-    started_by_name: str | None
-    created_at: datetime
-    opened_at: datetime | None
-    ended_at: datetime | None
-    end_reason: str | None
-    logged_in: bool | None
-    page_title: str | None = None
-    """What the runner's page shows now (from the latest frame)."""
-    frame_seq: int = 0
+    user_code: str | None
+    message: Reason | None
+    account_id: uuid.UUID
+    expires_at: datetime
+    trace_id: str | None
 
 
-class InputBatch(BaseModel):
-    actions: list[InputAction] = Field(min_length=1, max_length=50)
+class ExistingSignInOut(BaseModel):
+    """A sign-in that is already on a computer, made by the official program."""
+
+    device_id: uuid.UUID
+    provider: str
+    email: str | None
+    identity_hint: str | None
+    plan: str | None
+    account_id: uuid.UUID | None
+    """The account in the list that uses it."""
+
+
+# ---------------------------------------------------------------- one-time codes, actions, settings
+
+
+class OtpIn(BaseModel):
+    secret: str = Field(min_length=8, max_length=1000)
+    """The secret in base32, or the ``otpauth://`` address inside the QR code."""
+
+
+class OtpCode(BaseModel):
+    code: str
+    seconds_left: int
+
+
+class ActionOut(BaseModel):
+    """Something only this provider offers."""
+
+    name: str
+    label: str
+    risk: Literal["low", "high"]
+
+
+class ActionIn(BaseModel):
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ActionRun(BaseModel):
+    state: Literal["done", "running"]
+    """``running``: the computer is at it; how it ended is in the trace."""
+    message: Reason | None
+    result: dict[str, Any]
+    trace_id: str
+
+
+class AccountSettingsIO(BaseModel):
+    quota_refresh_minutes: int = Field(default=5, ge=5, le=60)
+    """How often the quota of an account in use is read. Others are read half as often."""
+    low_quota_percent: int = Field(default=15, ge=1, le=50)
+    """Tell the admins when an account that is in no pool falls below it."""
+
+
+class VendorOut(BaseModel):
+    id: str
+    name: str
+    icon: str
+    region: Literal["intl", "cn"]
+    order: int

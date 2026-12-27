@@ -29,7 +29,7 @@ def list_events(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AuditPage:
     """The workspace's audit log, newest first. Admins only. ``source`` keeps what members did on the
-    pages (``member``) or what was done through the AI assistant, a schedule or MCP."""
+    pages (``member``) or what was done through MCP."""
     return service.list_events(
         session,
         ctx,

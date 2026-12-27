@@ -1,0 +1,351 @@
+"""Counting tokens: taking in reports without counting anything twice, and adding them up.
+
+**Once.** A report is known by who reports it and its ID; the last report of the same answer wins. A
+tool that runs through the gateway is seen by both: then the gateway's row counts, and takes from the
+tool's row what only that knows (the project, the window).
+
+**Whose day.** Rows carry the quarter of an hour they fall in. A day in any time zone is a run of
+quarters, so the database adds up quarters and only the last step knows the reader's zone.
+"""
+
+import csv
+import io
+import uuid
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
+
+from thingprism.core.db import utcnow
+from thingprism.core.errors import AppError
+from thingprism.core.schemas import TokenCount
+
+from .models import UsageRecord
+from .schemas import MemberUsage, UsageOut, UsagePoint, UsageReport, UsageRow
+
+QUARTER = 900
+HOURS_PER_BAR = 4
+"""Today is shown in bars of four hours."""
+MAX_ROWS = 200
+"""Of each breakdown; the rest is still in the totals."""
+CLASSES = ("input", "cache_read", "cache_write", "output", "reasoning", "total")
+FILLED_FROM_TOOL = ("project", "conversation_id", "instance_id", "device_id", "user_id", "account_id")
+
+
+# ---------------------------------------------------------------- taking in
+
+
+def record(session: Session, workspace_id: uuid.UUID, reports: Iterable[UsageReport]) -> int:
+    """Take in reports; sending the same ones again changes nothing. Returns how many were new."""
+    latest = {(r.source, r.provider, r.external_id): r for r in reports}
+    if not latest:
+        return 0
+    known = _known(session, workspace_id, list(latest.values()))
+    new = 0
+    for key, report in latest.items():
+        row = known.get(key)
+        if row is None:
+            row = UsageRecord(workspace_id=workspace_id, source=key[0], provider=key[1], external_id=key[2])
+            session.add(row)
+            new += 1
+        _fill(row, report)
+    session.flush()
+    _merge(session, workspace_id, {r.response_id or r.external_id for r in latest.values()})
+    return new
+
+
+def _known(
+    session: Session, workspace_id: uuid.UUID, reports: Sequence[UsageReport]
+) -> dict[tuple[str, str, str], UsageRecord]:
+    out: dict[tuple[str, str, str], UsageRecord] = {}
+    ids = [r.external_id for r in reports]
+    for start in range(0, len(ids), 500):  # SQLite allows only so many parameters
+        for row in session.scalars(
+            select(UsageRecord).where(
+                UsageRecord.workspace_id == workspace_id,
+                UsageRecord.external_id.in_(ids[start : start + 500]),
+            )
+        ):
+            out[row.source, row.provider, row.external_id] = row
+    return out
+
+
+def _fill(row: UsageRecord, report: UsageReport) -> None:
+    tokens = report.tokens
+    row.response_id = report.response_id or report.external_id
+    row.account_id = report.account_id
+    row.user_id = report.user_id
+    row.device_id = report.device_id
+    row.instance_id = report.instance_id
+    row.model = report.model[:120]
+    row.project = report.project[:500]
+    row.conversation_id = report.conversation_id[:200]
+    row.at = report.at
+    row.slot = int(report.at.timestamp()) // QUARTER
+    row.known = tokens is not None
+    count = tokens or TokenCount()
+    row.input, row.cache_read, row.cache_write = count.input, count.cache_read, count.cache_write
+    row.output, row.reasoning = count.output, count.reasoning
+    # Worked out here, not believed: a wrong total would never be noticed in a sum.
+    row.total = count.input + count.cache_read + count.cache_write + count.output
+    row.raw = report.raw
+    row.recorded_at = utcnow()
+
+
+def _merge(session: Session, workspace_id: uuid.UUID, response_ids: set[str]) -> None:
+    """Where the gateway and a tool report the same answer, the gateway's row counts."""
+    ids = sorted(response_ids)
+    for start in range(0, len(ids), 500):
+        pairs: dict[str, dict[str, UsageRecord]] = {}
+        for row in session.scalars(
+            select(UsageRecord).where(
+                UsageRecord.workspace_id == workspace_id,
+                UsageRecord.response_id.in_(ids[start : start + 500]),
+            )
+        ):
+            pairs.setdefault(row.response_id, {})[row.source] = row
+        for pair in pairs.values():
+            gateway, tool = pair.get("gateway"), pair.get("tool")
+            if gateway is None or tool is None:
+                continue
+            tool.superseded = True
+            for name in FILLED_FROM_TOOL:
+                setattr(gateway, name, getattr(gateway, name) or getattr(tool, name))
+    session.flush()
+
+
+# ---------------------------------------------------------------- adding up
+
+
+@dataclass(slots=True)
+class _Sum:
+    requests: int = 0
+    unknown: int = 0
+    input: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+    output: int = 0
+    reasoning: int | None = None
+
+    def add(self, row: Any) -> None:
+        self.requests += row.requests
+        self.unknown += row.requests - row.known
+        self.input += row.input
+        self.cache_read += row.cache_read
+        self.cache_write += row.cache_write
+        self.output += row.output
+        if row.reasoning is not None:
+            self.reasoning = (self.reasoning or 0) + row.reasoning
+
+    def tokens(self) -> TokenCount:
+        return TokenCount.of(
+            input=self.input,
+            cache_read=self.cache_read,
+            cache_write=self.cache_write,
+            output=self.output,
+            reasoning=self.reasoning,
+        )
+
+
+_SUMS = (
+    func.count().label("requests"),
+    func.sum(UsageRecord.known.cast(UsageRecord.slot.type)).label("known"),
+    func.sum(UsageRecord.input).label("input"),
+    func.sum(UsageRecord.cache_read).label("cache_read"),
+    func.sum(UsageRecord.cache_write).label("cache_write"),
+    func.sum(UsageRecord.output).label("output"),
+    func.sum(UsageRecord.reasoning).label("reasoning"),
+)
+
+
+BREAKDOWNS = (UsageRecord.account_id, UsageRecord.project, UsageRecord.model, UsageRecord.device_id)
+
+
+@dataclass(frozen=True, slots=True)
+class Names:
+    """What the breakdowns call their rows. The page's route collects them from the other modules."""
+
+    accounts: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
+    """Account -> (name, provider)."""
+    devices: dict[uuid.UUID, str] = field(default_factory=dict)
+
+
+def zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise AppError("没有这个时区", code="time_zone_unknown") from None
+
+
+def report(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    days: int,
+    tz: ZoneInfo,
+    names: Names,
+    account_id: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> UsageOut:
+    """Usage of the last ``days`` days, today included, in the reader's days."""
+    now = now or utcnow()
+    bars = _bars(days, now.astimezone(tz).date(), tz)
+    first = int(bars[0][0].timestamp()) // QUARTER
+
+    def query(*columns: Any) -> Select[*tuple[Any, ...]]:
+        chosen = select(*columns, *_SUMS).where(
+            UsageRecord.workspace_id == workspace_id,
+            UsageRecord.slot >= first,
+            UsageRecord.superseded.is_(False),
+        )
+        if account_id is not None:
+            chosen = chosen.where(UsageRecord.account_id == account_id)
+        return chosen.group_by(*columns)
+
+    # Two passes over the records, however many breakdowns there are: one by time, one by everything else.
+    total = _Sum()
+    newest: datetime | None = None
+    points = [(start, label, _Sum(), {}) for start, label in bars]
+    edges = [int(start.timestamp()) // QUARTER for start, _ in bars]
+    at = 0
+    by_time = query(UsageRecord.slot, UsageRecord.provider).order_by(UsageRecord.slot)
+    for row in session.execute(by_time.add_columns(func.max(UsageRecord.recorded_at).label("newest"))):
+        while at + 1 < len(edges) and row.slot >= edges[at + 1]:
+            at += 1
+        total.add(row)
+        newest = max(newest, row.newest) if newest else row.newest
+        _, _, bar, providers = points[at]
+        bar.add(row)
+        providers[row.provider] = providers.get(row.provider, 0) + _tokens(row)
+
+    found = session.execute(query(*BREAKDOWNS, UsageRecord.provider)).all()
+
+    def rows(column: InstrumentedAttribute[Any], name: Any) -> list[UsageRow]:
+        return _rows(found, column.key, name)
+
+    return UsageOut(
+        total=total.tokens(),
+        requests=total.requests,
+        unknown_requests=total.unknown,
+        updated_at=newest,
+        series=[
+            UsagePoint(at=start.astimezone(UTC), label=label, total=bar.tokens(), by_provider=providers)
+            for start, label, bar, providers in points
+        ],
+        by_account=rows(UsageRecord.account_id, lambda key: names.accounts.get(key, ("", None))[0]),
+        by_project=rows(UsageRecord.project, _folder),
+        by_model=rows(UsageRecord.model, str),
+        by_device=rows(UsageRecord.device_id, lambda key: names.devices.get(key, "")),
+    )
+
+
+def _tokens(row: Any) -> int:
+    return row.input + row.cache_read + row.cache_write + row.output
+
+
+def _rows(found: Sequence[Any], column: str, name: Any) -> list[UsageRow]:
+    """One line per key. A project or model used through several providers is one line without one."""
+    sums: dict[Any, _Sum] = {}
+    providers: dict[Any, set[str]] = {}
+    for row in found:
+        key = getattr(row, column) or None
+        sums.setdefault(key, _Sum()).add(row)
+        providers.setdefault(key, set()).add(row.provider)
+    out = [
+        UsageRow(
+            id=str(key) if key is not None else None,
+            name=name(key) if key is not None else "",
+            provider=next(iter(providers[key])) if len(providers[key]) == 1 else None,
+            total=s.tokens(),
+            requests=s.requests,
+        )
+        for key, s in sums.items()
+    ]
+    return sorted(out, key=lambda r: (-r.total.total, -r.requests, r.name))[:MAX_ROWS]
+
+
+def _folder(path: str) -> str:
+    """``~/code/shop-api`` is called ``shop-api``."""
+    return path.replace("\\", "/").rstrip("/").rpartition("/")[2] or path
+
+
+def _bars(days: int, today: date, tz: ZoneInfo) -> list[tuple[datetime, str]]:
+    """Where each bar begins, in the reader's zone, and what is written under it. Midnights are taken
+    from the calendar, so a day with a clock change is as long as it really is."""
+
+    def midnight(day: date) -> datetime:
+        return datetime.combine(day, time(), tz)
+
+    if days == 1:
+        start = midnight(today)
+        hours = [start + timedelta(hours=h) for h in range(0, 24, HOURS_PER_BAR)]
+        return [(h, f"{h:%H:%M}") for h in hours]
+    every = 1 if days <= 14 else 7
+    first = [today - timedelta(days=d) for d in range(days - 1, -1, -every)]
+    return [(midnight(day), f"{day:%m-%d}") for day in first]
+
+
+def tokens_this_month(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[uuid.UUID, int]:
+    """Each member's tokens in this calendar month (UTC)."""
+    start = datetime(now.year, now.month, 1, tzinfo=UTC)
+    rows = session.execute(
+        select(UsageRecord.user_id, func.sum(UsageRecord.total))
+        .where(
+            UsageRecord.workspace_id == workspace_id,
+            UsageRecord.slot >= int(start.timestamp()) // QUARTER,
+            UsageRecord.superseded.is_(False),
+            UsageRecord.user_id.is_not(None),
+        )
+        .group_by(UsageRecord.user_id)
+    )
+    return {user_id: int(total or 0) for user_id, total in rows if user_id is not None}
+
+
+def by_member(session: Session, workspace_id: uuid.UUID) -> list[MemberUsage]:
+    used = tokens_this_month(session, workspace_id, utcnow())
+    return [MemberUsage(user_id=u, tokens=n) for u, n in sorted(used.items(), key=lambda i: -i[1])]
+
+
+def export(session: Session, workspace_id: uuid.UUID, *, days: int, tz: ZoneInfo, names: Names) -> str:
+    """A CSV: one line per day, account, project and model, days in the reader's zone."""
+    start = _bars(max(days, 2), utcnow().astimezone(tz).date(), tz)[0][0]
+    columns = (
+        UsageRecord.slot,
+        UsageRecord.account_id,
+        UsageRecord.provider,
+        UsageRecord.project,
+        UsageRecord.model,
+    )
+    found = session.execute(
+        select(*columns, *_SUMS)
+        .where(
+            UsageRecord.workspace_id == workspace_id,
+            UsageRecord.slot >= int(start.timestamp()) // QUARTER,
+            UsageRecord.superseded.is_(False),
+        )
+        .group_by(*columns)
+    )
+    lines: dict[tuple[str, ...], _Sum] = {}
+    for row in found:
+        day = datetime.fromtimestamp(row.slot * QUARTER, tz).date().isoformat()
+        account = names.accounts.get(row.account_id, ("", ""))[0] if row.account_id else ""
+        lines.setdefault((day, account, row.provider, row.project, row.model), _Sum()).add(row)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(
+        ("day", "account", "provider", "project", "model", "requests", "unknown_requests", *CLASSES)
+    )
+    for key, s in sorted(lines.items()):
+        t = s.tokens()
+        reasoning = "" if t.reasoning is None else t.reasoning
+        counts = (t.input, t.cache_read, t.cache_write, t.output, reasoning, t.total)
+        writer.writerow((*map(_cell, key), s.requests, s.unknown, *counts))
+    return "\ufeff" + out.getvalue()
+
+
+def _cell(text: str) -> str:
+    return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text

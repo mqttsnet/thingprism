@@ -1,488 +1,409 @@
-"""Members and invitations, proxies, and the browser viewer (login and takeover sessions)."""
+"""The list of accounts (modules/accounts): changing, batches, import and export, one-time codes,
+default and projects, resting after errors, who may use what, and actions of a provider."""
 
-import socket
-import threading
+import csv
+import io
+import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-import httpx2
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy import select, update
 
 from thingprism.core.db import utcnow
-from thingprism.integrations import proxies
-from thingprism.modules.accounts import service as accounts
-from thingprism.modules.accounts.models import BrowserSession, Environment, Runner
-from thingprism.modules.dispatch import service as dispatch
-from thingprism.modules.workspace.models import Invitation, Workspace
-from thingprism.runner.protocol import Hello
+from thingprism.core.errors import Conflict
+from thingprism.core.reasons import reason
+from thingprism.integrations.providers.base import Action, ActionResult, LoginMethod
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import otp, service, transfer
+from thingprism.modules.accounts.cooldown import ErrorKind, rest
+from thingprism.modules.accounts.schemas import AccountStatus
+from thingprism.modules.workspace import service as workspace
 
-from .conftest import MEMBER_PASSWORD, add_member, login_as
-from .test_publishing import FakeRunner
+from .conftest import add_member, login_as
+from .hub import BAD_KEY, GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
 
-# ---------------------------------------------------------------- members and invitations
-
-
-def _invite(client: TestClient, workspace_id: str, **body: Any) -> dict[str, Any]:
-    response = client.post(f"/api/workspaces/{workspace_id}/invitations", json=body)
-    assert response.status_code == 201, response.text
-    return response.json()
+NOW = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
 
 
-def test_an_invitation_link_creates_the_account_and_joins(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    invitation = _invite(client, workspace_id, role="operator", note="运营小王")
-    assert invitation["status"] == "pending" and len(invitation["token"]) > 20
-    listed = client.get(f"/api/workspaces/{workspace_id}/invitations").json()
-    assert "token" not in listed[0]
+def ids(result: list[dict[str, Any]]) -> list[str]:
+    return [a["id"] for a in result]
 
-    visitor = TestClient(app)
-    info = visitor.get(f"/api/invitations/{invitation['token']}").json()
-    assert info["role"] == "operator" and info["inviter_name"] == "Owner" and info["status"] == "pending"
-    missing = visitor.post(f"/api/invitations/{invitation['token']}/accept", json={})
-    assert missing.status_code == 400 and missing.json()["error"]["code"] == "account_required"
-    joined = visitor.post(
-        f"/api/invitations/{invitation['token']}/accept",
-        json={"email": "Wang@Example.com", "display_name": "小王", "password": MEMBER_PASSWORD},
+
+# ---------------------------------------------------------------- the list and changes
+
+
+def test_what_is_given_changes_and_the_rest_stays(hub: Hub) -> None:
+    account = hub.account(note="旧备注", plan="Pro")
+    path = f"/accounts/{account}"
+
+    out = hub.call(
+        "PATCH", path, json={"name": " 主力 ", "tags": ["重要", "", "重要"], "expires_on": "2027-01-31"}
     )
-    assert joined.status_code == 200, joined.text
-    assert joined.json()["role"] == "operator"
-    # The new account is logged in.
-    assert visitor.get("/api/auth/me").json()["email"] == "wang@example.com"
 
-    again = TestClient(app).post(
-        f"/api/invitations/{invitation['token']}/accept",
-        json={"email": "other@example.com", "display_name": "x", "password": MEMBER_PASSWORD},
-    )
-    assert again.status_code == 410 and again.json()["error"]["details"] == {"status": "accepted"}
-    members = {m["email"]: m["role"] for m in client.get(f"/api/workspaces/{workspace_id}/members").json()}
-    assert members["wang@example.com"] == "operator"
-    actions = [e["action"] for e in client.get(f"/api/workspaces/{workspace_id}/audit").json()["items"]]
-    assert actions[:2] == ["member.joined", "member.invited"]
-
-
-def test_invitations_for_one_email_expire_and_can_be_revoked(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
-    for_bob = _invite(client, workspace_id, role="editor", email="bob@example.com")
-    stranger = TestClient(app).post(
-        f"/api/invitations/{for_bob['token']}/accept",
-        json={"email": "eve@example.com", "display_name": "Eve", "password": MEMBER_PASSWORD},
-    )
-    assert stranger.status_code == 403 and stranger.json()["error"]["code"] == "invitation_email_mismatch"
-
-    # A logged-in member of the workspace is already in.
-    member = TestClient(app)
-    login_as(member, "editor@example.com")
-    open_invite = _invite(client, workspace_id, role="viewer")
-    assert member.post(f"/api/invitations/{open_invite['token']}/accept", json={}).status_code == 409
-
-    revoked = client.delete(f"/api/workspaces/{workspace_id}/invitations/{open_invite['id']}")
-    assert revoked.json()["status"] == "revoked"
-    assert TestClient(app).get(f"/api/invitations/{open_invite['token']}").json()["status"] == "revoked"
-
-    with app.state.session_factory.begin() as session:
-        session.execute(update(Invitation).values(expires_at=utcnow() - timedelta(minutes=1)))
-    assert TestClient(app).get(f"/api/invitations/{for_bob['token']}").json()["status"] == "expired"
-    assert TestClient(app).get("/api/invitations/not-a-token").status_code == 404
-
-
-def test_only_owners_hand_out_admin_and_the_last_owner_stays(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    add_member(app, workspace_id, "admin@example.com", "admin")
-    add_member(app, workspace_id, "op@example.com", "operator")
-    ids = {m["email"]: m["user_id"] for m in client.get(f"/api/workspaces/{workspace_id}/members").json()}
-    owner_id = ids["owner@example.com"]
-    last = client.patch(f"/api/workspaces/{workspace_id}/members/{owner_id}", json={"role": "admin"})
-    assert last.status_code == 409 and last.json()["error"]["code"] == "last_owner"
-
-    admin = TestClient(app)
-    login_as(admin, "admin@example.com")
-    base = f"/api/workspaces/{workspace_id}"
-    assert admin.post(f"{base}/invitations", json={"role": "admin"}).status_code == 403
-    assert admin.post(f"{base}/invitations", json={"role": "operator"}).status_code == 201
-    assert admin.patch(f"{base}/members/{ids['op@example.com']}", json={"role": "editor"}).status_code == 200
-    assert admin.delete(f"{base}/members/{owner_id}").status_code == 403
-
-    viewer = TestClient(app)
-    login_as(viewer, "op@example.com")
-    assert viewer.get(f"{base}/invitations").status_code == 403
-
-
-def test_removing_a_member_drops_their_account_grants(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    base = f"/api/workspaces/{workspace_id}"
-    add_member(app, workspace_id, "op@example.com", "operator")
-    op_id = next(m["user_id"] for m in client.get(f"{base}/members").json() if m["email"] == "op@example.com")
-    account = client.post(f"{base}/accounts", json={"platform": "douyin", "name": "主号"}).json()
+    assert (out["name"], out["tags"], out["expires_on"]) == ("主力", ["重要"], "2027-01-31")
+    assert (out["note"], out["plan"], out["timezone"]) == ("旧备注", "Pro", None)
+    out = hub.call("PATCH", path, json={"timezone": "America/New_York", "locale": "en-US", "plan": None})
+    assert (out["timezone"], out["locale"], out["plan"]) == ("America/New_York", "en-US", None)
+    assert out["environment_note"]["code"] == "env_region_changed"
+    assert hub.call("PATCH", path, json={"timezone": None})["timezone"] is None
+    assert hub.refused("PATCH", path, json={"timezone": "Mars/Base"})["status"] == 422
     assert (
-        client.put(f"{base}/accounts/{account['id']}/grants", json={"user_ids": [op_id]}).status_code == 200
+        hub.call("PATCH", path, json={"share": {"skills": True, "mcp": False, "history": True}})["share"][
+            "mcp"
+        ]
+        is False
     )
-    assert client.delete(f"{base}/members/{op_id}").status_code == 204
-    assert client.get(f"{base}/accounts/{account['id']}").json()["grants"] == []
+    fields = [e["details"].get("fields") for e in hub.call("GET", "/audit")["items"]]
+    assert ["expires_on", "name", "tags"] in fields, "recorded by name, never with values"
 
 
-# ---------------------------------------------------------------- proxies
+def test_unknown_quota_is_null_and_stays_so(hub: Hub) -> None:
+    account = hub.account()
+    out = hub.call("GET", f"/accounts/{account}")
+    assert out["quota"] is None and out["cooldown_until"] is None
+    hub.quota(account, 40, None)
+    [window] = hub.call("GET", f"/accounts/{account}")["quota"]["windows"]
+    assert (window["kind"], window["remaining"]) == ("five_hour", 40)
 
 
-def test_proxy_passwords_are_sealed_and_kept(
-    app: FastAPI, client: TestClient, workspace_id: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    base = f"/api/workspaces/{workspace_id}/proxies"
-    created = client.post(
-        base,
-        json={
-            "name": "上海 1",
-            "host": "proxy.example",
-            "port": 8080,
-            "username": "u1",
-            "password": "secret-pass",
-        },
-    )
-    assert created.status_code == 201, created.text
-    proxy = created.json()
-    assert proxy["password_hint"] == "••••ss" or "secret" not in str(proxy)
-    assert "secret-pass" not in created.text
-
-    seen: list[str | None] = []
-
-    def fake_check(url: str | None, check_url: str = "", **_: Any) -> proxies.ProxyCheckResult:
-        seen.append(url)
-        return proxies.ProxyCheckResult("203.0.113.7", "中国 上海 · Example ISP", 88, None)
-
-    monkeypatch.setattr(proxies, "check", fake_check)
-    checked = client.post(f"{base}/{proxy['id']}/check").json()
-    assert seen == ["http://u1:secret-pass@proxy.example:8080"]
-    assert checked["check"]["ip"] == "203.0.113.7" and checked["check"]["latency_ms"] == 88
-
-    # Leaving the password out keeps it; an empty one removes it.
-    kept = client.put(
-        f"{base}/{proxy['id']}",
-        json={"name": "上海 1", "host": "proxy.example", "port": 8081, "username": "u1"},
-    )
-    assert kept.json()["password_hint"] == proxy["password_hint"]
-    assert kept.json()["check"]["ip"] is None  # a changed address needs a new check
-    client.post(f"{base}/{proxy['id']}/check")
-    assert seen[-1] == "http://u1:secret-pass@proxy.example:8081"
-    removed = client.put(
-        f"{base}/{proxy['id']}",
-        json={"name": "上海 1", "host": "proxy.example", "port": 8081, "username": "u1", "password": ""},
-    )
-    assert removed.json()["password_hint"] is None
-
-    socks = client.post(
-        base,
-        json={
-            "name": "s5",
-            "kind": "socks5",
-            "host": "10.1.1.1",
-            "port": 1080,
-            "username": "a",
-            "password": "b",
-        },
-    )
-    # Chromium has no SOCKS5 login; the runner relays such a proxy and signs in for it.
-    assert socks.status_code == 201 and socks.json()["password_hint"]
-    plain_socks = client.post(base, json={"name": "s5", "kind": "socks5", "host": "10.1.1.1", "port": 1080})
-    assert plain_socks.status_code == 201
-
-    add_member(app, workspace_id, "op@example.com", "operator")
-    login_as(client, "op@example.com")
-    assert client.get(base).status_code == 403
+def test_the_list_can_be_kept_to_one_use(hub: Hub) -> None:
+    work, key = hub.account(), hub.account("公司", provider=KEY_PROVIDER)
+    assert ids(hub.call("GET", "/accounts?use=work")) == [str(work)]
+    assert ids(hub.call("GET", "/accounts?use=gateway")) == [str(key)]
+    assert hub.call("GET", "/accounts?use=chat") == []
 
 
-def test_proxy_check_reads_the_exit_address() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            200,
-            json={
-                "ip": "198.51.100.4",
-                "city": "Hangzhou",
-                "region": "Zhejiang",
-                "country": "CN",
-                "org": "AS1 Net",
-            },
-        )
+def test_one_default_per_tool(hub: Hub) -> None:
+    first, second, other = hub.account("甲"), hub.account("乙"), hub.account("丙", provider=OTHER_TOOL)
+    for account in (first, other, second):
+        assert hub.call("POST", f"/accounts/{account}/default")["is_default"] is True
+    chosen = {a["id"]: a["is_default"] for a in hub.call("GET", "/accounts")}
+    assert chosen == {str(first): False, str(second): True, str(other): True}
+    key = hub.account("公司", provider=KEY_PROVIDER)
+    assert hub.refused("POST", f"/accounts/{key}/default")["code"] == "default_not_possible"
 
-    result = proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(handler))
-    assert result.ok and result.ip == "198.51.100.4"
-    assert result.location is not None and "Hangzhou" in result.location and "AS1 Net" in result.location
 
-    def auth(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(407)
+def test_a_folder_belongs_to_one_account_of_a_tool(hub: Hub) -> None:
+    first, second, other = hub.account("甲"), hub.account("乙"), hub.account("丙", provider=OTHER_TOOL)
+    for account in (first, other):
+        hub.call("PATCH", f"/accounts/{account}", json={"projects": ["~/code/shop", "~/code/blog"]})
+    hub.call("PATCH", f"/accounts/{second}", json={"projects": ["~/code/shop"]})
+    assert hub.row(first).projects == ["~/code/blog"]
+    assert hub.row(other).projects == ["~/code/shop", "~/code/blog"], "another tool has its own"
 
-    denied = proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(auth))
-    assert not denied.ok and denied.error is not None and "认证" in denied.error
 
-    def garbage(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, text="<html>")
+def test_removing_an_account_removes_its_sign_in_too(hub: Hub) -> None:
+    computer = hub.computer()
+    account = hub.account(computer=computer)
+    hub.call("DELETE", f"/accounts/{account}", status=204)
+    assert computer.command("forget_account").payload["account_id"] == str(account)
+    assert hub.refused("DELETE", f"/accounts/{account}")["code"] == "account_not_found"
+    original = hub.account(computer=computer)
+    hub.with_session(lambda s: setattr(service.get(s, hub.ws, original), "login_method", "existing"))
+    hub.call("DELETE", f"/accounts/{original}", status=204)
+    assert computer.commands() == [], "the tool's own sign-in is not ours to remove"
 
-    assert (
-        proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(garbage)).error
-        == "检测服务的回复看不懂"
+
+def test_the_limit_counts_accounts_and_not_logins(hub: Hub) -> None:
+    hub.serve_keys()
+    first = hub.account()
+    with hub.session() as session:
+        row = service.get(session, hub.ws, first)
+        ctx = workspace.context(session, hub.ws, *_owner(session, hub))
+        service.add(session, ctx, service.provider(KEY_PROVIDER), method=LoginMethod.API_KEY, belongs_to=row)
+    plan = {"features": ["accounts", "gateway"], "max_accounts": 2}
+    hub.client.put(f"/api/admin/workspaces/{hub.workspace_id}/plan", json=plan)
+    body = {"provider": KEY_PROVIDER, "api_key": GOOD_KEY}
+    hub.call("POST", "/accounts", status=201, json=body)
+    refused = hub.refused("POST", "/accounts", json=body)
+    assert (refused["status"], refused["code"], refused["params"]) == (409, "account_limit", {"limit": 2})
+
+
+def _owner(session: Any, hub: Hub) -> tuple[Any, Any]:
+    [(user_id, role)] = workspace.member_ids(session, hub.ws).items()
+    from thingprism.modules.identity import service as identity
+
+    return identity.users_by_id(session, [user_id])[user_id], role
+
+
+# ---------------------------------------------------------------- many at once
+
+
+def test_a_batch_does_what_it_can_and_says_what_it_cannot(hub: Hub) -> None:
+    first, second = hub.account("甲"), hub.account("乙")
+    gone = str(uuid.uuid4())
+
+    result = hub.call(
+        "POST", "/accounts/batch", json={"ids": [str(first), gone, str(second)], "action": "pause"}
     )
 
-    def down(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("refused")
-
-    failed = proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(down))
-    assert failed.error is not None and failed.error.startswith("连接失败")
-
-
-def test_a_proxy_that_does_not_speak_socks_is_a_failed_check() -> None:
-    """Something listening on the SOCKS port that answers like a web server: the SOCKS library
-    raises its own error, which the check reports instead of letting it escape."""
-    server = socket.create_server(("127.0.0.1", 0))
-    port = server.getsockname()[1]
-
-    def answer() -> None:
-        connection, _ = server.accept()
-        with connection:
-            connection.recv(64)
-            connection.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
-
-    thread = threading.Thread(target=answer, daemon=True)
-    thread.start()
-    try:
-        result = proxies.check(f"socks5://127.0.0.1:{port}", "http://ipinfo.test/json", timeout=5)
-    finally:
-        thread.join(5)
-        server.close()
-    assert result.error == "代理连接失败：代理的回应和所选类型对不上，检查类型（HTTP、HTTPS、SOCKS5）是否选对"
+    assert result["done"] == [str(first), str(second)]
+    assert [(s["id"], s["reason"]["code"]) for s in result["skipped"]] == [(gone, "account_not_found")]
+    assert {a["status"] for a in hub.call("GET", "/accounts")} == {"paused"}
+    both = [str(first), str(second)]
+    hub.call("POST", "/accounts/batch", json={"ids": both, "action": "resume"})
+    assert {a["status"] for a in hub.call("GET", "/accounts")} == {"ok"}, "back to what it was"
+    hub.call("POST", "/accounts/batch", json={"ids": both, "action": "add_tag", "value": "重要"})
+    hub.call("POST", "/accounts/batch", json={"ids": [str(second)], "action": "remove_tag", "value": "重要"})
+    assert (hub.row(first).tags, hub.row(second).tags) == (["重要"], [])
+    hub.call("POST", "/accounts/batch", json={"ids": both, "action": "delete"})
+    assert hub.call("GET", "/accounts") == []
 
 
-def test_proxy_check_errors_are_explained_in_chinese() -> None:
-    def fails(error: Exception) -> str | None:
-        def handler(request: httpx2.Request) -> httpx2.Response:
-            raise error
+# ---------------------------------------------------------------- import and export
 
-        return proxies.check(None, "https://ipinfo.test/json", transport=httpx2.MockTransport(handler)).error
-
-    assert (
-        fails(httpx2.ConnectError("[Errno -2] Name or service not known"))
-        == "连接失败：找不到这个主机，检查地址是否写对"
-    )
-    assert (
-        fails(httpx2.ConnectError("[Errno 111] Connection refused"))
-        == "连接失败：对方拒绝连接，检查端口是否正确、代理是否在运行"
-    )
-    assert (
-        fails(httpx2.ProxyError("407 Proxy Authentication Required"))
-        == "代理连接失败：代理要求认证：用户名或密码不正确"
-    )
-    assert (
-        fails(httpx2.ProxyError("Proxy Server could not connect: Host unreachable."))
-        == "代理连接失败：代理连不上外网"
-    )
-    # Anything else keeps the library's words, so a report still says what happened.
-    assert fails(httpx2.ConnectError("something new")) == "连接失败：something new"
+PASTED = f"""# 我的 Key
+{KEY_PROVIDER} 公司 {GOOD_KEY}
+https://relay.example.com/v1, sk-relay-0123456789abcdef, 中转
+sk-alone-0123456789abcdef
+{TOOL} sk-tool-0123456789abcdef
+{KEY_PROVIDER} 只有名字
+{KEY_PROVIDER} 又一次 {GOOD_KEY}
+"""
 
 
-# ---------------------------------------------------------------- browser viewer
+def test_keys_are_read_from_pasted_lines(hub: Hub) -> None:
+    result = hub.call("POST", "/accounts/import", json={"text": PASTED})
 
-
-class Viewer:
-    def __init__(self, app: FastAPI, client: TestClient, workspace_id: str) -> None:
-        self.client = client
-        self.base = f"/api/workspaces/{workspace_id}"
-        created = client.post(f"{self.base}/runners", json={"name": "工作室电脑"}).json()
-        self.runner_id = created["id"]
-        self.runner = FakeRunner(app, created["token"])
-        self.runner.hello()
-        self.account = client.post(
-            f"{self.base}/accounts", json={"platform": "douyin", "name": "主号", "runner_id": self.runner_id}
-        ).json()
-
-    def start(self, kind: str = "login") -> Any:
-        return self.client.post(f"{self.base}/accounts/{self.account['id']}/sessions", json={"kind": kind})
-
-
-@pytest.fixture
-def viewer(app: FastAPI, client: TestClient, workspace_id: str) -> Viewer:
-    return Viewer(app, client, workspace_id)
-
-
-def test_login_streams_the_page_and_passes_input_back(viewer: Viewer) -> None:
-    client, base = viewer.client, viewer.base
-    started = viewer.start()
-    assert started.status_code == 201, started.text
-    sid = started.json()["id"]
-    assert started.json()["status"] == "requested"
-    # Opening it again returns the same session.
-    assert viewer.start().json()["id"] == sid
-    assert client.get(f"{base}/browser-sessions/{sid}/frame").status_code == 204
-
-    task = viewer.runner.next()
-    assert task is not None and task["kind"] == "session" and task["session_kind"] == "login"
-    assert task["platform"] == "douyin" and task["environment"]["id"] == viewer.account["environment"]["id"]
-
-    # The viewer has been asking for frames: the runner sends them quickly.
-    ack = viewer.runner.frame(sid, logged_in=False)
-    assert ack == {"actions": [], "closed": False, "watching": True}
-    frame = client.get(f"{base}/browser-sessions/{sid}/frame")
-    assert frame.status_code == 200 and frame.headers["content-type"] == "image/jpeg"
-    seq = int(frame.headers["x-frame-seq"])
-    assert client.get(f"{base}/browser-sessions/{sid}/frame", params={"after": seq}).status_code == 204
-    state = client.get(f"{base}/browser-sessions/{sid}").json()
-    assert state["status"] == "open" and state["page_title"] == "creator" and state["frame_seq"] == seq
-
-    actions = [
-        {"type": "click", "x": 0.5, "y": 0.25},
-        {"type": "text", "text": "13800000000"},
-        {"type": "key", "key": "Enter"},
+    made = [(a["name"], a["provider"], a["base_url"], a["status"]) for a in result["created"]]
+    assert made == [
+        ("公司", KEY_PROVIDER, None, "unknown"),
+        ("中转", "custom", "https://relay.example.com/v1", "unknown"),
     ]
-    assert client.post(f"{base}/browser-sessions/{sid}/input", json={"actions": actions}).status_code == 204
-    bad_key = client.post(
-        f"{base}/browser-sessions/{sid}/input", json={"actions": [{"type": "key", "key": "Meta+Q"}]}
-    )
-    assert bad_key.status_code == 400 and bad_key.json()["error"]["code"] == "key_not_allowed"
-    no_position = client.post(f"{base}/browser-sessions/{sid}/input", json={"actions": [{"type": "click"}]})
-    assert no_position.status_code == 400
-
-    ack = viewer.runner.frame(sid, logged_in=True)
-    assert [a["type"] for a in ack["actions"]] == ["click", "text", "key"] and ack["watching"] is True
-    account = client.get(f"{base}/accounts/{viewer.account['id']}").json()
-    assert account["status"] == "active" and account["last_login_at"] is not None
-    assert account["lease"]["holder_kind"] == "login"
-
-    closed = client.post(f"{base}/browser-sessions/{sid}/close").json()
-    assert closed["status"] == "closed"
-    assert viewer.runner.frame(sid)["closed"] is True
-    viewer.runner.end(sid, reason="done", logged_in=True)
-    assert client.get(f"{base}/accounts/{viewer.account['id']}").json()["lease"] is None
-    gone = client.post(f"{base}/browser-sessions/{sid}/input", json={"actions": [{"type": "reload"}]})
-    assert gone.status_code == 400 and gone.json()["error"]["code"] == "session_closed"
+    assert [(s["line"], s["reason"]["code"]) for s in result["skipped"]] == [
+        (4, "import_unknown_provider"),
+        (5, "import_needs_sign_in"),
+        (6, "import_no_key"),
+        (7, "import_twice"),
+    ]
+    assert GOOD_KEY not in json.dumps(result)
 
 
-def test_a_session_needs_an_online_runner_and_access(app: FastAPI, viewer: Viewer) -> None:
-    client, base = viewer.client, viewer.base
-    sid = viewer.start().json()["id"]
-    add_member(app, base.rsplit("/", 1)[-1], "op@example.com", "operator")
-    other = TestClient(app)
-    login_as(other, "op@example.com")
-    assert other.get(f"{base}/browser-sessions/{sid}/frame").status_code == 403
-    assert (
-        other.post(f"{base}/accounts/{viewer.account['id']}/sessions", json={"kind": "login"}).status_code
-        == 403
-    )
+def test_the_export_has_no_secret_and_can_be_read_again(hub: Hub) -> None:
+    hub.serve_keys()
+    body = {
+        "provider": KEY_PROVIDER,
+        "api_key": GOOD_KEY,
+        "name": "=1+1",
+        "tags": ["a", "b"],
+        "note": "备注,有逗号",
+    }
+    created = hub.call("POST", "/accounts", status=201, json=body)
+    hub.call("PUT", f"/accounts/{created['id']}/otp", json={"secret": "JBSWY3DPEHPK3PXP"})
+    hub.account("工作", email="chen@example.com")
 
-    # A runner that stopped answering: the session ends and the account is free again.
-    with app.state.session_factory.begin() as session:
-        session.execute(
-            update(BrowserSession)
-            .where(BrowserSession.id == uuid.UUID(sid))
-            .values(heartbeat_at=utcnow() - timedelta(minutes=5))
-        )
-    with app.state.session_factory.begin() as session:
-        dispatch.sweep(session, app.state.session_hub)
-    ended = client.get(f"{base}/browser-sessions/{sid}").json()
-    assert ended["status"] == "failed" and "没有响应" in (ended["end_reason"] or "")
-    assert client.get(f"{base}/accounts/{viewer.account['id']}").json()["lease"] is None
+    text = hub.call("GET", "/accounts/export").text
 
-    offline = client.post(
-        f"{base}/accounts", json={"platform": "douyin", "name": "无节点", "runner_id": None}
-    ).json()
-    refused = client.post(f"{base}/accounts/{offline['id']}/sessions", json={"kind": "login"})
-    assert refused.status_code == 409 and refused.json()["error"]["code"] in {"no_runner", "runner_offline"}
+    assert GOOD_KEY not in text and "JBSWY3DPEHPK3PXP" not in text
+    [first, second] = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    assert (first["name"], first["tags"], first["note"]) == ("'=1+1", "a;b", "备注,有逗号")
+    assert (second["provider"], second["email"], second["api_key"]) == (TOOL, "chen@example.com", "")
+    # The same file can be read back; the keys have to be filled in by hand.
+    rows = transfer.read(text, registry.all())
+    assert [(r.name, r.problem and r.problem.code) for r in rows] == [
+        ("=1+1", "import_no_key"),
+        ("工作", "import_needs_sign_in"),
+    ]
 
 
-def test_the_runner_only_touches_its_own_sessions(app: FastAPI, viewer: Viewer) -> None:
-    sid = viewer.start().json()["id"]
-    assert viewer.runner.next() is not None
-    viewer.runner.frame(sid)
-    stranger = viewer.client.post(f"{viewer.base}/runners", json={"name": "别的节点"}).json()
-    other = FakeRunner(app, stranger["token"])
-    pushed = other.http.post(
-        f"/api/runner/sessions/{sid}/frame", content=b"\xff\xd8", headers={"Content-Type": "image/jpeg"}
-    )
-    assert pushed.status_code == 200 and pushed.json()["closed"] is True
-    other.end(sid, reason="hijack")
-    # The real session carries on, with its frame.
-    state = viewer.client.get(f"{viewer.base}/browser-sessions/{sid}").json()
-    assert state["status"] == "open" and state["frame_seq"] == 1
-    assert viewer.runner.frame(sid)["closed"] is False
-    assert other.next() is None
+# ---------------------------------------------------------------- one-time codes
 
 
-def test_editing_the_environment(viewer: Viewer, client: TestClient) -> None:
-    base = viewer.base
-    second = client.post(f"{base}/runners", json={"name": "备用"}).json()
-    env = client.put(
-        f"{base}/accounts/{viewer.account['id']}/environment",
-        json={
-            "runner_id": second["id"],
-            "locale": "zh-CN",
-            "timezone": "Asia/Shanghai",
-            "viewport_width": 1440,
-            "viewport_height": 900,
-        },
-    )
-    assert env.status_code == 200, env.text
-    account = client.get(f"{base}/accounts/{viewer.account['id']}").json()
-    assert (
-        account["environment"]["runner_name"] == "备用" and account["environment"]["viewport_width"] == 1440
-    )
-    # The profile stays on the old machine: log in again on the new one.
-    assert account["status"] == "logged_out"
-    assert (
-        client.patch(f"{base}/accounts/{viewer.account['id']}", json={"disabled": True}).json()["status"]
-        == "disabled"
-    )
+def test_codes_are_those_of_rfc_6238() -> None:
+    secret = otp.parse("GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ")
+    eight = otp.parse("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8")
+    assert otp.code(eight, 59) == ("94287082", 1)
+    assert otp.code(eight, 1111111109) == ("07081804", 1)
+    assert otp.code(eight, 20000000000)[0] == "65353130"
+    assert otp.code(secret, 59)[0] == "287082"
+    long = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA"
+    sha256 = otp.parse(f"otpauth://totp/x?secret={long}&digits=8&algorithm=SHA256&period=30")
+    assert otp.code(sha256, 59)[0] == "46119246"
+    assert otp.Otp.load(sha256.dump()) == sha256
 
 
-def test_every_workspace_gets_one_embedded_runner(app: FastAPI, workspace_id: str) -> None:
-    """The watcher makes the runner before the first account, and a racing request reuses it."""
-    factory = app.state.session_factory
-    with factory.begin() as session:
-        first = accounts.ensure_embedded_runners(session)
-    assert len(first) == 1
-    with factory.begin() as session:
-        assert accounts.ensure_embedded_runners(session) == first
-        runner = session.get(Runner, first[0])
-        assert runner is not None and str(runner.workspace_id) == workspace_id
-
-    # A request whose lookup ran before the runner existed tries to insert another one: the
-    # index refuses it, the request uses the existing runner and its transaction stays usable.
-    with factory.begin() as session:
-        session.scalar = lambda *args, **kwargs: None  # type: ignore[method-assign]
-        assert accounts.embedded_runner(session, uuid.UUID(workspace_id)).id == first[0]
-        assert session.scalars(select(Runner.id)).all() == first
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1234567890",
+        "短",
+        "otpauth://hotp/x?secret=GEZDGNBVGY3TQOJQ",
+        "otpauth://totp/x?digits=6",
+        "otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&digits=x",
+    ],
+)
+def test_secrets_that_make_no_code_are_refused(text: str) -> None:
+    with pytest.raises(otp.InvalidOtp):
+        otp.parse(text)
 
 
-def test_embedded_runners_keep_each_others_profiles(
-    app: FastAPI, client: TestClient, workspace_id: str
+def test_an_accounts_code_is_shown_and_its_secret_never(hub: Hub) -> None:
+    account = hub.account()
+    assert hub.refused("POST", f"/accounts/{account}/otp/code")["code"] == "otp_missing"
+    saved = hub.call("PUT", f"/accounts/{account}/otp", json={"secret": "JBSW Y3DP EHPK 3PXP"})
+    assert saved["has_otp"] is True and "JBSW" not in json.dumps(saved)
+    response = hub.call("POST", f"/accounts/{account}/otp/code")
+    assert len(response["code"]) == 6 and 1 <= response["seconds_left"] <= 30
+    sealed = hub.row(account).otp_sealed
+    assert sealed and "JBSW" not in sealed
+    add_member(hub.app, hub.workspace_id, "viewer@example.com", "viewer")
+    assert hub.call("DELETE", f"/accounts/{account}/otp")["has_otp"] is False
+    login_as(hub.client, "viewer@example.com")
+    assert hub.refused("POST", f"/accounts/{account}/otp/code")["code"] == "permission_denied"
+
+
+# ---------------------------------------------------------------- whether an account can be used
+
+
+def why(hub: Hub, account: uuid.UUID) -> str | None:
+    found = hub.with_session(lambda s: service.usable(s, hub.ws, account))
+    return found.code if found else None
+
+
+def test_what_stands_in_the_way_of_an_account(hub: Hub) -> None:
+    account = hub.account()
+    assert why(hub, account) is None, "unknown quota does not stand in the way"
+    hub.quota(account, 0, 50)
+    assert why(hub, account) == "used_up"
+    hub.quota(account, 50, 50)
+    hub.call("PATCH", f"/accounts/{account}", json={"expires_on": str(date.today() - timedelta(days=2))})
+    assert why(hub, account) == "subscription_ended"
+    hub.call("PATCH", f"/accounts/{account}", json={"expires_on": None, "paused": True})
+    assert why(hub, account) == "account_paused"
+    hub.call("PATCH", f"/accounts/{account}", json={"paused": False})
+    signed_out = AccountStatus.NEEDS_LOGIN, reason("needs_login")
+    hub.with_session(lambda s: service.set_status(s, service.get(s, hub.ws, account), *signed_out))
+    assert why(hub, account) == "needs_login"
+    [note] = hub.call("GET", "/notifications?category=sign_in_needed")["items"]
+    assert (note["category"], note["title_reason"]["code"]) == ("sign_in_needed", "note_sign_in_needed")
+
+
+@pytest.mark.parametrize(
+    ("kind", "streak", "more", "seconds"),
+    [
+        (ErrorKind.RATE_LIMITED, 1, {"retry_after": timedelta(seconds=1)}, 5),
+        (ErrorKind.RATE_LIMITED, 1, {"retry_after": timedelta(seconds=90)}, 90),
+        (ErrorKind.QUOTA_EXHAUSTED, 1, {"resets_at": NOW + timedelta(hours=2)}, 7200),
+        (ErrorKind.QUOTA_EXHAUSTED, 1, {}, 60),
+        (ErrorKind.QUOTA_EXHAUSTED, 3, {}, 240),
+        (ErrorKind.QUOTA_EXHAUSTED, 900, {}, 1800),
+        (ErrorKind.TOO_MANY_PARALLEL, 9, {}, None),
+        (ErrorKind.FORBIDDEN, 1, {}, 1800),
+        (ErrorKind.UPSTREAM_ERROR, 2, {}, None),
+        (ErrorKind.UPSTREAM_ERROR, 3, {}, 30),
+        (ErrorKind.UPSTREAM_ERROR, 4, {}, 60),
+        (ErrorKind.UPSTREAM_ERROR, 50, {}, 300),
+        (ErrorKind.UNAUTHORIZED, 1, {}, None),
+    ],
+)
+def test_how_long_an_account_rests(
+    kind: ErrorKind, streak: int, more: dict[str, Any], seconds: int | None
 ) -> None:
-    """Every workspace's embedded runner keeps browser profiles in the server's one data directory.
-    One that reports another workspace's profile must not be told to delete it, or that workspace's
-    accounts are signed out. A remote runner still forgets profiles that are not its own."""
-    base = f"/api/workspaces/{workspace_id}"
-    account = client.post(f"{base}/accounts", json={"platform": "xiaohongshu", "name": "主号"}).json()
-    env_id = uuid.UUID(account["environment"]["id"])
-    factory = app.state.session_factory
-    with factory.begin() as session:
-        session.add(Workspace(name="另一个工作区"))
-        session.flush()
-        accounts.ensure_embedded_runners(session)
-        ours = accounts.embedded_runner(session, uuid.UUID(workspace_id)).id
-        session.execute(update(Environment).where(Environment.id == env_id).values(runner_id=ours))
-        theirs = session.scalars(select(Runner.id).where(Runner.kind == "embedded", Runner.id != ours)).one()
+    result = rest(kind, streak, NOW, **more)
+    assert result.until == (NOW + timedelta(seconds=seconds) if seconds is not None else None)
+    assert result.signed_out is (kind == ErrorKind.UNAUTHORIZED)
 
-    def forget(runner_id: uuid.UUID) -> list[uuid.UUID]:
-        with factory.begin() as session:
-            hello = Hello(version="test", platforms=[], browser=None, environments=[env_id])
-            return dispatch.hello(session, runner_id, hello, check_url="").forget
 
-    assert forget(theirs) == []
-    assert forget(ours) == []
-    remote = client.post(f"{base}/runners", json={"name": "机房 A"}).json()
-    assert FakeRunner(app, remote["token"]).hello(environments=[str(env_id)])["forget"] == [str(env_id)]
+def test_errors_are_counted_in_a_row_and_per_model(hub: Hub) -> None:
+    account = hub.account("公司", provider=KEY_PROVIDER)
+    now = utcnow()
 
-    assert client.delete(f"{base}/accounts/{account['id']}").status_code == 204
-    assert forget(theirs) == [env_id]
+    def fail(kind: str, model: str = "big") -> datetime | None:
+        return hub.with_session(lambda s: service.failed(s, account, model, kind, now))
+
+    assert [fail("upstream_error"), fail("upstream_error")] == [None, None]
+    assert fail("upstream_error") == now + timedelta(seconds=30)
+    assert fail("rate_limited") == now + timedelta(seconds=60), "another kind starts counting afresh"
+    assert fail("upstream_error", "small") is None, "one model's trouble is not the other's"
+    assert why(hub, account) is None, "the account as a whole still works"
+    hub.with_session(lambda s: service.succeeded(s, account, "big"))
+    assert fail("upstream_error") is None
+    assert fail("unauthorized") is None and why(hub, account) == "key_rejected"
+
+
+def test_a_key_that_can_no_longer_be_opened_is_said_so(hub: Hub) -> None:
+    account = hub.account("公司", provider=KEY_PROVIDER, secret_sealed="broken")
+    box = hub.app.state.secret_box
+    with pytest.raises(Conflict) as error:
+        hub.with_session(lambda s: service.secret(s, box, account))
+    assert error.value.code == "key_unreadable"
+
+
+def test_refresh_tries_the_key_or_asks_the_computer(hub: Hub) -> None:
+    hub.serve_keys()
+    created = hub.call("POST", "/accounts", status=201, json={"provider": KEY_PROVIDER, "api_key": GOOD_KEY})
+    hub.call("PATCH", f"/accounts/{created['id']}", json={"api_key": BAD_KEY})
+    out = hub.call("POST", f"/accounts/{created['id']}/refresh")
+    assert (out["status"], out["status_reason"]["code"]) == ("needs_login", "upstream_unauthorized")
+
+    computer = hub.computer()
+    account = hub.account(computer=computer)
+    hub.call("POST", f"/accounts/{account}/refresh")
+    command = computer.command("quota")
+    reading = {
+        "windows": [{"kind": "week", "remaining": 62}],
+        "source": "cli",
+        "observed_at": utcnow().isoformat(),
+    }
+    computer.answer(command, **reading, plan="Pro")
+    out = hub.call("GET", f"/accounts/{account}")
+    assert out["quota"]["windows"][0]["remaining"] == 62 and out["plan"] == "Pro"
+
+
+# ---------------------------------------------------------------- people
+
+
+def test_what_each_role_may_do(hub: Hub) -> None:
+    account = hub.account()
+    for role in ("member", "viewer"):
+        add_member(hub.app, hub.workspace_id, f"{role}@example.com", role)
+        login_as(hub.client, f"{role}@example.com")
+        assert hub.call("GET", f"/accounts/{account}")["name"] == "工作"
+        assert hub.refused("PATCH", f"/accounts/{account}", json={"name": "x"})["code"] == "permission_denied"
+        assert hub.refused("DELETE", f"/accounts/{account}")["code"] == "permission_denied"
+        assert hub.refused("GET", "/accounts/export")["code"] == "permission_denied"
+        body = {"provider": TOOL, "method": "browser"}
+        assert hub.refused("POST", "/sign-ins", json=body)["code"] == "permission_denied"
+
+
+def test_another_workspace_sees_nothing(hub: Hub) -> None:
+    account = hub.account()
+    hub.client.post(
+        "/api/admin/users",
+        json={"email": "other@example.com", "display_name": "O", "password": "member long password"},
+    )
+    login_as(hub.client, "other@example.com")
+    theirs = hub.client.get("/api/workspaces").json()[0]["id"]
+    assert hub.client.get(f"/api/workspaces/{theirs}/accounts/{account}").status_code == 404
+    assert hub.client.get(f"/api/workspaces/{hub.workspace_id}/accounts").status_code == 404
+
+
+# ---------------------------------------------------------------- what only one provider can do
+
+
+def test_actions_are_passed_on_and_their_end_is_told(hub: Hub) -> None:
+    here = Action(
+        name="here", label="就地", run=lambda c: ActionResult(ok=True, data={"n": 1}), where="server"
+    )
+    there = Action(name="there", label="在电脑上", run=lambda c: ActionResult(ok=True), risk="high")
+    found = registry.get(TOOL)
+    assert found is not None
+    object.__setattr__(found, "actions", (here, there))
+    try:
+        computer = hub.computer()
+        account = hub.account(computer=computer)
+        path = f"/accounts/{account}/actions"
+        assert [(a["name"], a["risk"]) for a in hub.call("GET", path)] == [("here", "low"), ("there", "high")]
+        done = hub.call("POST", f"{path}/here", json={})
+        assert (done["state"], done["result"]) == ("done", {"n": 1})
+        running = hub.call("POST", f"{path}/there", json={"arguments": {"x": 1}})
+        assert running["state"] == "running"
+        command = computer.command("action")
+        assert (command.payload["name"], command.payload["arguments"]) == ("there", {"x": 1})
+        assert command.trace_id == running["trace_id"]
+        computer.answer(command, ok=False, reason={"code": "tool_timeout", "text": "没有回应"})
+        assert hub.refused("POST", f"{path}/nothing", json={})["code"] == "action_not_found"
+        assert hub.call("GET", f"/accounts/{hub.account('公司', provider=KEY_PROVIDER)}/actions") == []
+    finally:
+        object.__setattr__(found, "actions", ())

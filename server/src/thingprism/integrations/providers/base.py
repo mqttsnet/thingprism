@@ -1,0 +1,602 @@
+"""What a vendor can do: the contract between a vendor's folder and everything else.
+
+A ``Provider`` is a set of optional abilities. An ability that is ``None`` does not exist for that
+vendor, and the interface leaves it out; no caller ever asks "is this vendor X?".
+
+Two rules shape the types here:
+
+- **Nothing finds the user's computer by itself.** Every function takes a ``Machine`` (system, home
+  directory, environment, how to find a command) and explicit directories, so tests run against a
+  temporary home and can never touch a real sign-in.
+- **No token ever passes through.** Signing in, renewing and reading quotas are done by the
+  official programs. What comes back is who is signed in (``Identity``) and numbers.
+
+Changing this file affects every vendor: add fields with defaults, do not change existing ones.
+"""
+
+from __future__ import annotations
+
+import enum
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+from thingprism.core.reasons import reason
+from thingprism.core.schemas import Reason, TokenCount
+
+from .vendors import vendor
+
+if TYPE_CHECKING:
+    from thingprism.integrations.llm.upstream import Upstream
+    from thingprism.integrations.toolkit.base import ToolFiles
+
+# ------------------------------------------------------------------ what a vendor is
+
+
+class ProviderKind(enum.StrEnum):
+    TOOL = "tool"
+    """An official program on the user's computer (command line, desktop app or both)."""
+    API = "api"
+    """An address and an API key."""
+    WEB = "web"
+    """An official web site, opened in a page of its own per account."""
+
+
+class LoginMethod(enum.StrEnum):
+    BROWSER = "browser"
+    """The official page opens in the browser and sign-in continues by itself."""
+    LINK = "link"
+    """The user opens the link in any window and pastes back what the page shows."""
+    DEVICE_CODE = "device_code"
+    API_KEY = "api_key"
+    EXISTING = "existing"
+    """The sign-in that is already on this computer, used where it is."""
+    APP = "app"
+    """In the desktop app's own window."""
+    WINDOW = "window"
+    """On the official page, in this account's own web view."""
+
+
+class Use(enum.StrEnum):
+    """What people do with it. An account at one vendor may have a login for each."""
+
+    WORK = "work"
+    """A tool that works on files and folders, in its own window."""
+    CHAT = "chat"
+    GATEWAY = "gateway"
+    """An interface other programs use with a key."""
+
+
+class OpenMode(enum.StrEnum):
+    DESKTOP = "desktop"
+    CLI = "cli"
+
+
+class ProviderOut(BaseModel):
+    """What the interface knows about a vendor (``GET /providers``)."""
+
+    id: str
+    name: str
+    vendor: str
+    """The vendor's name; ``vendor_id`` is what vendors are grouped by."""
+    vendor_id: str
+    icon: str
+    kind: ProviderKind
+    use: Use
+    personal_only: bool
+    """The vendor allows one person only: never shared with members, never behind the gateway."""
+    login_methods: list[LoginMethod]
+    open_modes: list[OpenMode]
+    unproven: dict[OpenMode, Reason] = Field(default_factory=dict)
+    """Ways to open it that are not offered yet, and why."""
+    needs_base_url: bool
+    supports: list[str]
+    """``quota``, ``usage``, ``switch``, ``resume``, ``copy_space``, ``sign_in_per_space``, ``skills``,
+    ``mcp``, ``rules``, ``models``."""
+    panels: list[str] = Field(default_factory=list)
+    options_schema: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Descriptor:
+    id: str
+    name: str
+    vendor_id: str
+    """A vendor of ``vendors.py``."""
+    kind: ProviderKind
+    use: Use
+    personal_only: bool = False
+    icon: str = ""
+    """Icon id of the web app; the vendor's own id when empty."""
+    login_methods: tuple[LoginMethod, ...] = ()
+    """In the order they are offered; the first is the default."""
+    needs_base_url: bool = False
+    order: int = 100
+    """Position in lists; vendors with the same number are sorted by name."""
+
+
+# ------------------------------------------------------------------ the computer
+
+
+System = Literal["macos", "windows", "linux"]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Machine:
+    """The computer a vendor's program runs on. Always passed in, never looked up."""
+
+    system: System
+    home: Path
+    environ: Mapping[str, str] = field(default_factory=dict, repr=False)
+    """The environment of the user's login shell, not of this process."""
+    find_command: Callable[[str], Path | None] = lambda _name: None
+    app_dirs: tuple[Path, ...] = ()
+    """Where desktop apps are installed (``/Applications``, ``%LOCALAPPDATA%\\Programs`` …)."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CliProgram:
+    """An official command line program and where it hides when it is not on the path."""
+
+    command: str
+    folders: tuple[str, ...] = ()
+    """Vendor-specific folders, ``~/…`` for the home directory. Common ones are searched anyway."""
+    version_args: tuple[str, ...] = ("--version",)
+    says: str = ""
+    """A word its version output contains, to tell it from another program of the same name."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DesktopProgram:
+    """An official desktop app on each system. An empty field: not available there."""
+
+    macos: tuple[str, ...] = ()
+    """Bundle names in the applications folders, e.g. ``Example.app``."""
+    windows: tuple[str, ...] = ()
+    """Executables relative to an applications folder, e.g. ``Example\\Example.exe``."""
+    windows_store: str = ""
+    """Package name of a Microsoft Store app. Its path changes with every update and must not be run
+    directly, so it is looked up and activated each time."""
+    linux: tuple[str, ...] = ()
+    """Commands or absolute paths."""
+    user_data_flag: str = "--user-data-dir={path}"
+    copyable: tuple[str, ...] = ()
+    """What "copy an existing space" takes along from the window data: settings, extensions, window
+    layout. Everything else stays behind, so a sign-in or a cookie can never be copied by accident."""
+    default_data: Mapping[str, str] = field(default_factory=dict)
+    """System -> folder of the window data the app uses by itself (``~``, ``%APPDATA%``)."""
+    bundled_cli: Mapping[str, str] = field(default_factory=dict)
+    """System -> the command line tool inside the app, relative to it. Used to ask who is signed in
+    when the user has only the app."""
+    sign_in_in_window_data: bool = False
+    """The sign-in lives in the window data and not in the account's directory: a new space has to be
+    signed in once, and the original space uses whoever is signed in there."""
+    sign_in_alone: bool = False
+    """Its sign-in returns through a link that any open window of the app may catch. So while a new space
+    is signed in, no other window of the app may be open; afterwards several can run."""
+    window_identity: Callable[[Path], Identity | None] | None = None
+    """Who is signed in in this window data, from something that is no secret. None: cannot be told."""
+    unproven: str = ""
+    """A reason code: built, but not yet tried with the real app. The interface shows the mode greyed out
+    with this reason, and starting it is refused. Removing this line switches it on."""
+
+
+# ------------------------------------------------------------------ an account's directory
+
+ShareGroup = Literal["history", "skills", "mcp", "settings"]
+ALL_GROUPS: frozenset[ShareGroup] = frozenset({"history", "skills", "mcp", "settings"})
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Shared:
+    """Something every account sees the same copy of, linked to the tool's original directory."""
+
+    name: str
+    group: ShareGroup
+    """What it belongs to; an account may turn a group off."""
+    kind: Literal["dir", "file"] = "dir"
+    copy_fallback: bool = True
+    """Files only: where the system refuses links (Windows without developer mode), keep a copy that
+    is reconciled before each start. False for files that are only appended to: two copies would
+    drift apart, so there the account keeps its own."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Homes:
+    """The directories one launch or command works with."""
+
+    account: Path | None
+    """This account's directory. None: the tool's original directory, used where it is."""
+    original: Path
+    """The directory the tool uses by itself, e.g. ``~/.example``."""
+    share: frozenset[ShareGroup] = ALL_GROUPS
+    """The groups of ``Shared`` this account takes part in."""
+
+    @property
+    def used(self) -> Path:
+        return self.account or self.original
+
+
+class Identity(BaseModel):
+    """Who is signed in. Never a token."""
+
+    email: str | None = None
+    plan: str | None = None
+    """As the vendor calls it, e.g. ``Pro``."""
+    key: str | None = Field(default=None, max_length=64)
+    """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible."""
+    hint: str | None = Field(default=None, max_length=32)
+    """The masked installation id the official program made for itself, to show it is its own."""
+
+
+class Isolation(Protocol):
+    """How one account is kept apart from another."""
+
+    @property
+    def private(self) -> tuple[str, ...]:
+        """Names (``fnmatch`` patterns) that hold the sign-in, the identity or running state. Never
+        linked, never copied, never sent anywhere."""
+        ...
+
+    @property
+    def shared(self) -> tuple[Shared, ...]: ...
+
+    @property
+    def scrub(self) -> tuple[str, ...]:
+        """Environment variables (patterns) that would point the tool at another sign-in or service.
+        Removed before every start, on top of the general ones."""
+        ...
+
+    def original(self, machine: Machine) -> Path: ...
+
+    def environment(self, homes: Homes, machine: Machine) -> dict[str, str]:
+        """The variables that make the tool use this directory; empty for the original one."""
+        ...
+
+    def prepare(self, homes: Homes, machine: Machine) -> None:
+        """Before every start, after the links are in place: what linking cannot do."""
+        ...
+
+    def identity(self, call: ToolCall) -> Identity | None:
+        """Who is signed in in this directory, or None. Raises ``ToolFailed`` when that cannot be
+        told: not knowing is different from nobody being signed in."""
+        ...
+
+
+# ------------------------------------------------------------------ calling the official program
+
+
+class ToolFailed(Exception):
+    """The official program could not be run or gave no usable answer."""
+
+    def __init__(self, reason: Reason) -> None:
+        super().__init__(reason.text)
+        self.reason = reason
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolCall:
+    """Everything needed to run the official program for one account, already isolated."""
+
+    program: Path
+    tool: str
+    """The tool's name, for messages."""
+    homes: Homes
+    env: Mapping[str, str] = field(repr=False)
+    """The complete environment: cleaned, pointed at the account's directory, with its proxy."""
+    machine: Machine = field(repr=False)
+    api_key: str | None = field(default=None, repr=False)
+    base_url: str | None = None
+    timeout: float = 45.0
+
+
+# ------------------------------------------------------------------ signing in
+
+
+class SignInState(enum.StrEnum):
+    STARTING = "starting"
+    WAITING_BROWSER = "waiting_browser"
+    WAITING_PASTE = "waiting_paste"
+    WAITING_CODE = "waiting_code"
+    CHECKING = "checking"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class SignInProgress(BaseModel):
+    """Where a sign-in is. Holds the link and the device code, which are for the user to see."""
+
+    state: SignInState = SignInState.STARTING
+    url: str | None = None
+    user_code: str | None = None
+    reason: Reason | None = None
+    identity: Identity | None = None
+    expires_at: datetime | None = None
+
+    @property
+    def over(self) -> bool:
+        return self.state in (SignInState.DONE, SignInState.FAILED, SignInState.CANCELLED)
+
+
+class SignInRun(Protocol):
+    """One sign-in in progress. ``run`` blocks until it is over; the others come from other threads."""
+
+    def run(self) -> SignInProgress: ...
+
+    def paste(self, text: str) -> Reason | None:
+        """Hand over what the user pasted. A reason: it was not accepted, and why."""
+        ...
+
+    def cancel(self) -> None: ...
+
+    @property
+    def output(self) -> list[str]:
+        """The last lines the official program printed, for the log. Not redacted yet."""
+        ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SignInRequest:
+    method: LoginMethod
+    call: ToolCall
+    report: Callable[[SignInProgress], None]
+    """Called on every change."""
+    open_url: Callable[[str], None]
+    """Opens the browser on this computer."""
+    timeout: float = 600.0
+
+
+class SignIn(Protocol):
+    @property
+    def exclusive(self) -> str:
+        """Sign-ins that share a name run one after another: the official program listens on one
+        fixed port. Empty: any number at the same time."""
+        ...
+
+    def start(self, request: SignInRequest) -> SignInRun: ...
+
+
+# ------------------------------------------------------------------ starting
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LaunchRequest:
+    mode: OpenMode
+    program: Path
+    homes: Homes
+    machine: Machine = field(repr=False)
+    working_dir: Path
+    env: Mapping[str, str] = field(repr=False)
+    """The complete environment, as in ``ToolCall``."""
+    user_data: Path | None = None
+    """The window data of this start; None: the app's own default."""
+    resume: str | None = None
+    args: tuple[str, ...] = ()
+    """What the user typed under "start arguments"."""
+    proxy: str | None = None
+    """Local relay as ``http://127.0.0.1:port`` without credentials, for a browser engine's switch."""
+    locale: str | None = None
+    timezone: str | None = None
+    options: BaseModel | None = None
+    api_key: str | None = field(default=None, repr=False)
+    base_url: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LaunchPlan:
+    """The arguments and extra variables of one start. How the program is started (in a terminal,
+    through ``open``, directly) is the runner's business."""
+
+    args: tuple[str, ...] = ()
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)
+
+
+class Launch(Protocol):
+    def plan(self, request: LaunchRequest) -> LaunchPlan: ...
+
+
+class Conversation(BaseModel):
+    """An earlier conversation, from the tool's own files: its title, never its content."""
+
+    id: str = Field(max_length=128)
+    title: str = Field(default="", max_length=200)
+    project: str = ""
+    updated_at: datetime
+
+
+class Activity(enum.StrEnum):
+    BUSY = "busy"
+    IDLE = "idle"
+    WAITING = "waiting"
+    """The tool asks the user to approve something."""
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Doing:
+    """What a running tool is at."""
+
+    conversation_id: str | None = None
+    activity: Activity = Activity.UNKNOWN
+
+
+class Conversations(Protocol):
+    def recent(self, call: ToolCall, limit: int) -> list[Conversation]:
+        """Newest first. Raises ``ToolFailed`` when the tool cannot tell."""
+        ...
+
+    def current(
+        self, homes: Homes, *, pid: int, working_dir: Path, since: datetime, resumed: str | None
+    ) -> Doing:
+        """The conversation of the process ``pid`` and whether it is in the middle of a step.
+        Everything that cannot be told for certain stays unknown."""
+        ...
+
+
+# ------------------------------------------------------------------ quota and usage
+
+
+class QuotaWindow(BaseModel):
+    kind: Literal["five_hour", "day", "week", "month", "credits"]
+    scope: str = Field(default="", max_length=64)
+    """Empty for the account as a whole, else the model group the limit is for."""
+    remaining: int | None = Field(default=None, ge=0, le=100)
+    """Percent left. None: unknown, which is never shown as 0."""
+    amount: str | None = Field(default=None, max_length=64)
+    resets_at: datetime | None = None
+
+
+class QuotaReading(BaseModel):
+    windows: list[QuotaWindow] = Field(default_factory=list)
+    source: str = Field(max_length=48)
+    observed_at: datetime
+    plan: str | None = None
+    error: Reason | None = None
+
+
+class Quota(Protocol):
+    def read(self, call: ToolCall, now: datetime) -> QuotaReading:
+        """Remaining quota as the official program reports it. A failure is a reading with
+        ``error``, never zeros."""
+        ...
+
+
+class UsageRecord(BaseModel):
+    """One answer of a model, as the tool noted it down. Counts and names only, never content."""
+
+    external_id: str = Field(max_length=200)
+    """The vendor's message or response id. The same id is the same answer, wherever it turns up."""
+    at: datetime
+    model: str | None = Field(default=None, max_length=120)
+    conversation_id: str | None = Field(default=None, max_length=128)
+    project: str | None = Field(default=None, max_length=1024)
+    tokens: TokenCount
+    raw: dict[str, Any] = Field(default_factory=dict)
+    """The vendor's own usage object, so a wrong rule can be corrected by counting again."""
+
+
+class UsageBatch(BaseModel):
+    records: list[UsageRecord] = Field(default_factory=list)
+    cursor: dict[str, Any] = Field(default_factory=dict)
+    """Where to go on next time. Opaque to everyone but the vendor's reader."""
+    more: bool = False
+    """There was more than one batch holds: ask again at once."""
+
+
+class Usage(Protocol):
+    def read(self, home: Path, cursor: Mapping[str, Any], limit: int) -> UsageBatch: ...
+
+
+# ------------------------------------------------------------------ a vendor's own extras
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActionContext:
+    options: BaseModel | None = None
+    call: ToolCall | None = None
+    """For ``where="device"``."""
+
+
+class ActionResult(BaseModel):
+    ok: bool
+    message: str | None = Field(default=None, max_length=300)
+    reason: Reason | None = None
+    data: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Action:
+    """Something only this vendor can do, offered under the account's menu."""
+
+    name: str
+    label: str
+    run: Callable[[ActionContext], ActionResult]
+    risk: Literal["low", "high"] = "low"
+    """``high`` is confirmed by the user first."""
+    where: Literal["server", "device"] = "device"
+
+
+# ------------------------------------------------------------------ the vendor
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Provider:
+    descriptor: Descriptor
+    cli: CliProgram | None = None
+    desktop: DesktopProgram | None = None
+    isolation: Isolation | None = None
+    sign_in: SignIn | None = None
+    launch: Launch | None = None
+    conversations: Conversations | None = None
+    quota: Quota | None = None
+    usage: Usage | None = None
+    toolkit: ToolFiles | None = None
+    gateway: Upstream | None = None
+    hosts: tuple[str, ...] = ()
+    """Official hosts, to see whether a proxy reaches the vendor (a TLS connection, nothing more)."""
+    options_model: type[BaseModel] | None = None
+    actions: tuple[Action, ...] = ()
+    panels: tuple[str, ...] = ()
+
+    @property
+    def id(self) -> str:
+        return self.descriptor.id
+
+    @property
+    def open_modes(self) -> tuple[OpenMode, ...]:
+        if self.launch is None:
+            return ()
+        modes: list[OpenMode] = []
+        if self.desktop is not None and not self.desktop.unproven:
+            modes.append(OpenMode.DESKTOP)
+        if self.cli is not None:
+            modes.append(OpenMode.CLI)
+        return tuple(modes)
+
+    @property
+    def supports(self) -> tuple[str, ...]:
+        """What the interface may offer, derived from the abilities so the two cannot disagree."""
+        can = {
+            "quota": self.quota is not None,
+            "usage": self.usage is not None,
+            "switch": self.launch is not None and self.isolation is not None,
+            "resume": self.launch is not None and self.conversations is not None,
+            "copy_space": OpenMode.DESKTOP in self.open_modes
+            and bool(self.desktop and self.desktop.copyable),
+            "sign_in_per_space": OpenMode.DESKTOP in self.open_modes
+            and bool(self.desktop and self.desktop.sign_in_in_window_data),
+            "models": self.gateway is not None,
+        }
+        return tuple(name for name, value in can.items() if value) + tuple(
+            getattr(self.toolkit, "supports", ())
+        )
+
+    def describe(self) -> ProviderOut:
+        d = self.descriptor
+        return ProviderOut(
+            id=d.id,
+            name=d.name,
+            vendor=vendor(d.vendor_id).name,
+            vendor_id=d.vendor_id,
+            icon=d.icon or d.id,
+            kind=d.kind,
+            use=d.use,
+            personal_only=d.personal_only,
+            login_methods=list(d.login_methods),
+            open_modes=list(self.open_modes),
+            unproven={OpenMode.DESKTOP: reason(self.desktop.unproven)}
+            if self.launch is not None and self.desktop is not None and self.desktop.unproven
+            else {},
+            needs_base_url=d.needs_base_url,
+            supports=list(self.supports),
+            panels=list(self.panels),
+            options_schema=self.options_model.model_json_schema() if self.options_model else None,
+        )
+
+    def action(self, name: str) -> Action | None:
+        return next((a for a in self.actions if a.name == name), None)

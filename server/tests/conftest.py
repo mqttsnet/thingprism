@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,6 +19,7 @@ from sqlalchemy import text
 from thingprism.app import create_app
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
+from thingprism.integrations.web import Outbound
 from thingprism.models import Base
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import NewUser
@@ -25,6 +27,7 @@ from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
 
 from .fakes import FakeMailer
+from .hub import Hub
 
 SETUP_TOKEN = "test-setup-token"
 SECRET_KEY = "test-secret-key-for-sealing-0001"
@@ -59,6 +62,7 @@ def settings(data_dir: Path, database_url: str) -> Settings:
         setup_token=SETUP_TOKEN,
         secret_key=SecretStr(SECRET_KEY),
         embedded_runner=False,
+        runner_dir=data_dir / "runner",  # never the real home
         # Never GitHub: test_updates.py scripts the releases API.
         update_url="https://releases.invalid/repos/mqttsnet/thingprism/releases",
     )
@@ -72,12 +76,27 @@ def app(settings: Settings) -> FastAPI:
 @pytest.fixture(autouse=True)
 def clean_database(app: FastAPI) -> Iterator[None]:
     yield
+    app.state.log_keeper.flush()
     with app.state.engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
     app.state.setup_token = SETUP_TOKEN
     for limit in app.state.signup_limits.values():
         limit.reset()
+
+
+@pytest.fixture(autouse=True)
+def nothing_goes_out(app: FastAPI) -> Iterator[None]:
+    """A test that reaches a real proxy or service by mistake fails instead."""
+
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("this test tried to go out to the network")
+
+    before = app.state.proxy_monitor.probe, app.state.outbound
+    app.state.proxy_monitor.probe = refuse
+    app.state.outbound = Outbound(transport=httpx2.MockTransport(refuse))  # type: ignore[arg-type]
+    yield
+    app.state.proxy_monitor.probe, app.state.outbound = before
 
 
 @pytest.fixture
@@ -115,24 +134,8 @@ def workspace_id(client: TestClient, owner: dict[str, str]) -> str:
     return client.get("/api/workspaces").json()[0]["id"]
 
 
-def png_bytes(seed: int = 0) -> bytes:
-    """Bytes the server recognises as PNG; ``seed`` makes them unique."""
-    return b"\x89PNG\r\n\x1a\n" + seed.to_bytes(4, "big") + b"\x00" * 64
-
-
-def upload(client: TestClient, workspace_id: str, name: str, data: bytes) -> dict:
-    response = client.post(
-        f"/api/workspaces/{workspace_id}/assets",
-        params={"filename": name},
-        content=data,
-        headers={"content-type": "application/octet-stream"},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
-
-
 def add_member(app: FastAPI, workspace_id: str, email: str, role: str) -> None:
-    """Create a user with ``role`` in the workspace (no invitation API before M4)."""
+    """Create a user with ``role`` in the workspace, without going through an invitation."""
     with app.state.session_factory.begin() as session:
         user = identity.create_user(
             session, NewUser(email=email, display_name=email.split("@")[0], password=MEMBER_PASSWORD)
@@ -145,3 +148,16 @@ def login_as(client: TestClient, email: str) -> None:
     response = client.post("/api/auth/login", json={"email": email, "password": MEMBER_PASSWORD})
     assert response.status_code == 200, response.text
     use_csrf(client)
+
+
+def login_owner(client: TestClient) -> None:
+    client.cookies.clear()
+    response = client.post("/api/auth/login", json={"email": OWNER["email"], "password": OWNER["password"]})
+    assert response.status_code == 200, response.text
+    use_csrf(client)
+
+
+@pytest.fixture
+def hub(app: FastAPI, client: TestClient, workspace_id: str) -> Hub:
+    """The owner's workspace, with the short ways of ``hub.py``."""
+    return Hub(app, client, workspace_id)

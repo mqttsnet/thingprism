@@ -1,224 +1,179 @@
 """Messages between the server and a runner. Versioned by ``PROTOCOL``; both sides refuse others.
 
-The runner asks for work (``NextIn`` → ``NextOut``) and reports each step of a publish attempt
-(``Report`` → ``Ack``). It may click the platform's final submit button only after the server has
-acknowledged ``state=submitting`` (rule R4): that acknowledgement is committed first, so after any
-interruption the server knows the attempt may have reached the platform.
+The server decides, the runner acts. It asks for commands (``Ask`` -> ``Work``), answers each one
+with one or more ``CommandResult`` (a sign-in reports every step; the last has ``final``), and sends
+``Happened`` for what nobody asked about: a window was closed, a conversation went idle, a line for
+the log. Commands may be delivered twice when an answer is lost, so each has an id and the runner
+does nothing twice. No token of a sign-in is ever part of a message.
 """
 
 import enum
 import uuid
-from typing import Annotated, Literal
+from datetime import datetime
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-PROTOCOL = 4
-"""2: login checks (``session_kind="check"``) and what they found in ``SessionEnd``.
-3: semi-automatic posts (``PostSpec.hold``): an older runner would publish them.
-4: ``page_changed`` reports with the ``step`` that failed: an older server would refuse them."""
+from thingprism.core.schemas import Reason
+from thingprism.integrations.providers.base import Activity, OpenMode, ShareGroup
+
+PROTOCOL = 5
+"""5: official tools (accounts, windows, sign-ins, quotas) instead of publishing browsers."""
 
 
-class MediaFile(BaseModel):
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    name: str
-    media_type: str
+class Kind(enum.StrEnum):
+    """What a runner can be asked to do."""
+
+    DETECT = "detect"
+    CANDIDATES = "candidates"
+    SIGN_IN = "sign_in"
+    SIGN_IN_PASTE = "sign_in_paste"
+    SIGN_IN_CANCEL = "sign_in_cancel"
+    LAUNCH = "launch"
+    SWITCH = "switch"
+    STOP = "stop"
+    FOCUS = "focus"
+    VERIFY = "verify"
+    QUOTA = "quota"
+    USAGE_READ = "usage_read"
+    CONVERSATIONS = "conversations"
+    ACTION = "action"
+    FORGET_ACCOUNT = "forget_account"
+    FORGET_WINDOW = "forget_window"
+    TOOLKIT_SCAN = "toolkit_scan"
+    TOOLKIT_APPLY = "toolkit_apply"
+    PROXY_CHECK = "proxy_check"
 
 
-class ProxySettings(BaseModel):
-    server: str
-    """``scheme://host:port`` as the browser takes it."""
+class ProxySpec(BaseModel):
+    kind: Literal["http", "https", "socks5"]
+    host: str
+    port: int
     username: str | None = None
-    password: str | None = None
-    url: str
-    """The same proxy with credentials, for the exit check."""
+    password: str | None = Field(default=None, repr=False)
 
 
-class EnvironmentSpec(BaseModel):
+class AccountSpec(BaseModel):
+    """An account as a runner needs it. Its sign-in is in the directory made from ``id``."""
+
     id: uuid.UUID
-    locale: str
-    timezone: str
-    viewport_width: int
-    viewport_height: int
-    proxy: ProxySettings | None = None
+    provider: str
+    email: str | None = None
+    """Who is expected to be signed in, as far as the server knows."""
+    existing: bool = False
+    """The sign-in that was already on the computer, used in the tool's original directory."""
+    share: list[ShareGroup] = Field(default_factory=lambda: ["history", "skills", "mcp", "settings"])
+    timezone: str | None = None
+    locale: str | None = None
+    cli_timezone: bool = False
+    api_key: str | None = Field(default=None, repr=False)
+    base_url: str | None = None
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
-class PostSpec(BaseModel):
-    format: str
-    title: str
-    text: str
-    tags: list[str]
-    cover: MediaFile | None = None
-    images: list[MediaFile] = Field(default_factory=list)
-    video: MediaFile | None = None
-    options: dict[str, str] = Field(default_factory=dict)
-    """Post options other than ``default`` (visibility, download, declaration)."""
-    price: str | None = None
-    hold: bool = False
-    """Semi-automatic: fill the post in, then stop before the final publish button and leave the page
-    for a person (report ``needs_attention``). Never report ``submitting`` for such a post."""
+class ToolSpec(BaseModel):
+    """What every command about an account carries."""
+
+    account: AccountSpec
+    proxy: ProxySpec | None = None
+    tool_paths: dict[str, str] = Field(default_factory=dict)
+    """``<provider>:<mode>`` -> the program the user chose, where it was not found by itself."""
 
 
-class PublishTask(BaseModel):
-    kind: Literal["publish"] = "publish"
-    job_id: uuid.UUID
-    attempt_id: uuid.UUID
-    attempt_no: int
-    platform: str
+class LaunchSpec(ToolSpec):
+    instance_id: uuid.UUID
+    run_id: uuid.UUID
+    name: str
+    open_mode: OpenMode
+    space: Literal["new", "copy", "original"] = "new"
+    copy_from: str | None = None
+    """``<instance id>/<account id>`` of the window whose settings are copied; None: the original's."""
+    working_dir: str
+    args: str = ""
+    terminal: str | None = None
+    share: bool = True
+    resume: str | None = None
+
+
+class SwitchSpec(BaseModel):
+    to: LaunchSpec
+    back: LaunchSpec
+    """The start to go back to when the new account does not work out."""
+    keep_conversation: bool = True
+    wait_seconds: float = 600.0
+    """How long to wait for the step the tool is in the middle of."""
+
+
+class RunState(BaseModel):
+    """One window as the runner sees it."""
+
+    instance_id: uuid.UUID
+    run_id: uuid.UUID
     account_id: uuid.UUID
-    account_name: str
-    environment: EnvironmentSpec
-    post: PostSpec
-    check_url: str
+    state: Literal["running", "ended", "unknown"]
+    pid: int | None = None
+    process_started_at: float | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
+    exit_code: int | None = None
+    conversation_id: str | None = None
+    activity: Activity = Activity.UNKNOWN
+    verified: bool = False
+    reason: Reason | None = None
 
 
-class SessionTask(BaseModel):
-    kind: Literal["session"] = "session"
-    session_id: uuid.UUID
-    session_kind: str
-    """``login``, ``takeover``, ``finish`` (complete a post by hand) or ``check`` (see whether the
-    account is still signed in, with nobody watching, then end)."""
-    platform: str
-    account_id: uuid.UUID
-    environment: EnvironmentSpec
-    job_id: uuid.UUID | None = None
-    check_url: str | None = None
-    """For ``check``: where to look up the proxy exit first."""
+# ------------------------------------------------------------------ the conversation
 
 
-Task = Annotated[PublishTask | SessionTask, Field(discriminator="kind")]
+class Command(BaseModel):
+    id: uuid.UUID
+    kind: Kind
+    ref: str | None = None
+    trace_id: str | None = None
+    workspace_id: uuid.UUID | None = None
+    """Whose log the steps belong to."""
+    payload: dict[str, Any] = Field(default_factory=dict, repr=False)
+
+
+class CommandResult(BaseModel):
+    id: uuid.UUID
+    final: bool = True
+    ok: bool = True
+    result: dict[str, Any] = Field(default_factory=dict)
+    reason: Reason | None = None
 
 
 class Hello(BaseModel):
     protocol: int = PROTOCOL
     version: str
-    platforms: list[str]
-    browser: str | None
-    """Browser name and version, or None when no browser is installed."""
-    environments: list[uuid.UUID] = Field(default_factory=list, max_length=10_000)
-    """Environment profiles present on this runner."""
+    name: str = Field(max_length=80)
+    os: str = Field(max_length=80)
+    session_id: uuid.UUID
+    """New with every start of the runner."""
+    addresses: list[dict[str, str]] = Field(default_factory=list, max_length=32)
+    runs: list[RunState] = Field(default_factory=list)
+    """Windows found again after a restart."""
 
 
 class Welcome(BaseModel):
-    runner_id: uuid.UUID
-    name: str
+    device_id: uuid.UUID
     workspace_id: uuid.UUID
-    forget: list[uuid.UUID]
-    """Profiles whose environment no longer exists here: delete them."""
-    check_url: str
+    name: str
 
 
-class NextIn(BaseModel):
+class Ask(BaseModel):
     wait_seconds: float = Field(default=20, ge=0, le=30)
-    capacity: int = Field(default=1, ge=0, le=32)
-    """How many more tasks the runner can start now. With 0 the call only reports liveness."""
-    busy_environments: list[uuid.UUID] = Field(default_factory=list, max_length=1000)
+    working: list[uuid.UUID] = Field(default_factory=list, max_length=1000)
+    """Commands it has and has not finished telling about. Others it was given are given again."""
 
 
-class NextOut(BaseModel):
-    task: Task | None = None
+class Work(BaseModel):
+    commands: list[Command] = Field(default_factory=list)
 
 
-class ReportState(enum.StrEnum):
-    CHECKING = "checking"
-    """The proxy exit was checked (``exit_ip``); the server may stop the attempt."""
-    RUNNING = "running"
-    SUBMITTING = "submitting"
-    """About to click the final submit button. Click only when the acknowledgement says ok."""
-    SUCCEEDED = "succeeded"
-    """The platform showed its receipt."""
-    FAILED = "failed"
-    """Stopped before submitting; safe to retry."""
-    NEEDS_ATTENTION = "needs_attention"
-    """A person has to look: the post was filled in but not submitted, or the result is unclear."""
-    CHALLENGE = "challenge"
-    """The platform asked for a check (captcha, slider, SMS). A person has to take over."""
-    LOGGED_OUT = "logged_out"
-    """The account is no longer signed in. Nothing was submitted."""
-    PAGE_CHANGED = "page_changed"
-    """The platform's publishing page loaded and the account was signed in, but a step the adapter
-    takes was not there (an element missing or not unique, a state that never came): the platform
-    has probably changed its page. ``step`` names it. Reported only before submitting; nothing was
-    sent, so it is safe to retry once the adapter is updated."""
+class Happened(BaseModel):
+    """Things nobody asked about, in the order they happened."""
 
-
-class Report(BaseModel):
-    attempt_no: int
-    state: ReportState
-    message: str = Field(default="", max_length=500)
-    receipt_url: str | None = Field(default=None, max_length=2048)
-    post_id: str | None = Field(default=None, max_length=512)
-    """The post's ID on the platform, when its official API returned one. Runners leave it empty."""
-    step: str | None = Field(default=None, max_length=80)
-    """For ``page_changed``: the step that failed (``上传入口``, ``发布按钮``…), no page content."""
-    exit_ip: str | None = Field(default=None, max_length=64)
-    exit_location: str | None = Field(default=None, max_length=120)
-
-
-class Ack(BaseModel):
-    ok: bool
-    stop: bool = False
-    """Stop this attempt now (it was cancelled, superseded or blocked)."""
-    message: str = ""
-
-
-class InputAction(BaseModel):
-    type: Literal["click", "dblclick", "scroll", "text", "key", "back", "forward", "reload"]
-    x: float | None = Field(default=None, ge=0, le=1)
-    y: float | None = Field(default=None, ge=0, le=1)
-    dx: float = Field(default=0, ge=-4000, le=4000)
-    dy: float = Field(default=0, ge=-4000, le=4000)
-    text: str | None = Field(default=None, max_length=4096)
-    key: str | None = Field(default=None, max_length=32)
-
-
-ALLOWED_KEYS = frozenset(
-    {
-        "Enter",
-        "Tab",
-        "Shift+Tab",
-        "Escape",
-        "Backspace",
-        "Delete",
-        "Space",
-        "ArrowUp",
-        "ArrowDown",
-        "ArrowLeft",
-        "ArrowRight",
-        "Home",
-        "End",
-        "PageUp",
-        "PageDown",
-        "ControlOrMeta+A",
-        "ControlOrMeta+C",
-        "ControlOrMeta+V",
-        "ControlOrMeta+X",
-        "ControlOrMeta+Z",
-    }
-)
-
-
-class FrameMeta(BaseModel):
-    url: str = Field(default="", max_length=2048)
-    title: str = Field(default="", max_length=300)
-    logged_in: bool | None = None
-    width: int = 0
-    height: int = 0
-
-
-class FrameAck(BaseModel):
-    actions: list[InputAction] = Field(default_factory=list)
-    closed: bool = False
-    """The member finished (or the session was ended): close the page."""
-    watching: bool = True
-    """Someone is looking at the stream; when False the runner may send frames less often."""
-
-
-class SessionEnd(BaseModel):
-    reason: str = Field(default="", max_length=300)
-    logged_in: bool | None = None
-    failed: bool = False
-    challenge: bool = False
-    """A login check found the platform asking for a check (captcha, slider, SMS)."""
-    exit_ip: str | None = Field(default=None, max_length=64)
-    exit_location: str | None = Field(default=None, max_length=120)
-    """The proxy exit a login check saw."""
+    runs: list[RunState] = Field(default_factory=list)
+    log: list[dict[str, Any]] = Field(default_factory=list)
+    """``core.trace.LogEvent`` as JSON, redacted before it was written down."""

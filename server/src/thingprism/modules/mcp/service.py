@@ -1,11 +1,7 @@
 """ThingPrism as an MCP server (Model Context Protocol, streamable HTTP transport).
 
-An MCP client — Claude Desktop, Claude Code, Cursor, Cherry Studio… — connects to
-``/api/workspaces/{id}/mcp`` with a member's personal access token and gets the same tools the AI
-tasks use (``modules.agent``), limited by the member's role and the token's access level, through the
-same gateway. Calls that change something are kept under AI 任务 as the token's record for the day;
-publishing calls wait there until a member approves them in ThingPrism, and the client reads the
-outcome with ``get_approval``. The built-in task templates are offered as prompts.
+An MCP client connects to ``/api/workspaces/{id}/mcp`` with a member's personal access token and gets
+the tools the member's role and the token's access level allow.
 
 The endpoint answers each JSON-RPC request with one JSON response; it keeps no session and offers
 no server-initiated stream, which the transport allows.
@@ -21,13 +17,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from thingprism import __version__
-from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.core.errors import NotFound, Unauthorized
 from thingprism.core.security import token_digest
-from thingprism.integrations.web import Outbound
-from thingprism.modules.agent import service as agent
-from thingprism.modules.agent.schemas import Risk
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
@@ -39,19 +31,8 @@ from .schemas import ACCESS_LABELS, Access, McpInfo, TokenCreate, TokenCreated, 
 
 PREFIX = "tpk_"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
-RISKS = {
-    Access.READ: (Risk.READ,),
-    Access.WRITE: (Risk.READ, Risk.WRITE),
-    Access.PUBLISH: (Risk.READ, Risk.WRITE, Risk.PUBLISH),
-}
 TOUCH_EVERY = timedelta(minutes=1)
-INSTRUCTIONS = (
-    "ThingPrism 是内容创作和多平台分发工作台。用 workspace_overview 了解现状，用 list_* / get_* 查看作品、"
-    "平台稿、账号和发布任务。写作类工具不会直接改动文稿，而是在编辑器里留下建议，由成员采纳。"
-    "发布类工具（发布、重试、取消、改时间）不会立即执行：调用后返回 waiting_approval 和确认页面，"
-    "要用户在 ThingPrism 里确认后才执行，之后用 get_approval 查看结果。调用前向用户说明要发布什么、"
-    "发到哪些账号、什么时间。"
-)
+INSTRUCTIONS = "ThingPrism 管理这个人的 AI 账号：查看剩余额度，启动和切换账号。"
 
 
 # ---------------------------------------------------------------- tokens
@@ -170,20 +151,11 @@ def authenticate(session: Session, workspace_id: uuid.UUID, authorization: str |
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now
     ctx = workspace.context(session, workspace_id, user, role)
-    workspace.require_feature(ctx, Feature.AI)
+    workspace.require_feature(ctx, Feature.GATEWAY)
     return Caller(ctx, Access(row.access), row.id, row.name)
 
 
 # ---------------------------------------------------------------- JSON-RPC
-
-
-@dataclass
-class Deps:
-    box: SecretBox
-    outbound: Outbound
-    embedded: bool
-    site: str = ""
-    """This server's address as the client reached it, for links to ThingPrism's pages."""
 
 
 class RPCError(Exception):
@@ -197,17 +169,17 @@ def _error(request_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
-def handle(session: Session, caller: Caller, payload: Any, deps: Deps) -> Any:
+def handle(session: Session, caller: Caller, payload: Any) -> Any:
     """Answer one JSON-RPC message, or a batch. ``None`` means nothing to send (only notifications)."""
     if isinstance(payload, list):
         if not payload:
             return _error(None, -32600, "Invalid Request")
-        answers = [a for a in (_one(session, caller, m, deps) for m in payload) if a is not None]
+        answers = [a for a in (_one(session, caller, m) for m in payload) if a is not None]
         return answers or None
-    return _one(session, caller, payload, deps)
+    return _one(session, caller, payload)
 
 
-def _one(session: Session, caller: Caller, message: Any, deps: Deps) -> dict[str, Any] | None:
+def _one(session: Session, caller: Caller, message: Any) -> dict[str, Any] | None:
     if (
         not isinstance(message, dict)
         or message.get("jsonrpc") != "2.0"
@@ -221,91 +193,27 @@ def _one(session: Session, caller: Caller, message: Any, deps: Deps) -> dict[str
     if not isinstance(params, dict):
         return _error(request_id, -32602, "params must be an object")
     try:
-        result = _dispatch(session, caller, message["method"], params, deps)
+        result = _dispatch(session, caller, message["method"], params)
     except RPCError as exc:
         return _error(request_id, exc.code, exc.message)
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
-def _dispatch(session: Session, caller: Caller, method: str, params: dict[str, Any], deps: Deps) -> Any:
+def _dispatch(session: Session, caller: Caller, method: str, params: dict[str, Any]) -> Any:
     match method:
         case "initialize":
             asked = params.get("protocolVersion")
             return {
                 "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-                "capabilities": {"tools": {"listChanged": False}, "prompts": {"listChanged": False}},
+                "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "thingprism", "title": "ThingPrism", "version": __version__},
                 "instructions": INSTRUCTIONS,
             }
         case "ping":
             return {}
         case "tools/list":
-            return {"tools": [_tool(t) for t in agent.mcp_tools(caller.ctx, RISKS[caller.access])]}
+            return {"tools": []}
         case "tools/call":
-            return _call(session, caller, params, deps)
-        case "prompts/list":
-            return {
-                "prompts": [
-                    {"name": t.key, "title": t.name, "description": t.description, "arguments": []}
-                    for t in agent.templates()
-                ]
-            }
-        case "prompts/get":
-            template = next((t for t in agent.templates() if t.key == params.get("name")), None)
-            if template is None:
-                raise RPCError(-32602, f"Unknown prompt: {params.get('name')}")
-            return {
-                "description": template.description,
-                "messages": [{"role": "user", "content": {"type": "text", "text": template.goal}}],
-            }
+            raise RPCError(-32602, f"Unknown tool: {params.get('name')}")
         case _:
             raise RPCError(-32601, f"Method not found: {method}")
-
-
-def _tool(tool: Any) -> dict[str, Any]:
-    risk = tool.risk
-    return {
-        "name": tool.name,
-        "title": tool.title,
-        "description": tool.description,
-        "inputSchema": tool.schema(),
-        "annotations": {
-            "title": tool.title,
-            "readOnlyHint": risk == Risk.READ,
-            "destructiveHint": risk == Risk.PUBLISH,
-            "idempotentHint": risk == Risk.READ,
-            "openWorldHint": risk == Risk.PUBLISH or tool.name in ("web_search", "check_logins"),
-        },
-    }
-
-
-def _call(session: Session, caller: Caller, params: dict[str, Any], deps: Deps) -> dict[str, Any]:
-    name = params.get("name")
-    arguments = params.get("arguments")
-    if not isinstance(name, str):
-        raise RPCError(-32602, "tools/call needs a tool name")
-    if arguments is not None and not isinstance(arguments, dict):
-        raise RPCError(-32602, "arguments must be an object")
-    if name not in {t.name for t in agent.mcp_tools(caller.ctx, RISKS[caller.access])}:
-        raise RPCError(-32602, f"Unknown tool: {name}")
-    result = agent.mcp_call(
-        session,
-        caller.ctx,
-        name,
-        arguments or {},
-        risks=RISKS[caller.access],
-        token_id=caller.token_id,
-        token_name=caller.token_name,
-        box=deps.box,
-        outbound=deps.outbound,
-        embedded=deps.embedded,
-        site=deps.site,
-    )
-    if not result.ok:
-        return {"content": [{"type": "text", "text": result.error or "出错了"}], "isError": True}
-    output = result.output or {}
-    return {
-        "content": [{"type": "text", "text": agent.output_text(output)}],
-        "structuredContent": output,
-        "isError": False,
-    }

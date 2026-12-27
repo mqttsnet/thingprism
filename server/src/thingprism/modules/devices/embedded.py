@@ -1,0 +1,131 @@
+"""The server's own computer: a runner inside the server process, talking to it directly.
+
+There is one host for the computer, and one agent for every workspace, since a computer belongs to
+a workspace like everything else. Workspaces come and go while the server runs, so their agents
+are started as they appear.
+"""
+
+import logging
+import platform
+import threading
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from thingprism import __version__
+from thingprism.core.config import Settings
+from thingprism.core.db import utcnow
+from thingprism.modules.workspace import service as workspace
+from thingprism.runner.agent import Agent, Watch
+from thingprism.runner.host import Host
+from thingprism.runner.instances.profiles import Profiles
+from thingprism.runner.protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
+
+from . import service
+from .models import Device
+
+log = logging.getLogger("thingprism.devices")
+LOOK_FOR_WORKSPACES_SECONDS = 2.0
+
+
+class DirectLink:
+    """``ServerLink`` without HTTP in between."""
+
+    def __init__(self, factory: sessionmaker[Session], device_id: uuid.UUID) -> None:
+        self._factory = factory
+        self._device_id = device_id
+
+    def hello(self, data: Hello) -> Welcome:
+        with self._factory.begin() as session:
+            row = service.greet(session, self._device_id, data)
+            return Welcome(device_id=row.id, workspace_id=row.workspace_id, name=row.name)
+
+    def ask(self, data: Ask) -> Work:
+        rung = service.bell.count(self._device_id)
+        with self._factory.begin() as session:
+            service.seen(session, self._device_id)
+            work = service.next_commands(session, self._device_id, data)
+        if not work.commands:
+            service.bell.wait(self._device_id, rung, data.wait_seconds)
+        return work
+
+    def answer(self, data: CommandResult) -> None:
+        with self._factory.begin() as session:
+            service.answer(session, self._device_id, data)
+
+    def happened(self, data: Happened) -> None:
+        with self._factory.begin() as session:
+            service.happened(session, self._device_id, data)
+
+
+def runner_folder(settings: Settings) -> Path:
+    return settings.runner_dir or Path.home() / ".thingprism"
+
+
+def ensure(session: Session) -> list[uuid.UUID]:
+    """A device for this computer in every workspace. New ones are scanned for tools right away."""
+    have = {
+        row.workspace_id: row.id
+        for row in session.execute(select(Device.id, Device.workspace_id).where(Device.kind == "embedded"))
+    }
+    for workspace_id in workspace.workspace_ids(session):
+        if workspace_id in have:
+            continue
+        row = Device(
+            workspace_id=workspace_id,
+            name=(platform.node().removesuffix(".local") or "这台电脑")[:80],
+            kind="embedded",
+            access="workspace",
+            allow_manage=True,
+            last_seen_at=utcnow(),
+        )
+        session.add(row)
+        session.flush()
+        service.send(session, row.id, "detect", {}, None)
+        have[workspace_id] = row.id
+    return list(have.values())
+
+
+class EmbeddedRunners:
+    def __init__(
+        self, factory: sessionmaker[Session], *, settings: Settings, host: Host | None = None
+    ) -> None:
+        self._factory = factory
+        self.host = host or Host(Profiles(runner_folder(settings)))
+        self._watch = Watch(self.host)
+        self._stop = threading.Event()
+        self._agents: dict[uuid.UUID, threading.Thread] = {}
+        self._thread = threading.Thread(target=self._run, name="this-computer", daemon=True)
+
+    def start(self) -> None:
+        self._watch.start()
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._watch.stop()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                with self._factory.begin() as session:
+                    device_ids = ensure(session)
+                for device_id in device_ids:
+                    if device_id not in self._agents or not self._agents[device_id].is_alive():
+                        self._start_agent(device_id)
+            except Exception:
+                log.exception("the runner of this computer could not be started")
+            self._stop.wait(LOOK_FOR_WORKSPACES_SECONDS)
+
+    def _start_agent(self, device_id: uuid.UUID) -> None:
+        agent = Agent(
+            DirectLink(self._factory, device_id), self.host, name="this-computer", version=__version__
+        )
+        self._watch.listen(agent.outbox.runs)
+        thread = threading.Thread(
+            target=agent.run, args=(self._stop,), name=f"agent-{str(device_id)[-6:]}", daemon=True
+        )
+        thread.start()
+        self._agents[device_id] = thread

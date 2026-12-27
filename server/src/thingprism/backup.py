@@ -6,9 +6,7 @@ A backup is one ``.tar.gz``. Its members come in this order:
                             columns, and which secret key sealed the stored credentials
     secret-key              the secret key, when it was generated into the data folder
     database/<table>.jsonl  every row of the table, one JSON array per line
-    blobs/ab/cd/<sha256>    every file the ``blobs`` table lists
-    environments/<id>/…     browser profiles of this machine's runner, without their caches
-    contents.json           how many rows, files and profiles the archive holds
+    contents.json           how many rows the archive holds
 
 The rows are written in a neutral form (UUIDs and times as text, JSON as stored), not as a SQLite or
 PostgreSQL file, so a backup of either restores into either. They are read from one snapshot: a copy
@@ -18,22 +16,24 @@ running while a backup is taken.
 A restore goes into an installation without data, or, with ``replace``, into one whose data is first
 moved aside. It creates the schema as it was at the backup's revision, loads the rows, and migrates
 to this build's head as any upgrade does. Nothing takes the place of the existing data before every
-row and file has been read and checked; an archive cut short changes nothing.
+row has been read and checked; an archive cut short changes nothing.
 
-The archive holds what opens the stored credentials and the accounts' logins: it needs the same care
-as the data folder itself.
+What is not in it: the accounts' own directories on each computer, where the official programs keep
+their sign-ins. A sign-in has one home; a copy of it, renewed in two places, would sign both out.
+Subscription accounts are signed in again after moving to another computer.
+
+The archive holds what opens the stored API keys and passwords: it needs the same care as the data
+folder itself.
 """
 
 import contextlib
 import enum
 import gzip
-import hashlib
 import io
 import json
 import logging
 import os
 import re
-import shutil
 import sqlite3
 import tarfile
 import tempfile
@@ -41,9 +41,9 @@ import uuid
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
-from typing import IO, Any, BinaryIO
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, BinaryIO
 
 from alembic.script import ScriptDirectory
 from sqlalchemy import (
@@ -70,7 +70,7 @@ from sqlalchemy import table as sql_table
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.types import DateTime, Enum, Integer, TypeDecorator, TypeEngine
+from sqlalchemy.types import Date, DateTime, Enum, Float, Integer, TypeDecorator, TypeEngine
 
 from thingprism import __version__
 from thingprism.core import datalock, migrate
@@ -81,42 +81,15 @@ from thingprism.models import Base
 
 log = logging.getLogger(__name__)
 
-FORMAT = 1
+FORMAT = 2
+"""1: ThingPrism before 0.1, with media files and browser profiles."""
 KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
 KEY_MEMBER = "secret-key"
 CONTENTS = "contents.json"
 
 BATCH = 1000
-IN_MEMORY = 32 << 20
-"""Files up to this size are read whole before they are added, so one a browser rewrites meanwhile
-is copied as it was at one moment. Larger ones are streamed."""
-
-CACHE_DIRS = frozenset(
-    {
-        "BrowserMetrics",
-        "Cache",
-        "CacheStorage",
-        "Code Cache",
-        "component_crx_cache",
-        "Crashpad",
-        "DawnCache",
-        "DawnGraphiteCache",
-        "DawnWebGPUCache",
-        "GPUCache",
-        "GrShaderCache",
-        "GraphiteDawnCache",
-        "ScriptCache",
-        "ShaderCache",
-    }
-)
-"""Folders in a browser profile that Chromium rebuilds by itself: left out of backups."""
-LOCKS = frozenset({"SingletonLock", "SingletonCookie", "SingletonSocket"})
-"""Chromium's markers of a profile in use (links and a socket): never copied."""
-
-_SHA256 = re.compile(r"[0-9a-f]{64}")
 _TABLE_MEMBER = re.compile(r"database/([a-z0-9_]+)\.jsonl")
-_BLOB_MEMBER = re.compile(r"blobs/([0-9a-f]{2})/([0-9a-f]{2})/([0-9a-f]{64})")
 
 
 class BackupError(Exception):
@@ -127,18 +100,22 @@ class BackupError(Exception):
 
 _KINDS: tuple[tuple[type[TypeEngine[Any]], str], ...] = (
     (DateTime, "datetime"),
+    (Date, "date"),
     (Uuid, "uuid"),
     (JSON, "json"),
     (Boolean, "bool"),
     (Integer, "int"),  # BigInteger is an Integer
+    (Float, "float"),
     (String, "str"),  # Text and Enum are Strings
 )
 _RESTORE_TYPES: dict[str, Callable[[], TypeEngine[Any]]] = {
     "datetime": UTCDateTime,
+    "date": Date,
     "uuid": Uuid,
     "json": lambda: JSON(none_as_null=True),
     "bool": Boolean,
     "int": BigInteger,
+    "float": Float,
     "str": String,
 }
 
@@ -170,6 +147,8 @@ def _encode(kind: str, value: Any) -> Any:
         return str(value)
     if kind == "datetime":
         return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
+    if kind == "date":
+        return value.isoformat()
     if isinstance(value, enum.Enum):
         return value.value
     return value
@@ -182,6 +161,8 @@ def _decode(kind: str, value: Any) -> Any:
         return uuid.UUID(value)
     if kind == "datetime":
         return datetime.fromisoformat(value)
+    if kind == "date":
+        return date.fromisoformat(value)
     if kind == "json":
         parsed = json.loads(value)
         return JSON.NULL if parsed is None else parsed
@@ -198,10 +179,6 @@ class BackupReport:
     revision: str
     tables: int = 0
     rows: int = 0
-    blobs: int = 0
-    missing_blobs: list[str] = field(default_factory=list)
-    environments: int = 0
-    environments_in_use: int = 0
     secret_key: bool = False
     unknown_tables: list[str] = field(default_factory=list)
     size: int = 0
@@ -218,7 +195,6 @@ def create(
     *,
     stream: BinaryIO | None = None,
     secret_key: bool = True,
-    environments: bool = True,
 ) -> BackupReport:
     """Write a backup to ``stream``, or to the file ``output`` (a folder gets a file named by
     ``default_name``; unset, ``<data folder>/backups/``)."""
@@ -233,14 +209,14 @@ def create(
         report.secret_key = secret_key and key_in_data
         if stream is not None:
             with _snapshot(engine, settings.data_dir) as connection:
-                _write(stream, connection, settings, report, key, environments)
+                _write(stream, connection, settings, report, key)
             return report
         target = _output_path(settings, output, revision)
         partial = target.with_name(f".{target.name}.partial")
         try:
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as file, _snapshot(engine, settings.data_dir) as connection:
-                _write(file, connection, settings, report, key, environments)
+                _write(file, connection, settings, report, key)
                 file.flush()
                 os.fsync(file.fileno())
             partial.replace(target)
@@ -313,7 +289,6 @@ def _write(
     settings: Settings,
     report: BackupReport,
     key: bytes,
-    environments: bool,
 ) -> None:
     tables = Base.metadata.sorted_tables
     specs = [_spec(table) for table in tables]
@@ -335,7 +310,6 @@ def _write(
     known = {table.name for table in tables} | {"alembic_version", migrate.HISTORY}
     report.unknown_tables = sorted(set(inspect(connection).get_table_names()) - known)
     rows: dict[str, int] = {}
-    blob_digests: list[str] = []
     with tarfile.open(fileobj=out, mode="w|gz", compresslevel=6) as tar:
         _add_bytes(tar, MANIFEST, _json_bytes(manifest))
         if report.secret_key:
@@ -343,35 +317,12 @@ def _write(
         with tempfile.TemporaryDirectory(prefix=".backup-", dir=settings.data_dir) as work:
             for table, spec in zip(tables, specs, strict=True):
                 dump = Path(work) / f"{table.name}.jsonl"
-                rows[table.name] = _dump_table(connection, table, spec, dump, blob_digests)
+                rows[table.name] = _dump_table(connection, table, spec, dump)
                 _add_file(tar, f"database/{table.name}.jsonl", dump)
                 dump.unlink()
         report.tables = len(tables)
         report.rows = sum(rows.values())
-        blobs = settings.data_dir / "blobs"
-        for digest in sorted(blob_digests):
-            name = f"blobs/{digest[:2]}/{digest[2:4]}/{digest}"
-            if _SHA256.fullmatch(digest) and _add_file(tar, name, blobs / digest[:2] / digest[2:4] / digest):
-                report.blobs += 1
-            else:
-                report.missing_blobs.append(digest)
-        files = 0
-        if environments:
-            for profile in _profiles(settings.data_dir):
-                report.environments += 1
-                if any(os.path.lexists(profile / lock) for lock in LOCKS):
-                    report.environments_in_use += 1
-                for path, relative in _profile_files(profile):
-                    if _add_file(tar, f"environments/{profile.name}/{relative}", path):
-                        files += 1
-        contents = {
-            "rows": rows,
-            "blobs": report.blobs,
-            "missing_blobs": report.missing_blobs,
-            "environments": report.environments,
-            "environment_files": files,
-        }
-        _add_bytes(tar, CONTENTS, _json_bytes(contents))
+        _add_bytes(tar, CONTENTS, _json_bytes({"rows": rows}))
 
 
 def _spec(table: Table) -> dict[str, Any]:
@@ -387,49 +338,19 @@ def _spec(table: Table) -> dict[str, Any]:
     }
 
 
-def _dump_table(
-    connection: Connection, table: Table, spec: dict[str, Any], path: Path, blob_digests: list[str]
-) -> int:
+def _dump_table(connection: Connection, table: Table, spec: dict[str, Any], path: Path) -> int:
     kinds = [kind for _, kind in spec["columns"]]
     query = select(*(_read_expression(table.c[name], kind) for name, kind in spec["columns"])).order_by(
         *table.primary_key.columns
     )
-    digest_at = [name for name, _ in spec["columns"]].index("sha256") if table.name == "blobs" else None
     count = 0
     with path.open("w", encoding="utf-8") as out:
         for row in connection.execute(query, execution_options={"yield_per": BATCH}):
             values = [_encode(kind, value) for kind, value in zip(kinds, row, strict=True)]
             out.write(json.dumps(values, ensure_ascii=False, separators=(",", ":")))
             out.write("\n")
-            if digest_at is not None:
-                blob_digests.append(values[digest_at])
             count += 1
     return count
-
-
-def _profiles(data_dir: Path) -> list[Path]:
-    root = data_dir / "environments"
-    if not root.is_dir():
-        return []
-    return sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and _is_uuid(p.name))
-
-
-def _profile_files(profile: Path) -> Iterator[tuple[Path, str]]:
-    """Every regular file of a profile, with its path inside it, caches and links left out."""
-    for folder, dirs, files in os.walk(profile):
-        dirs[:] = sorted(d for d in dirs if d not in CACHE_DIRS and not (Path(folder) / d).is_symlink())
-        for name in sorted(files):
-            path = Path(folder) / name
-            if name in LOCKS or path.is_symlink() or not path.is_file():
-                continue
-            yield path, path.relative_to(profile).as_posix()
-
-
-def _is_uuid(name: str) -> bool:
-    try:
-        return str(uuid.UUID(name)) == name
-    except ValueError:
-        return False
 
 
 def _json_bytes(value: object) -> bytes:
@@ -444,45 +365,13 @@ def _add_bytes(tar: tarfile.TarFile, name: str, data: bytes) -> None:
     tar.addfile(info, io.BytesIO(data))
 
 
-def _add_file(tar: tarfile.TarFile, name: str, path: Path) -> bool:
-    """Add a file; ``False`` when it is gone (a browser deleted it, a blob was removed)."""
-    try:
-        file = path.open("rb")
-    except (FileNotFoundError, IsADirectoryError):
-        return False
-    with file:
-        stat = os.fstat(file.fileno())
-        info = tarfile.TarInfo(name)
-        info.mode = 0o600
-        info.mtime = int(stat.st_mtime)
-        if stat.st_size <= IN_MEMORY:
-            data = file.read()
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
-        else:
-            info.size = stat.st_size
-            tar.addfile(info, _Exactly(file, stat.st_size))
-    return True
-
-
-class _Exactly(io.RawIOBase):
-    """``size`` bytes of a file, padded with zeros if it shrinks while being read (only a profile
-    file the browser is rewriting can; blobs never change)."""
-
-    def __init__(self, file: IO[bytes], size: int) -> None:
-        self._file = file
-        self._left = size
-
-    def readable(self) -> bool:
-        return True
-
-    def read(self, n: int = -1) -> bytes:
-        n = self._left if n < 0 else min(n, self._left)
-        data = self._file.read(n) or b""
-        if len(data) < n:
-            data += b"\0" * (n - len(data))
-        self._left -= len(data)
-        return data
+def _add_file(tar: tarfile.TarFile, name: str, path: Path) -> None:
+    info = tarfile.TarInfo(name)
+    info.mode = 0o600
+    info.mtime = int(datetime.now(UTC).timestamp())
+    info.size = path.stat().st_size
+    with path.open("rb") as file:
+        tar.addfile(info, file)
 
 
 # --- Restoring -----------------------------------------------------------------------------------
@@ -506,9 +395,6 @@ class RestoreReport:
     created_at: str
     tables: int = 0
     rows: int = 0
-    blobs: int = 0
-    missing_blobs: list[str] = field(default_factory=list)
-    environments: int = 0
     key: KeyOutcome | None = None
     """What happened to the secret key."""
     moved_aside: Path | None = None
@@ -547,24 +433,22 @@ class _Restore:
         self.replace = replace
         self.ignore_secret_key = ignore_secret_key
         self.stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        self.staging = self.data_dir / f".restore-{self.stamp}"
         self.key: bytes | None = None
         self.report: RestoreReport
 
     # The steps, in the order the archive's members arrive.
 
     def run(self, file: BinaryIO) -> RestoreReport:
-        database_has_data, files_present = self._target()
+        database_has_data = self._has_data()
         if database_has_data and not self.sqlite:
             raise BackupError(
                 "目标数据库里已经有数据。PostgreSQL 上只能恢复到没有数据的数据库：新建一个数据库，"
                 "把 THINGPRISM_DATABASE_URL 指向它再恢复。要换掉现有数据，先用 thingprism backup 备份它。"
             )
-        if (database_has_data or files_present) and not self.replace:
+        if database_has_data and not self.replace:
             aside = self.data_dir / "backups" / f"before-restore-{self.stamp}"
             raise BackupError(
-                f"数据目录 {self.data_dir} 里已经有数据。加 --replace 会先把现有的"
-                f"{'数据库、' if database_has_data else ''}素材文件和浏览器环境"
+                f"数据目录 {self.data_dir} 里已经有数据。加 --replace 会先把现有的数据库"
                 f"挪到 {aside}（不删除），再恢复。"
             )
         try:
@@ -595,34 +479,29 @@ class _Restore:
                         ) from exc
                     self._verify(contents, specs)
                     self._fix_sequences(connection, specs, tables)
-                    finish(database_has_data, files_present)
+                    finish(database_has_data)
         except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:
             raise BackupError(
                 f"读取备份文件失败（{exc}）。文件可能不完整（没有下载或复制完）或已损坏。没有改动现有数据。"
             ) from exc
-        finally:
-            shutil.rmtree(self.staging, ignore_errors=True)
         return self.report
 
-    def _target(self) -> tuple[bool, bool]:
-        """Whether the database holds data (any user or workspace, or tables that are not
-        ThingPrism's), and whether files are in place."""
-        files = any((self.data_dir / "blobs").glob("??/??/*")) or bool(_profiles(self.data_dir))
+    def _has_data(self) -> bool:
+        """Whether the database holds data: any user or workspace, or tables that are not ThingPrism's."""
         if self.sqlite and not self._sqlite_path().exists():
-            return False, files
+            return False
         engine = create_db_engine(self.url)
         try:
             with engine.connect() as connection:
                 names = set(inspect(connection).get_table_names())
                 if not names:
-                    return False, files
+                    return False
                 if not {"users", "workspaces"} <= names:
-                    return True, files
-                used = any(
+                    return True
+                return any(
                     connection.execute(select(literal(1)).select_from(sql_table(name)).limit(1)).first()
                     for name in ("users", "workspaces")
                 )
-                return used, files
         finally:
             engine.dispose()
 
@@ -636,6 +515,12 @@ class _Restore:
         if not isinstance(manifest, dict) or manifest.get("kind") != KIND:
             raise BackupError("这不是 ThingPrism 的备份文件。")
         if manifest.get("format") != FORMAT:
+            if manifest.get("format") == 1:
+                raise BackupError(
+                    f"这是旧版 ThingPrism（{manifest.get('version')}）的备份，"
+                    "里面的作品和素材在新版里没有对应的功能。"
+                    f"请用 ThingPrism {manifest.get('version')} 恢复。"
+                )
             raise BackupError(
                 f"备份格式是 {manifest.get('format')}，这个 ThingPrism（{__version__}）只认识 {FORMAT}。"
                 f"请用 ThingPrism {manifest.get('version')} 或更新的版本恢复。"
@@ -691,12 +576,12 @@ class _Restore:
                 "或者备份时选了不带密钥）。把 THINGPRISM_SECRET_KEY 设成备份时的密钥再恢复。"
             )
         raise BackupError(
-            f"{reason}用别的密钥恢复的话，保存的模型和搜索服务 Key、平台授权、代理和邮件密码、"
+            f"{reason}用别的密钥恢复的话，保存的 API Key、代理和邮件密码、"
             "两步验证都打不开，要重新填写。确定要这样恢复，加 --ignore-secret-key。"
         )
 
     @contextlib.contextmanager
-    def _database(self, has_data: bool) -> Iterator[tuple[Connection, Callable[[bool, bool], None]]]:
+    def _database(self, has_data: bool) -> Iterator[tuple[Connection, Callable[[bool], None]]]:
         """A connection to load the rows into, and the step that puts everything in place.
 
         SQLite is restored into a new file next to the database, which takes the database's place
@@ -713,10 +598,10 @@ class _Restore:
         connection = engine.connect()
         connection.begin()  # the schema and every row in one transaction (migrations included)
 
-        def finish(database_has_data: bool, files_present: bool) -> None:
+        def finish(database_has_data: bool) -> None:
             if not self.sqlite:
                 connection.commit()
-                self._put_files_in_place(files_present)
+                self._put_key_in_place()
                 self.report.migrated_to = self._upgrade(engine)
                 return
             assert target is not None and work is not None  # noqa: S101 - set above for SQLite
@@ -737,7 +622,7 @@ class _Restore:
                 self._move_aside([target, Path(f"{target}-wal"), Path(f"{target}-shm")])
             else:
                 _remove_sqlite(target)
-            self._put_files_in_place(files_present)
+            self._put_key_in_place()
             work.replace(target)
 
         try:
@@ -787,14 +672,13 @@ class _Restore:
         tables: dict[str, Table],
     ) -> dict[str, Any]:
         rows: dict[str, int] = {}
-        files = 0
         while member is not None:
             name = member.name
             if not member.isfile():
                 raise BackupError(f"备份里有不该有的内容：{name}")
             if name == CONTENTS:
                 contents = json.loads(_read_member(tar, member))
-                contents["_restored"] = {"rows": rows, "environment_files": files}
+                contents["_restored"] = rows
                 if next(members, None) is not None:
                     raise BackupError("备份文件在 contents.json 之后还有内容：备份文件被改过。")
                 return contents
@@ -805,11 +689,6 @@ class _Restore:
                 rows[table_name] = self._load_table(
                     tar, member, connection, specs[table_name], tables[table_name]
                 )
-            elif match := _BLOB_MEMBER.fullmatch(name):
-                self._stage_blob(tar, member, match.group(3))
-            elif name.startswith("environments/"):
-                self._stage_environment_file(tar, member)
-                files += 1
             else:
                 raise BackupError(f"备份里有不认识的内容：{name}")
             member = next(members, None)
@@ -865,53 +744,10 @@ class _Restore:
         log.debug("Restored %s: %d rows", table.name, count)
         return count
 
-    def _stage_blob(self, tar: tarfile.TarFile, member: tarfile.TarInfo, digest: str) -> None:
-        target = self.staging / "blobs" / digest[:2] / digest[2:4] / digest
-        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = tar.extractfile(member)
-        if stream is None:
-            raise BackupError(f"读不出 {member.name}。")
-        hasher = hashlib.sha256()
-        with target.open("wb") as out:
-            for chunk in iter(lambda: stream.read(1 << 20), b""):
-                hasher.update(chunk)
-                out.write(chunk)
-        if hasher.hexdigest() != digest:
-            raise BackupError(f"素材文件 {digest} 的内容和名字对不上：备份文件已损坏。没有改动现有数据。")
-        os.chmod(target, 0o600)
-        self.report.blobs += 1
-
-    def _stage_environment_file(self, tar: tarfile.TarFile, member: tarfile.TarInfo) -> None:
-        path = PurePosixPath(member.name)
-        parts = path.parts
-        if (
-            len(parts) < 3
-            or path.is_absolute()
-            or "\\" in member.name
-            or not _is_uuid(parts[1])
-            or any(part in {"", ".", ".."} for part in parts)
-        ):
-            raise BackupError(f"备份里有不该有的路径：{member.name}")
-        target = self.staging.joinpath(*parts)
-        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = tar.extractfile(member)
-        if stream is None:
-            raise BackupError(f"读不出 {member.name}。")
-        with target.open("wb") as out:
-            shutil.copyfileobj(stream, out, 1 << 20)
-        os.chmod(target, 0o600)
-
     def _verify(self, contents: dict[str, Any], specs: dict[str, dict[str, Any]]) -> None:
         restored = contents["_restored"]
-        if set(restored["rows"]) != set(specs) or restored["rows"] != contents.get("rows"):
+        if set(restored) != set(specs) or restored != contents.get("rows"):
             raise BackupError("备份里的数据表和记录的数量不一致：备份文件不完整或已损坏。没有改动现有数据。")
-        if self.report.blobs != contents.get("blobs") or restored["environment_files"] != contents.get(
-            "environment_files"
-        ):
-            raise BackupError("备份里的文件和记录的数量不一致：备份文件不完整或已损坏。没有改动现有数据。")
-        self.report.missing_blobs = list(contents.get("missing_blobs", []))
-        environments = self.staging / "environments"
-        self.report.environments = len(list(environments.iterdir())) if environments.is_dir() else 0
 
     def _fix_sequences(
         self, connection: Connection, specs: dict[str, dict[str, Any]], tables: dict[str, Table]
@@ -937,23 +773,7 @@ class _Restore:
         migrate.upgrade(engine, None, build=self.settings.build)
         return head
 
-    def _put_files_in_place(self, files_present: bool) -> None:
-        if files_present:
-            self._move_aside([self.data_dir / "blobs", self.data_dir / "environments"])
-        staged_blobs = self.staging / "blobs"
-        if staged_blobs.is_dir():
-            blobs = self.data_dir / "blobs"
-            for folder in sorted(staged_blobs.glob("??/??")):
-                destination = blobs / folder.relative_to(staged_blobs)
-                destination.mkdir(parents=True, exist_ok=True, mode=0o700)
-                for blob in folder.iterdir():
-                    blob.replace(destination / blob.name)
-        staged_profiles = self.staging / "environments"
-        if staged_profiles.is_dir():
-            profiles = self.data_dir / "environments"
-            profiles.mkdir(parents=True, exist_ok=True, mode=0o700)
-            for profile in sorted(staged_profiles.iterdir()):
-                profile.replace(profiles / profile.name)
+    def _put_key_in_place(self) -> None:
         if self.report.key is KeyOutcome.RESTORED and self.key is not None:
             path = self.data_dir / "secret-key"
             if path.exists():

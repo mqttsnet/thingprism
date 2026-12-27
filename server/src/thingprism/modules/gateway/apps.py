@@ -1,0 +1,276 @@
+"""Applications and their keys: one key each, stored as a digest, shown once."""
+
+import ipaddress
+import secrets
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.db import utcnow
+from thingprism.core.errors import Conflict, NotFound
+from thingprism.core.schemas import Reason
+from thingprism.core.security import token_digest
+from thingprism.integrations.proxies import is_local
+from thingprism.modules.audit import service as audit
+from thingprism.modules.pools import service as pools
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import Feature
+from thingprism.modules.workspace.service import WorkspaceContext
+
+from .models import GatewayApp, GatewaySettings
+from .reasons import reason
+from .schemas import GatewayAppCreated, GatewayAppIn, GatewayAppOut, GatewayAppUpdate, GatewayScope
+
+PREFIX = "tpg_"
+RESTORE_WITHIN = timedelta(minutes=10)
+
+
+class AppNotFound(NotFound):
+    code = "gateway_app_not_found"
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """An application that has shown its key. Holds no key and no database row."""
+
+    app_id: uuid.UUID
+    workspace_id: uuid.UUID
+    name: str
+    pool_id: uuid.UUID | None
+    models: tuple[str, ...] | None
+    mcp: bool
+    user_id: uuid.UUID | None
+
+
+class Refused(Exception):
+    """The application may not in; ``status`` is for the HTTP answer."""
+
+    def __init__(self, why: Reason, status: int, retry_after: int | None = None) -> None:
+        super().__init__(why.code)
+        self.reason = why
+        self.status = status
+        self.retry_after = retry_after
+
+
+# ------------------------------------------------------------------ letting one in
+
+
+def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
+    """Raises ``Refused``. Where the request comes from is checked after the key, so a stranger only
+    learns that the key is wrong."""
+    row = (
+        session.scalar(select(GatewayApp).where(GatewayApp.key_digest == token_digest(key)))
+        if key.startswith(PREFIX)
+        else None
+    )
+    if row is None or row.revoked_at is not None:
+        raise Refused(reason("gateway_key_wrong"), 401)
+    settings = session.get(GatewaySettings, row.workspace_id)
+    if settings is not None and not settings.enabled:
+        raise Refused(reason("gateway_off"), 503)
+    if not workspace.has_feature(session, row.workspace_id, Feature.GATEWAY):
+        raise Refused(reason("gateway_no_feature"), 403)
+    scope = settings.scope if settings is not None else "local"
+    if not _from_inside(scope, client_ip):
+        raise Refused(reason("gateway_only_lan" if scope == "lan" else "gateway_only_local"), 403)
+    return Caller(
+        app_id=row.id,
+        workspace_id=row.workspace_id,
+        name=row.name,
+        pool_id=row.pool_id,
+        models=tuple(row.models) if row.models is not None else None,
+        mcp=row.mcp,
+        user_id=row.created_by,
+    )
+
+
+def _from_inside(scope: str, client_ip: str | None) -> bool:
+    if scope == "server":
+        return True
+    ip = client_ip or ""
+    try:
+        loopback = ipaddress.ip_address(ip).is_loopback
+    except ValueError:
+        # In-process clients have no address; a real connection always has one.
+        return ip in ("", "testclient")
+    return loopback or ip == _docker_host() or (scope == "lan" and is_local(ip))
+
+
+def _docker_host() -> str | None:
+    """Inside a container, connections from the computer itself come from the network's gateway."""
+    if not Path("/.dockerenv").exists():
+        return None
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            fields = line.split()
+            if fields[1] == "00000000":
+                return str(ipaddress.ip_address(int.from_bytes(bytes.fromhex(fields[2])[::-1], "big")))
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def check_limit(session: Session, caller: Caller, now: datetime) -> None:
+    """Raises ``Refused`` when this month's tokens are used up."""
+    row = session.get(GatewayApp, caller.app_id)
+    if row is None or row.monthly_token_limit is None:
+        return
+    if used_this_month(row, now) >= row.monthly_token_limit:
+        raise Refused(reason("gateway_limit_reached", limit=row.monthly_token_limit), 429)
+
+
+def month(now: datetime) -> str:
+    return now.strftime("%Y-%m")
+
+
+def used_this_month(row: GatewayApp, now: datetime) -> int:
+    return row.used_tokens if row.used_month == month(now) else 0
+
+
+def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> None:
+    """Add an answer's tokens. The row is locked, since an application asks many things at once."""
+    row = session.get(GatewayApp, app_id, with_for_update=True, populate_existing=True)
+    if row is not None:
+        row.used_tokens = used_this_month(row, now) + tokens
+        row.used_month = month(now)
+        row.last_used_at = now
+
+
+# ------------------------------------------------------------------ managing them
+
+
+def get(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayApp:
+    row = session.get(GatewayApp, app_id)
+    if row is None or row.workspace_id != ctx.workspace_id:
+        raise AppNotFound("应用不存在")
+    return row
+
+
+def list_apps(session: Session, ctx: WorkspaceContext) -> list[GatewayAppOut]:
+    rows = session.scalars(
+        select(GatewayApp)
+        .where(GatewayApp.workspace_id == ctx.workspace_id, GatewayApp.revoked_at.is_(None))
+        .order_by(GatewayApp.created_at.desc())
+    )
+    return [out(row) for row in rows]
+
+
+def out(row: GatewayApp) -> GatewayAppOut:
+    return GatewayAppOut(
+        id=row.id,
+        name=row.name,
+        icon=row.icon,
+        key_hint=row.key_hint,
+        pool_id=row.pool_id,
+        monthly_token_limit=row.monthly_token_limit,
+        used_tokens=used_this_month(row, utcnow()),
+        models=row.models,
+        mcp=row.mcp,
+        last_used_at=row.last_used_at,
+        connected=row.last_used_at is not None,
+        created_at=row.created_at,
+    )
+
+
+def _new_key(row: GatewayApp) -> str:
+    key = PREFIX + secrets.token_urlsafe(32)
+    row.key_digest, row.key_hint = token_digest(key), f"{PREFIX}…{key[-4:]}"
+    return key
+
+
+def create(session: Session, ctx: WorkspaceContext, data: GatewayAppIn) -> GatewayAppCreated:
+    _check_pool(session, ctx, data.pool_id)
+    row = GatewayApp(workspace_id=ctx.workspace_id, created_by=ctx.user.id, **_values(data.model_dump()))
+    key = _new_key(row)
+    session.add(row)
+    session.flush()
+    _audit(session, ctx, "gateway.app_created", row)
+    return GatewayAppCreated(**out(row).model_dump(), key=key)
+
+
+def update(
+    session: Session, ctx: WorkspaceContext, app_id: uuid.UUID, data: GatewayAppUpdate
+) -> GatewayAppOut:
+    row = get(session, ctx, app_id)
+    sent = data.model_dump(exclude_unset=True)
+    if "pool_id" in sent:
+        _check_pool(session, ctx, data.pool_id)
+    for name, value in _values(sent).items():
+        if value is not None or name in ("pool_id", "monthly_token_limit", "models"):
+            setattr(row, name, value)
+    _audit(session, ctx, "gateway.app_updated", row, fields=sorted(sent))
+    session.flush()
+    return out(row)
+
+
+def _values(data: dict[str, object]) -> dict[str, object]:
+    if isinstance(name := data.get("name"), str):
+        data["name"] = " ".join(name.split()) or "应用"
+    if isinstance(models := data.get("models"), Sequence):
+        data["models"] = list(dict.fromkeys(models))
+    return data
+
+
+def _check_pool(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID | None) -> None:
+    if pool_id is None:
+        return
+    if pools.pool_out(session, ctx, pool_id).use != "gateway":
+        raise Conflict("网关只能用 API Key 的号池", code="gateway_wrong_pool")
+
+
+def rotate(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppCreated:
+    """A new key; the old one stops working at once."""
+    row = get(session, ctx, app_id)
+    if row.revoked_at is not None:
+        raise AppNotFound("应用不存在")
+    key = _new_key(row)
+    _audit(session, ctx, "gateway.key_rotated", row)
+    session.flush()
+    return GatewayAppCreated(**out(row).model_dump(), key=key)
+
+
+def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
+    row = get(session, ctx, app_id)
+    if row.revoked_at is None:
+        row.revoked_at = utcnow()
+        _audit(session, ctx, "gateway.app_deleted", row)
+        session.flush()
+
+
+def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:
+    row = get(session, ctx, app_id)
+    if row.revoked_at is not None:
+        if row.revoked_at < utcnow() - RESTORE_WITHIN:
+            raise Conflict.because(reason("gateway_restore_late"))
+        row.revoked_at = None
+        _audit(session, ctx, "gateway.app_created", row, restored=True)
+        session.flush()
+    return out(row)
+
+
+def forget_revoked(session: Session, now: datetime) -> None:
+    session.execute(delete(GatewayApp).where(GatewayApp.revoked_at < now - RESTORE_WITHIN))
+
+
+def _audit(session: Session, ctx: WorkspaceContext, action: str, row: GatewayApp, **details: object) -> None:
+    audit.record(
+        session,
+        ctx,
+        action,
+        target_type="gateway_app",
+        target_id=row.id,
+        target_label=row.name,
+        details=details,
+    )
+
+
+def scope_of(session: Session, workspace_id: uuid.UUID) -> tuple[bool, GatewayScope]:
+    row = session.get(GatewaySettings, workspace_id)
+    if row is None:
+        return True, "local"
+    return row.enabled, "lan" if row.scope == "lan" else "server" if row.scope == "server" else "local"

@@ -1,0 +1,101 @@
+"""Turning a window into what its computer needs to open it."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.errors import Conflict
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.service import Account
+from thingprism.modules.pools import service as pools
+from thingprism.modules.proxies import service as proxies
+from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import LaunchSpec, ProxySpec
+
+from .models import Instance
+from .reasons import reason
+
+
+def choose_account(session: Session, ctx: WorkspaceContext | None, row: Instance, now: datetime) -> Account:
+    """The account to start with: the bound one, or the pool's next. Raises ``Conflict`` with the reason
+    when there is none that works."""
+    if row.pool_id is not None:
+        if ctx is not None:
+            pools.require_use(session, ctx, row.pool_id)
+        here = session.scalars(
+            select(Account.id).where(
+                Account.workspace_id == row.workspace_id,
+                Account.provider == row.provider,
+                or_(Account.device_id == row.device_id, Account.device_id.is_(None)),
+            )
+        )
+        choice = pools.pick(session, row.workspace_id, row.pool_id, now, only=set(here))
+        if choice.account_id is None:
+            raise Conflict.because(choice.reason)
+        return accounts.get(session, row.workspace_id, choice.account_id)
+    if row.account_id is None:
+        raise Conflict.because(reason("window_no_account"))
+    return check_account(session, ctx, row, row.account_id)
+
+
+def check_account(
+    session: Session, ctx: WorkspaceContext | None, row: Instance, account_id: uuid.UUID
+) -> Account:
+    """The account, unless it cannot be used in this window by this member."""
+    account = accounts.get(session, row.workspace_id, account_id)
+    if account.provider != row.provider:
+        raise Conflict.because(reason("window_wrong_tool", tool=tool_name(row.provider)))
+    if ctx is not None and (why := accounts.may_use(session, ctx, account)) is not None:
+        raise Conflict.because(why)
+    if account.device_id is not None and account.device_id != row.device_id:
+        raise Conflict.because(reason("account_elsewhere", name=account.name))
+    if (why := accounts.usable(session, row.workspace_id, account.id)) is not None:
+        raise Conflict.because(why)
+    return account
+
+
+def spec(
+    session: Session,
+    box: SecretBox,
+    row: Instance,
+    account: Account,
+    run_id: uuid.UUID,
+    *,
+    resume: str | None = None,
+) -> LaunchSpec:
+    tool = accounts.tool_spec(session, box, account.id)
+    proxy = tool.proxy
+    if row.proxy_id is not None:  # the window's own proxy goes before the account's
+        found = proxies.endpoint(session, box, row.proxy_id)
+        proxy = ProxySpec(
+            kind=found.kind,
+            host=found.host,
+            port=found.port,
+            username=found.username,
+            password=found.password,
+        )
+    copied = session.get(Instance, row.copy_from) if row.copy_from is not None else None
+    return LaunchSpec(
+        account=tool.account,
+        proxy=proxy,
+        instance_id=row.id,
+        run_id=run_id,
+        name=row.name,
+        open_mode=row.open_mode,  # type: ignore[arg-type]
+        space=row.space,  # type: ignore[arg-type]
+        copy_from=f"{copied.id}/{copied.active_account_id or ''}" if copied is not None else None,
+        working_dir=row.working_dir,
+        args=row.args,
+        terminal=row.terminal,
+        share=row.share,
+        resume=resume,
+    )
+
+
+def tool_name(provider_id: str) -> str:
+    provider = registry.get(provider_id)
+    return provider.descriptor.name if provider is not None else provider_id

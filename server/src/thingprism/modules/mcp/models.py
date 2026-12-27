@@ -23,7 +23,7 @@ class AccessToken(Timestamped, Base):
     token_digest: Mapped[str] = mapped_column(String(64), unique=True)
     hint: Mapped[str] = mapped_column(String(24))
     access: Mapped[str] = mapped_column(String(16))
-    """``read``, ``write`` or ``publish``: the riskiest kind of tool the token may call."""
+    """``read`` or ``write``: the riskiest kind of tool the token may call."""
     expires_at: Mapped[datetime | None]
     last_used_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]

@@ -6,11 +6,9 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from thingprism.core.db import utcnow
-from thingprism.modules.accounts.models import Runner
-from thingprism.modules.audit import service as audit
 from thingprism.modules.identity.models import User
 from thingprism.modules.notifications import service
 from thingprism.modules.notifications.models import Notification, NotificationEvent
@@ -19,18 +17,13 @@ from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.schemas import UpdateRelease
 
 from .conftest import OWNER, add_member, login_as, use_csrf
-from .test_notifications import configure
-
-
-def record(app: FastAPI, workspace_id: str, action: str, **kwargs: Any) -> None:
-    with app.state.session_factory.begin() as session:
-        audit.record(session, None, action, workspace_id=uuid.UUID(workspace_id), **kwargs)
+from .fakes import note
 
 
 def tell(app: FastAPI, workspace_id: str, emails: list[str], title: str, **kwargs: Any) -> None:
     with app.state.session_factory.begin() as session:
         ids = list(session.scalars(select(User.id).where(User.email.in_(emails))).all())
-        service.notify(session, uuid.UUID(workspace_id), ids, Category.AGENT_REPORT, title=title, **kwargs)
+        service.notify(session, uuid.UUID(workspace_id), ids, Category.QUOTA_LOW, title=note(title), **kwargs)
 
 
 def member_id(client: TestClient, workspace_id: str, email: str) -> str:
@@ -47,28 +40,35 @@ def inbox(client: TestClient, workspace_id: str, **params: Any) -> dict[str, Any
 # ---------------------------------------------------------------- inbox
 
 
-def test_notifications_reach_the_inbox_without_mail(
+def test_notifications_reach_the_admins_without_mail(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    record(
-        app,
-        workspace_id,
-        "publish.failed",
-        target_type="job",
-        target_id=uuid.uuid4(),
-        target_label="春日露营装备清单",
-        details={"platform": "xiaohongshu", "account": "生活研究所", "reason": "登录已失效"},
-    )
+    add_member(app, workspace_id, "editor@example.com", "member")
+    proxy = uuid.uuid4()
+
+    def report() -> int:
+        with app.state.session_factory.begin() as session:
+            return service.notify_admins(
+                session,
+                uuid.UUID(workspace_id),
+                Category.PROXY_PROBLEM,
+                title=note("代理「东京」连不上"),
+                detail=note("3 个账号受影响"),
+                link=f"/w/{workspace_id}/proxies",
+                ref_id=proxy,
+                level="error",
+                quiet_for=timedelta(hours=1),
+            )
+
+    assert report() == 1  # the owner; members do not look after proxies
+    assert report() == 0  # still down: said once
 
     page = inbox(client, workspace_id)
-
     [item] = page["items"]
     assert page["unread"] == 1 and not page["has_more"]
-    assert item["category"] == "publish_problem" and item["level"] == "error"
-    assert item["title"] == "发布失败：春日露营装备清单"
-    assert item["detail"] == "小红书 · 生活研究所 · 登录已失效"
-    assert item["link"].startswith(f"/w/{workspace_id}/publish?job=")
-    assert item["read"] is False
+    assert (item["category"], item["level"]) == ("proxy_problem", "error")
+    assert (item["title"], item["detail"]) == ("代理「东京」连不上", "3 个账号受影响")
+    assert item["link"] == f"/w/{workspace_id}/proxies" and item["read"] is False
     with app.state.session_factory() as session:  # no mail service, so nothing waits for a digest
         assert session.scalars(select(NotificationEvent)).all() == []
 
@@ -98,11 +98,11 @@ def test_pages_go_back_in_time(app: FastAPI, client: TestClient, workspace_id: s
 
     assert [i["title"] for i in first["items"]] == ["报告 4", "报告 3", "报告 2"] and first["has_more"]
     assert [i["title"] for i in rest["items"]] == ["报告 1", "报告 0"] and not rest["has_more"]
-    assert inbox(client, workspace_id, category="publish_problem")["items"] == []
+    assert inbox(client, workspace_id, category="proxy_problem")["items"] == []
 
 
 def test_each_member_sees_only_their_own(app: FastAPI, client: TestClient, workspace_id: str) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     tell(app, workspace_id, [OWNER["email"]], "只给所有者")
     mine = inbox(client, workspace_id)["items"][0]["id"]
 
@@ -119,7 +119,7 @@ def test_each_member_sees_only_their_own(app: FastAPI, client: TestClient, works
 def test_people_who_left_are_not_told(app: FastAPI, client: TestClient, workspace_id: str) -> None:
     with app.state.session_factory.begin() as session:
         told = service.notify(
-            session, uuid.UUID(workspace_id), [uuid.uuid4(), None], Category.AGENT_REPORT, title="没人"
+            session, uuid.UUID(workspace_id), [uuid.uuid4(), None], Category.QUOTA_LOW, title=note("没人")
         )
     assert told == 0
 
@@ -133,7 +133,7 @@ def test_the_pulse_carries_only_what_is_new(app: FastAPI, client: TestClient, wo
     assert opened["unread"] == 1 and opened["latest"] == []  # nothing pops up for what was there before
     assert client.get(url, params={"after": opened["cursor"]}).json()["latest"] == []
 
-    tell(app, workspace_id, [OWNER["email"]], "新的一条", detail="附上摘要", level="success")
+    tell(app, workspace_id, [OWNER["email"]], "新的一条", detail=note("附上摘要"), level="success")
     later = client.get(url, params={"after": opened["cursor"]}).json()
 
     assert later["unread"] == 2
@@ -142,73 +142,20 @@ def test_the_pulse_carries_only_what_is_new(app: FastAPI, client: TestClient, wo
     assert later["cursor"] == new["id"]
 
 
-def test_publishing_success_goes_to_the_people_concerned(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    configure(client, workspace_id)
-    add_member(app, workspace_id, "operator@example.com", "operator")
-    operator = member_id(client, workspace_id, "operator@example.com")
-    account = client.post(
-        f"/api/workspaces/{workspace_id}/accounts",
-        json={"platform": "douyin", "name": "小满的厨房", "owner_id": operator},
-    ).json()
-
-    record(
-        app,
-        workspace_id,
-        "publish.succeeded",
-        target_type="job",
-        target_id=uuid.uuid4(),
-        target_label="周末咖啡地图",
-        account_id=uuid.UUID(account["id"]),
-        details={"platform": "douyin", "account": "小满的厨房"},
-    )
-
-    assert inbox(client, workspace_id)["items"] == []  # admins hear about problems, not every success
-    login_as(client, "operator@example.com")
-    [item] = inbox(client, workspace_id)["items"]
-    assert (item["category"], item["level"], item["title"]) == (
-        "publish_done",
-        "success",
-        "发布成功：周末咖啡地图",
-    )
-    assert item["detail"] == "抖音 · 小满的厨房"
-    with app.state.session_factory() as session:  # successes are never mailed
-        assert session.scalars(select(NotificationEvent)).all() == []
-
-
 def test_a_member_hears_when_their_role_changes(app: FastAPI, client: TestClient, workspace_id: str) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     editor = member_id(client, workspace_id, "editor@example.com")
 
-    changed = client.patch(f"/api/workspaces/{workspace_id}/members/{editor}", json={"role": "operator"})
+    changed = client.patch(f"/api/workspaces/{workspace_id}/members/{editor}", json={"role": "viewer"})
 
     assert changed.status_code == 200, changed.text
     assert inbox(client, workspace_id)["items"] == []
     login_as(client, "editor@example.com")
     [item] = inbox(client, workspace_id)["items"]
     assert item["category"] == "membership"
-    assert item["title"].endswith("的角色变为「运营」")
-    assert item["detail"] == f"由 {OWNER['display_name']} 修改，之前是「编辑」"
-
-
-def test_runners_offline_are_noticed_without_mail(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    runner = client.post(f"/api/workspaces/{workspace_id}/runners", json={"name": "工作室电脑"}).json()
-    now = utcnow()
-    with app.state.session_factory.begin() as session:
-        session.execute(
-            update(Runner)
-            .where(Runner.id == uuid.UUID(runner["id"]))
-            .values(last_seen_at=now - timedelta(minutes=10))
-        )
-    with app.state.session_factory.begin() as session:
-        assert service.check_runners(session, now) == 1
-        assert service.check_runners(session, now) == 0
-
-    [item] = inbox(client, workspace_id)["items"]
-    assert (item["title"], item["level"]) == ("执行节点离线：工作室电脑", "warning")
+    assert item["title"] == f"{OWNER['display_name']} 改了你在工作区「我的工作区」的角色"
+    assert item["title_reason"]["params"] == {"actor": OWNER["display_name"], "workspace": "我的工作区"}
+    assert (item["detail"], item["detail_reason"]["code"]) == ("角色：只读", "note_role_viewer")
 
 
 def test_old_notifications_are_cleared(app: FastAPI, client: TestClient, workspace_id: str) -> None:
@@ -228,7 +175,7 @@ def test_old_notifications_are_cleared(app: FastAPI, client: TestClient, workspa
 def test_server_wide_notices_reach_super_admins_in_every_workspace(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     created = client.post(
         "/api/admin/users",
         json={"email": "boss@example.com", "display_name": "另一位", "password": "another long password"},
@@ -236,7 +183,7 @@ def test_server_wide_notices_reach_super_admins_in_every_workspace(
     client.patch(f"/api/admin/users/{created['id']}", json={"platform_role": "superadmin"})
     with app.state.session_factory.begin() as session:
         told = service.notify_superadmins(
-            session, Category.SYSTEM_UPDATE, title="发现新版本 0.0.5", link="/w/-/settings/about"
+            session, Category.SYSTEM_UPDATE, title=note("发现新版本 0.0.5"), link="/w/-/settings/about"
         )
     assert told == 2
 
@@ -292,15 +239,15 @@ def test_the_update_check_tells_super_admins_about_a_new_release(
 def test_pop_ups_and_mail_are_chosen_apart(client: TestClient, workspace_id: str) -> None:
     url = f"/api/workspaces/{workspace_id}/notifications/preferences"
 
-    client.put(url, json={"muted_push": ["publish_done", "agent_report"]})
-    prefs = client.put(url, json={"muted": ["agent_report"]}).json()  # leaves pop-ups as they are
+    client.put(url, json={"muted_push": ["account_switched", "quota_low"]})
+    prefs = client.put(url, json={"muted": ["quota_low"]}).json()  # leaves pop-ups as they are
 
     by_key = {c["key"]: c for c in prefs["categories"]}
-    assert (by_key["publish_done"]["push"], by_key["publish_done"]["email"]) == (False, False)
-    assert by_key["publish_done"]["channels"] == ["push"]
-    assert (by_key["agent_report"]["push"], by_key["agent_report"]["email"]) == (False, False)
-    assert (by_key["publish_problem"]["push"], by_key["publish_problem"]["email"]) == (True, True)
-    assert by_key["publish_problem"]["channels"] == ["push", "email"]
+    assert (by_key["account_switched"]["push"], by_key["account_switched"]["email"]) == (False, False)
+    assert by_key["account_switched"]["channels"] == ["push"]
+    assert (by_key["quota_low"]["push"], by_key["quota_low"]["email"]) == (False, False)
+    assert (by_key["proxy_problem"]["push"], by_key["proxy_problem"]["email"]) == (True, True)
+    assert by_key["proxy_problem"]["channels"] == ["push", "email"]
 
 
 # ---------------------------------------------------------------- announcements
@@ -325,7 +272,7 @@ def visible(client: TestClient, workspace_id: str) -> list[str]:
 def test_an_announcement_from_publish_to_withdrawal(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     made = announce(client, workspace_id, level="warning", link="/w/x/publish", link_label="看排期")
     assert made["status"] == "active" and made["audience_label"] == "全体成员"
     assert made["author_name"] == OWNER["display_name"] and made["scope"] == "workspace"
@@ -368,12 +315,12 @@ def test_an_announcement_from_publish_to_withdrawal(
 def test_announcements_for_a_role_or_some_members(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
-    add_member(app, workspace_id, "operator@example.com", "operator")
-    editor = member_id(client, workspace_id, "editor@example.com")
-    announce(client, workspace_id, title="给运营以上", min_role="operator")
-    personal = announce(client, workspace_id, title="给编辑的提醒", user_ids=[editor])
-    assert personal["audience_label"] == "指定成员：editor"
+    add_member(app, workspace_id, "viewer@example.com", "viewer")
+    add_member(app, workspace_id, "member@example.com", "member")
+    viewer = member_id(client, workspace_id, "viewer@example.com")
+    announce(client, workspace_id, title="给成员以上", min_role="member")
+    personal = announce(client, workspace_id, title="给只读的提醒", user_ids=[viewer])
+    assert personal["audience_label"] == "指定成员：viewer"
     stranger = client.post(
         f"/api/workspaces/{workspace_id}/announcements/manage",
         json=NOTICE | {"user_ids": [str(uuid.uuid4())]},
@@ -381,11 +328,11 @@ def test_announcements_for_a_role_or_some_members(
     assert stranger.status_code == 422
     assert stranger.json()["error"]["code"] == "invalid_announcement"
 
-    assert visible(client, workspace_id) == ["给运营以上"]
-    login_as(client, "operator@example.com")
-    assert visible(client, workspace_id) == ["给运营以上"]
-    login_as(client, "editor@example.com")
-    assert visible(client, workspace_id) == ["给编辑的提醒"]
+    assert visible(client, workspace_id) == ["给成员以上"]
+    login_as(client, "member@example.com")
+    assert visible(client, workspace_id) == ["给成员以上"]
+    login_as(client, "viewer@example.com")
+    assert visible(client, workspace_id) == ["给只读的提醒"]
     response = client.post(f"/api/workspaces/{workspace_id}/announcements/{personal['id']}/read")
     assert response.status_code == 204
 

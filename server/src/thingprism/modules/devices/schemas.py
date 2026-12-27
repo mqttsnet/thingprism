@@ -1,0 +1,121 @@
+"""What the devices API takes and gives."""
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from thingprism.core.schemas import Reason
+
+RouteKind = Literal["self", "lan", "tailscale", "server"]
+Use = Literal["view", "run", "manage"]
+"""What may be done on a computer: look at quotas and windows, start and stop windows, sign accounts in
+and out."""
+
+
+class DeviceTool(BaseModel):
+    provider: str
+    mode: str
+    version: str | None = None
+    path: str | None = None
+
+
+class DeviceTerminal(BaseModel):
+    id: str
+    name: str
+
+
+class DeviceRoute(BaseModel):
+    kind: RouteKind
+    latency_ms: int | None = None
+    """None: this way does not work; ``reason`` says why."""
+    reason: Reason | None = None
+
+
+class DeviceAllow(BaseModel):
+    view: bool
+    run: bool
+    manage: bool
+
+
+class DeviceOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: Literal["embedded", "runner", "peer"]
+    os: str
+    version: str
+    is_this: bool
+    """The computer this server runs on."""
+    online: bool
+    last_seen_at: datetime | None
+    owner_id: uuid.UUID | None
+    access: Literal["owner", "workspace"]
+    mine: bool
+    """Whether the member may use it. Otherwise only its name is told, everything else is empty."""
+    route: RouteKind | None
+    routes: list[DeviceRoute]
+    tools: list[DeviceTool]
+    terminals: list[DeviceTerminal]
+    accounts: int
+    allow: DeviceAllow
+    """For a paired computer: what it may do here. For a plain runner: what may be done on it."""
+    granted: DeviceAllow | None
+    """For a paired computer: what may be done there from here. It is set there, not here."""
+
+
+class DeviceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    access: Literal["owner", "workspace"] | None = None
+    allow: DeviceAllow | None = None
+
+
+class RouteChoice(BaseModel):
+    kind: RouteKind | None = None
+    """None: the fastest."""
+
+
+class ToolPath(BaseModel):
+    path: str | None = Field(default=None, max_length=1024)
+    """None: find it again without help."""
+    mode: Literal["desktop", "cli"] = "cli"
+
+
+class PairingAddress(BaseModel):
+    kind: RouteKind
+    address: str | None = None
+    reason: Reason | None = None
+
+
+class PairingOut(BaseModel):
+    code: str
+    """Six digits, to type."""
+    link: str
+    """For copying: holds the addresses and a long secret instead of the digits."""
+    addresses: list[PairingAddress]
+    expires_at: datetime
+
+
+class PairIn(BaseModel):
+    code_or_link: str = Field(min_length=1, max_length=2048)
+    address: str | None = Field(default=None, max_length=253)
+    """Where the other computer is, when only the digits are known and it was not found by itself."""
+
+
+class ExistingSignIn(BaseModel):
+    """A sign-in that was on a computer before ThingPrism."""
+
+    device_id: uuid.UUID
+    provider: str
+    email: str | None = None
+    identity_hint: str | None = None
+    plan: str | None = None
+
+
+class CommandInfo(BaseModel):
+    """A command on its way, for a page that waits for it."""
+
+    id: uuid.UUID
+    state: Literal["queued", "sent", "done", "failed", "expired"]
+    result: dict[str, Any] | None = None
+    reason: Reason | None = None

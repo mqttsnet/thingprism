@@ -1,0 +1,227 @@
+"""What official tools report: who is signed in, what is left, which conversations there were."""
+
+import json
+import time
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from thingprism.integrations.providers.claude.isolation import identify
+from thingprism.integrations.providers.claude.profile import without_other_service
+from thingprism.integrations.providers.codex import quota as codex_quota
+from thingprism.integrations.providers.registry import registry
+from thingprism.runner.protocol import AccountSpec
+
+from .computer import Computer, wait_until
+
+NOW = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def computer(tmp_path: Path) -> Iterator[Computer]:
+    made = Computer(tmp_path)
+    yield made
+    made.close()
+
+
+def read_quota(computer: Computer, account: AccountSpec, now: datetime = NOW, **more: Any):
+    provider = registry.get(account.provider)
+    assert provider is not None and provider.quota is not None
+    return provider.quota.read(computer.call(account, **more), now)
+
+
+# ------------------------------------------------------------------ quota
+
+
+def test_codex_quota(computer: Computer) -> None:
+    account = computer.account("codex")
+    computer.sign_in(account, "a@example.com")
+    reading = read_quota(computer, account)
+    assert [(w.kind, w.remaining, w.amount) for w in reading.windows] == [
+        ("five_hour", 78, None), ("week", 60, None), ("credits", None, "12.50"),
+    ]  # fmt: skip
+    assert reading.windows[0].resets_at == datetime.fromtimestamp(1900000000, UTC)
+    assert (reading.plan, reading.error, reading.observed_at) == ("Plus", None, NOW)
+
+
+def test_codex_quota_of_models_with_their_own_limit() -> None:
+    main = {"limitId": "codex", "primary": {"usedPercent": 100, "windowDurationMins": 300, "resetsAt": None}}
+    spark = {"limitName": "Spark", "primary": {"usedPercent": 5, "windowDurationMins": 10080, "resetsAt": 1}}
+    reading = codex_quota.parse(
+        {"rateLimits": main, "rateLimitsByLimitId": {"codex": main, "spark": spark}}, NOW
+    )
+    assert [(w.kind, w.scope, w.remaining) for w in reading.windows] == [
+        ("five_hour", "", 0),
+        ("week", "Spark", 95),
+    ]
+
+
+@pytest.mark.parametrize("tool", ["codex", "claude"])
+def test_not_knowing_is_never_zero(computer: Computer, tool: str) -> None:
+    account = computer.account(tool)
+    reading = read_quota(computer, account)
+    assert reading.windows == [] and reading.error is not None
+    assert reading.error.code == "sign_in_needed"
+    computer.sign_in(account, "a@example.com")
+    computer.tools.set(limits={"rateLimits": {"primary": None}}, usage=False)
+    reading = read_quota(computer, account)
+    assert reading.windows == [] and reading.error is not None
+    assert reading.error.code == "quota_not_reported"
+
+
+def test_a_tool_that_does_not_answer(computer: Computer) -> None:
+    account = computer.account("codex")
+    computer.sign_in(account, "a@example.com")
+    computer.tools.set(silent=True)
+    started = time.monotonic()
+    reading = read_quota(computer, account, timeout=1.0)
+    assert reading.error is not None and reading.error.code == "tool_timeout"
+    assert time.monotonic() - started < 8
+
+
+def test_claude_quota_from_its_own_usage_command(computer: Computer) -> None:
+    account = computer.account("claude")
+    computer.sign_in(account, "a@example.com")
+    reading = read_quota(computer, account, datetime.now(UTC))
+    assert [(w.kind, w.remaining) for w in reading.windows] == [("five_hour", 87), ("week", 40)]
+    assert reading.source == "claude_usage" and reading.error is None
+    calls = len(computer.tools.calls)
+    # Fresh enough: nothing is run again.
+    assert read_quota(computer, account, datetime.now(UTC)).windows == reading.windows
+    assert len(computer.tools.calls) == calls
+
+
+def test_claude_quota_from_a_running_window_costs_nothing(computer: Computer) -> None:
+    account = computer.account("claude")
+    computer.sign_in(account, "a@example.com")
+    home = computer.homes(account).account
+    assert home is not None
+    limits = {"five_hour": {"used_percentage": 71.4, "resets_at": 1900000000}}
+    (home / "tp-status.json").write_text(json.dumps({"session_id": "x", "rate_limits": limits}))
+    calls = len(computer.tools.calls)
+    reading = read_quota(computer, account, datetime.now(UTC))
+    assert [(w.kind, w.remaining) for w in reading.windows] == [("five_hour", 29)]
+    assert reading.source == "claude_status_line" and len(computer.tools.calls) == calls
+
+
+def test_old_figures_stay_with_their_time_when_reading_fails(computer: Computer) -> None:
+    account = computer.account("claude")
+    computer.sign_in(account, "a@example.com")
+    first = read_quota(computer, account, datetime.now(UTC))
+    computer.tools.set(usage=False)
+    later = read_quota(computer, account, datetime.now(UTC) + timedelta(hours=1))
+    assert later.windows == first.windows and later.observed_at == first.observed_at
+    assert later.error is not None
+
+
+# ------------------------------------------------------------------ identity
+
+
+def test_who_is_signed_in(computer: Computer) -> None:
+    for tool in ("codex", "claude"):
+        provider = registry.get(tool)
+        assert provider is not None and provider.isolation is not None
+        account = computer.account(tool)
+        assert provider.isolation.identity(computer.call(account)) is None
+        computer.sign_in(account, "Me@Example.com")
+        found = provider.isolation.identity(computer.call(account))
+        assert found is not None and found.email == "Me@Example.com" and found.plan in ("Plus", "Max")
+        assert found.hint is not None and "…" in found.hint
+
+
+def test_one_person_in_two_organisations_is_two_claude_accounts() -> None:
+    def key(organization: str) -> str | None:
+        account = {"accountUuid": "u", "organizationUuid": organization, "emailAddress": "a@example.com"}
+        found = identify({"loggedIn": True}, {"oauthAccount": account})
+        return found.key if found else None
+
+    assert key("personal") != key("team") and key("team") == key("team")
+    assert identify({"loggedIn": False}, {"oauthAccount": {"accountUuid": "u"}}) is None
+    assert identify(None, {}) is None
+
+
+# ------------------------------------------------------------------ Claude's two special files
+
+
+def test_claude_accounts_get_the_mcp_servers_but_not_the_identity(computer: Computer) -> None:
+    original = {
+        "mcpServers": {"files": {"command": "x"}},
+        "oauthAccount": {"accountUuid": "mine"},
+        "theme": "dark",
+    }
+    (computer.home / ".claude.json").write_text(json.dumps(original))
+    account = computer.account("claude")
+    computer.sign_in(account, "a@example.com")
+    home = computer.homes(account).account
+    assert home is not None
+    profile = json.loads((home / ".claude.json").read_text())
+    assert profile["mcpServers"] == {"files": {"command": "x"}} and profile["theme"] == "dark"
+    assert profile["oauthAccount"]["accountUuid"] == "account-of-a@example.com"
+    # One added in the account stays; one removed from the original goes.
+    profile["mcpServers"]["own"] = {"command": "y"}
+    (home / ".claude.json").write_text(json.dumps(profile))
+    (computer.home / ".claude.json").write_text(json.dumps({"mcpServers": {"new": {"command": "z"}}}))
+    computer.call(account)
+    servers = json.loads((home / ".claude.json").read_text())["mcpServers"]
+    assert sorted(servers) == ["new", "own"]
+
+
+def test_settings_for_another_service_do_not_reach_the_accounts(computer: Computer) -> None:
+    folder = computer.home / ".claude"
+    folder.mkdir()
+    settings = {"permissions": {"allow": ["Read"]}, "env": {"A": "1"}}
+    (folder / "settings.json").write_text(json.dumps(settings))
+    account = computer.account("claude")
+    computer.call(account)
+    home = computer.homes(account).account
+    assert home is not None
+    own = home / "settings.json"
+    assert own.is_symlink()
+    other = settings | {"env": {"A": "1", "ANTHROPIC_BASE_URL": "https://relay", "ANTHROPIC_AUTH_TOKEN": "t"}}
+    (folder / "settings.json").write_text(json.dumps(other))
+    computer.call(account)
+    assert not own.is_symlink() and json.loads(own.read_text()) == settings
+    # Claude Code saves something: kept, while the original's own changes still arrive.
+    own.write_text(json.dumps(settings | {"permissions": {"allow": ["Read", "Bash"]}}))
+    (folder / "settings.json").write_text(json.dumps(other | {"outputStyle": "short"}))
+    computer.call(account)
+    merged = json.loads(own.read_text())
+    assert merged["permissions"] == {"allow": ["Read", "Bash"]} and merged["outputStyle"] == "short"
+    assert json.loads((folder / "settings.json").read_text())["env"]["ANTHROPIC_AUTH_TOKEN"] == "t"
+
+
+def test_what_counts_as_another_service() -> None:
+    kept = without_other_service(
+        {"apiKeyHelper": "x", "env": {"CLAUDE_CODE_USE_BEDROCK": "1", "FOO": "1"}, "hooks": {}}
+    )
+    assert kept == {"env": {"FOO": "1"}, "hooks": {}}
+
+
+# ------------------------------------------------------------------ conversations
+
+
+@pytest.mark.parametrize("tool", ["codex", "claude"])
+def test_earlier_conversations_are_the_same_for_every_account(computer: Computer, tool: str) -> None:
+    accounts = [computer.account(tool), computer.account(tool)]
+    for number, account in enumerate(accounts):
+        computer.sign_in(account, f"{number}@example.com")
+    computer.supervisor.start(computer.spec(accounts[0]))
+    provider = registry.get(tool)
+    assert provider is not None and provider.conversations is not None
+    found = provider.conversations.recent(computer.call(accounts[1]), 10)
+    assert [(c.id, c.title, c.project) for c in found] == [
+        (computer.tools.started[0]["conversation"], "fix the totals", str(computer.project))
+    ]
+
+
+def test_a_running_window_is_followed(computer: Computer) -> None:
+    account = computer.account("codex")
+    computer.sign_in(account, "a@example.com")
+    computer.supervisor.start(computer.spec(account))
+    computer.tools.set(busy=True)
+    wait_until(lambda: any(s.activity == "busy" for s in computer.supervisor.look()))
+    computer.tools.set(busy=False)
+    wait_until(lambda: any(s.activity == "idle" for s in computer.supervisor.look()))

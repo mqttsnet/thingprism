@@ -14,14 +14,14 @@ from . import service
 from .schemas import McpInfo, TokenCreate, TokenCreated, TokenOut
 
 router = APIRouter(
-    dependencies=[Depends(requires_feature(Feature.AI))],
+    dependencies=[Depends(requires_feature(Feature.GATEWAY))],
     prefix="/api/workspaces/{workspace_id}",
     tags=["mcp"],
     responses=ERROR_RESPONSES,
 )
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
 # The MCP endpoint itself authenticates with a personal access token, not the session cookie, so it
-# lives on its own router; ``service.authenticate`` refuses workspaces without the AI feature.
+# lives on its own router; ``service.authenticate`` refuses workspaces without the gateway feature.
 protocol = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["mcp"], responses=ERROR_RESPONSES)
 
 
@@ -66,14 +66,7 @@ def mcp(
     if not _same_origin(request, origin):
         raise Forbidden("不接受来自其他网站的请求", code="origin_refused")
     caller = service.authenticate(session, workspace_id, authorization)
-    state = request.app.state
-    deps = service.Deps(
-        box=state.secret_box,
-        outbound=state.outbound,
-        embedded=bool(state.settings.embedded_runner),
-        site=(state.settings.public_url or str(request.base_url)).rstrip("/"),
-    )
-    answer = service.handle(session, caller, payload, deps)
+    answer = service.handle(session, caller, payload)
     if answer is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
     return JSONResponse(answer)

@@ -1,8 +1,8 @@
 """Command line: ``thingprism api | all | runner | migrate | users | backup | restore | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
-process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
-server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
+process also runs a runner for this machine. ``runner`` is a runner on another computer that connects
+to a server with a token.
 ``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
 sign-in turned off) from the server's own shell, e.g.
 ``docker exec -it thingprism thingprism users reset-password me@example.com``. ``backup`` writes
@@ -16,11 +16,9 @@ import faulthandler
 import json
 import logging
 import os
-import signal
 import sys
 import threading
 import time
-import uuid
 from pathlib import Path
 
 import uvicorn
@@ -58,26 +56,12 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("THINGPRISM_RUNNER_TOKEN"),
         help="runner token (or THINGPRISM_RUNNER_TOKEN)",
     )
-    runner.add_argument("--data-dir", type=Path, default=None, help="where browser profiles are kept")
+    runner.add_argument("--dir", type=Path, default=None, help="where accounts and windows are kept")
+
+    relay = commands.add_parser("relay", help="run the local proxy relays a runner started (internal)")
+    relay.add_argument("--config", type=Path, required=True)
 
     commands.add_parser("migrate", help="apply database migrations")
-
-    legacy = commands.add_parser(
-        "import-legacy",
-        help="import materials, accounts, drafts and publish history from the previous desktop app",
-    )
-    legacy.add_argument(
-        "source",
-        nargs="?",
-        type=Path,
-        default=None,
-        help="the old app's data folder (default: STUDIO_DATA_DIR, or where the old app kept its data)",
-    )
-    legacy.add_argument(
-        "--workspace", type=uuid.UUID, default=None, help="workspace ID (needed when there are several)"
-    )
-    legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
-    legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
     users = commands.add_parser(
         "users", help="list users, reset a password or two-step sign-in, set a platform role"
@@ -101,8 +85,7 @@ def main(argv: list[str] | None = None) -> None:
 
     backup = commands.add_parser(
         "backup",
-        help="write the database, files, this machine's browser profiles and the secret key into one archive "
-        "(the server can keep running)",
+        help="write the database and the secret key into one archive (the server can keep running)",
     )
     backup.add_argument(
         "--output",
@@ -115,9 +98,6 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="leave out the generated secret key (restoring then needs THINGPRISM_SECRET_KEY set to it)",
     )
-    backup.add_argument(
-        "--without-environments", action="store_true", help="leave out the browser profiles (account logins)"
-    )
     restore = commands.add_parser(
         "restore", help="restore a backup into an installation without data (stop the server first)"
     )
@@ -125,8 +105,7 @@ def main(argv: list[str] | None = None) -> None:
     restore.add_argument(
         "--replace",
         action="store_true",
-        help="move the data already here (SQLite database, files, browser profiles) to "
-        "<data folder>/backups/before-restore-<time>/ first",
+        help="move the SQLite database already here to <data folder>/backups/before-restore-<time>/ first",
     )
     restore.add_argument(
         "--ignore-secret-key",
@@ -135,8 +114,9 @@ def main(argv: list[str] | None = None) -> None:
         "entered again)",
     )
 
-    openapi = commands.add_parser("openapi", help="write the OpenAPI document")
-    openapi.add_argument("--output", type=Path, default=None)
+    openapi = commands.add_parser("openapi", help="write the contract: the OpenAPI document and all codes")
+    openapi.add_argument("--output", type=Path, default=None, help="default: standard output")
+    openapi.add_argument("--reasons", type=Path, default=None, help="also write every code with its text")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -154,6 +134,10 @@ def _run(args: argparse.Namespace) -> None:
         _serve(args)
     elif args.command == "runner":
         _runner(args)
+    elif args.command == "relay":
+        from thingprism.integrations.proxies import relay_process
+
+        sys.exit(relay_process.main(["--config", str(args.config)]))
     elif args.command == "migrate":
         settings = Settings()
         settings.ensure_data_dir()
@@ -166,9 +150,7 @@ def _run(args: argparse.Namespace) -> None:
             print(f"backup: {backup}")
         print("schema is up to date")
     elif args.command == "openapi":
-        _write_openapi(args.output)
-    elif args.command == "import-legacy":
-        _import_legacy(args)
+        _write_openapi(args.output, args.reasons)
     elif args.command == "users":
         _users(args)
     elif args.command == "backup":
@@ -210,8 +192,8 @@ def _serve(args: argparse.Namespace) -> None:
         port=port,
         proxy_headers=True,
         forwarded_allow_ips=settings.forwarded_allow_ips,
-        # Without a parent, a request still open has nobody to answer: do not wait for it forever.
-        timeout_graceful_shutdown=5 if args.exit_on_stdin_close else None,
+        # The log page keeps a stream open: do not wait for it when the server has to stop.
+        timeout_graceful_shutdown=5,
     )
     server = uvicorn.Server(config)
     if args.exit_on_stdin_close:
@@ -223,71 +205,13 @@ def _serve(args: argparse.Namespace) -> None:
 
 
 def _runner(args: argparse.Namespace) -> None:
-    from thingprism.runner.agent import Agent
-    from thingprism.runner.link import HttpLink
+    from thingprism.runner.remote import run
 
     if not args.server or not args.token:
         raise SystemExit(
             "runner needs --server and --token (or THINGPRISM_RUNNER_SERVER / THINGPRISM_RUNNER_TOKEN)"
         )
-    settings = Settings()
-    data_dir: Path = args.data_dir or settings.data_dir
-    data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    origins = json.loads(settings.platform_origins) if settings.platform_origins else None
-    agent = Agent(
-        HttpLink(args.server, args.token),
-        data_dir,
-        version=__version__,
-        max_browsers=settings.runner_max_browsers,
-        origins=origins,
-    )
-    if agent.browser is None:
-        logging.getLogger("thingprism.runner").error(
-            "No browser found. Install it with: playwright install --with-deps --no-shell chromium"
-        )
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    with contextlib.suppress(KeyboardInterrupt):
-        agent.run(stop)
-
-
-def _import_legacy(args: argparse.Namespace) -> None:
-    from thingprism.core.db import create_session_factory
-    from thingprism.core.errors import AppError
-    from thingprism.integrations.storage import LocalBlobStore
-    from thingprism.modules.legacy import reader
-    from thingprism.modules.legacy import service as legacy
-    from thingprism.modules.workspace.service import acting_context
-
-    source: Path = args.source or reader.default_dir()
-    try:
-        data = reader.read(source)
-    except AppError as exc:
-        raise SystemExit(exc.message) from None
-    print(f"旧版数据：{data.root}")
-    settings = Settings()
-    settings.ensure_data_dir()
-    engine = create_db_engine(settings.resolved_database_url)
-    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
-    if data.running:
-        print("注意：旧版工作台还开着。建议先退出旧版再导入（导入只读取旧版数据，不会修改它）。")
-    store = LocalBlobStore(settings.data_dir / "blobs")
-    with create_session_factory(engine)() as session:
-        try:
-            ctx = acting_context(session, args.workspace, args.email)
-            report = legacy.run(
-                session,
-                ctx,
-                store,
-                data,
-                embedded=settings.embedded_runner,
-                dry_run=args.dry_run,
-                commit=session.commit,
-            )
-        except AppError as exc:
-            session.rollback()
-            raise SystemExit(exc.message) from None
-    print("\n".join(report.lines()))
+    sys.exit(run(args.server, args.token, args.dir))
 
 
 def _users(args: argparse.Namespace) -> None:
@@ -352,7 +276,6 @@ def _backup(args: argparse.Namespace) -> None:
             None if to_stdout or args.output is None else Path(args.output),
             stream=sys.stdout.buffer if to_stdout else None,
             secret_key=not args.without_secret_key,
-            environments=not args.without_environments,
         )
     except backup.BackupError as exc:
         raise SystemExit(str(exc)) from None
@@ -362,15 +285,6 @@ def _backup(args: argparse.Namespace) -> None:
         )
         print(f"备份已写到 {report.path}（{size}）", file=out)
     print(f"数据库：{report.tables} 张表，{report.rows} 行（结构版本 {report.revision}）", file=out)
-    print(f"素材文件：{report.blobs} 个", file=out)
-    if report.missing_blobs:
-        print(f"注意：{len(report.missing_blobs)} 个素材文件在数据目录里找不到，没有备份。", file=out)
-    print(f"浏览器环境：{report.environments} 个", file=out)
-    if report.environments_in_use:
-        print(
-            f"注意：{report.environments_in_use} 个环境的浏览器正开着，它们的副本可能缺少最近几秒的改动。",
-            file=out,
-        )
     if report.unknown_tables:
         names = ", ".join(report.unknown_tables)
         print(f"注意：数据库里这些表不是 ThingPrism 的，没有备份：{names}", file=out)
@@ -395,18 +309,13 @@ def _restore(args: argparse.Namespace) -> None:
     print(f"数据库：{report.tables} 张表，{report.rows} 行")
     if report.migrated_to:
         print(f"数据库结构已从 {report.revision} 升级到 {report.migrated_to}。")
-    print(f"素材文件：{report.blobs} 个；浏览器环境：{report.environments} 个")
-    if report.missing_blobs:
-        print(f"注意：备份时就缺少 {len(report.missing_blobs)} 个素材文件，用到它们的图片会打不开。")
     if report.key is backup.KeyOutcome.RESTORED:
         print(f"服务密钥：已从备份恢复到 {settings.data_dir / 'secret-key'}。")
     elif report.key is backup.KeyOutcome.IGNORED:
-        print(
-            "注意：服务密钥和备份时不同。保存的模型 Key、平台授权、代理和邮件密码要重新填写，"
-            "两步验证要重新开启。"
-        )
+        print("注意：服务密钥和备份时不同。保存的 API Key、代理和邮件密码要重新填写，两步验证要重新开启。")
     if report.moved_aside is not None:
         print(f"原来的数据已挪到 {report.moved_aside}。")
+    print("订阅账号的登录不在备份里：换了电脑的话，在账号页重新登录一次。")
     print("现在可以启动 ThingPrism。")
 
 
@@ -441,9 +350,10 @@ def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float =
     threading.Thread(target=watch, name="stdin-lifeline", daemon=True).start()
 
 
-def _write_openapi(output: Path | None) -> None:
+def _write_openapi(output: Path | None, reasons: Path | None) -> None:
     import tempfile
 
+    from thingprism import contract
     from thingprism.app import create_app
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -454,6 +364,10 @@ def _write_openapi(output: Path | None) -> None:
         )
         app = create_app(throwaway)
         document = app.openapi()
+    if reasons is not None:
+        reasons.write_text(
+            json.dumps(contract.codes(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
     text = json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if output is None:
         sys.stdout.write(text)
