@@ -51,7 +51,7 @@ COPY apps/desktop/sidecar apps/desktop/sidecar
 COPY --from=web /src/apps/web/dist apps/web/dist
 RUN THINGPRISM_SIDECAR_WEB_DIST=/src/apps/web/dist /opt/sidecar/bin/pyinstaller --noconfirm --log-level WARN \
         --distpath /out --workpath /tmp/pyinstaller apps/desktop/sidecar/thingprism-server.spec \
-    && /out/thingprism-server --version && /out/thingprism-server --check-time-zones
+    && /out/thingprism-server/thingprism-server --version && /out/thingprism-server/thingprism-server --check-bundle
 
 FROM ${RUST_IMAGE} AS desktop
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -68,13 +68,13 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --filter @thingprism/desktop
 # Only what the build reads, so that editing the test scripts does not rebuild the packages.
 COPY apps/desktop/splash apps/desktop/splash
+COPY apps/desktop/linux/com.mqttsnet.thingprism.policy apps/desktop/linux/
 COPY apps/desktop/src-tauri apps/desktop/src-tauri
-COPY --from=sidecar /out/thingprism-server /tmp/thingprism-server
+COPY --from=sidecar /out/thingprism-server apps/desktop/src-tauri/binaries/server
 WORKDIR /src/apps/desktop
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=thingprism-desktop-target,target=/src/apps/desktop/src-tauri/target \
-    install -D -m 0755 /tmp/thingprism-server "src-tauri/binaries/thingprism-server-$(rustc --print host-tuple)" \
-    && rm -rf src-tauri/target/release/bundle \
+    rm -rf src-tauri/target/release/bundle \
     && pnpm exec tauri build --ci --bundles deb,rpm \
     && mkdir -p /out \
     && cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm /out/ \

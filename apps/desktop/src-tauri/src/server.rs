@@ -22,8 +22,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::line::{self, Line};
 
-/// Next to the app's own program (`bundle.externalBin` in tauri.conf.json).
-const SIDECAR: &str = "thingprism-server";
+/// A folder among the app's resources (`bundle.resources` in tauri.conf.json), and the program in it.
+const FOLDER: &str = "server";
+const PROGRAM: &str = "thingprism-server";
 pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
 /// The server gives its shutdown 15 seconds once its standard input closes, then exits regardless.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -100,7 +101,7 @@ fn spawn(
     exited: Arc<AtomicBool>,
     asked_for: bool,
 ) -> Result<(), Box<dyn Error>> {
-    let mut command = Command::new(sidecar_path()?);
+    let mut command = Command::new(program(app)?);
     command
         .args([
             "all",
@@ -174,13 +175,10 @@ fn start_again(app: &AppHandle, exited: Arc<AtomicBool>) -> Result<(), Box<dyn E
     spawn(app, place, log, exited, true)
 }
 
-/// Where the bundled server is: next to this program, with `.exe` on Windows.
-fn sidecar_path() -> std::io::Result<PathBuf> {
-    let exe = tauri::utils::platform::current_exe()?;
-    let dir = exe
-        .parent()
-        .ok_or_else(|| std::io::Error::other("the app's program has no folder"))?;
-    Ok(dir.join(format!("{SIDECAR}{}", std::env::consts::EXE_SUFFIX)))
+/// Where the bundled server is, with `.exe` on Windows.
+fn program(app: &AppHandle) -> tauri::Result<PathBuf> {
+    let name = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
+    Ok(app.path().resource_dir()?.join(FOLDER).join(name))
 }
 
 /// Copies what the server writes, line by line, to the log (and to this program's stderr).

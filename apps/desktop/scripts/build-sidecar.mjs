@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// Freeze the ThingPrism server and the built web UI into one executable for the desktop app.
+// Freeze the ThingPrism server and the built web UI into one folder for the desktop app.
 //
 //   node apps/desktop/scripts/build-sidecar.mjs [--skip-web]
 //
-// Output: apps/desktop/src-tauri/binaries/thingprism-server-<target-triple>[.exe], the file name that
-// Tauri's bundle.externalBin expects. Needs uv, and rustc to name the target (or TAURI_TARGET_TRIPLE).
+// Output: apps/desktop/src-tauri/binaries/server/, which tauri.conf.json carries as a resource. Needs uv.
 // Set UV_PYTHON to pick the interpreter; PyInstaller needs a CPython built with a shared libpython.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { cpSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,10 +20,6 @@ function run(command, args, options = {}) {
   console.log(`$ ${command} ${args.join(' ')}`)
   execFileSync(command, args, { stdio: 'inherit', cwd: root, ...options })
 }
-
-const triple =
-  process.env.TAURI_TARGET_TRIPLE ||
-  execFileSync('rustc', ['--print', 'host-tuple'], { encoding: 'utf8' }).trim()
 
 if (!process.argv.includes('--skip-web')) {
   // pnpm is a .cmd shim on Windows, which needs a shell; these arguments contain no spaces.
@@ -61,10 +56,10 @@ run(
   { env },
 )
 
-const built = join(work, 'dist', `thingprism-server${exe}`)
-run(built, ['--version'])
-run(built, ['--check-time-zones'])
-const target = join(desktop, 'src-tauri/binaries', `thingprism-server-${triple}${exe}`)
-mkdirSync(dirname(target), { recursive: true })
-copyFileSync(built, target)
+const built = join(work, 'dist/thingprism-server')
+run(join(built, `thingprism-server${exe}`), ['--version'])
+run(join(built, `thingprism-server${exe}`), ['--check-bundle'])
+const target = join(desktop, 'src-tauri/binaries/server')
+rmSync(target, { recursive: true, force: true })
+cpSync(built, target, { recursive: true, verbatimSymlinks: true })
 console.log(`sidecar: ${target}`)

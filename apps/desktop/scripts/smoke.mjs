@@ -54,8 +54,7 @@ app.stdout.on('data', (chunk) => (output += chunk))
 app.stderr.on('data', (chunk) => (output += chunk))
 app.on('exit', () => (exited = true))
 
-// The server's processes (two: the one-file bootloader and the interpreter it starts), found by the
-// arguments the shell starts them with.
+// The server's process, found by the arguments the shell starts it with.
 function serverProcesses() {
   const marker = `--port ${port} --exit-on-stdin-close`
   const ours = (command) => command.includes('thingprism-server') && command.includes(marker)
