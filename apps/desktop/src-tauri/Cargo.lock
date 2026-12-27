@@ -2431,6 +2431,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-javascript-core"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a1e6550c4caed348956ce3370c9ffeca70bb1dbed4fa96112e7c6170e074586"
+dependencies = [
+ "objc2",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-local-authentication"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2544,6 +2554,8 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-foundation",
+ "objc2-javascript-core",
+ "objc2-security",
 ]
 
 [[package]]
@@ -4115,10 +4127,14 @@ name = "thingprism-desktop"
 version = "0.0.0"
 dependencies = [
  "block2",
+ "getrandom 0.3.4",
+ "gtk",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-local-authentication",
  "objc2-user-notifications",
+ "objc2-web-kit",
  "open",
  "serde",
  "serde_json",
@@ -4129,8 +4145,11 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
+ "webkit2gtk",
+ "webview2-com",
  "windows",
  "windows-future",
+ "wry",
  "zbus",
 ]
 

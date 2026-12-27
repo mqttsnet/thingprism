@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::{autostart, grants, server, settings, tray, update, window};
+use crate::{autostart, grants, server, settings, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
@@ -55,6 +55,7 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     if let Err(error) = window.eval(format!("window.location.replace({url})")) {
         eprintln!("cannot open the web UI: {error}");
     }
+    views::tidy(&app);
     match std::env::var(update::UPDATED_FROM_ENV) {
         Ok(from) => update::note(&app, format!("updated from {from} to {version}")),
         Err(_) if std::env::args().any(|arg| arg == update::CLI_FLAG) => update::from_command_line(app),

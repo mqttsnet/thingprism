@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
+use crate::line::{self, Line};
+
 /// Next to the app's own program (`bundle.externalBin` in tauri.conf.json).
 const SIDECAR: &str = "thingprism-server";
 pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
@@ -70,6 +72,7 @@ pub fn start(app: &AppHandle) -> Result<(&Place, Arc<AtomicBool>), Box<dyn Error
         Some(port) => port,
         None => free_port()?,
     };
+    app.manage(Line::new(port)?);
     let place = app.state::<Server>().inner().place.get_or_init(|| Place {
         port,
         data_dir,
@@ -81,8 +84,11 @@ pub fn start(app: &AppHandle) -> Result<(&Place, Arc<AtomicBool>), Box<dyn Error
 }
 
 /// What the server is told beyond its arguments.
-fn environment(place: &Place) -> Vec<(&'static str, OsString)> {
-    vec![("THINGPRISM_DATA_DIR", place.data_dir.clone().into())]
+fn environment(app: &AppHandle, place: &Place) -> Vec<(&'static str, OsString)> {
+    vec![
+        ("THINGPRISM_DATA_DIR", place.data_dir.clone().into()),
+        (line::TOKEN_ENV, app.state::<Line>().token().into()),
+    ]
 }
 
 /// Starts the sidecar. `exited` is set when it has ended and is not started again. `asked_for`: the server
@@ -104,7 +110,7 @@ fn spawn(
             &place.port.to_string(),
             "--exit-on-stdin-close",
         ])
-        .envs(environment(place))
+        .envs(environment(app, place))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

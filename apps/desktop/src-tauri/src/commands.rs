@@ -24,4 +24,19 @@ pub const COMMANDS: &[(&str, &[&str])] = &[
     ("tray", &["tray_get", "tray_set", "tray_fill"]),
     ("identity", &["identity_available", "identity_confirm"]),
     ("folder", &["pick_folder"]),
+    (
+        "views",
+        &[
+            "web_view_support",
+            "web_view_open",
+            "web_view_bounds",
+            "web_view_show",
+            "web_view_hide",
+            "web_view_close",
+            "web_view_go",
+            "web_view_zoom",
+            "web_view_detach",
+            "web_view_attach",
+        ],
+    ),
 ];
