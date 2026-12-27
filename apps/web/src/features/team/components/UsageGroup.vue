@@ -125,4 +125,10 @@ section > button b {
 .tokens b {
   font-weight: 500;
 }
+
+@media (max-width: 760px) {
+  .who {
+    padding-left: 0;
+  }
+}
 </style>

@@ -1,15 +1,15 @@
 /**
- * The colour of an account: one of eight that stay apart for colour-blind eyes on light and dark, or
- * a hue somebody chose. The server keeps `1`…`8` or `h0`…`h359`; how light and how strong a hue is
+ * The colour of an account: one of eight that stay apart for colour-blind eyes on light and dark (red
+ * comes last, because it looks like an alarm), or a hue somebody chose. The server keeps `1`…`8` or `h0`…`h359`; how light and how strong a hue is
  * comes from here, so every choice can be seen on both grounds.
  */
 export const ACCOUNT_COLORS = {
-  light: ['#F47230', '#257DE0', '#00B894', '#EC4647', '#6A4CE2', '#F2A600', '#EE7FAC', '#008A17'],
-  dark: ['#E76624', '#338CED', '#00A888', '#EB6263', '#9887EF', '#D28E05', '#E24D8B', '#0AAC23'],
+  light: ['#F47230', '#257DE0', '#008A17', '#6A4CE2', '#EE7FAC', '#F2A600', '#00B894', '#EC4647'],
+  dark: ['#E76624', '#338CED', '#0AAC23', '#9887EF', '#E24D8B', '#D28E05', '#00A888', '#EB6263'],
 } as const
 
 /** Their hues, where the slider starts from. */
-export const SLOT_HUES = [45, 257, 170, 25, 285, 80, 355, 145] as const
+export const SLOT_HUES = [45, 257, 145, 285, 355, 80, 170, 25] as const
 export const SLOTS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const
 
 const TONE = { light: { lightness: 0.61, chroma: 0.17 }, dark: { lightness: 0.7, chroma: 0.14 } }

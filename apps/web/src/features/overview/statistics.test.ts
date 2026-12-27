@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/features/accounts/api'
 import type { Usage, UsagePoint } from '@/features/usage/api'
 
-import { busiest, comparison, curvePath, hoursOf, nextResets } from './statistics'
+import { busiest, comparison, curvePath, hoursOf, nextResets, withoutResets } from './statistics'
 
 const count = (total: number) => ({ total, input: total, output: 0, cache_read: 0, cache_write: 0, reasoning: null })
 const before = (total: number): Usage['before'] => ({ total: count(total), requests: 1, unknown_requests: 0 })
@@ -50,6 +50,17 @@ describe('the next resets', () => {
       account('out', 10, '2026-12-27T11:00:00Z', 'needs_login'),
     ]
     expect(nextResets(list, new Date('2026-12-27T10:00:00Z'), 4).map((r) => r.account.id)).toEqual(['soon', 'late'])
+  })
+})
+
+describe('no next reset', () => {
+  const account = (remaining: number | null) => ({ quota: { windows: [{ kind: 'week', scope: '', remaining, amount: null, resets_at: null }] } }) as unknown as Account
+
+  it('is only called full when every known quota is', () => {
+    expect(withoutResets([account(100), account(null)])).toBe('full')
+    expect(withoutResets([account(null)])).toBe('unknown')
+    expect(withoutResets([account(100), account(40)])).toBe('unknown')
+    expect(withoutResets([])).toBe('unknown')
   })
 })
 

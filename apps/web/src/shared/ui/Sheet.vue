@@ -169,7 +169,8 @@ h2 {
 
   .veil:not(.top) .sheet {
     width: 100%;
-    max-height: 100%;
+    /* Against the window: a percentage of a row that grows with its content is no limit. */
+    max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
     padding-bottom: env(safe-area-inset-bottom);
     border-radius: var(--tp-radius-l) var(--tp-radius-l) 0 0;
     transform: translateY(100%);

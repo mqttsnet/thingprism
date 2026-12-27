@@ -18,7 +18,7 @@ describe('the colour of an account', () => {
   it('falls back for a value it does not know', () => {
     for (const odd of [null, undefined, '', '9', 'red']) expect(accountHex(odd, false)).toBe(ACCOUNT_COLORS.light[0])
     expect(hueOf('h300')).toBe(300)
-    expect(hueOf('3')).toBe(170)
+    expect(hueOf('3')).toBe(145)
   })
 
   it('counts lightness, chroma and hue as CSS does', () => {

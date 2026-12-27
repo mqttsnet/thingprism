@@ -80,7 +80,7 @@ export default defineMessages({
         own: '自定义',
         used: '{color}，{names}在用',
         usedByMore: '{names} 等 {count} 个',
-        names: { 1: '橙', 2: '蓝', 3: '青', 4: '红', 5: '紫', 6: '黄', 7: '粉', 8: '绿' },
+        names: { 1: '橙', 2: '蓝', 3: '绿', 4: '紫', 5: '粉', 6: '黄', 7: '青', 8: '红' },
       },
       drawer: {
         usage: '近 7 天用量',
@@ -350,7 +350,7 @@ export default defineMessages({
         own: 'Custom',
         used: '{color}, used by {names}',
         usedByMore: '{names} and others ({count})',
-        names: { 1: 'Orange', 2: 'Blue', 3: 'Teal', 4: 'Red', 5: 'Purple', 6: 'Yellow', 7: 'Pink', 8: 'Green' },
+        names: { 1: 'Orange', 2: 'Blue', 3: 'Green', 4: 'Purple', 5: 'Pink', 6: 'Yellow', 7: 'Teal', 8: 'Red' },
       },
       drawer: {
         usage: 'Last 7 days',
