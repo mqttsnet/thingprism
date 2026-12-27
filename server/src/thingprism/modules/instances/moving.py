@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.errors import Conflict, Forbidden
 from thingprism.core.trace import trace
 from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts.service import Account
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
@@ -36,11 +37,7 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
     row = history.get(session, ctx, conversation_id)
     source = devices.require_run(session, ctx, row.device_id)
     target = devices.require_run(session, ctx, data.device_id)
-    for computer in (source, target):
-        # Who may use somebody's computer may not carry off what was talked about on it, and nobody's
-        # conversation is left on a computer where somebody else can read it.
-        if computer.owner_id not in (None, ctx.user.id):
-            raise Forbidden.because(reason("conversation_not_your_computer", name=computer.name))
+    _require_theirs(session, ctx, row, source, target)
     if source.id == target.id:
         raise Conflict.because(reason("conversation_is_there"))
     if history.open_window(session, row) is not None:
@@ -79,7 +76,9 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
         t.step("away", "原来的电脑上收起这个对话")
         devices.send(session, source.id, Kind.CONVERSATION_AWAY, about, None)
         session.refresh(row)
-        row.device_id, row.project, row.instance_id, row.account_id = target.id, folder, None, account_id
+        row.device_id, row.project, row.instance_id = target.id, folder, None
+        if row.account_id is not None:  # else it is theirs without one, and stays so
+            row.account_id = account_id
         audit.record(
             session, ctx, "conversation.moved", target_type="device", target_id=target.id,
             target_label=target.name, details={"tool": tool, "from": source.name},
@@ -89,6 +88,22 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
         window = history.new_window(session, ctx, row, ResumeIn(account_id=account_id))
         actions.start(session, ctx, window.id, resume=row.external_id, account_id=account_id)
     return window.id
+
+
+def _require_theirs(
+    session: Session, ctx: WorkspaceContext, row: Conversation, source: Device, target: Device
+) -> None:
+    """It goes to a computer of one's own only: it lies in the tool's own folder there, for its owner to
+    read. And who may use a colleague's computer does not take along what somebody else led there."""
+    if not devices.belongs_to(target, ctx.user):
+        raise Forbidden.because(reason("conversation_not_your_computer", name=target.name))
+    if devices.belongs_to(source, ctx.user):
+        return
+    account = session.get(Account, row.account_id) if row.account_id is not None else None
+    run = history.last_run(session, source.id, row.external_id)
+    own = account is not None and account.owner_id == ctx.user.id
+    if not own and (run is None or run.started_by != ctx.user.id):
+        raise Forbidden.because(reason("conversation_not_yours"))
 
 
 @devices.on_result(Kind.CONVERSATION_AWAY)

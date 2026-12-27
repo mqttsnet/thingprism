@@ -392,6 +392,10 @@
     ],
     "text": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬"
   },
+  "conversation_not_yours": {
+    "params": [],
+    "text": "这个对话是别人开始的，只有本人能把它搬走"
+  },
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"

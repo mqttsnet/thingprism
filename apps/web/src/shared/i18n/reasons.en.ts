@@ -95,6 +95,7 @@ export const REASONS_EN: Record<string, string> = {
   conversation_not_written:
     'The conversation could not be written on that computer, maybe for lack of space. The original is still there',
   conversation_not_your_computer: "“{name}” is somebody else's computer. Conversations move only between your own",
+  conversation_not_yours: 'Somebody else began this conversation. Only they can take it along',
   conversation_open: 'This conversation is open in another window; writing from both would lose messages',
   conversation_stays: 'Conversations of {tool} cannot change the computer yet',
   conversation_there: 'That computer has this conversation already',

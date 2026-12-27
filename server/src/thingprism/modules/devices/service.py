@@ -34,6 +34,7 @@ from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.providers.common.custom_tool import provider_id
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
+from thingprism.modules.identity.schemas import PlatformRole, UserOut
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import (
@@ -265,6 +266,19 @@ def usable_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
         )
     )
     return {row.id for row in rows}
+
+
+def belongs_to(row: Device, user: UserOut) -> bool:
+    """Whose computer it is, which is more than being allowed to use it. The one the server runs on is that
+    of the super administrator: in the desktop app it is their own, with all that was on it before."""
+    if row.owner_id is not None:
+        return row.owner_id == user.id
+    return row.kind == "embedded" and user.platform_role is PlatformRole.SUPERADMIN
+
+
+def owned_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
+    rows = session.scalars(select(Device).where(Device.workspace_id == ctx.workspace_id))
+    return {row.id for row in rows if belongs_to(row, ctx.user)}
 
 
 # ------------------------------------------------------------------ the list

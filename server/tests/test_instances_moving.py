@@ -17,10 +17,11 @@ from thingprism.integrations.providers.claude.moving import ClaudeMoving, folder
 from thingprism.integrations.providers.codex.moving import CodexMoving
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
+from thingprism.modules.instances.models import InstanceRun
 from thingprism.runner import carrying
 
 from .computer import wait_until
-from .conftest import add_member
+from .conftest import OWNER, add_member
 from .test_instances import World, running, world
 from .test_instances_screen import Another, Served, another, served
 
@@ -58,7 +59,7 @@ def test_it_goes_on_there_and_no_longer_here(
     world: World, served: Served, another: Callable[..., Another], tool: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     here = world.account(tool, "a@example.com")
-    study = another()
+    study = another(OWNER["email"])
     there = study.account(world.app, world.workspace_id, "b@example.com", tool)
     conversation = talked(world, tool, here)
     number = world.computer.tools.started[-1]["conversation"]
@@ -91,7 +92,7 @@ def test_it_goes_on_there_and_no_longer_here(
 def test_what_cannot_be_moved_stays(world: World, served: Served, another: Callable[..., Another]) -> None:
     account = world.account("claude", "a@example.com")
     conversation = talked(world, "claude", account)
-    number, study = world.computer.tools.started[-1]["conversation"], another()
+    number, study = world.computer.tools.started[-1]["conversation"], another(OWNER["email"])
     project = study.computer.project
 
     def refused(*where: object, **more: Any) -> str:
@@ -116,22 +117,31 @@ def test_what_cannot_be_moved_stays(world: World, served: Served, another: Calla
     assert files_of(study.computer.home, number) == []
 
 
-@pytest.mark.parametrize("theirs", ["the first computer", "the second computer"])
-def test_a_conversation_moves_only_between_ones_own_computers(
-    world: World, served: Served, another: Callable[..., Another], theirs: str
+@pytest.mark.parametrize(
+    ("theirs", "why"),
+    [
+        ("the first computer", "conversation_not_yours"),
+        ("the second computer", "conversation_not_your_computer"),
+    ],
+)
+def test_who_may_use_a_colleagues_computer_carries_nothing_off_and_leaves_nothing_there(
+    world: World, served: Served, another: Callable[..., Another], theirs: str, why: str
 ) -> None:
-    """Both computers may be used, and still: one is a colleague's, with what they talked about."""
+    """Both computers may be used, and the account is the team's. What a colleague led there is theirs."""
     conversation = talked(world, "claude", world.account("claude", "a@example.com"))
-    study = another()
+    study = another(OWNER["email"])
     study.account(world.app, world.workspace_id, "b@example.com")
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    first = uuid.UUID(conversation["device_id"])
     with world.app.state.session_factory.begin() as session:
         ann = session.scalars(select(User.id).where(User.email == "ann@example.com")).one()
-        device = uuid.UUID(conversation["device_id"]) if theirs == "the first computer" else study.id
-        session.get_one(Device, device).owner_id = ann
+        session.get_one(Device, first if theirs == "the first computer" else study.id).owner_id = ann
+        session.get_one(Device, study.id).access = "workspace"
+        for run in session.scalars(select(InstanceRun)) if theirs == "the first computer" else ():
+            run.started_by = ann
     number = world.computer.tools.started[-1]["conversation"]
     answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "conversation_not_your_computer")
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, why)
     assert [p.name for p in files_of(world.computer.home, number)] == [f"{number}.jsonl"]
     assert files_of(study.computer.home, number) == []
 
@@ -141,7 +151,7 @@ def test_when_writing_fails_half_way_nothing_is_left_and_nothing_is_lost(
 ) -> None:
     account = world.account("claude", "a@example.com")
     conversation = talked(world, "claude", account)
-    number, study = world.computer.tools.started[-1]["conversation"], another()
+    number, study = world.computer.tools.started[-1]["conversation"], another(OWNER["email"])
     study.account(world.app, world.workspace_id, "b@example.com")
     monkeypatch.setattr(carrying, "seal", lambda _key, data, _about: b"\x01" + data)
     answer = move(world, conversation["id"], study.id, study.computer.project)

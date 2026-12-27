@@ -23,7 +23,7 @@ from .models import Instance
 from .reasons import reason
 from .schemas import InstanceCreate, InstanceOut, InstanceUpdate
 
-AT_REST = ("stopped", "failed")
+AT_REST = owning.AT_REST
 NULLABLE = ("account_id", "pool_id", "proxy_id", "terminal")
 
 
