@@ -124,7 +124,6 @@ export default defineMessages({
       removed: '已移出「{name}」',
       roleChanged: '「{name}」现在是{role}',
       moreFor: '{name} 的更多操作',
-      changeRole: '修改角色…',
       pickRole: '「{name}」的角色',
       roleHint: {
         owner: '全部权限，包括设置管理员和所有者',
@@ -300,7 +299,6 @@ export default defineMessages({
       removed: 'Removed “{name}”',
       roleChanged: '“{name}” is now {role}',
       moreFor: 'More for {name}',
-      changeRole: 'Change role…',
       pickRole: 'Role of “{name}”',
       roleHint: {
         owner: 'Everything, including who is admin or owner',

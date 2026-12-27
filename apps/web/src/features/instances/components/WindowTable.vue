@@ -35,7 +35,7 @@ const devices = useDevices()
           <span class="who">
             <Tile :icon="providerIcon(window.provider)" />
             <span class="words">
-              <b class="tp-strong tp-ellipsis">{{ window.theirs ? t('windows.somebodys') : window.name }}</b>
+              <b class="tp-strong tp-ellipsis">{{ window.theirs ? t('terminal.theirs') : window.name }}</b>
               <span class="tp-sub tp-ellipsis">
                 {{ providerName(window.provider) }} · {{ t(`windows.mode.${window.open_mode}`) }}
                 <template v-if="window.space === 'original'"> · {{ t('windows.originalShort') }}</template>
