@@ -42,7 +42,13 @@ __all__ = [
 RECENT = timedelta(minutes=10)
 """An application that has not asked for that long is not at work, and stands in the way."""
 
-follow(GatewayApp, "gateway", permission="gateway.read", quiet={"used_tokens", "used_month", "last_used_at"})
+follow(
+    GatewayApp,
+    "gateway",
+    permission="gateway.read",
+    id=lambda _: None,  # members hear it as well, and have only their own applications
+    quiet={"used_tokens", "used_month", "last_used_at"},
+)
 follow(GatewayModel, "gateway", permission="gateway.read")
 follow(GatewaySettings, "gateway", permission="gateway.read", id=lambda _: None)
 

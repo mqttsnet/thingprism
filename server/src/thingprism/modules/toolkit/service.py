@@ -57,7 +57,14 @@ log = logging.getLogger("thingprism.toolkit")
 ANSWERS_AT_ONCE = 15.0
 
 
-follow(ToolkitItem, "toolkit", permission="toolkit.read", device_id=lambda row: row.device_id)
+follow(
+    ToolkitItem,
+    "toolkit",
+    permission="toolkit.read",
+    device_id=lambda row: row.device_id,
+    # The team's own were not given to everybody.
+    id=lambda row: row.id if row.device_id is not None else None,
+)
 
 
 def configure(*, box: SecretBox, data_dir: Path, addresses: AddressRule) -> None:
