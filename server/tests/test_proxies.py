@@ -136,7 +136,7 @@ def test_adding_a_proxy_checks_it_and_names_it_after_its_place(
     ("body", "status", "code"),
     [
         ({"address": "nonsense"}, 400, "proxy_line_unreadable"),
-        ({"address": "vmess://abc"}, 400, "proxy_line_unreadable"),
+        ({"address": "vmess://abc"}, 400, "proxy_line_kind"),
         ({}, 422, "validation_error"),
         ({"host": "a b", "port": 1}, 422, "validation_error"),
         ({"address": "a.example:80", "quality_source": "x"}, 400, "unknown_quality_source"),

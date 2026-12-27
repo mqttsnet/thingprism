@@ -139,7 +139,7 @@ def authenticate(session: Session, workspace_id: uuid.UUID | None, authorization
     users = identity.users_by_id(session, [row.user_id])
     user = users.get(row.user_id)
     if role is None or user is None:
-        raise Unauthorized("令牌的主人已不是这个工作区的成员", code="token_invalid")
+        raise Unauthorized("令牌的主人已不是这个工作区的成员", code="token_member_gone")
     now = utcnow()
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now

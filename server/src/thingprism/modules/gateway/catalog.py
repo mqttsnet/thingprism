@@ -37,6 +37,10 @@ class ModelNotFound(NotFound):
     code = "gateway_model_not_found"
 
 
+class AliasNotFound(NotFound):
+    code = "gateway_alias_not_found"
+
+
 @dataclass(frozen=True, slots=True)
 class Offer:
     """An account that may answer."""
@@ -199,7 +203,7 @@ def add_alias(session: Session, ctx: WorkspaceContext, data: GatewayAliasIn) -> 
 def remove_alias(session: Session, ctx: WorkspaceContext, name: str) -> None:
     row = choices(session, ctx.workspace_id).rows.get(name)
     if row is None or row.alias_of is None:
-        raise ModelNotFound("没有这个别名")
+        raise AliasNotFound("没有这个别名")
     session.delete(row)
     session.flush()
     _audit(session, ctx, name)

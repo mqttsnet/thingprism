@@ -486,7 +486,7 @@ def test_models_can_be_ordered_switched_off_and_renamed(desk: Desk) -> None:
     ):
         assert desk.hub.refused("POST", "/gateway/aliases", json=bad)["code"] == code
     desk.hub.call("DELETE", "/gateway/aliases/快速", status=204)
-    assert desk.hub.refused("DELETE", "/gateway/aliases/gpt-5.5")["code"] == "gateway_model_not_found"
+    assert desk.hub.refused("DELETE", "/gateway/aliases/gpt-5.5")["code"] == "gateway_alias_not_found"
     assert desk.ask(key, model="快速").status_code == 404
 
 

@@ -550,6 +550,10 @@
     ],
     "text": "{account} 没有回答"
   },
+  "gateway_alias_not_found": {
+    "params": [],
+    "text": "没有这个别名"
+  },
   "gateway_alias_order": {
     "params": [],
     "text": "别名没有自己的顺序，请在它对应的模型上调整"
@@ -591,7 +595,7 @@
   },
   "gateway_model_not_found": {
     "params": [],
-    "text": "没有这个别名"
+    "text": "没有这个模型"
   },
   "gateway_model_off": {
     "params": [
@@ -2451,6 +2455,10 @@
   "token_invalid": {
     "params": [],
     "text": "令牌无效、已过期或已撤销"
+  },
+  "token_member_gone": {
+    "params": [],
+    "text": "令牌的主人已不是这个工作区的成员"
   },
   "token_not_found": {
     "params": [],
