@@ -1,7 +1,7 @@
 /**
  * Downloads in the desktop app. A browser shows its own download bar; the desktop shell saves the
  * file to the Downloads folder and then tells the page with a `thingprism:download` event (see
- * `main_window` in apps/desktop/src-tauri/src/main.rs), so the page can say where it went.
+ * apps/desktop/src-tauri/src/window.rs), so the page can say where it went.
  */
 export interface FinishedDownload {
   ok: boolean

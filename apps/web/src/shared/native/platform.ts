@@ -23,7 +23,7 @@ export function currentShell(): Shell {
 
 /**
  * Call a command of the desktop shell. The shell grants the page only a few (see
- * apps/desktop/src-tauri/src/main.rs); anything else is refused.
+ * apps/desktop/src-tauri/src/commands.rs); anything else is refused.
  */
 export function invokeDesktop(command: string, args?: Record<string, unknown>): Promise<unknown> {
   const tauri = internals()
