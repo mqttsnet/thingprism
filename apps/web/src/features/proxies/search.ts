@@ -14,7 +14,7 @@ const provider: SearchProvider = {
       kind: t('nav.proxies'),
       country: exitOf(proxy)?.country ?? undefined,
       icon: 'globe',
-      words: [proxy.host, exitOf(proxy)?.ip ?? '', placeText(exitOf(proxy))],
+      words: [proxy.host ?? '', exitOf(proxy)?.ip ?? '', placeText(exitOf(proxy))],
       to: { name: 'proxies', params: { workspaceId }, query: { id: proxy.id } },
     })),
 }

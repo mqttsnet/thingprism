@@ -62,7 +62,9 @@ async function testAll() {
   </PageHead>
   <AsyncState :query="toolkit" :what="t('toolkit.title')">
     <div class="bar">
-      <UiButton kind="link" icon="swap" :disabled="!canEdit" @click="linking = true">{{ t('toolkit.inStep', { count: linked }) }}</UiButton>
+      <UiButton kind="link" icon="swap" :disabled="!canEdit" @click="linking = true">
+        {{ linked ? t('toolkit.inStep', { count: linked }) : t('toolkit.notInStep') }}
+      </UiButton>
       <span class="tp-spacer" />
       <template v-if="kind === 'mcp' && items.length">
         <span class="tp-sub" :title="t('toolkit.costHint')">{{ t('toolkit.costEach', { tokens: formatTokens(costOf(items)) }) }}</span>

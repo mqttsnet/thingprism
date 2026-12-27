@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import { IconMail } from '@tabler/icons-vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { NButton, NCard, NPopconfirm, NTag, useMessage } from 'naive-ui'
 import { computed, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import {
   oauthErrorMessage,
-  PROVIDER_ICONS,
   PROVIDER_NAMES,
   startOAuth,
   useAuthProviders,
@@ -16,183 +12,88 @@ import {
   type OAuthProvider,
 } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
-import { platformAtLeast } from '@/app/navigation'
-import { api, ApiError, unwrap } from '@/shared/api/client'
-import { formatDateTime, formatTime } from '@/shared/lib/format'
+import { attempt } from '@/shared/api/attempt'
+import { t } from '@/shared/i18n/text'
+import { sinceText } from '@/shared/lib/time'
+import { useNow } from '@/shared/lib/useNow'
+import { confirm } from '@/shared/ui/dialogs'
+import SettingRow from '@/shared/ui/SettingRow.vue'
+import { toastDone, toastError } from '@/shared/ui/toast'
+import UiButton from '@/shared/ui/UiButton.vue'
 
+import { useIdentities, useSecurityApi } from '../api'
+
+/** 登录方式: the password, and Google or GitHub where the administrator offers them. */
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
-const message = useMessage()
-const queryClient = useQueryClient()
-
 const providers = useAuthProviders()
-const identities = useQuery({
-  queryKey: ['identities'],
-  queryFn: () => unwrap(api.GET('/api/auth/identities')),
-})
+const identities = useIdentities()
+const api = useSecurityApi()
+const now = useNow()
 
-interface Method {
+interface Way {
   id: OAuthProvider
   name: string
-  identity: Identity | null
-  /** The deployment still offers this provider; a bound account can be removed either way. */
+  identity: Identity | undefined
+  /** This server still offers it; one that is linked can be unlinked either way. */
   offered: boolean
 }
-
-const methods = computed<Method[]>(() => {
-  const bound = new Map((identities.data.value ?? []).map((identity) => [identity.provider, identity]))
+const ways = computed<Way[]>(() => {
+  const linked = new Map((identities.data.value ?? []).map((identity) => [identity.provider, identity]))
   const offered = (providers.data.value ?? []).map((p) => p.id)
-  const ids = [...offered, ...[...bound.keys()].filter((id) => !offered.includes(id))]
-  return ids.map((id) => ({ id, name: PROVIDER_NAMES[id], identity: bound.get(id) ?? null, offered: offered.includes(id) }))
+  return [...new Set([...offered, ...linked.keys()])].map((id) => ({
+    id,
+    name: PROVIDER_NAMES[id],
+    identity: linked.get(id),
+    offered: offered.includes(id),
+  }))
 })
+const factsOf = ({ identity, offered }: Way) =>
+  [
+    identity ? identity.label : t('account.ways.notLinked'),
+    identity?.last_used_at && t('account.ways.lastUsed', { when: sinceText(identity.last_used_at, now.value) }),
+    !offered && t('account.ways.turnedOff'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
-// Back from Google or GitHub after binding.
+// Back from Google or GitHub after linking.
 const { oauth_linked: linked, oauth_error: failed } = route.query
-if (typeof linked === 'string') {
-  message.success(`已绑定 ${PROVIDER_NAMES[linked as OAuthProvider] ?? linked}，以后可以用它登录`)
-}
-if (typeof failed === 'string') message.error(oauthErrorMessage(failed), { duration: 8000 })
+if (typeof linked === 'string') toastDone(t('account.ways.linked', { name: PROVIDER_NAMES[linked as OAuthProvider] ?? linked }))
+if (typeof failed === 'string') toastError(oauthErrorMessage(failed))
 if (linked || failed) void router.replace({ query: withoutOAuthParams(route.query) })
 
-const busy = ref<OAuthProvider | null>(null)
-
-async function bind(provider: OAuthProvider) {
-  busy.value = provider
-  try {
-    await startOAuth(provider, { link: true, redirect: route.path })
-  } catch (error) {
-    message.error(error instanceof ApiError ? error.message : '无法开始绑定，请稍后重试')
-    busy.value = null
-  }
+const leaving = ref<OAuthProvider | null>(null)
+async function link(way: Way) {
+  leaving.value = way.id
+  if (!(await attempt(startOAuth(way.id, { link: true, redirect: route.path }), t('common.failed')))) leaving.value = null
 }
-
-async function unbind(method: Method) {
-  busy.value = method.id
-  try {
-    await unwrap(api.DELETE('/api/auth/identities/{provider}', { params: { path: { provider: method.id } } }))
-    await queryClient.invalidateQueries({ queryKey: ['identities'] })
-    message.success(`已解除 ${method.name} 绑定`)
-  } catch (error) {
-    message.error(error instanceof ApiError ? error.message : '解除绑定失败')
-  } finally {
-    busy.value = null
-  }
+async function unlink(way: Way) {
+  const names = { name: way.name }
+  const sure = await confirm({ title: t('account.ways.unlinkTitle', names), description: t('account.ways.unlinkText', names), action: t('account.ways.unlink') })
+  if (sure && (await attempt(api.unlink(way.id), t('common.failed')))) toastDone(t('account.ways.unlinked', names))
 }
 </script>
 
 <template>
-  <div class="sections">
-    <NCard data-testid="sign-in-methods">
-      <p class="tp-muted intro">
-        绑定后可以直接用对应的账号登录。Google 或 GitHub 账号里已验证的邮箱与上面的邮箱相同时，第一次用它登录会自动绑定。
-      </p>
-      <ul class="methods">
-        <li class="method">
-          <div class="who">
-            <IconMail :size="22" stroke="1.6" />
-            <div>
-              <strong>邮箱和密码</strong>
-              <div class="small tp-muted">{{ session.user?.email }}</div>
-            </div>
-          </div>
-        </li>
-        <li v-for="method in methods" :key="method.id" class="method" :data-testid="`method-${method.id}`">
-          <div class="who">
-            <component :is="PROVIDER_ICONS[method.id]" :size="22" stroke="1.6" />
-            <div>
-              <div class="line">
-                <strong>{{ method.name }}</strong>
-                <NTag v-if="method.identity" size="small" type="success" :bordered="false">已绑定</NTag>
-                <NTag v-if="!method.offered" size="small" :bordered="false">管理员已关闭</NTag>
-              </div>
-              <div v-if="method.identity" class="small tp-muted">
-                {{ method.identity.label }} · 绑定于 {{ formatDateTime(method.identity.created_at) }}
-                <template v-if="method.identity.last_used_at"> · 上次登录 {{ formatTime(method.identity.last_used_at) }}</template>
-              </div>
-              <div v-else class="small tp-muted">未绑定</div>
-            </div>
-          </div>
-          <NPopconfirm v-if="method.identity" @positive-click="unbind(method)">
-            <template #trigger>
-              <NButton size="small" secondary :loading="busy === method.id">解除绑定</NButton>
-            </template>
-            解除后不能再用这个 {{ method.name }} 账号登录，邮箱和密码不受影响。
-          </NPopconfirm>
-          <NButton
-            v-else-if="method.offered"
-            size="small"
-            type="primary"
-            secondary
-            :loading="busy === method.id"
-            :disabled="busy !== null && busy !== method.id"
-            @click="bind(method.id)"
-          >
-            绑定
-          </NButton>
-        </li>
-      </ul>
-      <p v-if="providers.isSuccess.value && identities.isSuccess.value && !methods.length" class="tp-muted small none">
-        管理员还没有开启 Google 或 GitHub 登录。
-        <template v-if="platformAtLeast(session.user?.platform_role, 'admin')">
-          开启方法见 <RouterLink :to="{ name: 'settings-registration', params: route.params }">注册与登录</RouterLink>。
-        </template>
-      </p>
-    </NCard>
+  <div class="page" data-testid="sign-in-methods">
+    <p class="tp-sub">{{ t('account.ways.hint') }}</p>
+    <SettingRow icon="mail" :title="t('account.ways.password')" :description="session.user?.email" />
+    <SettingRow v-for="way in ways" :key="way.id" :icon="way.id" :title="way.name" :description="factsOf(way)" :data-testid="`method-${way.id}`">
+      <UiButton v-if="way.identity" @click="unlink(way)">{{ t('account.ways.unlink') }}</UiButton>
+      <UiButton v-else :loading="leaving === way.id" :disabled="leaving !== null" @click="link(way)">{{ t('account.ways.link') }}</UiButton>
+    </SettingRow>
+    <p v-if="providers.isSuccess.value && identities.isSuccess.value && !ways.length" class="tp-sub none">{{ t('account.ways.none') }}</p>
   </div>
 </template>
 
 <style scoped>
-.sections {
-  display: grid;
-  gap: 16px;
-}
-
-.intro {
-  margin: 0 0 4px;
-  font-size: 13px;
-}
-
-.methods {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.method {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 0;
-  border-top: 1px solid var(--tp-border);
-}
-
-.method:first-child {
-  border-top: 0;
-}
-
-.who {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.small {
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.page {
+  max-width: 760px;
 }
 
 .none {
-  margin: 8px 0 0;
+  margin-top: 12px;
 }
 </style>

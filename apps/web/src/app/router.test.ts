@@ -39,16 +39,25 @@ describe('navigation', () => {
     const member = keys(settingsOf('member')).flatMap(([, pages]) => pages)
     expect(member).toContain('settings-general')
     expect(member).toContain('settings-team')
-    expect(member).not.toContain('settings-mail')
-    expect(keys(settingsOf('admin')).flatMap(([, pages]) => pages)).toContain('settings-mail')
+    expect(member).not.toContain('settings-admin')
+    expect(keys(settingsOf('admin')).flatMap(([, pages]) => pages)).toContain('settings-admin')
   })
 
   it('adds platform administration for platform admins, whatever their workspace role', () => {
     const platform = (role: string) => keys(settingsOf('viewer', role)).find(([key]) => key === 'platform')?.[1] ?? []
     expect(platform('user')).toEqual([])
-    expect(platform('admin')).toEqual(['settings-users', 'settings-workspaces', 'settings-signup-links', 'settings-registration'])
-    // The security log and system announcements are for super admins only.
-    expect(platform('superadmin')).toEqual([...platform('admin'), 'settings-security-log', 'settings-system-announcements'])
+    expect(platform('admin')).toEqual(['settings-admin'])
+    expect(platform('superadmin')).toEqual(['settings-admin'])
+  })
+
+  it('leads the old addresses of administration to its tabs', () => {
+    const params = { workspaceId: 'w' }
+    for (const [path, tab] of [['users', 'users'], ['signup-links', 'registration'], ['mail', 'mail'], ['security-log', 'security']]) {
+      const record = router.getRoutes().find((r) => r.name === `settings-${path}`)
+      expect(record?.path).toBe(`/w/:workspaceId/settings/${path}`)
+      const redirect = record?.redirect as (to: object) => object
+      expect(redirect({ params, query: { user: 'u' } })).toEqual({ name: 'settings-admin', params, query: { user: 'u', tab } })
+    }
   })
 
   it('ranks roles', () => {

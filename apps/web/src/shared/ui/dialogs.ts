@@ -27,7 +27,7 @@ export interface TextQuestion extends Base {
   action: string
   /** Text over several lines. */
   long?: boolean
-  type?: 'text' | 'date'
+  type?: 'text' | 'date' | 'password'
   /** What is wrong with an answer, or null when it is fine. */
   check?: (value: string) => string | null
 }

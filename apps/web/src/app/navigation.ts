@@ -61,7 +61,7 @@ export type SettingsGroup = 'app' | 'pages' | 'platform' | 'about' | 'me'
 export const SETTINGS_GROUPS: readonly { key: SettingsGroup; label: string }[] = [
   { key: 'app', label: '' },
   { key: 'pages', label: '' },
-  { key: 'platform', label: 'nav.administration' },
+  { key: 'platform', label: '' },
   { key: 'about', label: '' },
   { key: 'me', label: 'me.title' },
 ]
@@ -73,7 +73,10 @@ export interface SettingsEntry {
   icon: string
   order: number
   minRole?: Role
-  /** Installation-wide administration: listed for this platform role and above, whatever the workspace role. */
+  /**
+   * Installation-wide administration: listed for this platform role and above, whatever the workspace
+   * role. Together with `minRole` one of the two is enough.
+   */
   platformRole?: Exclude<PlatformRole, 'user'>
   /** The page brings its own heading (with buttons beside it); others get their label as one. */
   ownHeading?: boolean
@@ -114,7 +117,10 @@ export function settingsGroups(
   const pages = records
     .filter((r) => r.meta.settings && r.name && enabled(r.meta.feature, features))
     .map((r) => ({ key: String(r.name), ...r.meta.settings! }))
-    .filter((page) => atLeast(role, page.minRole) && platformAtLeast(platformRole, page.platformRole))
+    .filter(({ minRole, platformRole: platform }) => {
+      const [here, everywhere] = [atLeast(role, minRole), platformAtLeast(platformRole, platform)]
+      return minRole && platform ? here || everywhere : here && everywhere
+    })
     .sort(byOrder)
   return SETTINGS_GROUPS.map((group) => ({ ...group, pages: pages.filter((p) => p.group === group.key) })).filter(
     (group) => group.pages.length > 0,

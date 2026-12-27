@@ -3,10 +3,8 @@ import { defineMessages } from '@/shared/i18n'
 export default defineMessages({
   'zh-CN': {
     team: {
-      tabs: '团队的内容',
       members: '成员',
       grants: '授权',
-      registration: '注册',
       invite: '邀请',
       column: { member: '成员', role: '角色', joined: '加入时间', month: '本月用量' },
       you: '你',
@@ -43,22 +41,6 @@ export default defineMessages({
       linkHint: '只显示这一次，用过就作废',
       link: '邀请链接',
       mailed: '邀请正在发往 {email}，也可以直接把链接发给对方',
-      mode: '谁能注册',
-      modes: { closed: '关闭', invite: '凭邀请', open: '开放' },
-      modeHint: {
-        closed: '登录页没有注册入口，账号由管理员新建或邀请',
-        invite: '只有拿到注册链接的人能注册',
-        open: '任何人都能注册',
-      },
-      verifyEmail: '注册要验证邮箱',
-      verifyEmailHint: '发送 6 位验证码',
-      approve: '注册后要管理员通过',
-      approveHint: '通过之前不能登录',
-      mailbox: '发信邮箱',
-      noMailbox: '还没有设置，注册验证码和邀请发不出去',
-      setUp: '设置',
-      registrationMore: '更多注册设置',
-      superadminOnly: '只有超级管理员可以修改',
       join: {
         title: '加入团队',
         subtitle: '「{workspace}」邀请你加入',
@@ -85,10 +67,8 @@ export default defineMessages({
   },
   en: {
     team: {
-      tabs: 'Parts of the team page',
       members: 'Members',
       grants: 'Access',
-      registration: 'Sign-up',
       invite: 'Invite',
       column: { member: 'Member', role: 'Role', joined: 'Joined', month: 'Used this month' },
       you: 'you',
@@ -125,22 +105,6 @@ export default defineMessages({
       linkHint: 'Shown only this once; it works once',
       link: 'Invitation link',
       mailed: 'The invitation is on its way to {email}. You can also pass the link on yourself',
-      mode: 'Who can sign up',
-      modes: { closed: 'Nobody', invite: 'Invited', open: 'Everybody' },
-      modeHint: {
-        closed: 'No sign-up on the sign-in page; admins create or invite users',
-        invite: 'Only people with a sign-up link',
-        open: 'Anybody can sign up',
-      },
-      verifyEmail: 'Confirm the e-mail address',
-      verifyEmailHint: 'Sends a 6-digit code',
-      approve: 'An admin has to approve',
-      approveHint: 'No sign-in before that',
-      mailbox: 'Outgoing mail',
-      noMailbox: 'Not set up, so codes and invitations cannot be sent',
-      setUp: 'Set up',
-      registrationMore: 'More sign-up settings',
-      superadminOnly: 'Only super admins can change this',
       join: {
         title: 'Join the team',
         subtitle: '“{workspace}” invites you',

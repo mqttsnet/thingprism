@@ -1,23 +1,21 @@
 <script setup lang="ts">
-import { NAlert, NButton, NDivider, NForm, NFormItem, NInput } from 'naive-ui'
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { ApiError } from '@/shared/api/client'
+import { errorText } from '@/shared/api/client'
+import { t } from '@/shared/i18n/text'
+import Icon from '@/shared/ui/Icon.vue'
+import TextField from '@/shared/ui/TextField.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import { appPlatform, switchServerUrl } from '../phone/platform'
 import AuthLayout from './AuthLayout.vue'
-import {
-  oauthErrorMessage,
-  PROVIDER_ICONS,
-  startOAuth,
-  useAuthProviders,
-  useRegistration,
-  withoutOAuthParams,
-  type OAuthProvider,
-} from './oauth'
+import AuthNote from './AuthNote.vue'
+import { oauthErrorMessage, startOAuth, useAuthProviders, useRegistration, withoutOAuthParams, type OAuthProvider } from './oauth'
+import SecondStep from './SecondStep.vue'
 import { useSession } from './session'
 
+/** 登录: with e-mail and password, or with a provider this server offers. */
 const session = useSession()
 const router = useRouter()
 const route = useRoute()
@@ -26,241 +24,175 @@ const registration = useRegistration()
 
 /** In the mobile app: Google refuses sign-in inside an app's web view, so its button is left out. */
 const inApp = appPlatform() !== null
-const shownProviders = computed(() => (providers.data.value ?? []).filter((p) => !(inApp && p.id === 'google')))
-
-function switchServer() {
-  const url = switchServerUrl()
-  if (url) window.location.href = url
-}
+const shown = computed(() => (providers.data.value ?? []).filter((p) => !(inApp && p.id === 'google')))
 
 const form = reactive({ email: '', password: '' })
-const submitting = ref(false)
+const busy = ref(false)
 const leaving = ref<OAuthProvider | null>(null)
 const error = ref('')
-/** There is no e-mail reset: an admin resets the password, or the server's CLI for the admin. */
+/** There is no e-mail reset: an administrator resets the password, or the command line for the administrator. */
 const forgot = ref(false)
-
-/** Two-step sign-in: after the password (or Google, GitHub, which come back with `?mfa=1`), the
- * account's authenticator code or a recovery code. */
-const step = ref<'password' | 'code'>(route.query.mfa === '1' ? 'code' : 'password')
-const code = ref('')
-const useRecovery = ref(false)
+/** Google and GitHub come back with `?mfa=1` when the account has a second step. */
+const second = ref(route.query.mfa === '1')
 
 // Back from Google or GitHub without signing in: say why, then drop the code from the address.
-if (typeof route.query.oauth_error === 'string') {
-  error.value = oauthErrorMessage(route.query.oauth_error)
-  void router.replace({ query: withoutOAuthParams(route.query) })
-}
-if (route.query.mfa !== undefined) {
-  const query = { ...route.query }
-  delete query.mfa
-  void router.replace({ query })
-}
+const rest = withoutOAuthParams(route.query)
+delete rest.mfa
+if (typeof route.query.oauth_error === 'string') error.value = oauthErrorMessage(route.query.oauth_error)
+if (route.query.oauth_error !== undefined || route.query.mfa !== undefined) void router.replace({ query: rest })
 
-const redirectTarget = () => (typeof route.query.redirect === 'string' ? route.query.redirect : '/')
+const target = () => (typeof route.query.redirect === 'string' ? route.query.redirect : '/')
+const enter = () => router.replace(target())
 
 async function submit() {
-  submitting.value = true
+  busy.value = true
   error.value = ''
   try {
-    if (await session.login(form.email, form.password)) {
-      step.value = 'code'
-      code.value = ''
-      return
-    }
-    await router.replace(redirectTarget())
+    if (await session.login(form.email, form.password)) second.value = true
+    else await enter()
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '登录失败，请稍后重试'
+    error.value = errorText(e, t('auth.failed'))
   } finally {
-    submitting.value = false
+    busy.value = false
   }
 }
 
-async function submitCode() {
-  submitting.value = true
-  error.value = ''
-  try {
-    await session.finishLogin(code.value.trim())
-    await router.replace(redirectTarget())
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 'mfa_expired') backToPassword()
-    error.value = e instanceof ApiError ? e.message : '验证失败，请稍后重试'
-    code.value = ''
-  } finally {
-    submitting.value = false
-  }
-}
-
-function backToPassword() {
-  step.value = 'password'
-  useRecovery.value = false
-  error.value = ''
+function startAgain(message: string) {
+  second.value = false
+  error.value = message
 }
 
 async function signInWith(provider: OAuthProvider) {
   leaving.value = provider
   error.value = ''
   try {
-    await startOAuth(provider, { redirect: redirectTarget() })
+    await startOAuth(provider, { redirect: target() })
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '无法开始第三方登录，请稍后重试'
+    error.value = errorText(e, t('auth.providerFailed'))
     leaving.value = null
   }
+}
+
+function switchServer() {
+  const url = switchServerUrl()
+  if (url) window.location.href = url
 }
 </script>
 
 <template>
-  <AuthLayout v-if="step === 'code'" title="两步验证" :subtitle="useRecovery ? '输入一个还没用过的恢复码' : '打开手机上的验证器，输入 ThingPrism 的 6 位验证码'">
-    <NForm @submit.prevent="submitCode">
-      <NFormItem :label="useRecovery ? '恢复码' : '验证码'">
-        <NInput
-          v-if="useRecovery"
-          key="recovery"
-          v-model:value="code"
-          placeholder="xxxx-xxxx-xxxx-xxxx"
-          :input-props="{ name: 'recovery-code', autocomplete: 'off', autocapitalize: 'off', spellcheck: false }"
-        />
-        <NInput
-          v-else
-          key="totp"
-          v-model:value="code"
-          placeholder="6 位数字"
-          :maxlength="7"
-          autofocus
-          :input-props="{ name: 'one-time-code', autocomplete: 'one-time-code', inputmode: 'numeric' }"
-        />
-      </NFormItem>
-      <NAlert v-if="error" type="error" :show-icon="false" style="margin-bottom: 20px">{{ error }}</NAlert>
-      <NButton type="primary" size="large" block attr-type="submit" :loading="submitting" :disabled="!code.trim()">验证并登录</NButton>
-    </NForm>
-    <p class="switch tp-muted">
-      <a href="#" @click.prevent="(useRecovery = !useRecovery), (code = ''), (error = '')">{{ useRecovery ? '使用验证器' : '使用恢复码' }}</a>
-      ·
-      <a href="#" @click.prevent="backToPassword">返回重新登录</a>
+  <SecondStep v-if="second" @done="enter" @back="startAgain" />
+  <AuthLayout v-else :title="t('auth.signIn')" :subtitle="t('auth.signInHint')">
+    <form @submit.prevent="submit">
+      <TextField v-model="form.email" type="email" name="email" :label="t('auth.email')" placeholder="you@example.com" autocomplete="username" autocapitalize="off" />
+      <TextField v-model="form.password" type="password" name="password" :label="t('auth.password')" autocomplete="current-password" reveal />
+      <AuthNote v-if="error">{{ error }}</AuthNote>
+      <UiButton kind="primary" type="submit" wide class="submit" :loading="busy">{{ t('auth.signIn') }}</UiButton>
+    </form>
+    <p class="links">
+      <UiButton kind="link" :aria-expanded="forgot" @click="forgot = !forgot">{{ t('auth.forgot') }}</UiButton>
+      <RouterLink v-if="registration.data.value && registration.data.value.mode !== 'closed'" :to="{ name: 'register' }" class="tp-link">
+        {{ t(registration.data.value.mode === 'open' ? 'auth.register' : 'auth.registerByCode') }}
+      </RouterLink>
+      <UiButton v-if="inApp" kind="link" @click="switchServer">{{ t('shell.switchServer') }}</UiButton>
     </p>
-    <p class="hint tp-muted">手机丢了、恢复码也用完了，请联系超级管理员重置两步验证。</p>
-  </AuthLayout>
+    <div v-if="forgot" class="tp-sub forgot" data-testid="forgot-password">
+      <p>{{ t('auth.forgotAsk') }}</p>
+      <p>{{ t('auth.forgotSelf') }}</p>
+      <code>thingprism users reset-password you@example.com --stdin</code>
+      <p>{{ t('auth.forgotDocker') }}</p>
+    </div>
 
-  <AuthLayout v-else title="登录" subtitle="使用工作区账号进入 ThingPrism">
-    <NForm @submit.prevent="submit">
-      <NFormItem label="邮箱">
-        <NInput
-          v-model:value="form.email"
-          placeholder="you@example.com"
-          :input-props="{ name: 'email', autocomplete: 'username', type: 'email', autocapitalize: 'off', spellcheck: false }"
-        />
-      </NFormItem>
-      <NFormItem label="密码">
-        <NInput
-          v-model:value="form.password"
-          type="password"
-          show-password-on="click"
-          placeholder="输入密码"
-          :input-props="{ name: 'password', autocomplete: 'current-password' }"
-        />
-      </NFormItem>
-      <NAlert v-if="error" type="error" :show-icon="false" style="margin-bottom: 20px">{{ error }}</NAlert>
-      <NButton type="primary" size="large" block attr-type="submit" :loading="submitting">登录</NButton>
-    </NForm>
-    <p class="forgot-toggle">
-      <button type="button" class="link muted" :aria-expanded="forgot" @click="forgot = !forgot">忘记密码？</button>
-    </p>
-    <p v-if="forgot" class="hint tp-muted forgot" data-testid="forgot-password">
-      请平台管理员在「设置 → 平台管理 → 用户」里为你重置密码。管理员本人忘记时，在运行 ThingPrism 的服务器上执行
-      <code>thingprism users reset-password 你的邮箱 --stdin</code>（Docker 部署在前面加 <code>docker compose exec thingprism</code>）。
-    </p>
-
-    <template v-if="shownProviders.length">
-      <NDivider class="or">或</NDivider>
+    <template v-if="shown.length">
+      <p class="tp-sub or">{{ t('auth.or') }}</p>
       <div class="providers">
-        <NButton
-          v-for="provider in shownProviders"
+        <button
+          v-for="provider in shown"
           :key="provider.id"
-          size="large"
-          block
-          secondary
-          :loading="leaving === provider.id"
-          :disabled="leaving !== null && leaving !== provider.id"
+          type="button"
+          :disabled="leaving !== null"
+          :aria-busy="leaving === provider.id"
           @click="signInWith(provider.id)"
         >
-          <template #icon><component :is="PROVIDER_ICONS[provider.id]" :size="20" stroke="1.6" /></template>
-          使用 {{ provider.name }} 登录
-        </NButton>
+          <Icon :name="provider.id" :size="18" />{{ t('auth.with', { provider: provider.name }) }}
+        </button>
       </div>
     </template>
-
-    <p v-if="registration.data.value?.mode === 'open'" class="switch tp-muted">
-      还没有账号？<RouterLink :to="{ name: 'register' }">注册</RouterLink>
-    </p>
-    <p v-else-if="registration.data.value?.mode === 'invite'" class="switch tp-muted">
-      有注册码？<RouterLink :to="{ name: 'register' }">用注册码注册</RouterLink>
-    </p>
-    <p v-if="inApp" class="switch tp-muted">
-      <button type="button" class="link" @click="switchServer">切换服务器</button>
-    </p>
   </AuthLayout>
 </template>
 
 <style scoped>
+.submit {
+  margin-top: 20px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 20px;
+  margin-top: 16px;
+}
+
+.forgot {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+}
+
+code {
+  overflow-wrap: anywhere;
+  font-family: var(--tp-mono);
+  font-size: 12px;
+  user-select: all;
+}
+
 .or {
-  margin: 24px 0 20px;
-  font-size: 13px;
-  color: var(--tp-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 14px;
+}
+
+.or::before,
+.or::after {
+  flex: 1;
+  height: 1px;
+  background: var(--tp-border);
+  content: '';
 }
 
 .providers {
   display: grid;
-  gap: 12px;
+  gap: 8px;
 }
 
-.switch {
-  margin: 20px 0 0;
-  text-align: center;
-  font-size: 14px;
+.providers button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 42px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+  font-weight: 500;
+  transition:
+    transform var(--tp-spring-time) var(--tp-spring),
+    background-color 0.16s;
 }
 
-.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--tp-primary);
-  font: inherit;
-  cursor: pointer;
+.providers button:hover {
+  background: var(--tp-soft-strong);
 }
 
-.switch a {
-  color: var(--tp-primary);
-  font-weight: 600;
-  text-decoration: none;
+.providers button:active {
+  transform: scale(0.98);
+  transition-duration: 0.06s;
 }
 
-.hint {
-  margin: 12px 0 0;
-  text-align: center;
-  font-size: 12px;
-}
-
-.forgot-toggle {
-  margin: 10px 0 0;
-  text-align: right;
-  font-size: 13px;
-}
-
-.link.muted {
-  color: var(--tp-text-muted);
-}
-
-.link.muted:hover {
-  color: var(--tp-primary);
-}
-
-.forgot {
-  margin-top: 6px;
-  text-align: left;
-  line-height: 1.7;
-}
-
-.forgot code {
-  overflow-wrap: anywhere;
+.providers button:disabled {
+  opacity: 0.55;
 }
 </style>
