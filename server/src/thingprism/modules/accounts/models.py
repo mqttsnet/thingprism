@@ -34,6 +34,9 @@ class Account(Timestamped, Base):
     when its provider fails to load."""
     login_method: Mapped[str] = mapped_column(String(16))
     name: Mapped[str] = mapped_column(String(80))
+    color: Mapped[str] = mapped_column(String(4))
+    """``1`` to ``8``, a slot of the palette, or ``h0`` to ``h359``, a hue. The page makes a colour of it
+    that can be told from its background in light and dark. Of the whole account, like the name."""
     email: Mapped[str | None] = mapped_column(String(254))
     plan: Mapped[str | None] = mapped_column(String(40))
     expires_on: Mapped[date | None]
@@ -83,6 +86,7 @@ class Account(Timestamped, Base):
         # Decided here and not at the flush, because the second ID depends on the first.
         values.setdefault("id", uuid7())
         values.setdefault("identity_id", values["id"])
+        values.setdefault("color", "1")
         super().__init__(**values)
 
 

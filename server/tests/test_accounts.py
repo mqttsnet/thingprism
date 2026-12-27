@@ -438,3 +438,40 @@ def test_whether_a_provider_is_in_use(hub: Hub) -> None:
     assert used(TOOL) is False, "a sign-in that has not worked yet does not count"
     hub.account()
     assert (used(TOOL), used(OTHER_TOOL)) == (True, False)
+
+
+# ---------------------------------------------------------------- colours
+
+
+def test_every_account_has_a_colour_of_its_own_as_long_as_there_are_any(hub: Hub) -> None:
+    hub.serve_keys()
+
+    def add(**more: Any) -> dict[str, Any]:
+        body = {"provider": KEY_PROVIDER, "api_key": GOOD_KEY, **more}
+        return hub.call("POST", "/accounts", status=201, json=body)
+
+    made = [add() for _ in range(9)]
+    assert [a["color"] for a in made] == [*"12345678", "1"]
+    hub.call("DELETE", f"/accounts/{made[4]['id']}", status=204)
+    assert add()["color"] == "5", "the one that is free again"
+    assert add(color="h210")["color"] == "h210"
+    changed = hub.call("PATCH", f"/accounts/{made[0]['id']}", json={"color": "h359"})
+    assert (changed["color"], changed["name"]) == ("h359", made[0]["name"])
+    kept = hub.call("PATCH", f"/accounts/{made[0]['id']}", json={"color": None})
+    assert kept["color"] == "h359", "never without one"
+
+
+@pytest.mark.parametrize("color", ["0", "9", "h360", "h-1", "h01", "#ff0000", "red", ""])
+def test_what_is_no_colour(hub: Hub, color: str) -> None:
+    account = hub.account()
+    assert hub.refused("PATCH", f"/accounts/{account}", json={"color": color})["status"] == 422
+
+
+def test_all_logins_of_an_account_have_its_colour(hub: Hub) -> None:
+    hub.serve_keys()
+    first = hub.account(color="h42")
+    body = {"provider": KEY_PROVIDER, "method": "api_key", "api_key": GOOD_KEY, "account_id": str(first)}
+    second = hub.call("POST", "/sign-ins", status=201, json=body)["account_id"]
+    assert hub.row(second).color == "h42"
+    hub.call("PATCH", f"/accounts/{second}", json={"color": "3"})
+    assert (hub.row(first).color, hub.row(second).color) == ("3", "3")

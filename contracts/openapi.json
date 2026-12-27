@@ -140,6 +140,18 @@
             ],
             "title": "Base Url"
           },
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^([1-8]|h([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "name": {
             "default": "",
             "maxLength": 80,
@@ -305,6 +317,11 @@
           "cli_timezone": {
             "title": "Cli Timezone",
             "type": "boolean"
+          },
+          "color": {
+            "pattern": "^([1-8]|h([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))$",
+            "title": "Color",
+            "type": "string"
           },
           "cooldown_reason": {
             "anyOf": [
@@ -562,6 +579,7 @@
           "use",
           "login_method",
           "name",
+          "color",
           "email",
           "plan",
           "expires_on",
@@ -660,6 +678,18 @@
               }
             ],
             "title": "Cli Timezone"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^([1-8]|h([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           },
           "expires_on": {
             "anyOf": [
@@ -8209,6 +8239,18 @@
               }
             ],
             "title": "Base Url"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^([1-8]|h([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
           },
           "device_id": {
             "anyOf": [
@@ -33795,7 +33837,7 @@
     },
     "/api/workspaces/{workspace_id}/sign-ins": {
       "post": {
-        "description": "Start signing in. The official program does it, on the chosen computer; ask for the state with\n``GET /sign-ins/{id}``. A new account needs ``accounts.manage``.",
+        "description": "Start signing in. The official program does it, on the chosen computer; ask for the state with\n``GET /sign-ins/{id}``. Signing an account in again needs ``accounts.use``; a new account, another\nlogin of one and another API key need ``accounts.manage``.",
         "operationId": "startSignIn",
         "parameters": [
           {

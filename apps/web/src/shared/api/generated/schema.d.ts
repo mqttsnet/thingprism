@@ -2714,7 +2714,8 @@ export interface paths {
         /**
          * Start Sign In
          * @description Start signing in. The official program does it, on the chosen computer; ask for the state with
-         *     ``GET /sign-ins/{id}``. A new account needs ``accounts.manage``.
+         *     ``GET /sign-ins/{id}``. Signing an account in again needs ``accounts.use``; a new account, another
+         *     login of one and another API key need ``accounts.manage``.
          */
         post: operations["startSignIn"];
         delete?: never;
@@ -3116,6 +3117,8 @@ export interface components {
             api_key: string;
             /** Base Url */
             base_url?: string | null;
+            /** Color */
+            color?: string | null;
             /**
              * Name
              * @default
@@ -3170,6 +3173,8 @@ export interface components {
             base_url: string | null;
             /** Cli Timezone */
             cli_timezone: boolean;
+            /** Color */
+            color: string;
             cooldown_reason: components["schemas"]["Reason"] | null;
             /** Cooldown Until */
             cooldown_until: string | null;
@@ -3263,6 +3268,8 @@ export interface components {
             base_url?: string | null;
             /** Cli Timezone */
             cli_timezone?: boolean | null;
+            /** Color */
+            color?: string | null;
             /** Expires On */
             expires_on?: string | null;
             /** Locale */
@@ -5783,6 +5790,8 @@ export interface components {
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+            /** Color */
+            color?: string | null;
             /** Device Id */
             device_id?: string | null;
             method: components["schemas"]["LoginMethod"];

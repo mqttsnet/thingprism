@@ -2,14 +2,17 @@ import enum
 import uuid
 import zoneinfo
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import LoginMethod, ProviderKind, QuotaWindow, Use
 
 MAX_TAGS = 20
+Color = Annotated[str, StringConstraints(pattern=r"^([1-8]|h([0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))$")]
+"""A slot of the palette, ``1`` to ``8``, or a hue, ``h0`` to ``h359``. How light and how strong it is
+belongs to the theme."""
 
 
 class AccountStatus(enum.StrEnum):
@@ -67,6 +70,7 @@ class AccountOut(BaseModel):
     use: Use
     login_method: LoginMethod
     name: str
+    color: Color
     email: str | None
     plan: str | None
     expires_on: date | None
@@ -107,6 +111,8 @@ class AccountIn(BaseModel):
 
     provider: str = Field(max_length=40)
     name: str = Field(default="", max_length=80)
+    color: Color | None = None
+    """Left out: the slot that the fewest accounts have."""
     api_key: str = Field(default="", max_length=1000)
     """Empty only where the service wants none, such as a model on this computer."""
     base_url: str | None = Field(default=None, max_length=2048)
@@ -123,6 +129,7 @@ class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     plan: str | None = Field(default=None, max_length=40)
     expires_on: date | None = None
+    color: Color | None = None
     tags: list[str] | None = Field(default=None, max_length=MAX_TAGS)
     note: str | None = Field(default=None, max_length=500)
     paused: bool | None = None
@@ -202,6 +209,8 @@ class SignInCreate(BaseModel):
     provider: str = Field(max_length=40)
     method: LoginMethod
     name: str = Field(default="", max_length=80)
+    color: Color | None = None
+    """For a new account. Left out: the slot that the fewest accounts have."""
     pool_id: uuid.UUID | None = None
     proxy_id: uuid.UUID | None = None
     """For a new account. Left out: the workspace's default proxy. ``null``: none, a direct connection."""

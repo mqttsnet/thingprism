@@ -91,7 +91,9 @@ __all__ = [
     "usable",
 ]
 
-SHARED = ("name", "tags", "note", "proxy_id", "timezone", "locale", "cli_timezone", "otp_sealed")
+COLOR_SLOTS = tuple("12345678")
+"""The palette of the page (``--s1`` to ``--s8``)."""
+SHARED = ("name", "color", "tags", "note", "proxy_id", "timezone", "locale", "cli_timezone", "otp_sealed")
 """Columns that belong to the whole account and are the same in all of its rows."""
 NOTE_FOR = timedelta(days=7)
 """How long a change of what the vendor sees is pointed out."""
@@ -264,6 +266,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 use=use_of(first),
                 login_method=LoginMethod(first.login_method),
                 name=first.name,
+                color=first.color,
                 email=first.email,
                 plan=first.plan,
                 expires_on=first.expires_on,
@@ -485,6 +488,19 @@ def new_name(session: Session, workspace_id: uuid.UUID, found: Provider) -> str:
     return next(n for n in (base, *(f"{base} {i}" for i in range(2, 10_000))) if n not in taken)
 
 
+def next_color(session: Session, workspace_id: uuid.UUID) -> str:
+    """The slot of the palette that the fewest accounts have, so that lines can be told apart for as long
+    as possible."""
+    counts = dict.fromkeys(COLOR_SLOTS, 0)
+    rows = session.execute(
+        select(Account.color, func.count(func.distinct(Account.identity_id)))
+        .where(Account.workspace_id == workspace_id, Account.color.in_(COLOR_SLOTS))
+        .group_by(Account.color)
+    )
+    counts |= {color: count for color, count in rows}
+    return min(COLOR_SLOTS, key=lambda slot: (counts[slot], slot))
+
+
 def add(
     session: Session,
     ctx: WorkspaceContext,
@@ -494,6 +510,7 @@ def add(
     name: str = "",
     proxy_id: uuid.UUID | None,
     device_id: uuid.UUID | None = None,
+    color: str | None = None,
     draft: bool = False,
     belongs_to: Account | None = None,
 ) -> Account:
@@ -509,6 +526,7 @@ def add(
         kind=found.descriptor.kind.value,
         login_method=method.value,
         name=name.strip()[:80] or new_name(session, ctx.workspace_id, found),
+        color=color or next_color(session, ctx.workspace_id),
         proxy_id=proxy_id,
         device_id=device_id,
         draft=draft,
@@ -565,7 +583,7 @@ def update(
         proxies.get(session, ctx.workspace_id, data.proxy_id)
     for field in given & {"proxy_id", "timezone", "locale"}:
         _set_all(group, field, getattr(data, field))
-    for field in given & {"name", "tags", "note", "cli_timezone"}:
+    for field in given & {"name", "color", "tags", "note", "cli_timezone"}:
         if (value := getattr(data, field)) is not None:
             _set_all(group, field, value.strip() if isinstance(value, str) else value)
     if "paused" in given and data.paused is not None:
