@@ -26,6 +26,12 @@ pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
 /// The server gives its shutdown 15 seconds once its standard input closes, then exits regardless.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The server ends with this code when it wants to be started again, to put a backup back before it opens
+/// the database (`RESTART_EXIT_CODE` on its side).
+const START_AGAIN: i32 = 86;
+/// A server that asks for it twice in this time would do so for ever.
+const TOO_SOON: Duration = Duration::from_secs(10);
+
 /// Where the server runs, and the running process.
 #[derive(Default)]
 pub struct Server {
@@ -69,7 +75,8 @@ pub fn start(app: &AppHandle) -> Result<(&Place, Arc<AtomicBool>), Box<dyn Error
         data_dir,
         log_path,
     });
-    let exited = spawn(app, place, File::create(&place.log_path)?)?;
+    let exited = Arc::new(AtomicBool::new(false));
+    spawn(app, place, File::create(&place.log_path)?, exited.clone(), false)?;
     Ok((place, exited))
 }
 
@@ -78,8 +85,15 @@ fn environment(place: &Place) -> Vec<(&'static str, OsString)> {
     vec![("THINGPRISM_DATA_DIR", place.data_dir.clone().into())]
 }
 
-/// Starts the sidecar and returns the flag that is set when it exits.
-fn spawn(app: &AppHandle, place: &Place, log: File) -> Result<Arc<AtomicBool>, Box<dyn Error>> {
+/// Starts the sidecar. `exited` is set when it has ended and is not started again. `asked_for`: the server
+/// before this one asked to be started again.
+fn spawn(
+    app: &AppHandle,
+    place: &Place,
+    log: File,
+    exited: Arc<AtomicBool>,
+    asked_for: bool,
+) -> Result<(), Box<dyn Error>> {
     let mut command = Command::new(sidecar_path()?);
     command
         .args([
@@ -111,22 +125,47 @@ fn spawn(app: &AppHandle, place: &Place, log: File) -> Result<Arc<AtomicBool>, B
     if let Some(stderr) = child.stderr.take() {
         copy_lines(stderr, log.clone());
     }
-    let exited = Arc::new(AtomicBool::new(false));
-    let exited_flag = exited.clone();
-    std::thread::spawn(move || {
-        let line = match child.wait() {
-            Ok(status) => format!("server exited ({status})"),
-            Err(error) => format!("cannot wait for the server: {error}"),
-        };
-        exited_flag.store(true, Ordering::SeqCst);
-        record(&log, &line);
-    });
-
     app.state::<Server>().running.lock().unwrap().replace(Running {
         stdin,
         exited: exited.clone(),
     });
-    Ok(exited)
+    let app = app.clone();
+    let begun = Instant::now();
+    std::thread::spawn(move || {
+        let (line, code) = match child.wait() {
+            Ok(status) => (format!("server exited ({status})"), status.code()),
+            Err(error) => (format!("cannot wait for the server: {error}"), None),
+        };
+        record(&log, &line);
+        // `stop` and `end` have taken the entry: then the server was meant to end.
+        let wanted = app.state::<Server>().running.lock().unwrap().is_some();
+        if wanted && starts_again(code, asked_for.then(|| begun.elapsed())) {
+            eprintln!("[shell] server restarts");
+            match start_again(&app, exited.clone()) {
+                Ok(()) => return,
+                Err(error) => record(&log, &format!("the server could not be started again: {error}")),
+            }
+        }
+        eprintln!("[shell] server ended");
+        exited.store(true, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// `lasted`: how long a server ran that was itself started again for this reason.
+fn starts_again(code: Option<i32>, lasted: Option<Duration>) -> bool {
+    code == Some(START_AGAIN) && lasted.is_none_or(|lasted| lasted > TOO_SOON)
+}
+
+fn start_again(app: &AppHandle, exited: Arc<AtomicBool>) -> Result<(), Box<dyn Error>> {
+    let place = app
+        .state::<Server>()
+        .inner()
+        .place
+        .get()
+        .ok_or("the server never started")?;
+    let log = OpenOptions::new().append(true).open(&place.log_path)?;
+    spawn(app, place, log, exited, true)
 }
 
 /// Where the bundled server is: next to this program, with `.exe` on Windows.
@@ -191,7 +230,8 @@ pub fn restart(app: &AppHandle) -> Result<(), String> {
         .append(true)
         .open(&place.log_path)
         .map_err(|error| error.to_string())?;
-    let exited = spawn(app, place, log).map_err(|error| error.to_string())?;
+    let exited = Arc::new(AtomicBool::new(false));
+    spawn(app, place, log, exited.clone(), false).map_err(|error| error.to_string())?;
     let started = Instant::now();
     while !healthy(place.port) {
         if exited.load(Ordering::SeqCst) || started.elapsed() > STARTUP_TIMEOUT {
@@ -222,4 +262,19 @@ pub fn healthy(port: u16) -> bool {
     let mut response = String::new();
     let _ = stream.read_to_string(&mut response);
     response.starts_with("HTTP/1.1 200") && response.contains("\"status\":\"ok\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_server_that_asks_for_it_is_started_again() {
+        for code in [None, Some(0), Some(1), Some(3), Some(85)] {
+            assert!(!starts_again(code, None), "{code:?}");
+        }
+        assert!(starts_again(Some(START_AGAIN), None));
+        assert!(starts_again(Some(START_AGAIN), Some(Duration::from_secs(600))));
+        assert!(!starts_again(Some(START_AGAIN), Some(Duration::from_secs(3))));
+    }
 }

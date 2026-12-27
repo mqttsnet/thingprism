@@ -8,11 +8,25 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::{grants, server, update, window};
+use crate::{autostart, grants, server, settings, tray, update, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
-    let window = window::create(app, place.port)?;
+    settings::load(app, &place.data_dir);
+    let in_tray = match tray::setup(app, autostart::started_hidden()) {
+        Ok(()) => true,
+        Err(error) => {
+            // Some Linux desktops have none: then the app ends with its window.
+            eprintln!("there is no tray: {error}");
+            false
+        }
+    };
+    let hidden = in_tray && autostart::started_hidden();
+    if hidden {
+        window::leave_dock(app);
+    }
+    autostart::refresh(app);
+    let window = window::create(app, place.port, !hidden)?;
     let (port, data_dir, log_path) = (place.port, place.data_dir.clone(), place.log_path.clone());
     std::thread::spawn(move || open_when_ready(window, port, &data_dir, &log_path, &exited));
     Ok(())

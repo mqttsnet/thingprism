@@ -54,6 +54,18 @@
       "nsis": {
         "installMode": "currentUser"
       }
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/polkit-1/actions/com.mqttsnet.thingprism.policy": "../linux/com.mqttsnet.thingprism.policy"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/polkit-1/actions/com.mqttsnet.thingprism.policy": "../linux/com.mqttsnet.thingprism.policy"
+        }
+      }
     }
   },
   "plugins": {

@@ -19,4 +19,8 @@ pub const COMMANDS: &[(&str, &[&str])] = &[
             "idle_seconds",
         ],
     ),
+    ("autostart", &["autostart_get", "autostart_set"]),
+    ("tray", &["tray_get", "tray_set", "tray_fill"]),
+    ("identity", &["identity_available", "identity_confirm"]),
+    ("folder", &["pick_folder"]),
 ];
