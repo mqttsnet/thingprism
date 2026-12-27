@@ -72,7 +72,7 @@ class Host:
         vendors: Registry = registry,
         machine: Callable[[], Machine] | None = None,
         supervisor: Supervisor | None = None,
-        open_url: Callable[[str], object] = webbrowser.open,
+        open_url: Callable[[str], object] = lambda url: webbrowser.open(url),
         environments: Environments | None = None,
     ) -> None:
         self.profiles = profiles

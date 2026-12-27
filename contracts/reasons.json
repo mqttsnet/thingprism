@@ -1212,6 +1212,10 @@
     "params": [],
     "text": "看看它在窗口里写了什么；多数时候是要更新或重新登录"
   },
+  "hint/tool_ignores_proxy": {
+    "params": [],
+    "text": "等官方修好；或者给它用一个没有代理的账号"
+  },
   "hint/tool_not_found": {
     "params": [],
     "text": "安装它，或者告诉我装在哪里"
@@ -2968,6 +2972,12 @@
       "exit_code"
     ],
     "text": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里"
+  },
+  "tool_ignores_proxy": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 不会完全走代理，会露出这台电脑的真实 IP，所以有代理的账号不能用它"
   },
   "tool_not_found": {
     "params": [

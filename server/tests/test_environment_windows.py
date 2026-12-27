@@ -14,7 +14,7 @@ import pytest
 
 from thingprism.integrations.environment import EnvironmentSettings
 from thingprism.integrations.providers.base import Machine, ToolFailed
-from thingprism.runner.environments import Check, Environments, PageSpec
+from thingprism.runner.environments import Check, Environments, PageSpec, browsers
 from thingprism.runner.environments.checking import check
 from thingprism.runner.environments.windows import page_key, waits_on_this_computer
 from thingprism.runner.host import Host
@@ -260,6 +260,15 @@ def test_forgetting_deletes_what_the_pages_stored(desk: Desk) -> None:
     desk.environments.forget(spec.identity_id)
     assert opened.ended.is_set() and not folder.exists()
     assert desk.profiles.find("window", page_key(spec.identity_id)) is None
+
+
+def test_no_test_reaches_a_browser_of_this_computer(tmp_path: Path) -> None:
+    """See ``no_real_browser`` in conftest."""
+    real = Machine(system="linux", home=tmp_path, find_command=lambda _name: Path("/usr/bin/google-chrome"))
+    with pytest.raises(AssertionError, match="real browser"):
+        browsers.find(real)
+    with pytest.raises(AssertionError, match=r"tried to open"):
+        Host(Profiles(tmp_path / "tp")).sign_ins._open_url("https://a.test/")
 
 
 # ---------------------------------------------------------------- the commands of the server

@@ -115,6 +115,8 @@ class Preparer:
         provider, machine = self.provider(account.provider), self.machine()
         isolation = provider.isolation
         assert isolation is not None  # noqa: S101
+        if spec.proxy is not None and not provider.keeps_to_proxy:
+            raise ToolFailed(reason("tool_ignores_proxy", tool=provider.descriptor.name))
         program = tools.locate(provider, mode, machine, spec.tool_paths.get(f"{provider.id}:{mode}"))
         homes = self.homes(account, share=share)
         if homes.account is not None and being_moved(homes.account):

@@ -98,7 +98,7 @@ class ProviderOut(BaseModel):
     needs_base_url: bool
     supports: list[str]
     """``quota``, ``usage``, ``switch``, ``resume``, ``copy_space``, ``sign_in_per_space``, ``skills``,
-    ``move``, ``mcp``, ``rules``, ``models``."""
+    ``move``, ``mcp``, ``rules``, ``models``, ``proxy`` (an account with a proxy can use it)."""
     panels: list[str] = Field(default_factory=list)
     options_schema: dict[str, Any] | None = None
 
@@ -603,6 +603,9 @@ class Provider:
     tells_identity: bool = True
     """Whether ``isolation.identity`` can say who is signed in. If not, nothing is compared before a start,
     and the window does not claim to be verified."""
+    keeps_to_proxy: bool = True
+    """Whether everything it sends goes through ``HTTPS_PROXY``. If that is not so, or known not to be so
+    reliably, an account with a proxy is never started with it: it would show the computer's own address."""
     sign_in: SignIn | None = None
     movable: Movable | None = None
     launch: Launch | None = None
@@ -647,6 +650,7 @@ class Provider:
             and bool(self.desktop and self.desktop.sign_in_in_window_data),
             "move": self.movable is not None,
             "models": self.gateway is not None,
+            "proxy": self.keeps_to_proxy,
             "waiting": self.conversations is not None and Activity.WAITING in self.conversations.tells,
             "finished": self.conversations is not None
             and {Activity.BUSY, Activity.IDLE} <= self.conversations.tells,

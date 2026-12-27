@@ -20,10 +20,13 @@ from thingprism.runner.this_computer import this_machine
 from .proxy_fakes import http_proxy, site
 
 MACHINE = this_machine()
-pytestmark = pytest.mark.skipif(
-    MACHINE.system == "windows" or os.geteuid() == 0 or browsers.find(MACHINE) is None,
-    reason="no browser to look at",
-)
+pytestmark = [
+    pytest.mark.real_browser,
+    pytest.mark.skipif(
+        MACHINE.system == "windows" or os.geteuid() == 0 or browsers.find(MACHINE) is None,
+        reason="no browser to look at",
+    ),
+]
 
 
 def look(folder: Path, settings: EnvironmentSettings) -> Seen:

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from thingprism.integrations.providers.base import Machine
-from thingprism.runner.environments import Environments
+from thingprism.runner.environments import Environments, browsers
 from thingprism.runner.environments.sign_in import open_in_browser
 from thingprism.runner.host import Host
 from thingprism.runner.protocol import Command, Kind
@@ -36,13 +36,16 @@ class Here(Computer):
         )
 
     def machine(self) -> Machine:
+        """Its only browser is the stand-in, whatever the computer that runs the tests has."""
         found = super().machine()
-        path = lambda name: (  # noqa: E731
-            self.tools.path("browser")
-            if name == "google-chrome" and getattr(self, "has_browser", False)
-            else found.find_command(name)
-        )
-        return Machine(system="linux", home=found.home, environ=found.environ, find_command=path)
+
+        def find(name: str) -> Path | None:
+            if name in browsers.LINUX:
+                mine = name == "google-chrome" and getattr(self, "has_browser", False)
+                return self.tools.path("browser") if mine else None
+            return found.find_command(name)
+
+        return Machine(system="linux", home=found.home, environ=found.environ, find_command=find)
 
 
 @pytest.fixture

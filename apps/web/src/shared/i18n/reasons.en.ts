@@ -283,6 +283,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/tool_answer': 'Update this tool and try again. If it stays, export the log',
   'hint/tool_ended': 'Its own output is below; most of the time an update helps',
   'hint/tool_ended_early': 'See what it wrote in its window; most of the time it wants an update or a sign-in',
+  'hint/tool_ignores_proxy': 'Wait until its maker has fixed it, or use it with an account that has no proxy',
   'hint/tool_not_found': 'Install it, or say where it is',
   'hint/tool_not_started': 'Install it again, or choose another place',
   'hint/tool_path_invalid': 'Choose the place of the program again',
@@ -670,6 +671,8 @@ export const REASONS_EN: Record<string, string> = {
   tool_answer: 'The answer of {tool} could not be read. See the log',
   tool_ended: '{tool} ended unexpectedly. Its output is in the log',
   tool_ended_early: 'The program ended right after it opened (exit code {exit_code}). The reason is in its window',
+  tool_ignores_proxy:
+    '{tool} does not keep to a proxy and would show the real address of this computer, so an account with a proxy cannot use it',
   tool_not_found: '{tool} was not found on this computer',
   tool_not_started: '{tool} did not start. Install it again and retry',
   tool_on_another_computer: 'This tool is not on that computer',
