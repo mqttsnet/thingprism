@@ -440,8 +440,9 @@ export interface paths {
          * Login
          * @description Sign in with an address and password. For a user with two-step sign-in no session starts:
          *     the answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for
-         *     ``POST /api/auth/login/mfa``. Ten failures for an address (or fifty from one IP address) in 15
-         *     minutes answer 429 until the window passes.
+         *     ``POST /api/auth/login/mfa``. Ten failures for an address from one IP address, a hundred from
+         *     everywhere, or fifty for whatever address from one IP address in 15 minutes answer 429 until the window
+         *     passes.
          */
         post: operations["login"];
         delete?: never;
@@ -554,7 +555,7 @@ export interface paths {
         put?: never;
         /**
          * Reset Recovery Codes
-         * @description Ten new recovery codes; the old ones stop working.
+         * @description Ten new recovery codes; the old ones stop working. Needs the password and a code.
          */
         post: operations["resetRecoveryCodes"];
         delete?: never;
@@ -2709,7 +2710,8 @@ export interface paths {
         };
         /**
          * List Technical Logs
-         * @description The programs' own log files, newest first.
+         * @description The programs' own log files, newest first. They are those of the whole server, so they tell of every
+         *     workspace: only for whoever runs it.
          */
         get: operations["listTechnicalLogs"];
         put?: never;
@@ -6545,13 +6547,6 @@ export interface components {
             /** Code */
             code: string;
         };
-        /** MfaDisableIn */
-        MfaDisableIn: {
-            /** Code */
-            code: string;
-            /** Password */
-            password: string;
-        };
         /** MfaStatus */
         MfaStatus: {
             /** Enabled */
@@ -7867,6 +7862,13 @@ export interface components {
             url: string | null;
             /** Vendor */
             vendor: string;
+        };
+        /** SecondStepIn */
+        SecondStepIn: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
         };
         /** SecurityEventOut */
         SecurityEventOut: {
@@ -12901,7 +12903,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MfaDisableIn"];
+                "application/json": components["schemas"]["SecondStepIn"];
             };
         };
         responses: {
@@ -13004,7 +13006,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordConfirm"];
+                "application/json": components["schemas"]["SecondStepIn"];
             };
         };
         responses: {

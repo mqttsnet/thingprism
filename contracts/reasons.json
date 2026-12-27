@@ -291,7 +291,7 @@
   },
   "cannot_reset_own_mfa": {
     "params": [],
-    "text": "不能在这里重置自己的两步验证，请到「账号安全」页操作"
+    "text": "不能在这里重置自己的两步验证，请到「账户安全」里操作"
   },
   "check_failed": {
     "params": [],
@@ -1849,10 +1849,6 @@
     "params": [],
     "text": "登录已过期，请重新输入密码"
   },
-  "mfa_invalid": {
-    "params": [],
-    "text": "验证码不正确"
-  },
   "mfa_invalid_last": {
     "params": [],
     "text": "验证码不正确，请稍后重新登录"
@@ -3050,6 +3046,10 @@
   "target_unreachable": {
     "params": [],
     "text": "代理能连上，但经过它连不上外网"
+  },
+  "technical_log_not_yours": {
+    "params": [],
+    "text": "程序自己的日志属于整台服务器，只有管理这台服务器的人能改"
   },
   "temporary_empty": {
     "params": [],

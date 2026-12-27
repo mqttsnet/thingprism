@@ -6822,28 +6822,6 @@
         "title": "MfaCodeIn",
         "type": "object"
       },
-      "MfaDisableIn": {
-        "properties": {
-          "code": {
-            "maxLength": 32,
-            "minLength": 6,
-            "title": "Code",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 256,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "password",
-          "code"
-        ],
-        "title": "MfaDisableIn",
-        "type": "object"
-      },
       "MfaStatus": {
         "properties": {
           "enabled": {
@@ -10888,6 +10866,28 @@
           "since"
         ],
         "title": "SeatToRemove",
+        "type": "object"
+      },
+      "SecondStepIn": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "SecondStepIn",
         "type": "object"
       },
       "SecurityEventOut": {
@@ -18905,7 +18905,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "description": "Sign in with an address and password. For a user with two-step sign-in no session starts:\nthe answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for\n``POST /api/auth/login/mfa``. Ten failures for an address (or fifty from one IP address) in 15\nminutes answer 429 until the window passes.",
+        "description": "Sign in with an address and password. For a user with two-step sign-in no session starts:\nthe answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for\n``POST /api/auth/login/mfa``. Ten failures for an address from one IP address, a hundred from\neverywhere, or fifty for whatever address from one IP address in 15 minutes answer 429 until the window\npasses.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -19620,7 +19620,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MfaDisableIn"
+                "$ref": "#/components/schemas/SecondStepIn"
               }
             }
           },
@@ -19729,13 +19729,13 @@
     },
     "/api/auth/mfa/recovery-codes": {
       "post": {
-        "description": "Ten new recovery codes; the old ones stop working.",
+        "description": "Ten new recovery codes; the old ones stop working. Needs the password and a code.",
         "operationId": "resetRecoveryCodes",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordConfirm"
+                "$ref": "#/components/schemas/SecondStepIn"
               }
             }
           },
@@ -37854,7 +37854,7 @@
     },
     "/api/workspaces/{workspace_id}/logs/technical": {
       "get": {
-        "description": "The programs' own log files, newest first.",
+        "description": "The programs' own log files, newest first. They are those of the whole server, so they tell of every\nworkspace: only for whoever runs it.",
         "operationId": "listTechnicalLogs",
         "parameters": [
           {

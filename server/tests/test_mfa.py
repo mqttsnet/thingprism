@@ -208,9 +208,13 @@ def test_recovery_codes_sign_in_once_each(client: TestClient, owner: dict, step:
 def test_new_recovery_codes_replace_the_old(client: TestClient, owner: dict, step: list[int]) -> None:
     _, old = enable(client, at=step[0])
 
-    wrong = client.post("/api/auth/mfa/recovery-codes", json={"password": "wrong password"})
-    assert wrong.status_code == 403
-    new = client.post("/api/auth/mfa/recovery-codes", json={"password": OWNER["password"]}).json()["codes"]
+    path, own = "/api/auth/mfa/recovery-codes", {"password": OWNER["password"], "code": old[1]}
+    assert client.post(path, json={**own, "password": "wrong password"}).status_code == 403
+    alone = client.post(path, json={**own, "code": "000000"})
+    assert (alone.status_code, alone.json()["error"]["code"]) == (403, "mfa_invalid_left"), (
+        "each of them is a second step, so the password alone does not get them"
+    )
+    new = client.post(path, json=own).json()["codes"]
     assert len(new) == 10
     assert not set(new) & set(old)
 
@@ -225,7 +229,7 @@ def test_turning_it_off_needs_password_and_code(client: TestClient, owner: dict,
 
     no_code = client.post("/api/auth/mfa/disable", json={"password": OWNER["password"], "code": "000000"})
     assert no_code.status_code == 403
-    assert no_code.json()["error"]["code"] == "mfa_invalid"
+    assert no_code.json()["error"]["code"] == "mfa_invalid_left"
     no_password = client.post(
         "/api/auth/mfa/disable",
         json={"password": "wrong password", "code": totp.code_at(secret, step[0] + 1)},

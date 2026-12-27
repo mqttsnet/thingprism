@@ -21,6 +21,7 @@ from thingprism.core.redact import redact
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
+from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.service import WorkspaceContext
 
 README = """ThingPrism 诊断包
@@ -31,7 +32,7 @@ README = """ThingPrism 诊断包
 - summary.json      版本、运行环境、数据库和数据结构版本、影响行为的设置
 - workspace.json    本工作区各类数据的条数（不含内容）
 - tools.json        你能用的电脑（系统、版本、装了哪些官方工具），各家账号的状态和个数，没能加载的供应商
-- logs.txt          服务最近的警告和错误（已去掉网址、邮箱、IP、令牌和密钥）
+- logs.txt          服务最近的警告和错误（已去掉网址、邮箱、IP、令牌和密钥）；只有管理这台服务器的人导出时才有
 
 不包含
 - Cookie、登录状态和账号自己的目录
@@ -66,8 +67,9 @@ def export(
         "summary.json": _json(_summary(settings, engine, now)),
         "workspace.json": _json(_counts(session, ctx.workspace_id)),
         "tools.json": _json(_tools(session, ctx)),
-        "logs.txt": "\n".join(scrub(line) for line in recent.lines()) + "\n",
     }
+    if identity.runs_the_server(session, ctx.user.id):  # they tell of every workspace on this server
+        files["logs.txt"] = "\n".join(scrub(line) for line in recent.lines()) + "\n"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in files.items():

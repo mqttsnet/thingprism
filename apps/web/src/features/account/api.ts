@@ -37,7 +37,8 @@ export function useSecurityApi() {
     askAtStart: (asks: boolean, my_password?: string) => unwrap(api.PUT('/api/auth/app-start', { body: { asks, my_password } })),
     beginTwoStep: (password: string) => unwrap(api.POST('/api/auth/mfa/totp', { body: { password } })),
     confirmTwoStep: (code: string) => after(unwrap(api.POST('/api/auth/mfa/totp/confirm', { body: { code } }))),
-    newRecoveryCodes: (password: string) => after(unwrap(api.POST('/api/auth/mfa/recovery-codes', { body: { password } }))),
+    newRecoveryCodes: (password: string, code: string) =>
+      after(unwrap(api.POST('/api/auth/mfa/recovery-codes', { body: { password, code } }))),
     endTwoStep: (password: string, code: string) => after(unwrap(api.POST('/api/auth/mfa/disable', { body: { password, code } }))),
     signOut: (id: string) => after(unwrap(api.DELETE('/api/auth/sessions/{session_id}', { params: { path: { session_id: id } } }))),
     signOutOthers: () => after(unwrap(api.POST('/api/auth/sessions/sign-out-others'))),

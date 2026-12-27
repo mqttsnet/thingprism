@@ -21,6 +21,9 @@ class User(Timestamped, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     email: Mapped[str] = mapped_column(String(254), unique=True)
+    email_proven: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """Somebody has shown here that mail to this address reaches them. Anybody can write down any address, so
+    only then does it lead to this user from outside (``user_for_profile``)."""
     display_name: Mapped[str] = mapped_column(String(80))
     password_hash: Mapped[str] = mapped_column(String(255))
     platform_role: Mapped[PlatformRole] = mapped_column(

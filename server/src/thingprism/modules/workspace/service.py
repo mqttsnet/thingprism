@@ -358,9 +358,11 @@ def list_members(session: Session, ctx: WorkspaceContext) -> list[MemberOut]:
     return sorted(out, key=lambda m: (-ROLE_RANK[m.role], m.joined_at))
 
 
-def _can_manage(ctx: WorkspaceContext, role: Role) -> bool:
+def _can_manage(own: Role, role: Role) -> bool:
     """Owners manage everyone; admins manage members and viewers."""
-    return ctx.role == Role.OWNER or ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+    if own == Role.OWNER:
+        return True
+    return own == Role.ADMIN and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
 
 
 def _owner_count(session: Session, workspace_id: uuid.UUID) -> int:
@@ -383,7 +385,7 @@ def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> 
 
 def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID, role: Role) -> MemberOut:
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx, member.role) or not _can_manage(ctx, role):
+    if not _can_manage(ctx.role, member.role) or not _can_manage(ctx.role, role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
@@ -441,7 +443,7 @@ def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
 def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> list[LeftToDo]:
     """Remove someone from the workspace. Returns what is left for an admin to do."""
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx, member.role):
+    if not _can_manage(ctx.role, member.role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     return _take_out(session, ctx, member, "member.removed")
 
@@ -477,17 +479,23 @@ def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, actio
 INVITE_PATH = "/invite/"
 
 
-def _invitation_status(invitation: Invitation) -> str:
+def _invitation_status(session: Session, invitation: Invitation) -> str:
+    """A link is worth what whoever made it may do now: it ends when they leave, are disabled, or may not
+    invite for this role any more. Otherwise somebody who was removed comes back by a link of their own."""
     if invitation.revoked_at:
         return "revoked"
     if invitation.accepted_at:
         return "accepted"
     if invitation.expires_at <= utcnow():
         return "expired"
-    return "pending"
+    maker = invitation.created_by
+    own = role_of(session, invitation.workspace_id, maker) if maker else None
+    if maker is None or own is None or not _can_manage(own, invitation.role):
+        return "revoked"
+    return "pending" if identity.is_active(session, maker) else "revoked"
 
 
-def _invitation_out(invitation: Invitation, names: dict[uuid.UUID, str]) -> InvitationOut:
+def _invitation_out(session: Session, invitation: Invitation, names: dict[uuid.UUID, str]) -> InvitationOut:
     return InvitationOut(
         id=invitation.id,
         role=invitation.role,
@@ -496,12 +504,12 @@ def _invitation_out(invitation: Invitation, names: dict[uuid.UUID, str]) -> Invi
         created_by_name=names.get(invitation.created_by) if invitation.created_by else None,
         created_at=invitation.created_at,
         expires_at=invitation.expires_at,
-        status=_invitation_status(invitation),
+        status=_invitation_status(session, invitation),
     )
 
 
 def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationCreate) -> InvitationCreated:
-    if not _can_manage(ctx, data.role):
+    if not _can_manage(ctx.role, data.role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     token = new_token()
     invitation = Invitation(
@@ -525,7 +533,7 @@ def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationC
         target_label=invitation.email or invitation.note or ROLE_LABELS[data.role],
         details={"role": data.role.value, "days": data.days},
     )
-    out = _invitation_out(invitation, {ctx.user.id: ctx.user.display_name})
+    out = _invitation_out(session, invitation, {ctx.user.id: ctx.user.display_name})
     return InvitationCreated(**out.model_dump(), token=token)
 
 
@@ -537,14 +545,14 @@ def list_invitations(session: Session, ctx: WorkspaceContext) -> list[Invitation
         .limit(100)
     ).all()
     names = identity.display_names(session, [i.created_by for i in rows])
-    return [_invitation_out(i, names) for i in rows]
+    return [_invitation_out(session, i, names) for i in rows]
 
 
 def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uuid.UUID) -> InvitationOut:
     invitation = session.get(Invitation, invitation_id)
     if invitation is None or invitation.workspace_id != ctx.workspace_id:
         raise NotFound("邀请不存在", code="invitation_not_found")
-    if _invitation_status(invitation) == "pending":
+    if _invitation_status(session, invitation) == "pending":
         invitation.revoked_at = utcnow()
         session.flush()
         audit.record(
@@ -555,7 +563,7 @@ def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uu
             target_id=invitation.id,
             target_label=invitation.email or invitation.note or ROLE_LABELS[invitation.role],
         )
-    return _invitation_out(invitation, identity.display_names(session, [invitation.created_by]))
+    return _invitation_out(session, invitation, identity.display_names(session, [invitation.created_by]))
 
 
 def _by_token(session: Session, token: str) -> Invitation:
@@ -575,7 +583,7 @@ def invitation_info(session: Session, token: str) -> InvitationInfo:
         inviter_name=names.get(invitation.created_by) if invitation.created_by else None,
         email=invitation.email,
         expires_at=invitation.expires_at,
-        status=_invitation_status(invitation),
+        status=_invitation_status(session, invitation),
     )
 
 
@@ -592,7 +600,7 @@ def accept_invitation(
     Returns the member, the workspace and whether a new account was created (to start a session).
     """
     invitation = _by_token(session, token)
-    status = _invitation_status(invitation)
+    status = _invitation_status(session, invitation)
     if status != "pending":
         messages = {
             "accepted": "这个邀请已经被使用过了",

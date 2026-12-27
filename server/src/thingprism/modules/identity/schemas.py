@@ -87,7 +87,7 @@ class PasswordConfirm(BaseModel):
     """The current password, confirming it is really the account's owner."""
 
 
-class MfaDisableIn(PasswordConfirm):
+class SecondStepIn(PasswordConfirm):
     code: str = Field(min_length=6, max_length=32)
     """A code from the authenticator app, or a recovery code."""
 

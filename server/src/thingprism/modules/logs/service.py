@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 
 from thingprism import __version__
 from thingprism.core.db import utcnow
+from thingprism.core.errors import Forbidden
 from thingprism.core.redact import redact
 from thingprism.core.trace import LogArea, LogLevel
+from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import files
@@ -37,7 +39,7 @@ EXPORT_README = """ThingPrism 日志
 用途：排查问题时发给维护者。
 
 - events.jsonl   这个工作区的运行日志，每行一条，最新的在前
-- technical/     程序自己的日志
+- technical/     程序自己的日志；它属于整台服务器，只有管理这台服务器的人导出时才有
 
 密钥、令牌、Cookie、代理密码、验证码都已经去掉，邮箱只留开头两个字母。对话内容从来不会写进日志。
 """
@@ -168,6 +170,11 @@ def save_settings(session: Session, ctx: WorkspaceContext, data: LogSettingsIO) 
         session.add(row)
     now = utcnow()
     on = data.technical == "detailed"
+    changed = data.technical != get_settings(session, ctx).technical
+    if changed and not identity.runs_the_server(session, ctx.user.id):
+        raise Forbidden(
+            "程序自己的日志属于整台服务器，只有管理这台服务器的人能改", code="technical_log_not_yours"
+        )
     row.keep_days = data.keep_days
     if not on:
         row.detailed_until = None
@@ -186,7 +193,8 @@ def export(
     session: Session, ctx: WorkspaceContext, data_dir: Path, *, hidden: Collection[uuid.UUID]
 ) -> tuple[str, bytes]:
     """A zip for whoever helps. Everything in it was redacted when it was written; it goes through
-    redaction once more, because this is where it leaves the computer."""
+    redaction once more, because this is where it leaves the computer. The programs' own log tells of every
+    workspace here, so it goes along only for whoever runs the server."""
     now = utcnow()
     rows = session.scalars(
         select(LogEventRow).where(*_visible(ctx, hidden)).order_by(LogEventRow.id.desc()).limit(EXPORT_EVENTS)
@@ -196,7 +204,7 @@ def export(
         made = now.isoformat(timespec="seconds")
         archive.writestr("README.txt", f"{EXPORT_README}\nThingPrism {__version__} · {made}\n")
         archive.writestr("events.jsonl", "".join(_again(out(r).model_dump_json()) for r in rows))
-        for path in files.newest(data_dir):
+        for path in files.newest(data_dir) if identity.runs_the_server(session, ctx.user.id) else ():
             archive.writestr(f"technical/{path.name}", "".join(_again(line) for line in _tail(path)))
     return f"thingprism-logs-{now:%Y%m%d-%H%M}.zip", buffer.getvalue()
 
