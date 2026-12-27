@@ -34,16 +34,26 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await sheet.getByLabel('给文件设一个密码').fill(lock)
     await sheet.getByLabel('你在 ThingPrism 的密码').fill(owner.password)
     await sheet.getByRole('button', { name: '搬走并导出文件' }).click()
+    await expect(sheet.getByRole('button', { name: '保存文件' })).toBeVisible({ timeout: 30_000 })
+  })
+
+  await test.step('interrupted before the file is saved, it is not used here and the bell leads back', async () => {
+    await page.reload()
+    await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
+    await page.getByTestId('notification-bell').click()
+    await expect(page.getByText('「公司」的登录收好了，还没有搬走')).toBeVisible()
+    await page.getByRole('button', { name: '去确认' }).click()
+    await expect(page.getByRole('dialog', { name: '通知' })).toHaveCount(0) // it leaves with a movement
     const saved = page.waitForEvent('download')
-    await sheet.getByRole('button', { name: '保存文件' }).click({ timeout: 30_000 })
+    await dialog(page).getByRole('button', { name: '保存文件' }).click()
     await (await saved).saveAs(file)
-    await expect(sheet).toContainText('登录已经搬走')
+    await expect(dialog(page)).toContainText('登录已经搬走')
   })
 
   await test.step('here it is gone, and the bell asks how it went', async () => {
     await open(page, owner, 'accounts')
     await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
-    await page.getByRole('button', { name: /^通知/ }).click()
+    await page.getByTestId('notification-bell').click()
     await expect(page.getByText('「公司」的登录搬走了，那边能用了吗')).toBeVisible()
   })
 
