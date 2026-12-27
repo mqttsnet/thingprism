@@ -56,6 +56,13 @@ jobs:
       - run: uv run pyright
         if: matrix.database == 'sqlite'
       - run: uv run pytest
+      # The database ends one of two transactions that wait for each other, and what it was about is lost.
+      # The tests may not notice; its log does.
+      - name: No two transactions waited for each other
+        if: matrix.database == 'postgres' && !cancelled()
+        run: |
+          docker logs ${{ job.services.postgres.id }} > "$RUNNER_TEMP/postgres.log" 2>&1
+          if grep -A 6 "deadlock detected" "$RUNNER_TEMP/postgres.log"; then exit 1; fi
 
   web:
     runs-on: ubuntu-latest
