@@ -77,8 +77,9 @@ test('with a second step: an authenticator, and a recovery code once', async ({ 
   const app = new Authenticator((await box.getByTestId('totp-secret').textContent())!.trim())
   await box.getByLabel('验证码', { exact: true }).fill(await app.next())
   await box.getByRole('button', { name: '开启', exact: true }).click()
-  const recovery = await box.getByTestId('recovery-codes').locator('code').allTextContents()
-  expect(recovery).toHaveLength(10)
+  const codes = box.getByTestId('recovery-codes').locator('code')
+  await expect(codes).toHaveCount(10)
+  const recovery = await codes.allTextContents()
   await box.getByRole('button', { name: '我已保存' }).click()
   await expect(card).toContainText('两步验证已开启')
 

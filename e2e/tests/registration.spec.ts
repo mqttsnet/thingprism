@@ -58,7 +58,8 @@ test('closed until the super admin opens it; then a new user waits for approval'
 
   await open(office, boss, 'settings/admin?tab=users')
   await office.getByRole('searchbox', { name: '搜索用户' }).fill(user.email)
-  const row = office.getByTestId('user-row').filter({ hasText: user.email })
+  const row = office.locator(`[data-testid=user-row][data-email="${user.email}"]`)
+  await expect(row, 'who decides sees the whole address').toContainText(user.email)
   await row.getByRole('button', { name: '通过' }).click()
   await expect(row).not.toContainText('待审核')
   await fillSignIn(page, user)

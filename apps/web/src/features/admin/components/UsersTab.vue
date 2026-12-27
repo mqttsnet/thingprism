@@ -83,7 +83,8 @@ const showWorkspaces = (user: AdminUser) =>
             <span v-if="user.id === session.user?.id" class="tp-sub"> · {{ t('team.you') }}</span>
             <span v-if="user.platform_role !== 'user'" class="tp-sub"> · {{ t(`platformRoles.${user.platform_role}`) }}</span>
             <div class="tp-sub signs">
-              {{ emailText(user.email) }}
+              <!-- Who lets somebody in has to see whom. -->
+              {{ user.status === 'pending' ? user.email : emailText(user.email) }}
               <span v-if="user.mfa_enabled" role="img" :aria-label="t('me.twoStep')" :title="t('me.twoStep')"><Icon name="lock" :size="13" /></span>
               <span v-for="p in user.providers" :key="p" role="img" :aria-label="PROVIDER_NAMES[p]" :title="PROVIDER_NAMES[p]"><Icon :name="p" :size="13" /></span>
             </div>
