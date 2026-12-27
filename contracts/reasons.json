@@ -1933,7 +1933,7 @@
     "params": [
       "tool"
     ],
-    "text": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次"
+    "text": "它用的是 {tool} 自己文件夹里的登录，搬不了，请到那边登录一次"
   },
   "move_other_person": {
     "params": [],
@@ -2801,7 +2801,7 @@
     "params": [
       "tool"
     ],
-    "text": "{tool} 说登录完成了，但这个账号的目录里没有找到登录"
+    "text": "{tool} 说登录完成了，但这个账号的文件夹里没有找到登录"
   },
   "sign_in_not_offered": {
     "params": [
@@ -2871,7 +2871,7 @@
   },
   "step/account_home": {
     "params": [],
-    "text": "准备这个账号的目录和代理"
+    "text": "准备这个账号的文件夹和代理"
   },
   "step/alone": {
     "params": [],
@@ -2955,7 +2955,7 @@
   },
   "step/prepare": {
     "params": [],
-    "text": "找到程序，准备账号的目录和代理"
+    "text": "找到程序，准备账号的文件夹和代理"
   },
   "step/queue": {
     "params": [],
@@ -2999,7 +2999,7 @@
   },
   "step/write": {
     "params": [],
-    "text": "写进这个账号自己的目录"
+    "text": "写进这个账号自己的文件夹"
   },
   "step_not_finished": {
     "params": [],
@@ -3380,7 +3380,7 @@
   },
   "toolkit_paste_unreadable": {
     "params": [],
-    "text": "没有认出内容，请粘贴地址、启动命令或配置"
+    "text": "没有认出内容，请粘贴地址、命令或一段设置"
   },
   "toolkit_public_docker": {
     "params": [],

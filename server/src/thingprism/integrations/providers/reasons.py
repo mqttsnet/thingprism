@@ -35,7 +35,7 @@ register_reasons(
         "sign_in_timeout": "太久没有完成登录，请重新开始",
         "sign_in_cancelled": "已取消登录",
         "sign_in_declined": "登录页上没有同意授权，请重新登录",
-        "sign_in_not_found": "{tool} 说登录完成了，但这个账号的目录里没有找到登录",
+        "sign_in_not_found": "{tool} 说登录完成了，但这个账号的文件夹里没有找到登录",
         "sign_in_not_waiting": "这次登录已经结束，请重新开始",
         "sign_in_no_paste": "这种方式不用粘贴内容",
         "port_busy": "登录要用的端口被别的程序占用，关掉其他登录窗口再试",

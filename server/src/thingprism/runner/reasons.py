@@ -49,7 +49,7 @@ register_reasons(
         "wrong_account": "现在登录的是 {found}，不是这个窗口该用的 {wanted}",
         "sign_in_moving": "这个账号的登录正在搬到另一台电脑",
         "move_not_offered": "{tool} 的登录搬不了，请到那边登录一次",
-        "move_original": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次",
+        "move_original": "它用的是 {tool} 自己文件夹里的登录，搬不了，请到那边登录一次",
         "move_too_large": "这个登录的文件大得不正常，没有搬",
         "move_unreadable": "搬来的登录读不出来，请在这边登录一次",
         "move_signed_in_here": "这台电脑上已经登录了这个账号，没有动它",

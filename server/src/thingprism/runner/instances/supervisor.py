@@ -308,7 +308,7 @@ class Supervisor:
         self._ended(record)
 
     def _prepare(self, spec: LaunchSpec, t: Trace) -> Ready:
-        t.step("prepare", "找到程序，准备账号的目录和代理", open_mode=spec.open_mode, space=spec.space)
+        t.step("prepare", "找到程序，准备账号的文件夹和代理", open_mode=spec.open_mode, space=spec.space)
         provider = self.preparer.provider(spec.account.provider)
         if spec.open_mode not in provider.open_modes:
             raise ToolFailed(reason("mode_not_supported", tool=provider.descriptor.name))

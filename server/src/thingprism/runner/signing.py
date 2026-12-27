@@ -71,7 +71,7 @@ class SignIns:
             area="sign_in",
             refs=refs,
         ) as t:
-            t.step("account_home", "准备这个账号的目录和代理", method=spec.method)
+            t.step("account_home", "准备这个账号的文件夹和代理", method=spec.method)
             in_use = self._supervisor.in_use
             with hiding(spec.account.api_key), self._preparer.calling(spec, in_use=in_use) as call:
                 if existing:

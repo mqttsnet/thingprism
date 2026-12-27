@@ -350,7 +350,7 @@ class Host:
             self.supervisor.close_all_of(home)
             if self.supervisor.in_use(home):
                 raise ToolFailed(reason("account_in_use"))
-        text = "删除这个账号在这台电脑上的目录"
+        text = "删除这个账号在这台电脑上的文件夹"
         with _trace(command, "account.forget", text):
             self.profiles.remove("account", account_id)
             for key in list(self.profiles.all("window")):
