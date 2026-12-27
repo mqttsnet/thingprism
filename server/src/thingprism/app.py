@@ -23,6 +23,7 @@ from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
+from thingprism.core.shell import EntryCodes
 from thingprism.housekeeping import Housekeeper
 from thingprism.integrations.mail import Server, SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
@@ -79,6 +80,7 @@ from thingprism.modules.webviews import service as webviews
 from thingprism.modules.webviews import shell_api as webviews_shell
 from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
+from thingprism.modules.workspace import shell_api as workspace_shell_api
 from thingprism.runner.connections import Connections
 from thingprism.runner.workers import Workers
 
@@ -187,6 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
         count_remote=devices.count_remote,
     )
+    app.state.entry_codes = EntryCodes()
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
@@ -209,6 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_api.router)
     app.include_router(admin_api.router)
     app.include_router(workspace_api.router)
+    app.include_router(workspace_shell_api.router)
     app.include_router(audit_api.router)
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)

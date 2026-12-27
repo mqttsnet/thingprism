@@ -6458,7 +6458,9 @@ export interface components {
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
-            current_password: string;
+            current_password?: string | null;
+            /** Email */
+            email?: string | null;
             /** New Password */
             new_password: string;
         };
@@ -8902,6 +8904,11 @@ export interface components {
             display_name: string;
             /** Email */
             email: string;
+            /**
+             * Has Password
+             * @default true
+             */
+            has_password: boolean;
             /**
              * Id
              * Format: uuid

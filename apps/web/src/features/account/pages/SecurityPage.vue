@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import SecurityEventList from '@/app/auth/SecurityEventList.vue'
+import { useSession } from '@/app/auth/session'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { dayText } from '@/shared/lib/time'
@@ -37,6 +38,9 @@ const twoStepText = computed(() => {
   const since = state.value.enabled_at ? t('account.twoStep.since', { day: dayText(state.value.enabled_at) }) : ''
   return [since, t('securityEvent.codesLeft', { count: state.value.recovery_codes_left })].filter(Boolean).join(' · ')
 })
+const session = useSession()
+/** The second step comes after a password: without one there is no first. */
+const hasPassword = computed(() => session.user?.has_password !== false)
 const others = computed(() => (devices.data.value ?? []).filter((d) => !d.current).length)
 
 async function signOutOthers() {
@@ -50,10 +54,16 @@ onMounted(() => route.hash && document.querySelector(route.hash)?.scrollIntoView
 
 <template>
   <div class="page">
-    <SettingRow id="password" icon="key" :title="t('auth.password')" :description="t('account.password.about')" data-testid="password-card">
-      <UiButton data-testid="change-password" @click="changing = true">{{ t('me.password') }}</UiButton>
+    <SettingRow
+      id="password"
+      icon="key"
+      :title="t(hasPassword ? 'auth.password' : 'account.password.none')"
+      :description="t(hasPassword ? 'account.password.about' : 'account.password.noneAbout')"
+      data-testid="password-card"
+    >
+      <UiButton data-testid="change-password" @click="changing = true">{{ t(hasPassword ? 'me.password' : 'account.password.first') }}</UiButton>
     </SettingRow>
-    <SettingRow id="two-step" icon="lock" :title="t(state?.enabled ? 'account.twoStep.on' : 'account.twoStep.off')" data-testid="mfa-card">
+    <SettingRow v-if="hasPassword" id="two-step" icon="lock" :title="t(state?.enabled ? 'account.twoStep.on' : 'account.twoStep.off')" data-testid="mfa-card">
       <template #description>
         {{ twoStepText }}
         <span v-if="state?.enabled && state.recovery_codes_left <= FEW_CODES" class="tp-warn">{{ t('account.codes.few') }}</span>

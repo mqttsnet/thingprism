@@ -18,7 +18,7 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 ```
 
 - The shell contains no product logic. Everything the user sees is the same web UI as the Docker deployment.
-- On first run the shell opens the setup page with the setup token already filled in.
+- On the first start nobody is asked for anything: the shell lets its window in through a private line to the server (`src-tauri/src/line.rs`, `server/src/thingprism/modules/workspace/shell_api.py`), which makes the owner of this computer, and the welcome page offers the tools that are signed in here already. The owner has no password until they choose one in Settings; from then on, and with several people, the app asks for the sign-in like every browser. Installations that were set up with a password keep it.
 - The server stops by itself when its standard input closes. This happens whenever the shell exits, including when it crashes or is killed, so no server is left holding the database.
 - Only one instance runs at a time. Opening the app again shows the window of the one that runs.
 - **Tray** (`src-tauri/src/tray.rs`; the menu bar on macOS): closing the window leaves the app running there, which can be changed in Settings → General, and the first time a message says so. The shell knows nothing about accounts: the page says what stands in the menu (`tray_fill`), in the language of the interface, and hears which row was clicked (the `thingprism:tray` event). The page lives on while the window is hidden, so what the menu shows is there at once when it opens. Quitting asks first when the page has said that something would be interrupted.

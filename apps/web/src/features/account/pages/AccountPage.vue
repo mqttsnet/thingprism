@@ -79,7 +79,7 @@ async function unlink(way: Way) {
 <template>
   <div class="page" data-testid="sign-in-methods">
     <p class="tp-sub">{{ t('account.ways.hint') }}</p>
-    <SettingRow icon="mail" :title="t('account.ways.password')" :description="session.user?.email" />
+    <SettingRow icon="mail" :title="t('account.ways.password')" :description="session.user?.has_password === false ? t('account.password.none') : session.user?.email" />
     <SettingRow v-for="way in ways" :key="way.id" :icon="way.id" :title="way.name" :description="factsOf(way)" :data-testid="`method-${way.id}`">
       <UiButton v-if="way.identity" @click="unlink(way)">{{ t('account.ways.unlink') }}</UiButton>
       <UiButton v-else :loading="leaving === way.id" :disabled="leaving !== null" @click="link(way)">{{ t('account.ways.link') }}</UiButton>

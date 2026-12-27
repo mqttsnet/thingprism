@@ -6,9 +6,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::{autostart, grants, links, server, settings, tray, update, views, window};
+use crate::line::Line;
+use crate::{autostart, grants, links, server, settings, texts, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
@@ -54,8 +56,8 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     // moves on again.
     // From here on a link goes to the page itself; one that came earlier is where it starts.
     window::page_is_there(&app);
-    let first = links::take_waiting(&app).unwrap_or_else(|| "/".to_owned());
-    let url = serde_json::to_string(entry_url(port, data_dir, &first).as_str()).unwrap_or_default();
+    let first = first_page(&app, port, data_dir, links::take_waiting(&app));
+    let url = serde_json::Value::from(first.as_str());
     if let Err(error) = window.eval(format!("window.location.replace({url})")) {
         eprintln!("cannot open the web UI: {error}");
     }
@@ -67,15 +69,34 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     }
 }
 
-/// On first run, open setup with the one-time token so the owner never has to look for the file.
-fn entry_url(port: u16, data_dir: &Path, first: &str) -> Url {
-    let token = std::fs::read_to_string(data_dir.join("setup-token"))
-        .map(|token| token.trim().to_string())
-        .unwrap_or_default();
-    let url = if token.is_empty() {
-        format!("http://127.0.0.1:{port}{first}")
-    } else {
-        format!("http://127.0.0.1:{port}/setup#setup_token={token}")
+/// Where the window goes first. On somebody's own computer the server lets them in without asking for anything
+/// (`modules/workspace/shell_api.py`); with several people, or once there is a password, the page asks.
+fn first_page(app: &AppHandle, port: u16, data_dir: &Path, waiting: Option<String>) -> Url {
+    #[derive(Deserialize)]
+    struct Entered {
+        code: String,
+        new: bool,
+    }
+    let who = serde_json::json!({ "display_name": texts::name_of_the_user() });
+    let path = match app.state::<Line>().ask::<Entered>("/enter", &who) {
+        Ok(Some(entered)) => {
+            let next = waiting.unwrap_or_else(|| if entered.new { "/welcome" } else { "/" }.to_owned());
+            format!("/api/shell/enter?code={}&next={}", entered.code, links::encoded(&next))
+        }
+        Ok(None) => waiting.unwrap_or_else(|| "/".to_owned()),
+        Err(trouble) => {
+            eprintln!("the server does not let the app in by itself: {trouble}");
+            with_setup_token(data_dir, waiting)
+        }
     };
-    Url::parse(&url).expect("loopback URL is valid")
+    Url::parse(&format!("http://127.0.0.1:{port}{path}")).expect("a path on this computer is a valid address")
+}
+
+/// For a server that knows no other way in: setup is opened with the one-time token, so that nobody has to look
+/// for the file.
+fn with_setup_token(data_dir: &Path, waiting: Option<String>) -> String {
+    match std::fs::read_to_string(data_dir.join("setup-token")) {
+        Ok(token) if !token.trim().is_empty() => format!("/setup#setup_token={}", token.trim()),
+        _ => waiting.unwrap_or_else(|| "/".to_owned()),
+    }
 }

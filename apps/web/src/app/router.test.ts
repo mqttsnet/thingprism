@@ -118,6 +118,7 @@ describe('route guard', () => {
     const link = { ...to('root', '/settings/devices'), fullPath: '/settings/devices?join=x' }
     sessionWith({ user, workspaces: [workspace('w1')] })
     expect(await guard(link)).toBe('/w/w1/settings/devices?join=x')
+    expect(await guard({ ...to('root', '/welcome'), fullPath: '/welcome' })).toBe('/w/w1/welcome')
     sessionWith({})
     expect(await guard(link)).toEqual({ name: 'login', query: { redirect: '/settings/devices?join=x' } })
   })

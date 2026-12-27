@@ -1158,8 +1158,8 @@ def compose_digests(session: Session, now: datetime, delay: timedelta) -> int:
         waiting = NotificationEvent.workspace_id == workspace_id, NotificationEvent.user_id == user_id
         settings = _settings(session, workspace_id)
         user = identity.users_by_id(session, [user_id]).get(user_id)
-        if settings is None or not settings.enabled or user is None:
-            # Mail was turned off since; these are stale now.
+        if settings is None or not settings.enabled or user is None or not identity.gets_mail(user.email):
+            # Mail was turned off since, or there is no address; these are stale now.
             session.execute(delete(NotificationEvent).where(*waiting, NotificationEvent.mail_id.is_(None)))
             continue
         events = list(

@@ -22,6 +22,7 @@ from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
+    Language,
     NewUser,
     PlatformRole,
     RegistrationMode,
@@ -109,6 +110,17 @@ def run_setup(
                 domains=[],
             ),
         )
+    return user
+
+
+def owner_of_this_computer(session: Session, display_name: str, language: Language) -> UserOut | None:
+    """Whom the desktop app lets in by itself: the one user without a password, made with a workspace at the
+    first start. ``None``: there are several people, or the owner has a password."""
+    if identity.has_users(session):
+        return identity.without_password(session)
+    user = identity.create_owner_without_password(session, display_name, language)
+    create_workspace(session, user, None, plan=WorkspacePlan(features=list(Feature)))
+    identity.record_signup(session, user, "setup")
     return user
 
 

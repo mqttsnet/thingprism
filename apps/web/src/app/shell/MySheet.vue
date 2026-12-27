@@ -25,7 +25,10 @@ const PARTS = [
   { route: 'settings-sign-in', hash: '', icon: 'users', title: 'me.external' },
 ]
 
-const who = computed(() => [session.user?.email, workspace.value?.name, role.value && t(`roles.${role.value}`)].filter(Boolean).join(' · '))
+/** On one's own computer nobody signs in, so nobody signs out: there would be no way back in. */
+const hasPassword = computed(() => session.user?.has_password !== false)
+const parts = computed(() => (hasPassword.value ? PARTS : PARTS.filter((p) => p.title === 'me.password' || p.title === 'me.sessions')))
+const who = computed(() => [hasPassword.value && session.user?.email, workspace.value?.name, role.value && t(`roles.${role.value}`)].filter(Boolean).join(' · '))
 
 function show(part: (typeof PARTS)[number]) {
   open.value = false
@@ -41,9 +44,9 @@ async function leave() {
 
 <template>
   <Sheet v-model:open="open" :title="session.user?.display_name ?? t('me.title')" :description="who">
-    <SettingRow v-for="part in PARTS" :key="part.title" :title="t(part.title)" :icon="part.icon">
+    <SettingRow v-for="part in parts" :key="part.title" :title="t(part.title)" :icon="part.icon">
       <IconButton icon="next" :label="t(part.title)" @click="show(part)" />
     </SettingRow>
-    <template #footer><UiButton wide @click="leave">{{ t('me.signOut') }}</UiButton></template>
+    <template v-if="hasPassword" #footer><UiButton wide @click="leave">{{ t('me.signOut') }}</UiButton></template>
   </Sheet>
 </template>

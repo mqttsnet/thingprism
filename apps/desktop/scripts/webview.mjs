@@ -84,6 +84,8 @@ const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PA
 const env = {
   ...process.env,
   [pathKey]: `${shims}${delimiter}${process.env[pathKey] ?? ''}`,
+  // The setup page, whose links are clicked: the desktop app itself does not show it.
+  THINGPRISM_DEPLOYMENT: 'source',
   THINGPRISM_DESKTOP_PORT: String(port),
   THINGPRISM_DATA_DIR: join(work, 'data'),
 }

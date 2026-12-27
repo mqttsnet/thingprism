@@ -5,25 +5,17 @@ The password of a page's relay goes this way and only this way, so that neither 
 official page ever sees one.
 """
 
-import hmac
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Request, status
 
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, NotFound
+from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.core.shell import only_the_shell
 from thingprism.integrations.providers.base import PageReading
 
 from . import service
 from .schemas import ShellState, ShellView
-
-
-def only_the_shell(request: Request, x_shell_token: Annotated[str, Header()] = "") -> None:
-    wanted = request.app.state.settings.shell_token
-    if wanted is None or not hmac.compare_digest(wanted.get_secret_value().encode(), x_shell_token.encode()):
-        raise NotFound("这个地址只给桌面程序用", code="shell_only")
-
 
 router = APIRouter(
     prefix="/api/shell/web-views",

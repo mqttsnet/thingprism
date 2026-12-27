@@ -31,6 +31,7 @@ from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
 from thingprism.modules.audit import service as audit
 
+from . import oauth
 from .models import (
     AuthSession,
     EmailCode,
@@ -44,6 +45,7 @@ from .models import (
 from .schemas import (
     PLATFORM_ROLE_RANK,
     IdentityOut,
+    Language,
     MfaStatus,
     NewUser,
     PasswordChange,
@@ -128,8 +130,22 @@ def update_profile(session: Session, user: UserOut, data: ProfileUpdate) -> User
 
 
 def change_password(session: Session, user: UserOut, data: PasswordChange, keep_token: str | None) -> None:
-    """Set a new password and end the user's other sessions."""
-    record = _confirm_password(session, user.id, data.current_password)
+    """Set a new password and end the user's other sessions. The first one, on a desktop installation, needs
+    no old one but the app's own window: a session that somebody took would not do."""
+    record = session.get(User, user.id)
+    if record is not None and not record.has_password:
+        if _method_of(session, keep_token) != DESKTOP:
+            raise Forbidden("第一次设置密码，请在这台电脑的应用里做", code="first_password_in_app")
+        if data.email is None:
+            raise AppError("写一个邮箱，以后用它登录", code="email_needed")
+        email = normalize_email(data.email)
+        if not gets_mail(email):
+            raise AppError("写一个邮箱，以后用它登录", code="email_needed")
+        if email_exists(session, email) and email != record.email:
+            raise Conflict("该邮箱已被使用", code="email_in_use")
+        record.email = email
+    else:
+        record = _confirm_password(session, user.id, data.current_password or "")
     record.password_hash = hash_password(data.new_password)
     signed_out = _end_sessions(session, user.id, keep_token=keep_token)
     _own_event(session, "auth.password_changed", record, details={"signed_out": signed_out})
@@ -190,6 +206,61 @@ register_reasons(
         ),
     }
 )
+
+
+safe_path = oauth.safe_next
+"""A path of this site, else ``/``: for addresses that lead on after signing in."""
+
+DESKTOP = "desktop"
+"""``auth_sessions.method`` of the desktop app's own window."""
+NO_MAIL = ".invalid"
+"""How an address ends that is none: nothing is ever sent there."""
+
+
+def create_owner_without_password(session: Session, display_name: str, language: Language) -> UserOut:
+    """The first and only user of a desktop installation. The app lets them in; they may choose an address and
+    a password later."""
+    user = User(
+        email=f"owner@this-computer{NO_MAIL}",
+        display_name=display_name.strip()[:80] or "ThingPrism",
+        password_hash="",
+        platform_role=PlatformRole.SUPERADMIN,
+        status=UserStatus.ACTIVE,
+        language=language,
+    )
+    session.add(user)
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def without_password(session: Session) -> UserOut | None:
+    """The one user of this installation, if there is only one and they have no password."""
+    users = session.scalars(select(User).limit(2)).all()
+    alone = len(users) == 1 and not users[0].has_password and users[0].status == UserStatus.ACTIVE
+    return UserOut.model_validate(users[0]) if alone else None
+
+
+def start_desktop_session(session: Session, user: UserOut, days: int) -> str:
+    """The app's window gets in. Its session from the last start ends, so that the list of devices names this
+    computer once."""
+    earlier = list(
+        session.scalars(
+            select(AuthSession.id).where(AuthSession.user_id == user.id, AuthSession.method == DESKTOP)
+        )
+    )
+    session.execute(delete(AuthSession).where(AuthSession.id.in_(earlier)))
+    signed_in.ended(session, earlier)
+    return start_session(session, user, days, method=DESKTOP)
+
+
+def gets_mail(email: str) -> bool:
+    return not email.endswith(NO_MAIL)
+
+
+def _method_of(session: Session, token: str | None) -> str | None:
+    if not token:
+        return None
+    return session.scalar(select(AuthSession.method).where(AuthSession.token_digest == token_digest(token)))
 
 
 class AccountUnavailable(Forbidden):

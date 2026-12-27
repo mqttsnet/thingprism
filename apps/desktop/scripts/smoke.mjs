@@ -44,8 +44,10 @@ async function waitFor(what, check, seconds) {
 
 let output = ''
 let exited = false
+// As "source" the server asks for its setup with the token, which gives this script a session to look around
+// with. The desktop app itself lets its owner in without one: that is looked at last.
 const app = spawn(binary, [], {
-  env: { ...process.env, THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir },
+  env: { ...process.env, THINGPRISM_DEPLOYMENT: 'source', THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 app.stdout.on('data', (chunk) => (output += chunk))
@@ -132,9 +134,9 @@ try {
   // Only the window fetches the SPA's bundled assets: this proves it left the splash.
   await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 60)
   console.log('web UI opened')
-  // The page's permission for the update commands (allow_web_ui in main.rs) is granted at start.
-  const refused = /in-app updates are unavailable: .*/.exec(output)
-  if (refused) throw new Error(`the shell did not let the web UI use updates: ${refused[0]}`)
+  // The pages' permissions for the shell's commands (src-tauri/src/grants.rs) are granted at start.
+  const refused = /the pages have no .*/.exec(output)
+  if (refused) throw new Error(`the shell did not let the web UI use a part of it: ${refused[0]}`)
 
   if (screenshot) {
     await sleep(6000)
@@ -176,4 +178,30 @@ const report = join(dataDir, 'shutdown-timeout.txt')
 if (existsSync(report)) {
   console.log("::warning::the server's shutdown hung; it exited after its grace period")
   console.log(readFileSync(report, 'utf8'))
+}
+
+// The first start as people have it: no registration, no token, straight to the welcome page.
+{
+  const fresh = mkdtempSync(join(tmpdir(), 'thingprism-first-'))
+  let said = ''
+  const first = spawn(binary, [], {
+    env: { ...process.env, THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: fresh },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  first.stdout.on('data', (chunk) => (said += chunk))
+  first.stderr.on('data', (chunk) => (said += chunk))
+  try {
+    await waitFor('the window to be let in', async () => said.includes('GET /api/shell/enter') && said.includes('/sign-ins/existing'), 120)
+    if ((await getJson('/api/setup'))?.required !== false) throw new Error('the server still asks for its setup')
+    if (existsSync(join(fresh, 'setup-token'))) throw new Error('the setup token was left behind')
+    const stranger = await fetch(`${base}/api/auth/me`)
+    if (stranger.status !== 401) throw new Error(`somebody without the app was let in: ${stranger.status}`)
+    console.log('first start: let in without asking, and nobody else')
+  } catch (error) {
+    console.error(said)
+    throw error
+  } finally {
+    first.kill('SIGKILL')
+  }
+  await waitFor('the server to stop with the app', async () => !(await getJson('/api/health')), 30)
 }

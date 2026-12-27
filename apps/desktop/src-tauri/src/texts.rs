@@ -51,6 +51,20 @@ fn in_language(language: &str) -> Texts {
     }
 }
 
+/// What the computer calls the person who uses it; empty when it does not say.
+pub fn name_of_the_user() -> String {
+    #[cfg(target_os = "macos")]
+    let full = objc2_foundation::NSFullUserName().to_string();
+    #[cfg(not(target_os = "macos"))]
+    let full = String::new();
+    let short = || ["USERNAME", "USER"].iter().find_map(|name| std::env::var(name).ok());
+    if full.trim().is_empty() {
+        short().unwrap_or_default()
+    } else {
+        full
+    }
+}
+
 /// The language of the system, until the page has said which one the interface has.
 #[cfg(target_os = "macos")]
 fn system() -> String {

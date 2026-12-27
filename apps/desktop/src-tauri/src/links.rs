@@ -60,7 +60,7 @@ fn page_for(url: &Url) -> Option<String> {
 }
 
 /// As `encodeURIComponent` does it, and a little more.
-fn encoded(text: &str) -> String {
+pub fn encoded(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(byte).to_string(),

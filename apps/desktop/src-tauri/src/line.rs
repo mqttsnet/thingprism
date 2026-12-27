@@ -73,6 +73,18 @@ impl Line {
         self.request("POST", path, Some(&body)).map(|_| ())
     }
 
+    /// None: the server had nothing to say.
+    pub fn ask<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<Option<T>, Trouble> {
+        let body = serde_json::to_vec(body).map_err(broken)?;
+        let said = self.request("POST", path, Some(&body))?;
+        if said.is_empty() {
+            return Ok(None);
+        }
+        serde_json::from_slice(&said)
+            .map(Some)
+            .map_err(|error| broken(format!("unexpected answer to {path}: {error}")))
+    }
+
     pub fn delete(&self, path: &str) -> Result<(), Trouble> {
         self.request("DELETE", path, None).map(|_| ())
     }

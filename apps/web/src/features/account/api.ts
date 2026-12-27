@@ -30,6 +30,9 @@ export function useSecurityApi() {
   return {
     changePassword: (current: string, next: string) =>
       after(unwrap(api.POST('/api/auth/password', { body: { current_password: current, new_password: next } }))),
+    /** On one's own computer nobody was asked for one so far. */
+    firstPassword: (email: string, next: string) =>
+      after(unwrap(api.POST('/api/auth/password', { body: { email, new_password: next } }))),
     beginTwoStep: (password: string) => unwrap(api.POST('/api/auth/mfa/totp', { body: { password } })),
     confirmTwoStep: (code: string) => after(unwrap(api.POST('/api/auth/mfa/totp/confirm', { body: { code } }))),
     newRecoveryCodes: (password: string) => after(unwrap(api.POST('/api/auth/mfa/recovery-codes', { body: { password } }))),

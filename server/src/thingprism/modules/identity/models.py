@@ -45,6 +45,12 @@ class User(Timestamped, Base):
     def mfa_enabled(self) -> bool:
         return self.mfa_enabled_at is not None
 
+    @property
+    def has_password(self) -> bool:
+        """The owner of a desktop installation has none until they choose one: then the app lets them in, and
+        no password fits (``core.security.verify_password``)."""
+        return bool(self.password_hash)
+
 
 class AuthSession(Timestamped, Base):
     __tablename__ = "auth_sessions"

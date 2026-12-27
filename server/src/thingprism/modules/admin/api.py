@@ -290,6 +290,8 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
         raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_server_missing")
+    if not identity.gets_mail(actor.email):
+        raise Conflict("你还没有填写自己的邮箱", code="email_needed_for_mail")
     try:
         mailer.send(
             Mail(
