@@ -77,6 +77,7 @@ from .state import (
     cool_down,
     failed,
     in_use,
+    proxy_problems,
     resting_models,
     set_status,
     settings_of,
@@ -447,15 +448,15 @@ def region(session: Session, row: Account) -> tuple[str | None, str | None]:
 
 def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSpec:
     """Everything a computer needs to run something for the account: the only place where a login turns
-    into what is sent to a device. Refuses while the account's proxy is down, because without it the
-    program would show the computer's own address."""
+    into what is sent to a device. Refuses while the account's proxy is down or no longer given to its
+    owner, because without it the program would show the computer's own address."""
     row = session.get(Account, account_id)
     if row is None:
         raise AccountNotFound("账号不存在")
     proxy = None
     if row.proxy_id is not None:
-        if (down := proxies.blocked(session, row.proxy_id)) is not None:
-            raise Conflict.because(down)
+        if (why := proxy_problems(session, [row]).get(row.id)) is not None:
+            raise Conflict.because(why)
         found = proxies.endpoint(session, box, row.proxy_id)
         proxy = ProxySpec(
             kind=found.kind,
@@ -618,7 +619,7 @@ def add(
     if belongs_to is None:
         check_limit(session, ctx.workspace_id)
         if proxy_id is not None:
-            proxies.get(session, ctx.workspace_id, proxy_id)
+            proxies.visible(session, ctx, proxy_id)
     row = Account(
         workspace_id=ctx.workspace_id,
         # An API key is the workspace's, a sign-in is the person's.
@@ -702,8 +703,8 @@ def update(
     group = logins(session, row, ctx)
     proxy_before = row.proxy_id
     if "proxy_id" in given:
-        if data.proxy_id is not None:
-            proxies.get(session, ctx.workspace_id, data.proxy_id)
+        if data.proxy_id is not None and data.proxy_id != row.proxy_id:  # one that was taken back may stay
+            proxies.visible(session, ctx, data.proxy_id)
         _set_all(group, "proxy_id", data.proxy_id)
     for field in given & {"name", "color", "tags", "note", "cli_timezone"}:
         if (value := getattr(data, field)) is not None:

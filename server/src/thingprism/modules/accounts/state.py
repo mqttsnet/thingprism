@@ -4,7 +4,7 @@ One place decides what stands in the way, so that a pool never offers what a lau
 """
 
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -117,15 +117,14 @@ def states(
     refresh = every(session, next(iter(rows)).workspace_id)
     readings = quota.known(session, ids)
     rests = resting(session, ids, now, scope=scope)
-    proxied = {r.proxy_id for r in rows if r.proxy_id is not None}
-    down = proxies.blocked_many(session, proxied) if proxied else {}
+    held = proxy_problems(session, rows)
     out: dict[uuid.UUID, AccountState] = {}
     for row in rows:
         reading = readings.get(row.id, quota.NOTHING)
         until, why = rests.get(row.id, (None, None))
         out[row.id] = AccountState(
             row=row,
-            blocked=_blocked(row, down, now),
+            blocked=_blocked(row, held.get(row.id), now),
             resting_until=until,
             resting_reason=why,
             quota=reading,
@@ -134,14 +133,33 @@ def states(
     return out
 
 
-def _blocked(row: Account, down: Mapping[uuid.UUID, Reason], now: datetime) -> Reason | None:
+def proxy_problems(session: Session, rows: Collection[Account]) -> dict[uuid.UUID, Reason]:
+    """Login -> why its proxy keeps it from being used: it is down, or it was taken back from the person
+    the login belongs to. Nothing connects directly instead. ``rows`` are of one workspace."""
+    through = [r for r in rows if r.proxy_id is not None]
+    if not through:
+        return {}
+    down = proxies.blocked_many(session, {r.proxy_id for r in through if r.proxy_id is not None})
+    uses = {(r.owner_id, r.proxy_id) for r in through if r.owner_id is not None and r.proxy_id is not None}
+    taken = proxies.withheld(session, through[0].workspace_id, uses)
+    found: dict[uuid.UUID, Reason] = {}
+    for row in through:
+        why = taken.get((row.owner_id, row.proxy_id)) if row.owner_id and row.proxy_id else None
+        if why is None and row.proxy_id is not None:
+            why = down.get(row.proxy_id)
+        if why is not None:
+            found[row.id] = why
+    return found
+
+
+def _blocked(row: Account, held: Reason | None, now: datetime) -> Reason | None:
     if row.draft:
         return reason("never_signed_in")
     if row.status == AccountStatus.NEEDS_LOGIN:
         return row.status_reason or reason("needs_login")
     if row.expires_on is not None and row.expires_on < now.date():
         return reason("subscription_ended", date=row.expires_on.isoformat())
-    return down.get(row.proxy_id) if row.proxy_id is not None else None
+    return held
 
 
 # ---------------------------------------------------------------- what happened to it

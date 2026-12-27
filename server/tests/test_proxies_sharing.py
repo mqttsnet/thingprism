@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from thingprism.core.db import utcnow
-from thingprism.core.errors import NotFound
+from thingprism.core.errors import Conflict, NotFound
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
+from thingprism.modules.accounts.schemas import AccountUpdate
 from thingprism.modules.identity import service as identity
 from thingprism.modules.notifications.models import Notification
 from thingprism.modules.proxies import expiring, service
@@ -121,6 +123,39 @@ def test_taken_back_means_standing_still(hub: Hub, member: uuid.UUID) -> None:
         sharing.take_all(session, hub.ws, member)
         assert (member, given) in service.withheld(session, hub.ws, uses)
         assert service.withheld(session, hub.ws, []) == {}
+
+
+def test_an_account_stands_still_when_its_proxy_was_taken_back(hub: Hub, member: uuid.UUID) -> None:
+    given, other = _proxy(hub, "Given"), _proxy(hub, "Other", 4712)
+    _give(hub, member, given)
+    here, proxy_id = hub.computer(owner_id=member), uuid.UUID(given)
+    account = hub.account("Mine", computer=here, owner_id=member, proxy_id=proxy_id)
+    box = hub.app.state.secret_box
+
+    def why() -> str | None:
+        with hub.session() as session:
+            row = session.get_one(Account, account)
+            found = accounts.states(session, [row], utcnow())[account].why_not(utcnow())
+            try:
+                assert accounts.tool_spec(session, box, account).proxy is not None  # never without it
+            except Conflict as exc:
+                assert found is not None and exc.code == found.code
+            return found.code if found is not None else None
+
+    assert why() is None
+    with hub.session() as session:
+        sharing.take_all(session, hub.ws, member)
+    assert why() == "proxy_not_shared"
+    # Everything else about the account can still be changed, but it cannot go to one they were not given.
+    with hub.session() as session:
+        user = identity.users_by_id(session, [member])[member]
+        ctx = workspace.context(session, hub.ws, user, Role.MEMBER)
+        same = AccountUpdate(name="Still mine", proxy_id=proxy_id)
+        assert accounts.update(session, ctx, account, same, box).name == "Still mine"
+        with pytest.raises(NotFound):
+            accounts.update(session, ctx, account, AccountUpdate(proxy_id=uuid.UUID(other)), box)
+    _give(hub, member, given)
+    assert why() is None
 
 
 def test_the_default_proxy_is_for_everybody(hub: Hub, member: uuid.UUID) -> None:
