@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from thingprism.core.db import utcnow
@@ -28,6 +28,8 @@ from .models import UsageRecord
 from .schemas import MemberUsage, UsageOut, UsagePoint, UsageReport, UsageRow
 
 QUARTER = 900
+KEEP = timedelta(days=400)
+"""Longer than any page looks back, so that a year can still be compared with the one before."""
 HOURS_PER_BAR = 4
 """Today is shown in bars of four hours."""
 MAX_ROWS = 200
@@ -116,6 +118,10 @@ def _merge(session: Session, workspace_id: uuid.UUID, response_ids: set[str]) ->
             for name in FILLED_FROM_TOOL:
                 setattr(gateway, name, getattr(gateway, name) or getattr(tool, name))
     session.flush()
+
+
+def forget_old(session: Session, now: datetime) -> None:
+    session.execute(delete(UsageRecord).where(UsageRecord.slot < int((now - KEEP).timestamp()) // QUARTER))
 
 
 # ---------------------------------------------------------------- adding up

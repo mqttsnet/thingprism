@@ -42,11 +42,17 @@ class Tool(Protocol):
 # ------------------------------------------------------------------ looking
 
 
-def scan(home: Path, providers: Iterable[Tool], payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Everything the tools have. With ``check``, an MCP server or a pasted text is tried instead."""
+def scan(
+    home: Path,
+    providers: Iterable[Tool],
+    payload: Mapping[str, Any],
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Everything the tools have. With ``check``, an MCP server or a pasted text is tried instead;
+    ``environ`` is the environment of the user's shell, which such a server needs to find its programs."""
     places, tools = Places(home), _tools(providers)
     if check := payload.get("check"):
-        return _check(places, tools, check)
+        return _check(places, tools, check, environ)
     return _state(places, tools, with_secrets=bool(payload.get("with_secrets")))
 
 
@@ -178,9 +184,14 @@ def _skills(found: list[FoundSkill], stored: list[FoundSkill]) -> list[dict[str,
 # ------------------------------------------------------------------ trying
 
 
-def _check(places: Places, tools: Mapping[str, ToolFiles], check: Mapping[str, Any]) -> dict[str, Any]:
-    """``{"text"}`` (pasted), ``{"server"}`` (complete) or ``{"name", "provider"?}`` (installed); with
-    ``env``, the environment of the user's shell. Answers each server with what it can do.
+def _check(
+    places: Places,
+    tools: Mapping[str, ToolFiles],
+    check: Mapping[str, Any],
+    environ: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    """``{"text"}`` (pasted), ``{"server"}`` (complete) or ``{"name", "provider"?}`` (installed). Answers
+    each server with what it can do.
     ``{"folder"}`` describes the skill in a folder of the computer, ``{"skill": name}`` an installed one."""
     try:
         if check.get("folder"):
@@ -198,7 +209,7 @@ def _check(places: Places, tools: Mapping[str, ToolFiles], check: Mapping[str, A
         return {"reason": reason(exc.code).model_dump(), "found": []}
     found = []
     for name, server in servers[:20]:
-        result = as_dict(probe(server, env=check.get("env")))
+        result = as_dict(probe(server, environ=environ))
         problem, params = result.pop("problem"), result.pop("params")
         result["output"] = [redact(line) for line in result["output"]][-20:]
         entry = {
@@ -240,7 +251,12 @@ def _known_server(places: Places, tools: Mapping[str, ToolFiles], name: str, pro
 # ------------------------------------------------------------------ changing
 
 
-def apply(home: Path, providers: Iterable[Tool], payload: Mapping[str, Any]) -> dict[str, Any]:
+def apply(
+    home: Path,
+    providers: Iterable[Tool],
+    payload: Mapping[str, Any],
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """``changes`` is a list of::
 
     {"op": "switch", "kind": "mcp"|"skill", "name", "provider", "enabled", "server"?: complete}

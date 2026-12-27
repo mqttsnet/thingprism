@@ -57,9 +57,6 @@ class Settings(BaseSettings):
     """Where the account homes and window data of official tools live. Default ``~/.thingprism``: short
     on purpose, some tools fail on long socket paths."""
 
-    runner_max_browsers: int = 3
-    """Browser environments a runner keeps open at the same time."""
-
     notify_delay_seconds: float = 120
     """How long a member's notifications wait before going out together in one mail."""
 
@@ -104,6 +101,10 @@ class Settings(BaseSettings):
     github_url: str | None = None
     """GitHub Enterprise Server address, e.g. ``https://github.example.com``. Unset: github.com."""
 
+    shell_token: SecretStr | None = None
+    """The secret the desktop app makes up at every start and shares with the server it starts.
+    ``/api/shell`` answers nobody else, and nobody at all without it."""
+
     smtp_host: str | None = None
     """Mail server for verification codes. Unset: registration by email cannot be turned on."""
     smtp_port: int = 587
@@ -124,6 +125,7 @@ class Settings(BaseSettings):
         "github_client_id",
         "github_client_secret",
         "github_url",
+        "shell_token",
         "smtp_host",
         "smtp_username",
         "smtp_password",

@@ -9,13 +9,22 @@ from thingprism.core.schemas import Reason
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .apps import Caller, Refused, authenticate, scope_of
+from .apps import PREFIX, Caller, Refused, authenticate, check_place, key_of, scope_of
 from .listener import GatewayListener, lan_address
 from .models import GatewaySettings
 from .reasons import reason
 from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
 
-__all__ = ["Caller", "Refused", "authenticate", "read_settings", "save_settings"]
+__all__ = [
+    "PREFIX",
+    "Caller",
+    "Refused",
+    "authenticate",
+    "check_place",
+    "key_of",
+    "read_settings",
+    "save_settings",
+]
 
 
 def read_settings(

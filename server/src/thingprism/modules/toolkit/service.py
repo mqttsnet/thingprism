@@ -23,9 +23,10 @@ from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import applying, asking, merging, packages, showing
+from . import applying, asking, merging, packages, publishing, showing
 from .adding import add, check
 from .models import ToolkitItem, ToolkitSettings
+from .publishing import PublicServer, public_servers
 from .reasons import reason
 from .schemas import (
     ToolkitColumn,
@@ -41,7 +42,7 @@ from .schemas import (
     ToolkitUnify,
 )
 
-__all__ = ["add", "check", "configure"]
+__all__ = ["PublicServer", "add", "check", "configure", "public_servers"]
 
 ANSWERS_AT_ONCE = 15.0
 
@@ -179,8 +180,8 @@ def update(
         raise Conflict.because(reason("toolkit_managed", program=showing.origin(row.managed_by).text))
     if data.public is not None:
         workspace.require(ctx, "toolkit.share")
-        if data.public and (row.kind != "mcp" or merging.unseal(row) is None):
-            raise Conflict.because(reason("toolkit_public_unknown"))
+        if data.public:
+            publishing.check(session, ctx, row)
         row.public = data.public
     if "description" in sent and row.kind != "skill":
         row.description = data.description or ""

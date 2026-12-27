@@ -10,7 +10,6 @@ from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import LoginMethod, ProviderKind, QuotaWindow, Use
 
 MAX_TAGS = 20
-MAX_PROJECTS = 100
 
 
 class AccountStatus(enum.StrEnum):
@@ -94,7 +93,6 @@ class AccountOut(BaseModel):
     has_otp: bool
     identity_hint: str | None
     environment_note: Reason | None
-    projects: list[str]
     last_used_at: datetime | None
     created_at: datetime
 
@@ -113,6 +111,7 @@ class AccountIn(BaseModel):
     """Empty only where the service wants none, such as a model on this computer."""
     base_url: str | None = Field(default=None, max_length=2048)
     proxy_id: uuid.UUID | None = None
+    """Left out: the workspace's default proxy. ``null``: none, straight to the service."""
     pool_id: uuid.UUID | None = None
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
     note: str = Field(default="", max_length=500)
@@ -134,15 +133,14 @@ class AccountUpdate(BaseModel):
     )
     cli_timezone: bool | None = None
     share: Share | None = None
-    projects: list[str] | None = Field(default=None, max_length=MAX_PROJECTS)
     options: dict[str, Any] | None = None
     api_key: str | None = Field(default=None, min_length=1, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
 
-    @field_validator("tags", "projects")
+    @field_validator("tags")
     @classmethod
     def _no_blanks(cls, value: list[str] | None) -> list[str] | None:
-        return None if value is None else _clean(value, MAX_PROJECTS)
+        return None if value is None else _clean(value, MAX_TAGS)
 
     @field_validator("timezone")
     @classmethod
@@ -206,6 +204,7 @@ class SignInCreate(BaseModel):
     name: str = Field(default="", max_length=80)
     pool_id: uuid.UUID | None = None
     proxy_id: uuid.UUID | None = None
+    """For a new account. Left out: the workspace's default proxy. ``null``: none, a direct connection."""
     device_id: uuid.UUID | None = None
     """``None``: this server's own computer."""
     account_id: uuid.UUID | None = None

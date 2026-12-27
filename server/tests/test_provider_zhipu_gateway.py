@@ -22,12 +22,14 @@ def test_thinking_is_a_switch() -> None:
 @pytest.mark.parametrize(
     ("status", "code", "kind"),
     [
-        (429, "1302", "too_many_parallel"),
-        (429, "1303", "rate_limited"),
+        (429, "1302", "rate_limited"),
+        (429, "1309", "quota_exhausted"),
+        (429, "1311", "forbidden"),
+        (429, "1317", "quota_exhausted"),
         (429, "1305", "upstream_error"),
         (429, "1113", "quota_exhausted"),
         (429, "1308", "quota_exhausted"),
-        (401, "1002", "unauthorized"),
+        (401, "1003", "unauthorized"),
         (400, "1261", "too_long"),
         (400, "1301", "content_refused"),
         (400, "1214", "bad_request"),

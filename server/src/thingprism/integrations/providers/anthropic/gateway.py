@@ -2,6 +2,12 @@
 
 The models differ in what they accept: newer ones think by themselves and refuse a thinking budget,
 sampling settings and forced tool calls; older ones need the budget.
+
+Read in its reference (December 2026): which models take a budget, sampling settings, ``xhigh`` and
+forced tool calls.
+
+Not confirmed, to be tried with a real key: how the oldest models (3.x) answer, and that a conversation
+begun through another vendor is accepted when an account of this one goes on with it.
 """
 
 import re

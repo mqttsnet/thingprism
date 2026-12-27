@@ -19,7 +19,7 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
 from . import apps, catalog, records, service
-from .apps import Caller, Refused
+from .apps import Caller, Refused, key_of
 from .listener import GatewayListener
 from .schemas import (
     GatewayAliasIn,
@@ -153,14 +153,6 @@ def list_requests(
 
 protocol = APIRouter(tags=["gateway"], include_in_schema=False)
 MAX_BODY = 64 * 1024 * 1024
-
-
-def key_of(request: Request) -> str:
-    """The key, where each kind of client puts it."""
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() == "bearer" and token:
-        return token.strip()
-    return request.headers.get("x-api-key", "").strip()
 
 
 def _refused(refused: Refused, speaks: Protocol) -> JSONResponse:

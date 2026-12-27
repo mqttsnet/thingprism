@@ -48,6 +48,9 @@ class Upstream:
     keeps_reasoning: bool = False
     """Chat Completions only: it wants its own reasoning back with the history."""
 
+    keeps_call_extras: bool = False
+    """Chat Completions only: it wants back what it hung on a call of a tool (``extra_content``)."""
+
     def configured(self, options: Mapping[str, Any]) -> "Upstream":
         """For an account with settings of its own (``accounts.options``)."""
         return self
@@ -59,7 +62,15 @@ class Upstream:
         return client if client in self.addresses else next(iter(self.addresses))
 
     def address(self, protocol: Protocol, base_url: str | None) -> str:
-        return with_version(base_url, protocol) if base_url else self.addresses[protocol]
+        """``base_url``: an address of the account's own, such as the vendor's servers in another
+        region. It is given once, but a vendor may serve each protocol under a path of its own."""
+        if not base_url:
+            return self.addresses[protocol]
+        given = urlsplit(_pasted(base_url))
+        for own in self.addresses.values():
+            if urlsplit(own).netloc and given.path.strip("/") == urlsplit(own).path.strip("/"):
+                return f"{given.scheme}://{given.netloc}{urlsplit(self.addresses[protocol]).path}"
+        return with_version(base_url, protocol)
 
     def headers(self, protocol: Protocol, key: str, client: Mapping[str, str]) -> dict[str, str]:
         """``client``: the headers of the client's request (lower-case names). Only what is listed
@@ -100,6 +111,9 @@ class Upstream:
         if not self.keeps_reasoning:
             for message in body["messages"]:
                 message.pop("reasoning_content", None)
+        if not self.keeps_call_extras:
+            for call in (call for message in body["messages"] for call in message.get("tool_calls") or ()):
+                call.pop("extra_content", None)
         return body
 
     # -------------------------------------------------------------- answers
@@ -141,12 +155,17 @@ class Upstream:
 
 def with_version(base_url: str, protocol: Protocol) -> str:
     """An address as people paste it: with or without ``/v1``, sometimes with the whole path."""
-    url = base_url.strip().rstrip("/")
-    for ending in ("/chat/completions", "/responses", "/messages"):
-        url = url.removesuffix(ending)
+    url = _pasted(base_url)
     if protocol == "messages":
         return url.removesuffix("/v1")
     return url if urlsplit(url).path.strip("/") else f"{url}/v1"
+
+
+def _pasted(base_url: str) -> str:
+    url = base_url.strip().rstrip("/")
+    for ending in ("/chat/completions", "/responses", "/messages"):
+        url = url.removesuffix(ending)
+    return url
 
 
 def nearest(wanted: Effort, known: tuple[Effort, ...]) -> Effort:

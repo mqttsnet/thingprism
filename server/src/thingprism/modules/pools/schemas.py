@@ -51,7 +51,6 @@ class PoolOut(BaseModel):
     when_empty: WhenEmpty
     sticky: bool
     pinned_account_id: uuid.UUID | None
-    projects: list[str]
     members: list[PoolMember]
     remaining: int | None
     next_account_id: uuid.UUID | None
@@ -72,7 +71,6 @@ class PoolSettings(BaseModel):
     on_low: OnLow | None = None
     when_empty: WhenEmpty | None = None
     sticky: bool | None = None
-    projects: list[str] | None = Field(default=None, max_length=100)
 
 
 class PoolCreate(PoolSettings):

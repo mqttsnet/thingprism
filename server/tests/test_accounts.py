@@ -1,5 +1,5 @@
 """The list of accounts (modules/accounts): changing, batches, import and export, one-time codes,
-default and projects, resting after errors, who may use what, and actions of a provider."""
+the default, resting after errors, who may use what, and actions of a provider."""
 
 import csv
 import io
@@ -84,15 +84,6 @@ def test_one_default_per_tool(hub: Hub) -> None:
     assert hub.refused("POST", f"/accounts/{key}/default")["code"] == "default_not_possible"
 
 
-def test_a_folder_belongs_to_one_account_of_a_tool(hub: Hub) -> None:
-    first, second, other = hub.account("甲"), hub.account("乙"), hub.account("丙", provider=OTHER_TOOL)
-    for account in (first, other):
-        hub.call("PATCH", f"/accounts/{account}", json={"projects": ["~/code/shop", "~/code/blog"]})
-    hub.call("PATCH", f"/accounts/{second}", json={"projects": ["~/code/shop"]})
-    assert hub.row(first).projects == ["~/code/blog"]
-    assert hub.row(other).projects == ["~/code/shop", "~/code/blog"], "another tool has its own"
-
-
 def test_removing_an_account_removes_its_sign_in_too(hub: Hub) -> None:
     computer = hub.computer()
     account = hub.account(computer=computer)
@@ -111,7 +102,8 @@ def test_the_limit_counts_accounts_and_not_logins(hub: Hub) -> None:
     with hub.session() as session:
         row = service.get(session, hub.ws, first)
         ctx = workspace.context(session, hub.ws, *_owner(session, hub))
-        service.add(session, ctx, service.provider(KEY_PROVIDER), method=LoginMethod.API_KEY, belongs_to=row)
+        what: Any = {"method": LoginMethod.API_KEY, "proxy_id": None, "belongs_to": row}
+        service.add(session, ctx, service.provider(KEY_PROVIDER), **what)
     plan = {"features": ["accounts", "gateway"], "max_accounts": 2}
     hub.client.put(f"/api/admin/workspaces/{hub.workspace_id}/plan", json=plan)
     body = {"provider": KEY_PROVIDER, "api_key": GOOD_KEY}
@@ -407,3 +399,30 @@ def test_actions_are_passed_on_and_their_end_is_told(hub: Hub) -> None:
         assert hub.call("GET", f"/accounts/{hub.account('公司', provider=KEY_PROVIDER)}/actions") == []
     finally:
         object.__setattr__(found, "actions", ())
+
+
+# ---------------------------------------------------------------- the default proxy
+
+
+def test_new_accounts_get_the_default_proxy_unless_told_otherwise(hub: Hub) -> None:
+    hub.serve_keys()
+    made = []
+    for host in ("jp1.proxy.example", "jp2.proxy.example"):
+        body = {"kind": "http", "host": host, "port": 8080, "name": host}
+        made.append(hub.call("POST", "/proxies", status=201, json=body)["id"])
+    default, other = made
+    hub.call("PUT", "/proxy-settings", json={"default_proxy_id": default})
+    hub.computer()
+    body = {"provider": TOOL, "method": "browser"}
+
+    def proxy_of(**more: Any) -> str | None:
+        begun = hub.call("POST", "/sign-ins", status=201, json={**body, **more})
+        found = hub.row(begun["account_id"]).proxy_id
+        return str(found) if found else None
+
+    assert proxy_of() == default, "said nothing"
+    assert proxy_of(proxy_id=other) == other
+    assert proxy_of(proxy_id=None) is None, "said: none"
+    text = "https://relay.example.com/v1 sk-relay-0123456789abcdef"
+    [imported] = hub.call("POST", "/accounts/import", json={"text": text})["created"]
+    assert imported["proxy_id"] == default

@@ -18,6 +18,7 @@ class Category(enum.StrEnum):
     ALL_USED_UP = "all_used_up"
     SIGN_IN_NEEDED = "sign_in_needed"
     PROXY_PROBLEM = "proxy_problem"
+    TEMPORARY_WINDOW = "temporary_window"
     MEMBER_JOINED = "member_joined"
     MEMBERSHIP = "membership"
     ANNOUNCEMENT = "announcement"
@@ -42,6 +43,7 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.ALL_USED_UP: ("号池全部用完了", "附上最早什么时候恢复"),
     Category.SIGN_IN_NEEDED: ("账号需要重新登录", "官方登录失效，或者 API Key 不能用了"),
     Category.PROXY_PROBLEM: ("代理有问题", "代理连不上，或者出口换了国家"),
+    Category.TEMPORARY_WINDOW: ("临时窗口快到期了", "里面的文件一天后会删除，想留下就存到文件夹"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
     Category.MEMBERSHIP: ("你的角色变化", "管理员修改了你在这个工作区的角色"),
     Category.ANNOUNCEMENT: ("新公告", "管理员发布了给你看的公告"),
@@ -58,7 +60,7 @@ CHANNELS: dict[Category, frozenset[NotificationChannel]] = {
     Category.SYSTEM_UPDATE: frozenset({NotificationChannel.PUSH}),
 }
 
-FOR_EVERYONE = frozenset({Category.MEMBERSHIP, Category.ANNOUNCEMENT})
+FOR_EVERYONE = frozenset({Category.MEMBERSHIP, Category.ANNOUNCEMENT, Category.TEMPORARY_WINDOW})
 """Categories every member can get; the rest go to admins and owners, who look after the accounts."""
 
 FOR_SUPERADMINS = frozenset({Category.SYSTEM_UPDATE})

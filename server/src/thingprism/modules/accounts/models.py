@@ -39,8 +39,6 @@ class Account(Timestamped, Base):
     expires_on: Mapped[date | None]
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     note: Mapped[str] = mapped_column(String(500), default="")
-    projects: Mapped[list[str]] = mapped_column(JSON, default=list)
-    """Project folders that use this account by themselves; one folder has one account per provider."""
     options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     """The provider's own settings, checked by its ``options_model``. Nothing here reads them."""
 

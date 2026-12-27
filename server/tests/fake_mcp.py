@@ -6,7 +6,12 @@ import sys
 import time
 
 TOOLS = [
-    {"name": "read", "description": "Reads a page", "inputSchema": {"type": "object"}},
+    {
+        "name": "read",
+        "description": "Reads a page",
+        "inputSchema": {"type": "object"},
+        "annotations": {"readOnlyHint": True},
+    },
     {"name": "write", "title": "Write", "description": "Writes a page", "inputSchema": {"type": "object"}},
 ]
 
@@ -31,6 +36,16 @@ def main(mode: str) -> None:
         elif method == "tools/list":
             second = message["params"].get("cursor") == "2"
             result = {"tools": [TOOLS[1]]} if second else {"tools": [TOOLS[0]], "nextCursor": "2"}
+        elif method == "tools/call":
+            asked = message["params"]
+            if asked["arguments"].get("page") == "none":
+                error = {"code": -32050, "message": "There is no such page"}
+                print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "error": error}), flush=True)
+                continue
+            if asked["arguments"].get("page") == "crash":
+                raise SystemExit(4)
+            said = f"{asked['name']} {asked['arguments'].get('page')} pid={os.getpid()}"
+            result = {"content": [{"type": "text", "text": said}]}
         answer = {"jsonrpc": "2.0", "id": message["id"], "result": result}
         if mode == "refuses":
             answer = {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32000, "message": "no"}}

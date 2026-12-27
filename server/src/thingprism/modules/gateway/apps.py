@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -60,6 +61,14 @@ class Refused(Exception):
 # ------------------------------------------------------------------ letting one in
 
 
+def key_of(request: Request) -> str:
+    """The key, where each kind of client puts it."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        return token.strip()
+    return request.headers.get("x-api-key", "").strip()
+
+
 def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
     """Raises ``Refused``. Where the request comes from is checked after the key, so a stranger only
     learns that the key is wrong."""
@@ -70,14 +79,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
     )
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
-    settings = session.get(GatewaySettings, row.workspace_id)
-    if settings is not None and not settings.enabled:
-        raise Refused(reason("gateway_off"), 503)
-    if not workspace.has_feature(session, row.workspace_id, Feature.GATEWAY):
-        raise Refused(reason("gateway_no_feature"), 403)
-    scope = settings.scope if settings is not None else "local"
-    if not _from_inside(scope, client_ip):
-        raise Refused(reason("gateway_only_lan" if scope == "lan" else "gateway_only_local"), 403)
+    check_place(session, row.workspace_id, client_ip)
     return Caller(
         app_id=row.id,
         workspace_id=row.workspace_id,
@@ -87,6 +89,18 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         mcp=row.mcp,
         user_id=row.created_by,
     )
+
+
+def check_place(session: Session, workspace_id: uuid.UUID, client_ip: str | None) -> None:
+    """Whether this workspace answers requests from there at all. Raises ``Refused``."""
+    settings = session.get(GatewaySettings, workspace_id)
+    if settings is not None and not settings.enabled:
+        raise Refused(reason("gateway_off"), 503)
+    if not workspace.has_feature(session, workspace_id, Feature.GATEWAY):
+        raise Refused(reason("gateway_no_feature"), 403)
+    scope = settings.scope if settings is not None else "local"
+    if not _from_inside(scope, client_ip):
+        raise Refused(reason("gateway_only_lan" if scope == "lan" else "gateway_only_local"), 403)
 
 
 def _from_inside(scope: str, client_ip: str | None) -> bool:

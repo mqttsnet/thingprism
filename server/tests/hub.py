@@ -108,7 +108,7 @@ class Hub:
                 workspace_id=self.ws,
                 name=name,
                 kind="embedded" if embedded else "runner",
-                access="workspace" if embedded else "owner",
+                access="owner" if owner_id else "workspace",
                 owner_id=owner_id,
                 allow_view=True,
                 allow_run=True,
@@ -138,7 +138,6 @@ class Hub:
                 status="ok",
                 device_id=computer.id if computer else None,
                 tags=[],
-                projects=[],
                 options={},
                 **values,
             )

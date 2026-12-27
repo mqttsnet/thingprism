@@ -6,7 +6,9 @@ is ignored.
 
 The account exists before its sign-in does, because the device keeps the sign-in in the account's own
 directory. Until the first success it is a *draft*: in no list, in no pool, and removed when the
-sign-in is given up. An API key needs no device; it is tried here and is done or failed at once.
+sign-in is given up. An API key needs no device; it is tried here and is done or failed at once. Neither
+does ``window``: the vendor's own page is open in a window of ours, and whoever shows it says when
+somebody is signed in there (``page_state``).
 """
 
 import uuid
@@ -41,6 +43,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import service
 from .models import Account, SignIn
+from .ports import pools
 from .schemas import (
     AccountIn,
     AccountOut,
@@ -63,6 +66,8 @@ register_reasons(
         "sign_in_replaced": "已经开始了新的一次登录",
         "sign_in_other_account": "这次登录的是另一个账号，已经更新邮箱",
         "sign_in_already_added": "这个账号已经在列表里了",
+        "not_in_pool": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次",
+        "page_signed_out": ("官方网页上已经退出登录了", "Signed out on the official page"),
     }
 )
 
@@ -80,6 +85,8 @@ def start(
         raise Conflict("这一家不支持这种登录方式", code="sign_in_method_unsupported")
     if found.descriptor.needs_base_url and not data.base_url:
         raise AppError("请填写服务地址", code="base_url_missing")
+    if data.pool_id is not None:
+        pools().check(session, ctx.workspace_id, data.pool_id, found.id)
     old = service.get(session, ctx.workspace_id, data.account_id) if data.account_id else None
     name = found.descriptor.name
     with trace(
@@ -108,6 +115,9 @@ def start(
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
+        elif data.method == LoginMethod.WINDOW:
+            t.step("page", "等你在官方网页上登录")
+            sign_in.state = SignInState.WAITING_BROWSER.value
         else:
             t.step("device", "交给这台电脑上的官方程序")
             _send(session, sign_in, row, data, box)
@@ -118,8 +128,9 @@ def _account(
     session: Session, ctx: WorkspaceContext, found: Provider, data: SignInCreate, old: Account | None
 ) -> Account:
     """The login to sign in: the one named, another one of the same account, or a new account."""
-    api = found.descriptor.kind == ProviderKind.API
-    device_id = None if api else _device(session, ctx, data.device_id or (old.device_id if old else None))
+    device_id = None
+    if found.descriptor.kind != ProviderKind.API and data.method != LoginMethod.WINDOW:
+        device_id = _device(session, ctx, data.device_id or (old.device_id if old else None))
     row = None
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
@@ -134,7 +145,7 @@ def _account(
             found,
             method=data.method,
             name=data.name,
-            proxy_id=data.proxy_id,
+            proxy_id=service.chosen_proxy(session, ctx.workspace_id, data),
             device_id=device_id,
             draft=True,
             belongs_to=old,
@@ -260,7 +271,7 @@ def add_key(
             provider=data.provider,
             method=LoginMethod.API_KEY,
             name=data.name,
-            proxy_id=data.proxy_id,
+            proxy_id=service.chosen_proxy(session, ctx.workspace_id, data),
             pool_id=data.pool_id,
             api_key=data.api_key,
             base_url=data.base_url,
@@ -366,6 +377,30 @@ def progress(session: Session, _device: Any, ref: str | None, result: dict[str, 
         )
 
 
+def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: str | None = None) -> None:
+    """The official page of a chat login shows that somebody is, or that nobody is, signed in there."""
+    account = session.get(Account, account_id)
+    if account is None:
+        return
+    waiting = session.scalar(
+        select(SignIn).where(
+            SignIn.account_id == account_id,
+            SignIn.method == LoginMethod.WINDOW.value,
+            SignIn.state.not_in(_OVER),
+        )
+    )
+    if signed_in and waiting is not None:
+        ctx = workspace.member_context(session, waiting.workspace_id, waiting.started_by)
+        _done(session, ctx, waiting, account, Identity(plan=plan))
+    elif account.draft:
+        return  # nobody has signed in yet, or the sign-in was over before somebody did
+    elif signed_in:
+        account.plan = plan or account.plan
+        service.set_status(session, account, AccountStatus.OK)
+    elif account.status == AccountStatus.OK:
+        service.set_status(session, account, AccountStatus.NEEDS_LOGIN, reason("page_signed_out"))
+
+
 _WAITING = {
     SignInState.WAITING_BROWSER: "等你在官方登录页上登录",
     SignInState.WAITING_PASTE: "等你把登录后的内容贴回来",
@@ -398,7 +433,7 @@ def _done(
         row.plan = identity.plan or row.plan
     service.set_status(session, row, AccountStatus.OK)
     if first:
-        service.joined(session, ctx, row, pool_id=sign_in.pool_id)
+        message = service.joined(session, ctx, row, pool_id=sign_in.pool_id)
     audit.record(
         session,
         ctx,

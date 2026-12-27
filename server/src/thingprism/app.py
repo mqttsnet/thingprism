@@ -22,6 +22,7 @@ from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
+from thingprism.housekeeping import Housekeeper
 from thingprism.integrations.mail import Server, SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
 from thingprism.integrations.web import Outbound
@@ -34,6 +35,7 @@ from thingprism.modules.devices import runner_api
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.diagnostics import api as diagnostics_api
+from thingprism.modules.folders import api as folders_api
 from thingprism.modules.gateway import api as gateway_api
 from thingprism.modules.gateway.listener import GatewayListener
 from thingprism.modules.gateway.serving import Gateway
@@ -48,6 +50,7 @@ from thingprism.modules.logs import api as logs_api
 from thingprism.modules.logs import files as log_files
 from thingprism.modules.logs.keeper import LogKeeper
 from thingprism.modules.mcp import api as mcp_api
+from thingprism.modules.mcp.public import PublicServers
 from thingprism.modules.notifications import api as notifications_api
 from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.pools import api as pools_api
@@ -55,6 +58,7 @@ from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
 from thingprism.modules.toolkit import api as toolkit_api
 from thingprism.modules.toolkit import service as toolkit
+from thingprism.modules.toolkit.worker import SkillUpdates
 from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
@@ -95,8 +99,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.proxy_monitor,
             AccountKeeper(session_factory, box=box, transport=app.state.outbound.transport),
             InstanceKeeper(session_factory, box=box),
+            Housekeeper(session_factory),
             app.state.gateway_models,
             app.state.gateway_listener,
+            SkillUpdates(
+                session_factory, enabled=settings.update_check, transport=app.state.outbound.transport
+            ),
         ]
         if settings.embedded_runner:
             workers.append(EmbeddedRunners(session_factory, settings=settings))
@@ -108,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for worker in reversed(workers):
                 worker.stop()
             await app.state.gateway.close()
+            app.state.public_mcp.close()
             log_files.remove(technical)
 
     app = FastAPI(
@@ -129,7 +138,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.proxy_monitor = ProxyMonitor(session_factory, app.state.secret_box, settings.proxy_check_url)
     app.state.gateway = Gateway(session_factory, app.state.secret_box)
     app.state.gateway_models = ModelLists(session_factory, app.state.secret_box, app.state.gateway)
-    app.state.gateway_listener = GatewayListener(app, settings.port + 1, [gateway_api.protocol])
+    app.state.public_mcp = PublicServers.on_this_computer()
+    app.state.gateway_listener = GatewayListener(app, settings.port + 1, [gateway_api.protocol, mcp_api.door])
     app.state.outbound = Outbound()
     app.state.update_context = updates.Context(
         version=__version__,
@@ -138,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         enabled=settings.update_check,
         url=settings.update_url,
         transport=app.state.outbound.transport,
+        count_remote=devices.count_remote,
     )
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
@@ -166,6 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(proxies_api.router)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)
+    app.include_router(folders_api.router)  # before /instances/{instance_id}
     app.include_router(instances_api.router)
     app.include_router(gateway_api.router)
     app.include_router(gateway_api.protocol)
@@ -176,6 +188,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_api.admin)
     app.include_router(mcp_api.router)
     app.include_router(mcp_api.protocol)
+    app.include_router(mcp_api.door)
     app.include_router(updates_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():

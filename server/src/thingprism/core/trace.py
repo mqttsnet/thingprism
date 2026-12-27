@@ -136,6 +136,8 @@ class Hint:
 
 
 _hints: dict[str, Hint] = {}
+HINT = "hint/"
+"""A hint has a code of its own: under the failure's code the client would say the failure once more."""
 
 
 def register_hints(hints: Mapping[str, tuple[str, str | None]]) -> None:
@@ -143,6 +145,11 @@ def register_hints(hints: Mapping[str, tuple[str, str | None]]) -> None:
     failed with this code. A module registers the codes it raises when it is imported."""
     for code, (text, action) in hints.items():
         _hints[code] = Hint(text, action)
+
+
+def registered_hints() -> dict[str, str]:
+    """Code -> what to tell the user, for ``contracts/reasons.json``."""
+    return {f"{HINT}{code}": hint.text for code, hint in sorted(_hints.items())}
 
 
 def hint_for(code: str) -> Hint | None:
@@ -195,7 +202,7 @@ def event(
     current = _current.get()
     known = hint_for(reason.code if reason is not None else code)
     if hint is None and known is not None:
-        hint = Reason(code=(reason.code if reason else code)[:48], text=known.text)
+        hint = Reason(code=f"{HINT}{reason.code if reason else code}"[:48], text=known.text)
         action = action or known.action
     ev = LogEvent(
         trace_id=trace_id or (current.trace_id if current else new_trace_id()),

@@ -265,12 +265,14 @@ def test_every_protocol_is_answered_and_counted(desk: Desk) -> None:
     with desk.hub.session() as session:
         records = session.scalars(select(UsageRecord)).all()
         assert len(records) == 3 and {r.account_id for r in records} == {account}
-        assert sum(r.tokens is None if hasattr(r, "tokens") else 0 for r in records) in (0, 1)
+        # The answer without numbers is unknown, not zero.
+        assert sorted(r.known for r in records) == [False, True, True]
     # Nothing of what was said is kept anywhere.
     with desk.hub.session() as session:
-        for table in (GatewayRequest, UsageRecord, LogEventRow):
-            for row in session.scalars(select(table)):
-                assert "geheime" not in str(vars(row)) and "hallo" not in str(vars(row))
+        for table in (GatewayRequest, UsageRecord):
+            rows = session.scalars(select(table)).all()
+            assert len(rows) == 3
+            assert not any(word in str(vars(row)) for row in rows for word in ("geheime", "hallo"))
 
 
 def test_the_next_account_answers_when_one_fails(desk: Desk) -> None:
@@ -554,8 +556,11 @@ def test_keys_and_words_stay_out_of_the_log(desk: Desk, caplog: pytest.LogCaptur
         + json.dumps(desk.requests())
         + desk.hub.client.get(f"/api/workspaces/{desk.hub.workspace_id}/audit").text
     )
+    desk.hub.app.state.log_keeper.flush()
     with desk.hub.session() as session:
-        text += "".join(str(vars(row)) for row in session.scalars(select(LogEventRow)))
+        logged = [str(vars(row)) for row in session.scalars(select(LogEventRow))]
+    assert any("upstream_unauthorized" in row for row in logged)  # it did write something down
+    text += "".join(logged)
     for secret in (KEYS["openai"], KEYS["openrouter"], created["key"], "geheime frage"):
         assert secret not in text
 

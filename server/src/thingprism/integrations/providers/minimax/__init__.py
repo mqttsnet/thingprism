@@ -8,6 +8,6 @@ PROVIDER = api_vendor(
     name="MiniMax",
     vendor_id="minimax",
     order=300,
-    hosts=("api.minimaxi.com",),
+    hosts=("api.minimax.cn",),
     gateway=GATEWAY,
 )

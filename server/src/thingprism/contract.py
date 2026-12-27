@@ -8,6 +8,7 @@ list them.
     "low_week"        a reason, or the code of an error
     "instance.start"  an action in the log
     "step/proxy"      a step of an action, the same text wherever it is used
+    "hint/used_up"    what to do about a failure
 """
 
 import ast
@@ -15,6 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from thingprism.core import reasons
+from thingprism.core.trace import registered_hints
 
 PACKAGE = Path(__file__).parent
 STEP = "step/"
@@ -26,7 +28,7 @@ def codes() -> dict[str, dict[str, object]]:
     from thingprism.integrations.providers.registry import registry
 
     registry.all()  # and this one those of the vendors
-    texts = reasons.registered()
+    texts = reasons.registered() | registered_hints()
     for code, text in sorted(set(_from_source())):
         known = texts.setdefault(code, text)
         if known != text and code.startswith(STEP):

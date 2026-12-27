@@ -1,4 +1,12 @@
-"""Kimi (Moonshot AI) as an upstream of the gateway."""
+"""Kimi (Moonshot AI) as an upstream of the gateway.
+
+Read in its documentation (December 2026): its error types; that reasoning has to come back with
+tool calls; the levels ``low``, ``high`` and ``max``; that its thinking models refuse a
+``temperature``.
+
+Not confirmed, to be tried with a real key: the address of its Messages interface; the word
+"concurrency" in the message about too many requests at once.
+"""
 
 from collections.abc import Mapping
 from typing import Any

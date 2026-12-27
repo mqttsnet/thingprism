@@ -1,4 +1,13 @@
-"""Gemini as an upstream of the gateway, through Google's OpenAI-compatible interface and an API key."""
+"""Gemini as an upstream of the gateway, through Google's OpenAI-compatible interface and an API
+key.
+
+Read in its documentation (December 2026): the address; ``reasoning_effort`` from ``minimal`` to
+``high``, with thinking that newer models cannot switch off; the word for a missing signature and
+where a signature stands (in the pages of Vertex AI, which serves the same models).
+
+Not confirmed, to be tried with a real key: that this address takes that word as well; that its
+completion tokens leave the thinking out.
+"""
 
 import json
 from typing import Any
@@ -17,6 +26,7 @@ another model made it or the seal was lost on the way. Without either the reques
 class Google(Upstream):
     addresses = {"chat": "https://generativelanguage.googleapis.com/v1beta/openai"}  # noqa: RUF012
     efforts = ("minimal", "low", "medium", "high")
+    keeps_call_extras = True
 
     def prepare(self, protocol: Protocol, body: dict[str, Any], request: Request | None) -> dict[str, Any]:
         body = super().prepare(protocol, body, request)

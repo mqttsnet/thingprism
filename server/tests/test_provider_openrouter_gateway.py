@@ -22,7 +22,12 @@ def test_its_names_match_those_of_the_makers() -> None:
 
 
 def test_each_client_speaks_its_own_protocol() -> None:
-    assert ask(GATEWAY, "messages").url == "https://openrouter.ai/api/v1/messages"
+    claude = ask(GATEWAY, "messages", "anthropic/claude-opus-4.6")
+    assert claude.url == "https://openrouter.ai/api/v1/messages"
+    # That interface is only for Anthropic's models; the others are asked in chat.
+    other = ask(GATEWAY, "messages", "openai/gpt-5.5", output_config={"effort": "max"})
+    assert other.url == "https://openrouter.ai/api/v1/chat/completions"
+    assert other.body["reasoning_effort"] == "max"
     assert ask(GATEWAY, "responses").url == "https://openrouter.ai/api/v1/responses"
 
 

@@ -250,7 +250,10 @@ def test_a_failure_names_the_step_the_reason_and_what_helps(events: list[LogEven
     assert (step.step, step.state, step.level, step.code) == ("proxy", "failed", "error", "instance.start")
     assert step.reason == whole.reason == Reason(code="test_proxy_down", text="代理连不上")
     assert whole.text == "启动「商城后端」" and whole.state == "failed"
-    assert whole.hint == Reason(code="test_proxy_down", text="换一个代理") and whole.action == "change_proxy"
+    assert (
+        whole.hint == Reason(code="hint/test_proxy_down", text="换一个代理")
+        and whole.action == "change_proxy"
+    )
 
 
 def test_an_unexpected_error_keeps_its_words_out_of_the_sentence(events: list[LogEvent]) -> None:

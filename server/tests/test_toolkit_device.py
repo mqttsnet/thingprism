@@ -403,7 +403,8 @@ def test_a_server_gets_only_the_environment_it_is_given(monkeypatch: pytest.Monk
     monkeypatch.setenv("NAME", "from this process")
     assert probe(_python()).title == "fake"
     assert (
-        probe(_python(), env={"NAME": "from the shell", "PATH": os.environ["PATH"]}).title == "from the shell"
+        probe(_python(), environ={"NAME": "from the shell", "PATH": os.environ["PATH"]}).title
+        == "from the shell"
     )
 
 

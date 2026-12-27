@@ -1,4 +1,11 @@
-"""DeepSeek as an upstream of the gateway. It speaks all three protocols itself."""
+"""DeepSeek as an upstream of the gateway. It speaks all three protocols itself.
+
+Read in its documentation (December 2026): the three addresses; the levels ``low``, ``high`` and
+``max``; that with tools the reasoning has to come back with the history; the setup for Codex.
+
+Not confirmed, to be tried with a real key: that an empty text is enough where the reasoning was
+lost on the way.
+"""
 
 from typing import Any
 

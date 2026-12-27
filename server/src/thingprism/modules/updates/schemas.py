@@ -78,4 +78,6 @@ class UpdateStatus(BaseModel):
     """``latest`` is newer, but super admins chose to skip it."""
     downloads: list[UpdateDownload]
     """Desktop app only: the installers of ``latest`` for this system."""
+    remote_computers: int
+    """Other computers that run a part of ThingPrism of their own: they have to be updated as well."""
     release_page: str

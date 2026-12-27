@@ -26,6 +26,9 @@ def test_reasoning_comes_apart_from_the_text() -> None:
         (1008, "quota_exhausted"),
         (1026, "content_refused"),
         (2013, "bad_request"),
+        (2061, "forbidden"),
+        (2062, "rate_limited"),
+        (2067, "quota_exhausted"),
         (1000, "upstream_error"),
     ],
 )

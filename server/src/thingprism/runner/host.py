@@ -312,7 +312,8 @@ class Host:
         from thingprism.integrations.toolkit import device
 
         run = device.scan if command.kind is Kind.TOOLKIT_SCAN else device.apply
-        reply(run(self.machine().home, self.vendors.all(), command.payload))
+        machine = self.machine()
+        reply(run(machine.home, self.vendors.all(), command.payload, machine.environ))
 
     def _proxy_check(self, command: Command, reply: Reply) -> None:
         from thingprism.integrations.proxies import device

@@ -1,6 +1,6 @@
 """OpenAI behind the gateway."""
 
-from thingprism.integrations.providers.openai.gateway import GATEWAY
+from thingprism.integrations.providers.openai.gateway import GATEWAY, _effort
 
 from .vendor_gateway import CHAT, ask, says_done
 
@@ -16,6 +16,18 @@ def test_claude_code_reaches_it_through_responses() -> None:
     assert "temperature" not in sent.body and "max_output_tokens" in sent.body
     sent = ask(GATEWAY, "messages", "gpt-5.5", output_config={"effort": "max"})
     assert sent.body["reasoning"]["effort"] == "xhigh"
+    levels = {
+        ("gpt-6.1-sol", "none"): "low",
+        ("gpt-5.5", "none"): "none",
+        ("gpt-5.4", "minimal"): "low",
+        ("gpt-5", "max"): "high",
+        ("gpt-6.3-astra", "max"): "xhigh",
+    }
+    for (model, wanted), level in levels.items():
+        sent = ask(GATEWAY, "chat", model, reasoning_effort=wanted, script=None)
+        assert sent.url.endswith("/chat/completions")  # its own protocol is passed on untouched
+        assert sent.body["reasoning_effort"] == wanted
+        assert _effort(wanted, model) == level
     # The older models do not think, but can be steered.
     sent = ask(GATEWAY, "messages", "gpt-4.1", temperature=0.3)
     assert "reasoning" not in sent.body and sent.body["temperature"] == 0.3

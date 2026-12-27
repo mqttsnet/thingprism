@@ -203,6 +203,7 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
         "proxy_problem": False,
         "member_joined": True,
         "membership": True,
+        "temporary_window": True,
         "announcement": False,  # never by mail
         "system_update": False,  # the owner is a super admin; never by mail
     }
@@ -224,7 +225,11 @@ def test_members_choose_only_from_what_concerns_them(
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
 
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
-    assert [c["key"] for c in prefs["categories"]] == ["membership", "announcement"]
+    assert [c["key"] for c in prefs["categories"]] == [
+        "temporary_window",
+        "membership",
+        "announcement",
+    ]
 
 
 def test_failed_mail_is_retried_then_given_up(
@@ -322,3 +327,35 @@ def test_smtp_errors_become_messages_an_admin_can_act_on(monkeypatch: pytest.Mon
     built = mail.build(server, message)
     assert built["From"] == "me@example.com"
     assert [p.get_content_type() for p in built.iter_parts()] == ["text/plain", "text/html"]
+
+
+def test_others_hear_of_every_new_line_in_an_inbox(
+    app: FastAPI, client: TestClient, workspace_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from thingprism.modules.notifications import service
+
+    heard: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        service, "_on_notified", [lambda _s, row: heard.append((row.title, row.id is not None))]
+    )
+    tell_admins(app, workspace_id, Category.SIGN_IN_NEEDED, "「工作」需要重新登录")
+    assert heard == [("「工作」需要重新登录", True)]
+
+
+def test_what_is_still_unread_and_how_it_is_called(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    from thingprism.core.reasons import reason
+    from thingprism.modules.notifications import service
+
+    owner = uuid.UUID(client.get(f"/api/workspaces/{workspace_id}/members").json()[0]["user_id"])
+    with app.state.session_factory.begin() as session:
+        title = reason("note_update", version="0.2.0")
+        service.notify(session, uuid.UUID(workspace_id), [owner], Category.SIGN_IN_NEEDED, title=title)
+        [row] = session.query(service.Notification).all()
+        assert service.still_unread(session, [row.id, uuid.uuid4()]) == [row]
+        assert service.title_of(row, service.language_of("en")) == "ThingPrism 0.2.0 is available"
+        assert service.title_of(row, service.language_of("auto")) == "ThingPrism 0.2.0 可以更新了"
+        row.read_at = row.created_at
+        session.flush()
+        assert service.still_unread(session, [row.id]) == []

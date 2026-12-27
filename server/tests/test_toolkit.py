@@ -7,6 +7,7 @@ import threading
 import uuid
 import zipfile
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +17,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.core.db import utcnow
 from thingprism.core.redact import redact
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.toolkit import device
 from thingprism.integrations.toolkit.github import Place, read_address
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
+from thingprism.modules.logs.models import LogEventRow
 from thingprism.modules.toolkit.models import ToolkitItem
+from thingprism.modules.toolkit.worker import SkillUpdates
 from thingprism.runner.protocol import Ask, CommandResult
 
 from .conftest import add_member, login_as
@@ -197,10 +201,6 @@ def test_a_computer_that_is_off_says_so(hub: Hub, here: Working) -> None:
     _sync(hub)
     docs = _items(hub)["docs"]
     here.close()
-    from datetime import timedelta
-
-    from thingprism.core.db import utcnow
-
     here.computer.set(last_seen_at=utcnow() - timedelta(hours=1))
     refused = hub.refused("PUT", f"/toolkit/{docs['id']}/enabled", json={"provider": B, "enabled": True})
     assert refused["code"] == "device_offline" and not (here.home / ".codex/config.toml").exists()
@@ -365,6 +365,58 @@ def test_a_skill_from_github_and_its_next_version(hub: Hub, here: Working, githu
             hub.call("POST", "/toolkit/check", json={"kind": "skill", "text": text})["problem"]["code"]
             == code
         )
+
+
+def test_newer_versions_are_found_once_a_day(hub: Hub, here: Working, github: GitHub) -> None:
+    text = "https://github.com/example/skills/tree/main/skills/polish"
+    for share in (False, True):
+        body = {"kind": "skill", "text": text, "share": share}
+        hub.call("POST", "/toolkit", status=201, json=body)
+    found = SkillUpdates(hub.app.state.session_factory, transport=httpx2.MockTransport(github.handle))
+    now = utcnow()
+
+    def versions() -> list[str | None]:
+        with hub.session() as session:
+            return [row.update_to for row in session.scalars(select(ToolkitItem)) if row.origin]
+
+    github.asked.clear()
+    found.round(now)
+    assert versions() == [None, None] and len(github.asked) == 1  # one question for both
+    github.commit = "c" * 40
+    found.round(now + timedelta(hours=23))
+    assert versions() == [None, None] and len(github.asked) == 1
+    found.round(now + timedelta(hours=25))
+    assert versions() == ["c" * 7] * 2
+    item = _items(hub)["Polish"]
+    assert item["update_to"] == "c" * 7
+    assert hub.call("POST", f"/toolkit/{item['id']}/update")["update_to"] is None
+    assert not [url for url in github.asked[:2] if "codeload" in url]  # looking takes nothing down
+
+
+def test_github_that_refuses_is_left_in_peace(hub: Hub, here: Working, github: GitHub) -> None:
+    text = "https://github.com/example/skills/tree/main/skills/polish"
+    hub.call("POST", "/toolkit", status=201, json={"kind": "skill", "text": text})
+    asked: list[str] = []
+
+    def answers(status: int) -> SkillUpdates:
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            asked.append(str(request.url))
+            return httpx2.Response(status, json={})
+
+        return SkillUpdates(hub.app.state.session_factory, transport=httpx2.MockTransport(handle))
+
+    now = utcnow()
+    answers(403).round(now)
+    with hub.session() as session:
+        row = session.scalars(select(ToolkitItem).where(ToolkitItem.name == "polish")).one()
+        assert row.checked_at is None  # asked again next hour
+    answers(404).round(now)
+    answers(404).round(now)
+    assert len(asked) == 2
+    hub.app.state.log_keeper.flush()
+    with hub.session() as session:
+        codes = [row.code for row in session.scalars(select(LogEventRow))]
+    assert codes.count("toolkit.update_check_failed") == 1
 
 
 def test_a_skill_from_a_folder(hub: Hub, here: Working) -> None:

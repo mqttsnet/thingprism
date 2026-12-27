@@ -1,4 +1,12 @@
-"""Mistral as an upstream of the gateway."""
+"""Mistral as an upstream of the gateway.
+
+Read in its documentation (December 2026): the fields it knows, without ``stream_options``; it knows
+``reasoning_effort``, but not for which models, so it is not sent.
+
+Not confirmed, to be tried with a real key: that it refuses fields it does not know and counts
+tokens in every stream (reported by others); the nine letters or digits of an id (its own error
+message, as others quote it).
+"""
 
 import hashlib
 import re

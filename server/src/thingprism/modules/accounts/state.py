@@ -31,13 +31,16 @@ IN_USE = timedelta(minutes=10)
 
 register_reasons(
     {
-        "account_paused": "已停用",
-        "needs_login": "需要登录",
-        "never_signed_in": "还没有登录",
-        "subscription_ended": "订阅已经在 {date} 到期",
-        "cooling_down": "冷却中",
-        "used_up": "用完了",
-        "account_private": "它登录在别人的电脑上，只有本人能用",
+        "account_paused": ("已停用", "Paused"),
+        "needs_login": ("需要登录", "Needs to sign in"),
+        "never_signed_in": ("还没有登录", "Never signed in"),
+        "subscription_ended": ("订阅已经在 {date} 到期", "The subscription ended on {date}"),
+        "cooling_down": ("冷却中", "Resting"),
+        "used_up": ("用完了", "Used up"),
+        "account_private": (
+            "它登录在别人的电脑上，只有本人能用",
+            "It is signed in on someone else's computer, and only they can use it",
+        ),
         "note_sign_in_needed": ("「{name}」需要重新登录", "“{name}” needs to sign in again"),
         "note_quota_low": ("「{name}」只剩 {left}%", "“{name}” has {left}% left"),
     }

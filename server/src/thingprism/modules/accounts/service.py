@@ -10,7 +10,7 @@ happened to an account (``failed``, ``succeeded``, ``touch``, ``set_status``).
 """
 
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -47,6 +47,7 @@ from .cooldown import ErrorKind
 from .models import Account, AccountSettings
 from .ports import Pools, connect_pools, pools
 from .schemas import (
+    AccountIn,
     AccountLoginOut,
     AccountOut,
     AccountSettingsIO,
@@ -54,6 +55,7 @@ from .schemas import (
     AccountUpdate,
     QuotaOut,
     Share,
+    SignInCreate,
 )
 from .state import (
     AccountState,
@@ -170,6 +172,15 @@ def logins(session: Session, row: Account) -> list[Account]:
     )
 
 
+def statuses(session: Session, workspace_id: uuid.UUID) -> dict[str, dict[str, int]]:
+    """Provider -> status -> how many, for the diagnostics package."""
+    counts: dict[str, dict[str, int]] = {}
+    for row in _all(session, workspace_id):
+        found = counts.setdefault(row.provider, {})
+        found[row.status] = found.get(row.status, 0) + 1
+    return counts
+
+
 def _all(session: Session, workspace_id: uuid.UUID) -> list[Account]:
     return list(
         session.scalars(
@@ -277,7 +288,6 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 has_otp=first.otp_sealed is not None,
                 identity_hint=first.identity_hint,
                 environment_note=_environment(first, now),
-                projects=list(first.projects),
                 last_used_at=max((r.last_used_at for r in group if r.last_used_at), default=None),
                 created_at=first.created_at,
             )
@@ -459,6 +469,15 @@ def check_limit(session: Session, workspace_id: uuid.UUID) -> None:
         )
 
 
+def chosen_proxy(
+    session: Session, workspace_id: uuid.UUID, data: AccountIn | SignInCreate
+) -> uuid.UUID | None:
+    """The proxy named in a request. Not named at all: the workspace's default. ``null``: none, direct."""
+    if "proxy_id" in data.model_fields_set:
+        return data.proxy_id
+    return proxies.default_proxy(session, workspace_id)
+
+
 def new_name(session: Session, workspace_id: uuid.UUID, found: Provider) -> str:
     """``Codex``, then ``Codex 2``: what an account is called until somebody names it."""
     taken = {r.name for r in _all(session, workspace_id)}
@@ -473,12 +492,13 @@ def add(
     *,
     method: LoginMethod,
     name: str = "",
-    proxy_id: uuid.UUID | None = None,
+    proxy_id: uuid.UUID | None,
     device_id: uuid.UUID | None = None,
     draft: bool = False,
     belongs_to: Account | None = None,
 ) -> Account:
-    """A new login: an account of its own, or another login of ``belongs_to``."""
+    """A new login: an account of its own, or another login of ``belongs_to``. ``proxy_id`` has to be
+    given, so that no caller forgets to ask ``chosen_proxy``: an account goes direct only on purpose."""
     if belongs_to is None:
         check_limit(session, ctx.workspace_id)
         if proxy_id is not None:
@@ -493,7 +513,6 @@ def add(
         device_id=device_id,
         draft=draft,
         tags=[],
-        projects=[],
         options=_options(found, {}),
         status=AccountStatus.UNKNOWN.value,
     )
@@ -508,15 +527,22 @@ def add(
 
 def joined(
     session: Session, ctx: WorkspaceContext | None, row: Account, *, pool_id: uuid.UUID | None
-) -> None:
+) -> Reason | None:
     """The login works: it is in the list from now on, and in the pool chosen for it (unless whoever
-    chose it has left the workspace meanwhile)."""
+    chose it has left the workspace meanwhile). Returns why it could not go into that pool: the pool may
+    have changed while the user was signing in, and the sign-in counts all the same."""
     row.draft = False
     if row.kind != ProviderKind.API and use_of(row) == Use.WORK and _default(session, row) is None:
         row.is_default = True
     session.flush()
-    if pool_id is not None and ctx is not None:
-        pools().join(session, ctx, pool_id, row.id)
+    if pool_id is None or ctx is None:
+        return None
+    try:
+        with session.begin_nested():
+            pools().join(session, ctx, pool_id, row.id)
+    except AppError:
+        return reason("not_in_pool")
+    return None
 
 
 def keep_key(box: SecretBox, row: Account, api_key: str) -> None:
@@ -552,8 +578,6 @@ def update(
             data.share.mcp,
             data.share.history,
         )
-    if data.projects is not None:
-        _take_projects(session, row, data.projects)
     if data.options is not None:
         row.options = _options(provider(row.provider), data.options)
     if "base_url" in given and row.kind == ProviderKind.API:
@@ -583,20 +607,6 @@ def _pause(session: Session, ctx: WorkspaceContext, group: Sequence[Account], pa
         return
     _set_all(group, "paused", paused)
     _audit(session, ctx, "account.paused" if paused else "account.resumed", group[0])
-
-
-def _take_projects(session: Session, row: Account, folders: Sequence[str]) -> None:
-    """A folder uses one account per provider: naming it here takes it from the others."""
-    row.projects = list(folders)
-    for other in session.scalars(
-        select(Account).where(
-            Account.workspace_id == row.workspace_id,
-            Account.provider == row.provider,
-            Account.id != row.id,
-        )
-    ):
-        if kept := set(other.projects) & set(folders):
-            other.projects = [p for p in other.projects if p not in kept]
 
 
 def _options(found: Provider, values: dict[str, Any]) -> dict[str, Any]:
@@ -661,8 +671,28 @@ def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
     remove(session, row)
 
 
+RemovedHandler = Callable[[Session, Account], None]
+_removed: list[RemovedHandler] = []
+
+
+def on_removed(handler: RemovedHandler) -> RemovedHandler:
+    """``handler(session, row)`` before a login is deleted, for modules that keep something of it outside
+    the database. When a handler fails, the login stays, so that nothing of it is left behind unseen."""
+    _removed.append(handler)
+    return handler
+
+
+def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: str | None = None) -> None:
+    """See ``sign_ins.page_state``; here because other modules reach this one only through its service."""
+    from . import sign_ins  # it builds on this module
+
+    sign_ins.page_state(session, account_id, signed_in, plan)
+
+
 def remove(session: Session, row: Account) -> None:
     """Delete one login, here and on its computer."""
+    for handler in _removed:
+        handler(session, row)
     if row.device_id is not None and row.login_method != LoginMethod.EXISTING:
         # Nobody else has this sign-in; leaving it behind would leave a key to the account on the disk.
         devices.send(

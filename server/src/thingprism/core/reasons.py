@@ -47,9 +47,14 @@ def reason(code: str, **params: str | int) -> Reason:
 
 
 def in_language(given: Reason, language: str) -> str:
-    """The sentence in the reader's language, for what does not pass through the web app."""
-    english = _english.get(given.code) if language == "en" else None
-    return english.format(**given.params) if english is not None else given.text
+    """The sentence in the reader's language, for what does not pass through the web app. A reason stored
+    by an older version may lack a parameter or its code may be gone: then it stays as it was written."""
+    template = _english.get(given.code) if language == "en" else None
+    template = template or _texts.get(given.code)
+    try:
+        return template.format(**given.params) if template else given.text
+    except KeyError:
+        return given.text
 
 
 def registered() -> dict[str, str]:

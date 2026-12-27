@@ -1,5 +1,6 @@
 """OpenAI Chat Completions, the protocol most services and applications speak."""
 
+import json
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -149,7 +150,7 @@ class ChatCodec:
         return body
 
     def clean(self, body: dict[str, Any]) -> dict[str, Any]:
-        return body  # reasoning has no seal in this protocol
+        return body  # nothing here comes sealed from another protocol
 
     def only_counts(self, event: ServerEvent) -> bool:
         data = event.json() or {}
@@ -173,7 +174,9 @@ class ChatCodec:
         calls = items(message.get("tool_calls"))
         for index, call in enumerate(calls):
             function = mapping(call.get("function"))
-            yield CallStarted(index, text(call.get("id")) or new_id("call"), text(function.get("name")))
+            id = text(call.get("id")) or new_id("call")
+            yield from _extra_of(id, call)
+            yield CallStarted(index, id, text(function.get("name")))
             yield CallPiece(index, _arguments(function.get("arguments")))
         yield Finished(_finish(choice.get("finish_reason"), bool(calls)), self.usage_of(body))
 
@@ -327,8 +330,35 @@ def _write_assistant(parts: tuple[Part, ...]) -> dict[str, Any]:
     if thought := "\n\n".join(part.text for part in parts if isinstance(part, Thinking) and part.text):
         message["reasoning_content"] = thought
     if calls:
-        message["tool_calls"] = [_write_call(call) for call in calls]
+        extras = _extras(parts)
+        message["tool_calls"] = [_write_call(call) | extras.get(call.id, {}) for call in calls]
     return message
+
+
+# ------------------------------------------------------------------ what a service hangs on a call
+
+_EXTRA = "extra_content"
+"""Some services seal a call of a tool in this field and want it back with the history. A client of
+another protocol has no place for it, so it travels as hidden reasoning, which every client returns."""
+
+
+def _extra_of(id: str, call: dict[str, Any]) -> Iterator[ThinkingPiece]:
+    if extra := mapping(call.get(_EXTRA)):
+        yield ThinkingPiece(hidden=dumps({"call": id, _EXTRA: extra}), origin="chat")
+
+
+def _extras(parts: tuple[Part, ...]) -> dict[str, dict[str, Any]]:
+    """By the id of the call."""
+    found: dict[str, dict[str, Any]] = {}
+    for part in parts:
+        if isinstance(part, Thinking) and part.hidden and part.origin == "chat":
+            try:
+                data = mapping(json.loads(part.hidden))
+            except ValueError:
+                continue
+            if extra := mapping(data.get(_EXTRA)):
+                found[text(data.get("call"))] = {_EXTRA: extra}
+    return found
 
 
 def _write_call(call: ToolCall) -> dict[str, Any]:
@@ -413,6 +443,8 @@ class _Call:
     id: str
     name: str
     pieces: list[str] = field(default_factory=list)
+    extra: list[ThinkingPiece] = field(default_factory=list)
+    """What the service hung on it; it is passed on before the call."""
 
 
 class ChatReader:
@@ -465,9 +497,11 @@ class ChatReader:
         if place is None or known is None or (id and name and known.id != id):
             place = len(self._calls)
             known = _Call(id or new_id("call"), name)
+            known.extra = list(_extra_of(known.id, data))
             self._calls.append(known)
             self._places[index if index is not None else id] = place
             if place == 0:
+                yield from known.extra
                 yield CallStarted(0, known.id, known.name)
         piece = _arguments(function.get("arguments"))
         if piece and place == 0:
@@ -479,6 +513,7 @@ class ChatReader:
         if not self._started or not self._over:
             raise StreamBroken({"message": "the stream ended before the answer was complete"})
         for place, call in enumerate(self._calls[1:], start=1):
+            yield from call.extra
             yield CallStarted(place, call.id, call.name)
             yield CallPiece(place, "".join(call.pieces))
         yield Finished(_finish(self._reason, bool(self._calls)), self._usage)

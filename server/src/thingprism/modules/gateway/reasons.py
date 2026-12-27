@@ -14,7 +14,6 @@ register_reasons(
         "gateway_only_lan": "网关现在只接受同一个网络里的连接",
         "gateway_too_often": "请求太频繁，请过一会儿再试",
         "gateway_limit_reached": "这个应用本月的用量到了上限（{limit} tokens）",
-        "gateway_no_mcp": "这个应用没有开启 MCP",
         "gateway_no_feature": "这个工作区没有开通网关",
         # No account can answer.
         "gateway_no_accounts": "还没有可以用的 API Key，请先在账号里添加",

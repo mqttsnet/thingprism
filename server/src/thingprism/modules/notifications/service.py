@@ -12,9 +12,8 @@
 
 """
 
-import html
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
@@ -37,6 +36,7 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from . import letters
 from .models import (
     Announcement,
     AnnouncementRead,
@@ -246,12 +246,11 @@ def send_test(session: Session, ctx: WorkspaceContext, data: MailTest, box: Secr
         from_name=form.from_name.strip(),
     )
     workspace_name = workspace.workspace_name(session, ctx.workspace_id)
-    text = (
-        f"{ctx.user.display_name}，你好：\n\n"
-        f"这是工作区「{workspace_name}」的测试邮件。收到它，说明 ThingPrism 可以用这个邮件服务发信了。\n"
+    letter = letters.test(
+        letters.language_of(ctx.user.language), user=ctx.user.display_name, workspace=workspace_name
     )
     try:
-        mail.send(server, mail.Mail(to=data.to, subject=f"ThingPrism 测试邮件 · {workspace_name}", text=text))
+        mail.send(server, mail.Mail(to=data.to, subject=letter.subject, text=letter.text, html=letter.html))
     except mail.MailError as exc:
         raise MailFailed(exc.message, details={"reason": exc.code, "detail": exc.detail}) from None
     return MailTestResult(sent_to=data.to)
@@ -301,19 +300,14 @@ def queue_invitation(
     name = workspace.workspace_name(session, ctx.workspace_id)
     link = f"{row.site_url}/invite/{token}"
     days = max(1, round((expires_at - utcnow()) / timedelta(days=1)))
-    role_label = ROLE_LABELS[role]
-    inviter = ctx.user.display_name
-    text = (
-        f"你好：\n\n{inviter} 邀请你以「{role_label}」的身份加入 ThingPrism 工作区「{name}」。\n\n"
-        f"打开这个链接接受邀请：\n{link}\n\n"
-        f"链接 {days} 天内有效，只能使用一次。如果你不认识邀请人，忽略这封邮件即可。\n"
-    )
-    body = (
-        "<p>你好：</p>"
-        f"<p>{_e(inviter)} 邀请你以「{_e(role_label)}」的身份加入 ThingPrism 工作区「{_e(name)}」。</p>"
-        f'<p><a href="{_e(link)}" style="{BUTTON}">接受邀请</a></p>'
-        f'<p style="{MUTED}">链接 {days} 天内有效，只能使用一次。'
-        f"如果你不认识邀请人，忽略这封邮件即可。<br>{_e(link)}</p>"
+    # Whoever is invited has no account yet, so nobody knows their language: the inviter's is the best guess.
+    letter = letters.invitation(
+        letters.language_of(ctx.user.language),
+        inviter=ctx.user.display_name,
+        workspace=name,
+        role=role,
+        link=link,
+        days=days,
     )
     session.add(
         OutboundMail(
@@ -321,9 +315,9 @@ def queue_invitation(
             to_address=email,
             kind="invitation",
             ref_id=invitation_id,
-            subject=f"{inviter} 邀请你加入 ThingPrism 工作区「{name}」"[:200],
-            body_text=text,
-            body_html=_page(body),
+            subject=letter.subject,
+            body_text=letter.text,
+            body_html=letter.html,
         )
     )
     session.flush()
@@ -415,6 +409,34 @@ def _said(title: Reason, detail: Reason | None) -> dict[str, Any]:
     }
 
 
+def still_unread(session: Session, ids: Collection[uuid.UUID]) -> list[Notification]:
+    """Those of the notifications that nobody has read, deleted or let expire since."""
+    return list(
+        session.scalars(
+            select(Notification).where(Notification.id.in_(set(ids)), Notification.read_at.is_(None))
+        )
+    )
+
+
+def title_of(row: Notification, language: str) -> str:
+    """Its title in a language of ``language_of``, for a way that does not pass through the web app."""
+    return letters.sentence(row.title, row.title_reason, language)
+
+
+language_of = letters.language_of
+
+
+NotifiedHandler = Callable[[Session, Notification], None]
+_on_notified: list[NotifiedHandler] = []
+
+
+def on_notified(handler: NotifiedHandler) -> NotifiedHandler:
+    """``handler(session, notification)`` for every new line in somebody's inbox, in the transaction that
+    writes it: another way to reach that person starts here."""
+    _on_notified.append(handler)
+    return handler
+
+
 def notify(
     session: Session,
     workspace_id: uuid.UUID,
@@ -440,17 +462,20 @@ def notify(
     prefs = _preferences(session, workspace_id, set(people)) if by_mail else {}
     link = link[:300]
     for user_id in people:
-        session.add(
-            Notification(
-                workspace_id=workspace_id,
-                user_id=user_id,
-                category=category.value,
-                level=level,
-                **_said(title, detail),
-                link=link,
-                ref_id=ref_id,
-            )
+        row = Notification(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            category=category.value,
+            level=level,
+            **_said(title, detail),
+            link=link,
+            ref_id=ref_id,
         )
+        session.add(row)
+        if _on_notified:
+            session.flush()
+            for handler in _on_notified:
+                handler(session, row)
         if by_mail and category.value not in _muted(prefs.get(user_id), NotificationChannel.EMAIL):
             session.add(
                 NotificationEvent(
@@ -1019,66 +1044,6 @@ def delete_system_announcement(session: Session, announcement_id: uuid.UUID) -> 
 
 # ---------------------------------------------------------------- digests and sending
 
-BUTTON = (
-    "display:inline-block;padding:10px 18px;border-radius:8px;background:#FB9678;color:#ffffff;"
-    "text-decoration:none;font-weight:600"
-)
-MUTED = "color:#6b7280;font-size:13px"
-
-
-def _e(text: str) -> str:
-    return html.escape(text, quote=True)
-
-
-def _page(body: str) -> str:
-    return (
-        '<!doctype html><html><body style="margin:0;padding:24px;background:#f6f7f9;'
-        "font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif;"
-        'color:#1f2937">'
-        '<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px">'
-        f"{body}"
-        f'<p style="{MUTED};margin-top:24px">这封邮件由 ThingPrism 发送。</p></div></body></html>'
-    )
-
-
-def _digest(
-    site: str,
-    workspace_id: uuid.UUID,
-    workspace_name: str,
-    user_name: str,
-    events: list[NotificationEvent],
-    more: int,
-) -> tuple[str, str, str]:
-    total = len(events) + more
-    subject = events[0].title if total == 1 else f"{total} 件事需要你留意"
-    subject = f"[{workspace_name}] {subject}"[:200]
-    lines = [f"{user_name}，你好：", "", f"工作区「{workspace_name}」有 {total} 件事需要你留意：", ""]
-    items = []
-    for event in events:
-        url = f"{site}{event.link}" if site and event.link else ""
-        lines.append(f"• {event.title}")
-        if event.detail:
-            lines.append(f"  {event.detail}")
-        if url:
-            lines.append(f"  {url}")
-        lines.append("")
-        title = f'<a href="{_e(url)}" style="color:#1f2937">{_e(event.title)}</a>' if url else _e(event.title)
-        detail = f'<div style="{MUTED}">{_e(event.detail)}</div>' if event.detail else ""
-        items.append(f'<li style="margin:0 0 12px">{title}{detail}</li>')
-    if more:
-        lines += [f"还有 {more} 件，打开 ThingPrism 查看。", ""]
-        items.append(f'<li style="{MUTED}">还有 {more} 件，打开 ThingPrism 查看。</li>')
-    prefs = f"{site}/w/{workspace_id}/settings/notifications" if site else ""
-    lines.append("不想收某类提醒，可以在「设置 → 通知」里关掉" + (f"：{prefs}" if prefs else "。"))
-    body = (
-        f"<p>{_e(user_name)}，你好：</p><p>工作区「{_e(workspace_name)}」有 {total} 件事需要你留意：</p>"
-        f'<ul style="padding-left:18px">{"".join(items)}</ul>'
-        f'<p style="{MUTED}">不想收某类提醒，可以在'
-        + (f'<a href="{_e(prefs)}" style="color:#6b7280">「设置 → 通知」</a>' if prefs else "「设置 → 通知」")
-        + "里关掉。</p>"
-    )
-    return subject, "\n".join(lines) + "\n", _page(body)
-
 
 def compose_digests(session: Session, now: datetime, delay: timedelta) -> int:
     """One mail per member whose oldest waiting event is ``delay`` old. Returns how many mails."""
@@ -1108,13 +1073,14 @@ def compose_digests(session: Session, now: datetime, delay: timedelta) -> int:
             ).all()
         )
         shown, more = events[:DIGEST_LIMIT], max(0, len(events) - DIGEST_LIMIT)
-        subject, text, body = _digest(
-            settings.site_url,
-            workspace_id,
-            workspace.workspace_name(session, workspace_id),
-            user.display_name,
-            shown,
-            more,
+        letter = letters.digest(
+            letters.language_of(user.language),
+            site=settings.site_url,
+            workspace_id=workspace_id,
+            workspace=workspace.workspace_name(session, workspace_id),
+            user=user.display_name,
+            events=[letters.Event(e.title, e.title_reason, e.detail, e.detail_reason, e.link) for e in shown],
+            more=more,
         )
         with session.begin_nested() as nested:
             message = OutboundMail(
@@ -1122,9 +1088,9 @@ def compose_digests(session: Session, now: datetime, delay: timedelta) -> int:
                 user_id=user_id,
                 to_address=user.email,
                 kind="digest",
-                subject=subject,
-                body_text=text,
-                body_html=body,
+                subject=letter.subject,
+                body_text=letter.text,
+                body_html=letter.html,
                 next_attempt_at=now,
             )
             session.add(message)

@@ -485,13 +485,6 @@
             ],
             "title": "Pool Id"
           },
-          "projects": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Projects",
-            "type": "array"
-          },
           "provider": {
             "title": "Provider",
             "type": "string"
@@ -593,7 +586,6 @@
           "has_otp",
           "identity_hint",
           "environment_note",
-          "projects",
           "last_used_at",
           "created_at"
         ],
@@ -753,21 +745,6 @@
               }
             ],
             "title": "Plan"
-          },
-          "projects": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 100,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projects"
           },
           "proxy_id": {
             "anyOf": [
@@ -1698,6 +1675,7 @@
           "all_used_up",
           "sign_in_needed",
           "proxy_problem",
+          "temporary_window",
           "member_joined",
           "membership",
           "announcement",
@@ -2412,6 +2390,41 @@
         ],
         "title": "Feature",
         "type": "string"
+      },
+      "FolderAccountOut": {
+        "description": "Exactly one of the two.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "pool_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Id"
+          }
+        },
+        "required": [
+          "account_id",
+          "pool_id"
+        ],
+        "title": "FolderAccountOut",
+        "type": "object"
       },
       "GatewayAddresses": {
         "description": "Where applications reach it. ``/v1`` and ``/mcp`` come after it.",
@@ -5487,21 +5500,6 @@
             ],
             "title": "On Low"
           },
-          "projects": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 100,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projects"
-          },
           "provider": {
             "anyOf": [
               {
@@ -5939,13 +5937,6 @@
             ],
             "title": "Pinned Account Id"
           },
-          "projects": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Projects",
-            "type": "array"
-          },
           "provider": {
             "anyOf": [
               {
@@ -6021,7 +6012,6 @@
           "when_empty",
           "sticky",
           "pinned_account_id",
-          "projects",
           "members",
           "remaining",
           "next_account_id",
@@ -6090,21 +6080,6 @@
               }
             ],
             "title": "On Low"
-          },
-          "projects": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 100,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projects"
           },
           "sticky": {
             "anyOf": [
@@ -6207,7 +6182,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 9,
+                "maxItems": 10,
                 "type": "array"
               },
               {
@@ -6222,7 +6197,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 9,
+                "maxItems": 10,
                 "type": "array"
               },
               {
@@ -10216,6 +10191,10 @@
             "title": "Release Page",
             "type": "string"
           },
+          "remote_computers": {
+            "title": "Remote Computers",
+            "type": "integer"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "boolean"
@@ -10252,6 +10231,7 @@
           "update_available",
           "skipped",
           "downloads",
+          "remote_computers",
           "release_page"
         ],
         "title": "UpdateStatus",
@@ -24718,6 +24698,315 @@
           }
         },
         "summary": "Create Instance",
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/instances/defaults": {
+      "delete": {
+        "description": "不再记住",
+        "operationId": "forgetFolderAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Provider",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Forget Folder Account",
+        "tags": [
+          "instances"
+        ]
+      },
+      "get": {
+        "description": "``null``: nothing is remembered, or it cannot be used now.",
+        "operationId": "getFolderAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Provider",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FolderAccountOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getfolderaccount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Folder Account",
         "tags": [
           "instances"
         ]

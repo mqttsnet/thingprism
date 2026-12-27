@@ -1,5 +1,6 @@
 """One change for many accounts, and accounts in bulk from text and back."""
 
+import contextlib
 import uuid
 
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from thingprism.integrations.providers.base import LoginMethod, ProviderKind
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import keeper, service, sign_ins, transfer
@@ -107,22 +109,31 @@ def refresh(
             keeper.ask(session, login, box, utcnow())
 
 
+def _known_keys(session: Session, workspace_id: uuid.UUID, box: SecretBox) -> set[str]:
+    """The keys that are there already. One that cannot be opened any more (the secret key of the server
+    has changed) is nobody's double."""
+    keys: set[str] = set()
+    for row in service.api_accounts(session, workspace_id):
+        with contextlib.suppress(AppError):
+            keys.add(service.secret(session, box, row.id))
+    return keys
+
+
 def import_text(session: Session, ctx: WorkspaceContext, text: str, box: SecretBox) -> AccountImportResult:
     """Add what can be read from ``text``. A key that is there already is not added twice."""
     created: list[Account] = []
     skipped: list[ImportSkipped] = []
-    keys = {
-        service.secret(session, box, r.id)
-        for r in service.api_accounts(session, ctx.workspace_id)
-        if r.secret_sealed
-    }
+    keys = _known_keys(session, ctx.workspace_id, box)
+    proxy_id = proxies.default_proxy(session, ctx.workspace_id)
     for row in transfer.read(text, registry.all()):
         problem = row.problem or (reason("import_twice") if row.api_key in keys else None)
         if problem is not None or row.provider is None:
             skipped.append(ImportSkipped(line=row.line, reason=problem or reason("import_unknown_provider")))
             continue
         try:
-            account = service.add(session, ctx, row.provider, method=LoginMethod.API_KEY, name=row.name)
+            account = service.add(
+                session, ctx, row.provider, method=LoginMethod.API_KEY, name=row.name, proxy_id=proxy_id
+            )
         except AppError as exc:
             skipped.append(ImportSkipped(line=row.line, reason=as_reason(exc)))
             continue

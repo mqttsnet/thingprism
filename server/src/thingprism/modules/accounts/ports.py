@@ -14,6 +14,10 @@ class Pools(Protocol):
         """Account -> its pool."""
         ...
 
+    def check(self, session: Session, workspace_id: uuid.UUID, pool_id: uuid.UUID, provider: str) -> None:
+        """Raises unless the pool is there and takes accounts of this provider."""
+        ...
+
     def join(
         self, session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, account_id: uuid.UUID
     ) -> None:

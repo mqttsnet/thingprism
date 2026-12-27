@@ -7,6 +7,7 @@ from thingprism.core.db import Base
 from thingprism.modules.accounts import models as accounts_models
 from thingprism.modules.audit import models as audit_models
 from thingprism.modules.devices import models as devices_models
+from thingprism.modules.folders import models as folders_models
 from thingprism.modules.gateway import models as gateway_models
 from thingprism.modules.identity import models as identity_models
 from thingprism.modules.instances import models as instances_models
@@ -25,6 +26,7 @@ __all__ = [
     "accounts_models",
     "audit_models",
     "devices_models",
+    "folders_models",
     "gateway_models",
     "identity_models",
     "instances_models",

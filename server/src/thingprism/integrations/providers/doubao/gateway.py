@@ -1,4 +1,9 @@
-"""Doubao (Volcano Ark) as an upstream of the gateway."""
+"""Doubao (Volcano Ark) as an upstream of the gateway.
+
+Not confirmed, to be tried with a real key: everything here. Its documentation could not be opened,
+only a summary of the page about errors: that has the names used below, though ``QuotaExceeded``
+stands only in some copies of it. The addresses, Responses and ``thinking`` are from memory.
+"""
 
 import re
 from collections.abc import Mapping

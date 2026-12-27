@@ -3,6 +3,7 @@ what it reports, API keys that are tried first, and what is left behind when som
 
 import json
 import uuid
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -10,6 +11,9 @@ import pytest
 from sqlalchemy import func, select
 
 from thingprism.core.db import utcnow
+from thingprism.integrations.providers.base import Descriptor, LoginMethod, Provider, ProviderKind, Use
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts import sign_ins
 from thingprism.modules.accounts.models import Account, SignIn
 from thingprism.modules.accounts.service import provider
@@ -307,3 +311,97 @@ def test_the_computer_gets_the_proxy_and_the_log_does_not(hub: Hub) -> None:
         hub.call("GET", "/accounts"),
     ]
     assert PROXY_PASSWORD not in json.dumps(shown, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- on the vendor's own page
+
+
+@pytest.fixture
+def chat() -> Iterator[str]:
+    """A provider of chat accounts: an official page in a window of ours."""
+    descriptor = Descriptor(
+        id="test_chat",
+        name="Chat",
+        vendor_id=provider(TOOL).descriptor.vendor_id,
+        kind=ProviderKind.WEB,
+        use=Use.CHAT,
+        login_methods=(LoginMethod.WINDOW,),
+    )
+    found = registry._load()
+    found[descriptor.id] = Provider(descriptor=descriptor)
+    yield descriptor.id
+    del found[descriptor.id]
+
+
+def page(hub: Hub, account_id: str, signed_in: bool, plan: str | None = None) -> None:
+    with hub.session() as session:
+        accounts.page_state(session, uuid.UUID(account_id), signed_in, plan)
+
+
+def test_signing_in_on_a_page_needs_no_computer(hub: Hub, chat: str) -> None:
+    begun = start(hub, provider=chat, method="window")
+    assert (begun["state"], hub.call("GET", "/accounts")) == ("waiting_browser", [])
+    page(hub, begun["account_id"], False)
+    assert hub.call("GET", f"/sign-ins/{begun['id']}")["state"] == "waiting_browser"
+
+    page(hub, begun["account_id"], True, "Plus")
+
+    assert hub.call("GET", f"/sign-ins/{begun['id']}")["state"] == "done"
+    [account] = hub.call("GET", "/accounts")
+    assert (account["use"], account["status"], account["plan"]) == ("chat", "ok", "Plus")
+    assert (account["is_default"], account["pool_id"]) == (False, None)
+
+
+def test_a_page_that_is_signed_out_is_noticed_and_signed_in_again(hub: Hub, chat: str) -> None:
+    account_id = start(hub, provider=chat, method="window")["account_id"]
+    page(hub, account_id, True, "Plus")
+    page(hub, account_id, False)
+    [account] = hub.call("GET", "/accounts")
+    assert (account["status"], account["status_reason"]["code"]) == ("needs_login", "page_signed_out")
+    page(hub, account_id, True)
+    [account] = hub.call("GET", "/accounts")
+    assert (account["status"], account["plan"]) == ("ok", "Plus"), "without a sign-in of ours too"
+
+
+def test_a_page_sign_in_that_was_given_up_adds_nothing(hub: Hub, chat: str) -> None:
+    begun = start(hub, provider=chat, method="window")
+    hub.call("DELETE", f"/sign-ins/{begun['id']}", status=204)
+    page(hub, begun["account_id"], True)
+    assert hub.call("GET", "/accounts") == [] and rows(hub, Account) == 0
+    late = start(hub, provider=chat, method="window")
+    with hub.session() as session:
+        sign_ins.sweep(session, utcnow() + timedelta(minutes=16))
+    page(hub, late["account_id"], True)
+    assert hub.call("GET", "/accounts") == [], "an end is final"
+
+
+# ---------------------------------------------------------------- into a pool
+
+
+def test_a_pool_that_does_not_fit_is_refused_at_once(hub: Hub, chat: str) -> None:
+    hub.computer()
+    pool = hub.call("POST", "/pools", status=201, json={"name": "池", "provider": OTHER_TOOL})
+    for body in (
+        {"provider": TOOL, "method": "browser", "pool_id": pool["id"]},
+        {"provider": chat, "method": "window", "pool_id": pool["id"]},
+    ):
+        assert hub.refused("POST", "/sign-ins", json=body)["code"] == "pool_other_provider"
+    assert rows(hub, Account) == rows(hub, SignIn) == 0
+
+
+def test_a_pool_that_is_gone_meanwhile_does_not_cost_the_sign_in(hub: Hub) -> None:
+    hub.computer()
+    pool = hub.call("POST", "/pools", status=201, json={"name": "池", "provider": TOOL})
+    begun = start(hub, pool_id=pool["id"])
+    hub.call("DELETE", f"/pools/{pool['id']}", status=204)
+    done = report(hub, begun, "done", identity={"email": "a@example.com"})
+    assert (done["state"], done["message"]["code"]) == ("done", "not_in_pool")
+    assert hub.call("GET", "/accounts")[0]["pool_id"] is None
+
+
+def test_what_others_keep_of_a_login_goes_with_it(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    heard: list[str] = []
+    monkeypatch.setattr(accounts, "_removed", [lambda _session, row: heard.append(row.name)])
+    account = hub.account("甲")
+    hub.call("DELETE", f"/accounts/{account}", status=204)
+    assert heard == ["甲"]

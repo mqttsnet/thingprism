@@ -285,6 +285,10 @@
     "params": [],
     "text": "排在最前"
   },
+  "folder_not_absolute": {
+    "params": [],
+    "text": "请填写完整的文件夹路径"
+  },
   "forbidden": {
     "params": [],
     "text": "被拒绝访问，先停用一会儿"
@@ -413,6 +417,398 @@
   "gateway_wrong_pool": {
     "params": [],
     "text": "网关只能用 API Key 的号池"
+  },
+  "hint/account_elsewhere": {
+    "params": [],
+    "text": "在这台电脑上登录这个账号，或者换一个账号"
+  },
+  "hint/account_in_use": {
+    "params": [],
+    "text": "关掉它的窗口，再试一次"
+  },
+  "hint/account_limit": {
+    "params": [],
+    "text": "请管理员提高这个工作区的账号上限"
+  },
+  "hint/account_not_found": {
+    "params": [],
+    "text": "刷新一下列表"
+  },
+  "hint/account_paused": {
+    "params": [],
+    "text": "在账号里重新启用它"
+  },
+  "hint/account_private": {
+    "params": [],
+    "text": "请对方把它放进授权给你的号池"
+  },
+  "hint/all_used_up": {
+    "params": [],
+    "text": "等最早的那个恢复，或者加一个账号"
+  },
+  "hint/api_key_missing": {
+    "params": [],
+    "text": "粘贴 API Key 再保存"
+  },
+  "hint/api_key_refused": {
+    "params": [],
+    "text": "重新复制 API Key"
+  },
+  "hint/args_unreadable": {
+    "params": [],
+    "text": "在窗口设置里改一下启动参数"
+  },
+  "hint/claude_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
+  },
+  "hint/command_unreadable": {
+    "params": [],
+    "text": "把两边的 ThingPrism 更新到同一个版本"
+  },
+  "hint/computer_error": {
+    "params": [],
+    "text": "再试一次；还不行就导出日志发给维护者"
+  },
+  "hint/conversation_not_shared": {
+    "params": [],
+    "text": "开新对话"
+  },
+  "hint/conversation_open": {
+    "params": [],
+    "text": "去那个窗口里继续，或者开新对话"
+  },
+  "hint/cooling_down": {
+    "params": [],
+    "text": "等它恢复，或者换一个账号"
+  },
+  "hint/device_code_off": {
+    "params": [],
+    "text": "在 ChatGPT 网页的「设置 → 安全」里打开它，或者换一种登录方式"
+  },
+  "hint/device_newer": {
+    "params": [],
+    "text": "两边都更新到最新版本"
+  },
+  "hint/device_not_allowed": {
+    "params": [],
+    "text": "在那台电脑的 ThingPrism 里打开这项允许"
+  },
+  "hint/device_offline": {
+    "params": [],
+    "text": "在那台电脑上打开 ThingPrism，然后再试"
+  },
+  "hint/device_private": {
+    "params": [],
+    "text": "请它的主人在「电脑」里改成工作区可用"
+  },
+  "hint/device_restarted": {
+    "params": [],
+    "text": "再试一次"
+  },
+  "hint/device_silent": {
+    "params": [],
+    "text": "看看那台电脑是不是睡着了，然后再试"
+  },
+  "hint/forbidden": {
+    "params": [],
+    "text": "检查这个账号和代理，过一会儿会再试"
+  },
+  "hint/gateway_all_tried": {
+    "params": [],
+    "text": "看看这次请求的记录里每个账号的原因"
+  },
+  "hint/gateway_limit_reached": {
+    "params": [],
+    "text": "在网关里提高这个应用的上限，或者等下个月"
+  },
+  "hint/gateway_model_off": {
+    "params": [],
+    "text": "在网关的模型里打开它"
+  },
+  "hint/gateway_model_unknown": {
+    "params": [],
+    "text": "在网关的模型里看看有哪些名字，或者给它起个别名"
+  },
+  "hint/gateway_no_accounts": {
+    "params": [],
+    "text": "在账号里添加一个 API Key"
+  },
+  "hint/gateway_port_busy": {
+    "params": [],
+    "text": "关掉占用端口的程序，再重新打开网关"
+  },
+  "hint/key_rejected": {
+    "params": [],
+    "text": "换一个 API Key"
+  },
+  "hint/key_unreadable": {
+    "params": [],
+    "text": "重新填写这个 API Key"
+  },
+  "hint/mcp_needs_login": {
+    "params": [],
+    "text": "登录后再测试一次"
+  },
+  "hint/mcp_not_started": {
+    "params": [],
+    "text": "在终端里运行同一条命令，看看缺少什么"
+  },
+  "hint/mcp_read_only": {
+    "params": [],
+    "text": "新建一个可修改的令牌"
+  },
+  "hint/mcp_server_failed": {
+    "params": [],
+    "text": "在技能 · MCP 页面里测试它"
+  },
+  "hint/needs_login": {
+    "params": [],
+    "text": "重新登录这个账号"
+  },
+  "hint/never_signed_in": {
+    "params": [],
+    "text": "先登录这个账号"
+  },
+  "hint/no_terminal": {
+    "params": [],
+    "text": "安装一个终端，例如 GNOME 终端或 xterm"
+  },
+  "hint/none_available": {
+    "params": [],
+    "text": "看看每个账号被跳过的原因"
+  },
+  "hint/original_open": {
+    "params": [],
+    "text": "退出已经打开的那个程序，再试一次"
+  },
+  "hint/others_not_closed": {
+    "params": [],
+    "text": "退出其他窗口之后再试一次；登录好以后就能同时打开几个"
+  },
+  "hint/paste_code_refused": {
+    "params": [],
+    "text": "重新开始登录，整段复制验证码"
+  },
+  "hint/pinned_missing": {
+    "params": [],
+    "text": "取消固定，或者重新选一个"
+  },
+  "hint/pinned_unavailable": {
+    "params": [],
+    "text": "取消固定，或者处理好这个账号"
+  },
+  "hint/pool_empty": {
+    "params": [],
+    "text": "先往号池里加账号"
+  },
+  "hint/pool_limit_reached": {
+    "params": [],
+    "text": "下个月会重新计算，或者请管理员提高上限"
+  },
+  "hint/pool_not_granted": {
+    "params": [],
+    "text": "请管理员把这个号池授权给你"
+  },
+  "hint/port_busy": {
+    "params": [],
+    "text": "关掉其他正在登录的窗口，再重新开始"
+  },
+  "hint/proxy_auth": {
+    "params": [],
+    "text": "重新填写代理的用户名和密码"
+  },
+  "hint/proxy_down": {
+    "params": [],
+    "text": "换一个代理，或者等它恢复"
+  },
+  "hint/proxy_exit_moved": {
+    "params": [],
+    "text": "确认新的出口没有问题，或者换一个代理"
+  },
+  "hint/proxy_password_unreadable": {
+    "params": [],
+    "text": "重新填写代理密码"
+  },
+  "hint/proxy_protocol": {
+    "params": [],
+    "text": "在代理设置里换一种类型再检测"
+  },
+  "hint/proxy_timeout": {
+    "params": [],
+    "text": "稍后再试；一直这样就换一个代理"
+  },
+  "hint/proxy_tls": {
+    "params": [],
+    "text": "向代理的提供方确认证书，或者改用别的类型"
+  },
+  "hint/proxy_unreachable": {
+    "params": [],
+    "text": "看看代理程序是否在运行，地址和端口有没有写错"
+  },
+  "hint/relay_ended": {
+    "params": [],
+    "text": "关掉窗口重新打开"
+  },
+  "hint/relay_not_started": {
+    "params": [],
+    "text": "再试一次；还不行就检查这个代理"
+  },
+  "hint/sign_in_declined": {
+    "params": [],
+    "text": "重新开始，在登录页上点同意"
+  },
+  "hint/sign_in_failed": {
+    "params": [],
+    "text": "重新开始，或者换一种登录方式"
+  },
+  "hint/sign_in_going_on": {
+    "params": [],
+    "text": "先在那个窗口里登录"
+  },
+  "hint/sign_in_missing": {
+    "params": [],
+    "text": "登录这个账号"
+  },
+  "hint/sign_in_needed": {
+    "params": [],
+    "text": "重新登录这个账号"
+  },
+  "hint/sign_in_not_found": {
+    "params": [],
+    "text": "更新这个工具，然后重新登录"
+  },
+  "hint/sign_in_timeout": {
+    "params": [],
+    "text": "重新开始登录"
+  },
+  "hint/step_not_finished": {
+    "params": [],
+    "text": "等它做完再换，或者先停下当前这一步"
+  },
+  "hint/subscription_ended": {
+    "params": [],
+    "text": "续订之后，在账号里改一下到期日"
+  },
+  "hint/switch_lost": {
+    "params": [],
+    "text": "手动打开这个窗口"
+  },
+  "hint/switch_undone": {
+    "params": [],
+    "text": "看看新账号为什么没有打开，再试一次"
+  },
+  "hint/terminal_not_allowed": {
+    "params": [],
+    "text": "在「系统设置 → 隐私与安全性 → 自动化」里打开，或者换一个终端"
+  },
+  "hint/terminal_not_opened": {
+    "params": [],
+    "text": "在窗口设置里换一个终端"
+  },
+  "hint/too_many_requests": {
+    "params": [],
+    "text": "过一会儿再试"
+  },
+  "hint/tool_answer": {
+    "params": [],
+    "text": "更新这个工具再试；还不行就导出日志"
+  },
+  "hint/tool_ended": {
+    "params": [],
+    "text": "看看下面它自己的输出，多数时候更新一下就好"
+  },
+  "hint/tool_ended_early": {
+    "params": [],
+    "text": "看看它在窗口里写了什么；多数时候是要更新或重新登录"
+  },
+  "hint/tool_not_found": {
+    "params": [],
+    "text": "安装它，或者告诉我装在哪里"
+  },
+  "hint/tool_not_started": {
+    "params": [],
+    "text": "重新安装它，或者指定另一个位置"
+  },
+  "hint/tool_path_invalid": {
+    "params": [],
+    "text": "重新选择程序的位置"
+  },
+  "hint/tool_path_missing": {
+    "params": [],
+    "text": "重新选择程序的位置"
+  },
+  "hint/tool_store_only": {
+    "params": [],
+    "text": "改用命令行，或者安装官网下载的版本"
+  },
+  "hint/tool_timeout": {
+    "params": [],
+    "text": "再试一次；一直这样就更新这个工具"
+  },
+  "hint/tool_too_old": {
+    "params": [],
+    "text": "更新这个工具之后再试"
+  },
+  "hint/toolkit_file_unreadable": {
+    "params": [],
+    "text": "用编辑器打开它，修正格式后再试"
+  },
+  "hint/toolkit_managed": {
+    "params": [],
+    "text": "在 CC Switch 里修改或删除它"
+  },
+  "hint/toolkit_no_device": {
+    "params": [],
+    "text": "在电脑页面里连接一台电脑"
+  },
+  "hint/toolkit_tool_missing": {
+    "params": [],
+    "text": "先安装并打开一次这个工具"
+  },
+  "hint/unexpected_error": {
+    "params": [],
+    "text": "再试一次；还不行就在日志页导出，发给维护者"
+  },
+  "hint/upstream_error": {
+    "params": [],
+    "text": "过一会儿再试"
+  },
+  "hint/used_up": {
+    "params": [],
+    "text": "等额度重置，或者换一个账号"
+  },
+  "hint/vendor_unreachable": {
+    "params": [],
+    "text": "检查网络，或者给这个账号换一个代理"
+  },
+  "hint/window_failed": {
+    "params": [],
+    "text": "再打开一次；一直这样就更新这个工具"
+  },
+  "hint/window_no_account": {
+    "params": [],
+    "text": "在窗口设置里选一个账号或号池"
+  },
+  "hint/window_no_device": {
+    "params": [],
+    "text": "在窗口设置里选一台电脑"
+  },
+  "hint/window_not_closed": {
+    "params": [],
+    "text": "先在那个窗口里退出，再试一次"
+  },
+  "hint/window_not_shown": {
+    "params": [],
+    "text": "看看有没有系统提示在等你点允许，然后再试一次"
+  },
+  "hint/working_dir_missing": {
+    "params": [],
+    "text": "在窗口设置里换一个文件夹"
+  },
+  "hint/wrong_account": {
+    "params": [],
+    "text": "用绑定的账号重新登录"
   },
   "identity_not_found": {
     "params": [],
@@ -545,6 +941,10 @@
     "params": [],
     "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写"
   },
+  "mcp_app_owner_gone": {
+    "params": [],
+    "text": "连接这个应用的人已经不在工作区了，请重新连接一次"
+  },
   "mcp_ended": {
     "params": [],
     "text": "启动后就退出了，请看日志里它的输出"
@@ -565,11 +965,25 @@
     "params": [],
     "text": "它用的是旧的 SSE 连接方式，这里没法检查，工具里也许能用"
   },
+  "mcp_only_here": {
+    "params": [],
+    "text": "会改动东西的操作只能在运行 ThingPrism 的这台电脑上使用"
+  },
+  "mcp_read_only": {
+    "params": [],
+    "text": "这个令牌只能查看，不能改动"
+  },
   "mcp_refused": {
     "params": [
       "status"
     ],
     "text": "对方返回错误 {status}"
+  },
+  "mcp_server_failed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」没有正常工作，它的工具暂时不能用"
   },
   "mcp_timeout": {
     "params": [],
@@ -640,6 +1054,10 @@
   "not_found": {
     "params": [],
     "text": "工作区不存在"
+  },
+  "not_in_pool": {
+    "params": [],
+    "text": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次"
   },
   "note_account_low": {
     "params": [
@@ -814,6 +1232,10 @@
   "otp_unreadable": {
     "params": [],
     "text": "保存的两步验证密钥打不开（服务密钥可能换过），请重新填写"
+  },
+  "page_signed_out": {
+    "params": [],
+    "text": "官方网页上已经退出登录了"
   },
   "paste_code_refused": {
     "params": [],
@@ -1286,6 +1708,10 @@
     "params": [],
     "text": "运行官方登录程序"
   },
+  "step/page": {
+    "params": [],
+    "text": "等你在官方网页上登录"
+  },
   "step/prepare": {
     "params": [],
     "text": "找到程序，准备账号的目录和代理"
@@ -1453,6 +1879,18 @@
   "tool_unknown": {
     "params": [],
     "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+  },
+  "toolkit.public_failed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」没有正常工作"
+  },
+  "toolkit.update_check_failed": {
+    "params": [
+      "name"
+    ],
+    "text": "没有查到技能「{name}」的新版本"
   },
   "toolkit_bad_address": {
     "params": [],

@@ -25,7 +25,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy, switching
 from .access import admin, granted, list_grants, personal, require_use, set_grants, shared
-from .deciding import PoolNotFound, get, member_rows, members_of, pick, rules_of
+from .deciding import PoolNotFound, forget_old_bindings, get, member_rows, members_of, pick, rules_of
 from .models import Pool, PoolEvent, PoolMemberRow, PoolSuggestion
 from .policy import Choice
 from .ports import Windows, connect_users, windows
@@ -46,6 +46,7 @@ __all__ = [
     "Choice",
     "Windows",
     "connect_users",
+    "forget_old_bindings",
     "list_grants",
     "pick",
     "record_switch",
@@ -129,7 +130,6 @@ def _out(
         when_empty=pool.when_empty,  # type: ignore[arg-type]
         sticky=pool.sticky,
         pinned_account_id=pool.pinned_account_id,
-        projects=list(pool.projects),
         members=[
             PoolMember(
                 account_id=m.account_id,
@@ -203,7 +203,6 @@ def create(session: Session, ctx: WorkspaceContext, data: PoolCreate) -> PoolOut
         name=data.name.strip(),
         use=data.use,
         provider=data.provider if data.use == "launch" else None,
-        projects=[],
     )
     _apply(pool, data)
     session.add(pool)
@@ -281,6 +280,15 @@ def _put(session: Session, ctx: WorkspaceContext, pool: Pool, account_id: uuid.U
     return row
 
 
+def _check_kind(pool: Pool, provider: str) -> None:
+    """Whether accounts of this provider belong into the pool."""
+    if pool.use == "gateway":
+        if accounts.provider(provider).descriptor.kind != ProviderKind.API:
+            raise Conflict("网关的号池只放 API Key：订阅账号只能用官方工具运行", code="pool_needs_api_key")
+    elif provider != pool.provider:
+        raise Conflict("这个号池放的是另一种工具的账号", code="pool_other_provider")
+
+
 def _check_fits(
     session: Session,
     ctx: WorkspaceContext,
@@ -288,11 +296,7 @@ def _check_fits(
     account: accounts.Account,
     others: Sequence[uuid.UUID],
 ) -> None:
-    if pool.use == "gateway":
-        if account.kind != ProviderKind.API:
-            raise Conflict("网关的号池只放 API Key：订阅账号只能用官方工具运行", code="pool_needs_api_key")
-    elif account.provider != pool.provider:
-        raise Conflict("这个号池放的是另一种工具的账号", code="pool_other_provider")
+    _check_kind(pool, account.provider)
     if (why := accounts.may_use(session, ctx, account)) is not None:
         raise Forbidden.because(why)
     if personal(account.provider) and shared(session, pool.id):
@@ -374,6 +378,9 @@ class _Pools:
             )
         )
         return {account_id: pool_id for account_id, pool_id in rows}
+
+    def check(self, session: Session, workspace_id: uuid.UUID, pool_id: uuid.UUID, provider: str) -> None:
+        _check_kind(get(session, workspace_id, pool_id), provider)
 
     def join(
         self, session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, account_id: uuid.UUID

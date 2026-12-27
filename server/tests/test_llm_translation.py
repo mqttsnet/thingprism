@@ -724,3 +724,48 @@ def test_usage_shapes_agree() -> None:
     assert service.read_usage("messages", {}) is None
     odd = {"prompt_tokens": 5, "completion_tokens": 1, "prompt_tokens_details": {"cached_tokens": 9}}
     assert service.read_usage("chat", odd) == TokenCount.of(cache_read=5, output=1)
+
+
+def test_what_hangs_on_a_call_comes_back_to_the_same_call() -> None:
+    """Two calls of one answer, each with a seal of its own, through both other protocols."""
+
+    def call(index: int, seal: str) -> dict[str, Any]:
+        function = {"name": "f", "arguments": "{}"}
+        extra = {"google": {"thought_signature": seal}}
+        return {"index": index, "id": f"c{index}", "function": function, "extra_content": extra}
+
+    chat = CODECS["chat"]
+    whole = {
+        "choices": [{"message": {"tool_calls": [call(0, "A"), call(1, "B")]}, "finish_reason": "tool_calls"}]
+    }
+    reader = chat.reader()
+    chunks = chat_stream({"tool_calls": [call(0, "A")]}, {"tool_calls": [call(1, "B")]}, usage=CHAT_USAGE)
+    lines = [chunk if isinstance(chunk, str) else dumps(chunk) for chunk in chunks]
+    raw = "".join(f"data: {line}\n\n" for line in lines).encode()
+    streamed = [found for event in Decoder().feed(raw) for found in reader.feed(event)] + [*reader.finish()]
+    for events in (list(chat.read_reply(whole)), streamed):
+        reply = collect(events)
+        for client, place in (("responses", "output"), ("messages", "content")):
+            codec = CODECS[client]  # type: ignore[index]
+            asked = {"responses": {"model": "m", "input": "go"}, "messages": {"model": "m", "max_tokens": 9}}
+            body: dict[str, Any] = dict(asked[client])
+            if client == "messages":
+                body["messages"] = [{"role": "user", "content": "go"}]
+            said = codec.write_reply(reply, codec.read_request(body))[place]
+            first = {"role": "user", "content": "go"}
+            if client == "responses":
+                results = [
+                    {"type": "function_call_output", "call_id": f"c{i}", "output": "x"} for i in (0, 1)
+                ]
+                body["input"] = [first, *said, *results]
+            else:
+                results = [{"type": "tool_result", "tool_use_id": f"c{i}", "content": "x"} for i in (0, 1)]
+                body["messages"] = [
+                    first,
+                    {"role": "assistant", "content": said},
+                    {"role": "user", "content": results},
+                ]
+            sent = chat.write_request(codec.read_request(body))
+            calls = next(m for m in sent["messages"] if m.get("tool_calls"))["tool_calls"]
+            seals = [c["extra_content"]["google"]["thought_signature"] for c in calls]
+            assert seals == ["A", "B"], (client, calls)
