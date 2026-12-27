@@ -191,7 +191,7 @@ def _notify(session: Session, row: Proxy, title: Reason, detail: Reason | None) 
         Category.PROXY_PROBLEM,
         title=title,
         detail=detail,
-        link=f"/w/{row.workspace_id}/proxies",
+        link=f"/w/{row.workspace_id}/proxies?id={row.id}",
         ref_id=row.id,
         level="warning",
         quiet_for=TELL_AGAIN,

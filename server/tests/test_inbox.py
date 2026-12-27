@@ -4,10 +4,12 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.core import live
 from thingprism.core.db import utcnow
 from thingprism.modules.identity.models import User
 from thingprism.modules.notifications import service
@@ -416,3 +418,29 @@ def login_as_owner(client: TestClient) -> None:
     response = client.post("/api/auth/login", json={"email": OWNER["email"], "password": OWNER["password"]})
     assert response.status_code == 200, response.text
     use_csrf(client)
+
+
+def test_open_pages_of_that_person_hear_of_it(
+    app: FastAPI, client: TestClient, workspace_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_member(app, workspace_id, "member@example.com", "member")
+    owner = uuid.UUID(member_id(client, workspace_id, OWNER["email"]))
+    heard: list[live.Told] = []
+    monkeypatch.setattr(live.channel, "send", heard.append)
+
+    tell(app, workspace_id, [OWNER["email"]], "代理连不上")
+    [told] = heard
+    assert isinstance(told.event, live.Changed) and told.event.what == "notifications"
+    assert (str(told.workspace_id), told.user_id) == (workspace_id, owner)
+
+    client.post(f"/api/workspaces/{workspace_id}/notifications/read", json={"all": True})
+    assert heard[1:] == [told]  # their other tabs show it as read, too
+
+    heard.clear()
+    with app.state.session_factory.begin() as session:  # about the whole server
+        service.notify_users(session, [owner], Category.SYSTEM_UPDATE, title=note("新版本"))
+    assert [(str(t.workspace_id), t.user_id) for t in heard] == [(workspace_id, owner)]
+    heard.clear()
+    body = {"title": "今晚维护"}
+    assert client.post(f"/api/workspaces/{workspace_id}/announcements/manage", json=body).status_code == 201
+    assert [t.user_id for t in heard] == [None]  # everybody

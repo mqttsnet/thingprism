@@ -142,7 +142,7 @@ def _suggest(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Cha
         Category.ACCOUNT_SWITCHED,
         title=reason("note_switch_question", before=before, after=after),
         detail=found.reason,
-        link=f"/w/{pool.workspace_id}/pools?pool={pool.id}",
+        link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=pool.id,
         level="warning",
     )
@@ -164,7 +164,7 @@ def _tell(session: Session, pool: Pool, account_id: uuid.UUID, why: Reason) -> N
         Category.QUOTA_LOW,
         title=reason("note_account_low", name=name),
         detail=why,
-        link=f"/w/{pool.workspace_id}/pools?pool={pool.id}",
+        link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=account_id,
         level="warning",
         quiet_for=TELL_AGAIN,
@@ -179,7 +179,7 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
         Category.ALL_USED_UP,
         title=reason("note_pool_stuck", pool=pool.name),
         detail=reason("note_back_at", at=back.isoformat()) if back else found.choice.reason,
-        link=f"/w/{pool.workspace_id}/pools?pool={pool.id}",
+        link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=pool.id,
         level="error",
         quiet_for=TELL_AGAIN,
@@ -291,7 +291,7 @@ def record_switch(
             Category.ACCOUNT_SWITCHED,
             title=say("note_switched", pool=pool.name, after=after),
             detail=reason,
-            link=f"/w/{workspace_id}/pools?pool={pool.id}",
+            link=f"/w/{workspace_id}/pools?id={pool.id}",
             ref_id=pool.id,
         )
 

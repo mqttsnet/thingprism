@@ -1834,6 +1834,43 @@
     "params": [],
     "text": "没有这个时区"
   },
+  "todo_expired": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」已经到期"
+  },
+  "todo_expires_in": {
+    "params": [
+      "days",
+      "name"
+    ],
+    "text": "「{name}」{days} 天后到期"
+  },
+  "todo_expires_today": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」今天到期"
+  },
+  "todo_expires_tomorrow": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」明天到期"
+  },
+  "todo_on_computer": {
+    "params": [
+      "device"
+    ],
+    "text": "在「{device}」上"
+  },
+  "todo_waiting": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」等你批准"
+  },
   "token_invalid": {
     "params": [],
     "text": "令牌无效、已过期或已撤销"

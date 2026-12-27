@@ -4,12 +4,15 @@ import { useRouter } from 'vue-router'
 
 import { t } from '@/shared/i18n/text'
 import { systemNotifications } from '@/shared/native/notifications'
+import { onLive, onLiveAgain, useLiveQueries } from '@/shared/live'
 import { showNotice } from '@/shared/ui/notices'
 
 import { openLink, usePreferences, type Category, type NotificationLevel } from '../api'
 import { useDeviceNotifications } from '../device'
 import { CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications, type Arrivals } from '../live'
+import { detailOf, titleOf } from '../texts'
+import { TODO_AREAS, useTodo } from '../todo'
 import AnnouncementSheet from './AnnouncementSheet.vue'
 
 /**
@@ -27,6 +30,10 @@ const SHOWN_AT_ONCE = 3
 const SECONDS: Record<NotificationLevel, number> = { info: 8, success: 8, warning: 10, error: 15 }
 
 watch(() => props.workspaceId, (id) => live.start(id), { immediate: true })
+onLive('list.changed', (event) => {
+  if (event.what === 'notifications') void live.refresh()
+})
+onLiveAgain(() => void live.refresh())
 onBeforeUnmount(() => live.stop())
 
 function popsUp(category: Category): boolean {
@@ -54,8 +61,8 @@ function arrivals({ notifications, announcements }: Arrivals): Arrival[] {
       .filter((n) => popsUp(n.category))
       .map((n) => ({
         id: n.id,
-        title: n.title,
-        body: n.detail,
+        title: titleOf(n),
+        body: detailOf(n),
         icon: CATEGORY_ICONS[n.category],
         level: n.level,
         open: () => {
@@ -102,7 +109,10 @@ const stopListening = live.onArrival((news) => {
 })
 onBeforeUnmount(stopListening)
 
-watch(() => live.total, (count) => void systemNotifications.setBadge(count), { immediate: true })
+// The number on the app's icon is the bell's: what still has to be done, not how much there is to read.
+const todo = useTodo(() => props.workspaceId)
+watch(todo.count, (count) => void systemNotifications.setBadge(count), { immediate: true })
+useLiveQueries({ what: TODO_AREAS, keys: () => [['todo', props.workspaceId]] })
 onBeforeUnmount(() => void systemNotifications.setBadge(0))
 
 const popup = computed(() => live.announcements.find((a) => a.display === 'popup' && !a.read))

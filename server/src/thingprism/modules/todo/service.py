@@ -1,0 +1,208 @@
+"""What waits for a person: a window for their approval, a pool for an answer, a proxy that is down, an
+account to sign in again or about to end.
+
+Nothing is stored. Every look asks the modules that know, through their lists for this member, so an
+entry is only about what they may see, and it disappears by itself when the matter is settled. Only what
+the member can do something about is listed: a proxy that is down is no task for somebody who may not
+change it.
+"""
+
+from collections.abc import Callable, Sequence
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from thingprism.core.db import utcnow
+from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.schemas import Reason
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountOut, AccountStatus
+from thingprism.modules.devices import service as devices
+from thingprism.modules.instances import service as instances
+from thingprism.modules.pools import service as pools
+from thingprism.modules.proxies import service as proxies
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.service import WorkspaceContext
+
+from .schemas import TodoOut, TodoRefs
+
+EXPIRES_WITHIN = 3
+"""Days before the end of a subscription."""
+
+register_reasons(
+    {
+        "todo_waiting": ("「{name}」等你批准", "“{name}” waits for your approval"),
+        "todo_on_computer": ("在「{device}」上", "On “{device}”"),
+        "todo_expires_in": ("「{name}」{days} 天后到期", "“{name}” expires in {days} days"),
+        "todo_expires_tomorrow": ("「{name}」明天到期", "“{name}” expires tomorrow"),
+        "todo_expires_today": ("「{name}」今天到期", "“{name}” expires today"),
+        "todo_expired": ("「{name}」已经到期", "“{name}” has expired"),
+    }
+)
+
+Source = Callable[[Session, WorkspaceContext, datetime], list[TodoOut]]
+
+
+def todo(session: Session, ctx: WorkspaceContext, now: datetime | None = None) -> list[TodoOut]:
+    """Everything that waits for this member, the most pressing first."""
+    held = workspace.permissions_of(ctx)
+    now = now or utcnow()
+    found: list[TodoOut] = []
+    for permission, source in _SOURCES:
+        if permission in held:
+            found += source(session, ctx, now)
+    return found
+
+
+def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    rows = [w for w in instances.windows.listing(session, ctx) if w.state == "waiting" and w.mine]
+    if not rows:
+        return []
+    computers = {d.id: d for d in devices.listing(session, ctx)}
+    found = []
+    for window in sorted(rows, key=lambda w: w.last_used_at or w.created_at):
+        computer = computers.get(window.device_id) if window.device_id else None
+        elsewhere = computer.name if computer is not None and not computer.is_this else None
+        found.append(
+            TodoOut(
+                id=f"waiting:{window.id}",
+                kind="waiting",
+                title=reason("todo_waiting", name=window.name),
+                detail=reason("todo_on_computer", device=elsewhere) if elsewhere is not None else None,
+                refs=TodoRefs(
+                    instance_id=window.id,
+                    device_id=window.device_id,
+                    account_id=window.active_account_id,
+                    pool_id=window.pool_id,
+                ),
+                provider=window.provider,
+                action="approve" if elsewhere is None else "look",
+                since=window.last_used_at,
+            )
+        )
+    return found
+
+
+def _switches(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    asked = [(p, p.suggestion) for p in pools.list_pools(session, ctx) if p.suggestion is not None]
+    if not asked:
+        return []
+    names = accounts.names(session, ctx.workspace_id)
+    return [
+        TodoOut(
+            id=f"switch:{pool.id}",
+            kind="switch",
+            title=reason(
+                "note_switch_question",
+                before=names.get(question.from_account_id, ("?", ""))[0],
+                after=names.get(question.to_account_id, ("?", ""))[0],
+            ),
+            detail=question.reason,
+            refs=TodoRefs(pool_id=pool.id, account_id=question.from_account_id),
+            provider=pool.provider,
+            action="accept_switch",
+            since=question.created_at,
+        )
+        for pool, question in asked
+    ]
+
+
+def _proxies(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    """Only those somebody uses: another one that is down keeps nobody from anything."""
+    found = []
+    for proxy in proxies.list_proxies(session, ctx):
+        if proxy.accounts == 0 or proxy.state not in ("down", "changed"):
+            continue
+        if proxy.state == "down":
+            title = reason("note_proxy_down", name=proxy.name)
+            detail = reason("note_proxy_down_detail", count=proxy.accounts)
+        else:
+            title = reason("note_proxy_moved", name=proxy.name)
+            detail = reason(
+                "note_proxy_moved_detail",
+                before=(proxy.exit.country if proxy.exit else None) or "?",
+                after=(proxy.pending_exit.country if proxy.pending_exit else None) or "?",
+                count=proxy.accounts,
+            )
+        found.append(
+            TodoOut(
+                id=f"proxy:{proxy.id}",
+                kind="proxy",
+                title=title,
+                detail=detail,
+                refs=TodoRefs(proxy_id=proxy.id),
+                action="change_proxy",
+            )
+        )
+    return found
+
+
+def _accounts(session: Session, ctx: WorkspaceContext, now: datetime) -> list[TodoOut]:
+    rows = accounts.list_accounts(session, ctx)
+    ending = _expiring(rows, now) if "accounts.manage" in workspace.permissions_of(ctx) else []
+    return _sign_ins(rows) + ending
+
+
+def _sign_ins(rows: Sequence[AccountOut]) -> list[TodoOut]:
+    return [
+        TodoOut(
+            id=f"sign_in:{login.account_id}",
+            kind="sign_in",
+            title=reason("note_sign_in_needed", name=account.name),
+            detail=login.status_reason if _says_more(login.status_reason) else None,
+            refs=TodoRefs(account_id=login.account_id, device_id=account.device_id),
+            provider=login.provider,
+            action="relogin",
+        )
+        for account in rows
+        for login in account.logins
+        if login.status == AccountStatus.NEEDS_LOGIN
+    ]
+
+
+def _says_more(why: Reason | None) -> bool:
+    return why is not None and why.code != "needs_login"
+
+
+def _expiring(rows: Sequence[AccountOut], now: datetime) -> list[TodoOut]:
+    found = []
+    for account in rows:
+        if account.expires_on is None or account.status == AccountStatus.PAUSED:
+            continue
+        days = (account.expires_on - now.date()).days
+        if days > EXPIRES_WITHIN:
+            continue
+        found.append(
+            (
+                days,
+                TodoOut(
+                    id=f"expiring:{account.id}",
+                    kind="expiring",
+                    title=_ends(account.name, days),
+                    refs=TodoRefs(account_id=account.id),
+                    provider=account.provider,
+                    action="look",
+                ),
+            )
+        )
+    return [item for _, item in sorted(found, key=lambda entry: entry[0])]
+
+
+def _ends(name: str, days: int) -> Reason:
+    match days:
+        case 0:
+            return reason("todo_expires_today", name=name)
+        case 1:
+            return reason("todo_expires_tomorrow", name=name)
+        case _ if days < 0:
+            return reason("todo_expired", name=name)
+        case _:
+            return reason("todo_expires_in", name=name, days=days)
+
+
+_SOURCES: tuple[tuple[str, Source], ...] = (
+    ("instances.use", _waiting),
+    ("pools.manage", _switches),
+    ("proxies.manage", _proxies),
+    ("accounts.use", _accounts),
+)

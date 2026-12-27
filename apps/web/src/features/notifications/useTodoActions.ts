@@ -1,0 +1,70 @@
+import { useQueryClient } from '@tanstack/vue-query'
+import { useRouter } from 'vue-router'
+
+import { fetchAccounts } from '@/features/accounts/api'
+import { useSignInFlow } from '@/features/accounts/signInFlow'
+import { useInstanceApi } from '@/features/instances/api'
+import { usePoolApi } from '@/features/pools/api'
+import { attempt } from '@/shared/api/attempt'
+import { useWorkspaceId } from '@/shared/api/workspace'
+import { t } from '@/shared/i18n/text'
+import { toastDone } from '@/shared/ui/toast'
+
+import type { Todo } from './todo'
+
+/** The page an entry belongs to, opened at the thing it is about. */
+export function placeOf(item: Todo): { name: string; id?: string } {
+  const { instance_id: windowId, proxy_id: proxyId, pool_id: poolId, account_id: accountId } = item.refs
+  switch (item.kind) {
+    case 'waiting':
+      return { name: 'instances', id: windowId ?? undefined }
+    case 'switch':
+      return { name: 'pools', id: poolId ?? undefined }
+    case 'proxy':
+      return { name: 'proxies', id: proxyId ?? undefined }
+    default:
+      return { name: 'accounts', id: accountId ?? undefined }
+  }
+}
+
+/** What the one button of an entry does. */
+export function useTodoActions() {
+  const router = useRouter()
+  const workspaceId = useWorkspaceId()
+  const client = useQueryClient()
+  const signIn = useSignInFlow()
+  const windows = useInstanceApi()
+  const pools = usePoolApi()
+
+  const look = (item: Todo) => {
+    const { name, id } = placeOf(item)
+    if (router.hasRoute(name)) void router.push({ name, params: { workspaceId: workspaceId.value }, query: id ? { id } : {} })
+  }
+  const again = () => void client.invalidateQueries({ queryKey: ['todo'] })
+
+  /** The sheet needs the whole account; the panel may be the first to ask for it. */
+  async function relogin(item: Todo) {
+    const id = item.refs.account_id
+    const found = await attempt(client.ensureQueryData({ queryKey: ['accounts', workspaceId.value], queryFn: () => fetchAccounts(workspaceId.value) }), t('common.failed'))
+    const account = found?.value.find((a) => a.logins.some((l) => l.account_id === id))
+    const login = account?.logins.find((l) => l.account_id === id)
+    if (account && login) signIn.open({ kind: 'login', account, use: login.use }, again)
+    else look(item)
+  }
+
+  async function run(item: Todo): Promise<void> {
+    const { instance_id: windowId, pool_id: poolId } = item.refs
+    if (item.action === 'approve' && windowId) {
+      await attempt(windows.focus(windowId), t('common.failed'))
+    } else if (item.action === 'accept_switch' && poolId) {
+      if (await attempt(pools.answerSuggestion(poolId, true), t('common.failed'))) toastDone(t('notifications.todo.switching'))
+      again()
+    } else if (item.action === 'relogin') {
+      await relogin(item)
+    } else {
+      look(item)
+    }
+  }
+
+  return { run, look }
+}

@@ -463,7 +463,7 @@ def _tell_low(session: Session, row: Account, limit: int) -> None:
         row.workspace_id,
         Category.QUOTA_LOW,
         title=reason("note_quota_low", name=row.name, left=left),
-        link=f"/w/{row.workspace_id}/accounts?account={row.identity_id}",
+        link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
         ref_id=row.id,
         level="warning",
         quiet_for=LOW_AGAIN,

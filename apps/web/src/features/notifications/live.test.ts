@@ -12,7 +12,7 @@ vi.mock('./api', () => ({
   markAnnouncementRead: () => markAnnouncementRead(),
 }))
 
-const { useLiveNotifications, POLL_VISIBLE_MS } = await import('./live')
+const { useLiveNotifications, POLL_MS } = await import('./live')
 
 function note(id: string, title = id): NotificationItem {
   return {
@@ -79,7 +79,7 @@ describe('live notifications', () => {
     fetchPulse.mockResolvedValueOnce(
       pulse({ unread: 3, cursor: 'n3', latest: [note('n3')], announcements: [notice('new'), notice('old')] }),
     )
-    await vi.advanceTimersByTimeAsync(POLL_VISIBLE_MS)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
 
     expect(fetchPulse).toHaveBeenLastCalledWith('w1', 'n2')
     expect(heard).toEqual(['n3', 'new'])
@@ -92,7 +92,7 @@ describe('live notifications', () => {
     live.start('w1')
     await vi.waitFor(() => expect(live.ready).toBe(true))
 
-    await vi.advanceTimersByTimeAsync(POLL_VISIBLE_MS)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
 
     expect(fetchPulse).toHaveBeenLastCalledWith('w1', '00000000-0000-0000-0000-000000000000')
   })

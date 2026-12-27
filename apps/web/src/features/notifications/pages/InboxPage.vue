@@ -21,6 +21,7 @@ import AnnouncementItem from '../components/AnnouncementItem.vue'
 import NotificationRow from '../components/NotificationRow.vue'
 import { CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications } from '../live'
+import { detailOf, titleOf } from '../texts'
 
 /** 通知: everything addressed to me in this workspace, and the announcements in effect. */
 type Tab = 'all' | 'unread' | 'announcements'
@@ -91,8 +92,8 @@ async function remove(item: NotificationItem) {
         <li v-for="item in items" :key="item.id" data-testid="inbox-item">
           <NotificationRow
             :icon="CATEGORY_ICONS[item.category]"
-            :title="item.title"
-            :detail="item.detail"
+            :title="titleOf(item)"
+            :detail="detailOf(item)"
             :when="sinceText(item.created_at, now)"
             :unread="!item.read"
             @click="pick(item)"

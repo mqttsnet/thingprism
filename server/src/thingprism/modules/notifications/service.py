@@ -20,6 +20,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import ColumnElement, CursorResult, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from thingprism.core import live
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
@@ -426,6 +427,12 @@ def title_of(row: Notification, language: str) -> str:
 language_of = letters.language_of
 
 
+def _changed(session: Session, workspace_id: uuid.UUID | None, user_id: uuid.UUID | None = None) -> None:
+    """Their pages look again: one person's, or everybody's in the workspace (or on the whole server)."""
+    for ws in [workspace_id] if workspace_id is not None else workspace.workspace_ids(session):
+        live.changed(session, ws, "notifications", permission=None, user_id=user_id)
+
+
 NotifiedHandler = Callable[[Session, Notification], None]
 _on_notified: list[NotifiedHandler] = []
 
@@ -472,6 +479,7 @@ def notify(
             ref_id=ref_id,
         )
         session.add(row)
+        _changed(session, workspace_id, user_id)
         if _on_notified:
             session.flush()
             for handler in _on_notified:
@@ -517,6 +525,7 @@ def notify_users(
                 ref_id=ref_id,
             )
         )
+        _changed(session, None, user_id)
     return len(people)
 
 
@@ -713,6 +722,7 @@ def mark_read(session: Session, ctx: WorkspaceContext, data: MarkRead) -> Unread
             return UnreadCount(unread=unread_count(session, ctx))
         query = query.where(Notification.id.in_(data.ids))
     session.execute(query.values(read_at=utcnow()).execution_options(synchronize_session=False))
+    _changed(session, ctx.workspace_id, ctx.user.id)
     return UnreadCount(unread=unread_count(session, ctx))
 
 
@@ -721,6 +731,7 @@ def delete_notification(session: Session, ctx: WorkspaceContext, notification_id
     if row is None or row.workspace_id not in (None, ctx.workspace_id) or row.user_id != ctx.user.id:
         raise NotFound("通知不存在", code="notification_not_found")
     session.delete(row)
+    _changed(session, ctx.workspace_id, ctx.user.id)
 
 
 def pulse(session: Session, ctx: WorkspaceContext, after: uuid.UUID | None) -> Pulse:
@@ -973,6 +984,7 @@ def create_workspace_announcement(
     session.add(row)
     session.flush()
     _record(session, ctx, "announcement.published", row)
+    _changed(session, ctx.workspace_id)
     return _admin_out(session, [row], ctx.user.id)[0]
 
 
@@ -984,6 +996,7 @@ def update_workspace_announcement(
     _workspace_audience(session, ctx, row, data)
     session.flush()
     _record(session, ctx, "announcement.updated", row)
+    _changed(session, ctx.workspace_id)
     return _admin_out(session, [row], ctx.user.id)[0]
 
 
@@ -993,6 +1006,7 @@ def delete_workspace_announcement(
     row = _workspace_announcement(session, ctx, announcement_id)
     _record(session, ctx, "announcement.withdrawn", row)
     session.delete(row)
+    _changed(session, ctx.workspace_id)
 
 
 def _system_announcement(session: Session, announcement_id: uuid.UUID) -> Announcement:
@@ -1027,6 +1041,7 @@ def create_system_announcement(
     _fill(row, data, utcnow())
     session.add(row)
     session.flush()
+    _changed(session, None)
     return _admin_out(session, [row], actor.id)[0]
 
 
@@ -1037,11 +1052,13 @@ def update_system_announcement(
     row = _system_announcement(session, announcement_id)
     _fill(row, data, utcnow())
     session.flush()
+    _changed(session, None)
     return _admin_out(session, [row], actor.id)[0]
 
 
 def delete_system_announcement(session: Session, announcement_id: uuid.UUID) -> None:
     session.delete(_system_announcement(session, announcement_id))
+    _changed(session, None)
 
 
 # ---------------------------------------------------------------- digests and sending

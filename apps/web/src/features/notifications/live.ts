@@ -3,9 +3,8 @@ import { computed, ref } from 'vue'
 
 import { fetchPulse, markAnnouncementRead, markNotificationsRead, type Announcement, type NotificationItem } from './api'
 
-/** How often the app asks for news while the window is in front, and while it is not. */
-export const POLL_VISIBLE_MS = 15_000
-export const POLL_HIDDEN_MS = 60_000
+/** The live channel says when there is news; this is the net below it, for an event that was missed. */
+export const POLL_MS = 60_000
 /** `after` once the app has looked, when there was nothing yet: every notification is newer. */
 const BEFORE_EVERYTHING = '00000000-0000-0000-0000-000000000000'
 
@@ -18,8 +17,8 @@ type Listener = (arrivals: Arrivals) => void
 
 /**
  * The live state behind the bell, the banners and the pop-ups: unread count, announcements in
- * effect, and what arrived since the app opened. It polls `…/notifications/pulse`.
- * When the server can push events (SSE), only `refresh` changes.
+ * effect, and what arrived since the app opened. It asks `…/notifications/pulse` whenever the live
+ * channel says that something changed (./components/NotificationRelay.vue).
  *
  * Nothing that was there when the app opened pops up: the first answer only sets the cursor.
  */
@@ -39,6 +38,7 @@ export const useLiveNotifications = defineStore('live-notifications', () => {
   let known = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let busy = false
+  let again = false
 
   function visible() {
     return globalThis.document?.visibilityState !== 'hidden'
@@ -46,12 +46,16 @@ export const useLiveNotifications = defineStore('live-notifications', () => {
 
   function schedule() {
     clearTimeout(timer)
-    if (workspaceId.value) timer = setTimeout(() => void refresh(), visible() ? POLL_VISIBLE_MS : POLL_HIDDEN_MS)
+    if (workspaceId.value) timer = setTimeout(() => void refresh(), POLL_MS)
   }
 
   async function refresh(): Promise<void> {
     const ws = workspaceId.value
-    if (!ws || busy) return
+    if (!ws) return
+    if (busy) {
+      again = true // the answer on its way may be older than the news
+      return
+    }
     busy = true
     try {
       const pulse = await fetchPulse(ws, ready.value ? (cursor.value ?? BEFORE_EVERYTHING) : null)
@@ -72,6 +76,10 @@ export const useLiveNotifications = defineStore('live-notifications', () => {
     } finally {
       busy = false
       schedule()
+      if (again) {
+        again = false
+        void refresh()
+      }
     }
   }
 

@@ -15,9 +15,17 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
 import { CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications } from '../live'
+import { detailOf, titleOf } from '../texts'
+import { useTodo, type Todo } from '../todo'
+import { useTodoActions } from '../useTodoActions'
 import NotificationRow from './NotificationRow.vue'
+import TodoRow from './TodoRow.vue'
 
-/** The bell in the top bar: whether there is news, the latest few, and the way to everything else. */
+/**
+ * The bell in the top bar. Its number is what still has to be done, also after everything was marked
+ * as read; news alone is only a dot. The panel has the open matters first, each with its button, then
+ * the latest news.
+ */
 const props = defineProps<{ workspaceId: string }>()
 
 const LATEST = 6
@@ -34,13 +42,23 @@ const recent = useQuery({
   enabled: open,
   staleTime: 5_000,
 })
-const label = computed(() =>
-  live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label'),
-)
+const todo = useTodo(() => props.workspaceId)
+const { run } = useTodoActions()
+const label = computed(() => {
+  if (todo.count.value) return t('notifications.bell.labelTodo', { count: todo.count.value })
+  return live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label')
+})
+const news = computed(() => live.announcements.filter((item) => !item.read))
+const nothingNew = computed(() => !news.value.length && !recent.data.value?.items.length)
 
 function go(name: string, query?: Record<string, string>) {
   open.value = false
   void router.push({ name, params: { workspaceId: props.workspaceId }, query })
+}
+
+function settle(item: Todo) {
+  open.value = false
+  void run(item)
 }
 
 function pick(item: NotificationItem) {
@@ -54,18 +72,27 @@ function pick(item: NotificationItem) {
 <template>
   <span class="bell">
     <IconButton ref="button" icon="bell" :label="label" :aria-expanded="open" aria-haspopup="dialog" data-testid="notification-bell" @click="open = !open" />
-    <StatusDot v-if="live.total" tone="warn" class="dot" />
+    <span v-if="todo.count.value" class="count" aria-hidden="true" data-testid="todo-count">{{ todo.count.value > 99 ? '99+' : todo.count.value }}</span>
+    <StatusDot v-else-if="live.total" tone="warn" class="dot" />
   </span>
-  <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')">
+  <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')" :width="392">
     <header>
       <b>{{ t('notifications.title') }}</b>
       <UiButton v-if="live.unread" kind="link" data-testid="notifications-read-all" @click="live.markRead('all')">
         {{ t('notifications.bell.readAll') }}
       </UiButton>
-      <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
     </header>
+
+    <AsyncState :query="todo" :what="t('notifications.todo.title')">
+      <h3 class="tp-sub">
+        {{ todo.count.value ? t('notifications.todo.count', { count: todo.count.value }) : t('notifications.todo.none') }}
+      </h3>
+      <TodoRow v-for="item in todo.items.value" :key="item.id" :item="item" :now="now" @run="settle(item)" />
+    </AsyncState>
+
+    <h3 class="tp-sub">{{ t('notifications.recent') }}</h3>
     <NotificationRow
-      v-for="a in live.announcements.filter((item) => !item.read)"
+      v-for="a in news"
       :key="a.id"
       icon="file"
       :title="a.title"
@@ -75,25 +102,45 @@ function pick(item: NotificationItem) {
       @click="go('notifications', { tab: 'announcements' })"
     />
     <AsyncState :query="recent" :what="t('notifications.title')">
-      <p v-if="!recent.data.value?.items.length" class="tp-sub none">{{ t('notifications.noNotifications') }}</p>
+      <p v-if="nothingNew" class="tp-sub none">{{ t('notifications.noNotifications') }}</p>
       <NotificationRow
         v-for="item in recent.data.value?.items ?? []"
         :key="item.id"
         :icon="CATEGORY_ICONS[item.category]"
-        :title="item.title"
-        :detail="item.detail"
+        :title="titleOf(item)"
+        :detail="detailOf(item)"
         :when="sinceText(item.created_at, now)"
         :unread="!item.read"
         data-testid="notification-item"
         @click="pick(item)"
       />
     </AsyncState>
+    <footer v-if="!nothingNew">
+      <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
+    </footer>
   </Popover>
 </template>
 
 <style scoped>
 .bell {
   position: relative;
+}
+
+.count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--tp-warning-fill);
+  color: var(--tp-badge-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .dot {
@@ -116,7 +163,17 @@ header b {
   font-weight: 600;
 }
 
+h3 {
+  margin: 0;
+  padding: 10px 12px 3px;
+  font-weight: 400;
+}
+
 .none {
-  padding: 14px 12px;
+  padding: 8px 12px 12px;
+}
+
+footer {
+  padding: 6px 12px 4px;
 }
 </style>

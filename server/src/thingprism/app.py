@@ -58,6 +58,7 @@ from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.pools import api as pools_api
 from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
+from thingprism.modules.todo import api as todo_api
 from thingprism.modules.toolkit import api as toolkit_api
 from thingprism.modules.toolkit import service as toolkit
 from thingprism.modules.toolkit.worker import SkillUpdates
@@ -193,6 +194,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(diagnostics_api.router)
     app.include_router(notifications_api.router)
     app.include_router(notifications_api.admin)
+    app.include_router(todo_api.router)
     app.include_router(mcp_api.router)
     app.include_router(mcp_api.protocol)
     app.include_router(mcp_api.door)

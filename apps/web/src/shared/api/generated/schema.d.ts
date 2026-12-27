@@ -2827,6 +2827,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/todo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Todo
+         * @description What waits for me now, the most pressing first. Settled matters are gone by themselves.
+         */
+        get: operations["listTodo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/toolkit": {
         parameters: {
             query?: never;
@@ -6255,6 +6275,47 @@ export interface components {
             before: string | null;
             /** Lines */
             lines: components["schemas"]["TechnicalLine"][];
+        };
+        /**
+         * TodoOut
+         * @description One matter that waits for this person. It is gone as soon as it is settled, wherever that was.
+         */
+        TodoOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "look";
+            detail?: components["schemas"]["Reason"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "waiting" | "switch" | "proxy" | "sign_in" | "expiring";
+            /** Provider */
+            provider?: string | null;
+            refs: components["schemas"]["TodoRefs"];
+            /** Since */
+            since?: string | null;
+            title: components["schemas"]["Reason"];
+        };
+        /**
+         * TodoRefs
+         * @description What it is about, under the same names as in the log.
+         */
+        TodoRefs: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Device Id */
+            device_id?: string | null;
+            /** Instance Id */
+            instance_id?: string | null;
+            /** Pool Id */
+            pool_id?: string | null;
+            /** Proxy Id */
+            proxy_id?: string | null;
         };
         /**
          * TokenCount
@@ -25936,6 +25997,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignInOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTodo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoOut"][];
                 };
             };
             /** @description Bad Request */

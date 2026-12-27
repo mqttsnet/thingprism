@@ -180,7 +180,7 @@ def set_status(session: Session, row: Account, value: AccountStatus, why: Reason
         Category.SIGN_IN_NEEDED,
         title=reason("note_sign_in_needed", name=row.name),
         detail=why,
-        link=f"/w/{row.workspace_id}/accounts?account={row.identity_id}",
+        link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
         ref_id=row.id,
         level="warning",
     )
