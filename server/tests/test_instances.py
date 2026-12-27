@@ -276,6 +276,22 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     world.until(made["id"], lambda r: r["state"] == "stopped")
 
 
+def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None:
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = world.client.get("/api/auth/me").json()["id"]
+    account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    login_owner(world.client)
+    url = f"{world.url}/members/{ann}"
+    assert world.client.patch(url, json={"role": "admin"}).status_code == 200
+    assert world.get(made["id"])["state"] == "running", "who may do more keeps what is open"
+    assert world.client.patch(url, json={"role": "viewer"}).status_code == 200
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    assert world.computer.profiles.find("account", account) is not None
+
+
 def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
     login_as(world.client, "ann@example.com")

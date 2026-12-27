@@ -1,17 +1,19 @@
 """When somebody leaves a workspace, or is removed: their windows and conversations go with them."""
 
+import contextlib
 import uuid
 
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.errors import Conflict
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.workspace import service as workspace
 from thingprism.runner.protocol import Kind
 
-from . import windows
+from . import actions, windows
 from .models import Conversation, Instance
 
 
@@ -48,3 +50,22 @@ def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -
         )
     )
     session.flush()
+
+
+@workspace.on_only_watching
+def only_watching(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """A viewer starts nothing, so what they have open on the workspace's computers is closed. The windows
+    stay theirs, for the day they may work again."""
+    rows = session.scalars(
+        select(Instance)
+        .join(Device, Device.id == Instance.device_id)
+        .where(
+            Instance.workspace_id == workspace_id,
+            Instance.created_by == user_id,
+            Instance.state.not_in(windows.AT_REST),
+            or_(Device.owner_id.is_(None), Device.owner_id != user_id),
+        )
+    ).all()
+    for row in rows:
+        with contextlib.suppress(Conflict):  # its computer is away, and closes nothing now
+            actions.stop_row(session, row)

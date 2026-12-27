@@ -9,7 +9,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from thingprism.modules.devices import leaving, service
+from thingprism.modules.devices import service
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.runner.link import STRANGER, HttpLink, LinkError
 from thingprism.runner.protocol import Ask, Hello, Kind
@@ -20,7 +20,7 @@ from .test_connecting import HELLO, begin, join
 from .test_runner_remote import server  # noqa: F401
 
 
-@pytest.mark.parametrize("how", ["removed", "not allowed any more", "disconnected by its owner"])
+@pytest.mark.parametrize("how", ["removed", "a viewer now", "disconnected by its owner"])
 def test_it_is_out_at_once_and_gets_nothing_that_was_waiting(hub: Hub, server: str, how: str) -> None:
     add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
     login_as(hub.client, "ann@example.com")
@@ -44,9 +44,9 @@ def test_it_is_out_at_once_and_gets_nothing_that_was_waiting(hub: Hub, server: s
     if how == "removed":
         login_owner(hub.client)
         hub.call("DELETE", f"/members/{ann}")
-    elif how == "not allowed any more":
-        with hub.session() as session:
-            assert leaving.take_along(session, hub.ws, ann) == []
+    elif how == "a viewer now":
+        login_owner(hub.client)
+        hub.call("PATCH", f"/members/{ann}", json={"role": "viewer"})
     else:
         hub.call("DELETE", f"/devices/{joined.device_id}", status=204)
     waiting.join(10)
@@ -81,3 +81,14 @@ def test_a_command_with_a_secret_is_not_handed_out_any_more(hub: Hub, server: st
         assert all(command.state == "failed" and not command.payload_sealed for command in gone)
     commands = mine.ask(Ask(wait_seconds=0)).commands
     assert [command.id for command in commands] == [due], "only what still has to come off"
+
+
+def test_who_may_do_more_keeps_the_computer(hub: Hub, server: str) -> None:
+    add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    login_as(hub.client, "ann@example.com")
+    ann = hub.client.get("/api/auth/me").json()["id"]
+    joined = join(begin(hub, server))
+    mine = HttpLink(server, joined.token, device_id=joined.device_id)
+    login_owner(hub.client)
+    hub.call("PATCH", f"/members/{ann}", json={"role": "admin"})
+    assert mine.hello(Hello(**HELLO)).device_id == joined.device_id

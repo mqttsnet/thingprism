@@ -73,3 +73,9 @@ def forget_lost(session: Session, now: datetime) -> None:
     for row in rows:
         if row.leaving_at is not None and (now - row.leaving_at > KEPT_FOR or not waiting(session, row.id)):
             session.delete(row)
+
+
+@workspace.on_only_watching
+def only_watching(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[LeftToDo] | None:
+    """A viewer looks and starts nothing, so a computer of theirs has nothing to do for this workspace."""
+    return take_along(session, workspace_id, user_id)
