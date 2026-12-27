@@ -4,6 +4,7 @@ export default defineMessages({
   'zh-CN': {
     team: {
       tabs: '团队的内容',
+      asMember: '看看成员看到的样子',
       tab: { members: '成员', usage: '用量', shares: '共享', settings: '设置' },
       give: '给他们这些',
       usedOf: '{name} 本月用掉的上限',
@@ -176,6 +177,7 @@ export default defineMessages({
   en: {
     team: {
       tabs: 'Parts of the team',
+      asMember: 'See it as a member',
       tab: { members: 'Members', usage: 'Usage', shares: 'Shared', settings: 'Settings' },
       give: 'Give them these',
       usedOf: 'What {name} used of this month’s limit',

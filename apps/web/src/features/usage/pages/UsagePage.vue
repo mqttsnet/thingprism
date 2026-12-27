@@ -21,7 +21,7 @@ import { cachedPercent } from '../parts'
 
 /** 用量: tokens only, as the vendors report them. What nobody reported is counted, never guessed. */
 const RANGES: readonly Days[] = [1, 7, 30]
-const GROUPS = ['account', 'project', 'model'] as const
+const GROUPS = ['account', 'project', 'model', 'device'] as const
 
 const workspaceId = useWorkspaceId()
 const range = ref<Days | null>(7)
@@ -31,6 +31,8 @@ const usage = useUsage(days)
 const tab = useQueryParam<(typeof GROUPS)[number]>('by')
 const group = computed({ get: () => tab.value ?? 'account', set: (value) => (tab.value = value === 'account' ? null : value) })
 const rows = computed(() => usage.data.value?.[`by_${group.value}`] ?? [])
+/** By computer only where there are several: with one it says nothing. */
+const groups = computed(() => GROUPS.filter((by) => by !== 'device' || (usage.data.value?.by_device.length ?? 0) > 1))
 const cached = computed(() => (usage.data.value ? cachedPercent(usage.data.value.total) : null))
 </script>
 
@@ -50,7 +52,7 @@ const cached = computed(() => (usage.data.value ? cachedPercent(usage.data.value
       <TokenParts :total="usage.data.value.total" />
       <UsageChart :series="usage.data.value.series" :days="days" />
       <div class="tools">
-        <Segmented v-model="group" :label="t('usage.by')" :options="GROUPS.map((value) => ({ value, label: t(`usage.group.${value}.by`) }))" />
+        <Segmented v-model="group" :label="t('usage.by')" :options="groups.map((value) => ({ value, label: t(`usage.group.${value}.by`) }))" />
         <span class="tp-spacer" />
         <span v-if="usage.data.value.unknown_requests" class="tp-sub" :title="t('usage.unknownHint')">
           {{ t('usage.unknown', { count: usage.data.value.unknown_requests }) }}

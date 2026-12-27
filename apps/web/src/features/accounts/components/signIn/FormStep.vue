@@ -102,7 +102,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
   <UiButton v-if="byBrowser && others.length" kind="link" :icon="opened ? 'down' : 'next'" :aria-expanded="opened" class="more" @click="opened = !opened">
     {{ t('signIn.others') }}
   </UiButton>
-  <RadioList v-if="showOthers" v-model="method" :options="others" :label="t('signIn.how')" :hide-label="byBrowser" />
+  <RadioList v-if="showOthers" v-model="method" :options="others" :label="t(byBrowser ? 'signIn.others' : 'signIn.how')" :hide-label="byBrowser" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
 
   <TextField

@@ -20,7 +20,7 @@ import { useTeamActions } from '../useTeamActions'
 import WhoSeesWhat from './WhoSeesWhat.vue'
 
 /** What a member sees of the team: what they were given, how much of it they used, and the way out. */
-defineProps<{ team: string }>()
+defineProps<{ team: string; /** Shown to an administrator, who only wants to see it: nothing is done from here. */ preview?: boolean }>()
 const mine = useMyTeam()
 const actions = useTeamActions()
 const signIn = useSignInFlow()
@@ -60,11 +60,11 @@ function useSeat(share: MyShare) {
         :title="shareName(share)"
         :description="t(waits(share) ? 'team.mine.seatWaits' : `team.mine.hint.${share.kind}`)"
       >
-        <UiButton v-if="waits(share)" kind="primary" @click="useSeat(share)">{{ t('team.mine.signIn') }}</UiButton>
+        <UiButton v-if="waits(share)" kind="primary" :disabled="preview" @click="useSeat(share)">{{ t('team.mine.signIn') }}</UiButton>
         <UiButton v-else @click="show(share)">{{ t('team.mine.show') }}</UiButton>
       </SettingRow>
       <WhoSeesWhat />
-      <UiButton kind="link" class="leave" @click="actions.leave(team)">{{ t('team.leave.action') }}</UiButton>
+      <UiButton v-if="!preview" kind="link" class="leave" @click="actions.leave(team)">{{ t('team.leave.action') }}</UiButton>
     </div>
   </AsyncState>
 </template>

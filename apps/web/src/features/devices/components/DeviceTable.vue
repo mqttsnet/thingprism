@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWindowForm } from '@/features/instances/windowForm'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
@@ -13,9 +14,10 @@ import { useDeviceActions } from '../useDeviceActions'
 import ToolIcons from './ToolIcons.vue'
 
 /** Every computer: whether it is there, how it is reached and what is installed. */
-defineProps<{ devices: readonly Device[]; now: Date; current: string | null; editable: boolean }>()
+defineProps<{ devices: readonly Device[]; /** How many windows on each wait for somebody. */ waiting: ReadonlyMap<string, number>; now: Date; current: string | null; editable: boolean }>()
 const emit = defineEmits<{ open: [id: string] }>()
 const actions = useDeviceActions()
+const form = useWindowForm()
 
 /** Of somebody else's computer that is not shared, only its name is known. */
 const about = (d: Device, now: Date) =>
@@ -38,6 +40,7 @@ const about = (d: Device, now: Date) =>
               <b class="tp-strong tp-ellipsis">{{ device.name }}</b>
               <span class="tp-sub about"><StatusDot :tone="device.problem ? 'warn' : device.online ? 'ok' : 'off'" />{{ about(device, now) }}</span>
             </span>
+            <span v-if="waiting.get(device.id)" class="tp-tag tp-warn">{{ t('devices.waiting', { count: waiting.get(device.id)! }) }}</span>
           </button>
         </td>
         <td class="col-mid tp-sub">
@@ -46,6 +49,7 @@ const about = (d: Device, now: Date) =>
         <td class="col-low"><ToolIcons :device="device" /></td>
         <td class="cell-actions">
           <div @click.stop>
+            <IconButton v-if="editable && device.online && !device.container && may(device, 'run')" icon="plus" :label="t('terminal.newWindow')" @click="form.createOn(device.id)" />
             <IconButton v-if="editable && device.online && may(device, 'manage')" icon="radar" :label="t('devices.scan')" @click="actions.scan(device)" />
             <IconButton icon="next" :label="t('common.details')" @click="emit('open', device.id)" />
           </div>

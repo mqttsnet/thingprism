@@ -9,6 +9,9 @@ describe('gateway addresses', () => {
     expect(modelAddress({ scope: 'local', addresses })).toBe('http://127.0.0.1:8736/v1')
     expect(mcpAddress({ scope: 'lan', addresses })).toBe('http://192.0.2.20:8736/mcp')
     expect(baseAddress({ scope: 'server', addresses })).toBe(addresses.local)
+    const container = { ...addresses, lan: null }
+    expect(baseAddress({ scope: 'lan', addresses: container }, 'http://192.0.2.7:8736')).toBe('http://192.0.2.7:8736')
+    expect(baseAddress({ scope: 'lan', addresses: container }, 'http://127.0.0.1:8736')).toBe(addresses.local)
     expect(baseAddress({ scope: 'server', addresses: { ...addresses, server: 'https://ai.example.com' } })).toBe('https://ai.example.com')
   })
 })

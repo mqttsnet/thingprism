@@ -29,9 +29,13 @@ export const OTHER: Client = { id: 'other', name: '', icon: 'gate' }
 export const CLIENTS: readonly Client[] = [...PLAIN, ...gatewayClients(), OTHER]
 
 /** The address for whoever may connect; this computer's where the wider one is not known. */
-export function baseAddress({ scope, addresses }: Pick<Gateway, 'scope' | 'addresses'>): string {
-  return (scope === 'server' ? addresses.server : scope === 'lan' ? addresses.lan : null) ?? addresses.local
+export function baseAddress({ scope, addresses }: Pick<Gateway, 'scope' | 'addresses'>, page = globalThis.location.origin): string {
+  if (scope === 'server') return addresses.server ?? addresses.local
+  // A server in a container does not know its address in the network; the page was opened at it.
+  if (scope === 'lan') return addresses.lan ?? (isHere(page) ? addresses.local : page)
+  return addresses.local
 }
+const isHere = (origin: string) => /^https?:\/\/(localhost|127\.|\[::1\]|tauri\.)/.test(origin)
 export const modelAddress = (gateway: Pick<Gateway, 'scope' | 'addresses'>) => `${baseAddress(gateway)}/v1`
 export const mcpAddress = (gateway: Pick<Gateway, 'scope' | 'addresses'>) => `${baseAddress(gateway)}/mcp`
 

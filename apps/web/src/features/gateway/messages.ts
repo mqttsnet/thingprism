@@ -15,6 +15,7 @@ export default defineMessages({
         lan: { name: '同一网络', hint: '家里或公司的其他设备也能连，必须带密钥' },
         server: { name: '通过服务器', hint: '网上的平台也能连，走 HTTPS，必须带密钥' },
       },
+      addressFirst: '先给这台服务器设置公开地址，网上的平台才能连进来',
       tab: { apps: '应用', models: '模型', requests: '请求记录' },
       column: {
         app: '应用',
@@ -108,6 +109,7 @@ export default defineMessages({
         lan: { name: 'Same network', hint: 'Other devices at home or at work too; a key is required' },
         server: { name: 'Through the server', hint: 'Services on the internet too, over HTTPS; a key is required' },
       },
+      addressFirst: 'Give this server a public address first; services on the internet cannot reach it yet',
       tab: { apps: 'Apps', models: 'Models', requests: 'Requests' },
       column: {
         app: 'App',
