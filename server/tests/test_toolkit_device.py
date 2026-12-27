@@ -595,6 +595,22 @@ def test_the_format_of_every_tool(provider: str, tmp_path: Path) -> None:
         )
 
 
+def test_a_tool_that_is_not_here_has_no_skills(tmp_path: Path) -> None:
+    """It would read the skills of the others, but nobody wants to be told of a tool they do not have."""
+    skill = tmp_path / ".claude" / "skills" / "review"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: Review\ndescription: Looks\n---\nLook.")
+    tools = [_native("claude"), _native("opencode")]
+
+    def who() -> list[tuple[str, bool]]:
+        found = device.scan(tmp_path, tools, {})["skills"]
+        return sorted((entry["provider"], entry["fixed"]) for entry in found)
+
+    assert who() == [("claude", False)]
+    (tmp_path / ".config" / "opencode").mkdir(parents=True)
+    assert who() == [("claude", False), ("opencode", True)], "it cannot be switched off for that one alone"
+
+
 def test_every_tool_with_files_is_covered() -> None:
     attached = {provider.id for provider in registry.all() if provider.toolkit is not None}
     assert attached <= NATIVE.keys() and {"codex", "claude"} <= attached
