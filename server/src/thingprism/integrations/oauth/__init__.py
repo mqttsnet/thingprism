@@ -5,7 +5,7 @@ name. The access token is used once, to read that profile, and is not kept.
 
 The addresses are fixed (Google, github.com) or set by whoever deploys ThingPrism (GitHub
 Enterprise Server, ``THINGPRISM_GITHUB_URL``). Users never supply one, so these requests do not
-go through the public-address check that ``integrations/web/fetch.py`` applies to user links.
+go through the rule for addresses that users type in (``integrations/web/addresses.py``).
 """
 
 import base64
