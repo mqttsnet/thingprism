@@ -3,6 +3,10 @@
     "params": [],
     "text": "账号操作"
   },
+  "account.drop": {
+    "params": [],
+    "text": "删除这台电脑上的登录"
+  },
   "account.export": {
     "params": [],
     "text": "导出账号"
@@ -41,7 +45,11 @@
   },
   "account.pack": {
     "params": [],
-    "text": "删除这台电脑上的登录"
+    "text": "取出这个账号的登录"
+  },
+  "account.put_back": {
+    "params": [],
+    "text": "把登录放回原处"
   },
   "account.resting": {
     "params": [

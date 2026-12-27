@@ -149,7 +149,7 @@ class Moves:
         spec = PackSpec.model_validate(command.payload)
         _, movable = self._movable(spec.provider)
         home = self._profiles.find("account", str(spec.account_id))
-        with trace("account.pack", "删除这台电脑上的登录", trace_id=command.trace_id,
+        with trace("account.drop", "删除这台电脑上的登录", trace_id=command.trace_id,
                    workspace_id=command.workspace_id, refs={"account_id": spec.account_id}):  # fmt: skip
             if home is not None and being_moved(home):
                 for name in movable.files:
@@ -162,7 +162,7 @@ class Moves:
         spec = PackSpec.model_validate(command.payload)
         _, movable = self._movable(spec.provider)
         home = self._profiles.find("account", str(spec.account_id))
-        with trace("account.pack", "把登录放回原处", trace_id=command.trace_id,
+        with trace("account.put_back", "把登录放回原处", trace_id=command.trace_id,
                    workspace_id=command.workspace_id, refs={"account_id": spec.account_id}):  # fmt: skip
             if home is not None and being_moved(home):
                 self._put_back(home, movable)

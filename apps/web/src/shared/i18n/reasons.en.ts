@@ -5,6 +5,7 @@
  */
 export const REASONS_EN: Record<string, string> = {
   'account.action': 'Account action',
+  'account.drop': 'Delete the sign-in on this computer',
   'account.export': 'Export accounts',
   'account.import': 'Import accounts',
   'account.import_check': 'Check the environment before importing',
@@ -14,6 +15,7 @@ export const REASONS_EN: Record<string, string> = {
   'account.move_end': 'The move is over',
   'account.moved': 'The sign-in of “{name}” moved to another computer',
   'account.pack': 'Take the sign-in of this account out',
+  'account.put_back': 'Put the sign-in back where it was',
   'account.resting': '“{name}” takes a break',
   'account.unpack': 'Put the moved sign-in in place',
   account_disabled: 'This user is disabled. Contact the administrator',
