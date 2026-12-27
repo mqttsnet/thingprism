@@ -28,6 +28,8 @@ export function useDeviceActions() {
     if (!on || (await confirm(question))) await attempt(api.update(device.id, { access: on ? 'workspace' : 'owner' }), t('common.failed'))
   }
 
+  const keepAwake = (device: Device, on: boolean) => attempt(api.update(device.id, { keep_awake: on }), t('common.failed'))
+
   function disconnect(device: Device) {
     const restore = api.hide(device.id)
     toastUndo(t('devices.disconnected', { name: device.name }), {
@@ -36,5 +38,5 @@ export function useDeviceActions() {
     })
   }
 
-  return { scan, rename, allow, share, disconnect }
+  return { scan, rename, allow, share, keepAwake, disconnect }
 }
