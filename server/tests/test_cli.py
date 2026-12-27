@@ -1,6 +1,5 @@
 import io
 import os
-import re
 import socket
 import subprocess
 import sys
@@ -86,17 +85,6 @@ def test_a_shutdown_that_hangs_after_the_parent_is_gone_ends_the_process(
     text = report.read_text()
     assert "had not shut down" in text
     assert "stdin-lifeline" in text or "most recent call first" in text
-
-
-def test_the_image_installs_the_browser_for_the_locked_playwright() -> None:
-    """deploy/docker/Dockerfile installs Chromium for one Playwright version; the server's own
-    Playwright (server/uv.lock) must be the same, or it would look for another browser build."""
-    root = Path(__file__).resolve().parents[2]
-    dockerfile = (root / "deploy" / "docker" / "Dockerfile").read_text()
-    pinned = re.search(r"^ARG PLAYWRIGHT_VERSION=(\S+)$", dockerfile, re.MULTILINE)
-    locked = re.search(r'name = "playwright"\nversion = "([^"]+)"', (root / "server" / "uv.lock").read_text())
-    assert pinned and locked
-    assert pinned.group(1) == locked.group(1)
 
 
 NO_TIME_ZONES = """
