@@ -119,7 +119,8 @@ def test_the_keeper_asks_a_few_at_a_time_and_only_where_it_helps(hub: Hub) -> No
         service.get(session, hub.ws, paused).paused = True
         service.get(session, hub.ws, signed_out).status = "needs_login"
         service.touch(session, here[5])
-    keeper = AccountKeeper(hub.app.state.session_factory, box=hub.app.state.secret_box)
+    state = hub.app.state
+    keeper = AccountKeeper(state.session_factory, box=state.secret_box, outbound=state.outbound)
     now = utcnow()
 
     assert keeper.tick(now) == 4
@@ -138,7 +139,7 @@ def test_imported_keys_are_tried_in_the_background(hub: Hub) -> None:
     text = f"{KEY_PROVIDER} 好 sk-good-0123456789abcdef\n{KEY_PROVIDER} 坏 sk-bad-0123456789abcdef"
     hub.call("POST", "/accounts/import", json={"text": text})
     state = hub.app.state
-    keeper = AccountKeeper(state.session_factory, box=state.secret_box, transport=state.outbound.transport)
+    keeper = AccountKeeper(state.session_factory, box=state.secret_box, outbound=state.outbound)
     keeper.tick(utcnow())
     states = {a["name"]: a["status"] for a in hub.call("GET", "/accounts")}
     assert states == {"好": "ok", "坏": "needs_login"}

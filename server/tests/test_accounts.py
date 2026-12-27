@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,9 +14,11 @@ import pytest
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict
 from thingprism.core.reasons import reason
+from thingprism.integrations.llm import UpstreamFailure
 from thingprism.integrations.providers.base import Action, ActionResult, LoginMethod
 from thingprism.integrations.providers.registry import registry
-from thingprism.modules.accounts import otp, service, transfer
+from thingprism.integrations.web import AddressRule
+from thingprism.modules.accounts import otp, service, sign_ins, transfer
 from thingprism.modules.accounts.cooldown import ErrorKind, rest
 from thingprism.modules.accounts.schemas import AccountStatus
 from thingprism.modules.workspace import service as workspace
@@ -511,3 +514,27 @@ def test_a_key_goes_only_to_the_address_it_was_entered_for(hub: Hub) -> None:
     assert hub.call("PATCH", path, json=same_host)["base_url"] == "https://relay.example.com/v2"
     out = hub.call("PATCH", path, json={**moved, "api_key": f"{GOOD_KEY}-new"})
     assert out["base_url"] == moved["base_url"]
+
+
+def test_a_shared_server_does_not_knock_in_its_own_network(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever may add accounts could otherwise find out what answers next to the server. The rule itself
+    is tested with the addresses; here it is that every try of a key asks it."""
+    asked: list[AddressRule] = []
+
+    def check(*_: Any, addresses: AddressRule, **__: Any) -> UpstreamFailure:
+        asked.append(addresses)
+        return UpstreamFailure("address_refused")
+
+    monkeypatch.setattr(sign_ins, "check_key", check)
+    state = hub.app.state
+    state.outbound = replace(state.outbound, addresses=AddressRule(own_network=False))
+    body = {"provider": "custom", "api_key": GOOD_KEY, "base_url": "http://192.168.1.5:11434/v1"}
+
+    assert hub.refused("POST", "/accounts", json=body)["code"] == "upstream_address_refused"
+    account = hub.account("本地模型", provider="custom", base_url=body["base_url"])
+    keep = lambda s: service.keep_key(state.secret_box, service.get(s, hub.ws, account), GOOD_KEY)  # noqa: E731
+    hub.with_session(keep)
+    assert hub.refused("POST", f"/accounts/{account}/refresh")["code"] == "upstream_address_refused"
+
+    assert hub.row(account).status == "ok", "that says nothing about the key"
+    assert asked == [state.outbound.addresses] * 2

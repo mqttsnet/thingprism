@@ -21,12 +21,12 @@ from thingprism.core.errors import AppError
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import ProviderKind, QuotaReading
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.web import Outbound
 from thingprism.modules.devices import service as devices
 
 from . import quota, service, sign_ins
 from .models import Account, QuotaState
 from .schemas import AccountStatus
-from .sign_ins import Transport
 
 log = logging.getLogger("thingprism.accounts")
 
@@ -41,12 +41,12 @@ class AccountKeeper:
         factory: sessionmaker[Session],
         *,
         box: SecretBox,
-        transport: Transport = None,
+        outbound: Outbound,
         period: float = 15.0,
     ) -> None:
         self._factory = factory
         self._box = box
-        self._transport = transport
+        self._outbound = outbound
         self._period = period
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="accounts", daemon=True)
@@ -95,7 +95,7 @@ class AccountKeeper:
                 if row is None:
                     continue
                 try:
-                    sign_ins.recheck_key(session, row, self._box, transport=self._transport)
+                    sign_ins.recheck_key(session, row, self._box, outbound=self._outbound)
                 except AppError as exc:
                     # Not the key's fault: say so and leave it to 刷新 instead of asking for ever.
                     row.status_reason = Reason(code=exc.code, text=exc.message, params=exc.params)

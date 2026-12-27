@@ -12,6 +12,7 @@ from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import LoginMethod, ProviderKind
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.proxies import service as proxies
@@ -28,7 +29,6 @@ from .schemas import (
     ImportSkipped,
     Skipped,
 )
-from .sign_ins import Transport
 
 
 def run(
@@ -37,14 +37,14 @@ def run(
     data: AccountBatch,
     box: SecretBox,
     *,
-    transport: Transport = None,
+    outbound: Outbound,
 ) -> AccountBatchResult:
     done: list[uuid.UUID] = []
     skipped: list[Skipped] = []
     for account_id in dict.fromkeys(data.ids):
         try:
             with session.begin_nested():
-                _apply(session, ctx, service.get(session, ctx.workspace_id, account_id), data, box, transport)
+                _apply(session, ctx, service.get(session, ctx.workspace_id, account_id), data, box, outbound)
         except AppError as exc:
             skipped.append(Skipped(id=account_id, reason=as_reason(exc)))
         else:
@@ -62,7 +62,7 @@ def _apply(
     row: Account,
     data: AccountBatch,
     box: SecretBox,
-    transport: Transport,
+    outbound: Outbound,
 ) -> None:
     match data.action:
         case "pause" | "resume":
@@ -70,7 +70,7 @@ def _apply(
         case "delete":
             service.delete(session, ctx, row.id)
         case "refresh":
-            refresh(session, ctx, row, box, transport=transport)
+            refresh(session, ctx, row, box, outbound=outbound)
         case "set_proxy":
             service.update(session, ctx, row.id, AccountUpdate(proxy_id=_id(data.value)), box)
         case "set_pool":
@@ -98,12 +98,12 @@ def _id(value: str | None) -> uuid.UUID | None:
 
 
 def refresh(
-    session: Session, ctx: WorkspaceContext, row: Account, box: SecretBox, *, transport: Transport = None
+    session: Session, ctx: WorkspaceContext, row: Account, box: SecretBox, *, outbound: Outbound
 ) -> None:
     """Look again now: the key is tried, a quota is asked for on the account's computer."""
     for login in service.logins(session, row):
         if login.kind == ProviderKind.API:
-            sign_ins.recheck_key(session, login, box, transport=transport)
+            sign_ins.recheck_key(session, login, box, outbound=outbound)
         elif login.device_id is not None:
             devices.require_use(session, login.device_id, ctx.user.id, "view")
             keeper.ask(session, login, box, utcnow())

@@ -99,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             mailer,
             UpdateChecker(session_factory, app.state.update_context),
             app.state.proxy_monitor,
-            AccountKeeper(session_factory, box=box, transport=app.state.outbound.transport),
+            AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
             InstanceKeeper(session_factory, box=box),
             Housekeeper(session_factory),
             app.state.gateway_models,

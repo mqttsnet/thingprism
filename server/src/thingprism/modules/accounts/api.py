@@ -80,7 +80,7 @@ def list_accounts(ctx: Reader, session: DB, use: Use | None = None) -> list[Acco
 @router.post("/accounts", status_code=status.HTTP_201_CREATED, operation_id="createAccount")
 def create_account(data: AccountIn, ctx: Manager, session: DB, box: Box, request: Request) -> AccountOut:
     """Add an API key. It is tried first; one that does not work is refused with the reason."""
-    return sign_ins.add_key(session, ctx, data, box, transport=request.app.state.outbound.transport)
+    return sign_ins.add_key(session, ctx, data, box, outbound=request.app.state.outbound)
 
 
 @router.post("/accounts/batch", operation_id="batchAccounts")
@@ -88,7 +88,7 @@ def batch_accounts(
     data: AccountBatch, ctx: Manager, session: DB, box: Box, request: Request
 ) -> AccountBatchResult:
     """The same change for many accounts. Each stands for itself: what cannot be done is listed."""
-    return batch.run(session, ctx, data, box, transport=request.app.state.outbound.transport)
+    return batch.run(session, ctx, data, box, outbound=request.app.state.outbound)
 
 
 @router.post("/accounts/import", operation_id="importAccounts")
@@ -144,7 +144,7 @@ def refresh_account(account_id: uuid.UUID, ctx: User, session: DB, box: Box, req
     """Read the quota again, or try the API key again. A computer answers in its own time: the new
     numbers are there when ``quota.observed_at`` has changed."""
     row = service.get(session, ctx.workspace_id, account_id)
-    batch.refresh(session, ctx, row, box, transport=request.app.state.outbound.transport)
+    batch.refresh(session, ctx, row, box, outbound=request.app.state.outbound)
     return service.account_out(session, row)
 
 
@@ -172,7 +172,7 @@ def start_sign_in(data: SignInCreate, ctx: User, session: DB, box: Box, request:
     """Start signing in. The official program does it, on the chosen computer; ask for the state with
     ``GET /sign-ins/{id}``. Signing an account in again needs ``accounts.use``; a new account, another
     login of one and another API key need ``accounts.manage``."""
-    return sign_ins.start(session, ctx, data, box, transport=request.app.state.outbound.transport)
+    return sign_ins.start(session, ctx, data, box, outbound=request.app.state.outbound)
 
 
 @router.get("/sign-ins/existing", operation_id="listExistingSignIns")

@@ -15,7 +15,6 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-import httpx2
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -35,6 +34,7 @@ from thingprism.integrations.providers.base import (
     SignInProgress,
     SignInState,
 )
+from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.proxies import service as proxies
@@ -58,8 +58,6 @@ KEEP_DRAFT = timedelta(hours=1)
 """A failed first sign-in may be tried again in another way for this long."""
 OVER = frozenset({SignInState.DONE, SignInState.FAILED, SignInState.CANCELLED})
 _OVER = [s.value for s in OVER]
-Transport = httpx2.BaseTransport | None
-"""Tests answer in the services' place."""
 
 register_reasons(
     {
@@ -78,7 +76,7 @@ def start(
     data: SignInCreate,
     box: SecretBox,
     *,
-    transport: Transport = None,
+    outbound: Outbound,
 ) -> SignInOut:
     found = service.provider(data.provider)
     if data.method not in found.descriptor.login_methods:
@@ -112,7 +110,7 @@ def start(
         session.flush()
         if found.descriptor.kind == ProviderKind.API:
             t.step("key", "向服务商确认这个 Key")
-            problem = _try_key(session, ctx, sign_in, row, found, data, box, transport)
+            problem = _try_key(session, ctx, sign_in, row, found, data, box, outbound)
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
@@ -240,13 +238,13 @@ def _try_key(
     found: Provider,
     data: SignInCreate,
     box: SecretBox,
-    transport: Transport,
+    outbound: Outbound,
 ) -> Reason | None:
     """Ask the service whether it takes the key, and only then keep it."""
     key = (data.api_key or "").strip()
     base_url = service.address(data.base_url)
     sign_in.state = SignInState.CHECKING.value
-    problem = _key_problem(session, row, found, base_url, key, box, transport)
+    problem = _key_problem(session, row, found, base_url, key, box, outbound)
     if problem is not None:
         return problem
     row.base_url = base_url
@@ -262,18 +260,26 @@ def _key_problem(
     base_url: str | None,
     key: str,
     box: SecretBox,
-    transport: Transport,
+    outbound: Outbound,
 ) -> Reason | None:
     if found.gateway is None:
         return None
     proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
     with hiding(key):
-        failure = check_key(found.gateway, base_url, key, proxy, options=row.options, transport=transport)
+        failure = check_key(
+            found.gateway,
+            base_url,
+            key,
+            proxy,
+            options=row.options,
+            addresses=outbound.addresses,
+            transport=outbound.transport,
+        )
     return None if failure is None else reason(failure.reason_code)
 
 
 def add_key(
-    session: Session, ctx: WorkspaceContext, data: AccountIn, box: SecretBox, *, transport: Transport = None
+    session: Session, ctx: WorkspaceContext, data: AccountIn, box: SecretBox, *, outbound: Outbound
 ) -> AccountOut:
     """``POST /accounts``: an API key account in one step. A key that does not work is not kept."""
     out = start(
@@ -290,7 +296,7 @@ def add_key(
             base_url=data.base_url,
         ),
         box,
-        transport=transport,
+        outbound=outbound,
     )
     row = service.get(session, ctx.workspace_id, out.account_id)
     if out.state != SignInState.DONE:
@@ -302,11 +308,11 @@ def add_key(
     return service.account_out(session, row)
 
 
-def recheck_key(session: Session, row: Account, box: SecretBox, *, transport: Transport = None) -> None:
+def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Outbound) -> None:
     """See whether a stored key still works (刷新)."""
     found = service.provider(row.provider)
     key = service.secret(session, box, row.id)
-    problem = _key_problem(session, row, found, row.base_url, key, box, transport)
+    problem = _key_problem(session, row, found, row.base_url, key, box, outbound)
     if problem is None:
         service.set_status(session, row, AccountStatus.OK)
     elif problem.code in ("upstream_unauthorized", "upstream_forbidden"):
