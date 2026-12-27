@@ -46,6 +46,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.instances import api as instances_api
 from thingprism.modules.instances import service as instances
 from thingprism.modules.instances.keeper import InstanceKeeper
+from thingprism.modules.live import api as live_api
 from thingprism.modules.logs import api as logs_api
 from thingprism.modules.logs import files as log_files
 from thingprism.modules.logs.keeper import LogKeeper
@@ -182,6 +183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(gateway_api.router)
     app.include_router(gateway_api.protocol)
     app.include_router(toolkit_api.router)
+    app.include_router(live_api.router())
     app.include_router(logs_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(notifications_api.router)
