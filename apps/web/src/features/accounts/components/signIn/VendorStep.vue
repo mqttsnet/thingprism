@@ -1,42 +1,42 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useDevices } from '@/features/devices/api'
 import { useConnectFlow } from '@/features/devices/connectFlow'
-import { ownComputers, readyDevices } from '@/features/devices/rights'
+import { useComputers } from '@/features/devices/useComputers'
 import { t } from '@/shared/i18n/text'
 import Banner from '@/shared/ui/Banner.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useVendors, vendorName, type VendorInfo } from '../../vendors'
+import { useAccountRights } from '../../useAccountRights'
+import { useVendors, vendorName, type Use, type VendorInfo } from '../../vendors'
 
 /** Whose account it is. API keys come last, behind one entry: they are for the gateway only. */
+const props = defineProps<{ /** What the account is wanted for, where that is known already. */ use?: Use }>()
 const emit = defineEmits<{ vendor: [vendor: VendorInfo]; key: [] }>()
 
 const { vendors } = useVendors()
-const devices = useDevices()
-const connect = useConnectFlow()
 /** Said before anything is chosen: on a server, tools and sign-ins need a computer of one's own. */
-const needsComputer = computed(() => {
-  const all = devices.data.value
-  return !!all && !ownComputers(all).length && !readyDevices(all, 'manage').length
-})
+const { lacks } = useComputers('manage')
+const connect = useConnectFlow()
 
 const usesOf = (vendor: VendorInfo) => [
   ...(vendor.work ? [t('signIn.useWork')] : []),
   ...(vendor.chat ? [t('signIn.useChat')] : []),
 ]
+const wanted = computed(() => (props.use === 'gateway' ? undefined : props.use))
 const groups = computed(() =>
   (['intl', 'cn'] as const)
-    .map((region) => ({ region, vendors: vendors.value.filter((v) => v.region === region && usesOf(v).length) }))
+    .map((region) => ({ region, vendors: vendors.value.filter((v) => v.region === region && usesOf(v).length && (!wanted.value || v[wanted.value])) }))
     .filter((group) => group.vendors.length),
 )
-const keys = computed(() => vendors.value.some((v) => v.gateway))
+const { manages } = useAccountRights()
+/** Keys are the workspace's, so only who looks after its accounts adds them. */
+const keys = computed(() => manages.value && !wanted.value && vendors.value.some((v) => v.gateway))
 </script>
 
 <template>
-  <Banner v-if="needsComputer" icon="pc" class="first" data-testid="needs-computer">
+  <Banner v-if="lacks === 'computer'" icon="pc" class="first" data-testid="needs-computer">
     {{ t('signIn.connectFirst') }}
     <template #action><UiButton size="s" @click="connect.start">{{ t('devices.connect.title') }}</UiButton></template>
   </Banner>

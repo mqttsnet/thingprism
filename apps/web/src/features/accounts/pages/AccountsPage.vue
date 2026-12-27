@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 
 import { usePreferences } from '@/app/preferences'
-import { useWorkspace } from '@/app/useWorkspace'
 import { t } from '@/shared/i18n/text'
 import { download } from '@/shared/lib/download'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
@@ -23,11 +22,12 @@ import { matchesFilter, NO_FILTER, type AccountFilter } from '../filters'
 import { useSignInFlow } from '../signInFlow'
 import { useAccountActions } from '../useAccountActions'
 import { useAccountContext } from '../useAccountContext'
+import { useAccountRights } from '../useAccountRights'
 import { useVendors } from '../vendors'
 
 /** Every account at every vendor: find it, see what it has left, use it, and look after it. */
 const preferences = usePreferences()
-const { canEdit } = useWorkspace()
+const { manages, uses } = useAccountRights()
 const accounts = useAccounts()
 const api = useAccountApi()
 const { context } = useAccountContext()
@@ -67,17 +67,15 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       :pressed="preferences.hideEmails"
       @click="preferences.hideEmails = !preferences.hideEmails"
     />
-    <IconButton v-if="list.length" icon="refresh" :label="t('accounts.refresh')" :loading="refreshing" @click="refresh" />
-    <IconButton v-if="list.length" icon="up2" :label="t('accounts.export')" @click="download(api.exportUrl())" />
-    <template v-if="canEdit">
-      <UiButton icon="down2" @click="importing = true">{{ t('accounts.import') }}</UiButton>
-      <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('accounts.add') }}</UiButton>
-    </template>
+    <IconButton v-if="uses && list.length" icon="refresh" :label="t('accounts.refresh')" :loading="refreshing" @click="refresh" />
+    <IconButton v-if="manages && list.length" icon="up2" :label="t('accounts.export')" @click="download(api.exportUrl())" />
+    <UiButton v-if="manages" icon="down2" @click="importing = true">{{ t('accounts.import') }}</UiButton>
+    <UiButton v-if="uses" kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('accounts.add') }}</UiButton>
   </PageHead>
 
   <AsyncState :query="accounts" :what="t('nav.accounts')">
-    <EmptyState v-if="list.length === 0" icon="users" :title="t('accounts.emptyTitle')" :description="t('accounts.emptyHint')">
-      <UiButton v-if="canEdit" icon="radar" @click="importing = true">{{ t('accounts.importing.scan') }}</UiButton>
+    <EmptyState v-if="list.length === 0" icon="users" :title="t('accounts.emptyTitle')" :description="t(manages ? 'accounts.emptyHint' : 'accounts.emptyOwn')">
+      <UiButton v-if="manages" icon="radar" @click="importing = true">{{ t('accounts.importing.scan') }}</UiButton>
     </EmptyState>
     <template v-else>
       <AccountFilters v-model="filter" :accounts="list" :context="context" />

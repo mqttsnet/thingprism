@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
+import { useEmailText } from '@/app/emailText'
 import { useWorkspace } from '@/app/useWorkspace'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
@@ -15,6 +16,7 @@ import { revokeInvitation, useInvitations } from '../api'
 /** Invitations nobody has used yet. */
 const { workspaceId } = useWorkspace()
 const client = useQueryClient()
+const emailText = useEmailText()
 const invitations = useInvitations(workspaceId)
 const pending = computed(() => (invitations.data.value ?? []).filter((i) => i.status === 'pending'))
 
@@ -29,7 +31,7 @@ async function revoke(id: string) {
     <h2 class="tp-heading">{{ t('team.invitations') }}</h2>
     <ul>
       <li v-for="invitation in pending" :key="invitation.id" data-testid="invitation-row">
-        <b class="tp-strong">{{ invitation.email ?? t('team.anyone') }}</b>
+        <b class="tp-strong">{{ emailText(invitation.email) || t('team.anyone') }}</b>
         <span class="tp-sub">{{ t(`roles.${invitation.role}`) }}</span>
         <span
           v-if="invitation.email_delivery"

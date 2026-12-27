@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import { useSession } from '@/app/auth/session'
+import { useEmailText } from '@/app/emailText'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useVendors } from '@/features/accounts/vendors'
 import type { Days } from '@/features/usage/api'
@@ -26,6 +27,7 @@ const id = defineModel<string | null>('id', { required: true })
 const emit = defineEmits<{ remove: [member: TeamMember] }>()
 
 const session = useSession()
+const emailText = useEmailText()
 const { role } = useWorkspace()
 const members = useTeamMembers()
 const shares = useShares()
@@ -56,7 +58,7 @@ const limitHint = computed(() =>
 <template>
   <Drawer v-model:open="open" :title="member?.display_name ?? ''">
     <template #icon><Avatar v-if="member" :id="member.user_id" :name="member.display_name" /></template>
-    <template #subtitle>{{ member?.email }}</template>
+    <template #subtitle>{{ emailText(member?.email) }}</template>
     <template v-if="member">
       <DrawerSection :title="t('team.role')">
         <SettingRow :title="t(`roles.${member.role}`)" :description="t(`team.roleHint.${member.role}`)" dense>

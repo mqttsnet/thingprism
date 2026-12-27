@@ -18,6 +18,7 @@ import { limitFromText, limitToText } from '../clients'
 import { useGatewayActions } from '../useGatewayActions'
 
 /** What one application may use and how much; and a new key when the old one got out. */
+defineProps<{ /** Only who manages the gateway can give every key of the workspace. */ manages: boolean }>()
 const app = defineModel<GatewayApp | null>('app', { required: true })
 const pools = usePools()
 const models = useGatewayModels()
@@ -72,7 +73,7 @@ async function rotate() {
       v-model="form.poolId"
       :label="t('gateway.whichPool')"
       :options="[
-        { value: '', label: t('gateway.everyKey') },
+        ...(manages ? [{ value: '', label: t('gateway.everyKey') }] : []),
         ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
       ]"
     />

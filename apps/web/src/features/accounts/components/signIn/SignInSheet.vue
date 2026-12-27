@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 
-import { useDevices } from '@/features/devices/api'
-import { readyDevices } from '@/features/devices/rights'
+import { useConnectFlow } from '@/features/devices/connectFlow'
+import { useComputers } from '@/features/devices/useComputers'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
@@ -32,8 +32,11 @@ const open = computed({ get: () => flow.request !== null, set: (is) => is || flo
 const signIn = computed(() => run.current.value)
 const icon = computed(() => vendor.value?.icon ?? 'users')
 const vendorText = computed(() => (vendor.value ? vendorName(vendor.value) : ''))
-const devices = useDevices()
-const deviceId = computed(() => form.value.deviceId || readyDevices(devices.data.value ?? [], 'manage')[0]?.id || null)
+const computers = useComputers('manage')
+const connect = useConnectFlow()
+const deviceId = computed(() => form.value.deviceId || computers.ready.value[0]?.id || null)
+/** A key needs no computer; everything else is signed in to on one. */
+const lacks = computed(() => (provider.value?.kind === 'api' ? null : computers.lacks.value))
 /** Signing in on a website happens in its own window, which is part of this sheet. */
 const onSite = computed(() => step.value === 'wait' && signIn.value?.method === 'window')
 
@@ -71,7 +74,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
 
 <template>
   <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="onSite ? 860 : step === 'vendor' ? 600 : step === 'form' ? 540 : 440">
-    <VendorStep v-if="step === 'vendor'" @vendor="go.chooseVendor" @key="go.chooseKey" />
+    <VendorStep v-if="step === 'vendor'" :use="flow.request?.kind === 'add' ? flow.request.use : undefined" @vendor="go.chooseVendor" @key="go.chooseKey" />
     <FormStep
       v-else-if="step === 'form' && provider"
       v-model="form"
@@ -96,7 +99,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       >
         <UiButton v-if="signIn.url" kind="link" icon="open" @click="openExternal(signIn.url)">{{ t('signIn.wait.openHere') }}</UiButton>
       </Halo>
-      <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" />
+      <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" @link="go.byLink" />
       <Halo v-else icon="check" state="good" :title="t(renewing ? 'signIn.restored' : 'signIn.done')" :description="result">
         <p v-if="signIn.message" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
       </Halo>
@@ -111,7 +114,8 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
     </p>
 
     <template v-if="step === 'form' || step === 'failed' || step === 'done'" #footer>
-      <UiButton v-if="step === 'form'" kind="primary" wide :loading="run.busy.value" :disabled="!ready" @click="go.start">
+      <UiButton v-if="step === 'form' && lacks === 'computer'" kind="primary" wide icon="pc" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
+      <UiButton v-else-if="step === 'form'" kind="primary" wide :loading="run.busy.value" :disabled="!ready || !!lacks" @click="go.start">
         {{ action }}
       </UiButton>
       <UiButton v-else-if="step === 'failed'" kind="primary" wide @click="run.stop()">{{ t('signIn.tryAgain') }}</UiButton>

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { PROVIDER_NAMES } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
+import { useEmailText } from '@/app/emailText'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
@@ -27,6 +28,7 @@ type Filter = UserStatus | 'all'
 const TONES: Record<UserStatus, Tone> = { active: 'ok', pending: 'warn', disabled: 'off' }
 
 const session = useSession()
+const emailText = useEmailText()
 const router = useRouter()
 const workspaceId = useWorkspaceId()
 const actions = useUserActions()
@@ -81,7 +83,7 @@ const showWorkspaces = (user: AdminUser) =>
             <span v-if="user.id === session.user?.id" class="tp-sub"> · {{ t('team.you') }}</span>
             <span v-if="user.platform_role !== 'user'" class="tp-sub"> · {{ t(`platformRoles.${user.platform_role}`) }}</span>
             <div class="tp-sub signs">
-              {{ user.email }}
+              {{ emailText(user.email) }}
               <span v-if="user.mfa_enabled" role="img" :aria-label="t('me.twoStep')" :title="t('me.twoStep')"><Icon name="lock" :size="13" /></span>
               <span v-for="p in user.providers" :key="p" role="img" :aria-label="PROVIDER_NAMES[p]" :title="PROVIDER_NAMES[p]"><Icon :name="p" :size="13" /></span>
             </div>

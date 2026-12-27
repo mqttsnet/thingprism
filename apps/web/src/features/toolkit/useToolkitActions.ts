@@ -1,6 +1,7 @@
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
+import { openExternal } from '@/shared/lib/openExternal'
 import { askText } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastInfo, toastUndo } from '@/shared/ui/toast'
 
@@ -38,6 +39,19 @@ export function useToolkitActions() {
   /** The other tools' form wins; the odd one out keeps a copy of what it had. */
   async function unify(item: ToolkitItem) {
     if (await attempt(api.unify(item.id), t('common.failed'))) toastDone(t('toolkit.unified', { name: item.name }))
+  }
+
+  /** On the server's own page. A browser may not have let it open, so the notice can open it too. */
+  async function signIn(item: ToolkitItem) {
+    const page = await attempt(api.signIn(item.id), t('common.failed'))
+    if (!page) return
+    const open = () => openExternal(page.value.url)
+    open()
+    toastInfo(t('toolkit.signInOpened', { name: item.name }), { label: t('toolkit.openPage'), run: open })
+  }
+
+  async function signOut(item: ToolkitItem) {
+    if (await attempt(api.signOut(item.id), t('common.failed'))) toastDone(t('toolkit.signedOut', { name: item.name }))
   }
 
   function result(item: ToolkitItem) {
@@ -84,5 +98,5 @@ export function useToolkitActions() {
     attempt(api.update(item.id, { tools: item.tools.map((tool) => (tool.name === name ? { ...tool, enabled } : tool)) }), t('common.failed'))
   const setPublic = (item: ToolkitItem, on: boolean) => attempt(api.update(item.id, { public: on }), t('common.failed'))
 
-  return { enable, enableColumn, upgrade, unify, test, testAll, remove, disable, edit, setTool, setPublic }
+  return { enable, enableColumn, upgrade, unify, signIn, signOut, test, testAll, remove, disable, edit, setTool, setPublic }
 }

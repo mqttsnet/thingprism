@@ -93,6 +93,9 @@ export function useToolkitApi() {
     },
     upgrade: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/update', item(id)))),
     test: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/test', item(id)))),
+    /** Answers the server's own page for signing in; the entry changes by itself when that is done. */
+    signIn: (id: string) => unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/sign-in', item(id))),
+    signOut: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/toolkit/{item_id}/sign-in', item(id)))),
     unify: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/unify', { ...item(id), body: {} }))),
     saveSources: (body: Schemas['ToolkitSourceIn'][]) =>
       after(unwrap(api.PUT('/api/workspaces/{workspace_id}/toolkit/sources', { ...here(), body }))),

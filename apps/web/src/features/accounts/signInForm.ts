@@ -36,8 +36,13 @@ export interface SignInForm {
 /** Whether at least one way to work with a tool is known to do what it should. */
 const works = (provider: Provider) => provider.open_modes.some((mode) => !provider.unproven?.[mode])
 
-/** What a vendor's new account is for until somebody chooses: work, unless only its chat is sure. */
-export function firstUses(vendor: Pick<VendorInfo, 'work' | 'chat'>): SignInForm['uses'] {
+/**
+ * What a vendor's new account is for until somebody chooses: what it was wanted for on the page they come
+ * from, else work, unless only its chat is sure.
+ */
+export function firstUses(vendor: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm['uses'] {
+  if (wanted === 'chat' && vendor.chat) return { work: false, chat: true }
+  if (wanted === 'work' && vendor.work) return { work: true, chat: false }
   const work = !!vendor.work && (works(vendor.work) || !vendor.chat)
   return { work, chat: !work && !!vendor.chat }
 }
@@ -51,8 +56,8 @@ export function toggleUse(uses: SignInForm['uses'], use: 'work' | 'chat'): SignI
 /** Each use has a sign-in of its own; they run one after the other, work first. */
 export const signInOrder = (uses: SignInForm['uses']): Use[] => (['work', 'chat'] as const).filter((use) => uses[use])
 
-export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>): SignInForm => ({
-  uses: vendor ? firstUses(vendor) : { work: false, chat: false },
+export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm => ({
+  uses: vendor ? firstUses(vendor, wanted) : { work: false, chat: false },
   name: '',
   color: '',
   method: '',

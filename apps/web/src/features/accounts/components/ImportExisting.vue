@@ -2,10 +2,9 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
-import { usePreferences } from '@/app/preferences'
+import { useEmailText } from '@/app/emailText'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
-import { maskEmail } from '@/shared/lib/email'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -18,7 +17,7 @@ import { useVendors } from '../vendors'
 /** Official tools that are signed in on this computer already; adding one leaves it as it is. */
 const emit = defineEmits<{ done: [] }>()
 const api = useAccountApi()
-const preferences = usePreferences()
+const emailText = useEmailText()
 const { providerName, providerIcon } = useVendors()
 
 const found = useQuery({ queryKey: ['existing-sign-ins'], queryFn: api.existingSignIns, gcTime: 0, retry: false })
@@ -63,7 +62,7 @@ async function take() {
             <span class="words">
               <b class="tp-strong">{{ providerName(item.provider) }}</b>
               <span class="tp-sub">
-                {{ [item.email && (preferences.hideEmails ? maskEmail(item.email) : item.email), item.plan].filter(Boolean).join(' · ') }}
+                {{ [emailText(item.email), item.plan].filter(Boolean).join(' · ') }}
               </span>
             </span>
             <span v-if="item.account_id" class="tp-sub">{{ t('accounts.importing.known') }}</span>

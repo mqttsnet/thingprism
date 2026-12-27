@@ -44,7 +44,7 @@ export function useSignInSteps() {
 
   function chooseVendor(next: VendorInfo) {
     vendor.value = next
-    form.value = emptyForm(next)
+    form.value = emptyForm(next, flow.request?.kind === 'add' ? flow.request.use : undefined)
     queue.value = signInOrder(form.value.uses)
   }
 
@@ -130,6 +130,13 @@ export function useSignInSteps() {
     void run.start(signInBody(form.value, provider.value, account.value, seatId.value))
   }
 
+  /** The same again, with a link that can be opened in any browser. */
+  function byLink() {
+    run.stop()
+    form.value.method = 'link'
+    start()
+  }
+
   /** The second of two logins: at once where there is one way to do it, else with its own form. */
   function next() {
     run.stop()
@@ -157,5 +164,6 @@ export function useSignInSteps() {
     chooseKey,
     start,
     next,
+    byLink,
   }
 }

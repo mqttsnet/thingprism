@@ -44,6 +44,9 @@ const back = computed(() => {
     </p>
     <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
   </div>
+  <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
+    {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
+  </p>
   <StackMeter :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
 </template>
 
@@ -54,6 +57,10 @@ const back = computed(() => {
   align-items: flex-end;
   gap: 4px 14px;
   margin: 10px 0 12px;
+}
+
+.other {
+  margin: -6px 0 12px;
 }
 
 .number {

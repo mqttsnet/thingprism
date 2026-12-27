@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useWorkspace } from '@/app/useWorkspace'
 import { vendorPanels } from '@/providers/registry'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
@@ -14,6 +13,7 @@ import { useAccounts } from '../api'
 import { useSignInFlow } from '../signInFlow'
 import { accountState, stateText, type StateContext } from '../state'
 import { useAccountActions } from '../useAccountActions'
+import { useAccountRights } from '../useAccountRights'
 import { useVendors } from '../vendors'
 import BelongsSection from './drawer/BelongsSection.vue'
 import DetailsSection from './drawer/DetailsSection.vue'
@@ -28,7 +28,7 @@ import UsageBars from './UsageBars.vue'
 const props = defineProps<{ context: StateContext }>()
 const id = defineModel<string | null>('id', { required: true })
 
-const { canEdit } = useWorkspace()
+const rights = useAccountRights()
 const accounts = useAccounts()
 const { vendorIcon, vendorLabel, providerById } = useVendors()
 const actions = useAccountActions()
@@ -39,6 +39,8 @@ const open = computed({ get: () => !!current.value, set: (is) => is || (id.value
 /** Stays on the page while the drawer leaves. */
 const account = useLast(() => current.value)
 
+/** Of one's own sign-ins everything; of the workspace's keys only for who looks after them. */
+const editable = computed(() => !!account.value && rights.mayChange(account.value))
 const state = computed(() => account.value && accountState(account.value, props.context))
 const provider = computed(() => account.value && providerById.value.get(account.value.provider))
 const works = computed(() => account.value?.logins.some((l) => l.use !== 'chat') ?? false)
@@ -62,22 +64,22 @@ function remove() {
       <template v-if="account && state"><StatusDot :tone="state.tone" />{{ vendorLabel(account.vendor_id) }} · {{ stateText(state, account) }}</template>
     </template>
     <template #actions>
-      <UiButton v-if="canEdit && account?.status === 'needs_login'" kind="primary" icon="key" @click="signInAgain">
+      <UiButton v-if="editable && account?.status === 'needs_login'" kind="primary" icon="key" @click="signInAgain">
         {{ t('accounts.signInAgain') }}
       </UiButton>
     </template>
     <template v-if="account">
       <QuotaSection :account="account" :context="context" />
       <UsageBars :account-id="account.id" />
-      <UsesSection :account="account" :editable="canEdit" />
+      <UsesSection :account="account" :editable="editable" />
       <component :is="panel" v-for="(panel, i) in panels" :key="i" :account="account" />
-      <BelongsSection v-if="works" :account="account" :editable="canEdit" />
-      <EnvironmentSection v-if="account.kind !== 'api'" :account="account" :now="context.now" :editable="canEdit" />
-      <OtpSection v-if="account.kind !== 'api'" :account="account" :editable="canEdit" />
-      <ShareSection v-if="account.kind === 'tool'" :account="account" :editable="canEdit" />
-      <DetailsSection :account="account" :now="context.now" :editable="canEdit" />
-      <div v-if="canEdit" class="foot">
-        <UiButton v-if="works && account.kind === 'tool' && !account.is_default" icon="star" @click="actions.makeDefault(account)">
+      <BelongsSection v-if="works" :account="account" :editable="rights.mayPool.value" />
+      <EnvironmentSection v-if="account.kind !== 'api'" :account="account" :now="context.now" :editable="editable" />
+      <OtpSection v-if="account.kind !== 'api'" :account="account" :editable="editable" />
+      <ShareSection v-if="account.kind === 'tool'" :account="account" :editable="editable" />
+      <DetailsSection :account="account" :now="context.now" :editable="editable" />
+      <div v-if="editable" class="foot">
+        <UiButton v-if="rights.manages.value && works && account.kind === 'tool' && !account.is_default" icon="star" @click="actions.makeDefault(account)">
           {{ t('accounts.action.makeDefault') }}
         </UiButton>
         <UiButton :icon="account.status === 'paused' ? 'play' : 'pause'" @click="actions.togglePaused(account)">

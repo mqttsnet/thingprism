@@ -5,6 +5,7 @@ import { usePools } from '@/features/pools/api'
 import { attempt } from '@/shared/api/attempt'
 import type { Schemas } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
+import EmptyState from '@/shared/ui/EmptyState.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -14,7 +15,7 @@ import { CLIENTS, freeName, type Client } from '../clients'
 import ConnectSteps from './ConnectSteps.vue'
 
 /** 连接应用: which one, then what to enter there. It gets a key of its own, shown only now. */
-const props = defineProps<{ gateway: Gateway }>()
+const props = defineProps<{ gateway: Gateway; /** Every key of the workspace is theirs to give; the others give a pool shared with them. */ manages: boolean }>()
 const emit = defineEmits<{ alias: [name: string] }>()
 const open = defineModel<boolean>('open', { required: true })
 
@@ -32,10 +33,12 @@ watch(open, (is) => {
 const nameOf = (c: Client) => c.name || t('gateway.otherApp')
 const connected = computed(() => apps.data.value?.some((a) => a.id === created.value?.id && a.connected) ?? false)
 
+const pool = computed(() => pools.data.value?.find((p) => p.use === 'gateway'))
+const nothing = computed(() => !props.manages && pools.isSuccess.value && !pool.value)
+
 async function choose(next: Client) {
   busy.value = true
-  const pool = pools.data.value?.find((p) => p.use === 'gateway')
-  const body = { name: freeName(nameOf(next), apps.data.value ?? []), icon: next.icon, pool_id: pool?.id ?? null, mcp: false }
+  const body = { name: freeName(nameOf(next), apps.data.value ?? []), icon: next.icon, pool_id: pool.value?.id ?? null, mcp: false }
   const answer = await attempt(api.createApp(body), t('common.failed'))
   busy.value = false
   if (!answer) return
@@ -53,10 +56,11 @@ function askAlias(name: string) {
   <Sheet
     v-model:open="open"
     :title="client ? t('gateway.connectTo', { name: nameOf(client) }) : t('gateway.connectWhich')"
-    :description="t(!client ? 'gateway.connectHint' : client.config ? 'gateway.addText' : 'gateway.fillIn')"
+    :description="nothing ? undefined : t(!client ? 'gateway.connectHint' : client.config ? 'gateway.addText' : 'gateway.fillIn')"
     :width="480"
   >
-    <div v-if="!client" class="grid" :inert="busy">
+    <EmptyState v-if="nothing" icon="pool" :title="t('gateway.noPool')" :description="t('gateway.noPoolHint')" />
+    <div v-else-if="!client" class="grid" :inert="busy">
       <button v-for="c in CLIENTS" :key="c.id" type="button" @click="choose(c)">
         <Tile :icon="c.icon" size="l" />
         {{ nameOf(c) }}

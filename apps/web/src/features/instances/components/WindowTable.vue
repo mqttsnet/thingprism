@@ -35,7 +35,7 @@ const devices = useDevices()
           <span class="who">
             <Tile :icon="providerIcon(window.provider)" />
             <span class="words">
-              <b class="tp-strong tp-ellipsis">{{ window.name }}</b>
+              <b class="tp-strong tp-ellipsis">{{ window.theirs ? t('windows.somebodys') : window.name }}</b>
               <span class="tp-sub">
                 {{ providerName(window.provider) }} · {{ t(`windows.mode.${window.open_mode}`) }}
                 <template v-if="window.space === 'original'"> · {{ t('windows.originalShort') }}</template>
@@ -43,7 +43,8 @@ const devices = useDevices()
             </span>
           </span>
         </td>
-        <td><BindingButton :window="window" :editable="editable && window.mine" /></td>
+        <td v-if="window.theirs" class="tp-sub">{{ t('windows.theirAccount') }}</td>
+        <td v-else><BindingButton :window="window" :editable="editable && window.mine" /></td>
         <td class="col-mid">
           <span v-if="window.temporary" class="tp-sub" :title="window.working_dir">
             {{ window.temporary_until ? t('windows.temporary.until', { when: untilText(window.temporary_until, now) }) : t('windows.temporary.name') }}

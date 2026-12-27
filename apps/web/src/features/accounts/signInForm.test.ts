@@ -18,6 +18,12 @@ describe('what a new account is for', () => {
     expect(firstUses({ chat: site })).toEqual({ work: false, chat: true })
   })
 
+  it('is what the page they come from is about', () => {
+    expect(firstUses({ work: tool, chat: site }, 'chat')).toEqual({ work: false, chat: true })
+    expect(firstUses({ work: unproven, chat: site }, 'work')).toEqual({ work: true, chat: false })
+    expect(firstUses({ work: tool }, 'chat')).toEqual({ work: true, chat: false })
+  })
+
   it('is always something', () => {
     expect(toggleUse({ work: true, chat: false }, 'work')).toBeNull()
     expect(toggleUse({ work: true, chat: false }, 'chat')).toEqual({ work: true, chat: true })

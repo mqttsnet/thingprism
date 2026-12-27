@@ -4,7 +4,7 @@ import type { Provider } from '@/features/accounts/vendors'
 import { applyLanguage } from '@/shared/i18n/text'
 
 import type { ToolkitItem } from './api'
-import { costOf, originText, toolsFor } from './kinds'
+import { costOf, mayChange, maySignIn, originText, toolsFor } from './kinds'
 
 const provider = (id: string, ...supports: string[]) => ({ id, supports }) as unknown as Provider
 const item = (enabled_for: string[], fields: Partial<ToolkitItem> = {}) => ({ enabled_for, status: 'ok', tokens: 0, ...fields }) as unknown as ToolkitItem
@@ -33,5 +33,22 @@ describe('where it comes from', () => {
     applyLanguage('en')
     expect(originText({ code: 'own', text: '自己添加' })).toBe('Added by you')
     expect(originText({ code: 'cc_switch', text: 'CC Switch' })).toBe('CC Switch')
+  })
+})
+
+describe('who may change an entry', () => {
+  const member = { edit: true, share: false }
+  const admin = { edit: true, share: true }
+
+  it('is the member for what is on a computer, and an admin for what everybody has', () => {
+    expect(mayChange({ on_device: true }, member)).toBe(true)
+    expect(mayChange({ on_device: false }, member)).toBe(false)
+    expect(mayChange({ on_device: false }, admin)).toBe(true)
+  })
+
+  it('signs in for others only as an admin, also where the gateway gives it to others', () => {
+    expect(maySignIn({ on_device: true, public: false }, member)).toBe(true)
+    expect(maySignIn({ on_device: true, public: true }, member)).toBe(false)
+    expect(maySignIn({ on_device: false, public: false }, admin)).toBe(true)
   })
 })

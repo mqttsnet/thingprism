@@ -31,7 +31,8 @@ defineProps<{ now: Date }>()
 const emit = defineEmits<{ settings: []; assign: [proxy: Proxy] }>()
 const id = defineModel<string | null>('id', { required: true })
 
-const { canEdit } = useWorkspace()
+const { allowed } = useWorkspace()
+const canEdit = computed(() => allowed('proxies.manage'))
 const proxies = useProxies()
 const actions = useProxyActions()
 

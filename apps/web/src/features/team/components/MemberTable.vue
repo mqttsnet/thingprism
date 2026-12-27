@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { usePreferences } from '@/app/preferences'
+import { useEmailText } from '@/app/emailText'
 import { useSession } from '@/app/auth/session'
 import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
-import { maskEmail } from '@/shared/lib/email'
 import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
 import { useNow } from '@/shared/lib/useNow'
@@ -20,7 +19,7 @@ defineProps<{ current: string | null }>()
 const emit = defineEmits<{ open: [userId: string] }>()
 
 const session = useSession()
-const preferences = usePreferences()
+const emailText = useEmailText()
 const members = useTeamMembers()
 const { providerName } = useVendors()
 const now = useNow()
@@ -67,7 +66,7 @@ const seatText = (member: TeamMember) =>
                 <b class="tp-strong tp-ellipsis">
                   {{ member.display_name }}<span v-if="member.user_id === session.user?.id" class="tp-sub"> · {{ t('team.you') }}</span>
                 </b>
-                <span class="tp-sub tp-ellipsis">{{ preferences.hideEmails ? maskEmail(member.email) : member.email }}</span>
+                <span class="tp-sub tp-ellipsis">{{ emailText(member.email) }}</span>
               </span>
             </span>
           </td>

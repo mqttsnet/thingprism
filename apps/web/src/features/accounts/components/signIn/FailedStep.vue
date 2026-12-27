@@ -15,11 +15,15 @@ import type { Provider } from '../../vendors'
 
 /** It did not work: why, and the way on. Without the official tool trying again is none. */
 const props = defineProps<{ signIn: SignIn; provider: Provider | undefined; /** The computer it was tried on. */ deviceId: string | null }>()
-const emit = defineEmits<{ again: [] }>()
+const emit = defineEmits<{ again: []; link: [] }>()
 const windows = useWindowActions()
 
 const NO_TOOL = ['tool_not_found', 'tool_path_missing', 'tool_path_invalid', 'tool_store_only']
 const noTool = computed(() => !!props.signIn.message && NO_TOOL.includes(props.signIn.message.code))
+/** A window or a browser of that computer is not the only way: the link can be opened anywhere. */
+const takesLink = computed(
+  () => ['browser_missing', 'browser_named_missing'].includes(props.signIn.message?.code ?? '') && props.provider?.login_methods.includes('link'),
+)
 const guide = computed(() => (props.provider ? vendorExtras(props.provider.id).installGuide : undefined))
 const names = computed(() => ({ tool: props.provider?.name ?? '' }))
 
@@ -41,6 +45,7 @@ async function locate() {
         <UiButton v-if="guide" kind="link" icon="open" @click="openExternal(guide)">{{ t('signIn.install', names) }}</UiButton>
         <UiButton v-if="deviceId" kind="link" icon="folder" @click="locate">{{ t('signIn.locate') }}</UiButton>
       </template>
+      <UiButton v-if="takesLink" kind="link" icon="copy" @click="emit('link')">{{ t('signIn.useLink') }}</UiButton>
       <UiButton v-if="traceLog(signIn.trace_id)" kind="link" @click="traceLog(signIn.trace_id)?.()">{{ t('common.viewLog') }}</UiButton>
     </div>
   </Halo>

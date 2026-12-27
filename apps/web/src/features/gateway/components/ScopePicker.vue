@@ -20,10 +20,12 @@ const scope = computed({ get: () => props.gateway.scope, set: (value) => value &
   <div class="scope">
     <span class="tp-sub">{{ t('gateway.who') }}</span>
     <Segmented
+      v-if="editable"
       v-model="scope"
       :label="t('gateway.who')"
-      :options="SCOPES.map((value) => ({ value, label: t(`gateway.scope.${value}.name`), disabled: !editable || (value !== 'local' && !gateway.addresses[value]) }))"
+      :options="SCOPES.map((value) => ({ value, label: t(`gateway.scope.${value}.name`), disabled: value !== 'local' && !gateway.addresses[value] }))"
     />
+    <b v-else class="tp-strong">{{ t(`gateway.scope.${gateway.scope}.name`) }}</b>
     <span v-if="gateway.problem" class="tp-sub tp-warn">{{ reasonText(gateway.problem) }}</span>
     <span v-else class="tp-sub">{{ t(`gateway.scope.${gateway.scope}.hint`) }}</span>
   </div>

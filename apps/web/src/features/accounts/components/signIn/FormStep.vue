@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { useDevices } from '@/features/devices/api'
-import { readyDevices } from '@/features/devices/rights'
+import { useComputers } from '@/features/devices/useComputers'
 import { usePools } from '@/features/pools/api'
 import { useProxies } from '@/features/proxies/api'
 import { vendor as vendorExtras } from '@/providers/registry'
@@ -41,7 +40,7 @@ const color = defineModel<string>('color', { required: true })
 
 const pools = usePools()
 const proxies = useProxies()
-const devices = useDevices()
+const { ready, lacks } = useComputers('manage')
 
 const isKey = computed(() => props.provider.kind === 'api')
 const method = computed({ get: () => methodOf(form.value, props.provider), set: (value: LoginMethod) => (form.value.method = value) })
@@ -72,8 +71,7 @@ const proxy = computed(() => {
   return id ? proxies.byId.value.get(id) : undefined
 })
 /** Asked only when there is a choice; the server takes this computer otherwise. */
-const computers = computed(() => (isKey.value ? [] : readyDevices(devices.data.value ?? [], 'manage')))
-const noComputer = computed(() => !isKey.value && devices.isSuccess.value && computers.value.length === 0)
+const computers = computed(() => (isKey.value ? [] : ready.value))
 const device = computed({ get: () => form.value.deviceId || (computers.value[0]?.id ?? ''), set: (id) => (form.value.deviceId = id) })
 </script>
 
@@ -122,7 +120,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
     mono
     reveal
   />
-  <p v-if="noComputer" class="tp-sub tp-warn hint">{{ t('signIn.noComputer') }}</p>
+  <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'signIn.connectFirst' : 'signIn.noComputer') }}</p>
 </template>
 
 <style scoped>

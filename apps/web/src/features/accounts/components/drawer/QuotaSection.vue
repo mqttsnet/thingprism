@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { t } from '@/shared/i18n/text'
 import { reasonText } from '@/shared/i18n/reasons'
-import { sinceText } from '@/shared/lib/time'
+import { sinceText, untilText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account } from '../../api'
@@ -39,6 +39,9 @@ const extra = computed(() => extraText(props.account))
       </div>
     </div>
     <p v-else class="tp-sub none">{{ t('quota.unknown') }}</p>
+    <p v-for="model in account.resting_models" :key="model.model" class="tp-sub note" :title="reasonText(model.reason) || undefined">
+      {{ t('accounts.drawer.restingModel', { model: model.model, when: untilText(model.until, context.now) }) }}
+    </p>
     <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
       <span v-if="extra">{{ extra }}</span>
       <span v-if="account.quota?.error" class="tp-warn">{{ reasonText(account.quota.error) }}</span>
