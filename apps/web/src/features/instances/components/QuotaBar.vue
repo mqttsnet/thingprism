@@ -9,6 +9,7 @@ import { meterColor } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
 import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
+import { sinceText } from '@/shared/lib/time'
 import Icon from '@/shared/ui/Icon.vue'
 import Meter from '@/shared/ui/Meter.vue'
 import Popover from '@/shared/ui/Popover.vue'
@@ -58,6 +59,7 @@ function toggle(id: string, event: MouseEvent) {
         <span class="tp-number">{{ left(entry) }}%</span>
       </template>
     </button>
+    <span class="when">{{ t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), context.now) }) }}</span>
     <Popover v-model:open="open" :anchor="anchor" :label="chosen?.account.name ?? ''" :width="320">
       <QuotaCard v-if="chosen" :entry="chosen" :context="context" @done="open = false" />
     </Popover>
@@ -73,6 +75,15 @@ function toggle(id: string, event: MouseEvent) {
   overflow: hidden;
   height: 34px;
   padding: 0 6px;
+}
+
+.when {
+  flex: 1;
+  padding: 0 8px;
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 button {

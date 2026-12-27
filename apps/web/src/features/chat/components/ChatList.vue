@@ -190,8 +190,8 @@ h1 {
   height: 32px;
   place-items: center;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c) 20%, transparent);
-  color: color-mix(in srgb, var(--c) 60%, var(--tp-text));
+  background: var(--c);
+  color: var(--tp-surface);
   font-size: 13.5px;
   font-weight: 650;
 }
