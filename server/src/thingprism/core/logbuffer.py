@@ -3,6 +3,8 @@
 import collections
 import logging
 
+from . import requestlog
+
 CAPACITY = 500
 
 
@@ -26,7 +28,9 @@ recent = RecentLogs()
 
 
 def install() -> None:
-    """Attach the buffer once to the root logger and to uvicorn's, which does not propagate."""
+    """Attach the buffer once to the root logger and to uvicorn's, which does not propagate, and see to it
+    that no address is written down with its secret."""
+    requestlog.install()
     for logger in (logging.getLogger(), logging.getLogger("uvicorn.error")):
         if recent not in logger.handlers:
             logger.addHandler(recent)

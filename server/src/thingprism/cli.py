@@ -24,7 +24,7 @@ from pathlib import Path
 import uvicorn
 
 from thingprism import __version__
-from thingprism.core import datalock, migrate
+from thingprism.core import datalock, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
 
@@ -120,6 +120,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    requestlog.install()  # for the runner; the server does it again when it has set up its own log
 
     try:
         _run(args)
