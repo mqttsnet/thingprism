@@ -680,7 +680,7 @@ def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     the answer that carried it was lost."""
     device = hold(session, device_id)
     if device is None:  # disconnected while it was waiting
-        raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+        raise Unauthorized("这台电脑已经断开，请重新连接", code="invalid_runner_token")
     if ask.awake != device.awake:
         device.awake = ask.awake
     known = set(ask.working)

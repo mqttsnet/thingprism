@@ -44,7 +44,7 @@ def _by_token(session: Session, authorization: str) -> uuid.UUID:
         device_id = session.scalar(select(Device.id).where(Device.token_digest == digest))
         if device_id is not None:
             return device_id
-    raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+    raise Unauthorized("这台电脑已经断开，请重新连接", code="invalid_runner_token")
 
 
 DeviceID = Annotated[uuid.UUID, Depends(current_device)]

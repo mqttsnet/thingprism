@@ -19,7 +19,7 @@ register_reasons(
         ),
         "gateway_limit_reached": "这个应用本月的用量到了上限（{limit} tokens）",
         "gateway_no_feature": "这个工作区没有开通网关",
-        "gateway_pool_gone": "这个应用用的号池已经解散，请给它重新选一个",
+        "gateway_pool_gone": "这个应用用的号池已经删除，请给它重新选一个",
         "gateway_person_disabled": "连接这个应用的人已被停用",
         # No account can answer.
         "gateway_no_accounts": "还没有可以用的 API Key，请先在账号里添加",

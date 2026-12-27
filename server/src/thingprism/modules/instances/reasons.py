@@ -11,7 +11,7 @@ __all__ = ["fix_for", "reason"]
 register_reasons(
     {
         "window_no_device": "这个窗口原来的电脑已经断开，请选一台电脑",
-        "window_no_account": "这个窗口还没有绑定账号",
+        "window_no_account": "这个窗口还没有选账号",
         "window_wrong_tool": "这个账号不是 {tool} 的，换一个",
         "account_elsewhere": "「{name}」登录在另一台电脑上，请先在这台电脑上登录",
         "window_not_running": "这个窗口没有开着",

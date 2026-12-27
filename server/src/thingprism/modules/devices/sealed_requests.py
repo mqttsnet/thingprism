@@ -160,7 +160,7 @@ def _error(code: str, message: str) -> dict[str, object]:
 
 async def _refuse(send: Send) -> None:
     """Not sealed: we do not know with what. The computer takes it for what it is, a hint."""
-    error = _error("invalid_runner_token", "这台电脑已经断开，请重新配对")
+    error = _error("invalid_runner_token", "这台电脑已经断开，请重新连接")
     body = json.dumps(error, ensure_ascii=False).encode()
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
     await send({"type": "http.response.start", "status": 401, "headers": headers})

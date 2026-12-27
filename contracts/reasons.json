@@ -424,7 +424,7 @@
   },
   "cooling_down": {
     "params": [],
-    "text": "冷却中"
+    "text": "过一会儿再用"
   },
   "copy_other_tool": {
     "params": [],
@@ -860,7 +860,7 @@
   },
   "gateway_pool_gone": {
     "params": [],
-    "text": "这个应用用的号池已经解散，请给它重新选一个"
+    "text": "这个应用用的号池已经删除，请给它重新选一个"
   },
   "gateway_pool_taken": {
     "params": [],
@@ -932,7 +932,7 @@
   },
   "hint/account_private": {
     "params": [],
-    "text": "请对方把它放进授权给你的号池"
+    "text": "换一个账号"
   },
   "hint/all_used_up": {
     "params": [],
@@ -1036,7 +1036,7 @@
   },
   "hint/device_private": {
     "params": [],
-    "text": "请它的主人在「电脑」里改成工作区可用"
+    "text": "请它的主人在「电脑」里打开「团队里的人也能用」"
   },
   "hint/device_restarted": {
     "params": [],
@@ -1452,7 +1452,7 @@
   },
   "hint/wrong_account": {
     "params": [],
-    "text": "用绑定的账号重新登录"
+    "text": "用这个窗口的账号重新登录"
   },
   "identity_not_found": {
     "params": [],
@@ -1502,7 +1502,7 @@
   },
   "invalid_runner_token": {
     "params": [],
-    "text": "这台电脑已经断开，请重新配对"
+    "text": "这台电脑已经断开，请重新连接"
   },
   "invalid_setup_token": {
     "params": [],
@@ -1628,7 +1628,7 @@
   },
   "least_low": {
     "params": [],
-    "text": "都低于门槛，它剩得最多"
+    "text": "都快用完了，它剩得最多"
   },
   "login_locked": {
     "params": [
@@ -2572,7 +2572,7 @@
   },
   "rate_limited": {
     "params": [],
-    "text": "请求太频繁，被限流了"
+    "text": "请求太频繁，对方暂时不回答"
   },
   "registration_closed": {
     "params": [],
@@ -3398,7 +3398,7 @@
   },
   "toolkit_shared_skill": {
     "params": [],
-    "text": "它在公共技能目录里，不能只为一个工具关闭"
+    "text": "它在共用的技能文件夹里，不能只为一个工具停用"
   },
   "toolkit_sign_in_local": {
     "params": [],
@@ -3470,7 +3470,7 @@
   },
   "update_check_disabled": {
     "params": [],
-    "text": "部署者关闭了更新检查（THINGPRISM_UPDATE_CHECK=false），请到 Release 页面查看新版本"
+    "text": "这台服务器关闭了更新检查，请到发布页面看有没有新版本"
   },
   "upstream_address_refused": {
     "params": [],
@@ -3514,7 +3514,7 @@
   },
   "upstream_rate_limited": {
     "params": [],
-    "text": "请求太频繁，被限流了"
+    "text": "请求太频繁，对方暂时不回答"
   },
   "upstream_too_long": {
     "params": [],
@@ -3611,7 +3611,7 @@
   },
   "window_no_account": {
     "params": [],
-    "text": "这个窗口还没有绑定账号"
+    "text": "这个窗口还没有选账号"
   },
   "window_no_device": {
     "params": [],
@@ -3657,7 +3657,7 @@
   },
   "working_dir_missing": {
     "params": [],
-    "text": "工作目录不在了或打不开，请换个文件夹"
+    "text": "文件夹不在了或打不开，请换一个"
   },
   "working_dir_too_long": {
     "params": [],
@@ -3672,7 +3672,7 @@
       "found",
       "wanted"
     ],
-    "text": "现在登录的是 {found}，不是这个窗口绑定的 {wanted}"
+    "text": "现在登录的是 {found}，不是这个窗口该用的 {wanted}"
   },
   "wrong_password": {
     "params": [],

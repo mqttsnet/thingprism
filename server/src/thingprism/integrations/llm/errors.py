@@ -46,7 +46,7 @@ SWITCHING: frozenset[FailureKind] = frozenset(
 )
 
 TEXTS: dict[FailureKind, str] = {
-    "rate_limited": "请求太频繁，被限流了",
+    "rate_limited": "请求太频繁，对方暂时不回答",
     "quota_exhausted": "这个密钥的额度或余额用完了",
     "too_many_parallel": "同时进行的请求太多",
     "unauthorized": "密钥无效或已失效",

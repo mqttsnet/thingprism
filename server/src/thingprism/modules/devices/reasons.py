@@ -64,7 +64,7 @@ register_hints(
         "device_offline": ("在那台电脑上打开 ThingPrism，然后再试", None),
         "device_silent": ("看看那台电脑是不是睡着了，然后再试", None),
         "device_restarted": ("再试一次", None),
-        "device_private": ("请它的主人在「电脑」里改成工作区可用", None),
+        "device_private": ("请它的主人在「电脑」里打开「团队里的人也能用」", None),
         "device_not_allowed": ("在那台电脑的 ThingPrism 里打开这项允许", None),
         "device_newer": ("在服务器上更新 ThingPrism", "open_settings"),
         "device_older": ("在那台电脑上更新 ThingPrism", None),
