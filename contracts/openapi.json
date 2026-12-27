@@ -8189,8 +8189,15 @@
             "title": "Country"
           },
           "ip": {
-            "title": "Ip",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
           },
           "isp": {
             "anyOf": [
@@ -8570,8 +8577,15 @@
             "type": "boolean"
           },
           "host": {
-            "title": "Host",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
           },
           "id": {
             "format": "uuid",
@@ -8632,8 +8646,15 @@
             ]
           },
           "port": {
-            "title": "Port",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
           },
           "quality": {
             "anyOf": [

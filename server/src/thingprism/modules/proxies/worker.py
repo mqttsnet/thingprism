@@ -23,7 +23,7 @@ from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.proxies.device import CheckResult, check_endpoint
 from thingprism.integrations.web import AddressRule
 
-from . import checks
+from . import checks, expiring
 from .checks import Task
 
 log = logging.getLogger("thingprism.proxies")
@@ -160,3 +160,4 @@ class ProxyMonitor:
             self._pruned = now
             with self._factory.begin() as session:
                 checks.prune(session, now)
+                expiring.tell(session, now)

@@ -62,7 +62,11 @@ register_reasons(
         "proxy_line_unreadable": "没有认出代理的地址和端口",
         "proxy_line_kind": "只支持 HTTP、HTTPS 和 SOCKS5",
         "proxy_line_known": "已经有这个代理",
+        "proxy_not_shared": "这个代理没有共享给你，或者不再共享给你",
         # Notifications.
+        "note_proxy_expires": ("代理「{name}」{days} 天后到期", "Proxy “{name}” expires in {days} days"),
+        "note_proxy_expires_tomorrow": ("代理「{name}」明天到期", "Proxy “{name}” expires tomorrow"),
+        "note_proxy_expires_today": ("代理「{name}」今天到期", "Proxy “{name}” expires today"),
         "note_proxy_down": ("代理「{name}」连不上了", "Proxy “{name}” cannot be reached"),
         "note_proxy_down_detail": (
             "用它的 {count} 个账号先不使用，不会改成直连",
@@ -96,5 +100,6 @@ register_hints(
         "proxy_tls": ("向代理的提供方确认证书，或者改用别的类型", "change_proxy"),
         "proxy_exit_moved": ("确认新的出口没有问题，或者换一个代理", "accept_exit"),
         "proxy_password_unreadable": ("重新填写代理密码", "change_proxy"),
+        "proxy_not_shared": ("请管理员把它共享给你，或者换一个代理", "change_proxy"),
     }
 )

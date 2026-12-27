@@ -6594,7 +6594,7 @@ export interface components {
             /** Country */
             country: string | null;
             /** Ip */
-            ip: string;
+            ip: string | null;
             /** Isp */
             isp: string | null;
             /** Locale */
@@ -6686,7 +6686,7 @@ export interface components {
             /** Hold On Country Change */
             hold_on_country_change: boolean;
             /** Host */
-            host: string;
+            host: string | null;
             /**
              * Id
              * Format: uuid
@@ -6710,7 +6710,7 @@ export interface components {
             password_hint: string | null;
             pending_exit: components["schemas"]["ProxyExit"] | null;
             /** Port */
-            port: number;
+            port: number | null;
             quality: components["schemas"]["ProxyQuality"] | null;
             /** Quality Source */
             quality_source: string | null;

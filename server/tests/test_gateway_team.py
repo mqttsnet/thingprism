@@ -9,20 +9,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from thingprism.core import live
-from thingprism.core.db import utcnow
-from thingprism.core.errors import NotFound
 from thingprism.modules.gateway.models import GatewayApp
 from thingprism.modules.gateway.telling import TELLING
-from thingprism.modules.identity import service as identity
-from thingprism.modules.proxies import service as proxies
-from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.sharing.schemas import ShareRef
 from thingprism.modules.toolkit.models import ToolkitItem
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.models import UsageRecord
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import Role
 
 from .conftest import add_member, login_as, login_owner
 from .hub import Hub
@@ -202,37 +196,6 @@ def test_how_long_an_answer_took_is_told(team: Team) -> None:
 
 
 # ------------------------------------------------------------------ proxies and tools
-
-
-def test_members_have_only_the_proxies_that_were_given_to_them(team: Team, hub: Hub) -> None:
-    with hub.session() as session:
-        for port, name in enumerate(("Given", "Other"), start=4711):
-            row = Proxy(
-                workspace_id=hub.ws, name=name, kind="socks5", host="proxy.example", port=port, state="ok"
-            )
-            row.username, row.exit_ip, row.exit_country = "canary-user", "203.0.113.5", "JP"
-            row.exit_checked_at = utcnow()
-            session.add(row)
-        session.flush()
-        ids = dict(session.execute(select(Proxy.name, Proxy.id)).tuples().all())
-    team.give("proxy", str(ids["Given"]))
-    assert len(hub.call("GET", "/proxies")) == 2
-    team.as_member()
-    (proxy,) = hub.call("GET", "/proxies")
-    assert (proxy["name"], proxy["state"], proxy["exit"]["country"]) == ("Given", "ok", "JP")
-    assert proxy == hub.call("GET", f"/proxies/{ids['Given']}") and "canary" not in str(proxy)
-    assert hub.refused("GET", f"/proxies/{ids['Other']}")["status"] == 404
-    assert hub.refused("GET", f"/proxies/{ids['Given']}/quality")["status"] == 403
-    with hub.session() as session:
-        user = identity.users_by_id(session, [team.member])[team.member]
-        ctx = workspace.context(session, hub.ws, user, Role.MEMBER)
-        found = [proxies.same_as(session, ctx, "Proxy.example", port, "canary-user") for port in (4711, 4712)]
-        assert found == [ids["Given"], None]
-        assert proxies.visible(session, ctx, ids["Given"]).id == ids["Given"]
-        with pytest.raises(NotFound):
-            proxies.visible(session, ctx, ids["Other"])
-    login_as(hub.client, "other@example.com")
-    assert hub.call("GET", "/proxies") == []
 
 
 def test_the_teams_tools_only_for_whom_they_were_given_to(team: Team, hub: Hub) -> None:

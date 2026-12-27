@@ -23,11 +23,10 @@ from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.paste import PasteError, parse_line, parse_lines
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
-from thingprism.modules.sharing import service as sharing
-from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import showing
+from . import access, showing
+from .access import withheld
 from .models import Proxy, ProxySettings
 from .reasons import reason
 from .schemas import (
@@ -143,10 +142,11 @@ def blocked_many(session: Session, proxy_ids: Collection[uuid.UUID]) -> dict[uui
 def why_blocked(row: Proxy) -> Reason | None:
     """The proxy by itself, without its backup."""
     if row.state == "down":
-        return reason("proxy_down", name=row.name)
+        return reason("proxy_down", name=access.public_name(row))
     if row.state == "changed" and row.pending_exit is not None:
         after = str(row.pending_exit.get("country") or "?")
-        return reason("proxy_exit_moved", name=row.name, before=row.exit_country or "?", after=after)
+        name = access.public_name(row)
+        return reason("proxy_exit_moved", name=name, before=row.exit_country or "?", after=after)
     return None
 
 
@@ -215,23 +215,15 @@ def region(session: Session, proxy_id: uuid.UUID) -> tuple[str | None, str | Non
 def list_proxies(session: Session, ctx: WorkspaceContext) -> list[ProxyOut]:
     """Admins see all of them, members those that were given to them."""
     query = select(Proxy).where(Proxy.workspace_id == ctx.workspace_id)
-    if not _manages(ctx):
-        query = query.where(Proxy.id.in_(_given(session, ctx)))
+    if not access.manages(ctx):
+        query = query.where(Proxy.id.in_(access.given(session, ctx.workspace_id, ctx.user.id)))
     return _shown(session, ctx, list(session.scalars(query.order_by(Proxy.created_at, Proxy.id))))
-
-
-def _manages(ctx: WorkspaceContext) -> bool:
-    return "proxies.manage" in workspace.permissions_of(ctx)
-
-
-def _given(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
-    return sharing.targets(session, ctx.workspace_id, ctx.user.id, "proxy")
 
 
 def visible(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID) -> Proxy:
     """The proxy, if this member may know of it and use it. ``get`` is for the server's own work."""
     row = get(session, ctx.workspace_id, proxy_id)
-    if not _manages(ctx) and row.id not in _given(session, ctx):
+    if not access.manages(ctx) and row.id not in access.given(session, ctx.workspace_id, ctx.user.id):
         raise ProxyNotFound("代理不存在")
     return row
 
@@ -243,18 +235,19 @@ def same_as(
     row = _known(
         session, ctx.workspace_id, ProxyEndpoint("http", host.strip("[]").lower(), port, username, None)
     )
-    return row.id if row is not None and (_manages(ctx) or row.id in _given(session, ctx)) else None
+    return (
+        row.id
+        if row is not None
+        and (access.manages(ctx) or row.id in access.given(session, ctx.workspace_id, ctx.user.id))
+        else None
+    )
 
 
 def _shown(session: Session, ctx: WorkspaceContext, rows: Sequence[Proxy]) -> list[ProxyOut]:
     found = show(session, ctx.workspace_id, rows)
-    return found if _manages(ctx) else [_for_a_member(proxy) for proxy in found]
-
-
-def _for_a_member(proxy: ProxyOut) -> ProxyOut:
-    """A proxy was given to them to use through the workspace, not to sign in to it themselves."""
-    hidden = {"username": None, "password_hint": None, "same_exit_as": None, "backup_id": None}
-    return proxy.model_copy(update=hidden | {"quality": None})  # its page names the exit address
+    if access.manages(ctx):
+        return found
+    return [access.for_a_member(proxy, row) for proxy, row in zip(found, rows, strict=True)]
 
 
 def show(session: Session, workspace_id: uuid.UUID, rows: Sequence[Proxy]) -> list[ProxyOut]:
@@ -580,4 +573,7 @@ __all__ = [
     "on_change",
     "on_move",
     "region",
+    "same_as",
+    "visible",
+    "withheld",
 ]
