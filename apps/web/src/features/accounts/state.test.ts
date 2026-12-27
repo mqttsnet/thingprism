@@ -93,6 +93,12 @@ describe('accountState', () => {
     const moved = account({ status: 'needs_login', status_reason: { code: 'signed_in_elsewhere', text: '搬走了', params: {} } })
     expect(needsAttention(moved, context)).toBe(false)
     expect(stateText(accountState(moved, context), moved)).toBe('搬走了')
+    // Packed for it, or about to be put back: nothing starts with it either.
+    for (const code of ['moving_away', 'moving_back']) {
+      const packed = account({ status: 'needs_login', status_reason: { code, text: '等着搬', params: {} } })
+      expect(accountState(packed, context).code).toBe('moved')
+      expect(usable(packed, context)).toBe(false)
+    }
     expect(needsAttention(account({ expires_on: '2026-12-29' }), context)).toBe(true)
     expect(needsAttention(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context)).toBe(false)
   })
