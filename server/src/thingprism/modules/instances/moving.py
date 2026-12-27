@@ -1,7 +1,9 @@
 """Going on with a conversation on another computer. The steps are in ``runner/carrying.py``.
 
-The server asks one computer after the other and passes sealed bytes on. It cannot read them, and writes
-them nowhere but into the command that carries them, sealed once more, until that is done.
+The server asks one computer after the other and passes sealed bytes on. They are not for it: it has no key
+to them, and writes them nowhere but into the command that carries them, sealed once more, until that is
+done. It does hand on the key of the computer they go to, so this holds for a server that is honest. Whoever
+connects to somebody else's server trusts it with that, and the page says so.
 """
 
 import uuid
@@ -10,7 +12,7 @@ from typing import Any
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from thingprism.core.errors import Conflict
+from thingprism.core.errors import Conflict, Forbidden
 from thingprism.core.trace import trace
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
@@ -34,6 +36,11 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
     row = history.get(session, ctx, conversation_id)
     source = devices.require_run(session, ctx, row.device_id)
     target = devices.require_run(session, ctx, data.device_id)
+    for computer in (source, target):
+        # Who may use somebody's computer may not carry off what was talked about on it, and nobody's
+        # conversation is left on a computer where somebody else can read it.
+        if computer.owner_id not in (None, ctx.user.id):
+            raise Forbidden.because(reason("conversation_not_your_computer", name=computer.name))
     if source.id == target.id:
         raise Conflict.because(reason("conversation_is_there"))
     if history.open_window(session, row) is not None:

@@ -15,10 +15,12 @@ from thingprism.core.db import utcnow
 from thingprism.integrations.providers.base import ToolFailed
 from thingprism.integrations.providers.claude.moving import ClaudeMoving, folder_name
 from thingprism.integrations.providers.codex.moving import CodexMoving
-from thingprism.modules.devices.models import DeviceCommand
+from thingprism.modules.devices.models import Device, DeviceCommand
+from thingprism.modules.identity.models import User
 from thingprism.runner import carrying
 
 from .computer import wait_until
+from .conftest import add_member
 from .test_instances import World, running, world
 from .test_instances_screen import Another, Served, another, served
 
@@ -110,6 +112,26 @@ def test_what_cannot_be_moved_stays(world: World, served: Served, another: Calla
     window = world.client.post(f"{world.url}/conversations/{conversation['id']}/resume", json={}).json()
     world.until(window["id"], lambda r: running(r) and r["conversation_id"] == number)
     assert refused(study.id, project) == "conversation_open"
+    assert [p.name for p in files_of(world.computer.home, number)] == [f"{number}.jsonl"]
+    assert files_of(study.computer.home, number) == []
+
+
+@pytest.mark.parametrize("theirs", ["the first computer", "the second computer"])
+def test_a_conversation_moves_only_between_ones_own_computers(
+    world: World, served: Served, another: Callable[..., Another], theirs: str
+) -> None:
+    """Both computers may be used, and still: one is a colleague's, with what they talked about."""
+    conversation = talked(world, "claude", world.account("claude", "a@example.com"))
+    study = another()
+    study.account(world.app, world.workspace_id, "b@example.com")
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    with world.app.state.session_factory.begin() as session:
+        ann = session.scalars(select(User.id).where(User.email == "ann@example.com")).one()
+        device = uuid.UUID(conversation["device_id"]) if theirs == "the first computer" else study.id
+        session.get_one(Device, device).owner_id = ann
+    number = world.computer.tools.started[-1]["conversation"]
+    answer = move(world, conversation["id"], study.id, study.computer.project)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "conversation_not_your_computer")
     assert [p.name for p in files_of(world.computer.home, number)] == [f"{number}.jsonl"]
     assert files_of(study.computer.home, number) == []
 

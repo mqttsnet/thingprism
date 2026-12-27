@@ -386,6 +386,12 @@
     "params": [],
     "text": "对话没有写到那台电脑上，可能是空间不够；原来的还在"
   },
+  "conversation_not_your_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬"
+  },
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"
