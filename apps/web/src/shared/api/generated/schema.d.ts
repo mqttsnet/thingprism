@@ -1931,27 +1931,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Stream Live
-         * @description What happens in the workspace while the page is open. The browser reconnects by itself and says
-         *     what it heard last; ``live.again`` means that it may have missed something.
-         */
-        get: operations["streamLive"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workspaces/{workspace_id}/log-settings": {
         parameters: {
             query?: never;
@@ -3433,17 +3412,6 @@ export interface components {
             total: number;
         };
         /**
-         * Again
-         * @description Something may have been missed: ask for everything the page shows once more.
-         */
-        Again: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "live.again";
-        };
-        /**
          * AnnouncementAdminOut
          * @description An announcement as the people who manage it see it.
          */
@@ -3690,22 +3658,6 @@ export interface components {
             label: string;
             /** Push */
             push: boolean;
-        };
-        /**
-         * Changed
-         * @description Something in a list is new, different or gone: ask for the list again. Enough for most pages;
-         *     ``what`` is the name of the area, as in the first part of its permission.
-         */
-        Changed: {
-            /** Id */
-            id?: string | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "list.changed";
-            /** What */
-            what: string;
         };
         /** CodeRequest */
         CodeRequest: {
@@ -4496,8 +4448,6 @@ export interface components {
          * @enum {string}
          */
         Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "toolkit_scan" | "toolkit_apply" | "proxy_check";
-        /** LiveEvent */
-        LiveEvent: components["schemas"]["Changed"] | components["schemas"]["Again"];
         /**
          * LocalProxyOut
          * @description A proxy program that runs on this computer.
@@ -19488,111 +19438,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationOut"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Content Too Large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    streamLive: {
-        parameters: {
-            query?: never;
-            header?: {
-                "last-event-id"?: string | null;
-            };
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ``LiveEvent`` as server-sent events */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiveEvent"];
                 };
             };
             /** @description Bad Request */

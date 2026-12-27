@@ -47,6 +47,14 @@ class UsageRow(BaseModel):
     requests: int
 
 
+class UsageBefore(BaseModel):
+    """The same number of days before these, up to the same time of day: for today, yesterday until now."""
+
+    total: TokenCount
+    requests: int
+    unknown_requests: int
+
+
 class UsageOut(BaseModel):
     total: TokenCount
     requests: int
@@ -54,7 +62,11 @@ class UsageOut(BaseModel):
     """Requests whose provider reported no tokens. They are in ``requests`` but not in the sums."""
     updated_at: datetime | None
     """When the newest of these records came in; ``None``: there are none."""
+    before: UsageBefore | None
+    """``None``: nothing was counted back then, so there is nothing to compare with."""
     series: list[UsagePoint]
+    hours: list[UsagePoint]
+    """Only for one day: each hour of it that has begun."""
     by_account: list[UsageRow]
     by_project: list[UsageRow]
     by_model: list[UsageRow]

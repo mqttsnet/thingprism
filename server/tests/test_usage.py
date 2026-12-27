@@ -138,6 +138,49 @@ def test_today_is_shown_in_hours_and_a_month_in_weeks(hub: Hub) -> None:
     )
 
 
+def read(hub: Hub, days: int, tz: str, now: datetime) -> Any:
+    with hub.session() as session:
+        return service.report(session, hub.ws, days=days, tz=ZoneInfo(tz), names=service.Names(), now=now)
+
+
+def test_today_by_the_hour_and_yesterday_until_now(hub: Hub) -> None:
+    now = datetime(2026, 12, 27, 6, 20, tzinfo=UTC)  # 14:20 in Shanghai
+    midnight = datetime(2026, 12, 26, 16, tzinfo=UTC)
+    take(
+        hub,
+        report("early", at=midnight + timedelta(minutes=5)),
+        report("just now", at=now - timedelta(minutes=2), total=30),
+        report("yesterday, before this time", at=now - timedelta(days=1, minutes=1), total=70),
+        report("yesterday, after this time", at=now - timedelta(days=1) + timedelta(minutes=1), total=500),
+        report("the day before", at=midnight - timedelta(days=1, minutes=1), total=900),
+    )
+
+    out = read(hub, 1, "Asia/Shanghai", now)
+
+    assert [(p.label, p.total.total) for p in out.hours if p.total.total] == [("00:00", 100), ("14:00", 30)]
+    assert len(out.hours) == 15, "15:00 has not begun"
+    assert sum(p.total.total for p in out.series) == out.total.total == 130
+    assert out.before is not None and (out.before.total.total, out.before.requests) == (70, 1)
+    week = read(hub, 7, "Asia/Shanghai", now)
+    assert week.hours == [] and week.before is None, "nothing was counted in the week before"
+
+
+def test_a_quiet_time_before_is_zero_and_no_time_before_is_nothing(hub: Hub) -> None:
+    now = datetime(2026, 12, 27, 12, tzinfo=UTC)
+    take(hub, report("a", at=now))
+    assert read(hub, 1, "UTC", now).before is None, "the first day ever"
+    take(hub, report("b", at=now - timedelta(days=5)))
+    before = read(hub, 1, "UTC", now).before
+    assert before is not None and before.requests == 0
+
+
+def test_hours_of_the_day_the_clock_goes_forward(hub: Hub) -> None:
+    now = datetime(2026, 3, 29, 20, tzinfo=UTC)
+    take(hub, report("a", at=datetime(2026, 3, 29, 1, 10, tzinfo=UTC)))  # 03:10 in Berlin, 02 is left out
+    out = read(hub, 1, "Europe/Berlin", now)
+    assert [p.label for p in out.hours if p.total.total] == ["03:00"]
+
+
 def test_the_export_is_a_table_of_days(hub: Hub) -> None:
     account = hub.account("=工作")
     take(

@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import ColumnElement, Select, delete, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from thingprism.core.db import utcnow
@@ -25,7 +25,7 @@ from thingprism.core.errors import AppError
 from thingprism.core.schemas import TokenCount
 
 from .models import UsageRecord
-from .schemas import MemberUsage, UsageOut, UsagePoint, UsageReport, UsageRow
+from .schemas import MemberUsage, UsageBefore, UsageOut, UsagePoint, UsageReport, UsageRow
 
 QUARTER = 900
 KEEP = timedelta(days=400)
@@ -202,31 +202,23 @@ def report(
     bars = _bars(days, now.astimezone(tz).date(), tz)
     first = int(bars[0][0].timestamp()) // QUARTER
 
+    counted = [UsageRecord.workspace_id == workspace_id, UsageRecord.superseded.is_(False)]
+    if account_id is not None:
+        counted.append(UsageRecord.account_id == account_id)
+
     def query(*columns: Any) -> Select[*tuple[Any, ...]]:
-        chosen = select(*columns, *_SUMS).where(
-            UsageRecord.workspace_id == workspace_id,
-            UsageRecord.slot >= first,
-            UsageRecord.superseded.is_(False),
-        )
-        if account_id is not None:
-            chosen = chosen.where(UsageRecord.account_id == account_id)
-        return chosen.group_by(*columns)
+        return select(*columns, *_SUMS).where(*counted, UsageRecord.slot >= first).group_by(*columns)
 
     # Two passes over the records, however many breakdowns there are: one by time, one by everything else.
     total = _Sum()
     newest: datetime | None = None
-    points = [(start, label, _Sum(), {}) for start, label in bars]
-    edges = [int(start.timestamp()) // QUARTER for start, _ in bars]
-    at = 0
+    series, hours = _Series(bars), _Series(_hours(now, tz) if days == 1 else [])
     by_time = query(UsageRecord.slot, UsageRecord.provider).order_by(UsageRecord.slot)
     for row in session.execute(by_time.add_columns(func.max(UsageRecord.recorded_at).label("newest"))):
-        while at + 1 < len(edges) and row.slot >= edges[at + 1]:
-            at += 1
         total.add(row)
         newest = max(newest, row.newest) if newest else row.newest
-        _, _, bar, providers = points[at]
-        bar.add(row)
-        providers[row.provider] = providers.get(row.provider, 0) + _tokens(row)
+        series.add(row)
+        hours.add(row)
 
     found = session.execute(query(*BREAKDOWNS, UsageRecord.provider)).all()
 
@@ -238,15 +230,65 @@ def report(
         requests=total.requests,
         unknown_requests=total.unknown,
         updated_at=newest,
-        series=[
-            UsagePoint(at=start.astimezone(UTC), label=label, total=bar.tokens(), by_provider=providers)
-            for start, label, bar, providers in points
-        ],
+        before=_before(session, counted, days, now.astimezone(tz), first),
+        series=series.out(),
+        hours=hours.out(),
         by_account=rows(UsageRecord.account_id, lambda key: names.accounts.get(key, ("", None))[0]),
         by_project=rows(UsageRecord.project, _folder),
         by_model=rows(UsageRecord.model, str),
         by_device=rows(UsageRecord.device_id, lambda key: names.devices.get(key, "")),
     )
+
+
+class _Series:
+    """Rows put into bars. They have to come in the order of their slots."""
+
+    def __init__(self, bars: Sequence[tuple[datetime, str]]) -> None:
+        self._bars = bars
+        self._edges = [int(start.timestamp()) // QUARTER for start, _ in bars]
+        self._sums = [_Sum() for _ in bars]
+        self._providers: list[dict[str, int]] = [{} for _ in bars]
+        self._at = 0
+
+    def add(self, row: Any) -> None:
+        if not self._bars:
+            return
+        while self._at + 1 < len(self._edges) and row.slot >= self._edges[self._at + 1]:
+            self._at += 1
+        self._sums[self._at].add(row)
+        providers = self._providers[self._at]
+        providers[row.provider] = providers.get(row.provider, 0) + _tokens(row)
+
+    def out(self) -> list[UsagePoint]:
+        return [
+            UsagePoint(at=start.astimezone(UTC), label=label, total=s.tokens(), by_provider=providers)
+            for (start, label), s, providers in zip(self._bars, self._sums, self._providers, strict=True)
+        ]
+
+
+def _before(
+    session: Session, counted: Sequence[ColumnElement[bool]], days: int, now: datetime, first: int
+) -> UsageBefore | None:
+    """The period before, up to the same time on the clock. ``now`` is in the reader's zone, and ``first``
+    the slot this period begins with."""
+    start = datetime.combine(now.date() - timedelta(days=2 * days - 1), time(), now.tzinfo)
+    until = now - timedelta(days=days)
+    row = session.execute(
+        select(*_SUMS).where(
+            *counted,
+            UsageRecord.slot >= int(start.timestamp()) // QUARTER,
+            UsageRecord.slot < first,
+            UsageRecord.at <= until.astimezone(UTC),
+        )
+    ).one()
+    total = _Sum()
+    if row.requests:  # without a single row there are no sums either
+        total.add(row)
+    else:
+        older = select(UsageRecord.id).where(*counted, UsageRecord.slot < first).limit(1)
+        if session.scalar(older) is None:
+            return None
+    return UsageBefore(total=total.tokens(), requests=total.requests, unknown_requests=total.unknown)
 
 
 def _tokens(row: Any) -> int:
@@ -293,6 +335,13 @@ def _bars(days: int, today: date, tz: ZoneInfo) -> list[tuple[datetime, str]]:
     every = 1 if days <= 14 else 7
     first = [today - timedelta(days=d) for d in range(days - 1, -1, -every)]
     return [(midnight(day), f"{day:%m-%d}") for day in first]
+
+
+def _hours(now: datetime, tz: ZoneInfo) -> list[tuple[datetime, str]]:
+    """The hours of today that have begun."""
+    start = datetime.combine(now.astimezone(tz).date(), time(), tz)
+    hours = [start + timedelta(hours=h) for h in range(24)]
+    return [(h, f"{h:%H:%M}") for h in hours if h.astimezone(UTC) <= now]
 
 
 def tokens_this_month(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[uuid.UUID, int]:

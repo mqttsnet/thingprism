@@ -1127,20 +1127,6 @@
         "title": "AdminWorkspacePage",
         "type": "object"
       },
-      "Again": {
-        "additionalProperties": false,
-        "description": "Something may have been missed: ask for everything the page shows once more.",
-        "properties": {
-          "kind": {
-            "const": "live.again",
-            "default": "live.again",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Again",
-        "type": "object"
-      },
       "AnnouncementAdminOut": {
         "description": "An announcement as the people who manage it see it.",
         "properties": {
@@ -1771,39 +1757,6 @@
           "email"
         ],
         "title": "CategoryPreference",
-        "type": "object"
-      },
-      "Changed": {
-        "additionalProperties": false,
-        "description": "Something in a list is new, different or gone: ask for the list again. Enough for most pages;\n``what`` is the name of the area, as in the first part of its permission.",
-        "properties": {
-          "id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "kind": {
-            "const": "list.changed",
-            "default": "list.changed",
-            "title": "Kind",
-            "type": "string"
-          },
-          "what": {
-            "title": "What",
-            "type": "string"
-          }
-        },
-        "required": [
-          "what"
-        ],
-        "title": "Changed",
         "type": "object"
       },
       "CodeRequest": {
@@ -4252,24 +4205,6 @@
         ],
         "title": "Kind",
         "type": "string"
-      },
-      "LiveEvent": {
-        "discriminator": {
-          "mapping": {
-            "list.changed": "#/components/schemas/Changed",
-            "live.again": "#/components/schemas/Again"
-          },
-          "propertyName": "kind"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/Changed"
-          },
-          {
-            "$ref": "#/components/schemas/Again"
-          }
-        ],
-        "title": "LiveEvent"
       },
       "LocalProxyOut": {
         "description": "A proxy program that runs on this computer.",
@@ -26882,146 +26817,6 @@
         "summary": "Revoke Invitation",
         "tags": [
           "workspace"
-        ]
-      }
-    },
-    "/api/workspaces/{workspace_id}/live": {
-      "get": {
-        "description": "What happens in the workspace while the page is open. The browser reconnects by itself and says\nwhat it heard last; ``live.again`` means that it may have missed something.",
-        "operationId": "streamLive",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "last-event-id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Last-Event-Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LiveEvent"
-                }
-              }
-            },
-            "description": "``LiveEvent`` as server-sent events"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          }
-        },
-        "summary": "Stream Live",
-        "tags": [
-          "live"
         ]
       }
     },
