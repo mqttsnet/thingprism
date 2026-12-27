@@ -63,14 +63,15 @@ def mine(
     Everything that is done with a window goes through here. On a computer that several people use, a window
     that runs with somebody's own account is theirs: whoever could type into it would work with that
     person's subscription and read what they do. ``to_close``: who looks after the computer may still close
-    it, or it could never be switched off."""
+    it, or it could never be switched off, also on the server's own computer, where they start nothing."""
     row = get(session, ctx, instance_id)
-    if row.device_id is not None:
-        devices.require_run(session, ctx, row.device_id)
     if owning.owner_of(session, row) not in (None, ctx.user.id):
-        if not to_close:
+        if not to_close or row.device_id not in devices.usable_by(session, ctx):
             raise Forbidden.because(reason("window_private"))
         workspace.require(ctx, "devices.manage")
+        return row
+    if row.device_id is not None:
+        devices.require_run(session, ctx, row.device_id)
     return row
 
 
@@ -97,6 +98,7 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
         **data.model_dump(exclude={"start", "device_id", "open_mode"}),
     )
     check_binding(session, ctx, row.provider, row.account_id, row.pool_id, row.proxy_id)
+    starting.check_args(session, ctx, row.provider, row.device_id, row.args)
     if row.copy_from is not None:
         copied = get(session, ctx, row.copy_from)
         if copied.provider != row.provider or copied.device_id != row.device_id:
@@ -164,6 +166,8 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
     changed = {name: value for name, value in given.items() if value is not None or name in NULLABLE}
     after = {name: changed.get(name, getattr(row, name)) for name in ("account_id", "pool_id", "proxy_id")}
     check_binding(session, ctx, row.provider, **after)
+    if "args" in changed:
+        starting.check_args(session, ctx, row.provider, row.device_id, changed["args"] or "")
     for name, value in changed.items():
         setattr(row, name, value)
     row.updated_at = utcnow()

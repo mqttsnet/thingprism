@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
+from thingprism.modules.instances.models import Instance
 from thingprism.modules.workspace.models import Membership, Workspace
 from thingprism.modules.workspace.schemas import Role
 from thingprism.runner.screens import known
@@ -40,6 +41,16 @@ def person(world: World, email: str) -> str:
         return str(session.scalar(select(User.id).where(User.email == email)))
 
 
+def team_window(world: World, study: Another) -> dict[str, Any]:
+    """On a computer the team works with, and not opened by whoever owns it: others may look into it."""
+    account = study.account(world.app, world.workspace_id, "a@example.com")
+    made = world.create("claude", account, device_id=str(study.id), working_dir=str(study.computer.project))
+    world.until(made["id"], running)
+    with world.app.state.session_factory.begin() as session:
+        session.get_one(Instance, uuid.UUID(made["id"])).created_by = None
+    return made
+
+
 def opened(world: World, served: Served, **more: Any) -> tuple[dict[str, Any], str]:
     account = world.account("claude", "a@example.com")
     made = world.create("claude", account, terminal="thingprism", **more)
@@ -57,10 +68,11 @@ def as_ann(world: World, served: Served, window: str) -> Page:
 
 
 @pytest.mark.parametrize("how", ["viewer", "removed"])
-def test_who_loses_the_right_sees_and_types_no_more(world: World, served: Served, how: str) -> None:
+def test_who_loses_the_right_sees_and_types_no_more(
+    world: World, served: Served, another: Any, how: str
+) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
-    runs_the_server(world.app, "ann@example.com")
-    made, _ = opened(world, served)
+    made = team_window(world, another())
     page = as_ann(world, served, made["id"])
     base = f"/api/workspaces/{world.workspace_id}/members/{person(world, 'ann@example.com')}"
     done = world.client.patch(base, json={"role": "viewer"}) if how == "viewer" else world.client.delete(base)
@@ -82,9 +94,7 @@ def test_the_permission_of_the_computer_is_switched_off(world: World, served: Se
         row = session.get_one(Device, study.id)
         row.owner_id = session.scalars(select(User.id).where(User.email != "ann@example.com")).one()
         row.access = "workspace"
-    account = study.account(world.app, world.workspace_id, "a@example.com")
-    made = world.create("claude", account, device_id=str(study.id), working_dir=str(study.computer.project))
-    world.until(made["id"], running)
+    made = team_window(world, study)
     page = as_ann(world, served, made["id"])
     path = f"/api/workspaces/{world.workspace_id}/devices/{study.id}"
     answer = world.client.patch(path, json={"allow": {"view": True, "run": False, "manage": False}})

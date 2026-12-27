@@ -175,6 +175,12 @@
     ],
     "text": "{vendor} 没有给出明确的回答，没法确认这个 API Key"
   },
+  "args_open_earlier": {
+    "params": [
+      "argument"
+    ],
+    "text": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用"
+  },
   "args_unreadable": {
     "params": [],
     "text": "启动参数里的引号没有成对"
@@ -3647,7 +3653,7 @@
   },
   "window_private": {
     "params": [],
-    "text": "这个窗口用的是别人自己的账号，只有本人能操作"
+    "text": "这个窗口是别人的，只有本人能看和操作"
   },
   "window_unknown": {
     "params": [],

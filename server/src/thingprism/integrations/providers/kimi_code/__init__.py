@@ -36,6 +36,20 @@ PROVIDER = Provider(
     tells_identity=False,
     sign_in=KimiSignIn(),
     launch=KimiLaunch(),
+    opens_earlier=frozenset(
+        {
+            "--session",
+            "-S",
+            "--resume",
+            "-r",
+            "--continue",
+            "-c",
+            "export",
+            "vis",
+            "import-sessions",
+            "migrate",
+        }
+    ),
     conversations=KimiConversations(),
     quota=KimiQuota(),
     hosts=("www.kimi.com", "auth.kimi.com", "api.kimi.com"),

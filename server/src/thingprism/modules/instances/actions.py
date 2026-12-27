@@ -97,6 +97,7 @@ def start(
 
     def begin(t: Trace) -> None:
         device_id = _reachable(session, row)
+        starting.check_args(session, ctx, row.provider, row.device_id, row.args)
         t.step("account", "选账号，看它能不能用")
         if account_id is not None:
             account = starting.check_account(session, ctx, row, account_id)

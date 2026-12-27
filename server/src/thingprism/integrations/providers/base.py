@@ -632,6 +632,8 @@ class Provider:
     conversations: Conversations | None = None
     carried: Carried | None = None
     """None: its conversations stay on the computer they were led on."""
+    opens_earlier: frozenset[str] = frozenset()
+    """The start arguments with which the tool goes on with an earlier conversation, the short ones too."""
     quota: Quota | None = None
     usage: Usage | None = None
     toolkit: ToolFiles | None = None

@@ -28,6 +28,7 @@ PROVIDER = Provider(
     launch=ClaudeLaunch(),
     conversations=ClaudeConversations(),
     carried=ClaudeMoving(),
+    opens_earlier=frozenset({"--continue", "-c", "--resume", "-r", "--from-pr", "--teleport"}),
     quota=ClaudeQuota(),
     usage=ClaudeUsage(),
     hosts=("claude.ai", "api.anthropic.com", "platform.claude.com"),

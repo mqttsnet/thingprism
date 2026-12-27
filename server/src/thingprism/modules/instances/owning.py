@@ -1,7 +1,8 @@
 """Whose window it is, and whose conversation.
 
 A window that runs with somebody's own account, or takes one from their own pool, is theirs alone, also on a
-computer that several people use.
+computer that several people use. So is one that the owner of a computer has opened there, whatever its
+account: sharing a computer lets others work on it, and does not let them watch its owner.
 
 A conversation belongs to whoever has its account. Without one it was led before ThingPrism or outside of it,
 with the tool's own sign-in: then it belongs to the owner of the computer. It stays theirs when they go on
@@ -20,6 +21,7 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
+from thingprism.modules.identity import service as identity
 from thingprism.modules.pools.service import Pool
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -39,6 +41,10 @@ def owner_of(session: Session, row: Instance) -> uuid.UUID | None:
     pool = session.get(Pool, row.pool_id) if row.pool_id is not None else None
     if pool is not None and pool.owner_id is not None:
         return pool.owner_id
+    if row.created_by is not None and row.device_id is not None:
+        device = session.get(Device, row.device_id)
+        if device is not None and devices.belongs_to_id(session, device, row.created_by):
+            return row.created_by
     return _of_its_conversation(session, row)
 
 
@@ -54,12 +60,26 @@ def others(session: Session, ctx: WorkspaceContext) -> Callable[[Instance], bool
             )
         )
     )
+    supers = set(identity.superadmin_ids(session))
+    at_home = select(Instance.id, Instance.created_by).join(Device, Device.id == Instance.device_id)
+    opened = session.execute(
+        at_home.where(
+            Instance.workspace_id == ctx.workspace_id,
+            Instance.created_by.is_not(None),
+            Instance.created_by != ctx.user.id,
+            or_(
+                Device.owner_id == Instance.created_by,
+                and_(Device.kind == "embedded", Device.owner_id.is_(None), Instance.created_by.in_(supers)),
+            ),
+        )
+    )
     talking = session.scalars(
         select(Instance)
         .join(Conversation, _is_led_in())
         .where(Instance.workspace_id == ctx.workspace_id, Conversation.account_id.is_(None))
     )
     private = {row.id for row in talking if _of_its_conversation(session, row) not in (None, ctx.user.id)}
+    private |= {instance_id for instance_id, _ in opened}
     return lambda row: (
         row.active_account_id in theirs
         or row.account_id in theirs

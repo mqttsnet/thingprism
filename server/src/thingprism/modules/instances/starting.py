@@ -7,10 +7,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
-from thingprism.core.errors import Conflict
+from thingprism.core.errors import Conflict, Forbidden
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import Account
+from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
@@ -117,6 +118,26 @@ def _usual_terminal(session: Session, row: Instance) -> str | None:
     terminal of the computer, and ThingPrism's own where there is none."""
     device = session.get(Device, row.device_id) if row.device_id is not None else None
     return OUR_TERMINAL.id if device is not None and device.kind != "embedded" else None
+
+
+def check_args(
+    session: Session, ctx: WorkspaceContext, provider_id: str, device_id: uuid.UUID | None, args: str
+) -> None:
+    """Only the owner of a computer starts a tool so that it goes on with an earlier conversation: with
+    ``--continue`` it takes the last one of the folder, whoever led it. This keeps people from getting into
+    somebody else's by accident. It is no wall: who may start programs on a computer can read its files."""
+    provider = registry.get(provider_id)
+    if provider is None or not provider.opens_earlier or not args:
+        return
+    device = session.get(Device, device_id) if device_id is not None else None
+    if device is not None and devices.belongs_to(device, ctx.user):
+        return
+    for word in args.split():
+        name = word.strip("\"'").partition("=")[0]
+        if name[:1] == "-" != name[1:2]:
+            name = name[:2]  # a short one may have its value right behind it
+        if name in provider.opens_earlier:
+            raise Forbidden.because(reason("args_open_earlier", argument=name))
 
 
 def tool_name(provider_id: str) -> str:
