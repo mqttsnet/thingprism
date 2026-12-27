@@ -36,6 +36,9 @@ class User(Timestamped, Base):
     """The sign-up link the user registered with. Links are revoked, never deleted."""
     language: Mapped[str] = mapped_column(String(8), default="auto", server_default="auto")
     """``auto`` (as the browser), ``zh-CN`` or ``en``: pages, notifications and mail."""
+    app_opens: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """The desktop app on this computer lets them in although they have a password. So it stays for an owner
+    who began without one; with several people it means nothing."""
     last_login_at: Mapped[datetime | None]
     mfa_enabled_at: Mapped[datetime | None]
     """When two-step sign-in was turned on; unset while it is off. The authenticator is in
@@ -50,6 +53,10 @@ class User(Timestamped, Base):
         """The owner of a desktop installation has none until they choose one: then the app lets them in, and
         no password fits (``core.security.verify_password``)."""
         return bool(self.password_hash)
+
+    @property
+    def app_asks(self) -> bool:
+        return self.has_password and not self.app_opens
 
 
 class AuthSession(Timestamped, Base):

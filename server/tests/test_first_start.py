@@ -162,10 +162,44 @@ def test_no_password_fits_until_there_is_one(app: FastAPI, desktop: Settings, wi
         "/api/auth/login", json={"email": "me@example.com", **{"password": chosen["new_password"]}}
     )
     assert signed_in.status_code == 200
-    # From now on the app asks as well, and the next password needs this one.
-    assert ask(window) is None
+    # The app still opens by itself, as it did, and the next password needs this one.
+    assert window.get("/api/auth/me").json()["app_asks"] is False
+    go_in(window, ask(window))
+    use_csrf(window)
     again = window.post("/api/auth/password", json={"new_password": "another long password"})
     assert again.json()["error"]["code"] == "wrong_password"
+
+
+def test_the_owner_says_whether_the_app_asks(app: FastAPI, desktop: Settings, window: TestClient) -> None:
+    go_in(window, ask(window))
+    use_csrf(window)
+    start = "/api/auth/app-start"
+    # There is nothing to ask for yet.
+    assert window.put(start, json={"asks": True}).json()["error"]["code"] == "password_needed"
+    chosen = {"new_password": "a long new password", "email": "me@example.com"}
+    assert window.post("/api/auth/password", json=chosen).status_code == 204
+    assert window.put(start, json={"asks": True}).json()["app_asks"] is True
+    assert ask(window) is None
+    # An app that was left open cannot be made to open by itself.
+    for body in ({}, {"my_password": "wrong"}):
+        assert window.put(start, json={"asks": False, **body}).json()["error"]["code"] == "wrong_password"
+    allowed = window.put(start, json={"asks": False, "my_password": chosen["new_password"]})
+    assert allowed.json()["app_asks"] is False
+    assert ask(window) is not None
+
+
+def test_an_app_that_was_left_open_is_no_proof(app: FastAPI, desktop: Settings, window: TestClient) -> None:
+    """Backups and sign-ins leave only with a password: without one it is chosen first."""
+    go_in(window, ask(window))
+    use_csrf(window)
+    name = window.post("/api/backups").json()["name"]
+    for path, body in (("restore", {}), ("download", {"password": "for the file itself"})):
+        refused = window.post(f"/api/backups/{name}/{path}", json={"my_password": "", **body})
+        assert (refused.status_code, refused.json()["error"]["code"]) == (403, "password_needed")
+    chosen = {"new_password": "a long new password", "email": "me@example.com"}
+    assert window.post("/api/auth/password", json=chosen).status_code == 204
+    body = {"my_password": chosen["new_password"], "password": "for the file itself"}
+    assert window.post(f"/api/backups/{name}/download", json=body).status_code == 200
 
 
 def test_a_taken_session_cannot_choose_the_first_password(
@@ -175,7 +209,7 @@ def test_a_taken_session_cannot_choose_the_first_password(
     with app.state.session_factory.begin() as session:
         from thingprism.modules.identity import service as identity
 
-        user = identity.without_password(session)
+        user = identity.let_in_by_the_app(session)
         assert user is not None
         token = identity.start_session(session, user, 1, method="google")
     other = TestClient(app, cookies={"tp_session": token, "tp_csrf": "x"}, headers={"x-csrf-token": "x"})

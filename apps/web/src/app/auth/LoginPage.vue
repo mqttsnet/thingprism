@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
+import { inDesktopApp, letIn } from '@/shared/native/desktop'
 import Icon from '@/shared/ui/Icon.vue'
 import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -44,6 +45,10 @@ if (route.query.oauth_error !== undefined || route.query.mfa !== undefined) void
 const target = () => (typeof route.query.redirect === 'string' ? route.query.redirect : '/')
 const enter = () => router.replace(target())
 
+/** After a backup was put back, or when a session has ended: the app may let its owner in without asking. */
+const letting = ref(inDesktopApp())
+if (letting.value) void letIn(target()).then((on) => (letting.value = on))
+
 async function submit() {
   busy.value = true
   error.value = ''
@@ -80,8 +85,8 @@ function switchServer() {
 </script>
 
 <template>
-  <SecondStep v-if="second" @done="enter" @back="startAgain" />
-  <AuthLayout v-else :title="t('auth.signIn')" :subtitle="t('auth.signInHint')">
+  <SecondStep v-if="second && !letting" @done="enter" @back="startAgain" />
+  <AuthLayout v-else-if="!letting" :title="t('auth.signIn')" :subtitle="t('auth.signInHint')">
     <form @submit.prevent="submit">
       <TextField v-model="form.email" type="email" name="email" :label="t('auth.email')" placeholder="you@example.com" autocomplete="username" autocapitalize="off" />
       <TextField v-model="form.password" type="password" name="password" :label="t('auth.password')" autocomplete="current-password" reveal />

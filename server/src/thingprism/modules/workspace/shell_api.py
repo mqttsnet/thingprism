@@ -1,7 +1,7 @@
 """How the desktop app gets in on somebody's own computer: without registering, a token or a password.
 
-Only where nobody has chosen otherwise: with several people, or once the owner has a password, the app gets
-nothing here and the page asks for the sign-in as everywhere.
+Only for one person alone who has not chosen otherwise: with several people, or where the app shall ask, it
+gets nothing here and the page asks for the sign-in as everywhere.
 """
 
 import uuid
@@ -60,7 +60,7 @@ def let_in(request: Request, session: DB, code: str = "", next: str = "/") -> Re
     back = RedirectResponse(identity.safe_path(next), status_code=status.HTTP_303_SEE_OTHER)
     back.headers["Cache-Control"] = "no-store"
     user_id: uuid.UUID | None = codes.take(code)
-    user = identity.without_password(session) if user_id is not None else None
+    user = identity.let_in_by_the_app(session) if user_id is not None else None
     if user is not None and user.id == user_id:
         token = identity.start_desktop_session(session, user, settings.session_days)
         identity.set_session_cookies(back, token, days=settings.session_days, secure=settings.cookie_secure)

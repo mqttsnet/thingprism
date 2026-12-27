@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import OwnPassword from '@/features/account/components/OwnPassword.vue'
 import PasswordField from '@/features/transfer/components/PasswordField.vue'
 import { reportError } from '@/shared/api/attempt'
 import { ApiError, errorText } from '@/shared/api/client'
@@ -105,7 +106,7 @@ const restore = () =>
         <b>{{ t('backups.restoreSheet.then') }}</b>
         <span class="tp-sub">{{ t('backups.restoreSheet.thenText') }}</span>
       </div>
-      <PasswordField v-model="myPassword" class="field" :label="t('backups.myPassword')" :hint="t('backups.myPasswordHint')" :error="error" />
+      <OwnPassword v-model="myPassword" class="field" :label="t('backups.myPassword')" :hint="t('backups.myPasswordHint')" :error="error" />
     </form>
     <template v-if="step === 'locked' || step === 'ask'" #footer>
       <UiButton kind="primary" type="submit" form="backup-restore" wide :loading="busy" :disabled="step === 'locked' ? !password : !myPassword">

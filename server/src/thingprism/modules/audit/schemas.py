@@ -161,6 +161,8 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "auth.mfa_failed": "两步验证失败",
     "auth.recovery_code_used": "使用恢复码",
     "auth.password_changed": "修改密码",
+    "auth.app_start_asks": "打开应用时要登录",
+    "auth.app_start_open": "打开应用时不再要登录",
     "auth.mfa_enabled": "开启两步验证",
     "auth.mfa_disabled": "关闭两步验证",
     "auth.recovery_codes_reset": "重新生成恢复码",

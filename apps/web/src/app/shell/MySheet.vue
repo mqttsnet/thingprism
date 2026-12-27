@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { t } from '@/shared/i18n/text'
+import { inDesktopApp } from '@/shared/native/desktop'
 import IconButton from '@/shared/ui/IconButton.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
@@ -25,8 +26,9 @@ const PARTS = [
   { route: 'settings-sign-in', hash: '', icon: 'users', title: 'me.external' },
 ]
 
-/** On one's own computer nobody signs in, so nobody signs out: there would be no way back in. */
+/** Where the app opens by itself nobody signs out: it would let them in again at once. */
 const hasPassword = computed(() => session.user?.has_password !== false)
+const canLeave = computed(() => hasPassword.value && !(inDesktopApp() && session.user?.app_asks === false))
 const parts = computed(() => (hasPassword.value ? PARTS : PARTS.filter((p) => p.title === 'me.password' || p.title === 'me.sessions')))
 const who = computed(() => [hasPassword.value && session.user?.email, workspace.value?.name, role.value && t(`roles.${role.value}`)].filter(Boolean).join(' · '))
 
@@ -47,6 +49,6 @@ async function leave() {
     <SettingRow v-for="part in parts" :key="part.title" :title="t(part.title)" :icon="part.icon">
       <IconButton icon="next" :label="t(part.title)" @click="show(part)" />
     </SettingRow>
-    <template v-if="hasPassword" #footer><UiButton wide @click="leave">{{ t('me.signOut') }}</UiButton></template>
+    <template v-if="canLeave" #footer><UiButton wide @click="leave">{{ t('me.signOut') }}</UiButton></template>
   </Sheet>
 </template>

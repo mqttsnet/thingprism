@@ -515,6 +515,7 @@ export const REASONS_EN: Record<string, string> = {
   page_private: 'Somebody else signed in to this page, and only they can open it',
   page_signed_out: 'The official website is signed out',
   pairing_only_here: 'This page was opened as {host}, which other computers cannot reach. Open it by the address the server has in your network and make a new link',
+  password_needed: 'Set a password first',
   paste_code_refused: 'The code is wrong or expired. Start signing in again',
   paste_empty: 'Nothing pasted yet',
   paste_first_link: 'This is the link of step 1. Paste the address after signing in',

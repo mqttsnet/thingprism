@@ -44,6 +44,7 @@ from .models import (
 )
 from .schemas import (
     PLATFORM_ROLE_RANK,
+    AppStart,
     IdentityOut,
     Language,
     MfaStatus,
@@ -163,6 +164,7 @@ def change_password(session: Session, user: UserOut, data: PasswordChange, keep_
         if email_exists(session, email) and email != record.email:
             raise Conflict("该邮箱已被使用", code="email_in_use")
         record.email = email
+        record.app_opens = True  # as it did before; the owner may change that
     else:
         record = _confirm_password(session, user.id, data.current_password or "")
     record.password_hash = hash_password(data.new_password)
@@ -252,11 +254,24 @@ def create_owner_without_password(session: Session, display_name: str, language:
     return UserOut.model_validate(user)
 
 
-def without_password(session: Session) -> UserOut | None:
-    """The one user of this installation, if there is only one and they have no password."""
+def let_in_by_the_app(session: Session) -> UserOut | None:
+    """The one user of this installation, if there is only one and the app shall not ask them."""
     users = session.scalars(select(User).limit(2)).all()
-    alone = len(users) == 1 and not users[0].has_password and users[0].status == UserStatus.ACTIVE
+    alone = len(users) == 1 and not users[0].app_asks and users[0].status == UserStatus.ACTIVE
     return UserOut.model_validate(users[0]) if alone else None
+
+
+def ask_at_app_start(session: Session, user: UserOut, data: AppStart) -> UserOut:
+    if not data.asks:
+        confirm_password(session, user.id, data.my_password.get_secret_value() if data.my_password else "")
+    record = session.get_one(User, user.id)
+    if not record.has_password:
+        raise Forbidden("先设置一个密码，才能做这件事", code="password_needed")
+    if record.app_opens == data.asks:
+        record.app_opens = not data.asks
+        _own_event(session, "auth.app_start_asks" if data.asks else "auth.app_start_open", record)
+        session.flush()
+    return UserOut.model_validate(record)
 
 
 def start_desktop_session(session: Session, user: UserOut, days: int) -> str:
@@ -1442,7 +1457,10 @@ def _mark_current_session(session: Session, token: str | None) -> None:
 
 
 def confirm_password(session: Session, user_id: uuid.UUID, password: str) -> None:
-    """Before something that only the person themselves may do. Raises ``Forbidden``."""
+    """Before something that only the person themselves may do. Raises ``Forbidden``. The owner of a desktop
+    installation without a password has to choose one first: an app that was left open is no proof."""
+    if not session.get_one(User, user_id).has_password:
+        raise Forbidden("先设置一个密码，才能做这件事", code="password_needed")
     _confirm_password(session, user_id, password)
 
 

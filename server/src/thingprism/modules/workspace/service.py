@@ -114,10 +114,10 @@ def run_setup(
 
 
 def owner_of_this_computer(session: Session, display_name: str, language: Language) -> UserOut | None:
-    """Whom the desktop app lets in by itself: the one user without a password, made with a workspace at the
-    first start. ``None``: there are several people, or the owner has a password."""
+    """Whom the desktop app lets in by itself: the one user of this installation, made with a workspace at the
+    first start. ``None``: there are several people, or the app shall ask (``User.app_asks``)."""
     if identity.has_users(session):
-        return identity.without_password(session)
+        return identity.let_in_by_the_app(session)
     user = identity.create_owner_without_password(session, display_name, language)
     create_workspace(session, user, None, plan=WorkspacePlan(features=list(Feature)))
     identity.record_signup(session, user, "setup")

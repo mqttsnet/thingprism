@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import OwnPassword from '@/features/account/components/OwnPassword.vue'
 import { useAccounts, type Account } from '@/features/accounts/api'
 import { localeOf, timezoneOf } from '@/features/accounts/region'
 import { useVendors } from '@/features/accounts/vendors'
@@ -114,7 +115,7 @@ async function run() {
         autofocus
       />
       <p class="tp-sub note">{{ t('transfer.export.warning') }}</p>
-      <PasswordField
+      <OwnPassword
         v-model="myPassword"
         class="password"
         :label="t('transfer.export.myPassword')"
