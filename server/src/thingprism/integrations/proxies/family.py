@@ -7,6 +7,9 @@ it was started for and what that program has started (a browser's network lives 
 
 That keeps out programs which try every local port. It is no wall against one that already acts as this
 user: such a program can read the user's files anyway.
+
+Tried with a real browser on macOS 27 (Chrome 159). Not tried on Windows and Linux, nor with Edge; where
+the system does not tell whose a connection is, ``can_tell`` says so and no window is opened.
 """
 
 import contextlib
