@@ -6,6 +6,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
 import { ownComputers, readyDevices } from '@/features/devices/rights'
 import { useInstanceApi } from '@/features/instances/api'
+import { serverIsHere } from '@/features/transfer/state'
 import { errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
@@ -31,6 +32,8 @@ const open = computed({ get: () => flow.conversation !== null, set: (is) => is |
 const conversation = useLast(() => flow.conversation)
 const form = reactive({ device: '', folder: '', account: '' })
 const moving = ref(false)
+/** The server hands on the key of the other computer: with one of somebody else's that is a matter of trust. */
+const away = !serverIsHere(globalThis.location.hostname)
 const error = ref<string | null>(null)
 
 /** Accounts that are signed in with this tool, by the computer they are signed in on. */
@@ -93,6 +96,7 @@ async function move() {
         :options="[{ value: '', label: t('terminal.move.usual') }, ...choices]"
       />
     </form>
+    <p v-if="targets.length && away" class="tp-sub tp-warn trust">{{ t('terminal.move.trust') }}</p>
     <template v-if="targets.length" #footer>
       <UiButton kind="primary" wide type="submit" form="move-conversation" :loading="moving" data-testid="move-conversation">{{ t(moving ? 'terminal.move.moving' : 'terminal.move.go') }}</UiButton>
     </template>
@@ -100,7 +104,8 @@ async function move() {
 </template>
 
 <style scoped>
-.none {
+.none,
+.trust {
   margin-top: 14px;
 }
 </style>

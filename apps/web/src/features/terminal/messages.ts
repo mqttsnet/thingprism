@@ -19,6 +19,7 @@ export default defineMessages({
       say: '给它发一句话',
       send: '发送',
       notKept: '画面不会保存',
+      notKeptShared: '画面不会保存。这台电脑是共用的，能用它的人也看得到，包括之前的内容',
       notTyped: '没有发过去',
       notShown: '画面没有打开，请再试一次',
       pasteLines: '粘贴 {count} 行？',
@@ -35,6 +36,7 @@ export default defineMessages({
       unseen: '桌面版只能启动和停止，画面要到那台电脑上看',
       newWindow: '在这台开新窗口',
       move: {
+        trust: '只在你信任的服务器上这样做：管理它的人有可能看到对话',
         action: '换台电脑接着做',
         title: '在另一台电脑接着做',
         hint: '对话会加密传过去；代码不会传，请先用 Git 同步好',
@@ -69,6 +71,7 @@ export default defineMessages({
       say: 'Send it a line',
       send: 'Send',
       notKept: 'What is shown here is not kept',
+      notKeptShared: 'What is shown here is not kept. This computer is shared: whoever may use it sees the same, also what was there before',
       notTyped: 'It was not sent',
       notShown: 'The screen did not open. Try again',
       pasteLines: 'Paste {count} line? | Paste {count} lines?',
@@ -85,6 +88,7 @@ export default defineMessages({
       unseen: 'Desktop apps can only be started and stopped; what they show is on that computer',
       newWindow: 'New window there',
       move: {
+        trust: 'Do this only over a server you trust: whoever runs it could see the conversation',
         action: 'Go on elsewhere',
         title: 'Go on with it on another computer',
         hint: 'The conversation goes there encrypted. The code does not: bring it over with Git first',
