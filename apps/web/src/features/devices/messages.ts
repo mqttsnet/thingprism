@@ -54,7 +54,7 @@ export default defineMessages({
       },
       server: {
         title: '连接的服务器',
-        none: '没有连接。团队有自己的服务器时，可以让这台电脑为它工作，两边的账号分开存放',
+        none: '没有连接。团队有自己的服务器时才用得到',
         state: { connecting: '正在连接…', connected: '已连接', unreachable: '连不上，会自动重试', refused: '服务器不接受这台电脑', ended: '服务器那边已断开' },
         leaveTitle: '断开「{address}」？',
         leaveText: '在这台电脑上为它登录的账号怎么处理',
@@ -137,7 +137,7 @@ export default defineMessages({
       },
       server: {
         title: 'Connected servers',
-        none: 'None. If your team has a server of its own, this computer can work for it; the accounts of both are kept apart',
+        none: 'None. Only needed when your team has a server of its own',
         state: {
           connecting: 'Connecting…',
           connected: 'Connected',
