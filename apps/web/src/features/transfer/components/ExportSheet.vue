@@ -5,7 +5,7 @@ import { useAccounts, type Account } from '@/features/accounts/api'
 import { localeOf, timezoneOf } from '@/features/accounts/region'
 import { useVendors } from '@/features/accounts/vendors'
 import { useProxies } from '@/features/proxies/api'
-import { attempt, reportError } from '@/shared/api/attempt'
+import { reportError } from '@/shared/api/attempt'
 import { ApiError, errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
 import { saveFile } from '@/shared/lib/download'
@@ -67,24 +67,20 @@ async function run() {
     error.value = t('transfer.export.passwordHint', { least: PASSWORD_LEAST })
     return
   }
-  if (signIns.value === 'move') return move()
   const count = list.value.length
-  busy.value = true
-  const file = await attempt(api.exportFile({ ids: list.value.map((a) => a.id), password: password.value }), t('common.failed'))
-  busy.value = false
-  if (!file) return
-  saveFile(exportName(), file.value)
-  toastDone(t('transfer.export.done', { count }))
-  flow.exported()
-}
-
-/** The computers set the sign-ins aside; the other dialog goes on from there. */
-async function move() {
+  const body = { ids: list.value.map((a) => a.id), password: password.value, my_password: myPassword.value }
   busy.value = true
   try {
-    const started = await api.startMove({ ids: list.value.map((a) => a.id), password: password.value, my_password: myPassword.value })
-    flow.exported()
-    flow.openMove(started.id)
+    if (signIns.value === 'move') {
+      // The computers set the sign-ins aside; the other dialog goes on from there.
+      const started = await api.startMove(body)
+      flow.exported()
+      flow.openMove(started.id)
+    } else {
+      saveFile(exportName(), await api.exportFile(body))
+      toastDone(t('transfer.export.done', { count }))
+      flow.exported()
+    }
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'wrong_password') myError.value = errorText(failure, t('common.failed'))
     else reportError(failure, t('common.failed'))
@@ -116,19 +112,17 @@ async function move() {
         autofocus
       />
       <p class="tp-sub note">{{ t('transfer.export.warning') }}</p>
-      <template v-if="signIns === 'move'">
-        <PasswordField
-          v-model="myPassword"
-          class="password"
-          :label="t('transfer.export.myPassword')"
-          :hint="t('transfer.export.myPasswordHint')"
-          :error="myError"
-        />
-        <div class="then">
-          <b>{{ t('transfer.export.moveTitle') }}</b>
-          <span class="tp-sub">{{ t('transfer.export.moveSteps', { days: USE_DAYS, last: USE_DAYS + 1 }) }}</span>
-        </div>
-      </template>
+      <PasswordField
+        v-model="myPassword"
+        class="password"
+        :label="t('transfer.export.myPassword')"
+        :hint="t('transfer.export.myPasswordHint')"
+        :error="myError"
+      />
+      <div v-if="signIns === 'move'" class="then">
+        <b>{{ t('transfer.export.moveTitle') }}</b>
+        <span class="tp-sub">{{ t('transfer.export.moveSteps', { days: USE_DAYS }) }}</span>
+      </div>
       <p v-else-if="!canMove" class="tp-sub note">{{ t('transfer.export.onlyStay') }}</p>
     </form>
     <template #footer>
@@ -138,7 +132,7 @@ async function move() {
         form="transfer-export"
         wide
         :loading="busy"
-        :disabled="!list.length || (signIns === 'move' && !myPassword)"
+        :disabled="!list.length || !myPassword"
       >
         {{ t(signIns === 'move' ? 'transfer.export.runMove' : 'transfer.export.run') }}
       </UiButton>

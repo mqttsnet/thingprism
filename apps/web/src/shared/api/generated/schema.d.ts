@@ -6551,6 +6551,8 @@ export interface components {
              * @enum {string}
              */
             state: "waiting" | "packed" | "failed";
+            /** Taken */
+            taken: boolean;
         };
         /** MoveOut */
         MoveOut: {
@@ -6561,11 +6563,6 @@ export interface components {
             id: string;
             /** Items */
             items: components["schemas"]["MoveItemOut"][];
-            /**
-             * Kept Until
-             * Format: date-time
-             */
-            kept_until: string;
             /** May Come Back */
             may_come_back: boolean;
             /**
@@ -8966,6 +8963,11 @@ export interface components {
             /** Ids */
             ids: string[];
             /**
+             * My Password
+             * Format: password
+             */
+            my_password: string;
+            /**
              * Password
              * Format: password
              */
@@ -9021,7 +9023,7 @@ export interface components {
              * Sign In
              * @enum {string}
              */
-            sign_in: "carried" | "key" | "needed";
+            sign_in: "carried" | "key" | "needed" | "used";
             use: components["schemas"]["Use"] | null;
         };
         /**

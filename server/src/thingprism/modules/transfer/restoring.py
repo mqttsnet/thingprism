@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
@@ -97,6 +98,8 @@ def restore(
     for key, row in work.rows.items():
         if row.status == AccountStatus.NEEDS_LOGIN:
             came = door is not None and _take_in(work, door, opened, logins[key], row)
+            if opened.used(logins[key], now):
+                row.status_reason = reason("sign_in_used")
             (work.done.arriving if came else work.done.to_sign_in).append(row.id)
     if work.done.added or work.done.updated:
         audit.record(
@@ -282,12 +285,15 @@ def _method(found: Provider, before: LoginMethod) -> LoginMethod:
 
 
 def _take_in(work: _Work, door: moving.Door, opened: Opened, login: Login, row: accounts.Account) -> bool:
-    sealed = opened.carried(login, utcnow())
-    if sealed is None or login.sign_in is None or row.device_id != door.device_id:
+    sealed, until = opened.carried(login, utcnow()), opened.content.made.sign_ins_until
+    if sealed is None or until is None or login.sign_in is None or row.device_id != door.device_id:
         return False
     try:
         with work.session.begin_nested():
-            return moving.take_in(work.session, work.box, door, row, login.sign_in, sealed)
+            return moving.take_in(work.session, work.box, door, row, login.sign_in, sealed, use_until=until)
+    except IntegrityError:  # another import of the same file was faster
+        row.status_reason = reason("sign_in_used")
+        return False
     except AppError:  # its proxy is down, for example: the account is there, and can be signed in later
         return False
 

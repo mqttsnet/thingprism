@@ -207,8 +207,10 @@ def test_a_sign_in_that_was_moved_waits_for_its_owner(hub: Hub) -> None:
             return row.id
 
     one = move("away", first)
-    move("ready", first)  # the file was not fetched yet
-    [item] = hub.call("GET", "/todo")
+    waiting = move("ready", first)  # the file was not fetched yet
+    item, still = hub.call("GET", "/todo")
+    assert still["title"]["text"] == "「账号 0」的登录收好了，还没有搬走" and still["action"] == "finish_move"
+    assert still["detail"]["code"] == "todo_moving_ends" and still["refs"]["move_id"] == str(waiting)
     assert item["title"]["text"] == "「账号 0」的登录搬走了，那边能用了吗" and item["action"] == "finish_move"
     assert item["detail"]["code"] == "todo_moved_until" and item["refs"]["move_id"] == str(one)
     move("away", first, second, until=timedelta(hours=-1))

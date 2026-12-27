@@ -135,9 +135,16 @@ def sign_in_with_key(session: Session, ctx: WorkspaceContext, row: Account, box:
     return True
 
 
+def set_aside(session: Session, row: Account, why: Reason) -> None:
+    """Its computer has put the sign-in away, for a move that is not over yet. Until ``set_status`` says that
+    it is back, nothing starts with it and nothing counts it as there."""
+    row.status, row.status_reason, row.updated_at = AccountStatus.NEEDS_LOGIN.value, why, utcnow()
+    session.flush()
+
+
 def left(session: Session, ctx: WorkspaceContext | None, row: Account, why: Reason, *, to: str) -> None:
     """The sign-in lives somewhere else now; ``to`` names where."""
-    row.status, row.status_reason, row.updated_at = AccountStatus.NEEDS_LOGIN.value, why, utcnow()
+    set_aside(session, row, why)
     event(
         "account.moved",
         f"「{row.name}」的登录搬走了",

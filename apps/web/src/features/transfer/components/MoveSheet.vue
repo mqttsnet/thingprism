@@ -5,7 +5,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import { attempt, traceLog } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
-import { dateTimeText, dayText } from '@/shared/lib/time'
+import { dayText } from '@/shared/lib/time'
 import Halo from '@/shared/ui/Halo.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -31,6 +31,7 @@ const SIGNS: Record<MoveStep, { icon: string; state?: 'running' | 'good' | 'bad'
   packing: { icon: 'box', state: 'running' },
   ready: { icon: 'lock', state: 'good' },
   away: { icon: 'laptop' },
+  works: { icon: 'check', state: 'good' },
   tooOld: { icon: 'clock' },
   failed: { icon: 'warn', state: 'bad' },
   arrived: { icon: 'check', state: 'good' },
@@ -41,6 +42,7 @@ const over = computed(() => step.value === 'arrived' || step.value === 'returned
 /** What to say about one of them, while it matters. */
 function lineOf(item: Move['items'][number]): string {
   if (item.state === 'failed') return t('transfer.move.stays', { reason: reasonText(item.reason) || t('common.failed') })
+  if (item.taken) return t('transfer.move.taken')
   return step.value === 'packing' || step.value === 'ready' ? t(`transfer.move.${item.state}`) : ''
 }
 
@@ -60,7 +62,7 @@ const back = () => act((id) => attempt(api.takeMoveBack(id), t('common.failed'))
     <Halo
       v-bind="SIGNS[step]"
       :title="t(`transfer.move.${step}`)"
-      :description="t(`transfer.move.${step}Hint`, { date: move ? dayText(move.use_until) : '', until: move ? dateTimeText(move.kept_until) : '' })"
+      :description="t(`transfer.move.${step}Hint`, { date: move ? dayText(move.use_until) : '' })"
     >
       <UiButton v-if="step === 'failed' && traceLog(move?.trace_id)" kind="link" @click="traceLog(move?.trace_id)?.()">
         {{ t('common.viewLog') }}
@@ -81,8 +83,8 @@ const back = () => act((id) => attempt(api.takeMoveBack(id), t('common.failed'))
       <div v-else class="answers">
         <UiButton v-if="step === 'ready'" kind="primary" wide icon="down2" :loading="busy" @click="save">{{ t('transfer.move.save') }}</UiButton>
         <template v-else-if="step !== 'packing'">
-          <UiButton kind="primary" wide icon="check" :loading="busy" @click="finish">{{ t('transfer.move.works') }}</UiButton>
-          <p class="tp-sub">{{ t('transfer.move.worksHint') }}</p>
+          <UiButton kind="primary" wide icon="check" :loading="busy" @click="finish">{{ t('transfer.move.arrivedThere') }}</UiButton>
+          <p v-if="step !== 'works'" class="tp-sub">{{ t('transfer.move.arrivedThereHint') }}</p>
         </template>
         <UiButton v-if="step === 'away'" wide icon="down2" :disabled="busy" @click="save">{{ t('transfer.move.again') }}</UiButton>
         <UiButton v-if="move?.may_come_back" wide :disabled="busy" @click="back">

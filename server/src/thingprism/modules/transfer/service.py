@@ -13,9 +13,10 @@ from thingprism.core.redact import hiding
 from thingprism.core.trace import Trace, trace
 from thingprism.integrations import bundle
 from thingprism.integrations.bundle import BundleError
+from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import collecting, comparing, content, restoring
+from . import collecting, comparing, content, moving, restoring
 from .content import Content, Opened
 from .moving import open_ones as open_moves
 from .moving import tidy as tidy_moves
@@ -39,11 +40,12 @@ def file_name(at: str) -> str:
 
 def export(session: Session, ctx: WorkspaceContext, box: SecretBox, data: TransferExport) -> bytes:
     """The chosen accounts with their proxies, pools, keys and settings, without any sign-in."""
+    identity.confirm_password(session, ctx.user.id, data.my_password.get_secret_value())
     password = data.password.get_secret_value()
     with (
         trace("account.export", "导出账号", workspace_id=ctx.workspace_id) as t,
         said_plainly(),
-        hiding(password),
+        hiding(password, data.my_password.get_secret_value()),
     ):
         t.step("collect", "收集账号、代理和号池")
         found, _ = collecting.collect(session, ctx, box, data.ids)
@@ -56,7 +58,7 @@ def export(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transf
 def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, data: LockedFile) -> TransferPreview:
     with (
         trace("account.import_preview", "打开导出的文件", workspace_id=ctx.workspace_id) as t,
-        _opened(t, data) as found,
+        _opened(session, t, data) as found,
     ):
         return comparing.preview(session, ctx, box, found)
 
@@ -66,7 +68,7 @@ def check(
 ) -> list[AccountCheck]:
     with (
         trace("account.import_check", "导入前检查环境", workspace_id=ctx.workspace_id) as t,
-        _opened(t, data) as found,
+        _opened(session, t, data) as found,
     ):
         plan = comparing.plan(session, ctx, box, found.content, data)
         session.commit()  # nothing stays open while the proxies are asked
@@ -79,7 +81,7 @@ def restore(
     """Returns what was done, and the new proxies, which want to be checked once this is committed."""
     with (
         trace("account.import", "导入账号", workspace_id=ctx.workspace_id) as t,
-        _opened(t, data) as found,
+        _opened(session, t, data) as found,
     ):
         t.step("restore", "添加代理、账号和号池")
         done = restoring.restore(session, ctx, box, found, data)
@@ -97,12 +99,13 @@ def restore(
 
 
 @contextmanager
-def _opened(t: Trace, data: LockedFile) -> Iterator[Opened]:
+def _opened(session: Session, t: Trace, data: LockedFile) -> Iterator[Opened]:
     """The content of the file, which exists only inside the block. Nothing of it reaches the log."""
     password = data.password.get_secret_value()
     with said_plainly(), hiding(password):
         t.step("open", "用密码打开文件")
         found = _open(data.file, password)
+        found.taken.update(moving.taken_in(session, found.parts))
         with hiding(*_secrets(found.content)):
             yield found
 

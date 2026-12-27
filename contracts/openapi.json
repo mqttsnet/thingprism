@@ -6825,6 +6825,10 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "taken": {
+            "title": "Taken",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6832,7 +6836,8 @@
           "name",
           "provider",
           "state",
-          "reason"
+          "reason",
+          "taken"
         ],
         "title": "MoveItemOut",
         "type": "object"
@@ -6850,11 +6855,6 @@
             },
             "title": "Items",
             "type": "array"
-          },
-          "kept_until": {
-            "format": "date-time",
-            "title": "Kept Until",
-            "type": "string"
           },
           "may_come_back": {
             "title": "May Come Back",
@@ -6899,7 +6899,6 @@
           "state",
           "started_at",
           "use_until",
-          "kept_until",
           "may_come_back",
           "items",
           "trace_id"
@@ -14065,6 +14064,13 @@
             "title": "Ids",
             "type": "array"
           },
+          "my_password": {
+            "format": "password",
+            "maxLength": 256,
+            "title": "My Password",
+            "type": "string",
+            "writeOnly": true
+          },
           "password": {
             "format": "password",
             "maxLength": 1024,
@@ -14075,7 +14081,8 @@
         },
         "required": [
           "ids",
-          "password"
+          "password",
+          "my_password"
         ],
         "title": "TransferExport",
         "type": "object"
@@ -14240,7 +14247,8 @@
             "enum": [
               "carried",
               "key",
-              "needed"
+              "needed",
+              "used"
             ],
             "title": "Sign In",
             "type": "string"

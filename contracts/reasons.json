@@ -1134,6 +1134,10 @@
     "params": [],
     "text": "在这台电脑上登录这个账号"
   },
+  "hint/moving_away": {
+    "params": [],
+    "text": "在通知里保存文件，或者选不搬了"
+  },
   "hint/needs_login": {
     "params": [],
     "text": "重新登录这个账号"
@@ -1261,6 +1265,10 @@
   "hint/sign_in_timeout": {
     "params": [],
     "text": "重新开始登录"
+  },
+  "hint/sign_in_used": {
+    "params": [],
+    "text": "在这台电脑上重新登录一次"
   },
   "hint/sign_in_window_closed": {
     "params": [],
@@ -1914,6 +1922,10 @@
   "move_unreadable": {
     "params": [],
     "text": "搬来的登录读不出来，请在这边登录一次"
+  },
+  "moving_away": {
+    "params": [],
+    "text": "登录已经收好，等着搬去另一台电脑"
   },
   "needs_login": {
     "params": [],
@@ -2779,6 +2791,10 @@
     "params": [],
     "text": "太久没有完成登录，请重新开始"
   },
+  "sign_in_used": {
+    "params": [],
+    "text": "这份文件里的登录已经在这里用过一次，一份登录只能搬到一台电脑"
+  },
   "sign_in_window_closed": {
     "params": [],
     "text": "登录窗口关掉了，还没有登录完"
@@ -3055,10 +3071,8 @@
     "text": "「{name}」的登录搬走了，那边能用了吗"
   },
   "todo_moved_back": {
-    "params": [
-      "until"
-    ],
-    "text": "{until} 之前可以放回来，之后会删掉"
+    "params": [],
+    "text": "文件过期了。那边没用上就放回来，用上了就确认一下"
   },
   "todo_moved_several": {
     "params": [
@@ -3071,6 +3085,26 @@
       "until"
     ],
     "text": "文件到 {until} 之前能用"
+  },
+  "todo_moved_works": {
+    "params": [],
+    "text": "那边已经登录好了，确认后删掉这边收起来的"
+  },
+  "todo_moving": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录收好了，还没有搬走"
+  },
+  "todo_moving_ends": {
+    "params": [],
+    "text": "保存文件才算搬走。一小时内没有保存，就放回原处"
+  },
+  "todo_moving_several": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 个登录收好了，还没有搬走"
   },
   "todo_on_computer": {
     "params": [

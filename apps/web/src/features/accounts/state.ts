@@ -28,13 +28,16 @@ export interface StateContext {
   now: Date
 }
 
+/** Why an account has no sign-in here although nobody lost it. */
+const ON_THE_MOVE = new Set(['signed_in_elsewhere', 'moving_away'])
+
 /** Warn about a subscription this many days before it ends. */
 export const EXPIRY_WARN_DAYS = 3
 
 export function accountState(account: Account, { proxies, lowPercent, now }: StateContext): AccountState {
   if (account.status === 'paused') return { code: 'paused', tone: 'off' }
-  // Its sign-in was taken to another computer on purpose: nothing here waits for anybody.
-  if (account.status_reason?.code === 'signed_in_elsewhere') return { code: 'moved', tone: 'off' }
+  // Its sign-in was taken to another computer on purpose, or is about to be: nothing here waits for anybody.
+  if (ON_THE_MOVE.has(account.status_reason?.code ?? '')) return { code: 'moved', tone: 'off' }
   if (account.status === 'needs_login') return { code: 'needs_login', tone: 'warn' }
   const proxy = account.proxy_id ? proxies.get(account.proxy_id) : undefined
   if (proxy?.state === 'down') return { code: 'proxy_down', tone: 'warn' }

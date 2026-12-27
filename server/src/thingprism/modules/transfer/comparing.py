@@ -140,8 +140,17 @@ def _login(opened: Opened, login: Login) -> TransferLogin:
         use=found.descriptor.use if found else None,
         email=login.email,
         plan=login.plan,
-        sign_in="carried" if opened.carried(login, utcnow()) else "key" if login.api_key else "needed",
+        sign_in=_sign_in(opened, login),
     )
+
+
+def _sign_in(opened: Opened, login: Login) -> Literal["carried", "key", "needed", "used"]:
+    now = utcnow()
+    if opened.carried(login, now):
+        return "carried"
+    if login.api_key:
+        return "key"
+    return "used" if opened.used(login, now) else "needed"
 
 
 def _region(account: Account, exit: ProxyExit | None, seen: Seen) -> tuple[str | None, str | None]:

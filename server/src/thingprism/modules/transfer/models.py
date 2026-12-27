@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Index, String, Text
+from sqlalchemy import ForeignKey, Index, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from thingprism.core.db import Base, Timestamped
@@ -57,3 +57,22 @@ class SignInMoveItem(Base):
     reason: Mapped[Reason | None]
     sealed: Mapped[str] = mapped_column(Text, default="")
     """In base64."""
+    taken: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """It works on another computer of this same server: it must not come back."""
+
+
+class SignInTaken(Base):
+    """A sign-in from a file that was taken in here, so that it is not taken in twice. It is the server's
+    and not a workspace's: a file can be brought to any of them. Goes when its computer did not take it, and
+    when the file is too old."""
+
+    __tablename__ = "sign_ins_taken"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    """SHA-256 of the sealed sign-in, which is different in every file."""
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL"), index=True
+    )
+    use_until: Mapped[datetime] = mapped_column(index=True)
+    arrived: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """The official program over there has taken it. Until then it is on its way."""

@@ -6,13 +6,14 @@ export const PASSWORD_LEAST = 8
 /** How long a moved sign-in can be taken in; the server has the last word. */
 export const USE_DAYS = 6
 
-export type Arrives = 'carried' | 'key' | 'needed' | 'some'
+export type Arrives = 'carried' | 'key' | 'needed' | 'used' | 'some'
 
 /** How ready an account is once it is here: at once, after signing in, or partly. */
 export function arrives(account: Pick<IncomingAccount, 'logins'>): Arrives {
   const kinds = new Set(account.logins.map((l) => l.sign_in))
-  if (!kinds.has('needed')) return kinds.has('carried') ? 'carried' : 'key'
-  return kinds.size === 1 ? 'needed' : 'some'
+  const byHand = (['needed', 'used'] as const).filter((k) => kinds.has(k))
+  if (!byHand[0]) return kinds.has('carried') ? 'carried' : 'key'
+  return byHand.length === kinds.size ? byHand[0] : 'some'
 }
 
 /** Accounts to bring, with what to do about one that is here. */
@@ -55,12 +56,16 @@ export function noteOf(checks: readonly AccountCheck[]): { kind: NoteKind; check
 
 export const isHardware = (row: Pick<CheckRow, 'item'>) => row.item === 'webgl' || row.item === 'canvas'
 
-export type MoveStep = 'packing' | 'ready' | 'away' | 'tooOld' | 'failed' | 'arrived' | 'returned'
+export type MoveStep = 'packing' | 'ready' | 'away' | 'works' | 'tooOld' | 'failed' | 'arrived' | 'returned'
 
-/** Where a move is, for the person who began it. A file that is too old can come back. */
-export function stepOf(move: Pick<Move, 'state' | 'may_come_back'> | undefined): MoveStep {
+/** Where a move is, for the person who began it. Out of a file that is too old they can come back; what works on
+ *  another computer of this server cannot. */
+export function stepOf(move: (Pick<Move, 'state' | 'may_come_back'> & { items: readonly Pick<Move['items'][number], 'state' | 'taken'>[] }) | undefined): MoveStep {
   if (!move) return 'packing'
-  if (move.state === 'away') return move.may_come_back ? 'tooOld' : 'away'
+  if (move.state === 'away') {
+    if (move.items.every((i) => i.state === 'failed' || i.taken)) return 'works'
+    return move.may_come_back ? 'tooOld' : 'away'
+  }
   return move.state === 'back' ? 'returned' : move.state
 }
 
