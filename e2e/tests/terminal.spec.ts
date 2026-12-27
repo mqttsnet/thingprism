@@ -13,7 +13,7 @@ test('the terminal of a window is seen and used in the page, and lives on withou
   await open(page, owner, 'work')
   await page.getByRole('button', { name: '新建窗口' }).first().click()
   await dialog(page).getByLabel('名字').fill('看得见的')
-  await dialog(page).getByLabel('工作目录').fill('/data')
+  await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
   await dialog(page).getByRole('button', { name: '更多选项' }).click()
   await dialog(page).getByLabel('用哪个终端打开').selectOption({ label: 'ThingPrism' })
   await dialog(page).getByRole('button', { name: '创建并启动' }).click()

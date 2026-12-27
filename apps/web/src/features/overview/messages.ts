@@ -142,7 +142,7 @@ export default defineMessages({
       look: 'Show',
       changeProxy: 'Resolve',
       proxyDown: 'Proxy “{proxy}” cannot connect. Fix it before you start',
-      exitChanged: 'Proxy “{proxy}” has a new address. Confirm it before you start',
+      exitChanged: 'The exit of proxy “{proxy}” changed. Confirm it before you start',
       poolEmpty: 'No account of this pool can be used right now',
     },
   },

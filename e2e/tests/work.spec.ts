@@ -10,7 +10,7 @@ test('a window: created, started with its account, switched and stopped', async 
   await open(page, owner, 'work')
   await page.getByRole('button', { name: '新建窗口' }).first().click()
   await dialog(page).getByLabel('名字').fill('商城后端')
-  await dialog(page).getByLabel('工作目录').fill('/data')
+  await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
   await dialog(page).getByRole('button', { name: '创建并启动' }).click()
 
   const main = page.locator('main')

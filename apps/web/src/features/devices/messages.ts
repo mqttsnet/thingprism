@@ -5,11 +5,11 @@ export default defineMessages({
     devices: {
       hint: '官方工具在这些电脑上运行，登录信息也留在那里',
       emptyTitle: '还没有电脑',
-      emptyHint: '连接你自己的电脑，就能在上面登录账号、打开工作窗口',
+      emptyHint: '连接你自己的电脑，就能在上面登录账号、开窗口',
       connect: {
         title: '连接电脑',
         first: '要在你自己的电脑上使用，先连接一台电脑',
-        hint: '账号登录和工作窗口都在你自己的电脑上，由官方工具完成',
+        hint: '登录和工作都在你自己的电脑上进行',
         step: {
           install: '在那台电脑上安装 ThingPrism 桌面版',
           paste: '打开「设置 → 电脑 → 连接到服务器」，把这个链接贴进去',
@@ -22,7 +22,7 @@ export default defineMessages({
         waiting: '等它连过来 · {time} 前有效，用一次就作废',
         newOne: '新电脑',
         done: '「{name}」连上了',
-        doneHint: '现在可以在它上面登录账号、打开工作窗口',
+        doneHint: '现在可以在它上面登录账号、开窗口',
         over: '这个链接已经过期',
         overHint: '为了安全，每个链接只有 10 分钟',
         again: '再生成一个',
@@ -48,7 +48,7 @@ export default defineMessages({
           history: '看到这些工具里已有会话的标题和用量，看不到内容',
         },
         stays: '登录信息留在这台电脑上，不会传给服务器。随时可以断开。',
-        notEncrypted: '这台服务器没有用 HTTPS，不过在你自己的网络里，内容另外加了密。',
+        notEncrypted: '这台服务器在你自己的网络里，传输的内容是加密的。',
         yes: '连接',
         done: '已连接到「{address}」',
       },
@@ -92,7 +92,7 @@ export default defineMessages({
       connect: {
         title: 'Connect a computer',
         first: 'These run on a computer of your own. Connect one first',
-        hint: 'Accounts are signed in and windows run on your own computer, with the official tools',
+        hint: 'Signing in and working happen on your own computer',
         step: {
           install: 'Install the ThingPrism desktop app on that computer',
           paste: 'Open Settings → Computers → Connect to a server and paste this link',
@@ -131,7 +131,7 @@ export default defineMessages({
           history: 'see the titles and usage of conversations already in them, not what was said',
         },
         stays: 'Sign-ins stay on this computer and are not sent to the server. You can disconnect at any time.',
-        notEncrypted: 'This server does not use HTTPS, but it is in your own network and what is sent is sealed separately.',
+        notEncrypted: 'This server is in your own network, and what is sent is encrypted.',
         yes: 'Connect',
         done: 'Connected to “{address}”',
       },

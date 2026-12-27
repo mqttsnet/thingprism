@@ -32,7 +32,7 @@ export default defineMessages({
       search: '搜索（{keys}）',
       searchPlaceholder: '搜索账号、号池、代理、页面',
       searchResults: '搜索结果',
-      nothingFound: '没有找到“{query}”',
+      nothingFound: '没有找到「{query}」',
       page: '页面',
       workspace: '工作区',
       switchWorkspace: '切换工作区',
@@ -53,9 +53,9 @@ export default defineMessages({
     platformRoles: { superadmin: '超级管理员', admin: '平台管理员', user: '用户' },
     features: {
       accounts: '账号与工作',
-      accountsHint: '账号、号池、代理、工作窗口、技能和 MCP、用量和电脑。',
+      accountsHint: '账号、号池、代理、工作窗口、技能和 MCP、用量和电脑',
       gateway: '网关',
-      gatewayHint: '把 API Key 变成标准接口，给其他应用使用。',
+      gatewayHint: '让其他应用用上这里的 API Key',
     },
   },
   en: {
@@ -109,9 +109,9 @@ export default defineMessages({
     platformRoles: { superadmin: 'Super admin', admin: 'Platform admin', user: 'User' },
     features: {
       accounts: 'Accounts and work',
-      accountsHint: 'Accounts, pools, proxies, work windows, skills and MCP, usage and computers.',
+      accountsHint: 'Accounts, pools, proxies, work windows, skills and MCP, usage and computers',
       gateway: 'Gateway',
-      gatewayHint: 'Turns API keys into a standard interface for other applications.',
+      gatewayHint: 'Lets other apps use the API keys from here',
     },
   },
 })

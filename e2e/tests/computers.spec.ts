@@ -38,7 +38,7 @@ test("one's own computer: connected with the link from the page, windows run the
     await open(page, owner, 'work')
     await page.getByRole('button', { name: '新建窗口' }).first().click()
     await dialog(page).getByLabel('名字').fill('在我的电脑上')
-    await dialog(page).getByLabel('工作目录').fill('/data')
+    await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
     await dialog(page).getByRole('button', { name: '创建并启动' }).click()
     await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => windows(desk.tools), { timeout: 30_000 }).toBe(there + 1)

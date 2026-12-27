@@ -60,7 +60,7 @@ function nameModel(name = '') {
 </script>
 
 <template>
-  <PageHead :title="t('nav.gateway')">
+  <PageHead :title="t('nav.gateway')" :description="t('gateway.about')">
     <template v-if="gateway.data.value">
       <span class="state tp-sub"><StatusDot :tone="state.tone" />{{ t(state.text) }}</span>
       <UiSwitch
@@ -103,7 +103,6 @@ function nameModel(name = '') {
         <ModelTable v-else :models="models.data.value" :editable="manages" />
       </AsyncState>
       <RequestTable v-else :now="now" />
-      <p class="tp-sub only">{{ t('gateway.onlyKeys') }}</p>
     </div>
   </AsyncState>
 
@@ -131,10 +130,6 @@ function nameModel(name = '') {
   align-items: center;
   min-height: 38px;
   margin: 22px 0 6px;
-}
-
-.only {
-  margin: 18px 0 4px;
 }
 
 @media (max-width: 760px) {

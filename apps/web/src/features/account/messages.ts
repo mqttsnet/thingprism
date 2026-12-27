@@ -66,7 +66,7 @@ export default defineMessages({
       },
       activity: { title: '最近的登录活动', hint: '看到不认识的记录，请马上修改密码并开启两步验证' },
       ways: {
-        hint: '绑定后可以直接用它登录。邮箱相同并且验证过的账号，第一次用来登录时会自动绑定。',
+        hint: '绑定后可以直接用它登录',
         password: '邮箱和密码',
         notLinked: '未绑定',
         lastUsed: '上次登录 {when}',
@@ -146,7 +146,7 @@ export default defineMessages({
       },
       activity: { title: 'Recent sign-in activity', hint: 'If you do not recognise something, change your password at once and turn on two-step verification' },
       ways: {
-        hint: 'Once linked, you can sign in with it. An account with the same verified e-mail is linked when it is first used to sign in.',
+        hint: 'Once linked, you can sign in with it',
         password: 'E-mail and password',
         notLinked: 'Not linked',
         lastUsed: 'last used {when}',

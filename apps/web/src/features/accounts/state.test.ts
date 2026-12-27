@@ -67,7 +67,7 @@ describe('accountState', () => {
     const withdrawn = account({ status: 'unknown', proxy_id: 'gone', status_reason: { code: 'proxy_not_shared', text: '', params: {} } })
     expect([code(withdrawn), needsAttention(withdrawn, context)]).toEqual(['proxy_gone', true])
     expect(stateText(accountState(account({ proxy_id: 'moved' }), context))).toBe('出口变了')
-    expect(stateText(accountState(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context))).toBe('冷却 12 分')
+    expect(stateText(accountState(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context))).toBe('12 分钟后再用')
     expect(code(account({ cooldown_until: '2026-12-27T09:59:00Z' }))).toBe('ok')
   })
 

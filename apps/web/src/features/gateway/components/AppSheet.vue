@@ -24,6 +24,8 @@ const pools = usePools()
 const models = useGatewayModels()
 const actions = useGatewayActions()
 
+/** The pool it used was deleted: another one has to be chosen, nothing is taken for granted. */
+const GONE = 'gone'
 const shown = useLast(() => app.value ?? undefined)
 const open = computed({ get: () => !!app.value, set: (is) => is || (app.value = null) })
 const form = reactive({ name: '', poolId: '', limit: '', which: 'all' as 'all' | 'some', models: new Set<string>(), mcp: false })
@@ -34,7 +36,7 @@ watch(app, (a) => {
   newKey.value = null
   Object.assign(form, {
     name: a.name,
-    poolId: a.pool_id ?? '',
+    poolId: a.pool_gone ? GONE : (a.pool_id ?? ''),
     limit: limitToText(a.monthly_token_limit),
     which: a.models ? 'some' : 'all',
     models: new Set(a.models ?? []),
@@ -47,9 +49,10 @@ const limit = computed(() => limitFromText(form.limit))
 const names = computed(() => [...new Set([...(models.data.value ?? []).filter((m) => m.enabled).map((m) => m.name), ...form.models])])
 const which = computed({ get: () => form.which, set: (value) => value && (form.which = value) })
 const none = computed(() => form.which === 'some' && form.models.size === 0)
+const ready = computed(() => limit.value !== undefined && !none.value && form.poolId !== GONE)
 
 async function save() {
-  if (!shown.value || limit.value === undefined || none.value) return
+  if (!shown.value || !ready.value || limit.value === undefined) return
   const done = await actions.changeApp(shown.value, {
     name: form.name.trim() || shown.value.name,
     pool_id: form.poolId || null,
@@ -73,6 +76,7 @@ async function rotate() {
       v-model="form.poolId"
       :label="t('gateway.whichPool')"
       :options="[
+        ...(form.poolId === GONE ? [{ value: GONE, label: t('gateway.poolGone'), disabled: true }] : []),
         ...(manages ? [{ value: '', label: t('gateway.everyKey') }] : []),
         ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
       ]"
@@ -105,7 +109,7 @@ async function rotate() {
       <CopyRow :name="t('gateway.newKey')" :value="newKey" />
       <p class="tp-sub">{{ t('gateway.keyOnce') }}</p>
     </template>
-    <template #footer><UiButton kind="primary" wide :disabled="limit === undefined || none" @click="save">{{ t('common.save') }}</UiButton></template>
+    <template #footer><UiButton kind="primary" wide :disabled="!ready" @click="save">{{ t('common.save') }}</UiButton></template>
   </Sheet>
 </template>
 

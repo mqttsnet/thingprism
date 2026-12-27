@@ -56,7 +56,7 @@ async function testAll() {
 </script>
 
 <template>
-  <PageHead :title="t('toolkit.title')">
+  <PageHead :title="t('toolkit.title')" :description="t('toolkit.about')">
     <Segmented
       v-model="kind"
       :label="t('toolkit.title')"

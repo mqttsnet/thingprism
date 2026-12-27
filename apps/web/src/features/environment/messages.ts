@@ -71,7 +71,7 @@ export default defineMessages({
       protection: 'Protection',
       proxyDown: 'Do not open while the proxy is down',
       neverDirect: 'It opens, but reaches nothing until the proxy is back. It never goes out directly',
-      ipChange: 'The address changed',
+      ipChange: 'The exit IP changed',
       sameCountry: 'In the same country',
       country: 'Do not open in another country',
       local: 'Keep pages from scanning this computer',
@@ -83,7 +83,7 @@ export default defineMessages({
       notChecked: 'The check could not be started',
       seenTitle: 'What a site sees',
       seen: {
-        exit: 'Address',
+        exit: 'Exit IP',
         timezone: 'Time zone',
         locale: 'Language',
         webrtc: 'WebRTC',

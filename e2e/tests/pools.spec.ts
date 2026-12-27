@@ -35,7 +35,7 @@ test('a pool for the gateway: made, ordered, pinned, dissolved', async ({ page, 
   })
 
   await test.step('dissolving it keeps the accounts', async () => {
-    await page.getByRole('button', { name: '解散号池' }).click()
+    await page.getByRole('button', { name: '删除号池' }).click()
     await expect(page.getByText('还没有号池')).toBeVisible()
     await expect.poll(() => pools(owner), { timeout: 20_000 }).toEqual([])
     await open(page, owner, 'accounts')
