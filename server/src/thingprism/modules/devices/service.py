@@ -15,7 +15,7 @@ import queue
 import threading
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
@@ -205,6 +205,13 @@ def local(session: Session, workspace_id: uuid.UUID) -> Device | None:
 def online(session: Session, device_id: uuid.UUID) -> bool:
     row = session.get(Device, device_id)
     return row is not None and is_online(row, utcnow())
+
+
+def online_among(session: Session, device_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """For a whole list, asked once."""
+    now = utcnow()
+    rows = session.scalars(select(Device).where(Device.id.in_(set(device_ids))))
+    return {row.id for row in rows if is_online(row, now)}
 
 
 def is_online(row: Device, now: datetime) -> bool:

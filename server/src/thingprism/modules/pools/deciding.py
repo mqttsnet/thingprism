@@ -3,7 +3,7 @@ so a launch, a running window, the page and the gateway get the same answer."""
 
 import hashlib
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.errors import NotFound
 from thingprism.integrations.providers.base import QuotaWindow
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.service import AccountState
 
 from . import policy
 from .models import ConversationBinding, Pool, PoolMemberRow
@@ -63,18 +64,30 @@ def _is_balance(window: QuotaWindow) -> bool:
     return window.amount is not None and window.remaining is None
 
 
-def members_of(
+def states_of(
     session: Session,
+    workspace_id: uuid.UUID,
+    rows: Iterable[PoolMemberRow],
+    now: datetime,
+    *,
+    model: str = "",
+) -> Mapping[uuid.UUID, AccountState]:
+    """What is known of the accounts in ``rows``, by account. Whoever looks at several pools asks once for
+    all of them: the same accounts are in many."""
+    found = accounts.rows_of(session, workspace_id, {r.account_id for r in rows})
+    return accounts.states(session, found, now, scope=model)
+
+
+def members_of(
     pool: Pool,
     rows: Sequence[PoolMemberRow],
+    states: Mapping[uuid.UUID, AccountState],
     active: Sequence[ActiveUse],
     now: datetime,
     *,
     model: str = "",
 ) -> list[Member]:
-    """The pool's accounts as the policy sees them."""
-    found = accounts.rows_of(session, pool.workspace_id, [r.account_id for r in rows])
-    states = accounts.states(session, found, now, scope=model)
+    """The pool's accounts as the policy sees them. ``states``: from ``states_of``, for the same ``model``."""
     rules = rules_of(pool)
     out: list[Member] = []
     for row in rows:
@@ -126,9 +139,10 @@ def pick(
     pool = get(session, workspace_id, pool_id)
     rows = member_rows(session, [pool.id])[pool.id]
     active = windows().active(session, workspace_id)
+    states = states_of(session, workspace_id, rows, now, model=model)
     members = [
         m
-        for m in members_of(session, pool, rows, active, now, model=model)
+        for m in members_of(pool, rows, states, active, now, model=model)
         if m.account_id not in exclude and (only is None or m.account_id in only)
     ]
     key = (pool.id, hashlib.sha256(conversation.encode()).hexdigest())
