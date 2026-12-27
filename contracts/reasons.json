@@ -1000,6 +1000,10 @@
     "params": [],
     "text": "重新填写这个 API Key"
   },
+  "hint/kimi_code_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
+  },
   "hint/mcp_needs_login": {
     "params": [],
     "text": "登录后再测试一次"
@@ -1463,6 +1467,10 @@
   "key_unreadable": {
     "params": [],
     "text": "保存的 API Key 打不开（服务密钥可能换过），请重新填写"
+  },
+  "kimi_code_desktop_unproven": {
+    "params": [],
+    "text": "官方没有说明 Kimi Code 桌面版怎么按账号分开，还没有测过"
   },
   "last_owner": {
     "params": [],
