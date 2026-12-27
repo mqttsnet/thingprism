@@ -4,11 +4,14 @@ All accounts of a tool share one history, so a conversation can go on with any o
 and account it had is known from the starts of our own windows; others came from outside.
 """
 
+import contextlib
+import threading
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.errors import Conflict, NotFound
@@ -69,21 +72,51 @@ def _listed(session: Session, device: Device, _ref: str | None, result: dict[str
             session.add(row)
             known[(provider, found.id)] = row
         row.title, row.project, row.updated_at = found.title, found.project[:1024], found.updated_at
+        row.began_at = found.began_at or row.began_at
         used = last_run(session, device.id, found.id)
         if used is not None:
             row.instance_id = used.instance_id
-            if not owning.was_there_before(row, used):
-                row.account_id = used.account_id
+        # Whose it is, is settled by the window it began in. Going on with it elsewhere changes nothing.
+        first = first_run(session, device.id, found.id) if row.account_id is None else None
+        if first is not None and not owning.was_there_before(row, first):
+            row.account_id = first.account_id
+
+
+def _runs_with(device_id: uuid.UUID, conversation: str) -> Select[InstanceRun]:
+    return (
+        select(InstanceRun)
+        .join(Instance, Instance.id == InstanceRun.instance_id)
+        .where(InstanceRun.conversation_id == conversation, Instance.device_id == device_id)
+        .limit(1)
+    )
+
+
+def first_run(session: Session, device_id: uuid.UUID, conversation: str) -> InstanceRun | None:
+    return session.scalars(_runs_with(device_id, conversation).order_by(InstanceRun.started_at)).first()
 
 
 def last_run(session: Session, device_id: uuid.UUID, conversation: str) -> InstanceRun | None:
     return session.scalars(
-        select(InstanceRun)
-        .join(Instance, Instance.id == InstanceRun.instance_id)
-        .where(InstanceRun.conversation_id == conversation, Instance.device_id == device_id)
-        .order_by(InstanceRun.started_at.desc())
-        .limit(1)
+        _runs_with(device_id, conversation).order_by(InstanceRun.started_at.desc())
     ).first()
+
+
+_moving: set[uuid.UUID] = set()
+_moving_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def being_moved(conversation_id: uuid.UUID) -> Iterator[None]:
+    """While it is on its way nobody goes on with it here, and nobody else takes it along."""
+    with _moving_lock:
+        if conversation_id in _moving:
+            raise Conflict.because(reason("conversation_moving"))
+        _moving.add(conversation_id)
+    try:
+        yield
+    finally:
+        with _moving_lock:
+            _moving.discard(conversation_id)
 
 
 def get(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID) -> Conversation:
@@ -109,6 +142,8 @@ def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, 
     """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
     window for its folder. Returns the window."""
     row = get(session, ctx, conversation_id)
+    if row.id in _moving:
+        raise Conflict.because(reason("conversation_moving"))
     open_one = open_window(session, row)
     if open_one is not None:
         actions.focus(session, ctx, open_one.id)

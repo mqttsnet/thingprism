@@ -122,4 +122,6 @@ class Conversation(Base):
     project: Mapped[str] = mapped_column(String(1024), default="")
     instance_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("instances.id", ondelete="SET NULL"))
     account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    began_at: Mapped[datetime | None]
+    """As its own file tells."""
     updated_at: Mapped[datetime] = mapped_column(index=True)

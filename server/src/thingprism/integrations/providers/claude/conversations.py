@@ -75,11 +75,12 @@ def _conversation(path: Path, at: datetime) -> Conversation | None:
             tail = handle.read()
     except OSError:
         return None
-    project, first, named, summary = "", "", "", ""
+    project, first, named, summary, began = "", "", "", "", None
     for line in _lines(head + b"\n" + tail):
         if line.get("isSidechain"):
             return None
         project = project or str(line.get("cwd") or "")
+        began = began or _moment(line.get("timestamp"))
         kind = line.get("type")
         if kind == "custom-title":
             named = str(line.get("customTitle") or named)
@@ -92,7 +93,15 @@ def _conversation(path: Path, at: datetime) -> Conversation | None:
     title = " ".join((named or summary or first).split())
     if not title:
         return None
-    return Conversation(id=path.stem, title=title[:120], project=project, updated_at=at)
+    return Conversation(id=path.stem, title=title[:120], project=project, began_at=began, updated_at=at)
+
+
+def _moment(value: object) -> datetime | None:
+    try:
+        found = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
 
 
 def _said(message: object) -> str:

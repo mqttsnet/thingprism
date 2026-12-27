@@ -361,10 +361,10 @@
   },
   "conversation.move": {
     "params": [
-      "name",
-      "to"
+      "to",
+      "tool"
     ],
-    "text": "把对话「{name}」移到「{to}」"
+    "text": "把一个 {tool} 对话移到「{to}」"
   },
   "conversation_gone": {
     "params": [],
@@ -373,6 +373,10 @@
   "conversation_is_there": {
     "params": [],
     "text": "这个对话就在这台电脑上"
+  },
+  "conversation_moving": {
+    "params": [],
+    "text": "这个对话正在搬到另一台电脑，请稍等"
   },
   "conversation_not_found": {
     "params": [],

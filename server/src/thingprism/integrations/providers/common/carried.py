@@ -12,7 +12,8 @@ AWAY = ".moved"
 
 
 def write_all(files: Mapping[Path, bytes]) -> None:
-    """All or none. Nothing that is there is replaced, and nothing is written through a link."""
+    """All or none. Nothing that is there is replaced. Folders may be links: accounts share their history
+    that way, and who can put a link there can write there anyway."""
     written: list[Path] = []
     try:
         for path, content in files.items():

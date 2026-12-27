@@ -48,14 +48,27 @@ def check_account(
     session: Session, ctx: WorkspaceContext | None, row: Instance, account_id: uuid.UUID
 ) -> Account:
     """The account, unless it cannot be used in this window by this member."""
-    account = accounts.get(session, ctx or row.workspace_id, account_id)
-    if account.provider != row.provider:
-        raise Conflict.because(reason("window_wrong_tool", tool=tool_name(row.provider)))
+    return check_account_on(session, ctx or row.workspace_id, row.provider, row.device_id, account_id)
+
+
+def check_account_on(
+    session: Session,
+    asker: WorkspaceContext | uuid.UUID,
+    provider: str,
+    device_id: uuid.UUID | None,
+    account_id: uuid.UUID,
+) -> Account:
+    """The same for a window there is not yet."""
+    ctx = None if isinstance(asker, uuid.UUID) else asker
+    workspace_id = asker if isinstance(asker, uuid.UUID) else asker.workspace_id
+    account = accounts.get(session, asker, account_id)
+    if account.provider != provider:
+        raise Conflict.because(reason("window_wrong_tool", tool=tool_name(provider)))
     if ctx is not None and (why := accounts.may_use(session, ctx, account)) is not None:
         raise Conflict.because(why)
-    if account.device_id is not None and account.device_id != row.device_id:
+    if account.device_id is not None and account.device_id != device_id:
         raise Conflict.because(reason("account_elsewhere", name=account.name))
-    if (why := accounts.usable(session, row.workspace_id, account.id)) is not None:
+    if (why := accounts.usable(session, workspace_id, account.id)) is not None:
         raise Conflict.because(why)
     return account
 

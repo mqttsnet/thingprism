@@ -10,12 +10,12 @@ with it here with an account of the team, and while they do, the window is their
 
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from thingprism.core.ids import made_at
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
@@ -26,6 +26,8 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .models import Conversation, Instance, InstanceRun
 
 AT_REST = ("stopped", "failed")
+ROUNDED = timedelta(seconds=2)
+"""Some tools note the beginning in whole seconds."""
 
 
 def owner_of(session: Session, row: Instance) -> uuid.UUID | None:
@@ -90,8 +92,9 @@ def visible(session: Session, ctx: WorkspaceContext) -> ColumnElement[bool]:
 
 
 def was_there_before(row: Conversation, run: InstanceRun) -> bool:
-    """It was led before this start, so the start did not make it, and does not change whose it is."""
-    return row.account_id is None and made_at(row.id) < run.started_at
+    """It began before this start, so it was not made there. Both times are of the computer's own clock.
+    Whether we had it in our list before says nothing: that forgets, and does not have everything."""
+    return row.began_at is None or row.began_at < run.started_at - ROUNDED
 
 
 def _is_led_in() -> ColumnElement[bool]:
@@ -113,7 +116,7 @@ def _of_its_conversation(session: Session, row: Instance) -> uuid.UUID | None:
         )
     ).first()
     run = session.get(InstanceRun, row.run_id)
-    if found is None or run is None or not was_there_before(found, run):
+    if found is None or run is None or found.account_id is not None or not was_there_before(found, run):
         return None
     device = session.get(Device, row.device_id)
     return (device.owner_id if device is not None else None) or run.started_by

@@ -10,17 +10,11 @@ import os
 import threading
 import time
 import uuid
-from datetime import UTC, datetime
 
 _COUNTER_BITS = 42
 _lock = threading.Lock()
 _last_ms = -1
 _counter = 0
-
-
-def made_at(number: uuid.UUID) -> datetime:
-    """When an id of ``uuid7`` was made: its first 48 bits are the milliseconds."""
-    return datetime.fromtimestamp((number.int >> 80) / 1000, UTC)
 
 
 def uuid7() -> uuid.UUID:

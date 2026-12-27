@@ -86,9 +86,10 @@ export const REASONS_EN: Record<string, string> = {
   computer_error: 'Something unexpected went wrong on that computer. See the log',
   computer_is_server: 'This is a server. It cannot be connected to another one',
   computer_older: 'ThingPrism on this computer is older than the server. Update it first',
-  'conversation.move': 'Move the conversation “{name}” to “{to}”',
+  'conversation.move': 'Move a conversation of {tool} to “{to}”',
   conversation_gone: 'This conversation does not exist',
   conversation_is_there: 'This conversation is on that computer already',
+  conversation_moving: 'This conversation is on its way to another computer. Wait a moment',
   conversation_not_found: 'This conversation does not exist',
   conversation_not_opened:
     'The conversation could not be opened on the other side. The original is still there; try again',

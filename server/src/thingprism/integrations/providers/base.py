@@ -418,6 +418,9 @@ class Conversation(BaseModel):
     id: str = Field(max_length=128)
     title: str = Field(default="", max_length=200)
     project: str = ""
+    began_at: datetime | None = None
+    """By its own file. It decides whose it is: one from before the window it goes on in was not made there.
+    None, not told, counts as before."""
     updated_at: datetime
 
 

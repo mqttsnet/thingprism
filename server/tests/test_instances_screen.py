@@ -28,6 +28,7 @@ from thingprism.modules.identity.models import User
 from thingprism.runner.agent import Agent, Watch
 from thingprism.runner.host import Host
 from thingprism.runner.link import DEVICE, HttpLink
+from thingprism.runner.screens import known as screens
 from thingprism.runner.screens.sealing import PROOF, Messages, NotForUs, prove, proven
 
 from .computer import Computer, wait_until
@@ -235,6 +236,8 @@ class Another:
     def close(self) -> None:
         self._stop.set()
         self._watch.stop()
+        for record in self.computer.supervisor.records.all():
+            screens.stop(self.computer.profiles.run, record.run_id)
         self.computer.close()
 
 

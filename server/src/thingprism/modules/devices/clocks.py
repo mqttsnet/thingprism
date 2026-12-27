@@ -9,7 +9,7 @@ from thingprism.runner.protocol import CommandResult, Happened
 
 from .reasons import reason
 
-THEIR_TIME = frozenset({"at", "observed_at", "started_at", "ended_at", "updated_at", "last_at"})
+THEIR_TIME = frozenset({"at", "began_at", "observed_at", "started_at", "ended_at", "updated_at", "last_at"})
 """What the computer measured. When a limit resets is not among them: the vendor says that."""
 
 
