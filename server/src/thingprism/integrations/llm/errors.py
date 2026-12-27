@@ -20,12 +20,16 @@ FailureKind = Literal[
     "upstream_error",  # the service is broken, overloaded or silent
     "proxy_down",
     "address_refused",  # this server may not reach where the account's address leads
+    "no_room",  # too much is going on here, which is nobody's fault out there
     # The request itself is the problem: nobody else would answer it.
     "too_long",
     "model_not_found",
     "bad_request",
     "content_refused",
 ]
+
+LONGEST_WAIT = 7 * 86400.0
+"""Seconds. Whoever says "come back next year" is not believed: the account is tried again after a week."""
 
 SWITCHING: frozenset[FailureKind] = frozenset(
     {
@@ -37,6 +41,7 @@ SWITCHING: frozenset[FailureKind] = frozenset(
         "upstream_error",
         "proxy_down",
         "address_refused",
+        "no_room",
     }
 )
 
@@ -49,6 +54,7 @@ TEXTS: dict[FailureKind, str] = {
     "upstream_error": "模型服务暂时不可用",
     "proxy_down": "账号的代理连不上",
     "address_refused": "这个账号的地址在内网里，这台服务器不允许访问",
+    "no_room": "这台服务器同时进行的请求太多，请过一会儿再试",
     "too_long": "对话太长，超过了模型的上限",
     "model_not_found": "这家没有这个模型",
     "bad_request": "请求的内容不被接受",
@@ -68,9 +74,13 @@ class UpstreamFailure(Exception):
     retry_after: float | None = None
     """Seconds, as the service asked."""
     resets_at: datetime | None = None
+    about_model: bool = False
+    """The account is refused this one model, not everything."""
 
     def __post_init__(self) -> None:
         self.detail = redact(self.detail)[:500]
+        if self.retry_after is not None:
+            self.retry_after = min(max(self.retry_after, 0.0), LONGEST_WAIT)
 
     def __str__(self) -> str:
         return self.kind
@@ -105,6 +115,8 @@ def connection_failure(exc: Exception) -> UpstreamFailure:
     name = type(exc).__name__
     if isinstance(exc, AddressRefused):
         return UpstreamFailure("upstream_error" if exc.code == "address_unknown" else "address_refused")
+    if isinstance(exc, httpx2.PoolTimeout):
+        return UpstreamFailure("no_room")
     if isinstance(exc, httpx2.ProxyError) or name in ("SOCKSError", "ProtocolError"):
         return UpstreamFailure("proxy_down")
     if isinstance(exc, httpx2.HTTPError | OSError):

@@ -80,6 +80,10 @@ class Requests:
             self._all.discard(one)
         one.cut.cancel()
 
+    def of_app(self, app_id: uuid.UUID) -> int:
+        with self._lock:
+            return sum(one.caller.app_id == app_id for one in self._all)
+
     def now(self, workspace_id: uuid.UUID) -> list[Now]:
         """What runs in a workspace at this moment, oldest first."""
         with self._lock:

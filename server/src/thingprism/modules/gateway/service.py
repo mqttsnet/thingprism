@@ -17,24 +17,23 @@ from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .apps import PREFIX, authenticate, check_place, key_of, scope_of, seen_by
+from .apps import key_of, scope_of, seen_by
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
 from .models import GatewayApp, GatewayModel, GatewaySettings
 from .origin import came_from
+from .reading import read_json
 from .reasons import reason
 from .running import REQUESTS
 from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
 from .telling import TELLING
 
 __all__ = [
-    "PREFIX",
     "Caller",
     "Refused",
-    "authenticate",
     "came_from",
-    "check_place",
     "key_of",
+    "read_json",
     "read_settings",
     "save_settings",
 ]

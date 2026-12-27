@@ -876,6 +876,12 @@
     "params": [],
     "text": "这个应用已经断开，回答没有写完"
   },
+  "gateway_too_many_at_once": {
+    "params": [
+      "limit"
+    ],
+    "text": "这个应用同时进行的请求太多了（最多 {limit} 个），请等前面的结束"
+  },
   "gateway_too_often": {
     "params": [],
     "text": "请求太频繁，请过一会儿再试"
@@ -3471,6 +3477,10 @@
   "upstream_model_not_found": {
     "params": [],
     "text": "这家没有这个模型"
+  },
+  "upstream_no_room": {
+    "params": [],
+    "text": "这台服务器同时进行的请求太多，请过一会儿再试"
   },
   "upstream_proxy_down": {
     "params": [],

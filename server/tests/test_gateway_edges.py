@@ -1,20 +1,29 @@
 """What somebody could try at the gateway who has a key, shares an address with one, or is a vendor."""
 
 import json
+import socket
+import threading
+import time
 import uuid
+from collections.abc import Callable, Iterator
+from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
+from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.models import Cooldown
+from thingprism.modules.gateway import reading, serving
 
 from .conftest import login_owner
-from .llm_fakes import CHAT_USAGE, Script, chat_stream
+from .llm_fakes import CHAT_USAGE, Script, chat_stream, messages_stream
 from .served import served
-from .test_gateway import DEEPSEEK, OPENAI, Desk, desk, vendors
+from .test_gateway import DEEPSEEK, OPENAI, ROUTER, Desk, desk, vendors
 from .test_gateway_stopping import _pausing
 from .test_gateway_team import Team, team
 
@@ -147,3 +156,250 @@ def test_a_cookie_of_one_account_does_not_go_out_with_another(desk: Desk) -> Non
     ]
     assert len({key for key, _ in sent}) == 2 and [cookie for _, cookie in sent] == [None, None]
     assert json.dumps(sent)
+
+
+# ------------------------------------------------------------------ limits
+
+
+def _head(key: str, length: int) -> bytes:
+    lines = (
+        "POST /v1/chat/completions HTTP/1.1",
+        "Host: x",
+        f"X-Api-Key: {key}",
+        f"Content-Length: {length}",
+    )
+    return ("\r\n".join(lines) + "\r\n\r\n").encode()
+
+
+def _leave_after(desk: Desk, key: str, words: bytes) -> None:
+    """A client that reads until it has the words, and hangs up."""
+    body = json.dumps({**SAID, "model": "deepseek-flash", "stream": True}).encode()
+    with served(desk.hub.app) as port, socket.create_connection(("127.0.0.1", port)) as link:
+        link.sendall(_head(key, len(body)) + body)
+        got = b""
+        while words not in got:
+            piece = link.recv(4096)
+            assert piece, got
+            got += piece
+    deadline = time.monotonic() + 10
+    while len(desk.requests()) == 0 or desk.requests()[0]["status"] != 499:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+
+
+def test_who_leaves_just_before_the_end_has_used_it_all_the_same(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The count comes last. The limit of a month could be got round for ever by not waiting for it."""
+    desk.account("deepseek")
+    desk.read_lists()
+    app = desk.app(monthly_token_limit=100)
+    events = chat_stream({"content": "the whole answer"}, usage=CHAT_USAGE)
+    desk.vendors.script(DEEPSEEK, Script([events[0], 0.4, *events[1:]]))
+    _leave_after(desk, app["key"], b"the whole answer")
+    (shown,) = desk.hub.call("GET", "/gateway/apps")
+    assert shown["used_tokens"] == 120 and desk.requests()[0]["tokens"]["total"] == 120
+    assert desk.ask(app["key"], model="deepseek-flash").json()["error"]["code"] == "gateway_limit_reached"
+
+    # What takes longer is let go of, and not known. It is not guessed either.
+    monkeypatch.setattr(serving, "COUNT_ON_SECONDS", 0.2)
+    other = desk.app(name="Other")
+    desk.vendors.script(DEEPSEEK, Script([events[0], 30.0, *events[1:]]))
+    began = time.monotonic()
+    _leave_after(desk, other["key"], b"the whole answer")
+    assert desk.requests()[0]["tokens"] is None and time.monotonic() - began < 10
+
+
+def test_one_application_does_not_take_all_the_room(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(serving, "AT_ONCE", 2)
+    desk.account("deepseek")
+    desk.read_lists()
+    greedy, other = desk.app(name="Greedy"), desk.app(name="Other")
+    slow = [Script([1.5, *chat_stream({"content": "x"}, usage=CHAT_USAGE)]) for _ in range(2)]
+    desk.vendors.script(DEEPSEEK, *slow)
+    first = [
+        threading.Thread(target=desk.ask, args=(greedy["key"],), kwargs={"model": "deepseek-flash"})
+        for _ in range(2)
+    ]
+    for thread in first:
+        thread.start()
+    deadline = time.monotonic() + 5
+    while len(desk.vendors.asked) < 2:
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    third = desk.ask(greedy["key"], model="deepseek-flash")
+    assert (third.status_code, third.json()["error"]["code"]) == (429, "gateway_too_many_at_once")
+    assert desk.ask(other["key"], model="deepseek-flash").status_code == 200
+    for thread in first:
+        thread.join()
+    assert desk.ask(greedy["key"], model="deepseek-flash").status_code == 200
+
+
+def test_no_room_here_is_not_the_accounts_fault(ready: tuple[Desk, dict[str, Any]]) -> None:
+    desk, app = ready
+    desk.vendors.script(OPENAI, Script(error=httpx2.PoolTimeout("full")))
+    answer = desk.ask(app["key"])
+    assert (answer.status_code, answer.json()["error"]["code"]) == (503, "upstream_no_room")
+    with desk.hub.session() as session:
+        assert session.scalars(select(Cooldown)).all() == []
+
+
+def test_a_model_that_is_refused_does_not_take_the_account_from_the_others(
+    ready: tuple[Desk, dict[str, Any]],
+) -> None:
+    desk, app = ready
+    other = desk.app(name="Other")
+    words = "Project `proj_1` does not have access to model `gpt-5.5-mini`"
+    desk.vendors.script(OPENAI, Script(body={"error": {"message": words}}, status=403))
+    assert desk.ask(app["key"], model="gpt-5.5-mini").status_code == 502
+    assert desk.ask(other["key"]).status_code == 200
+    desk.vendors.script(
+        OPENAI, Script(body={"error": {"message": "Your country is not supported"}}, status=403)
+    )
+    desk.ask(app["key"])
+    assert desk.ask(other["key"]).status_code != 200  # that is about all of it
+
+
+@pytest.mark.parametrize(
+    "wait", ["99999999999999", "1e400", "-5", "31536000", "Fri, 31 Dec 9999 23:59:59 GMT", "²"]
+)
+def test_nobody_is_believed_who_says_come_back_next_year(
+    ready: tuple[Desk, dict[str, Any]], wait: str
+) -> None:
+    desk, app = ready
+    headers = {"retry-after": wait} if wait.isascii() else {"retry-after-ms": "9" * 400}
+    desk.vendors.script(OPENAI, Script(body={"error": {"message": "slow down"}}, status=429, headers=headers))
+    assert desk.ask(app["key"]).status_code == 429
+    with desk.hub.session() as session:
+        rests = [row.until for row in session.scalars(select(Cooldown))]
+    assert all(until is None or until < utcnow() + timedelta(days=8) for until in rests)
+
+
+# ------------------------------------------------------------------ what comes in
+
+ODD = {
+    "deep": b'{"model":"gpt-5.5","messages":' + b"[" * 200_000 + b"]" * 200_000 + b"}",
+    "half a character": b'{"model":"gpt-5.5","messages":[{"role":"user","content":"\\ud800"}]}',
+    "half a character as a model": b'{"model":"\\ud800","messages":[]}',
+    "half a character, raw": b'{"model":"gpt-5.5","messages":[{"role":"user","content":"\xed\xa0\x80"}]}',
+    "not a number": b'{"model":"gpt-5.5","temperature":NaN,"messages":[{"role":"user","content":"x"}]}',
+    "a long number": b'{"model":"gpt-5.5","max_tokens":' + b"9" * 6000 + b',"messages":[]}',
+    "not text": b"\xff\xfe\x00",
+    "a list": b"[]",
+    "empty": b"",
+    "very many values": b'{"model":"gpt-5.5","messages":[' + b"1," * 1_100_000 + b"1]}",
+}
+
+
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/responses", "/v1/messages"])
+@pytest.mark.parametrize("name", ODD)
+def test_what_cannot_be_read_is_refused(ready: tuple[Desk, dict[str, Any]], name: str, path: str) -> None:
+    desk, app = ready
+    headers = {"x-api-key": app["key"], "content-type": "application/json"}
+    assert TestClient(desk.hub.app).post(path, content=ODD[name], headers=headers).status_code == 400
+    assert desk.vendors.asked == []
+
+
+def test_whole_characters_go_through_however_they_are_written(ready: tuple[Desk, dict[str, Any]]) -> None:
+    desk, app = ready
+    body = b'{"model":"gpt-5.5","messages":[{"role":"user","content":"\\ud83d\\ude00 \xe4\xbd\xa0"}]}'
+    answer = TestClient(desk.hub.app).post(
+        "/v1/chat/completions", content=body, headers={"x-api-key": app["key"]}
+    )
+    assert answer.status_code == 200
+    assert json.loads(desk.vendors.asked[-1][1].content)["messages"][0]["content"] == "\U0001f600 你"
+
+
+@pytest.mark.parametrize("header", ["anthropic-version", "anthropic-beta"])
+def test_an_odd_header_stays_here(desk: Desk, header: str) -> None:
+    desk.account("openrouter")
+    desk.read_lists()
+    app = desk.app()
+    headers = [(b"x-api-key", app["key"].encode()), (header.encode(), b"caf\xe9")]
+    body = json.dumps({**SAID, "model": "anthropic/claude-opus-5.6", "max_tokens": 5}).encode()
+    desk.vendors.script(ROUTER, Script(messages_stream({"type": "text", "text": "hallo"})))
+    answer = TestClient(desk.hub.app).post("/v1/messages", content=body, headers=headers)
+    assert answer.status_code == 200, answer.text
+    assert all(value.isascii() for value in desk.vendors.asked[-1][1].headers.values())
+
+
+def test_half_a_request_is_not_waited_for(
+    ready: tuple[Desk, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(reading, "QUIET_SECONDS", 0.3)
+    desk, app = ready
+    with served(desk.hub.app) as port, socket.create_connection(("127.0.0.1", port)) as link:
+        link.sendall(_head(app["key"], 100) + b"{")
+        link.settimeout(8)
+        assert b" 400 " in link.recv(100)
+
+
+def test_an_application_learns_nothing_of_other_pools(team: Team) -> None:
+    app = team.app()
+    login_owner(team.hub.client)
+    there, nowhere = (
+        team.desk.ask(app["key"], model=m).json()["error"] for m in ("deepseek-flash", "no-such")
+    )
+    assert there["code"] == nowhere["code"] == "gateway_model_unknown"
+    assert there["message"].replace("deepseek-flash", "no-such") == nowhere["message"]
+
+
+# ------------------------------------------------------------------ a service that means harm
+
+
+@pytest.fixture
+def endless(desk: Desk) -> Iterator[Callable[[str], tuple[str, list[int]]]]:
+    """``endless(what)``: the key of an application that asks a service at an address of one's own, which
+    sends without end, and how many bytes it got rid of."""
+    servers: list[ThreadingHTTPServer] = []
+    gateway = desk.hub.app.state.gateway
+    kept = gateway.transport
+
+    def make(what: str) -> tuple[str, list[int]]:
+        sent = [0]
+
+        class Service(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                self.rfile.read(int(self.headers.get("content-length") or 0))
+                stream = what == "one line of a stream"
+                self.send_response(500 if what == "error" else 200)
+                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+                self.end_headers()
+                try:
+                    self.wfile.write(b"data: " if stream else b"")
+                    while sent[0] < 400 * 2**20:
+                        self.wfile.write(b"x" * 65536)
+                        sent[0] += 65536
+                except OSError:
+                    pass
+
+            def do_GET(self) -> None:
+                self.do_POST()
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Service)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        gateway.transport = None
+        gateway._clients.clear()
+        desk.hub.account("Own", provider="custom", base_url=f"http://127.0.0.1:{server.server_port}/v1")
+        return desk.app()["key"], sent
+
+    yield make
+    gateway.transport = kept
+    gateway._clients.clear()
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("what", ["answer", "error", "one line of a stream"])
+def test_an_answer_without_end_is_not_kept(
+    desk: Desk, endless: Callable[[str], tuple[str, list[int]]], what: str
+) -> None:
+    key, sent = endless(what)
+    began = time.monotonic()
+    assert desk.ask(key, model="m", stream=what == "one line of a stream").status_code == 502
+    assert sent[0] < 120 * 2**20 and time.monotonic() - began < 10

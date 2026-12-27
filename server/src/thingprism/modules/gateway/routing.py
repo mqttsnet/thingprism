@@ -102,6 +102,11 @@ def next_route(
 ) -> Route:
     """Raises ``Refused`` when nobody is left, with the reason that says most."""
     everyone = catalog.offers(session, caller.workspace_id)
+    if caller.pool_id is not None:  # that others have this model is not said, and not hinted at
+        members = {m.account_id for m in pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])}
+        everyone = [o for o in everyone if o.account_id in members]
+        if not everyone:
+            raise Refused(any_reason("pool_empty"), 503)
     offers = [o for o in everyone if o.model(wanted.model) is not None]
     if not everyone:
         raise Refused(reason("gateway_no_accounts"), 503)

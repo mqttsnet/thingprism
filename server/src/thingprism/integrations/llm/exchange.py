@@ -27,6 +27,7 @@ from .codec import Codec, StreamBroken
 from .conversation import Event, Finished, Request, Started, collect
 from .errors import UpstreamFailure, connection_failure
 from .messages import MessagesCodec
+from .reading_errors import is_about_model
 from .responses import ResponsesCodec
 from .shapes import Protocol, mapping
 from .sse import Decoder
@@ -44,6 +45,10 @@ PATIENCE = 20.0
 """How long to hold back a stream that has begun but says nothing yet. After that the client gets it,
 and with it the chance to change accounts is gone: clients give up on a silent connection."""
 KEEP_ALIVE = 15.0
+LONGEST_ERROR = 64 * 1024
+LONGEST_ANSWER = 64 * 1024 * 1024
+LONGEST_LIST = 16 * 1024 * 1024
+"""Some services list thousands of models with descriptions."""
 _ALIVE = b": keep-alive\n\n"  # a comment, which every reader of such streams ignores
 
 
@@ -86,6 +91,12 @@ class Answer:
     """The stream for the client."""
     stream: "_Stream | None" = field(default=None, repr=False)
 
+    async def read_on(self, seconds: float) -> None:
+        """The client has left. Read a little further for the vendor's count, which comes last: whoever
+        leaves just before it has had the answer. What takes longer is not known, and is not guessed."""
+        if self.stream is not None:
+            await self.stream.read_on(seconds)
+
     async def aclose(self) -> None:
         """Let go of the connection to the vendor, however far the client has read. May be called
         twice."""
@@ -107,6 +118,9 @@ async def send(
     account did not answer it.
     """
     vendor = target.vendor
+    given = {
+        k: v for k, v in (headers or {}).items() if v.isascii() and v.isprintable()
+    }  # the rest cannot go out
     spoken = vendor.protocol(protocol, target.model)
     there = CODECS[spoken]
     outcome = Outcome(spoken)
@@ -126,7 +140,7 @@ async def send(
         vendor.address(spoken, target.base_url) + there.path,
         json=sent,
         headers={"Accept": "text/event-stream" if sent.get("stream") else "application/json"}
-        | vendor.headers(spoken, target.key, headers or {}),
+        | vendor.headers(spoken, target.key, given),
         timeout=TIMEOUT,
     )
     try:
@@ -136,9 +150,9 @@ async def send(
     stream: _Stream | None = None
     try:
         if response.status_code >= 300:
-            raise failure(target, response.status_code, response.headers, await response.aread())
+            raise failure(target, response.status_code, response.headers, await _beginning(response))
         if not response.headers.get("content-type", "").startswith("text/event-stream"):
-            return passage.whole(await response.aread())
+            return passage.whole(await _whole(response, LONGEST_ANSWER))
         opened = _Stream(response, passage, body, started)
         await opened.begin()
         if body.get("stream") is not True:
@@ -158,7 +172,28 @@ def failure(target: Target, status: int | None, headers: Mapping[str, str], erro
     with hiding(target.key):
         found = target.vendor.failure(status, headers, error)
     found.detail = _without_beginning(found.detail, target.key)
+    found.about_model = found.kind == "forbidden" and is_about_model(found.detail)
     return found
+
+
+async def _beginning(response: httpx2.Response) -> bytes:
+    """As much of an error as anybody needs. Some services send a whole web page, and one that means harm
+    sends without end."""
+    data = bytearray()
+    async for piece in response.aiter_bytes():
+        data += piece
+        if len(data) >= LONGEST_ERROR:
+            break
+    return bytes(data[:LONGEST_ERROR])
+
+
+async def _whole(response: httpx2.Response, most: int) -> bytes:
+    data = bytearray()
+    async for piece in response.aiter_bytes():
+        data += piece
+        if len(data) > most:
+            raise UpstreamFailure("upstream_error", detail="the answer has no end")
+    return bytes(data)
 
 
 def _without_beginning(words: str, key: str) -> str:
@@ -208,7 +243,7 @@ class _Passage:
         """An answer in one piece."""
         try:
             body = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             body = None
         if not isinstance(body, dict):
             raise UpstreamFailure("upstream_error", detail="the answer is not JSON")
@@ -308,6 +343,7 @@ class _Stream:
                 for out in self._written():
                     yield out
                 if self._over:
+                    await self.close()
                     return
                 chunk = await self._next(KEEP_ALIVE)
                 if self._pending is not None:
@@ -318,11 +354,23 @@ class _Stream:
             outcome.failure = exc
         except (httpx2.HTTPError, OSError) as exc:
             outcome.failure = connection_failure(exc)
-        finally:
-            await self.close()
+        # When the client leaves, the connection stays: its owner may want the count (``Answer.read_on``),
+        # and closes it.
+        await self.close()
         for out in self._written():
             yield out
         yield self._writer.fail(outcome.failure.text, outcome.failure.kind)
+
+    async def read_on(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        with contextlib.suppress(UpstreamFailure, httpx2.HTTPError, OSError):
+            while not self._over and (left := deadline - time.monotonic()) > 0:
+                chunk = await self._next(left)
+                if self._pending is not None:
+                    return
+                self._take(chunk)
+                self._held.clear()
+                self._events.clear()
 
     async def close(self) -> None:
         pending, self._pending = self._pending, None
@@ -337,17 +385,21 @@ async def list_models(client: httpx2.AsyncClient, target: Target) -> Any:
     """The vendor's list of models, as ``Upstream.read_models`` takes it. Raises ``UpstreamFailure``."""
     vendor = target.vendor
     try:
-        response = await client.get(
+        async with client.stream(
+            "GET",
             vendor.models_url(target.base_url),
             headers=vendor.models_headers(target.key),
             timeout=30.0,
             follow_redirects=False,
-        )
+        ) as response:
+            if response.status_code >= 300:
+                raise failure(target, response.status_code, response.headers, await _beginning(response))
+            raw = await _whole(response, LONGEST_LIST)
+    except UpstreamFailure:
+        raise
     except Exception as exc:
         raise connection_failure(exc) from None
-    if response.status_code >= 300:
-        raise failure(target, response.status_code, response.headers, response.content)
     try:
-        return response.json()
-    except ValueError:
-        raise failure(target, None, {}, response.text) from None
+        return json.loads(raw)
+    except (ValueError, RecursionError):
+        raise failure(target, None, {}, raw[:LONGEST_ERROR]) from None

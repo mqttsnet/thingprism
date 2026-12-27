@@ -47,6 +47,12 @@ AGAIN_AFTER = 1.0
 PER_MINUTE = 600
 WRONG_KEYS = 20
 CLIENTS = 32
+AT_ONCE = 50
+"""Requests of one application at the same time. More is a mistake, or meant to keep the others out."""
+CONNECTIONS = 400
+"""To all vendors together that are reached in the same way."""
+COUNT_ON_SECONDS = 5.0
+"""How long an answer is read on after its client has left. The vendor counts the tokens at the very end."""
 
 STATUS = {
     "rate_limited": 429,
@@ -56,6 +62,7 @@ STATUS = {
     "model_not_found": 404,
     "bad_request": 400,
     "content_refused": 400,
+    "no_room": 503,
 }
 """What the application sees. A refused upstream key is our problem and not the application's: 502."""
 
@@ -144,6 +151,8 @@ class Gateway:
         self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
     ) -> Reply:
         protocol = story.protocol
+        if REQUESTS.of_app(story.caller.app_id) > AT_ONCE:
+            return await self._refuse(story, reason("gateway_too_many_at_once", limit=AT_ONCE), 429, 2)
         try:
             answer = await running.unless_cut(self._ask(story, running, body, headers))
         except Refused as exc:
@@ -154,6 +163,11 @@ class Gateway:
             story.status, story.note = 400, reason("upstream_bad_request")
             await self._write(story)
             return Reply(400, CODECS[protocol].write_error(400, exc.message, "invalid_request"))
+        except RecursionError:
+            story.status, story.note = 400, reason("upstream_bad_request")
+            await self._write(story)
+            message = "The request is nested too deeply."
+            return Reply(400, CODECS[protocol].write_error(400, message, "invalid_request"))
         except UpstreamFailure as exc:
             status = STATUS.get(exc.kind, 502)
             wait = round(exc.retry_after) if exc.retry_after is not None else None
@@ -186,7 +200,7 @@ class Gateway:
     ) -> Answer:
         """The first answer. Raises ``Refused``, ``RequestError`` or the last ``UpstreamFailure``."""
         hint = headers.get("x-claude-code-session-id") or headers.get("session_id") or ""
-        story.asked = str(body.get("model") or "")[:200]
+        story.asked = "".join(c for c in str(body.get("model") or "")[:200] if c.isprintable())
 
         def settle(session: Session) -> routing.Wanted:
             apps.check_still_welcome(session, story.caller, utcnow())
@@ -237,6 +251,7 @@ class Gateway:
                 if exc.switches and exc.kind not in (
                     "proxy_down",
                     "address_refused",
+                    "no_room",
                 ):  # not the account's fault
                     await self._with_session(lambda session, exc=exc: _failed(session, route, exc))
                 raise
@@ -248,6 +263,7 @@ class Gateway:
 
     async def _passed_on(self, story: Story, answer: Answer, running: Running) -> AsyncIterator[bytes]:
         assert answer.chunks is not None  # noqa: S101 - only called for streams
+        left = False
         try:
             while (chunk := await running.unless_cut(_next(answer.chunks))) is not None:
                 yield chunk
@@ -256,11 +272,13 @@ class Gateway:
             writer = CODECS[story.protocol].writer(Request(model=story.asked, messages=()))
             yield writer.fail(exc.reason.text, exc.reason.code)
         except (asyncio.CancelledError, GeneratorExit):
-            story.status, story.note = 499, reason("gateway_client_left")
+            story.status, story.note, left = 499, reason("gateway_client_left"), True
             raise
         finally:
             with anyio.CancelScope(shield=True):
                 with contextlib.suppress(Exception):
+                    if left:
+                        await answer.read_on(COUNT_ON_SECONDS)
                     await answer.aclose()
                 if (failure := answer.outcome.failure) is not None:
                     story.status, story.note = 502, reason(failure.reason_code)
@@ -310,7 +328,7 @@ class Gateway:
         return self._addresses.async_client(
             cookies=no_cookies(),
             proxy=proxy.url if proxy is not None else None,
-            limits=httpx2.Limits(max_connections=200, max_keepalive_connections=20),
+            limits=httpx2.Limits(max_connections=CONNECTIONS, max_keepalive_connections=20),
         )
 
     async def close(self) -> None:
@@ -353,8 +371,9 @@ async def _next(chunks: AsyncIterator[bytes]) -> bytes | None:
 
 def _failed(session: Session, route: Route, exc: UpstreamFailure) -> None:
     """How long the account rests is decided there, with the same rules as for windows. What is about
-    the whole account counts for all of its models."""
-    whole = exc.kind in ("quota_exhausted", "unauthorized", "forbidden")
+    the whole account counts for all of its models. Being refused one model is not: else an application that
+    asks for it would take the account away from all the others."""
+    whole = exc.kind in ("quota_exhausted", "unauthorized", "forbidden") and not exc.about_model
     accounts.failed(
         session,
         route.account_id,

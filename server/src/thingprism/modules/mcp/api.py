@@ -4,7 +4,6 @@ An application gets one key for both. It obeys the gateway's switch and its sett
 come from, and asks for its key itself: no session of a browser counts here.
 """
 
-import json
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -12,6 +11,7 @@ import anyio.to_thread
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse, Response
 
+from thingprism.modules.gateway import service as gateway
 from thingprism.modules.gateway.service import Refused, came_from, key_of
 
 from .callers import of_app
@@ -43,7 +43,7 @@ async def door_mcp(request: Request) -> Response:
         return _refuse(403, "origin_refused", "不接受来自其他网站的请求")
     try:
         app = await request.app.state.gateway.caller(key_of(request), came_from(request))
-        payload = await _payload(request)
+        payload = await gateway.read_json(request, MAX_BODY)
     except Refused as exc:
         return _refuse(exc.status, exc.reason.code, exc.reason.text, exc.retry_after)
     if payload is None:
@@ -68,18 +68,6 @@ async def door_mcp(request: Request) -> Response:
 def door_other() -> Response:
     """Clients ask whether there is a stream to listen to, or a session to end. There is neither."""
     return Response(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"})
-
-
-async def _payload(request: Request) -> Any:
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_BODY:
-            return None
-    try:
-        return json.loads(data)
-    except ValueError:
-        return None
 
 
 def _refuse(status_code: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:

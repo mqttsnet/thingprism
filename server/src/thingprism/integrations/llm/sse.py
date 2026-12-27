@@ -18,7 +18,7 @@ class ServerEvent:
         """The data as an object; ``None`` when it is something else, such as ``[DONE]``."""
         try:
             value = json.loads(self.data)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return value if isinstance(value, dict) else None
 
@@ -40,26 +40,29 @@ class Decoder:
     """Turns bytes, cut anywhere, into events."""
 
     def __init__(self) -> None:
-        self._buffer = b""
+        self._buffer = bytearray()
         self._name = ""
         self._data: list[str] = []
         self._size = 0
 
     def feed(self, chunk: bytes) -> Iterator[ServerEvent]:
+        ended = b"\n" in chunk or b"\r" in chunk or self._buffer.endswith(b"\r")
         self._buffer += chunk
+        if len(self._buffer) + self._size > MAX_EVENT:
+            raise ValueError("event too long")
+        if not ended:  # one long line in many pieces: looking through all of it each time would take ages
+            return
         # A chunk may end between \r and \n: that \r waits for the next one.
         end = len(self._buffer) - self._buffer.endswith(b"\r")
         *lines, rest = self._buffer[:end].replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
-        self._buffer = rest + self._buffer[end:]
-        if len(self._buffer) + self._size > MAX_EVENT:
-            raise ValueError("event too long")
+        self._buffer = bytearray(rest + self._buffer[end:])
         for line in lines:
             if (found := self._line(line.decode("utf-8", "replace"))) is not None:
                 yield found
 
     def finish(self) -> Iterator[ServerEvent]:
         """What a stream that ends without an empty line still held."""
-        rest, self._buffer = self._buffer, b""
+        rest, self._buffer = bytes(self._buffer), bytearray()
         for line in (rest.rstrip(b"\r"), b""):
             if (found := self._line(line.decode("utf-8", "replace"))) is not None:
                 yield found
