@@ -3,7 +3,7 @@
 #
 # Stages
 #   web           build the Vue SPA once, on the build host's platform (the output is static files)
-#   browser       Python 3.13 + Chromium and its system libraries, for the runner (publishing)
+#   browser       Python 3.13 + Chromium and its system libraries, for web pages of accounts
 #   python-base   browser + uv
 #   server-dev    toolchain image for deploy/compose/compose.dev.yaml (source is bind-mounted)
 #   server-build  install the server into /opt/venv (no dev deps, not editable)

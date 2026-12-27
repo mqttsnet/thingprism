@@ -34,23 +34,23 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism is becoming an AI account hub. Version 0.1 is in development on the `dev` branch and replaces the content publishing platform of 0.0.x: 0.1 does not read or migrate that content. This page describes 0.1.
+> Since 0.1, ThingPrism is a hub for AI accounts. It replaces the content publishing platform of 0.0.x; upgrading keeps users and workspaces and removes the old content, see [Coming from 0.0.x](#coming-from-00x).
 
 ## About
 
-A prism turns one beam of light into many colours. ThingPrism is one entrance to many AI accounts: OpenAI, Claude, Google, Grok, Muse, Doubao, Cursor, and any compatible API.
+A prism turns one beam of light into many colours. ThingPrism is one entrance to many AI accounts: subscriptions of OpenAI and Claude, and API keys of many vendors and of any compatible API.
 
 Add each account once. See what is left of every quota, let a pool pick the right account, give each account its own proxy and its own space, and carry on with the same conversation after a switch. Everything stays on your computer; a team can share one server.
 
-An account is used in two ways:
+Accounts are used in two ways:
 
-| | Work | Chat |
+| | Work | Gateway |
 |---|---|---|
-| What for | Let AI do things on your computer: code, documents, files | Talk to it |
-| How | Starts the vendor's own desktop app or command line | Opens the vendor's own site inside ThingPrism |
-| With | Codex, Claude Code, Antigravity, Grok CLI, Muse Code, Cursor, OpenCode | ChatGPT, Claude, Gemini, Grok, Muse, Doubao |
+| What for | Let AI do things on your computer: code, documents, files | Give AI to your other apps |
+| How | Starts the vendor's own desktop app or command line | One address and one key, with the OpenAI and Anthropic protocols |
+| With | Codex, Claude Code | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
-Signing in is always done by the official programs and sites. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
+Signing in is always done by the official programs. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
 
 ## Architecture
 
@@ -73,13 +73,13 @@ flowchart LR
   API --> DB
   WORKER --> DB
   RUNNER --> API
-  RUNNER --> TOOLS(["Official tools and sites"])
+  RUNNER --> TOOLS(["Official tools"])
   TOOLS -- per-account proxy --> AI(["AI vendors"])
   APPS --> GW
   GW -- API key --> AI
 ```
 
-One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
+One image runs every role. `thingprism all`, the default, serves the API and web UI and starts the official tools on the computer it runs on, in one process; personal mode, team mode and the desktop app all start it. See [Architecture](docs/architecture.md).
 
 ## Core Features
 
@@ -88,14 +88,13 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Accounts** | Grouped by vendor; quota, reset time, plan, tags and state in one list. Several ways to sign in, whatever the vendor offers: browser, copied link, device code, API key, or the sign-in already on this computer |
 | **Pools** | Put several of your own accounts together. Four ways to choose, limits before a quota runs dry, cool-down after errors, and a clear reason for every choice |
 | **Work** | Open several windows of the same tool, each with its own account. Start fresh, copy an existing setup, or use the original one. Switch accounts and go on with the same conversation |
-| **Chat** | All accounts in one list, one click apart, each with its own sign-in, proxy, language and time zone |
 | **Proxies** | One exit per account, with country, latency history and IP quality. If a proxy fails or changes country, its accounts pause; they never fall back to a direct connection |
 | **Separate space** | Each account has its own directory and settings. Time zone and language follow the proxy and can be changed |
 | **Gateway** | One address and one key for your other apps, speaking the OpenAI and Anthropic protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
 | **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |
-| **Computers and team** | See and use accounts on your other computers over the local network, Tailscale or your server; members, roles and shared pools |
+| **Team** | Several people share one server: owner, admin, member and viewer roles, invitations and shared pools |
 | **Languages** | English and Simplified Chinese |
 
 ## Tech Stack
@@ -157,25 +156,21 @@ export THINGPRISM_DB_PASSWORD='choose-a-strong-password'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's.
+Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service listens on `127.0.0.1:8736`. Before you expose it to other machines, put an HTTPS reverse proxy in front, set `THINGPRISM_BIND=0.0.0.0` and `THINGPRISM_COOKIE_SECURE=true`. If the proxy runs on the host or in another container, set `THINGPRISM_FORWARDED_ALLOW_IPS` to its address (for example the Docker gateway) so that the security log and the sign-in limits see the visitor's address instead of the proxy's. The proxy has to append the visitor's address to `X-Forwarded-For`, not pass on what the visitor sent; without both, a gateway that is open to this computer or the local network only answers nobody behind the proxy.
 
-Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
+In team mode members cannot enter addresses in the server's own network (model services, MCP servers, proxies). Set `THINGPRISM_ALLOW_PRIVATE_ADDRESSES=true` to allow them.
+
+Everyone can turn on two-step sign-in with an authenticator app under 我的账户 → 两步验证 (My account → Two-step verification), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 安全日志 (Settings → Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
 API keys and proxy passwords are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
 
-Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 设置 → 登录方式 (Settings → Sign-in methods).
+Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 我的账户 → 第三方登录 (My account → Other ways to sign in).
 
-Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 平台管理 → 注册与登录 (Settings → Platform → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区与功能 (Workspaces and features) which modules each workspace gets and how many members and platform accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 邮件服务 (Settings → Mail service). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
+Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 注册与登录 (Settings → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区 (Workspaces) which features each workspace gets and how many members and accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 发信邮箱 (Settings → Outgoing mail). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
 
-### Runners on other computers
+### Coming from 0.0.x
 
-Accounts use the server's built-in runner unless you choose another. To keep accounts' browsers on another computer, add a runner on the 执行节点 (Runners) page. It shows a one-time token and the command to start the runner there:
-
-```bash
-docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
-```
-
-The runner connects out to the server, so it can sit behind NAT. Upgrade runners together with the server: they only accept the same protocol version.
+0.0.x was another product, for writing and publishing. After the upgrade its users, workspaces, members, invitations and mail servers are there; works, files, platform accounts, publishing records and model settings are removed, after an automatic backup of the database (on PostgreSQL, make one yourself first). To stay with the old product, pin `mqttsnet/thingprism:0.0.9`. An installation that was already upgraded can go back to 0.0.9 with that backup: see [Release and maintenance](docs/release-maintenance.md).
 
 ### Upgrading
 
@@ -184,15 +179,14 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-Migrations run when the new version starts. On SQLite the database is backed up to `/data/backups/` first; to back up the files and browser profiles as well, or on PostgreSQL, run `thingprism backup` before you upgrade (below). With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading data from the previous release (SQLite and PostgreSQL) and from every earlier published image. See [Release and maintenance](docs/release-maintenance.md).
+Migrations run when the new version starts. On SQLite the database is backed up to `/data/backups/` first; on PostgreSQL, use `pg_dump` or `thingprism backup` (below) before you upgrade. Migrations happen completely or not at all: after a failure or a power cut the database is as it was, and the log says why and what to do. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading from every published image, on SQLite and on PostgreSQL. See [Release and maintenance](docs/release-maintenance.md).
 
-**Backup and restore.** `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` writes the database, the files, this machine's browser profiles and the generated secret key into one file while the server runs (SQLite or PostgreSQL; a backup of either restores into either). To restore into an installation without data, run `docker compose stop thingprism`, then `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`, then `docker compose up -d`. The file opens the stored passwords and account logins: keep it safe. See 备份与恢复 in [Release and maintenance](docs/release-maintenance.md).
+**Backup and restore.** `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` writes the database and the generated secret key into one file while the server runs (SQLite or PostgreSQL; a backup of either restores into either). To restore into an installation without data, run `docker compose stop thingprism`, then `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`, then `docker compose up -d`. Sign-ins of subscriptions are not in it: they exist only on each computer, so sign in once more after moving to another one. The file opens the stored keys and passwords: keep it safe. See 备份与恢复 in [Release and maintenance](docs/release-maintenance.md).
 
-ThingPrism tells super admins when a new release is out (设置 → 关于与诊断 sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
+ThingPrism tells super admins when a new release is out (设置 → 关于, Settings → About, sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
 
 - **Built from source** (`make image && make up`): run `make update` in the checkout. It moves to the newest release tag (`TAG=v0.0.6` for another), rebuilds the image and restarts personal mode. It stops without changing anything if the checkout has local changes or commits that are not in the release. Running without Docker, use `scripts/update-source.sh --native`. Data stays in the volume, or in `.data/` (`THINGPRISM_DATA_DIR`) for a native run.
 - **Desktop app**: install the new package over the old one; the data directory is kept.
-- **Remote runners**: on each runner's computer, `docker pull mqttsnet/thingprism:latest` and recreate the container with the command you added it with. The 执行节点 (Runners) page marks runners whose version differs from the server.
 
 ### Desktop app (macOS, Windows, Linux)
 
@@ -243,24 +237,23 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # config, database, IDs, errors, security, migrations
 │       ├── modules/        # one package per domain: api, service, models, schemas
-│       ├── runner/         # the runner: account spaces, sign-ins, starting the official tools
-│       ├── integrations/   # browser, platform adapters, proxies, models, web reading and search
+│       ├── runner/         # work on a computer: account spaces, sign-ins, starting the official tools
+│       ├── integrations/   # AI vendors (one folder each), proxies, model protocols, tool settings, mail
 │       └── migrations/     # Alembic, forward-only
 ├── contracts/              # OpenAPI document generated from the server
 ├── e2e/                    # Playwright browser tests against the Docker image
-├── tools/mock-platforms/   # stand-in platform sites for development and tests
 ├── deploy/
 │   ├── docker/             # runtime image
 │   └── compose/            # personal, team and development stacks
 ├── docs/                   # architecture and release documents (Chinese)
-└── scripts/                # version sync, image smoke test, upgrade rehearsal, brand assets
+└── scripts/                # version sync, image smoke test, upgrade rehearsal, releases
 ```
 
 ## Documentation
 
 | Document | Contents |
 |----------|----------|
-| [Architecture](docs/architecture.md) | Deployment modes, processes, runner protocol, tech stack, local verification |
+| [Architecture](docs/architecture.md) | Deployment modes, modules, the boundaries of accounts and proxies, security, tech stack, local verification |
 | [Release and maintenance](docs/release-maintenance.md) | Image and desktop releases, upgrades, backups, recovery |
 
 The documents are written in Chinese. Contributor conventions are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -269,8 +262,8 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 
 | Version | Scope | Status |
 |---------|-------|--------|
-| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs; desktop apps for macOS, Windows and Linux, and Docker | In development |
-| Later | Phone apps that operate your own computers; more vendors | Planned |
+| 0.1 | Accounts, pools, proxies, Work, gateway, skills and MCP, usage, logs; desktop apps for macOS, Windows and Linux, and Docker | Current |
+| Later | Chatting on the vendors' own sites inside ThingPrism, using accounts on your other computers, more vendors, operating your computers from a phone | In development |
 
 ## Use and Licensing
 

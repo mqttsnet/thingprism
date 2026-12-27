@@ -34,23 +34,23 @@
 ---
 
 > [!NOTE]
-> ThingPrism 正在转型为 AI 账号中枢。0.1 版在 `dev` 分支开发，取代 0.0.x 的内容发布平台：0.1 不读取、不迁移原来的内容。本页介绍的是 0.1。
+> 从 0.1 起，ThingPrism 是 AI 账号中枢，取代 0.0.x 的内容发布平台。升级会保留用户和工作区，清除原来的内容，见[从 0.0.x 升级](#从-00x-升级)。
 
 ## 平台简介
 
-棱镜把一束光分成许多颜色。ThingPrism 是许多 AI 账号的同一个入口：OpenAI、Claude、Google、Grok、Muse、豆包、Cursor，以及任何兼容的 API。
+棱镜把一束光分成许多颜色。ThingPrism 是许多 AI 账号的同一个入口：OpenAI 和 Claude 的订阅账号，以及各家和任何兼容接口的 API Key。
 
 每个账号只加一次。在这里看清每份额度还剩多少，让号池挑出合适的账号，给每个账号配自己的代理和独立空间，换号之后接着原来的对话继续。数据都留在你自己的电脑上，团队也可以共用一台服务器。
 
-一个账号有两种用法：
+账号有两种用法：
 
-| | 工作 | 对话 |
+| | 工作 | 网关 |
 |---|---|---|
-| 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 直接聊 |
-| 怎么用 | 打开厂商自己的桌面版或命令行 | 在软件里打开厂商自己的网站 |
-| 支持 | Codex、Claude Code、反重力（Antigravity）、Grok CLI、Muse Code、Cursor、OpenCode | ChatGPT、Claude、Gemini、Grok、Muse、豆包 |
+| 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 把 AI 接给你的其他应用 |
+| 怎么用 | 打开厂商自己的桌面版或命令行 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
+| 支持 | Codex、Claude Code | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
-登录始终由官方程序和官方网站完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
+登录始终由官方程序完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
 
 ## 系统架构
 
@@ -73,13 +73,13 @@ flowchart LR
   API --> DB
   WORKER --> DB
   RUNNER --> API
-  RUNNER --> TOOLS(["官方工具和网站"])
+  RUNNER --> TOOLS(["官方工具"])
   TOOLS -- 账号绑定的代理 --> AI(["AI 厂商"])
   APPS --> GW
   GW -- API Key --> AI
 ```
 
-所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
+所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并在服务所在的电脑上启动官方工具；个人模式、团队模式和桌面应用都用它启动。详见[架构](docs/architecture.md)。
 
 ## 核心特性
 
@@ -88,14 +88,13 @@ flowchart LR
 | **账号** | 按厂商归类，额度、重置时间、套餐、标签和状态都在一个列表里。厂商支持什么登录方式就提供什么：浏览器、复制链接、设备码、API Key，或者直接用这台电脑上已有的登录 |
 | **号池** | 把你自己的几个账号放在一起。四种选号方式，额度快用完前提前换，出错后自动冷却，每次选了谁、为什么都看得到 |
 | **工作** | 同一个工具同时开几个窗口，各用各的账号。可以全新开始、复制现有的，或者用原来的那份。换号后接着同一段对话继续 |
-| **对话** | 所有账号在一个列表里，点一下就切换，各有各的登录、代理、语言和时区 |
 | **代理** | 每个账号固定一个出口，显示国家、延迟记录和 IP 质量。代理连不上或换了国家，用它的账号会先暂停，绝不改成直连 |
 | **独立空间** | 每个账号有自己的目录和设置。时区和语言跟着代理走，也可以自己改 |
 | **网关** | 给其他应用一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议，能设备用顺序和每个应用的 token 上限。它用的是 API Key，不是订阅账号的登录 |
 | **技能与 MCP** | Codex、Claude Code 等工具共用一份清单：在别处装的这里也能看到，每一项给谁用由你决定 |
 | **用量** | 按账号、项目和模型统计 token，输入、缓存、输出和思考分开计 |
 | **日志** | 一次操作一条记录：每一步、哪里失败、为什么，旁边就是解决按钮。密钥、密码和对话内容从不写入 |
-| **电脑与团队** | 通过局域网、Tailscale 或自己的服务器，查看和使用其他电脑上的账号；成员、角色和共享号池 |
+| **团队** | 多人共用一台服务器：所有者、管理员、成员、只读四种角色，邀请和共享号池 |
 | **语言** | 简体中文和英文 |
 
 ## 技术栈
@@ -157,23 +156,19 @@ export THINGPRISM_DB_PASSWORD='请设置强密码'
 docker compose -f deploy/compose/compose.team.yaml up -d
 ```
 
-设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
+设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。反向代理要把访客的地址追加到 `X-Forwarded-For`（不要照抄访客发来的值），并把 `THINGPRISM_FORWARDED_ALLOW_IPS` 设为代理的地址，例如 Docker 网关：这样安全日志和登录限制看到的才是访客，只对「这台电脑」或「同一网络」开放的网关也才知道请求从哪里来。
+
+团队模式默认不允许成员填写内网地址（模型服务、MCP 服务器、代理）；需要时设置 `THINGPRISM_ALLOW_PRIVATE_ADDRESSES=true`。
 
 API Key 和代理密码用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
 
-可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「设置 → 登录方式」中绑定。
+可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到右上角「我的账户 → 第三方登录」中绑定。
 
-可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 平台管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区与功能」中决定每个工作区开通哪些模块、最多多少成员和平台账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 邮件服务」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
+可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区」中决定每个工作区开通哪些功能、最多多少成员和账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 发信邮箱」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
 
-### 在其他电脑上运行执行节点
+### 从 0.0.x 升级
 
-账号默认使用服务内置的「本机」执行节点。想把一些账号的浏览器放在另一台电脑上，在「执行节点」页面添加节点，页面会给出一次性 Token 和启动命令：
-
-```bash
-docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
-```
-
-执行节点主动连接服务端，可以位于 NAT 之后。执行节点要和服务端一起升级：两边只接受相同的协议版本。
+0.0.x 是另一个产品（内容创作与发布）。升级后，用户、工作区、成员、邀请和邮件服务器设置都在；作品、素材、平台账号、发布记录和模型配置会清除，清除前自动备份数据库（PostgreSQL 请先自己备份）。想继续使用原来的产品，请固定镜像 `mqttsnet/thingprism:0.0.9`；已经升级的，可以用备份回到 0.0.9，步骤见[更新与维护](docs/release-maintenance.md)。
 
 ### 升级
 
@@ -182,9 +177,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`；要连素材文件和浏览器环境一起备份，或者用的是 PostgreSQL，升级前先用 `thingprism backup`（见下）。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会用上一个版本（SQLite 和 PostgreSQL）以及所有更早发布过的镜像做升级演练。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 或 `thingprism backup`（见下）备份。迁移要么全部完成，要么什么都没改：中途失败或断电时数据库和原来一样，日志会说明原因和处理办法。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会从所有发布过的镜像升级一遍，SQLite 和 PostgreSQL 都演练。详见[更新与维护](docs/release-maintenance.md)。
 
-**备份与恢复**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` 在服务运行时把数据库、素材文件、本机的浏览器环境和自动生成的服务密钥写进一个文件（SQLite 和 PostgreSQL 都适用，两者之间也能互相恢复）。恢复到一个没有数据的安装：先 `docker compose stop thingprism`，再 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`，然后 `docker compose up -d`。这个文件能解开保存的密码和登录状态，请妥善保管。详见[更新与维护](docs/release-maintenance.md)的「备份与恢复」。
+**备份与恢复**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` 在服务运行时把数据库和自动生成的服务密钥写进一个文件（SQLite 和 PostgreSQL 都适用，两者之间也能互相恢复）。恢复到一个没有数据的安装：先 `docker compose stop thingprism`，再 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`，然后 `docker compose up -d`。订阅账号的登录不在里面：它们只存在于各台电脑上，换电脑后重新登录一次。这个文件能解开保存的密钥和密码，请妥善保管。详见[更新与维护](docs/release-maintenance.md)的「备份与恢复」。
 
 ### 桌面应用（macOS、Windows、Linux）
 
@@ -235,24 +230,23 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 配置、数据库、ID、错误、安全、迁移
 │       ├── modules/        # 每个领域一个包：api、service、models、schemas
-│       ├── runner/         # 执行节点：账号空间、登录、启动官方工具
-│       ├── integrations/   # 浏览器、平台适配、代理、模型、网页读取与搜索
+│       ├── runner/         # 在电脑上做事：账号空间、登录、启动官方工具
+│       ├── integrations/   # AI 厂商（每家一个目录）、代理、模型协议、工具设置、邮件
 │       └── migrations/     # Alembic，只前进不回滚
 ├── contracts/              # 由服务端生成的 OpenAPI 文档
 ├── e2e/                    # 针对 Docker 镜像的 Playwright 浏览器测试
-├── tools/mock-platforms/   # 开发和测试用的模拟平台页面
 ├── deploy/
 │   ├── docker/             # 运行镜像
 │   └── compose/            # 个人、团队、开发三套编排
 ├── docs/                   # 架构与发版文档
-└── scripts/                # 版本同步、镜像冒烟测试、升级演练、品牌资源
+└── scripts/                # 版本同步、镜像冒烟测试、升级演练、发布
 ```
 
 ## 文档
 
 | 文档 | 内容 |
 |------|------|
-| [架构](docs/architecture.md) | 运行形态、进程、执行节点协议、技术栈、本地验证 |
+| [架构](docs/architecture.md) | 运行形态、模块、账号与代理的边界、安全、技术栈、本地验证 |
 | [更新与维护](docs/release-maintenance.md) | 镜像与桌面端发布、升级、备份、恢复 |
 
 贡献约定见 [AGENTS.md](AGENTS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
@@ -261,8 +255,8 @@ thingprism/
 
 | 版本 | 范围 | 状态 |
 |------|------|------|
-| 0.1 | 账号、号池、代理、工作、对话、网关、技能与 MCP、用量、日志；macOS、Windows、Linux 桌面版和 Docker | 开发中 |
-| 之后 | 用手机操作自己的电脑；更多厂商 | 计划中 |
+| 0.1 | 账号、号池、代理、工作、网关、技能与 MCP、用量、日志；macOS、Windows、Linux 桌面版和 Docker | 当前版本 |
+| 之后 | 在软件里和网页版 AI 对话、使用其他电脑上的账号、更多厂商、用手机操作自己的电脑 | 开发中 |
 
 ## 使用与授权
 
