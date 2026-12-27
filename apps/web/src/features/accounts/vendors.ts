@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { hasText, t } from '@/shared/i18n/text'
+import { hasIcon } from '@/shared/icons/sprite'
 
 /**
  * People think in vendors: one account at one vendor, used for its coding tool and for its chat
@@ -34,6 +35,11 @@ export function groupVendors(vendors: readonly Schemas['VendorOut'][], providers
       return { id: vendor.id, name: vendor.name, icon: vendor.icon, region: vendor.region, work: of('work'), chat: canChat ? of('chat') : undefined, gateway: of('gateway') }
     })
     .filter((v) => v.work || v.chat || v.gateway)
+}
+
+/** The logo of a tool: its own where there is one, else that of its vendor. */
+export function toolIcon(provider: Pick<Provider, 'icon' | 'vendor_id'>, vendors: ReadonlyMap<string, { icon: string }>): string | undefined {
+  return hasIcon(provider.icon) ? provider.icon : vendors.get(provider.vendor_id)?.icon
 }
 
 /** A vendor's name in the interface language. */
@@ -66,7 +72,10 @@ export function useVendors() {
     providerById,
     /** A provider's name, or its id while the list is loading. */
     providerName: (id: string | null | undefined) => (id ? (providerById.value.get(id)?.name ?? id) : ''),
-    providerIcon: (id: string | null | undefined) => (id ? providerById.value.get(id)?.icon : undefined),
+    providerIcon: (id: string | null | undefined) => {
+      const provider = id ? providerById.value.get(id) : undefined
+      return provider && toolIcon(provider, byId.value)
+    },
     vendorIcon: (id: string) => byId.value.get(id)?.icon,
     vendorLabel: (id: string) => {
       const vendor = byId.value.get(id)

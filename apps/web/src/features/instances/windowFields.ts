@@ -92,6 +92,8 @@ export function createBody(f: WindowFields, fallbackName: string): InstanceCreat
     device_id: f.deviceId || null,
     space: f.space,
     copy_from: f.space === 'copy' ? f.copyFrom || null : null,
+    remember: false,
+    temporary: false,
     start: true,
   }
 }

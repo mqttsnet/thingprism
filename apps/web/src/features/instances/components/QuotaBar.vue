@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { useLook } from '@/app/look'
 import { useAccounts } from '@/features/accounts/api'
+import { useAccountColors } from '@/features/accounts/colors'
 import { leadWindow, leftText } from '@/features/accounts/quota'
 import { meterColor } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
@@ -23,6 +24,7 @@ const windows = useInstances()
 const accounts = useAccounts()
 const { context } = useAccountContext()
 const { vendorIcon } = useVendors()
+const hex = useAccountColors()
 
 const inUse = computed(() => (look.look.quotaBar ? accountsInUse(windows.data.value ?? [], accounts.byId.value).slice(0, MOST) : []))
 const left = ({ login }: AccountInUse) => leadWindow({ quota: login.quota })?.remaining ?? null
@@ -48,6 +50,7 @@ function toggle(id: string, event: MouseEvent) {
       :title="`${entry.account.name} · ${leftText({ quota: entry.login.quota })}`"
       @click="toggle(entry.id, $event)"
     >
+      <i :style="{ background: hex(entry.account.color) }" />
       <Icon :name="vendorIcon(entry.account.vendor_id) ?? 'users'" :size="15" />
       <b class="tp-ellipsis">{{ entry.account.name }}</b>
       <template v-if="left(entry) !== null">
@@ -95,6 +98,12 @@ button[aria-expanded='true'] {
 button:active {
   transform: scale(0.97);
   transition-duration: 0.06s;
+}
+
+i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }
 
 b {

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
+import { useAccountColors } from '@/features/accounts/colors'
 import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
@@ -14,7 +15,8 @@ import { poolShares } from '../members'
 const props = defineProps<{ pool: Pool; current: boolean }>()
 const accounts = useAccounts()
 const { providerIcon } = useVendors()
-const shares = computed(() => poolShares(props.pool, accounts.byId.value))
+const hex = useAccountColors()
+const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
 </script>
 
 <template>

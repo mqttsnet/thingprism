@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { t } from '@/shared/i18n/text'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 
+import { useLiveLists } from './liveLists'
 import { navPages } from './navigation'
 import PhoneShell from './phone/PhoneShell.vue'
 import { usePhone } from './phone/platform'
@@ -23,6 +24,7 @@ const route = useRoute()
 const router = useRouter()
 const phone = usePhone()
 const { workspaceId, workspace, role, features } = useWorkspace()
+useLiveLists(workspaceId)
 
 const pages = computed(() => navPages(router.getRoutes(), role.value, features.value))
 /** Settings pages and details belong to an entry of the rail that is not their own. */

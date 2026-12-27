@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
+import { useAccountColors } from '@/features/accounts/colors'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { untilText } from '@/shared/lib/time'
@@ -16,7 +17,8 @@ const props = defineProps<{ pool: Pool; now: Date; editable: boolean }>()
 const emit = defineEmits<{ unpin: [] }>()
 
 const accounts = useAccounts()
-const shares = computed(() => poolShares(props.pool, accounts.byId.value))
+const hex = useAccountColors()
+const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
 const nameOf = (id: string | null) => (id ? (accounts.byId.value.get(id)?.name ?? '…') : '')
 const next = computed(() => nameOf(props.pool.next_account_id))
 const back = computed(() => {

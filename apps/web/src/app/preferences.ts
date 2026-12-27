@@ -26,7 +26,7 @@ export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
   hideEmails: stored<boolean>('hide-emails', true),
   accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
-  overviewBy: stored<'pool' | 'account'>('overview-by', 'pool'),
+  overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
   confirmIdentity: stored<boolean>('confirm-identity', true),
 }))

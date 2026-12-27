@@ -24,7 +24,7 @@ const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
 const signIn = computed(() => run.current.value)
-const icon = computed(() => provider.value?.icon ?? vendor.value?.icon ?? 'users')
+const icon = computed(() => vendor.value?.icon ?? 'users')
 const vendorText = computed(() => (vendor.value ? vendorName(vendor.value) : ''))
 
 /** Steps with a large sign in the middle have their title there. */

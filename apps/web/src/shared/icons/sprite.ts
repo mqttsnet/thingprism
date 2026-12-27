@@ -20,8 +20,11 @@ export const UI_ICONS: ReadonlySet<string> = new Set(Object.keys(uiFiles).map(na
 /** Shown for a vendor or application that brings no logo. */
 export const FALLBACK_ICON = 'key'
 
+/** Whether there is a drawing of that name. */
+export const hasIcon = (name: string) => BRAND_ICONS.has(name) || UI_ICONS.has(name)
+
 export function iconName(name: string | null | undefined): string {
-  return name && (BRAND_ICONS.has(name) || UI_ICONS.has(name)) ? name : FALLBACK_ICON
+  return name && hasIcon(name) ? name : FALLBACK_ICON
 }
 
 export const symbolId = (name: string) => `tp-icon-${name}`
