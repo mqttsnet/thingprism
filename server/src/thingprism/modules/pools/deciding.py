@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.errors import NotFound
+from thingprism.integrations.providers.base import QuotaWindow
 from thingprism.modules.accounts import service as accounts
 
 from . import policy
@@ -56,6 +57,12 @@ def rules_of(pool: Pool) -> Rules:
     )
 
 
+def _is_balance(window: QuotaWindow) -> bool:
+    """Credits beside the limits: an amount without a percentage. That is no limit whose number is missing;
+    taken for one, it would make everything else that is known about the account count for nothing."""
+    return window.amount is not None and window.remaining is None
+
+
 def members_of(
     session: Session,
     pool: Pool,
@@ -86,7 +93,7 @@ def members_of(
             windows=tuple(
                 Window(w.kind, w.remaining, w.resets_at)
                 for w in state.quota.windows
-                if w.scope in ("", model)
+                if w.scope in ("", model) and not _is_balance(w)
             ),
             fresh=state.fresh,
             in_use=sum(1 for a in active if a.account_id == row.account_id),

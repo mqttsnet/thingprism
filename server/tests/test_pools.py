@@ -13,6 +13,7 @@ import pytest
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.pools import ports, service
 from thingprism.modules.pools.policy import MIN_STAY
@@ -126,6 +127,24 @@ def test_a_pool_shows_who_is_next_and_why_the_others_are_not(hub: Hub, windows: 
     assert next(m for m in shown["members"] if m["account_id"] == str(low))["used_by"] == ["商城后端"]
     listed = {a["id"]: a["pool_id"] for a in hub.call("GET", "/accounts")}
     assert set(listed.values()) == {pool["id"]}
+
+
+def test_credits_beside_the_limits_do_not_make_an_account_unknown(hub: Hub) -> None:
+    first, second = hub.account("甲"), hub.account("乙")
+    now = utcnow()
+
+    def read(account: uuid.UUID, *windows: QuotaWindow) -> None:
+        reading = QuotaReading(windows=list(windows), source="test", observed_at=now)
+        hub.with_session(lambda s: accounts.record_quota(s, account, reading, now))
+
+    credits = QuotaWindow(kind="credits", amount="12.50")
+    read(first, QuotaWindow(kind="five_hour", remaining=78), QuotaWindow(kind="week", remaining=60), credits)
+    read(second, credits)
+    pool = make(hub, [first, second])
+    left = {m["account_id"]: m["remaining"] for m in pool["members"]}
+    assert left == {str(first): 60, str(second): None}, "with nothing but credits it stays unknown"
+    assert (pool["next_account_id"], pool["next_reason"]["code"]) == (str(first), "most_left")
+    assert pool["remaining"] == 60
 
 
 def test_settings_change_one_by_one(hub: Hub) -> None:
