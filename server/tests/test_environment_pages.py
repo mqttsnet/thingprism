@@ -79,7 +79,7 @@ def test_nothing_else_can_be_set(hub: Hub, computer: Computer, wrong: dict[str, 
     assert hub.refused("PATCH", f"/accounts/{hub.account()}/environment", json=wrong)["status"] == 422
 
 
-def test_only_who_manages_accounts_changes_one(hub: Hub, computer: Computer) -> None:
+def test_a_sign_in_is_changed_by_its_person_and_the_rest_by_who_manages(hub: Hub, computer: Computer) -> None:
     account = hub.account()
     add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
     login_as(hub.client, "ann@example.com")
@@ -87,6 +87,25 @@ def test_only_who_manages_accounts_changes_one(hub: Hub, computer: Computer) -> 
     assert (
         hub.refused("PATCH", f"/accounts/{account}/environment", json={"geolocation": "ask"})["status"] == 403
     )
+
+
+def test_a_member_changes_the_environment_of_their_own_sign_in(hub: Hub, computer: Computer) -> None:
+    add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    login_as(hub.client, "ann@example.com")
+    ann = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
+    account = hub.account(owner_id=ann)
+    assert environment(hub, account, geolocation="ask")["geolocation"] == "ask"
+
+
+def test_a_proxy_that_was_taken_back_stops_everything_whatever_is_set(hub: Hub, computer: Computer) -> None:
+    add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    login_as(hub.client, "ann@example.com")
+    ann = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
+    account = hub.account(owner_id=ann, proxy_id=proxy(hub))
+    shown = environment(hub, account, stop_when_proxy_down=False, stop_on_country_change=False)
+    assert shown["blocked"]["code"] == "proxy_not_shared"
+    refused = hub.refused("POST", f"/accounts/{account}/environment/check", json={})
+    assert refused["code"] == "proxy_not_shared" and not computer.commands()
 
 
 # ---------------------------------------------------------------- the check
@@ -181,7 +200,7 @@ def _spec(hub: Hub, account: uuid.UUID, computer: Computer, way: uuid.UUID | Non
     with hub.session() as session:
         box = hub.app.state.secret_box
         return environments.page_spec(
-            session, box, Owner(hub.ws, account, "codex", way), session.get_one(Device, computer.id)
+            session, box, Owner(hub.ws, account, "codex", way, None), session.get_one(Device, computer.id)
         )
 
 

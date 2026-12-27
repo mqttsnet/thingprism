@@ -1333,7 +1333,8 @@ export interface paths {
         head?: never;
         /**
          * Update Environment
-         * @description Counts from the next page that is opened. What is open stays as it is.
+         * @description Counts from the next page that is opened. What is open stays as it is. A sign-in is its person's, so
+         *     they change it whatever their role; anything else needs the right to manage accounts.
          */
         patch: operations["updateEnvironment"];
         trace?: never;
@@ -8923,6 +8924,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            note: components["schemas"]["Reason"] | null;
             /** Provider */
             provider: string;
             reason: components["schemas"]["Reason"] | null;

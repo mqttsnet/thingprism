@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createEmbedded, nextZoom, rectangleOf } from './embedded'
+import { createEmbedded, nextZoom, rectangleOf, whyNot } from './embedded'
 
 const AT = { x: 0, y: 0, width: 10, height: 10 }
 
@@ -56,4 +56,9 @@ it('never covers a line of the page beside it', () => {
 
 it('zooms round in a circle', () => {
   expect([nextZoom(100), nextZoom(110), nextZoom(125), nextZoom(90), nextZoom(73)]).toEqual([110, 125, 90, 100, 100])
+})
+
+it('gives the reason of the server and invents none', () => {
+  expect(whyNot({ code: 'proxy_down', text: '代理「东京」连不上', params: { name: '东京' } })).toContain('东京')
+  expect([whyNot(null), whyNot(undefined), whyNot('panic at views.rs'), whyNot(new Error('x'))]).toEqual(['', '', '', ''])
 })

@@ -61,7 +61,9 @@ def _site(account: Account) -> tuple[Provider, WebPage]:
 
 
 def _owner(account: Account) -> Owner:
-    return Owner(account.workspace_id, account.identity_id, account.provider, account.proxy_id)
+    return Owner(
+        account.workspace_id, account.identity_id, account.provider, account.proxy_id, account.owner_id
+    )
 
 
 def get(session: Session, ctx: WorkspaceContext, view_id: uuid.UUID) -> WebView:
@@ -100,6 +102,7 @@ def _shown(session: Session, row: WebView) -> WebViewOut | None:
     provider = registry.get(account.provider) if account is not None else None
     if account is None or provider is None or provider.web is None:
         return None
+    device = session.get(devices.Device, row.device_id) if row.device_id is not None else None
     return WebViewOut(
         id=row.id,
         account_id=row.account_id,
@@ -110,6 +113,7 @@ def _shown(session: Session, row: WebView) -> WebViewOut | None:
         device_id=row.device_id,
         state=row.state,  # type: ignore[arg-type]
         reason=row.reason,
+        note=environments.engine_note(session, _owner(account), device) if device is not None else None,
         zoom=row.zoom,
         signed_in=row.signed_in,
         applies=environments.applies_there(session, row.engine, row.device_id),

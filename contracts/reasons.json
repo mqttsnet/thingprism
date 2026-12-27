@@ -531,6 +531,10 @@
     "params": [],
     "text": "这台电脑上不能按这个账号的设置打开网页"
   },
+  "environment_not_measured": {
+    "params": [],
+    "text": "这个系统上还没有验证过内嵌窗口不会绕过代理，所以在浏览器里打开"
+  },
   "environment_not_open": {
     "params": [],
     "text": "这个账号的窗口没有开着"

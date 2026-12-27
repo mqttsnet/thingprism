@@ -32,6 +32,8 @@ class WebViewOut(BaseModel):
     device_id: uuid.UUID | None
     state: WebViewState
     reason: Reason | None
+    note: Reason | None
+    """Why it opens in another way than the account is set."""
     zoom: int
     signed_in: bool | None
     applies: Applies

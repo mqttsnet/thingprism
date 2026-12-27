@@ -16,7 +16,7 @@ from thingprism.integrations.environment import EnvironmentSettings
 from .checking import start_for_computer
 from .choosing import change, on_region_changed, portable, region, restore, settings_in, settings_of
 from .models import AccountEnvironment, EnvironmentPlace
-from .opening import Owner, applies_there, blocked_now, engine_of, page_spec, usable_device
+from .opening import Owner, applies_there, blocked_now, engine_note, engine_of, page_spec, usable_device
 from .places import clear, device_of, forget, seen
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "change",
     "clear",
     "device_of",
+    "engine_note",
     "engine_of",
     "forget",
     "on_region_changed",

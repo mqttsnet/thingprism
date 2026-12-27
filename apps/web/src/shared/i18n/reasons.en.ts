@@ -123,6 +123,8 @@ export const REASONS_EN: Record<string, string> = {
   environment_ip_changed: 'The address changed from {before} to {after}. Confirm it before a page opens',
   environment_no_device: 'Choose a computer first: the page opens on it',
   environment_no_engine: 'This computer cannot open pages the way this account is set',
+  environment_not_measured:
+    'On this system nobody has checked yet that an embedded page cannot get past the proxy, so it opens in the browser',
   environment_not_open: 'This account has no open window',
   existing_in_use: 'The sign-in on this computer already belongs to “{name}”',
   existing_of_somebody_else: 'Somebody else uses the sign-in that is on this computer',

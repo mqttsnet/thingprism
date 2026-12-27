@@ -61,6 +61,7 @@ const text = computed<{ title: string; description?: string; look?: 'running' | 
           {{ t(needsLogin ? 'chat.signInOnSite' : 'chat.open') }}
         </UiButton>
       </div>
+      <p v-if="view?.note" class="tp-sub">{{ reasonText(view.note) }}</p>
       <slot />
     </Halo>
   </div>

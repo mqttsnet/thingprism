@@ -14658,6 +14658,16 @@
             "title": "Id",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provider": {
             "title": "Provider",
             "type": "string"
@@ -14717,6 +14727,7 @@
           "device_id",
           "state",
           "reason",
+          "note",
           "zoom",
           "signed_in",
           "applies",
@@ -25163,7 +25174,7 @@
         ]
       },
       "patch": {
-        "description": "Counts from the next page that is opened. What is open stays as it is.",
+        "description": "Counts from the next page that is opened. What is open stays as it is. A sign-in is its person's, so\nthey change it whatever their role; anything else needs the right to manage accounts.",
         "operationId": "updateEnvironment",
         "parameters": [
           {

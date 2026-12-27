@@ -18,7 +18,15 @@ from thingprism.core.errors import Conflict
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
-from thingprism.integrations.environment import Applies, Engine, EnvironmentSettings, System, applies, choose
+from thingprism.integrations.environment import (
+    Applies,
+    Engine,
+    EnvironmentSettings,
+    System,
+    applies,
+    choose,
+    measured_tight,
+)
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.proxies import service as proxies
@@ -33,6 +41,7 @@ register_reasons(
     {
         "environment_ip_changed": "出口从 {before} 换成了 {after}，确认之后再打开",
         "environment_no_engine": "这台电脑上不能按这个账号的设置打开网页",
+        "environment_not_measured": "这个系统上还没有验证过内嵌窗口不会绕过代理，所以在浏览器里打开",
         "environment_no_device": "先选一台电脑：网页在那台电脑上打开",
     }
 )
@@ -52,6 +61,8 @@ class Owner:
     identity_id: uuid.UUID
     provider: str
     proxy_id: uuid.UUID | None
+    person_id: uuid.UUID | None
+    """Whose sign-in it is. A proxy may be taken back from one member while others go on using it."""
 
 
 def system_of(device: Device) -> System:
@@ -67,14 +78,27 @@ def applies_on(engine: Engine | None, device: Device | None) -> Applies:
 def engine_for(session: Session, owner: Owner, device: Device, *, native: bool) -> Engine | None:
     """``native``: whoever asks is the desktop app and can show a page inside its window. What the account
     relies on decides: a time zone or language of its own, and WebRTC that stays behind its proxy."""
-    settings = choosing.settings_of(session, owner.identity_id)
+    settings, system = choosing.settings_of(session, owner.identity_id), system_of(device)
     timezone, locale = choosing.region(session, owner.identity_id, owner.proxy_id)
     needs = {"timezone": bool(timezone), "locale": bool(locale)}
     needs["webrtc"] = owner.proxy_id is not None and settings.webrtc_proxy_only
-    possible: frozenset[Engine] = frozenset({"browser", "embedded"} if native else {"browser"})
-    return choose(
-        settings.engine, system_of(device), possible, needs=[n for n, wanted in needs.items() if wanted]
+    here: list[Engine] = ["browser", "embedded"] if native else ["browser"]
+    possible: frozenset[Engine] = frozenset(
+        e for e in here if owner.proxy_id is None or measured_tight(e, system)
     )
+    wanted = "auto" if _not_measured(settings, owner, system) else settings.engine
+    return choose(wanted, system, possible, needs=[n for n, relies in needs.items() if relies])
+
+
+def _not_measured(settings: EnvironmentSettings, owner: Owner, system: System) -> bool:
+    chosen = settings.engine
+    return chosen != "auto" and owner.proxy_id is not None and not measured_tight(chosen, system)
+
+
+def engine_note(session: Session, owner: Owner, device: Device) -> Reason | None:
+    """Why the page opens in another way than the user has set."""
+    settings = choosing.settings_of(session, owner.identity_id)
+    return reason("environment_not_measured") if _not_measured(settings, owner, system_of(device)) else None
 
 
 def engine_of(session: Session, owner: Owner, device: Device, *, native: bool) -> Engine:
@@ -109,6 +133,8 @@ def blocked(
     """Why no page of the account may open now."""
     if owner.proxy_id is None:
         return None
+    if (taken := withheld(session, owner)) is not None:
+        return taken  # no setting of the account gives back a proxy that is somebody else's
     why = proxies.blocked(session, owner.proxy_id)
     if why is not None:
         stops = {
@@ -122,6 +148,14 @@ def blocked(
     if settings.on_ip_change == "stop" and before and now and before != now:
         return reason("environment_ip_changed", before=before, after=now)
     return None
+
+
+def withheld(session: Session, owner: Owner) -> Reason | None:
+    """The account's person may not use its proxy any more. Nothing of the account goes out then."""
+    if owner.proxy_id is None or owner.person_id is None:
+        return None
+    use = (owner.person_id, owner.proxy_id)
+    return proxies.withheld(session, owner.workspace_id, {use}).get(use)
 
 
 def page_spec(

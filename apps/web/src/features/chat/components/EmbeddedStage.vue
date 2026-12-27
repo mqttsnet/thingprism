@@ -8,7 +8,7 @@ import { covered } from '@/shared/ui/overlays'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { WebView } from '../api'
-import { embedded, onEmbedded, rectangleOf } from '../embedded'
+import { embedded, onEmbedded, rectangleOf, whyNot } from '../embedded'
 
 /**
  * The place of an official page inside the desktop app. The page lies above ours, so it is hidden while a
@@ -17,22 +17,30 @@ import { embedded, onEmbedded, rectangleOf } from '../embedded'
  */
 const props = defineProps<{ view: WebView; icon?: string }>()
 const place = ref<HTMLElement>()
-const problem = ref('')
+/** The view did not open: why, as far as it is known. */
+const problem = ref<string | null>(null)
+/** It opened, and nothing came. */
+const silent = ref(false)
 const loading = ref(true)
 const detached = defineModel<boolean>('detached', { required: true })
 
 const cut = computed(() => props.view.state === 'cut')
-const visible = computed(() => !covered.value && !cut.value && !detached.value && !problem.value)
+const visible = computed(() => !covered.value && !cut.value && !detached.value && problem.value === null && !silent.value)
 
 async function open() {
-  problem.value = ''
+  problem.value = null
   if (!place.value) return
   try {
     await embedded.show(props.view.id, rectangleOf(place.value))
     if (!visible.value) await embedded.hide(props.view.id)
   } catch (error) {
-    problem.value = typeof error === 'string' ? error : error instanceof Error ? error.message : t('chat.notOpened')
+    problem.value = whyNot(error)
   }
+}
+
+async function tryAgain() {
+  silent.value = false
+  await embedded.reload(props.view.id)
 }
 
 async function bringBack() {
@@ -44,7 +52,10 @@ const follow = () => place.value && !detached.value && void embedded.move(props.
 const observer = new ResizeObserver(follow)
 const stopHearing = onEmbedded((event) => {
   if (event.id !== props.view.id) return
-  if (event.type === 'state') loading.value = event.loading === true
+  if (event.type === 'state') {
+    loading.value = event.loading === true
+    silent.value = event.failed === true
+  }
   if (event.type === 'attached') detached.value = false
 })
 
@@ -69,7 +80,10 @@ watch(visible, (is) => {
 <template>
   <div ref="place" class="place" :aria-busy="loading">
     <Halo v-if="cut" icon="warn" state="bad" :title="t('chat.cut')" :description="reasonText(view.reason)" />
-    <Halo v-else-if="problem" icon="warn" state="bad" :title="t('chat.notOpened')" :description="problem">
+    <Halo v-else-if="silent" icon="warn" state="bad" :title="t('chat.silent')" :description="t('chat.silentHint')">
+      <UiButton kind="primary" icon="refresh" @click="tryAgain">{{ t('common.retry') }}</UiButton>
+    </Halo>
+    <Halo v-else-if="problem !== null" icon="warn" state="bad" :title="t('chat.notOpened')" :description="problem || undefined">
       <UiButton kind="primary" icon="refresh" @click="open">{{ t('common.retry') }}</UiButton>
     </Halo>
     <Halo v-else-if="detached" :icon="icon ?? 'window'" :title="t('chat.inWindow')" :description="t('chat.inWindowHint')">

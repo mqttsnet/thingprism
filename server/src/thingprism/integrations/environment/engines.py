@@ -41,6 +41,13 @@ def applies(engine: Engine, system: System) -> Applies:
     )
 
 
+def measured_tight(engine: Engine, system: System) -> bool:
+    """Whether nothing goes past the proxy there: WebRTC and this computer's network, counted and not
+    assumed. An engine for which that is not known opens no account with a proxy, whoever asks for it."""
+    can = applies(engine, system)
+    return can.webrtc and can.local
+
+
 def choose(
     wanted: Literal["auto", "embedded", "browser"],
     system: System,

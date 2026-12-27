@@ -26,12 +26,11 @@ router = APIRouter(
 )
 Reader = Annotated[WorkspaceContext, Depends(require_permission("accounts.read"))]
 User = Annotated[WorkspaceContext, Depends(require_permission("accounts.use"))]
-Manager = Annotated[WorkspaceContext, Depends(require_permission("accounts.manage"))]
 
 
 def _owner(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> Owner:
     row = accounts.get(session, ctx, account_id)
-    return Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id)
+    return Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id, row.owner_id)
 
 
 def _out(
@@ -51,10 +50,12 @@ def get_environment(
 
 @router.patch("", operation_id="updateEnvironment")
 def update_environment(
-    account_id: uuid.UUID, data: EnvironmentUpdate, ctx: Manager, session: DB
+    account_id: uuid.UUID, data: EnvironmentUpdate, ctx: User, session: DB
 ) -> EnvironmentOut:
-    """Counts from the next page that is opened. What is open stays as it is."""
+    """Counts from the next page that is opened. What is open stays as it is. A sign-in is its person's, so
+    they change it whatever their role; anything else needs the right to manage accounts."""
     row = accounts.get(session, ctx, account_id)
+    accounts.require_change(ctx, row)
     owner = _owner(session, ctx, account_id)
     given = data.model_dump(mode="json", include=data.model_fields_set)
     changed = choosing.change(session, ctx.workspace_id, owner.identity_id, given)

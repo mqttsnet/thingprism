@@ -292,7 +292,7 @@ def _place(session: Session, row: Account, data: SignInCreate, box: SecretBox) -
     """Where the official page opens. The account's own window needs a way out that may be used now."""
     if data.place != "builtin" or row.device_id is None:
         return SignInPlace(browser=data.browser or "default")
-    owner = environments.Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id)
+    owner = environments.Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id, row.owner_id)
     device = devices.require_online(session, row.device_id)
     return SignInPlace(page=environments.page_spec(session, box, owner, device))
 

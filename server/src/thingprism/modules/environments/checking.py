@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
+from thingprism.core.errors import Conflict
 from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import trace
@@ -27,6 +28,8 @@ def start(
     session: Session, ctx: WorkspaceContext, box: SecretBox, owner: Owner, device: Device, exit_url: str
 ) -> None:
     """The proxy may be down or somewhere else: that is what a check is for. It never goes out without."""
+    if (taken := opening.withheld(session, owner)) is not None:
+        raise Conflict.because(taken)
     place = places.noted(session, owner.workspace_id, device.id, owner.identity_id)
     timezone, locale = choosing.region(session, owner.identity_id, owner.proxy_id)
     spec = Check(

@@ -1,4 +1,8 @@
+import type { Schemas } from '@/shared/api/client'
+import { reasonText } from '@/shared/i18n/reasons'
 import { currentShell, invokeDesktop } from '@/shared/native/platform'
+
+type Reason = Schemas['Reason']
 
 /**
  * Official pages inside the desktop app. The shell lays a native view over a rectangle of this page; it
@@ -82,7 +86,15 @@ export interface EmbeddedEvent {
   type: 'state' | 'title' | 'attached'
   id: string
   loading?: boolean
+  /** Nothing of the site has come for a while: the view stays white and says nothing by itself. */
+  failed?: boolean
   title?: string
+}
+
+/** Why a view did not open: a reason of the server's in our words, or nothing where the shell itself failed. */
+export function whyNot(error: unknown): string {
+  const reason = error as { code?: unknown; text?: unknown } | null
+  return typeof reason?.code === 'string' && typeof reason.text === 'string' ? reasonText(reason as Reason) : ''
 }
 
 /** What the shell tells about a view, until the returned function is called. */
