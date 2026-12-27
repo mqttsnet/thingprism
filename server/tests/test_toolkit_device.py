@@ -512,6 +512,12 @@ NATIVE: dict[str, tuple[str, str]] = {
         '{"mcpServers": {"one": {"command": "npx", "args": ["a"]},'
         ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
     ),
+    "copilot": (
+        ".copilot/mcp-config.json",
+        '{"mcpServers": {"one": {"type": "local", "command": "npx", "args": ["a"], "tools": ["*"]},'
+        ' "two": {"type": "http", "url": "https://x.example/mcp", "headers": {"K": "v"},'
+        ' "tools": ["read"]}}}',
+    ),
     "kimi_code": (
         ".kimi-code/mcp.json",
         '{"mcpServers": {"one": {"command": "npx", "args": ["a"], "deferred": true},'
