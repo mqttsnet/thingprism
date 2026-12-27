@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden
+from thingprism.core.live_rows import follow
 from thingprism.core.trace import register_hints
 from thingprism.integrations.providers.base import ProviderKind, Use
 from thingprism.modules.accounts import service as accounts
@@ -404,3 +405,12 @@ class _Pools:
 
 
 accounts.connect_pools(_Pools())
+
+for _table in (Pool, PoolMemberRow, PoolSuggestion, PoolEvent):
+    follow(
+        _table,
+        "pools",
+        permission="pools.read",
+        id=lambda row: row.id if isinstance(row, Pool) else row.pool_id,
+        quiet={"last_picked_at", "left_at"},
+    )

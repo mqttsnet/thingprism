@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
+from thingprism.core.live_rows import follow
 from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
@@ -707,3 +708,12 @@ def _admin_workspaces(session: Session, rows: Collection[Workspace]) -> list[Adm
         )
         for w in rows
     ]
+
+
+for _table in (Membership, Invitation):
+    follow(
+        _table,
+        "workspace",
+        permission="workspace.read",
+        id=lambda row: row.user_id if isinstance(row, Membership) else row.id,
+    )

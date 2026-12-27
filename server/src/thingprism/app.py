@@ -28,6 +28,7 @@ from thingprism.integrations.oauth import OAuthClient, OAuthProvider
 from thingprism.integrations.web import Outbound
 from thingprism.modules.accounts import api as accounts_api
 from thingprism.modules.accounts.keeper import AccountKeeper
+from thingprism.modules.activity import api as activity_api
 from thingprism.modules.admin import api as admin_api
 from thingprism.modules.audit import api as audit_api
 from thingprism.modules.devices import api as devices_api
@@ -175,6 +176,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(accounts_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
+    app.include_router(activity_api.router)
     app.include_router(proxies_api.router)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)

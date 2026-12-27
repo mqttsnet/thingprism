@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from thingprism.core.live import Live
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import LoginMethod, ProviderKind, QuotaWindow, Use
 
@@ -104,6 +105,13 @@ class AccountOut(BaseModel):
 def _clean(values: list[str], limit: int) -> list[str]:
     seen = dict.fromkeys(v.strip() for v in values if v.strip())
     return list(seen)[:limit]
+
+
+class AccountQuota(Live):
+    """What is left of an account was read again, or could not be read."""
+
+    kind: Literal["account.quota"] = "account.quota"
+    account_id: uuid.UUID
 
 
 class AccountIn(BaseModel):

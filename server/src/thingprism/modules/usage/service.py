@@ -10,19 +10,23 @@ quarters, so the database adds up quarters and only the last step knows the read
 
 import csv
 import io
+import threading
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, Select, delete, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from thingprism.core import live, live_rows
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.schemas import TokenCount
+from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import UsageRecord
 from .schemas import MemberUsage, UsageBefore, UsageOut, UsagePoint, UsageReport, UsageRow
@@ -178,6 +182,46 @@ class Names:
     accounts: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
     """Account -> (name, provider)."""
     devices: dict[uuid.UUID, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Since:
+    tokens: int
+    requests: int
+
+
+def since(session: Session, ctx: WorkspaceContext, start: datetime) -> Since:
+    """Everything from ``start`` until now, in two numbers."""
+    tokens, requests = session.execute(
+        select(func.coalesce(func.sum(UsageRecord.total), 0), func.count()).where(*_from(ctx, start))
+    ).one()
+    return Since(tokens=int(tokens), requests=requests)
+
+
+def by_window(session: Session, ctx: WorkspaceContext, start: datetime) -> dict[uuid.UUID, int]:
+    """Window -> its tokens since ``start``."""
+    rows = session.execute(
+        select(UsageRecord.instance_id, func.sum(UsageRecord.total))
+        .where(*_from(ctx, start), UsageRecord.instance_id.is_not(None))
+        .group_by(UsageRecord.instance_id)
+    )
+    return {window: int(tokens) for window, tokens in rows if window is not None}
+
+
+def _from(ctx: WorkspaceContext, start: datetime) -> list[ColumnElement[bool]]:
+    return [
+        UsageRecord.workspace_id == ctx.workspace_id,
+        UsageRecord.superseded.is_(False),
+        # The slot is what the index knows; the moment is what was asked for.
+        UsageRecord.slot >= int(start.timestamp()) // QUARTER,
+        UsageRecord.at >= start,
+    ]
+
+
+def midnight(now: datetime, tz: str) -> datetime:
+    """When today began for somebody in this time zone."""
+    place = zone(tz)
+    return datetime.combine(now.astimezone(place).date(), time(), place)
 
 
 def zone(name: str) -> ZoneInfo:
@@ -404,3 +448,40 @@ def export(session: Session, workspace_id: uuid.UUID, *, days: int, tz: ZoneInfo
 
 def _cell(text: str) -> str:
     return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
+
+
+# ---------------------------------------------------------------- telling open pages
+
+PACE = 5.0
+"""Seconds. A busy gateway counts many answers a second; adding everything up again that often would be
+the most expensive thing the server does. What is new in between is told at the end of that time."""
+
+
+class _Pace:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._told: dict[uuid.UUID, float] = {}
+        self._later: set[uuid.UUID] = set()
+
+    def __call__(self, session: Session, row: UsageRecord) -> None:
+        workspace_id, now = row.workspace_id, monotonic()
+        with self._lock:
+            wait = self._told.get(workspace_id, float("-inf")) + PACE - now
+            if wait <= 0:
+                self._told[workspace_id] = now
+            elif workspace_id not in self._later:
+                self._later.add(workspace_id)
+                timer = threading.Timer(wait, self._late, [workspace_id])
+                timer.daemon = True
+                timer.start()
+        if wait <= 0:
+            live.changed(session, workspace_id, "usage", permission="usage.read")
+
+    def _late(self, workspace_id: uuid.UUID) -> None:
+        with self._lock:
+            self._later.discard(workspace_id)
+            self._told[workspace_id] = monotonic()
+        live.tell_now(workspace_id, live.Changed(what="usage"), permission="usage.read")
+
+
+live_rows.follow_with(UsageRecord, _Pace())

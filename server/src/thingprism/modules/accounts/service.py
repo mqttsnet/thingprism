@@ -43,6 +43,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
 from . import quota
+from . import watching as watching  # what open pages hear is said there
 from .cooldown import ErrorKind
 from .models import Account, AccountSettings
 from .ports import Pools, connect_pools, pools
