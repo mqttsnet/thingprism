@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
 from thingprism.integrations.toolkit import github
 from thingprism.integrations.toolkit.editing import EditFailed
@@ -45,6 +46,9 @@ from .schemas import (
 __all__ = ["PublicServer", "add", "check", "configure", "public_servers"]
 
 ANSWERS_AT_ONCE = 15.0
+
+
+follow(ToolkitItem, "toolkit", permission="toolkit.read", device_id=lambda row: row.device_id)
 
 
 def configure(*, box: SecretBox, data_dir: Path) -> None:

@@ -23,16 +23,19 @@ from thingprism.core.db import utcnow
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.schemas import Reason
 from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure, send
+from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.web import AddressRule
 from thingprism.modules.accounts import service as accounts
 
 from . import apps, records, routing
-from .apps import Caller, Refused
+from .callers import Caller, Refused
 from .reasons import reason
 from .records import Step, Story
 from .routing import Route
+from .running import REQUESTS, Running
+from .telling import TELLING
 
 log = logging.getLogger("thingprism.gateway")
 
@@ -118,9 +121,27 @@ class Gateway:
     ) -> Reply:
         """Never raises for anything an application or a vendor did."""
         story = Story(caller, protocol, streamed=body.get("stream") is True)
+        running = REQUESTS.begin(caller, story.id)
+        story.shown = TELLING.begins(caller)
         try:
-            answer = await self._ask(story, body, headers)
+            reply = await self._answer(story, running, body, headers)
+        except BaseException:
+            REQUESTS.over(running)
+            _tell_ended(story)
+            raise
+        if reply.chunks is None:  # a stream goes on, and ends it itself
+            REQUESTS.over(running)
+        return reply
+
+    async def _answer(
+        self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
+    ) -> Reply:
+        protocol = story.protocol
+        try:
+            answer = await running.unless_cut(self._ask(story, running, body, headers))
         except Refused as exc:
+            if story.steps and story.steps[-1].left_because is None:  # stopped while it was asked
+                story.steps[-1].left_because = exc.reason.code
             return await self._refuse(story, exc.reason, exc.status, exc.retry_after)
         except RequestError as exc:
             story.status, story.note = 400, reason("upstream_bad_request")
@@ -137,10 +158,12 @@ class Gateway:
                 await self._write(story)
             raise
         story.outcome = answer.outcome
+        if story.shown:
+            TELLING.speaks(story.caller, story.id, story.steps[-1].account_id)
         if answer.chunks is None:
             await self._write(story)
             return Reply(200, answer.body)
-        return Reply(200, chunks=self._passed_on(story, answer))
+        return Reply(200, chunks=self._passed_on(story, answer, running))
 
     async def _refuse(
         self, story: Story, why: Reason, status: int, retry_after: int | None, detail: str = ""
@@ -151,13 +174,15 @@ class Gateway:
         body = CODECS[story.protocol].write_error(status, message, why.code)
         return Reply(status, body, retry_after=retry_after)
 
-    async def _ask(self, story: Story, body: dict[str, Any], headers: Mapping[str, str]) -> Answer:
+    async def _ask(
+        self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
+    ) -> Answer:
         """The first answer. Raises ``Refused``, ``RequestError`` or the last ``UpstreamFailure``."""
         hint = headers.get("x-claude-code-session-id") or headers.get("session_id") or ""
         story.asked = str(body.get("model") or "")[:200]
 
         def settle(session: Session) -> routing.Wanted:
-            apps.check_limit(session, story.caller, utcnow())
+            apps.check_still_welcome(session, story.caller, utcnow())
             return routing.settle(session, story.caller, story.protocol, body, hint)
 
         wanted = await self._with_session(settle)
@@ -177,6 +202,8 @@ class Gateway:
                 raise
             step = Step(route.provider, route.account_id, route.account_name)
             story.steps.append(step)
+            running.account_id = route.account_id
+            _tell_asked(story)
             try:
                 return await self._one(route, story.protocol, body, headers)
             except UpstreamFailure as exc:
@@ -211,11 +238,15 @@ class Gateway:
             return answer
         raise AssertionError("unreachable")
 
-    async def _passed_on(self, story: Story, answer: Answer) -> AsyncIterator[bytes]:
+    async def _passed_on(self, story: Story, answer: Answer, running: Running) -> AsyncIterator[bytes]:
         assert answer.chunks is not None  # noqa: S101 - only called for streams
         try:
-            async for chunk in answer.chunks:
+            while (chunk := await running.unless_cut(_next(answer.chunks))) is not None:
                 yield chunk
+        except Refused as exc:
+            story.status, story.note = exc.status, exc.reason
+            writer = CODECS[story.protocol].writer(Request(model=story.asked, messages=()))
+            yield writer.fail(exc.reason.text, exc.reason.code)
         except (asyncio.CancelledError, GeneratorExit):
             story.status, story.note = 499, reason("gateway_client_left")
             raise
@@ -226,6 +257,7 @@ class Gateway:
                 if (failure := answer.outcome.failure) is not None:
                     story.status, story.note = 502, reason(failure.reason_code)
                 await self._write(story)
+                REQUESTS.over(running)
 
     # -------------------------------------------------------------- database and connections
 
@@ -238,6 +270,7 @@ class Gateway:
 
     async def _write(self, story: Story) -> None:
         """Keeping records must not cost the application its answer."""
+        _tell_ended(story)
         try:
             await self._with_session(lambda session: records.write(session, story))
         except Exception:
@@ -273,6 +306,37 @@ class Gateway:
         for client in clients:
             with contextlib.suppress(Exception):
                 await client.aclose()
+
+
+def _tell_asked(story: Story) -> None:
+    if not story.shown:
+        return
+    step = story.steps[-1]
+    before = story.steps[-2] if len(story.steps) > 1 else None
+    if before is not None and before.left_because is not None:
+        why = before.left_because
+        TELLING.goes_on_with(story.caller, story.id, before.account_id, step.account_id, why)
+    else:
+        TELLING.asks(story.caller, story.id, step.account_id)
+
+
+def _tell_ended(story: Story) -> None:
+    """Once, whichever way it ends."""
+    if story.ended:
+        return
+    story.ended = True
+    TELLING.ends(
+        story.caller,
+        story.id,
+        story.steps[-1].account_id if story.steps else None,
+        story.outcome.tokens if story.outcome is not None else None,
+        ok=story.status < 400,
+        shown=story.shown,
+    )
+
+
+async def _next(chunks: AsyncIterator[bytes]) -> bytes | None:
+    return await anext(chunks, None)
 
 
 def _failed(session: Session, route: Route, exc: UpstreamFailure) -> None:

@@ -515,6 +515,10 @@
     ],
     "text": "已经有叫「{name}」的模型"
   },
+  "gateway_stopped": {
+    "params": [],
+    "text": "这个应用已经断开，回答没有写完"
+  },
   "gateway_too_often": {
     "params": [],
     "text": "请求太频繁，请过一会儿再试"

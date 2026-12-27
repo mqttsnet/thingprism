@@ -25,7 +25,7 @@ from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 
 from . import catalog
-from .apps import Caller, Refused
+from .callers import Caller, Refused
 from .catalog import Offer
 from .reasons import reason
 
@@ -198,5 +198,5 @@ def _route(session: Session, box: SecretBox, caller: Caller, wanted: Wanted, off
 def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Route:
     """An account by itself, to ask for its models."""
     offer = Offer(account_id, "", "", listed=False)
-    nobody = Caller(uuid.UUID(int=0), workspace_id, "", None, None, False, None)
+    nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
     return _route(session, box, nobody, Wanted("", "", ""), offer)

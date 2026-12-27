@@ -118,6 +118,7 @@ export const REASONS_EN: Record<string, string> = {
   gateway_port_busy: 'Another program uses port {port}; devices on the same network cannot connect for now',
   gateway_restore_late: 'Disconnected for more than ten minutes, so it cannot be brought back. Connect it again',
   gateway_same_name: 'There is a model called “{name}” already',
+  gateway_stopped: 'This app was disconnected, so the answer was not finished',
   gateway_too_often: 'Too many requests. Try again in a while',
   gateway_unanswered: 'A request of {app} got no answer',
   gateway_wrong_pool: 'The gateway can only use a pool of API keys',

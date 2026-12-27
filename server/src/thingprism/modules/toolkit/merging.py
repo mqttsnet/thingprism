@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from thingprism.core import live
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 
@@ -100,6 +101,8 @@ def merge(
     place.tools, place.sources = list(state.get("tools") or []), list(state.get("sources") or [])
     place.problems, place.synced_at = list(state.get("problems") or []), utcnow()
     session.flush()
+    if out.added or out.changed:  # which tools have it is no part of the rows that are followed
+        live.changed(session, workspace_id, "toolkit", permission="toolkit.read", device_id=device_id)
     return out
 
 
@@ -122,7 +125,8 @@ def _take_server(row: ToolkitItem, has: _Has) -> None:
         row.digest, row.spec = model["digest"], model["server"]
         if row.tools and row.checked_at is not None:
             row.checked_at = None  # another server now: what it can do is not known
-    if complete := model.get("complete"):
+    if (complete := model.get("complete")) and complete != unseal(row):
+        # Sealing makes a new text each time: done without need, every look would seem a change.
         row.complete_sealed = seal(row.id, complete)
     off = next((set(e["tools_off"]) for e in has.entries if e.get("tools_off") is not None), None)
     if off is not None:
