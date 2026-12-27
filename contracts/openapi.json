@@ -11541,6 +11541,7 @@
               "accept_switch",
               "change_proxy",
               "relogin",
+              "finish_move",
               "look"
             ],
             "title": "Action",
@@ -11566,6 +11567,7 @@
               "switch",
               "proxy",
               "sign_in",
+              "moved",
               "expiring"
             ],
             "title": "Kind",
@@ -11649,6 +11651,18 @@
               }
             ],
             "title": "Instance Id"
+          },
+          "move_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move Id"
           },
           "pool_id": {
             "anyOf": [

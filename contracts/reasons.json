@@ -2697,6 +2697,30 @@
     ],
     "text": "「{name}」明天到期"
   },
+  "todo_moved": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录搬走了，那边能用了吗"
+  },
+  "todo_moved_back": {
+    "params": [
+      "until"
+    ],
+    "text": "{until} 之前可以放回来，之后会删掉"
+  },
+  "todo_moved_several": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 个登录搬走了，那边能用了吗"
+  },
+  "todo_moved_until": {
+    "params": [
+      "until"
+    ],
+    "text": "文件到 {until} 之前能用"
+  },
   "todo_on_computer": {
     "params": [
       "device"

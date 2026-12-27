@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { t } from '@/shared/i18n/text'
 import { onLive, onLiveAgain, useLiveQueries } from '@/shared/live'
 import { chime } from '@/shared/native/chime'
@@ -49,6 +50,9 @@ onLiveAgain(() => live.hear())
 watch(todo.count, (count) => void systemNotifications.setBadge(count), { immediate: true })
 onBeforeUnmount(() => void systemNotifications.setBadge(0))
 useLiveQueries({ what: TODO_AREAS, keys: () => [['todo', props.workspaceId]] })
+// The dialog about a moved sign-in was closed: it may have been answered.
+const transfer = useTransferFlow()
+watch(() => transfer.moving, (id) => id === null && void todo.refetch())
 
 const openInbox = (query?: Record<string, string>) =>
   void router.push({ name: 'notifications', params: { workspaceId: props.workspaceId }, query })

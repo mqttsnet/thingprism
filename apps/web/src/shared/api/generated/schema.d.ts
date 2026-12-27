@@ -7695,7 +7695,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "look";
+            action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "finish_move" | "look";
             detail?: components["schemas"]["Reason"] | null;
             /** Id */
             id: string;
@@ -7703,7 +7703,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "waiting" | "switch" | "proxy" | "sign_in" | "expiring";
+            kind: "waiting" | "switch" | "proxy" | "sign_in" | "moved" | "expiring";
             /** Provider */
             provider?: string | null;
             refs: components["schemas"]["TodoRefs"];
@@ -7722,6 +7722,8 @@ export interface components {
             device_id?: string | null;
             /** Instance Id */
             instance_id?: string | null;
+            /** Move Id */
+            move_id?: string | null;
             /** Pool Id */
             pool_id?: string | null;
             /** Proxy Id */

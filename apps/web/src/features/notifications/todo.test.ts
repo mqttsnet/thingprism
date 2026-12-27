@@ -13,7 +13,7 @@ function item(fields: Partial<Todo>): Todo {
     kind: 'waiting',
     title: { code: 'todo_waiting', text: '「商城后端」等你批准', params: { name: '商城后端' } },
     detail: null,
-    refs: { account_id: 'a', pool_id: 'p', instance_id: 'w', proxy_id: 'x', device_id: null },
+    refs: { account_id: 'a', pool_id: 'p', instance_id: 'w', proxy_id: 'x', device_id: null, move_id: null },
     provider: 'codex',
     action: 'approve',
     since: '2026-12-27T10:00:00Z',
@@ -35,7 +35,7 @@ describe('what is to be done', () => {
   })
 
   it('leads to the thing it is about', () => {
-    const refs = { account_id: 'a', pool_id: null, instance_id: null, proxy_id: null, device_id: null }
+    const refs = { account_id: 'a', pool_id: null, instance_id: null, proxy_id: null, device_id: null, move_id: null }
     const places = (['waiting', 'switch', 'proxy'] as const).map((kind) => placeOf(item({ kind })))
     places.push(placeOf(item({ kind: 'sign_in', refs })), placeOf(item({ kind: 'expiring', refs })), placeOf(item({ kind: 'expiring' })))
     expect(places).toEqual([

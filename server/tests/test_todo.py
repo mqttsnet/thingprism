@@ -4,13 +4,17 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import select
+
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
+from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.pools.models import PoolSuggestion
 from thingprism.modules.proxies.models import Proxy
+from thingprism.modules.transfer.models import SignInMove, SignInMoveItem
 
 from .conftest import add_member, login_as, login_owner
 from .hub import TOOL, Computer, Hub
@@ -170,6 +174,45 @@ def test_what_is_settled_is_read_and_told_again_next_time(hub: Hub) -> None:
     assert unread() == 0 and hub.call("GET", "/todo") == []
     becomes(accounts.AccountStatus.NEEDS_LOGIN)
     assert unread() == 1
+
+
+def test_a_sign_in_that_was_moved_waits_for_its_owner(hub: Hub) -> None:
+    first, second = hub.account("个人"), hub.account("工作")
+    now = utcnow()
+
+    def move(state: str, *who: uuid.UUID, until: timedelta = timedelta(hours=1)) -> uuid.UUID:
+        with hub.session() as session:
+            me = session.scalars(select(User.id)).one()
+            row = SignInMove(workspace_id=hub.ws, started_by=me, state=state, use_until=now + until)
+            row.items = [
+                SignInMoveItem(
+                    workspace_id=hub.ws,
+                    number=n,
+                    account_id=a,
+                    name=f"账号 {n}",
+                    provider=TOOL,
+                    state="packed",
+                )
+                for n, a in enumerate(who)
+            ]
+            session.add(row)
+            session.flush()
+            return row.id
+
+    one = move("away", first)
+    move("ready", first)  # the file was not fetched yet
+    [item] = hub.call("GET", "/todo")
+    assert item["title"]["text"] == "「账号 0」的登录搬走了，那边能用了吗" and item["action"] == "finish_move"
+    assert item["detail"]["code"] == "todo_moved_until" and item["refs"]["move_id"] == str(one)
+    move("away", first, second, until=timedelta(hours=-1))
+    several = hub.call("GET", "/todo")[-1]
+    assert several["title"]["params"] == {"count": 2} and several["detail"]["code"] == "todo_moved_back"
+
+    # Here it says "signed in elsewhere": that was wanted and is no task.
+    with hub.session() as session:
+        why = reason("signed_in_elsewhere", date="2026-12-28")
+        accounts.set_status(session, session.get_one(Account, first), accounts.AccountStatus.NEEDS_LOGIN, why)
+    assert {i["kind"] for i in hub.call("GET", "/todo")} == {"moved"}
 
 
 def test_a_pool_asks_and_the_answer_settles_it(hub: Hub) -> None:

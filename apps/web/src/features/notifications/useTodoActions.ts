@@ -5,6 +5,7 @@ import { fetchAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useInstanceApi } from '@/features/instances/api'
 import { usePoolApi } from '@/features/pools/api'
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
@@ -33,6 +34,7 @@ export function useTodoActions() {
   const signIn = useSignInFlow()
   const windows = useInstanceApi()
   const pools = usePoolApi()
+  const transfer = useTransferFlow()
 
   const look = (item: Todo) => {
     const { name, id } = placeOf(item)
@@ -51,8 +53,10 @@ export function useTodoActions() {
   }
 
   async function run(item: Todo): Promise<void> {
-    const { instance_id: windowId, pool_id: poolId } = item.refs
-    if (item.action === 'approve' && windowId) {
+    const { instance_id: windowId, pool_id: poolId, move_id: moveId } = item.refs
+    if (item.action === 'finish_move' && moveId) {
+      transfer.openMove(moveId)
+    } else if (item.action === 'approve' && windowId) {
       await attempt(windows.focus(windowId), t('common.failed'))
     } else if (item.action === 'accept_switch' && poolId) {
       if (await attempt(pools.answerSuggestion(poolId, true), t('common.failed'))) toastDone(t('notifications.todo.switching'))

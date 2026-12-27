@@ -52,7 +52,7 @@ export default defineMessages({
         none: '没有要处理的',
         waited: '等了 {time}',
         switching: '正在换号',
-        actions: { approve: '去批准', accept_switch: '换号', change_proxy: '去处理', relogin: '重新登录', look: '查看' },
+        actions: { approve: '去批准', accept_switch: '换号', change_proxy: '去处理', relogin: '重新登录', finish_move: '去确认', look: '查看' },
       },
       relay: {
         newAnnouncement: '新公告：{title}',
@@ -294,7 +294,7 @@ export default defineMessages({
         none: 'Nothing to do',
         waited: 'waiting for {time}',
         switching: 'Switching accounts',
-        actions: { approve: 'Approve', accept_switch: 'Switch', change_proxy: 'Fix', relogin: 'Sign in', look: 'View' },
+        actions: { approve: 'Approve', accept_switch: 'Switch', change_proxy: 'Fix', relogin: 'Sign in', finish_move: 'Confirm', look: 'View' },
       },
       relay: {
         newAnnouncement: 'New announcement: {title}',
