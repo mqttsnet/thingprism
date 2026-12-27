@@ -1,8 +1,9 @@
 """What a server and a computer say to each other the first time, and the link that begins it.
 
 The page of the server shows a link with a code. The computer names the code by its fingerprint, and the
-server answers with a token sealed with a key made from the code: nothing that travels is of use to
-somebody who only listens, and only the server that made the code can answer.
+server answers with a token sealed with a key made from the code: nothing that travels between them is of
+use to somebody who only listens, and only the server that made the code can answer. The page itself shows
+the code: when that is opened without HTTPS, who listens sees it too, for the ten minutes it is good.
 """
 
 import re
@@ -43,6 +44,11 @@ register_reasons(
         "join_server_unreachable": (
             "连不上 {host}，请看看这台电脑能不能打开那个地址",
             "{host} cannot be reached. Check that this computer can open that address",
+        ),
+        "join_certificate": (
+            "这台电脑不信任 {host} 的证书。自己签的证书要先装到这台电脑上",
+            "This computer does not trust the certificate of {host}. One you made yourself has to be "
+            "installed here first",
         ),
         "join_no_server": (
             "{host} 上没有能连接的 ThingPrism，它可能还是旧版本",

@@ -97,6 +97,8 @@ class PairingOut(BaseModel):
     """Opens the desktop app."""
     command: str
     """For a computer without the desktop app."""
+    problem: Reason | None = None
+    """The link leads nowhere from another computer: this page was opened as ``localhost``."""
     expires_at: datetime
 
 

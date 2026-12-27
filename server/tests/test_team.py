@@ -464,7 +464,7 @@ def test_a_seat_counts_under_its_own_name(hub: Hub, member: Person) -> None:
     ]
     share(hub, member, "seat", seat)
     account = take_seat(hub, member, seat, hub.computer("笔记本", owner_id=member.id, embedded=False))
-    member.call("PATCH", f"/accounts/{account}", status=403, json={"name": "x"})
+    member.call("PATCH", f"/accounts/{account}", json={"name": "只有我这样叫它"})
     spend(hub, member, 42, "a", account_id=account)
     [row] = hub.call("GET", "/team/usage")["groups"][0]["rows"]
     assert (row["account_name"], row["seat"], row["tokens"]) == ("Team", True, 42)

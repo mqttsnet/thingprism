@@ -75,12 +75,6 @@ class UsageOut(BaseModel):
     by_device: list[UsageRow]
 
 
-class MemberUsage(BaseModel):
-    user_id: uuid.UUID
-    tokens: int
-    """This calendar month (UTC), input and output, cache included."""
-
-
 class UsageSettingsIO(BaseModel):
     member_tokens: int | None = Field(default=None, ge=1)
     """What each member may use in a month, unless they have a limit of their own. ``None``: no limit."""

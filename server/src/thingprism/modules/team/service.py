@@ -205,6 +205,9 @@ def _take_back(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, re
     account_id = row.account_id
     session.delete(row)
     session.flush()
+    if ref.kind == "proxy" and ref.target_id is not None:
+        # Whatever goes out through it for them stops now, not when it is opened the next time.
+        proxies.tell(session, proxies.get(session, workspace_id, ref.target_id))
     if account_id is not None:
         # The seat is the company's: its sign-in goes from the computer it is on.
         accounts.remove(session, accounts.get(session, workspace_id, account_id))

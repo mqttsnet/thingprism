@@ -25,6 +25,11 @@ register_reasons(
             "「{name}」上的 ThingPrism 是旧版本，请更新它",
             "ThingPrism on “{name}” is an older version. Update it",
         ),
+        "pairing_only_here": (
+            "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次",
+            "This page was opened as {host}, which other computers cannot reach. Open it by the address "
+            "the server has in your network and make a new link",
+        ),
         "computer_older": (
             "这台电脑上的 ThingPrism 比服务器旧，请先更新它",
             "ThingPrism on this computer is older than the server. Update it first",

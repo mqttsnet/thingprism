@@ -17,7 +17,7 @@ from .connections import Connection, Connections, ConnectionState, open_link
 from .host import Host
 from .instances.locks import Busy, held
 from .instances.profiles import Profiles
-from .link import STRANGER, VERSIONS, HttpLink, LinkError, ServerLink
+from .link import CERTIFICATE, STRANGER, VERSIONS, HttpLink, LinkError, ServerLink
 from .outbox import Outbox
 
 log = logging.getLogger("thingprism.runner")
@@ -53,6 +53,8 @@ def _state_after(problem: LinkError | None) -> ConnectionState:
         return ConnectionState(state="ended", reason=reason("join_ended"))
     if problem.code == STRANGER:
         return ConnectionState(state="refused", reason=reason(STRANGER))
+    if problem.code == CERTIFICATE:
+        return ConnectionState(state="refused", reason=reason("server_certificate"))
     if problem.code in VERSIONS and problem.why is not None:
         return ConnectionState(state="refused", reason=problem.why)
     if problem.answered:

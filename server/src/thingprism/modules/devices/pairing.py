@@ -8,6 +8,7 @@ kept, the key sealed and only until it was used (``runner/joining.py`` says how 
 import base64
 import uuid
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 from sqlalchemy import delete, select, update
@@ -66,7 +67,13 @@ def begin(session: Session, ctx: WorkspaceContext, box: SecretBox, address: str)
         app_link=link.app,
         command=f"thingprism runner --join '{link.page}'",
         expires_at=row.expires_at,
+        problem=reason("pairing_only_here", host=link.host) if _only_here(link) else None,
     )
+
+
+def _only_here(link: joining.JoinLink) -> bool:
+    host = urlsplit(link.server).hostname or ""
+    return host in ("localhost", "::1") or host.endswith(".localhost") or host.startswith("127.")
 
 
 def state(session: Session, ctx: WorkspaceContext, pairing_id: uuid.UUID) -> PairingState:

@@ -28,6 +28,7 @@ from thingprism.core.db import utcnow
 from thingprism.integrations.web.addresses import AddressRule
 from thingprism.modules.devices import clocks, pairing
 from thingprism.modules.devices.models import Device, DevicePairing
+from thingprism.modules.devices.sealed_requests import SealedRequests, Turns
 from thingprism.runner import joining, link
 from thingprism.runner.connections import Connection, Connections, open_link
 from thingprism.runner.instances.profiles import Profiles
@@ -259,6 +260,71 @@ def test_nobody_else_can_give_orders(hub: Hub, server: str) -> None:
 
     with pytest.raises(LinkError):
         HttpLink(server, "another token", device_id=joined.device_id).hello(Hello(**HELLO))
+
+
+class Again(httpx2.BaseTransport):
+    """Somebody in the same network who keeps what he hears and sends it once more."""
+
+    def __init__(self) -> None:
+        self.kept: list[tuple[str, dict[str, str], bytes]] = []
+        self._real = httpx2.HTTPTransport()
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        body = request.read()
+        self.kept.append((str(request.url), dict(request.headers), body))
+        return self._real.handle_request(request)
+
+    def send(self, path: str) -> int:
+        url, headers, body = next(k for k in self.kept if k[0].endswith(path))
+        return httpx2.post(url, headers=headers, content=body).status_code
+
+
+def test_what_was_heard_cannot_be_sent_again(hub: Hub, server: str, app: FastAPI) -> None:
+    joined, ear = join(begin(hub, server)), Again()
+    mine = HttpLink(server, joined.token, device_id=joined.device_id, transport=ear)
+    mine.hello(Hello(**HELLO))
+    [command] = mine.ask(Ask(wait_seconds=0)).commands
+    restarted = uuid.UUID(int=2)
+    mine.hello(Hello(version="1", name="x", os="Linux", session_id=restarted))
+
+    def session_id() -> uuid.UUID | None:
+        with hub.session() as session:
+            return session.get_one(Device, joined.device_id).session_id
+
+    assert ear.send("/hello") == ear.send("/ask") == 409 and session_id() == restarted
+    mine.answer(CommandResult(id=command.id, result={"tools": []}))
+
+    # The server is restarted: it knows no turn any more, and the computer begins one by itself.
+    middleware = app.middleware_stack
+    while not isinstance(middleware, SealedRequests):
+        middleware = middleware.app if hasattr(middleware, "app") else middleware._app  # type: ignore[union-attr]
+    middleware._turns = Turns()
+    assert ear.send("/hello") == 409
+    mine.ask(Ask(wait_seconds=0))
+    assert session_id() == restarted
+
+
+def test_an_answer_without_end_is_cut_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(link, "LARGEST", 1000)
+    endless = httpx2.MockTransport(lambda _: httpx2.Response(200, content=b"x" * 5000))
+    made = joining.JoinLink("https://tp.example.com", CODE)
+    with pytest.raises((JoinRefused, LinkError)):
+        link.look(made, "1", transport=endless)
+
+
+def test_a_certificate_nobody_trusts_has_a_reason_of_its_own() -> None:
+    def fail(_: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed")
+
+    made = joining.JoinLink("https://tp.example.com", CODE)
+    assert refused(lambda: link.look(made, "1", transport=httpx2.MockTransport(fail))) == "join_certificate"
+
+
+def test_a_link_from_a_page_opened_as_localhost_says_so(hub: Hub) -> None:
+    hub.client.headers["host"] = "localhost:8736"
+    assert hub.call("POST", "/devices/pairing", status=201)["problem"]["code"] == "pairing_only_here"
+    hub.client.headers["host"] = "192.168.1.5:8736"
+    assert hub.call("POST", "/devices/pairing", status=201)["problem"] is None
 
 
 def test_a_withdrawn_token_is_worth_nothing(hub: Hub, server: str) -> None:

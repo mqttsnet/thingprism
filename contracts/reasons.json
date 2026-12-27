@@ -1384,6 +1384,12 @@
     ],
     "text": "这台电脑已经连接着「{name}」"
   },
+  "join_certificate": {
+    "params": [
+      "host"
+    ],
+    "text": "这台电脑不信任 {host} 的证书。自己签的证书要先装到这台电脑上"
+  },
   "join_code_gone": {
     "params": [],
     "text": "这个连接码过期了、用过了或者不对，请在服务器上重新生成一个"
@@ -2098,6 +2104,12 @@
     "params": [],
     "text": "官方网页上已经退出登录了"
   },
+  "pairing_only_here": {
+    "params": [
+      "host"
+    ],
+    "text": "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次"
+  },
   "paste_code_refused": {
     "params": [],
     "text": "验证码不对或已过期，请重新开始登录"
@@ -2438,6 +2450,10 @@
       "places"
     ],
     "text": "「{name}」的 {places} 个席位都给出去了"
+  },
+  "server_certificate": {
+    "params": [],
+    "text": "这台电脑不信任它的证书，可能过期了，会一直重试"
   },
   "server_not_connected": {
     "params": [],

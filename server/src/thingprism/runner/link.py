@@ -3,6 +3,7 @@
 import base64
 import json
 import secrets
+import threading
 import uuid
 from typing import Protocol
 
@@ -14,11 +15,14 @@ from thingprism.core.schemas import Reason
 from . import joining
 from .protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
 
-DEVICE, REQUEST = "x-thingprism-device", "x-thingprism-request"
+DEVICE, REQUEST, TURN = "x-thingprism-device", "x-thingprism-request", "x-thingprism-turn"
+TURN_PATH, TURN_OVER = "/turn", "turn_over"
+LARGEST = 64 * 1024 * 1024
+"""Bytes of one message, either way. Whoever sends more is not one of us."""
 
 
-def about_request(path: str, request: str) -> str:
-    return f"request:{path.strip('/')}:{request}"
+def about_request(path: str, turn: str, request: str) -> str:
+    return f"request:{path.strip('/')}:{turn}:{request}"
 
 
 def about_answer(request: str, status: int) -> str:
@@ -26,6 +30,7 @@ def about_answer(request: str, status: int) -> str:
 
 
 VERSIONS = frozenset({"computer_older", "server_older"})
+CERTIFICATE = "join_certificate"
 STRANGER = "join_stranger"
 """Not our server, or it does not know us any more; that cannot be told apart without HTTPS."""
 
@@ -65,7 +70,10 @@ class LinkError(Exception):
 class HttpLink:
     """The runner protocol over HTTP. With HTTPS the token is sent along. Without it, for a server in one's
     own network, ``device_id`` is given and the token never leaves the computer: everything is sealed with
-    a key made from it, so that only this server can say what is to be done here."""
+    a key made from it, so that only this server can say what is to be done here.
+
+    Each greeting begins a turn. The server names it, and within it every request counts once, so what
+    somebody has listened in on is of no use again, not even after the server was restarted."""
 
     def __init__(
         self,
@@ -78,17 +86,36 @@ class HttpLink:
         self._key = channel.key_from(token, "runner") if device_id is not None else None
         who = {DEVICE: str(device_id)} if device_id is not None else {"Authorization": f"Bearer {token}"}
         self._client = _client(server, transport, headers={**who, "Content-Type": "application/json"})
+        self._turn = ""
+        self._lock = threading.Lock()
 
     def _post(self, path: str, body: str) -> bytes:
         if self._key is None:
             response = _send(self._client, path, body.encode())
             return _checked(response.status_code, response.content)
+        try:
+            return self._sealed(self._key, path, self._turn_of(self._key), body.encode())
+        except LinkError as exc:
+            if exc.code != TURN_OVER:
+                raise
+        # The server was restarted, or has had many greetings since: a new turn, and once more.
+        with self._lock:
+            self._turn = ""
+        return self._sealed(self._key, path, self._turn_of(self._key), body.encode())
+
+    def _turn_of(self, key: bytes) -> str:
+        with self._lock:
+            if not self._turn:
+                self._turn = json.loads(self._sealed(key, TURN_PATH, "", b""))["turn"]
+            return self._turn
+
+    def _sealed(self, key: bytes, path: str, turn: str, body: bytes) -> bytes:
         request = secrets.token_hex(16)
-        sealed = channel.seal(self._key, body.encode(), about=about_request(path, request))
-        response = _send(self._client, path, sealed, headers={REQUEST: request})
+        sealed = channel.seal(key, body, about=about_request(path, turn, request))
+        response = _send(self._client, path, sealed, headers={REQUEST: request, TURN: turn})
         try:
             about = about_answer(request, response.status_code)
-            content = channel.unseal(self._key, response.content, about=about)
+            content = channel.unseal(key, response.content, about=about)
         except channel.NotForUs:
             # Whoever answered does not have our key: another machine has this address now, or the server
             # has forgotten us. Nothing it says counts; the real one may be back later.
@@ -99,6 +126,8 @@ class HttpLink:
         self._post("/leave", "")
 
     def hello(self, data: Hello) -> Welcome:
+        with self._lock:
+            self._turn = ""
         return Welcome.model_validate_json(self._post("/hello", data.model_dump_json()))
 
     def ask(self, data: Ask) -> Work:
@@ -142,8 +171,9 @@ def _first(link: joining.JoinLink, path: str, body: str, transport: httpx2.BaseT
     with _client(link.server, transport, headers={"Content-Type": "application/json"}) as client:
         try:
             response = _send(client, path, body.encode())
-        except LinkError:
-            raise joining.JoinRefused(joining.reason("join_server_unreachable", host=link.host)) from None
+        except LinkError as exc:
+            why = CERTIFICATE if exc.code == CERTIFICATE else "join_server_unreachable"
+            raise joining.JoinRefused(joining.reason(why, host=link.host)) from None
         try:
             sealed = joining.Sealed.model_validate_json(_checked(response.status_code, response.content))
             return channel.unseal(
@@ -172,9 +202,16 @@ def _send(
     client: httpx2.Client, path: str, body: bytes, headers: dict[str, str] | None = None
 ) -> httpx2.Response:
     try:
-        return client.post(path, content=body, headers=headers)
+        with client.stream("POST", path, content=body, headers=headers) as response:
+            read = bytearray()
+            for part in response.iter_bytes():
+                read += part
+                if len(read) > LARGEST:
+                    raise LinkError("the answer has no end", answered=True)
+            return httpx2.Response(response.status_code, content=bytes(read))
     except httpx2.HTTPError as exc:
-        raise LinkError(f"cannot reach the server: {type(exc).__name__}") from exc
+        code = CERTIFICATE if "certificate" in str(exc).lower() else ""
+        raise LinkError(f"cannot reach the server: {type(exc).__name__}", code=code) from exc
 
 
 def _checked(status: int, content: bytes) -> bytes:

@@ -44,6 +44,10 @@ register_reasons(
             "Something else answers at that address, or the server has disconnected this computer",
         ),
         "join_ended": ("服务器已经断开这台电脑", "The server has disconnected this computer"),
+        "server_certificate": (
+            "这台电脑不信任它的证书，可能过期了，会一直重试",
+            "This computer does not trust its certificate, which may have expired. It keeps trying",
+        ),
         "server_silent": ("暂时连不上，会一直重试", "Cannot be reached at the moment. It keeps trying"),
         "server_wrong": ("服务器出错了，会一直重试", "The server has a problem. It keeps trying"),
     }

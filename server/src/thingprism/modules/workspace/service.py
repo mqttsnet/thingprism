@@ -378,6 +378,9 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     before = member.role
     member.role = role
     session.flush()
+    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER] <= ROLE_RANK[before]:
+        for handler in _only_watching:
+            handler(session, ctx.workspace_id, user_id)
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role:
         signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
@@ -397,6 +400,7 @@ JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uui
 RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
 _joined: list[JoinedHandler] = []
 _removed: list[RemovedHandler] = []
+_only_watching: list[RemovedHandler] = []
 
 
 def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
@@ -412,6 +416,13 @@ def on_member_removed(handler: RemovedHandler) -> RemovedHandler:
     When one fails, the member stays: half a removal would be believed to be a whole one. The modules that
     build on others are asked first."""
     _removed.insert(0, handler)
+    return handler
+
+
+def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
+    """The same shape, when somebody stays and may only look from now on (``Role.VIEWER``): what they had
+    running or connected has to end, what is theirs stays theirs."""
+    _only_watching.append(handler)
     return handler
 
 
