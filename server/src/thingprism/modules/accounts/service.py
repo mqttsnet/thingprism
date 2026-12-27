@@ -699,6 +699,7 @@ def update(
 ) -> AccountOut:
     """Change what was given. Fields of the whole account go to all of its logins."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
     given = data.model_fields_set
     group = logins(session, row, ctx)
     proxy_before = row.proxy_id
@@ -805,6 +806,7 @@ def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
 def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove the whole account. The sign-in on its computer is deleted there too."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
     group = logins(session, row, ctx)
     _audit(session, ctx, "account.deleted", row, {"providers": [r.provider for r in group]})
     for login in group:
@@ -814,6 +816,7 @@ def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> No
 def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove one login of an account; the last one takes the account with it."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
     _audit(session, ctx, "account.deleted", row, {"providers": [row.provider]})
     remove(session, row)
 
@@ -1005,3 +1008,10 @@ devices.connect_accounts(_DeviceAccounts())
 
 def require_manage(ctx: WorkspaceContext) -> None:
     workspace.require(ctx, "accounts.manage")
+
+
+def require_change(ctx: WorkspaceContext, row: Account) -> None:
+    """Refuse unless this member may change the account. A sign-in is its person's, whatever their role:
+    nobody else can even see it, so nobody else could change it. API keys are the workspace's."""
+    if row.owner_id is None or row.owner_id != ctx.user.id:
+        require_manage(ctx)

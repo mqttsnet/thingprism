@@ -18,12 +18,14 @@ def save(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, secret: str, box: SecretBox
 ) -> AccountOut:
     row = service.get(session, ctx, account_id)
+    service.require_change(ctx, row)
     service.keep_otp(box, service.logins(session, row, ctx), secret)
     return _written(session, ctx, row, "account.otp_saved")
 
 
 def remove(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
     row = service.get(session, ctx, account_id)
+    service.require_change(ctx, row)
     for login in service.logins(session, row, ctx):
         login.otp_sealed = None
     return _written(session, ctx, row, "account.otp_removed")
@@ -47,6 +49,7 @@ def read(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, box: SecretBox, now: float
 ) -> OtpCode:
     row = service.get(session, ctx, account_id)
+    service.require_change(ctx, row)
     saved = service.otp_secret(box, row)
     if saved is None:
         raise NotFound("这个账号没有保存两步验证密钥", code="otp_missing")

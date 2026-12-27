@@ -374,6 +374,46 @@ def test_what_each_role_may_do(hub: Hub) -> None:
         assert hub.refused("POST", "/sign-ins", json=body)["code"] == "permission_denied"
 
 
+def test_members_look_after_their_own_sign_ins(hub: Hub) -> None:
+    """Nobody else can see them, so nobody else could rename one, pause it or give it another proxy."""
+    shared = hub.account("Team key", provider=KEY_PROVIDER)
+    for role in ("member", "viewer"):
+        add_member(hub.app, hub.workspace_id, f"{role}@example.com", role)
+        login_as(hub.client, f"{role}@example.com")
+        user_id = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
+        here = hub.computer(role, owner_id=user_id, embedded=False)
+        mine = hub.account("Mine", computer=here, owner_id=user_id)
+        path, ids = f"/accounts/{mine}", [str(mine), str(shared)]
+        secret = {"secret": "JBSWY3DPEHPK3PXP"}
+        asked: list[tuple[str, str, Any]] = [
+            ("PATCH", path, {"name": "Renamed"}),
+            ("PUT", f"{path}/otp", secret),
+            ("POST", f"{path}/otp/code", None),
+            ("DELETE", f"{path}/otp", None),
+            ("POST", f"{path}/refresh", None),
+        ]
+        if role == "viewer":
+            for method, address, body in [*asked, ("DELETE", path, None)]:
+                assert hub.refused(method, address, json=body)["code"] == "permission_denied", address
+            refused = hub.refused("POST", "/accounts/batch", json={"ids": ids, "action": "pause"})
+            assert refused["code"] == "permission_denied"
+            continue
+        for method, address, body in asked:
+            hub.call(method, address, json=body)
+        for method, address, body in asked:  # the workspace's own are for admins, as before
+            refused = hub.refused(method, address.replace(str(mine), str(shared)), json=body)
+            assert refused["code"] == "permission_denied", address
+        done = hub.call("POST", "/accounts/batch", json={"ids": ids, "action": "pause"})
+        assert done["done"] == [str(mine)]
+        assert [(s["id"], s["reason"]["code"]) for s in done["skipped"]] == [
+            (str(shared), "permission_denied")
+        ]
+        assert hub.row(mine).paused and hub.row(mine).name == "Renamed" and not hub.row(shared).paused
+        for manage in (("POST", f"{path}/default"), ("GET", "/accounts/export")):
+            assert hub.refused(*manage)["code"] == "permission_denied"
+        hub.call("DELETE", path, status=204)
+
+
 def test_another_workspace_sees_nothing(hub: Hub) -> None:
     account = hub.account()
     hub.client.post(

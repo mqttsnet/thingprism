@@ -46,6 +46,8 @@ router = APIRouter(
 Reader = Annotated[WorkspaceContext, Depends(require_permission("accounts.read"))]
 User = Annotated[WorkspaceContext, Depends(require_permission("accounts.use"))]
 Manager = Annotated[WorkspaceContext, Depends(require_permission("accounts.manage"))]
+"""What the workspace has. Routes about one account take ``User``: the service asks whose account it is
+(``require_change``)."""
 
 
 def _box(request: Request) -> SecretBox:
@@ -91,7 +93,7 @@ def create_account(data: AccountIn, ctx: Manager, session: DB, box: Box, request
 
 @router.post("/accounts/batch", operation_id="batchAccounts")
 def batch_accounts(
-    data: AccountBatch, ctx: Manager, session: DB, box: Box, request: Request
+    data: AccountBatch, ctx: User, session: DB, box: Box, request: Request
 ) -> AccountBatchResult:
     """The same change for many accounts. Each stands for itself: what cannot be done is listed."""
     return batch.run(session, ctx, data, box, outbound=request.app.state.outbound)
@@ -128,19 +130,19 @@ def get_account(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountOut:
 
 @router.patch("/accounts/{account_id}", operation_id="updateAccount")
 def update_account(
-    account_id: uuid.UUID, data: AccountUpdate, ctx: Manager, session: DB, box: Box
+    account_id: uuid.UUID, data: AccountUpdate, ctx: User, session: DB, box: Box
 ) -> AccountOut:
     return service.update(session, ctx, account_id, data, box)
 
 
 @router.delete("/accounts/{account_id}", status_code=204, operation_id="deleteAccount")
-def delete_account(account_id: uuid.UUID, ctx: Manager, session: DB) -> None:
+def delete_account(account_id: uuid.UUID, ctx: User, session: DB) -> None:
     """The whole account with all of its logins, here and on its computer. Cannot be undone."""
     service.delete(session, ctx, account_id)
 
 
 @router.delete("/accounts/{account_id}/login", status_code=204, operation_id="deleteLogin")
-def delete_login(account_id: uuid.UUID, ctx: Manager, session: DB) -> None:
+def delete_login(account_id: uuid.UUID, ctx: User, session: DB) -> None:
     """Only this login of the account."""
     service.delete_login(session, ctx, account_id)
 
@@ -210,12 +212,12 @@ def cancel_sign_in(sign_in_id: uuid.UUID, ctx: User, session: DB) -> None:
 
 
 @router.put("/accounts/{account_id}/otp", operation_id="saveOtp")
-def save_otp(account_id: uuid.UUID, data: OtpIn, ctx: Manager, session: DB, box: Box) -> AccountOut:
+def save_otp(account_id: uuid.UUID, data: OtpIn, ctx: User, session: DB, box: Box) -> AccountOut:
     return codes.save(session, ctx, account_id, data.secret, box)
 
 
 @router.delete("/accounts/{account_id}/otp", operation_id="deleteOtp")
-def delete_otp(account_id: uuid.UUID, ctx: Manager, session: DB) -> AccountOut:
+def delete_otp(account_id: uuid.UUID, ctx: User, session: DB) -> AccountOut:
     return codes.remove(session, ctx, account_id)
 
 
