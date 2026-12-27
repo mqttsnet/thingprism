@@ -25,6 +25,7 @@ class Registry:
         self._lock = threading.Lock()
         self._found: dict[str, Provider] | None = None
         self._problems: dict[str, str] = {}
+        self._custom: dict[str, Provider] = {}
 
     def vendor_ids(self) -> list[str]:
         """The folders that claim to be a vendor, loaded or not."""
@@ -64,7 +65,17 @@ class Registry:
         return [p for p in providers if p.descriptor.kind in wanted]
 
     def get(self, provider_id: str) -> Provider | None:
-        return self._load().get(provider_id)
+        return self._load().get(provider_id) or self._custom.get(provider_id)
+
+    def add_custom(self, provider: Provider) -> None:
+        """A tool the user added by a command (``common/custom_tool.py``). ``get`` finds it, ``all`` does not
+        list it: it belongs to one computer, and who asks for it has to be allowed to use that."""
+        if not provider.id.startswith("custom:"):
+            raise ValueError(f"{provider.id} is not the id of a custom tool")
+        self._custom[provider.id] = provider
+
+    def forget_custom(self, provider_id: str) -> None:
+        self._custom.pop(provider_id, None)
 
     def problems(self) -> dict[str, str]:
         """Vendor id -> why it is missing. For the diagnostics page."""

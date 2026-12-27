@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 FOLDER = Path(os.environ["FAKE_TOOLS"])
 SHOWN = ("CODEX_HOME", "CODEX_SQLITE_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "GROK_HOME", "HOME",
-         "TZ", "LANG", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "BROWSER")  # fmt: skip
+         "TZ", "LANG", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "BROWSER", "MY_AGENT_HOME")  # fmt: skip
 SECRET = "fake-secret-token"
 """Stands for a token. The same as in ``__init__``, which these scripts cannot import."""
 

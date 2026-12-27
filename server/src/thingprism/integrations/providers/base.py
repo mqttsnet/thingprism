@@ -56,7 +56,7 @@ class LoginMethod(enum.StrEnum):
     EXISTING = "existing"
     """The sign-in that is already on this computer, used where it is."""
     APP = "app"
-    """In the desktop app's own window."""
+    """In the tool's own window, after it has opened."""
     WINDOW = "window"
     """On the official page, in this account's own web view."""
 
@@ -530,6 +530,9 @@ class Provider:
     cli: CliProgram | None = None
     desktop: DesktopProgram | None = None
     isolation: Isolation | None = None
+    tells_identity: bool = True
+    """Whether ``isolation.identity`` can say who is signed in. If not, nothing is compared before a start,
+    and the window does not claim to be verified."""
     sign_in: SignIn | None = None
     launch: Launch | None = None
     conversations: Conversations | None = None

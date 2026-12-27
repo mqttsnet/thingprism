@@ -246,6 +246,42 @@
     "params": [],
     "text": "只能复制同一台电脑上同一个工具的窗口"
   },
+  "custom_bad_variable": {
+    "params": [],
+    "text": "变量名只能有字母、数字和下划线，不能用数字开头"
+  },
+  "custom_command_unclear": {
+    "params": [],
+    "text": "看不懂这条命令，请检查引号，只写程序和参数"
+  },
+  "custom_gone": {
+    "params": [],
+    "text": "这个工具不存在"
+  },
+  "custom_in_use": {
+    "params": [
+      "name"
+    ],
+    "text": "还有账号在用「{name}」，先删除这些账号"
+  },
+  "custom_not_absolute": {
+    "params": [],
+    "text": "请写程序的名字，或者从头写完整的路径"
+  },
+  "custom_owner_only": {
+    "params": [],
+    "text": "只有这台电脑的主人能添加或修改自定义工具"
+  },
+  "custom_too_many": {
+    "params": [
+      "limit"
+    ],
+    "text": "一台电脑最多 {limit} 个自定义工具"
+  },
+  "custom_variable_taken": {
+    "params": [],
+    "text": "这个变量有别的用途，不能用来放账号数据，请看这个工具的说明书"
+  },
   "default_not_possible": {
     "params": [],
     "text": "只有工作用的账号可以设为默认"
@@ -629,6 +665,18 @@
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
   },
+  "hint/keep_close_first": {
+    "params": [],
+    "text": "关掉窗口，再存一次"
+  },
+  "hint/keep_exists": {
+    "params": [],
+    "text": "换一个名字再存"
+  },
+  "hint/keep_failed": {
+    "params": [],
+    "text": "换一个位置再存"
+  },
   "hint/key_rejected": {
     "params": [],
     "text": "换一个 API Key"
@@ -789,6 +837,10 @@
     "params": [],
     "text": "看看新账号为什么没有打开，再试一次"
   },
+  "hint/temporary_open": {
+    "params": [],
+    "text": "关掉窗口再试一次"
+  },
   "hint/terminal_not_allowed": {
     "params": [],
     "text": "在「系统设置 → 隐私与安全性 → 自动化」里打开，或者换一个终端"
@@ -941,6 +993,12 @@
     "params": [],
     "text": "正在用"
   },
+  "instance.temporary_gone": {
+    "params": [
+      "name"
+    ],
+    "text": "临时窗口「{name}」到期，已经删除"
+  },
   "instance_gone": {
     "params": [],
     "text": "这个窗口不存在"
@@ -980,6 +1038,26 @@
   "its_turn": {
     "params": [],
     "text": "轮到它了"
+  },
+  "keep_bad_path": {
+    "params": [],
+    "text": "这个位置不能用，请填完整的文件夹路径"
+  },
+  "keep_close_first": {
+    "params": [],
+    "text": "要存到这里，得先关掉正在用它的窗口"
+  },
+  "keep_exists": {
+    "params": [],
+    "text": "那里已经有同名的文件夹或文件，请换个名字"
+  },
+  "keep_failed": {
+    "params": [],
+    "text": "没有存过去，可能是空间不够或没有权限；临时文件夹还在"
+  },
+  "keep_no_parent": {
+    "params": [],
+    "text": "上一级文件夹不存在，请先建好它"
   },
   "key_rejected": {
     "params": [],
@@ -1279,6 +1357,16 @@
       "pool"
     ],
     "text": "号池「{pool}」换到了「{after}」"
+  },
+  "note_temporary_goes": {
+    "params": [
+      "name"
+    ],
+    "text": "临时窗口「{name}」明天会删除"
+  },
+  "note_temporary_keep": {
+    "params": [],
+    "text": "想留下里面的文件，打开它的菜单，选「存到文件夹」"
   },
   "note_update": {
     "params": [
@@ -1921,6 +2009,18 @@
     "params": [],
     "text": "代理能连上，但经过它连不上外网"
   },
+  "temporary_empty": {
+    "params": [],
+    "text": "这个临时窗口还没有打开过，没有东西可以存"
+  },
+  "temporary_gone": {
+    "params": [],
+    "text": "这个临时文件夹已经不在了"
+  },
+  "temporary_open": {
+    "params": [],
+    "text": "还有窗口在用这个临时文件夹，先关掉它"
+  },
   "terminal_not_allowed": {
     "params": [],
     "text": "系统不允许 ThingPrism 控制这个终端"
@@ -2360,6 +2460,10 @@
     "params": [],
     "text": "这个窗口还开着，请先关掉"
   },
+  "window_is_temporary": {
+    "params": [],
+    "text": "临时窗口不能直接换文件夹，先把它存到别处"
+  },
   "window_no_account": {
     "params": [],
     "text": "这个窗口还没有绑定账号"
@@ -2387,6 +2491,10 @@
   "window_not_shown": {
     "params": [],
     "text": "一直没有出现窗口，请看看终端或系统有没有在等你确认"
+  },
+  "window_not_temporary": {
+    "params": [],
+    "text": "这个窗口不是临时窗口，文件夹本来就是你的"
   },
   "window_unknown": {
     "params": [],

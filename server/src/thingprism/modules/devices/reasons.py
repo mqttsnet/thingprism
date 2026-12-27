@@ -2,6 +2,7 @@
 
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.trace import register_hints
+from thingprism.runner import reasons as _of_computers  # noqa: F401 - what the computers themselves say
 
 __all__ = ["reason"]
 
@@ -15,6 +16,9 @@ register_reasons(
         "device_no_route": "不在同一个网络",
         "device_route_off": "没有开启",
         "device_newer": "「{name}」上的 ThingPrism 版本不一样，请更新到同一个版本",
+        "custom_owner_only": "只有这台电脑的主人能添加或修改自定义工具",
+        "custom_too_many": "一台电脑最多 {limit} 个自定义工具",
+        "custom_in_use": "还有账号在用「{name}」，先删除这些账号",
     }
 )
 register_hints(

@@ -11,6 +11,7 @@ do something on it, and every action goes through it. The computer checks once m
 
 import logging
 import threading
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
@@ -24,15 +25,20 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
-from thingprism.core.errors import Conflict, Forbidden, NotFound
+from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import LogEvent, current_trace_id, deliver
+from thingprism.integrations.providers.base import Provider
+from thingprism.integrations.providers.common.custom_tool import provider_id
+from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Ask, Command, CommandResult, Happened, Hello, Kind, RunState, Work
 
-from .models import Device, DeviceCommand
+from .known_tools import custom_tools
+from .known_tools import learn_custom_tools as learn_custom_tools
+from .models import Device, DeviceCommand, DeviceCustomTool
 from .reasons import reason
 from .schemas import (
     DeviceAllow,
@@ -49,8 +55,13 @@ log = logging.getLogger("thingprism.devices")
 ONLINE_WITHIN = timedelta(seconds=75)
 """A runner asks for work at least every half minute."""
 SHORT, LONG = timedelta(minutes=3), timedelta(days=60)
+MUST_HAPPEN = (Kind.FORGET_ACCOUNT, Kind.FORGET_WINDOW, Kind.FORGET_FOLDER)
+"""Whenever the computer is next switched on. What is asked for is gone from here already."""
+AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK)
+"""Somebody waits for the answer, see ``ask``."""
+ASK_SECONDS = 25.0
 WAITS: dict[str, timedelta] = {
-    Kind.FORGET_ACCOUNT: LONG,  # must happen, whenever the computer is next switched on
+    **dict.fromkeys(MUST_HAPPEN, LONG),
     Kind.SWITCH: timedelta(minutes=20),  # waits for the step the tool is in
     Kind.SIGN_IN: timedelta(minutes=15),
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first
@@ -65,6 +76,10 @@ class Accounts(Protocol):
     """What this module asks about accounts, filled in by the accounts module."""
 
     def count(self, session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]: ...
+
+    def uses_provider(self, session: Session, workspace_id: uuid.UUID, provider: str) -> bool:
+        """Whether there are accounts of this provider. Its tool cannot be removed then."""
+        ...
 
 
 ResultHandler = Callable[[Session, Device, str | None, dict[str, Any]], None]
@@ -86,6 +101,10 @@ def configure(*, box: SecretBox) -> None:
 def connect_accounts(accounts: Accounts) -> None:
     global _accounts
     _accounts = accounts
+
+
+def uses_provider(session: Session, workspace_id: uuid.UUID, provider: str) -> bool:
+    return _accounts is not None and _accounts.uses_provider(session, workspace_id, provider)
 
 
 def on_result(kind: str) -> Callable[[ResultHandler], ResultHandler]:
@@ -374,14 +393,59 @@ def send(
     )
     session.add(command)
     session.flush()
-    # Programs the user pointed at go along with everything, since any command may need one.
+    # Programs the user pointed at go along with everything, since any command may need one; and so do
+    # the tools they added, which the computer knows from nowhere else.
     whole = Command(
         id=command.id, kind=Kind(kind), ref=ref, trace_id=command.trace_id, workspace_id=row.workspace_id,
-        payload={**payload, "tool_paths": dict(row.tool_paths)},
+        payload={
+            **payload,
+            "tool_paths": dict(row.tool_paths),
+            "custom_tools": [t.model_dump(mode="json") for t in custom_tools(session, device_id)],
+        },
     )  # fmt: skip
     command.payload_sealed = _seal(whole, command.id)
     _ring_after_commit(session, device_id)
     return command.id
+
+
+def custom_providers(session: Session, ctx: WorkspaceContext) -> list[Provider]:
+    """Tools added by a command, on the computers this member may use."""
+    rows = session.scalars(
+        select(DeviceCustomTool)
+        .where(
+            DeviceCustomTool.workspace_id == ctx.workspace_id,
+            DeviceCustomTool.device_id.in_(usable_by(session, ctx)),
+        )
+        .order_by(DeviceCustomTool.name)
+    )
+    found = [registry.get(provider_id(row.id)) for row in rows]
+    return [provider for provider in found if provider is not None]
+
+
+def ask(
+    session: Session, device_id: uuid.UUID, kind: Kind, payload: dict[str, Any], ref: str | None = None
+) -> dict[str, Any]:
+    """Ask a computer and wait for its answer: a dialog is open and shows it at once. Only for kinds in
+    ``AWAITED``, and only for what takes a moment. What has to be written down goes into an ``on_result``
+    function all the same, since the answer may come after nobody waits any longer."""
+    require_online(session, device_id)
+    command_id = send(session, device_id, kind, payload, ref)
+    session.commit()  # the computer sees the command only now
+    deadline = time.monotonic() + ASK_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        command = session.get(DeviceCommand, command_id, populate_existing=True)
+        if command is None:
+            break
+        if command.finished_at is not None and command.answers:
+            result = command.answers[-1]
+            session.commit()
+            if result.get("reason"):
+                raise AppError.because(Reason.model_validate(result["reason"]))
+            return result
+        session.commit()  # SQLite: do not hold on to an old view of the data
+    row = session.get(Device, device_id)
+    raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?"))
 
 
 _TO_RING = "thingprism.devices.ring"
@@ -466,8 +530,8 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
     if device is None:
         return
     content = result.result or _failed_shape(row.kind, result.reason)
-    if row.kind == Kind.CANDIDATES:
-        row.answers = [content]  # someone is waiting for it in ``tools.py``
+    if row.kind in AWAITED:
+        row.answers = [content]
     for handler in _results.get(row.kind, ()):
         try:
             with session.begin_nested():
@@ -528,7 +592,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
             select(DeviceCommand).where(DeviceCommand.device_id == device_id, DeviceCommand.state == "sent")
         )
         for command in taken.all():
-            if command.kind == Kind.FORGET_ACCOUNT:
+            if command.kind in MUST_HAPPEN:
                 command.state = "queued"
                 continue
             command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""

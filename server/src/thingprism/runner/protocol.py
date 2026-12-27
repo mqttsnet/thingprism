@@ -40,9 +40,14 @@ class Kind(enum.StrEnum):
     ACTION = "action"
     FORGET_ACCOUNT = "forget_account"
     FORGET_WINDOW = "forget_window"
+    KEEP_FOLDER = "keep_folder"
+    """Move a temporary window's folder to where the user wants it."""
+    FORGET_FOLDER = "forget_folder"
     TOOLKIT_SCAN = "toolkit_scan"
     TOOLKIT_APPLY = "toolkit_apply"
     PROXY_CHECK = "proxy_check"
+    CUSTOM_CHECK = "custom_check"
+    """Look for the program of a tool the user wants to add."""
 
 
 class ProxySpec(BaseModel):
@@ -89,6 +94,8 @@ class LaunchSpec(ToolSpec):
     copy_from: str | None = None
     """``<instance id>/<account id>`` of the window whose settings are copied; None: the original's."""
     working_dir: str
+    """Empty for a temporary window: the computer makes the folder and tells where it is."""
+    temporary: bool = False
     args: str = ""
     terminal: str | None = None
     share: bool = True
@@ -116,6 +123,7 @@ class RunState(BaseModel):
     started_at: datetime
     ended_at: datetime | None = None
     exit_code: int | None = None
+    working_dir: str | None = None
     conversation_id: str | None = None
     activity: Activity = Activity.UNKNOWN
     verified: bool = False

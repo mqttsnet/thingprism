@@ -88,7 +88,8 @@ def spec(
         open_mode=row.open_mode,  # type: ignore[arg-type]
         space=row.space,  # type: ignore[arg-type]
         copy_from=f"{copied.id}/{copied.active_account_id or ''}" if copied is not None else None,
-        working_dir=row.working_dir,
+        working_dir="" if row.temporary else row.working_dir,
+        temporary=row.temporary,
         args=row.args,
         terminal=row.terminal,
         share=row.share,

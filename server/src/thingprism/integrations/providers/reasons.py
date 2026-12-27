@@ -11,6 +11,10 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "custom_command_unclear": "看不懂这条命令，请检查引号，只写程序和参数",
+        "custom_not_absolute": "请写程序的名字，或者从头写完整的路径",
+        "custom_bad_variable": "变量名只能有字母、数字和下划线，不能用数字开头",
+        "custom_variable_taken": "这个变量有别的用途，不能用来放账号数据，请看这个工具的说明书",
         "tool_not_found": "这台电脑上没有找到 {tool}",
         "tool_not_started": "{tool} 没有启动成功，请重新安装它再试",
         "tool_timeout": "{tool} 没有回应，请稍后再试",

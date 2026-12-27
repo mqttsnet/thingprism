@@ -27,6 +27,7 @@ from thingprism.integrations.providers.base import (
     ToolFailed,
     Usage,
 )
+from thingprism.integrations.providers.common.custom_tool import CommandUnclear, CustomTool, build
 from thingprism.integrations.providers.common.files import read_json, write_json
 from thingprism.integrations.providers.registry import Registry, registry
 
@@ -93,14 +94,18 @@ class Host:
             Kind.ACTION: self._action,
             Kind.FORGET_ACCOUNT: self._forget,
             Kind.FORGET_WINDOW: self._forget_window,
+            Kind.KEEP_FOLDER: self._keep_folder,
+            Kind.FORGET_FOLDER: self._forget_folder,
             Kind.TOOLKIT_SCAN: self._toolkit,
             Kind.TOOLKIT_APPLY: self._toolkit,
             Kind.PROXY_CHECK: self._proxy_check,
+            Kind.CUSTOM_CHECK: self._custom_check,
         }
 
     def handle(self, command: Command, reply: Reply) -> None:
         """Do it and answer. Never raises."""
         try:
+            self._learn(command.payload.get("custom_tools") or [])
             self._doing[command.kind](command, reply)
         except AlreadyTold:
             pass
@@ -120,6 +125,21 @@ class Host:
             trace_id=command.trace_id, workspace_id=command.workspace_id, detail={"kind": command.kind},
         )  # fmt: skip
         reply(failure(why), ok=False, reason=why)
+
+    def _learn(self, tools_of_the_user: list[Any]) -> None:
+        """Tools the user added by a command: this computer knows them only from who asks."""
+        system = self.machine().system
+        for each in tools_of_the_user:
+            self.vendors.add_custom(build(CustomTool.model_validate(each), system))
+
+    def _custom_check(self, command: Command, reply: Reply) -> None:
+        """Whether the program is there. It is not started: nobody knows what it would do."""
+        machine = self.machine()
+        try:
+            provider = build(CustomTool.model_validate(command.payload["tool"]), machine.system)
+        except CommandUnclear as exc:
+            raise ToolFailed(reason(exc.code)) from None
+        reply({"ok": True, "path": str(tools.locate(provider, OpenMode.CLI, machine))})
 
     # ------------------------------------------------------------ what is here
 
@@ -209,11 +229,11 @@ class Host:
 
     def _stop(self, command: Command, reply: Reply) -> None:
         with _trace(command, "instance.device", "在这台电脑上关闭窗口"):
-            state = self.supervisor.stop(uuid.UUID(str(command.payload["instance_id"])))
+            state = self.supervisor.stop(_instance(command))
         reply({"run": state.model_dump(mode="json")}, ok=state.state == "ended", reason=state.reason)
 
     def _focus(self, command: Command, reply: Reply) -> None:
-        record = self.supervisor.running(uuid.UUID(str(command.payload["instance_id"])))
+        record = self.supervisor.running(_instance(command))
         if not bring_to_front(record.process.pid, self.machine().system):
             raise ToolFailed(reason("window_not_raised"))
         reply({"ok": True})
@@ -300,10 +320,20 @@ class Host:
         reply({"ok": True})
 
     def _forget_window(self, command: Command, reply: Reply) -> None:
-        instance_id = str(uuid.UUID(str(command.payload["instance_id"])))
+        instance_id = str(_instance(command))
         for key in list(self.profiles.all("window")):
             if key.startswith(window_key(instance_id, "")):
                 self.profiles.remove("window", key)
+        reply({"ok": True})
+
+    def _keep_folder(self, command: Command, reply: Reply) -> None:
+        with _trace(command, "instance.keep", "把临时文件夹存到别处"):
+            kept = self.supervisor.keep_folder(_instance(command), str(command.payload["path"]))
+        reply({"path": str(kept)})
+
+    def _forget_folder(self, command: Command, reply: Reply) -> None:
+        with _trace(command, "instance.forget", "删除临时文件夹"):
+            self.supervisor.forget_folder(_instance(command))
         reply({"ok": True})
 
     # ------------------------------------------------------------ done by other modules' code
@@ -352,6 +382,10 @@ def failure(why: Reason) -> dict[str, Any]:
         "ok": False, "state": "failed", "reason": told, "error": told, "windows": [], "source": "device",
         "observed_at": utcnow().isoformat(),
     }  # fmt: skip
+
+
+def _instance(command: Command) -> uuid.UUID:
+    return uuid.UUID(str(command.payload["instance_id"]))
 
 
 def _trace(command: Command, name: str, text: str) -> AbstractContextManager[Trace]:

@@ -16,6 +16,7 @@ from .schemas import (
     InstanceCreate,
     InstanceOut,
     InstanceUpdate,
+    KeepIn,
     ResumeIn,
     StoppedAll,
     SwitchIn,
@@ -94,6 +95,13 @@ def focus_instance(ctx: User, session: DB, instance_id: uuid.UUID) -> None:
 def duplicate_instance(ctx: User, session: DB, instance_id: uuid.UUID) -> InstanceOut:
     row = service.windows.duplicate(session, ctx, instance_id)
     return service.windows.read(session, ctx, row.id)
+
+
+@router.post("/instances/{instance_id}/keep", operation_id="keepTemporaryInstance")
+def keep_temporary_instance(ctx: User, session: DB, instance_id: uuid.UUID, data: KeepIn) -> InstanceOut:
+    """Move a temporary window's folder to a place of its own. From then on it is a window like others."""
+    service.temporary.keep(session, ctx, instance_id, data.path)
+    return service.windows.read(session, ctx, instance_id)
 
 
 @router.post("/instances/{instance_id}/verify", operation_id="verifyInstance")

@@ -45,6 +45,7 @@ from .preparing import Preparer, Ready, check_identity, split_args
 from .process import Known, ProcessId
 from .records import Record, Records, without_secrets
 from .spaces import Say, Spaces, desktop_of
+from .temporary import TemporaryFolders, expanded
 
 log = logging.getLogger("thingprism.runner")
 STEP_POLL_SECONDS = 0.5
@@ -79,6 +80,7 @@ class Supervisor:
         self.run_folder = self.profiles.run
         self.records = Records(self.run_folder)
         self.spaces = Spaces(self.profiles, self.records, preparer.registry)
+        self.temporary = TemporaryFolders(self.profiles, self.works_in)
         self._open_terminal = open_terminal
         self._start_app = start_app
         self._now = now
@@ -91,6 +93,7 @@ class Supervisor:
         with self._acting(spec.instance_id), _trace("instance.start", "打开窗口", spec) as t:
             t.step("check", "看看这个窗口是不是已经开着")
             self._not_open(spec.instance_id)
+            spec = self._placed(spec)
             ready = self._prepare(spec, t)
             try:
                 return self._open(spec, ready, t, say)
@@ -111,6 +114,7 @@ class Supervisor:
         when it is gone and could not be opened again (``switch_lost``)."""
         with self._acting(spec.to.instance_id), _trace("instance.switch", "换账号", spec.to) as t:
             record = self.running(spec.to.instance_id)
+            spec = spec.model_copy(update={"to": self._placed(spec.to), "back": self._placed(spec.back)})
             ready = self._prepare(spec.to, t)
             try:
                 conversation = self._conversation_to_keep(record, ready, spec, t)
@@ -132,6 +136,29 @@ class Supervisor:
                     return self._back(spec, conversation or record.conversation_id, exc.reason, t)
             finally:
                 ready.release()
+
+    def keep_folder(self, instance_id: uuid.UUID, target: str) -> Path:
+        """Move a temporary window's folder. A window that is open there goes on working in it."""
+        with self._acting(instance_id):
+            kept = self.temporary.keep(instance_id, target, self.preparer.machine().home)
+            record = self.records.get(instance_id)
+            if record is not None:
+                place = {"working_dir": str(kept)}
+                spec = record.spec.model_copy(update={**place, "temporary": False})
+                self.records.put(record.model_copy(update={**place, "spec": spec}))
+            return kept
+
+    def forget_folder(self, instance_id: uuid.UUID) -> bool:
+        with self._acting(instance_id):
+            return self.temporary.remove(instance_id)
+
+    def _placed(self, spec: LaunchSpec) -> LaunchSpec:
+        """With the folder as this computer writes it. The server is told and keeps that."""
+        if spec.temporary:
+            folder = self.temporary.get(spec.instance_id, spec.account.provider)
+        else:
+            folder = expanded(spec.working_dir, self.preparer.machine().home)
+        return spec.model_copy(update={"working_dir": str(folder)})
 
     def _back(self, spec: SwitchSpec, conversation: str | None, why: Reason, t: Trace) -> Switched:
         back = spec.back.model_copy(update={"resume": conversation, "run_id": uuid.uuid4()})
@@ -217,6 +244,12 @@ class Supervisor:
         """Whether a window works with this directory, or may."""
         return any(self._maybe_open(r) for r in self.records.all() if r.home == str(home))
 
+    def works_in(self, folder: Path) -> bool:
+        """Whether a window is open in this folder or below it, or may be."""
+        return any(
+            self._maybe_open(r) for r in self.records.all() if Path(r.working_dir).is_relative_to(folder)
+        )
+
     @staticmethod
     def _maybe_open(record: Record) -> bool:
         return processes.state(record.process) is not Known.GONE
@@ -258,6 +291,8 @@ class Supervisor:
         try:
             links = [f"{note.name}: {note.what}" for note in ready.notes]
             t.note("准备好了", program=str(ready.program), proxy=ready.relay is not None, links=links)
+            if ready.relay is not None and spec.open_mode is OpenMode.DESKTOP:
+                t.note("这个窗口开着时，本机其他程序也能使用它的代理", level="warn")
             if self._can_check(spec, ready):
                 t.step("identity", "核对登录的是不是这个账号")
                 isolation = ready.provider.isolation
@@ -276,7 +311,8 @@ class Supervisor:
         its window data can only be looked at after it has opened."""
         desktop = desktop_of(spec, ready)
         return (
-            not spec.account.api_key
+            ready.provider.tells_identity
+            and not spec.account.api_key
             and not (desktop and desktop.sign_in_in_window_data)
             and bool(ready.asker)
         )
