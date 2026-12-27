@@ -72,6 +72,7 @@ def out(
         terminal=row.terminal,
         share=row.share,
         state=state,
+        state_since=row.state_since,
         state_reason=why,
         fix=fix_for(why.code) if why is not None else None,
         verified=row.verified,

@@ -48,6 +48,7 @@ class InstanceOut(BaseModel):
     state: InstanceState
     """``waiting``: the tool waits for the user to approve something. ``unknown``: its computer cannot
     be reached; nothing is ended or deleted because of that."""
+    state_since: datetime | None
     state_reason: Reason | None
     fix: Fix | None
     """What the button beside the reason does."""

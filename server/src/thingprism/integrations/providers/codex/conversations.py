@@ -24,6 +24,8 @@ ENDED = frozenset({"task_complete", "turn_complete", "turn_aborted"})
 
 
 class CodexConversations:
+    tells = frozenset({Activity.BUSY, Activity.IDLE})
+
     def recent(self, call: ToolCall, limit: int) -> list[Conversation]:
         try:
             with AppServer(call) as server:

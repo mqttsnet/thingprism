@@ -22,6 +22,7 @@ from thingprism.modules.folders import service as folders
 from thingprism.modules.pools import service as pools
 from thingprism.runner.protocol import Kind, RunState
 
+from . import counting, watching
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import Switching
@@ -146,6 +147,7 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
     if plan.rebind:
         row.pool_id = plan.pool_id
         row.account_id = None if plan.pool_id is not None else plan.account_id
+    watching.switched(session, row, from_account, plan.reason)
     _tell(row, "instance.switch", f"「{row.name}」换好了账号")
     if row.pool_id is not None:
         pools.record_switch(
@@ -263,6 +265,8 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     if now.state == "unknown":
         row.state, row.state_reason = "unknown", told
         return
+    if row.activity == "busy" and now.activity != "busy":
+        counting.read_now(session, row)  # an answer is finished, and its tokens are in the tool's file
     row.state, row.activity = "waiting" if now.activity == "waiting" else "running", now.activity.value
     row.conversation_id = now.conversation_id or row.conversation_id
     row.last_used_at = utcnow()

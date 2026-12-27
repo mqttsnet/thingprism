@@ -4758,6 +4758,8 @@ export interface components {
              */
             state: "stopped" | "preparing" | "launching" | "running" | "waiting" | "switching" | "stopping" | "failed" | "unknown";
             state_reason: components["schemas"]["Reason"] | null;
+            /** State Since */
+            state_since: string | null;
             /** Temporary */
             temporary: boolean;
             /** Temporary Until */

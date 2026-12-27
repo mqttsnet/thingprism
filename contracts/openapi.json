@@ -4304,6 +4304,18 @@
               }
             ]
           },
+          "state_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Since"
+          },
           "temporary": {
             "title": "Temporary",
             "type": "boolean"
@@ -4370,6 +4382,7 @@
           "terminal",
           "share",
           "state",
+          "state_since",
           "state_reason",
           "fix",
           "verified",
