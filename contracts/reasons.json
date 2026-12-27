@@ -964,6 +964,10 @@
     "params": [],
     "text": "退出其他窗口之后再试一次；登录好以后就能同时打开几个"
   },
+  "hint/page_not_opened": {
+    "params": [],
+    "text": "再试一次；还不行就导出日志"
+  },
   "hint/paste_code_refused": {
     "params": [],
     "text": "重新开始登录，整段复制验证码"
@@ -1575,7 +1579,7 @@
   },
   "not_found": {
     "params": [],
-    "text": "工作区不存在"
+    "text": "不存在"
   },
   "not_in_pool": {
     "params": [],
@@ -1830,6 +1834,22 @@
   "page.device": {
     "params": [],
     "text": "在这台电脑上打开网页"
+  },
+  "page_none": {
+    "params": [],
+    "text": "这个账号没有可以打开的官网页面"
+  },
+  "page_not_open": {
+    "params": [],
+    "text": "这个页面没有打开"
+  },
+  "page_not_opened": {
+    "params": [],
+    "text": "页面没有打开，请再试一次"
+  },
+  "page_private": {
+    "params": [],
+    "text": "这个页面是别人登录的，只有本人能打开"
   },
   "page_signed_out": {
     "params": [],
@@ -2906,6 +2926,13 @@
   "waiting_backup": {
     "params": [],
     "text": "备用"
+  },
+  "web.open": {
+    "params": [
+      "name",
+      "site"
+    ],
+    "text": "打开「{name}」的{site}"
   },
   "window_already_open": {
     "params": [],

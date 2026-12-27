@@ -17,11 +17,13 @@ Changing this file affects every vendor: add fields with defaults, do not change
 from __future__ import annotations
 
 import enum
+import fnmatch
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -497,6 +499,59 @@ class Usage(Protocol):
     def read(self, home: Path, cursor: Mapping[str, Any], limit: int) -> UsageBatch: ...
 
 
+# ------------------------------------------------------------------ official pages
+
+
+class PageReading(BaseModel):
+    """What an official page showed at one moment, noted by the shell or the remote browser with one
+    fixed script for all sites. The page is not trusted: everything here is text it could make up."""
+
+    url: str = Field(default="", max_length=2048)
+    """Without its query, which may hold a sign-in code."""
+    sign_in_shown: bool = False
+    """A visible button or link says "sign in"."""
+    composer_shown: bool = False
+    """There is a field to write a message in."""
+    lines: list[str] = Field(default_factory=list, max_length=60)
+    """Visible lines around a match of ``WebPage.quota_near``; nothing else of the page is read."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WebPage:
+    """An official site, shown in a view of its own for every account.
+
+    The site is a stranger: it gets no access to ThingPrism, and may only go to the hosts named here.
+    Who is signed in is told from what it shows, never from a cookie."""
+
+    url: str
+    hosts: tuple[str, ...]
+    """Hosts of the site. Those and everything below them open in the view."""
+    sign_in_hosts: tuple[str, ...] = ()
+    """Where its sign-in happens (its own account service, Google, Apple …). Allowed as well."""
+    signed_out: tuple[str, ...] = ()
+    """Patterns (``fnmatch``) of ``host/path`` that only somebody who is signed out sees."""
+    quota_near: str = ""
+    """A regular expression for a line of the quota. Empty: the site shows none."""
+    parse_quota: Callable[[list[str], datetime], QuotaReading | None] | None = None
+    """Reads the lines around it. None: not recognised, which is unknown and not zero."""
+
+    def signed_in(self, seen: PageReading) -> bool | None:
+        """None: cannot be told from this moment of the page (loading, a dialog, a changed design)."""
+        parts = urlsplit(seen.url)
+        host, address = parts.hostname or "", f"{parts.hostname or ''}{parts.path}"
+        if any(fnmatch.fnmatch(address, p) for p in self.signed_out) or within(host, self.sign_in_hosts):
+            return False
+        if not within(host, self.hosts):
+            return None
+        if seen.sign_in_shown:
+            return False
+        return True if seen.composer_shown else None
+
+
+def within(host: str, hosts: tuple[str, ...]) -> bool:
+    return any(host == h or host.endswith(f".{h}") for h in hosts)
+
+
 # ------------------------------------------------------------------ a vendor's own extras
 
 
@@ -545,6 +600,7 @@ class Provider:
     usage: Usage | None = None
     toolkit: ToolFiles | None = None
     gateway: Upstream | None = None
+    web: WebPage | None = None
     hosts: tuple[str, ...] = ()
     """Official hosts, to see whether a proxy reaches the vendor (a TLS connection, nothing more)."""
     options_model: type[BaseModel] | None = None
@@ -570,7 +626,7 @@ class Provider:
     def supports(self) -> tuple[str, ...]:
         """What the interface may offer, derived from the abilities so the two cannot disagree."""
         can = {
-            "quota": self.quota is not None,
+            "quota": self.quota is not None or bool(self.web and self.web.parse_quota),
             "usage": self.usage is not None,
             "switch": self.launch is not None and self.isolation is not None,
             "resume": self.launch is not None and self.conversations is not None,

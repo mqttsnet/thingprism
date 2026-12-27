@@ -22,6 +22,7 @@ from thingprism.modules.sharing import models as sharing_models
 from thingprism.modules.toolkit import models as toolkit_models
 from thingprism.modules.updates import models as updates_models
 from thingprism.modules.usage import models as usage_models
+from thingprism.modules.webviews import models as webviews_models
 from thingprism.modules.workspace import models as workspace_models
 
 __all__ = [
@@ -44,5 +45,6 @@ __all__ = [
     "toolkit_models",
     "updates_models",
     "usage_models",
+    "webviews_models",
     "workspace_models",
 ]

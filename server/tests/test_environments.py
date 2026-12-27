@@ -174,13 +174,14 @@ def test_only_what_was_tried_is_claimed() -> None:
     assert applies("browser", "macos").timezone and applies("browser", "macos").locale
     assert not applies("browser", "windows").timezone
     assert not applies("browser", "macos").signed_in, "a browser does not say who is signed in"
-    assert not any(applies("embedded", "macos").model_dump().values())
+    embedded = applies("embedded", "macos")
+    assert embedded.signed_in and not (embedded.timezone or embedded.locale or embedded.webrtc)
 
 
 def test_the_engine_that_can_do_what_the_account_needs() -> None:
     both: frozenset[Engine] = frozenset({"embedded", "browser"})
-    assert choose("auto", "macos", both, own_region=True) == "browser"
-    assert choose("auto", "macos", both, own_region=False) == "embedded"
-    assert choose("embedded", "macos", both, own_region=True) == "embedded", "the user's word counts"
-    assert choose("embedded", "macos", frozenset({"browser"}), own_region=False) is None
-    assert choose("auto", "linux", frozenset(), own_region=False) is None
+    assert choose("auto", "macos", both, needs=["timezone"]) == "browser"
+    assert choose("auto", "macos", both) == "embedded"
+    assert choose("embedded", "macos", both, needs=["locale"]) == "embedded", "the user's word counts"
+    assert choose("embedded", "macos", frozenset({"browser"})) is None
+    assert choose("auto", "linux", frozenset()) is None

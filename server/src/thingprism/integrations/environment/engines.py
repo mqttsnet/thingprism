@@ -6,6 +6,7 @@ shows in follow the account. macOS gives an embedded view neither. Chrome on Win
 from the system and from nowhere else.
 """
 
+from collections.abc import Collection
 from typing import Literal
 
 from pydantic import BaseModel
@@ -29,8 +30,9 @@ class Applies(BaseModel):
 
 
 def applies(engine: Engine, system: System) -> Applies:
-    if engine != "browser":
-        return Applies()  # not built yet
+    if engine == "embedded":
+        # WebRTC, location and the local network have not been tried in an embedded view yet.
+        return Applies(locale=system == "windows", window=True, signed_in=True)
     return Applies(
         timezone=system != "windows", locale=True, webrtc=True, geolocation=True, local=True, window=True
     )
@@ -41,14 +43,13 @@ def choose(
     system: System,
     possible: frozenset[Engine],
     *,
-    own_region: bool,
+    needs: Collection[str] = (),
 ) -> Engine | None:
-    """The engine for a page; ``None``: none of the possible ones will do. ``own_region``: the account has
-    a time zone or language other than the computer's, which an engine then has to support."""
+    """The engine for a page; ``None``: none of the possible ones will do. ``needs``: fields of ``Applies``
+    this account relies on. The engine that misses the fewest is taken, the one inside the app first."""
     if wanted != "auto":
         return wanted if wanted in possible else None
     order: tuple[Engine, ...] = ("embedded", "browser")
     able: list[Engine] = [e for e in order if e in possible]
-    if own_region:
-        able.sort(key=lambda e: not (applies(e, system).timezone and applies(e, system).locale))
+    able.sort(key=lambda e: sum(not getattr(applies(e, system), need) for need in needs))
     return able[0] if able else None

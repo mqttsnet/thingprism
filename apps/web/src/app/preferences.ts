@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, watch, type Ref } from 'vue'
 
 /** Choices about this screen, kept in this browser: they say nothing about the accounts themselves. */
-function stored<T extends string | boolean>(key: string, initial: T): Ref<T> {
+export function stored<T extends string | boolean>(key: string, initial: T): Ref<T> {
   const name = `thingprism.${key}`
   let start = initial
   try {

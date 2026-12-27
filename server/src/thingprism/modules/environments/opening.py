@@ -42,8 +42,6 @@ register_hints(
         "environment_no_engine": ("在这个账号的环境里换一种窗口", None),
     }
 )
-POSSIBLE: frozenset[Engine] = frozenset({"browser"})
-"""``embedded`` joins when the desktop app can show pages itself."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,10 +64,25 @@ def applies_on(engine: Engine | None, device: Device | None) -> Applies:
     return applies(engine, system_of(device)) if engine and device else Applies()
 
 
-def engine_for(
-    settings: EnvironmentSettings, device: Device, region: tuple[str | None, str | None]
-) -> Engine | None:
-    return choose(settings.engine, system_of(device), POSSIBLE, own_region=any(region))
+def engine_for(session: Session, owner: Owner, device: Device, *, native: bool) -> Engine | None:
+    """``native``: whoever asks is the desktop app and can show a page inside its window. What the account
+    relies on decides: a time zone or language of its own, and WebRTC that stays behind its proxy."""
+    settings = choosing.settings_of(session, owner.identity_id)
+    timezone, locale = choosing.region(session, owner.identity_id, owner.proxy_id)
+    needs = {"timezone": bool(timezone), "locale": bool(locale)}
+    needs["webrtc"] = owner.proxy_id is not None and settings.webrtc_proxy_only
+    possible: frozenset[Engine] = frozenset({"browser", "embedded"} if native else {"browser"})
+    return choose(
+        settings.engine, system_of(device), possible, needs=[n for n, wanted in needs.items() if wanted]
+    )
+
+
+def engine_of(session: Session, owner: Owner, device: Device, *, native: bool) -> Engine:
+    """As ``engine_for``. Raises ``Conflict`` when nothing here opens pages as this account is set."""
+    found = engine_for(session, owner, device, native=native)
+    if found is None:
+        raise Conflict.because(reason("environment_no_engine"))
+    return found
 
 
 # ---------------------------------------------------------------- where
@@ -122,8 +135,6 @@ def page_spec(
     if why is not None:
         raise Conflict.because(why)
     region = choosing.region(session, owner.identity_id, owner.proxy_id)
-    if engine_for(settings, device, region) is None:
-        raise Conflict.because(reason("environment_no_engine"))
     place.opened_at = utcnow()
     if owner.proxy_id is not None:
         place.exit_ip = proxies.exit_ip(session, owner.proxy_id) or place.exit_ip
@@ -152,3 +163,16 @@ def accept_exit(session: Session, owner: Owner) -> None:
     rows = select(EnvironmentPlace).where(EnvironmentPlace.identity_id == owner.identity_id)
     for place in session.scalars(rows):
         place.exit_ip = proxies.exit_ip(session, owner.proxy_id) if owner.proxy_id is not None else None
+
+
+def blocked_now(session: Session, owner: Owner) -> Reason | None:
+    """As ``blocked``, for a page that is open already: another address in the same country is told and does
+    not cut anybody off in the middle of something."""
+    settings = choosing.settings_of(session, owner.identity_id)
+    return blocked(session, owner, settings.model_copy(update={"on_ip_change": "tell"}), None)
+
+
+def applies_there(session: Session, engine: str, device_id: uuid.UUID | None) -> Applies:
+    """What an engine really does on this computer."""
+    device = session.get(Device, device_id) if device_id is not None else None
+    return applies_on(engine, device)  # type: ignore[arg-type]

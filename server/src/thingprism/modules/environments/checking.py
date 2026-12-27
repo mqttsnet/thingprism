@@ -71,11 +71,11 @@ def _seen(session: Session, _device: Any, ref: str | None, result: dict[str, Any
 # ---------------------------------------------------------------- what the page shows
 
 
-def out(session: Session, owner: Owner, device: Device | None) -> EnvironmentOut:
+def out(session: Session, owner: Owner, device: Device | None, *, native: bool = False) -> EnvironmentOut:
     settings = choosing.settings_of(session, owner.identity_id)
     region = choosing.region(session, owner.identity_id, owner.proxy_id)
     place = places.place(session, owner.workspace_id, device.id, owner.identity_id) if device else None
-    engine = opening.engine_for(settings, device, region) if device else None
+    engine = opening.engine_for(session, owner, device, native=native) if device else None
     return EnvironmentOut(
         **settings.model_dump(),
         used_timezone=region[0],

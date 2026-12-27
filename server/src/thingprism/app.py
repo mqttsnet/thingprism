@@ -71,6 +71,10 @@ from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
 from thingprism.modules.usage import api as usage_api
+from thingprism.modules.webviews import api as webviews_api
+from thingprism.modules.webviews import service as webviews
+from thingprism.modules.webviews import shell_api as webviews_shell
+from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
 
 log = logging.getLogger("thingprism")
@@ -122,6 +126,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         if settings.embedded_runner:
             workers.append(EmbeddedRunners(session_factory, settings=settings))
+        with session_factory.begin() as session:
+            webviews.after_a_start(session)
         for worker in workers:
             worker.start()
         try:
@@ -129,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             for worker in reversed(workers):
                 worker.stop()
+            page_exits.close_all()
             await app.state.gateway.close()
             app.state.public_mcp.close()
             log_files.remove(technical)
@@ -204,6 +211,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(runner_api.router)
     app.include_router(folders_api.router)  # before /instances/{instance_id}
     app.include_router(instances_api.router)
+    app.include_router(webviews_api.router)
+    app.include_router(webviews_shell.router)
     app.include_router(gateway_api.router)
     app.include_router(gateway_api.protocol)
     app.include_router(toolkit_api.router)
