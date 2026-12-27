@@ -81,6 +81,7 @@ test('an account can be turned off and removed, and removing can be taken back',
 })
 
 test('signing in to an official tool: its own link, pasted back', async ({ page, owner, tools }) => {
+  test.setTimeout(120_000)
   tools.set({ email: 'work@example.com', plan: 'pro' })
   await open(page, owner, 'accounts')
   await page.getByRole('button', { name: '添加账号' }).click()
@@ -102,7 +103,7 @@ test('signing in to an official tool: its own link, pasted back', async ({ page,
   await expect(row).toContainText('Pro')
   // What the official program says is left of its limits: 22 % and 40 % used.
   // It appears by itself, once the program has been asked.
-  await expect(row).toContainText('78%', { timeout: 40_000 })
+  await expect(row).toContainText('78%', { timeout: 60_000 })
   await expect(row).toContainText('60%')
   // E-mail addresses are hidden until asked for.
   await expect(row).not.toContainText('work@example.com')

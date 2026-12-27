@@ -41,6 +41,12 @@ interface PerWorker {
 }
 
 export const test = base.extend<PerTest, PerWorker>({
+  /** A card at the upper right may appear at any moment and lie over what a test wants to press: it is
+   * put away first, as a person would. */
+  page: async ({ page }, use) => {
+    await page.addLocatorHandler(page.getByRole('alertdialog'), async (card) => card.first().getByRole('button').last().click())
+    await use(page)
+  },
   standIns: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {

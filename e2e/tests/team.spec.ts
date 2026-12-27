@@ -57,7 +57,9 @@ test('a viewer sees what is there and can change nothing', async ({ page, owner,
     await expect(theirs.getByRole('switch')).toHaveCount(0)
     await expect(theirs.getByRole('button', { name: '连接应用' })).toHaveCount(0)
     await open(theirs, viewer, 'settings/team')
-    await expect(theirs.getByTestId('member-row')).toHaveCount(2)
+    // Their own page: what the team gave them, and what it can see of them.
+    await expect(theirs.getByRole('heading', { name: '团队能看到什么' })).toBeVisible()
+    await expect(theirs.getByTestId('member-row')).toHaveCount(0)
     await expect(theirs.getByRole('button', { name: '邀请' })).toHaveCount(0)
   })
 
@@ -80,8 +82,8 @@ test('a viewer sees what is there and can change nothing', async ({ page, owner,
 
   await test.step('removed from the team, the workspace is gone for them', async () => {
     await open(page, owner, 'settings/team')
-    await page.getByRole('button', { name: '只看的人 的更多操作' }).click()
-    await page.getByRole('menuitem', { name: '移出' }).click()
+    await page.getByTestId('member-row').filter({ hasText: '只看的人' }).click()
+    await page.getByRole('complementary').getByRole('button', { name: '移出' }).click()
     await dialog(page).getByRole('button', { name: '移出' }).click()
     await expect(page.getByTestId('member-row')).toHaveCount(1)
     expect((await viewer.api.refusal('GET', `/workspaces/${owner.workspace}/accounts`)).status).toBe(404)
