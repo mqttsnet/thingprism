@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
+import { useDevices } from '@/features/devices/api'
 import { useMoveConversation } from '@/features/terminal/useMoveConversation'
 import { t } from '@/shared/i18n/text'
 import { stampText } from '@/shared/lib/time'
@@ -10,7 +11,7 @@ import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useConversations, useInstances } from '../api'
+import { useConversations, useInstances, type Conversation } from '../api'
 import { useWindowActions } from '../useWindowActions'
 
 /** 历史: conversations of all windows, each can be gone on with. */
@@ -21,6 +22,10 @@ const accounts = useAccounts()
 const { providerById, providerIcon } = useVendors()
 const actions = useWindowActions()
 const elsewhere = useMoveConversation()
+const devices = useDevices()
+/** Only from one's own computer, and only where the tool can. */
+const canMove = (c: Conversation) =>
+  devices.byId.value.get(c.device_id)?.mine && providerById.value.get(c.provider)?.supports.includes('move_conversation')
 
 const windowName = (id: string | null, project: string) => windows.data.value?.find((w) => w.id === id)?.name ?? project
 const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.name ?? t('windows.accountGone')) : '')
@@ -50,7 +55,7 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
             <td class="col-low tp-sub cell-nowrap">{{ stampText(c.updated_at, now) }}</td>
             <td class="end">
               <span v-if="editable" class="ways">
-                <IconButton v-if="providerById.get(c.provider)?.supports.includes('move_conversation')" icon="swap" :label="t('terminal.move.action')" @click="elsewhere.open(c)" />
+                <IconButton v-if="canMove(c)" icon="swap" :label="t('terminal.move.action')" @click="elsewhere.open(c)" />
                 <UiButton size="s" icon="play" @click="actions.resume(c)">{{ t('windows.goOn') }}</UiButton>
               </span>
             </td>

@@ -260,3 +260,28 @@ def test_only_what_the_person_can_do_something_about(hub: Hub) -> None:
         login_as(hub.client, f"{role}@example.com")
         assert len(hub.call("GET", "/todo")) == count
     login_owner(hub.client)
+
+
+def test_a_seat_waits_until_somebody_says_it_was_removed_at_the_vendor(hub: Hub) -> None:
+    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    [member] = [m for m in hub.call("GET", "/members") if m["email"] == "member@example.com"]
+    seat = hub.call("POST", "/team/seats", status=201, json={"provider": TOOL, "name": "Team", "places": 3})
+    given = {"kind": "seat", "target_id": seat["id"], "user_id": member["user_id"], "shared": True}
+    hub.call("PUT", "/team/shares", status=204, json=given)
+    assert hub.call("GET", "/todo") == []
+    hub.call("DELETE", f"/members/{member['user_id']}")
+
+    [item] = hub.call("GET", "/todo")
+
+    assert item["title"]["code"] == "todo_seat" and "OpenAI" in item["title"]["text"]
+    assert item["detail"]["params"] == {"email": "member@example.com"}
+    assert (item["kind"], item["action"]) == ("seat", "done") and item["url"].startswith("https://")
+    removal = item["refs"]["removal_id"]
+    assert item["id"] == f"seat:{removal}"
+    add_member(hub.app, hub.workspace_id, "admin@example.com", "admin")
+    add_member(hub.app, hub.workspace_id, "other@example.com", "member")
+    login_as(hub.client, "other@example.com")
+    assert hub.call("GET", "/todo") == [], "not a matter for somebody who does not look after the team"
+    login_as(hub.client, "admin@example.com")
+    hub.call("POST", f"/team/seats/removed/{removal}", status=204)
+    assert hub.call("GET", "/todo") == []

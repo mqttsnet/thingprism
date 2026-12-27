@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { useVendors } from '@/features/accounts/vendors'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
+import { openExternal } from '@/shared/lib/openExternal'
+import IconButton from '@/shared/ui/IconButton.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -29,7 +31,10 @@ const detail = computed(() => todoDetail(props.item, providerName(props.item.pro
       <b>{{ reasonText(item.title) }}</b>
       <span v-if="detail" class="tp-sub">{{ detail }}</span>
     </span>
-    <UiButton size="s" @click="$emit('run')">{{ t(`notifications.todo.actions.${item.action}`) }}</UiButton>
+    <span class="buttons">
+      <IconButton v-if="item.url" icon="open" :label="t('notifications.todo.thePage')" @click="openExternal(item.url)" />
+      <UiButton size="s" @click="$emit('run')">{{ t(`notifications.todo.actions.${item.action}`) }}</UiButton>
+    </span>
   </div>
 </template>
 
@@ -40,6 +45,12 @@ const detail = computed(() => todoDetail(props.item, providerName(props.item.pro
   align-items: center;
   gap: 10px;
   padding: 9px 8px;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .words {

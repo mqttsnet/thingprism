@@ -12487,6 +12487,7 @@
               "change_proxy",
               "relogin",
               "finish_move",
+              "done",
               "look"
             ],
             "title": "Action",
@@ -12513,6 +12514,7 @@
               "proxy",
               "sign_in",
               "moved",
+              "seat",
               "expiring"
             ],
             "title": "Kind",
@@ -12546,6 +12548,17 @@
           },
           "title": {
             "$ref": "#/components/schemas/Reason"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -12632,6 +12645,18 @@
               }
             ],
             "title": "Proxy Id"
+          },
+          "removal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removal Id"
           }
         },
         "title": "TodoRefs",

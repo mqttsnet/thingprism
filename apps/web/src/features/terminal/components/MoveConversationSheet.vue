@@ -4,7 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
-import { readyDevices } from '@/features/devices/rights'
+import { ownComputers, readyDevices } from '@/features/devices/rights'
 import { useInstanceApi } from '@/features/instances/api'
 import { errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
@@ -39,9 +39,9 @@ const signedIn = computed(() =>
     a.logins.filter((l) => l.provider === conversation.value?.provider).map((l) => ({ device: a.device_id, value: l.account_id, label: a.name })),
   ),
 )
-/** Computers that are on, may be used, and where the tool is signed in. */
+/** One's own computers that are on and where the tool is signed in. */
 const targets = computed(() =>
-  readyDevices(devices.data.value ?? [], 'run').filter((d) => d.id !== conversation.value?.device_id && signedIn.value.some((a) => a.device === d.id)),
+  readyDevices(ownComputers(devices.data.value ?? []), 'run').filter((d) => d.id !== conversation.value?.device_id && signedIn.value.some((a) => a.device === d.id)),
 )
 const choices = computed(() => signedIn.value.filter((a) => a.device === form.device))
 

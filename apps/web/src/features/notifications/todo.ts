@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/vue-query'
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace } from '@/shared/api/workspace'
@@ -10,7 +10,10 @@ import { durationText } from '@/shared/lib/time'
 export type Todo = Schemas['TodoOut']
 
 /** Areas whose changes can open a matter or settle one. */
-export const TODO_AREAS = ['notifications', 'instances', 'pools', 'proxies', 'accounts', 'devices'] as const
+export const TODO_AREAS = ['notifications', 'instances', 'pools', 'proxies', 'accounts', 'devices', 'team'] as const
+
+/** Ticked off here, and not yet said to the server: a fresh list still has them. */
+export const tickedOff = shallowRef<readonly string[]>([])
 
 /** Changes come through the live channel (./components/NotificationRelay.vue); this is the net below it. */
 const AGAIN_MS = 60_000
@@ -28,7 +31,7 @@ export function useTodo(workspaceId: MaybeRefOrGetter<string>) {
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   })
-  const items = computed(() => query.data.value ?? [])
+  const items = computed(() => (query.data.value ?? []).filter((item) => !tickedOff.value.includes(item.id)))
   return { ...query, items, count: computed(() => items.value.length) }
 }
 
@@ -39,11 +42,13 @@ export const TODO_ICONS: Record<Todo['kind'], string> = {
   proxy: 'globe',
   sign_in: 'key',
   moved: 'laptop',
+  seat: 'users',
   expiring: 'clock',
 }
 
 /** The second line: facts beside each other, each in the reader's language. */
 export function todoDetail(item: Todo, toolName: string, now: Date): string {
-  const waited = item.kind === 'waiting' && item.since ? t('notifications.todo.waited', { time: durationText(item.since, now) }) : ''
+  const long = !!item.since && now.getTime() - new Date(item.since).getTime() >= 60_000
+  const waited = item.kind === 'waiting' && item.since && long ? t('notifications.todo.waited', { time: durationText(item.since, now) }) : ''
   return [toolName, item.detail ? reasonText(item.detail) : '', waited].filter(Boolean).join(' · ')
 }

@@ -1,5 +1,5 @@
 """What waits for a person: a window for their approval, a pool for an answer, a proxy that is down, an
-account to sign in again or about to end, a sign-in that was moved.
+account to sign in again or about to end, a sign-in that was moved, a seat to remove at its vendor.
 
 Nothing is stored. Every look asks the modules that know, through their lists for this member, so an
 entry is only about what they may see, and it disappears by itself when the matter is settled. Only what
@@ -21,6 +21,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.instances import service as instances
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.team import service as team
 from thingprism.modules.transfer import service as transfer
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -255,6 +256,24 @@ def _moving(gone: bool, name: str, count: int) -> Reason:
     return reason("todo_moved" if gone else "todo_moving", name=name)
 
 
+def _seats(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    """Taken back here and still charged for over there. Nobody but a person can say that it is gone."""
+    return [
+        TodoOut(
+            id=f"seat:{seat.id}",
+            kind="seat",
+            title=reason("todo_seat", vendor=seat.vendor, person=seat.person, name=seat.name),
+            detail=reason("todo_seat_email", email=seat.email) if seat.email else None,
+            refs=TodoRefs(removal_id=seat.id),
+            provider=seat.provider,
+            action="done",
+            url=seat.url,
+            since=seat.since,
+        )
+        for seat in team.seats_to_remove(session, ctx)
+    ]
+
+
 def _days_left(ends: date | None, now: datetime) -> int | None:
     """``None`` while it is no matter yet; below zero when it is over."""
     days = (ends - now.date()).days if ends is not None else None
@@ -285,4 +304,5 @@ _SOURCES: tuple[tuple[str, Source], ...] = (
     ("proxies.manage", _proxies),
     ("accounts.read", _moves),  # only their own
     ("accounts.use", _accounts),
+    ("team.manage", _seats),
 )

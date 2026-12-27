@@ -70,7 +70,8 @@ function go(name: string, query?: Record<string, string>) {
 }
 
 function settle(item: Todo) {
-  open.value = false
+  // Ticking something off leads nowhere: the next one may be ticked off as well.
+  if (item.action !== 'done') open.value = false
   void run(item)
 }
 

@@ -8446,7 +8446,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "finish_move" | "look";
+            action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "finish_move" | "done" | "look";
             detail?: components["schemas"]["Reason"] | null;
             /** Id */
             id: string;
@@ -8454,13 +8454,15 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "waiting" | "switch" | "proxy" | "sign_in" | "moved" | "expiring";
+            kind: "waiting" | "switch" | "proxy" | "sign_in" | "moved" | "seat" | "expiring";
             /** Provider */
             provider?: string | null;
             refs: components["schemas"]["TodoRefs"];
             /** Since */
             since?: string | null;
             title: components["schemas"]["Reason"];
+            /** Url */
+            url?: string | null;
         };
         /**
          * TodoRefs
@@ -8479,6 +8481,8 @@ export interface components {
             pool_id?: string | null;
             /** Proxy Id */
             proxy_id?: string | null;
+            /** Removal Id */
+            removal_id?: string | null;
         };
         /**
          * TokenCount

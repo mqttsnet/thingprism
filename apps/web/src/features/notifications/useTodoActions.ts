@@ -8,11 +8,12 @@ import { usePoolApi } from '@/features/pools/api'
 import { useTerminal } from '@/features/terminal/useTerminal'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { attempt } from '@/shared/api/attempt'
-import { useWorkspaceId } from '@/shared/api/workspace'
+import { api, unwrap } from '@/shared/api/client'
+import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
-import { toastDone } from '@/shared/ui/toast'
+import { toastDone, toastUndo } from '@/shared/ui/toast'
 
-import type { Todo } from './todo'
+import { tickedOff, type Todo } from './todo'
 
 /** The page an entry belongs to, opened at the thing it is about. */
 export function placeOf(item: Todo): { name: string; id?: string } {
@@ -62,10 +63,27 @@ export function useTodoActions() {
     else if (found) await attempt(windows.focus(id), t('common.failed'))
   }
 
+  /** Off the list at once, and said to the server only when it can no longer be taken back. */
+  function tickOff(item: Todo, removalId: string) {
+    const params = inWorkspace(workspaceId.value, { id: removalId })
+    const back = () => (tickedOff.value = tickedOff.value.filter((id) => id !== item.id))
+    tickedOff.value = [...tickedOff.value, item.id]
+    toastUndo(t('notifications.todo.tickedOff'), {
+      commit: async () => {
+        await attempt(unwrap(api.POST('/api/workspaces/{workspace_id}/team/seats/removed/{id}', { params })), t('common.failed'))
+        await client.invalidateQueries({ queryKey: ['todo'] })
+        back()
+      },
+      undo: back,
+    })
+  }
+
   async function run(item: Todo): Promise<void> {
-    const { instance_id: windowId, pool_id: poolId, move_id: moveId } = item.refs
+    const { instance_id: windowId, pool_id: poolId, move_id: moveId, removal_id: removalId } = item.refs
     if (item.action === 'finish_move' && moveId) {
       transfer.openMove(moveId)
+    } else if (item.action === 'done' && removalId) {
+      tickOff(item, removalId)
     } else if (item.action === 'approve' && windowId) {
       await approve(windowId)
     } else if (item.action === 'accept_switch' && poolId) {
