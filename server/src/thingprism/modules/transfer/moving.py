@@ -2,7 +2,7 @@
 
 ``start`` writes the file's content with a private key for every sign-in and locks it with the user's
 password in the same moment. Only then the computers are asked for the sign-ins, sealed for the public
-halves. So this server has nothing to open them with. On the other side the person types the password into
+halves, and forgets the private ones. On the other side the person types the password into
 the server that takes the file in; it hands the keys on, sealed for the computer, and keeps none either.
 
 A sign-in is set aside on its computer before it is sealed, and stays aside until the user says how it
@@ -10,6 +10,11 @@ went: it works over there (``arrived``: deleted here), or it was not needed (``b
 file can be used, it cannot come back, or it would be in two places; that is what the date in the file is
 for. When nobody says anything it stays aside, unusable, for as long as it takes: silence is no handover,
 and nothing is deleted for it. A computer that is off is told when it is on again, however long that takes.
+
+So nothing this server keeps or passes on can be opened by it, as long as it runs this program unchanged. It
+is no protection from whoever changes it: the password and the keys go through its memory at the start and at
+the import, and it could hand over a key of its own instead of the other computer's. The page says so before
+a sign-in is moved over a server that is not the person's own computer.
 
 This server takes a sign-in in once (``SignInTaken``), whoever brings the file and to whichever computer. It
 cannot know what happens on another server: the same file brought to two of them would put the sign-in on
@@ -214,10 +219,10 @@ def open_ones(session: Session, ctx: WorkspaceContext) -> list[MoveOut]:
         )
         .order_by(SignInMove.id)
     )
-    return [out(r) for r in rows]
+    return [out(session, r) for r in rows]
 
 
-def out(move: SignInMove) -> MoveOut:
+def out(session: Session, move: SignInMove) -> MoveOut:
     return MoveOut(
         id=move.id,
         state=move.state,  # type: ignore[arg-type]
@@ -235,6 +240,9 @@ def out(move: SignInMove) -> MoveOut:
             )
             for i in move.items
         ],
+        computer_off=any(
+            i.device_id is not None and not devices.online(session, i.device_id) for i in _packed_ones(move)
+        ),
         trace_id=move.trace_id,
     )
 
@@ -253,7 +261,7 @@ def fetch(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> bytes:
         raise Conflict.because(reason("move_not_ready"))
     if move.state == "ready":
         move.state = "away"
-        why = reason("signed_in_elsewhere", date=utcnow().date().isoformat())
+        why = reason("signed_in_elsewhere", date=utcnow().isoformat())
         for item in _packed_ones(move):
             row = _row(session, item)
             if row is not None:
@@ -271,7 +279,7 @@ def arrived(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> Move
     for item in _packed_ones(move):
         _send(session, item, Kind.SIGN_IN_DROP)
     _end(session, move, "arrived")
-    return out(move)
+    return out(session, move)
 
 
 def back(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> MoveOut:
@@ -281,9 +289,9 @@ def back(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> MoveOut
     if move.state not in OPEN:
         raise Conflict.because(reason("move_not_ready"))
     if not may_come_back(move, utcnow()):
-        raise Conflict.because(reason("move_still_usable", date=move.use_until.date().isoformat()))
+        raise Conflict.because(reason("move_still_usable", date=move.use_until.isoformat()))
     _return(session, move)
-    return out(move)
+    return out(session, move)
 
 
 def _return(session: Session, move: SignInMove) -> None:
@@ -296,8 +304,26 @@ def _return(session: Session, move: SignInMove) -> None:
         _send(session, item, Kind.SIGN_IN_BACK)
         row = _row(session, item)
         if row is not None and row.status == AccountStatus.NEEDS_LOGIN:
-            accounts.set_status(session, row, AccountStatus.OK)
+            accounts.set_aside(session, row, reason("moving_back"))  # until its computer says that it is
     _end(session, move, "back")
+
+
+@devices.on_result(Kind.SIGN_IN_BACK)
+def _is_back(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
+    item = session.get(SignInMoveItem, uuid.UUID(ref)) if ref else None
+    row = _row(session, item) if item is not None else None
+    if row is None or not _waits_to_return(row):
+        return  # removed, or signed in anew meanwhile
+    if result.get("ok"):
+        accounts.set_status(session, row, AccountStatus.OK)
+    elif result.get("reason"):
+        row.status_reason = Reason.model_validate(result["reason"])
+    session.flush()
+
+
+def _waits_to_return(row: accounts.Account) -> bool:
+    why = row.status_reason
+    return row.status == AccountStatus.NEEDS_LOGIN and why is not None and why.code == "moving_back"
 
 
 def _end(session: Session, move: SignInMove, state: str) -> None:
@@ -354,7 +380,9 @@ def tidy(session: Session, now: datetime) -> None:
             _end(session, move, "arrived")  # the accounts were removed, with all they had on their computers
     old = select(SignInMove).where(SignInMove.ended_at < now - timedelta(days=30))
     for move in session.scalars(old).all():
-        session.delete(move)
+        rows = [_row(session, i) for i in move.items]
+        if not any(r is not None and _waits_to_return(r) for r in rows):  # its computer may be off for long
+            session.delete(move)
     # A file that is too old is refused for that.
     session.execute(delete(SignInTaken).where(SignInTaken.use_until < now))
 

@@ -18,7 +18,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useTransferApi } from '../api'
 import { exportName } from '../saveMove'
-import { PASSWORD_LEAST, USE_DAYS } from '../state'
+import { PASSWORD_LEAST, serverIsHere, USE_DAYS } from '../state'
 import { useTransferFlow } from '../transferFlow'
 import PasswordField from './PasswordField.vue'
 
@@ -28,6 +28,8 @@ const api = useTransferApi()
 const accounts = useAccounts()
 const proxies = useProxies()
 const { vendorIcon, providerById } = useVendors()
+/** The sign-ins pass through a server that somebody else may run. */
+const away = !serverIsHere(window.location.hostname)
 
 const open = computed({ get: () => flow.exporting !== null, set: (is) => is || flow.closeExport() })
 /** Two logins of one account are one account. */
@@ -122,6 +124,7 @@ async function run() {
       <div v-if="signIns === 'move'" class="then">
         <b>{{ t('transfer.export.moveTitle') }}</b>
         <span class="tp-sub">{{ t('transfer.export.moveSteps', { days: USE_DAYS }) }}</span>
+        <span v-if="away" class="tp-warn">{{ t('transfer.export.moveTrust') }}</span>
       </div>
       <p v-else-if="!canMove" class="tp-sub note">{{ t('transfer.export.onlyStay') }}</p>
     </form>

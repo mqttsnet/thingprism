@@ -201,7 +201,7 @@ def _sign_ins(rows: Sequence[AccountOut]) -> list[TodoOut]:
 def _moved_away(why: Reason | None) -> bool:
     """It is signed in on another computer now or on its way there, as its owner wanted: that is told by the
     move itself (``_moves``)."""
-    return why is not None and why.code in ("signed_in_elsewhere", "moving_away")
+    return why is not None and why.code in ("signed_in_elsewhere", "moving_away", "moving_back")
 
 
 def _says_more(why: Reason | None) -> bool:

@@ -256,8 +256,8 @@ def test_given_up_before_it_left(hub: Hub, old: Machine) -> None:
     assert (todo["title"]["code"], todo["action"]) == ("todo_moving", "finish_move")
     assert todo["refs"]["move_id"] == move["id"]
     assert hub.call("POST", f"/transfer/moves/{move['id']}/back")["state"] == "back"
-    wait_until(lambda: old.signed_in(source))
-    assert account(hub, source)["status"] == "ok" and hub.call("GET", "/todo") == []
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source) and hub.call("GET", "/todo") == []
     assert hub.refused("POST", f"/transfer/moves/{move['id']}/file")["code"] == "move_not_ready"
 
 
@@ -285,8 +285,30 @@ def test_a_lost_file_can_be_fetched_again_and_comes_back_only_when_it_is_too_old
     assert hub.call("GET", "/transfer/moves")[0]["may_come_back"] is True
     assert hub.refused("POST", f"/transfer/moves/{move['id']}/file")["code"] == "move_not_ready"
     hub.call("POST", f"/transfer/moves/{move['id']}/back")
-    wait_until(lambda: old.signed_in(source))
-    assert account(hub, source)["status"] == "ok"
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source)
+
+
+def test_it_is_back_when_its_computer_says_so(hub: Hub, old: Machine) -> None:
+    """The computer is off when somebody decides, and stays off for longer than a move is remembered."""
+    source = old.account()
+    move = packed(hub, source)
+    old.off.set()
+    with hub.session() as session:
+        session.get_one(Device, old.shown.id).last_seen_at = utcnow() - timedelta(days=8)
+    done = hub.call("POST", f"/transfer/moves/{move['id']}/back")
+    assert (done["state"], done["computer_off"]) == ("back", True)
+    here = account(hub, source)
+    assert (here["status"], here["status_reason"]["code"]) == ("needs_login", "moving_back")
+    assert hub.call("GET", "/todo") == [], "nothing is left to decide"
+    with hub.session() as session:
+        moving.tidy(session, utcnow() + timedelta(days=90))
+    old.off.clear()
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source)
+    with hub.session() as session:
+        moving.tidy(session, utcnow() + timedelta(days=90))
+    assert hub.refused("GET", f"/transfer/moves/{move['id']}")["code"] == "move_gone"
 
 
 def test_too_late_it_is_signed_in_by_hand(
@@ -315,8 +337,8 @@ def test_what_nobody_goes_on_with(hub: Hub, old: Machine) -> None:
 
     assert later(minutes=30) == ["ready", "away"]
     assert later(hours=2) == ["back", "away"]
-    wait_until(lambda: old.signed_in(first))
-    assert [account(hub, a)["status"] for a in (first, second)] == ["ok", "needs_login"]
+    wait_until(lambda: account(hub, first)["status"] == "ok")
+    assert old.signed_in(first) and account(hub, second)["status"] == "needs_login"
     assert later(days=8) == ["back", "away"]
     with hub.session() as session:
         moving.tidy(session, utcnow() + timedelta(days=400))
@@ -381,7 +403,8 @@ def test_what_works_over_there_does_not_come_back(hub: Hub, old: Machine, new: M
     wait_until(lambda: old.signed_in(second))
     wait_until(lambda: not (old.folder(first) / ".tp" / "moving").exists())
     assert not old.signed_in(first) and new.holds_a_sign_in()
-    assert [account(hub, a)["status"] for a in (first, second)] == ["needs_login", "ok"]
+    wait_until(lambda: account(hub, second)["status"] == "ok")
+    assert account(hub, first)["status"] == "needs_login"
 
 
 @pytest.mark.skipif(not os.environ.get("THINGPRISM_TEST_DATABASE_URL"), reason="SQLite has no row locks")

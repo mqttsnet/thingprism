@@ -481,17 +481,16 @@ def restore(
     *,
     replace: bool = False,
     ignore_secret_key: bool = False,
-    end_sessions: bool = False,
     stamp: str | None = None,
     progress: Progress | None = None,
 ) -> RestoreReport:
     """Restore ``source`` (an archive file or a stream) into this installation. ``stamp`` names the folder
-    the present data is moved to; by default it is the time. ``end_sessions``: everybody signs in again; else
-    sessions that were ended after the backup was taken would be alive again."""
+    the present data is moved to; by default it is the time. Everybody signs in again: else sessions
+    that were ended after the backup was taken would be alive again."""
     settings.ensure_data_dir()
     try:
         with datalock.exclusive(settings.data_dir):
-            work = _Restore(settings, replace, ignore_secret_key, end_sessions, stamp, progress)
+            work = _Restore(settings, replace, ignore_secret_key, stamp, progress)
             if isinstance(source, Path):
                 if not source.is_file():
                     raise BackupError(f"找不到备份文件 {source}。")
@@ -510,7 +509,6 @@ class _Restore:
         settings: Settings,
         replace: bool,
         ignore_secret_key: bool,
-        end_sessions: bool = False,
         stamp: str | None = None,
         progress: Progress | None = None,
     ) -> None:
@@ -520,7 +518,6 @@ class _Restore:
         self.sqlite = make_url(self.url).get_backend_name() == "sqlite"
         self.replace = replace
         self.ignore_secret_key = ignore_secret_key
-        self.end_sessions = end_sessions
         self.stamp = stamp or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.progress: Progress = progress or (lambda _line: None)
         self.key: bytes | None = None
@@ -556,7 +553,7 @@ class _Restore:
                         ) from exc
                     self._verify(contents, specs)
                     self._fix_sequences(connection, specs, tables)
-                    if self.end_sessions and SESSIONS in tables:
+                    if SESSIONS in tables:
                         connection.execute(delete(tables[SESSIONS]))
                     finish(database_has_data)
         except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:

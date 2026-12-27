@@ -10,8 +10,9 @@ from thingprism.core.schemas import Reason
 
 
 class SignInMove(Timestamped, Base):
-    """Sign-ins on their way to another computer, in a file. The server cannot read what it keeps here:
-    the content is locked with the user's password, each sign-in for a key inside that content."""
+    """Sign-ins on their way to another computer, in a file. What is kept here cannot be read by
+    this program: the content is locked with the user's password, each sign-in for a key inside that content.
+    That holds as long as the server runs it unchanged (see ``moving``)."""
 
     __tablename__ = "sign_in_moves"
 

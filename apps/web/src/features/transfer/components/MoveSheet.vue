@@ -46,6 +46,15 @@ function lineOf(item: Move['items'][number]): string {
   return step.value === 'packing' || step.value === 'ready' ? t(`transfer.move.${item.state}`) : ''
 }
 
+/** What was decided is done on the computer the sign-ins are on, which may be off. */
+const words = computed(() => {
+  const later = move.value?.computer_off ?? false
+  if (step.value === 'returned' && later) return { title: t('transfer.move.returning'), hint: t('transfer.move.returningHint') }
+  const hint = step.value === 'arrived' && later ? 'arrivedLater' : (`${step.value}Hint` as const)
+  return { title: t(`transfer.move.${step.value}`), hint: t(`transfer.move.${hint}`, { date: move.value ? dayText(move.value.use_until) : '' }) }
+})
+const sign = computed(() => (step.value === 'returned' && move.value?.computer_off ? { icon: 'clock' } : SIGNS[step.value]))
+
 async function act(work: (id: string) => Promise<unknown>) {
   if (!move.value) return
   busy.value = true
@@ -58,11 +67,11 @@ const back = () => act((id) => attempt(api.takeMoveBack(id), t('common.failed'))
 </script>
 
 <template>
-  <Sheet v-model:open="open" :label="t(`transfer.move.${step}`)" :locked="step === 'packing'">
+  <Sheet v-model:open="open" :label="words.title" :locked="step === 'packing'">
     <Halo
-      v-bind="SIGNS[step]"
-      :title="t(`transfer.move.${step}`)"
-      :description="t(`transfer.move.${step}Hint`, { date: move ? dayText(move.use_until) : '' })"
+      v-bind="sign"
+      :title="words.title"
+      :description="words.hint"
     >
       <UiButton v-if="step === 'failed' && traceLog(move?.trace_id)" kind="link" @click="traceLog(move?.trace_id)?.()">
         {{ t('common.viewLog') }}

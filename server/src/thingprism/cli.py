@@ -415,7 +415,7 @@ def _restore(args: argparse.Namespace) -> None:
     if report.moved_aside is not None:
         print(f"原来的数据已挪到 {report.moved_aside}。")
     print("订阅账号的登录不在备份里：换了电脑的话，在账号页重新登录一次。")
-    print("现在可以启动 ThingPrism。")
+    print("现在可以启动 ThingPrism。所有人要重新登录一次。")
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:

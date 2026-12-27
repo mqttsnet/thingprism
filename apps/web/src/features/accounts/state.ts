@@ -29,7 +29,7 @@ export interface StateContext {
 }
 
 /** Why an account has no sign-in here although nobody lost it. */
-const ON_THE_MOVE = new Set(['signed_in_elsewhere', 'moving_away'])
+const ON_THE_MOVE = new Set(['signed_in_elsewhere', 'moving_away', 'moving_back'])
 
 /** Warn about a subscription this many days before it ends. */
 export const EXPIRY_WARN_DAYS = 3

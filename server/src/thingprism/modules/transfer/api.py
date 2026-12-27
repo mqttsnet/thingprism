@@ -68,7 +68,7 @@ def _file(content: bytes) -> Response:
 def start_move(data: TransferMove, ctx: Exporter, session: DB, box: Box) -> MoveOut:
     """As an export, and the sign-ins go along. Their computers set them aside at once, so from now on they
     are used nowhere; the file is there when the state is ``ready``."""
-    return moving.out(moving.start(session, ctx, box, data))
+    return moving.out(session, moving.start(session, ctx, box, data))
 
 
 @router.get("/moves", operation_id="listMoves")
@@ -79,7 +79,7 @@ def list_moves(ctx: Starter, session: DB) -> list[MoveOut]:
 
 @router.get("/moves/{move_id}", operation_id="getMove")
 def get_move(move_id: uuid.UUID, ctx: Starter, session: DB) -> MoveOut:
-    return moving.out(moving.get(session, ctx, move_id))
+    return moving.out(session, moving.get(session, ctx, move_id))
 
 
 @router.post("/moves/{move_id}/file", operation_id="fetchMove", response_class=Response, responses=TPX)

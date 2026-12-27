@@ -6553,6 +6553,8 @@ export interface components {
         };
         /** MoveOut */
         MoveOut: {
+            /** Computer Off */
+            computer_off: boolean;
             /**
              * Id
              * Format: uuid

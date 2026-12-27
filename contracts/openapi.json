@@ -6848,6 +6848,10 @@
       },
       "MoveOut": {
         "properties": {
+          "computer_off": {
+            "title": "Computer Off",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6905,6 +6909,7 @@
           "use_until",
           "may_come_back",
           "items",
+          "computer_off",
           "trace_id"
         ],
         "title": "MoveOut",

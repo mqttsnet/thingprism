@@ -1931,6 +1931,10 @@
     "params": [],
     "text": "登录已经收好，等着搬去另一台电脑"
   },
+  "moving_back": {
+    "params": [],
+    "text": "等原来的电脑连上，就把登录放回去"
+  },
   "needs_login": {
     "params": [],
     "text": "需要登录"
