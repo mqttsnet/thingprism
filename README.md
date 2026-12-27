@@ -48,7 +48,7 @@ Accounts are used in three ways:
 |---|---|---|---|
 | What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
 | How | Starts the vendor's own desktop app or command line | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
-| With | Codex, Claude Code, Kimi Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
+| With | Codex, Claude Code, Kimi Code, Grok Build, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
 Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers, though you can move one of your own to another of your computers, and does not record what you talk about.
 
@@ -89,7 +89,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 |---------|-------------|
 | **Accounts** | Grouped by vendor; quota, reset time, plan, tags and state in one list. Several ways to sign in, whatever the vendor offers: browser, copied link, device code, API key, or the sign-in already on this computer |
 | **Pools** | Put several of your own accounts together. Four ways to choose, limits before a quota runs dry, cool-down after errors, and a clear reason for every choice |
-| **Work** | Open several windows of the same tool, each with its own account. Start fresh, copy an existing setup, or use the original one. Switch accounts and go on with the same conversation |
+| **Work** | Open several windows of the same tool, each with its own account. Start fresh, copy an existing setup, or use the original one. Switch accounts and go on with the same conversation. A window can also run in ThingPrism's own terminal and be used from the page, on this computer or another one |
 | **Proxies** | One exit per account, with country, latency history and IP quality. If a proxy fails or changes country, its accounts pause; they never fall back to a direct connection |
 | **Chat** | The vendors' own websites, each account signed in for itself, in the desktop app or in a window of your Chrome or Edge |
 | **Separate space** | Each account has its own directory, browser data and settings. Time zone and language follow the proxy and can be changed. A check shows what a website would see |
@@ -98,6 +98,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
 | **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |
+| **Backup** | A backup every day, restored from the page (on PostgreSQL with a command), and downloads locked with a password. Sign-ins of subscriptions are never in it |
 | **Team** | Several people share one server: owner, admin, member and viewer roles, invitations, shared pools and proxies, seats the company bought, and a monthly limit. Conversations and members' own accounts stay private |
 | **Languages** | English and Simplified Chinese |
 

@@ -120,7 +120,9 @@ docker compose pull && docker compose up -d
 
 ### 备份与恢复
 
-`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
+超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复只支持 SQLite：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据移到 `backups/before-restore-<时间>/`，所有人要重新登录。没有设置自动重启的容器要手动启动。
+
+命令行做同样的备份。`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
 
 - **包括**：数据库的全部表，从同一时刻的快照读出（SQLite 先用备份 API 复制一份，PostgreSQL 用可重复读的只读事务）；服务在数据目录里生成的服务密钥（`/data/secret-key`）。
 - **不包括**：订阅账号的登录。登录由官方程序保存在各台电脑上、每个账号自己的目录里，只有一份；复制出去再各自续期，两边都会退出。换电脑后在「账号」里重新登录一次。通过 `THINGPRISM_SECRET_KEY` 或 `THINGPRISM_SECRET_KEY_FILE` 提供的密钥（和部署配置一起保管）、迁移前的自动备份和日志也不在里面。

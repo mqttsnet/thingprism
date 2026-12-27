@@ -84,7 +84,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 | `team`、`sharing` | 谁能用团队的什么、每月上限、公司席位；谁分到了什么 |
 | `identity`、`workspace`、`admin`、`audit` | 用户和会话、工作区和成员、平台管理、操作记录和安全日志 |
 | `notifications`、`forwarding` | 通知、公告和邮件；人不在电脑前时转发到别处 |
-| `logs`、`diagnostics`、`updates` | 运行日志、诊断包、更新检查 |
+| `logs`、`diagnostics`、`updates`、`backups` | 运行日志、诊断包、更新检查、备份和恢复 |
 
 前端（`apps/web/src/`）是 Vue 3 单页应用：`app/` 是启动、路由、登录和外框；`features/<名字>/` 一个目录一块功能，`routes.ts`、`search.ts`、`shell.ts`、`messages.ts` 会被自动找到，不需要中央清单；`providers/<id>/` 只放某一家厂商才有的界面；`shared/` 是控件、图标、动效、接口客户端和工具函数。
 
@@ -123,6 +123,8 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 5. 每个窗口一把锁，每个目录一把锁：点两次不会开两个窗口。
 
 窗口的进程和代理中继独立于 ThingPrism：重启或更新之后，开着的窗口继续运行并被重新认出。
+
+**在页面上看画面**（`runner/screens/`）：窗口也可以在 ThingPrism 自己的终端里运行，页面用 xterm.js 显示和输入，经过服务端和 runner 到达持有伪终端的一个小进程。它和中继一样比 ThingPrism 活得久。画面只在内存里保留最后半兆字节，不写进磁盘、数据库或日志。连接由那台电脑主动发起；没有 HTTPS 时每条消息都加密并编号。终端里也能看：`thingprism attach <窗口>`。
 
 **服务端与电脑之间的协议**（`runner/protocol.py`，版本 `PROTOCOL`，两边必须相同）：电脑主动询问有没有命令（长轮询），对每个命令回答一次或多次，另外报告没人问起的事（窗口关了、会话空闲了、日志）。命令有编号，只做一次；回答重复发送直到送达。远端电脑主动连接，可以在 NAT 之后。内置 runner 走同样的代码，只是不经过 HTTP。
 
