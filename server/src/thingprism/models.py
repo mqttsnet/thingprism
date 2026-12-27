@@ -20,6 +20,7 @@ from thingprism.modules.pools import models as pools_models
 from thingprism.modules.proxies import models as proxies_models
 from thingprism.modules.sharing import models as sharing_models
 from thingprism.modules.toolkit import models as toolkit_models
+from thingprism.modules.transfer import models as transfer_models
 from thingprism.modules.updates import models as updates_models
 from thingprism.modules.usage import models as usage_models
 from thingprism.modules.webviews import models as webviews_models
@@ -43,6 +44,7 @@ __all__ = [
     "proxies_models",
     "sharing_models",
     "toolkit_models",
+    "transfer_models",
     "updates_models",
     "usage_models",
     "webviews_models",

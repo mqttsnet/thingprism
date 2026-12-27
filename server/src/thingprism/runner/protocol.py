@@ -4,7 +4,8 @@ The server decides, the runner acts. It asks for commands (``Ask`` -> ``Work``),
 with one or more ``CommandResult`` (a sign-in reports every step; the last has ``final``), and sends
 ``Happened`` for what nobody asked about: a window was closed, a conversation went idle, a line for
 the log. Commands may be delivered twice when an answer is lost, so each has an id and the runner
-does nothing twice. No token of a sign-in is ever part of a message.
+does nothing twice. No token of a sign-in is ever part of a message;
+when its owner moves a sign-in to another computer, it passes through here sealed (``moving``).
 """
 
 import enum
@@ -30,6 +31,11 @@ class Kind(enum.StrEnum):
     SIGN_IN = "sign_in"
     SIGN_IN_PASTE = "sign_in_paste"
     SIGN_IN_CANCEL = "sign_in_cancel"
+    SIGN_IN_PACK = "sign_in_pack"
+    SIGN_IN_DROP = "sign_in_drop"
+    SIGN_IN_BACK = "sign_in_back"
+    SIGN_IN_KEY = "sign_in_key"
+    SIGN_IN_UNPACK = "sign_in_unpack"
     LAUNCH = "launch"
     SWITCH = "switch"
     STOP = "stop"

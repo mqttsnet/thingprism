@@ -21,6 +21,37 @@ class TransferExport(BaseModel):
     """Locks the file. Nobody can open it without."""
 
 
+class TransferMove(TransferExport):
+    """As an export, and the sign-ins go along: afterwards this computer has none of them."""
+
+    my_password: SecretStr = Field(max_length=256)
+    """The member's own password: a sign-in leaves only when its owner is really there."""
+
+
+class MoveItemOut(BaseModel):
+    account_id: uuid.UUID | None
+    name: str
+    provider: str
+    state: Literal["waiting", "packed", "failed"]
+    """``failed``: it stays where it is, and is signed in once over there."""
+    reason: Reason | None
+
+
+class MoveOut(BaseModel):
+    id: uuid.UUID
+    state: Literal["packing", "ready", "away", "arrived", "back", "failed"]
+    """``ready``: fetch the file. ``away``: it was fetched; say later whether it works over there."""
+    started_at: datetime
+    use_until: datetime
+    """The other computer takes the sign-ins in until then."""
+    kept_until: datetime
+    """From ``use_until`` to then they can return; afterwards what was set aside here is deleted."""
+    may_come_back: bool
+    """The sign-ins can return to where they were."""
+    items: list[MoveItemOut]
+    trace_id: str | None
+
+
 class LockedFile(BaseModel):
     """An export file and its password. Both are used for this one request and kept nowhere."""
 
@@ -75,6 +106,8 @@ class TransferPreview(BaseModel):
     system: str
     accounts: list[TransferAccount]
     pools: list[str]
+    sign_ins_until: datetime | None
+    """The file has sign-ins in it, and they can be used until then."""
 
 
 class TransferCheck(LockedFile):
@@ -135,6 +168,8 @@ class TransferImported(BaseModel):
     skipped: list[TransferSkipped]
     to_sign_in: list[uuid.UUID]
     """Logins that have to be signed in once here."""
+    arriving: list[uuid.UUID]
+    """Logins whose sign-in came along: in a moment they work, or say why not."""
     not_in_pool: list[str]
     """Names of accounts that could not go into their pool."""
     proxies_added: int

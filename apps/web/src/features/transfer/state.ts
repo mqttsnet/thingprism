@@ -1,8 +1,10 @@
-import type { AccountCheck, CheckRow, IfHere, IncomingAccount } from './api'
+import type { AccountCheck, CheckRow, IfHere, IncomingAccount, Move } from './api'
 
 /** What the answers of the server mean for the person who imports. */
 
 export const PASSWORD_LEAST = 8
+/** How long a moved sign-in can be taken in; the server has the last word. */
+export const USE_DAYS = 6
 
 export type Arrives = 'carried' | 'key' | 'needed' | 'some'
 
@@ -52,6 +54,15 @@ export function noteOf(checks: readonly AccountCheck[]): { kind: NoteKind; check
 }
 
 export const isHardware = (row: Pick<CheckRow, 'item'>) => row.item === 'webgl' || row.item === 'canvas'
+
+export type MoveStep = 'packing' | 'ready' | 'away' | 'tooOld' | 'failed' | 'arrived' | 'returned'
+
+/** Where a move is, for the person who began it. A file that is too old can come back. */
+export function stepOf(move: Pick<Move, 'state' | 'may_come_back'> | undefined): MoveStep {
+  if (!move) return 'packing'
+  if (move.state === 'away') return move.may_come_back ? 'tooOld' : 'away'
+  return move.state === 'back' ? 'returned' : move.state
+}
 
 /**
  * Whether the server runs on the computer this page is open on: always so in the desktop app. Anywhere

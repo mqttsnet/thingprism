@@ -91,6 +91,28 @@ def arrived(session: Session, ctx: WorkspaceContext, row: Account, brought: Brou
     joined(session, ctx, row, pool_id=None)
 
 
+def signed_in_again(session: Session, row: Account, identity: dict[str, Any]) -> None:
+    """The official program on its computer has taken a sign-in that came along."""
+    from .service import set_status  # it builds on this module
+
+    who = Identity.model_validate(identity)
+    row.email, row.plan = who.email or row.email, who.plan or row.plan
+    row.identity_key, row.identity_hint = who.key or row.identity_key, who.hint or row.identity_hint
+    set_status(session, row, AccountStatus.OK)
+    audit.record(
+        session,
+        None,
+        "account.signed_in",
+        workspace_id=row.workspace_id,
+        target_type="account",
+        target_id=row.id,
+        target_label=row.name,
+        account_id=row.id,
+        proxy_id=row.proxy_id,
+        details={"provider": row.provider, "method": "moved"},
+    )
+
+
 def sign_in_with_key(session: Session, ctx: WorkspaceContext, row: Account, box: SecretBox) -> bool:
     """Hand a tool the API key it was used with on the other computer; its official program signs in with
     it. False: that cannot be done now, and a person has to sign in."""

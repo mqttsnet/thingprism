@@ -48,7 +48,16 @@ from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
 from . import quota
 from . import watching as watching  # what open pages hear is said there
-from .arriving import Brought, arrived, describe, keep_otp, left, otp_secret, sign_in_with_key
+from .arriving import (
+    Brought,
+    arrived,
+    describe,
+    keep_otp,
+    left,
+    otp_secret,
+    sign_in_with_key,
+    signed_in_again,
+)
 from .cooldown import ErrorKind
 from .models import Account, AccountSettings
 from .ports import Pools, connect_pools, pools
@@ -98,6 +107,7 @@ __all__ = [
     "secret",
     "set_status",
     "sign_in_with_key",
+    "signed_in_again",
     "states",
     "succeeded",
     "tool_spec",

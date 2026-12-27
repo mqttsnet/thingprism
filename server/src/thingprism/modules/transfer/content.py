@@ -4,6 +4,9 @@ limit, and unknown fields are left out, so that a later version may add some.
 Accounts, proxies and pools name each other with short keys that mean something only inside the file.
 """
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -50,6 +53,15 @@ class Place(BaseModel):
     limit_five_hour: int | None = Field(default=None, ge=0, le=100)
 
 
+class SealedSignIn(BaseModel):
+    """The login's sign-in, sealed by the computer it was on."""
+
+    part: int = Field(ge=1, le=MAX_PARTS)
+    """Which part of the file it is. An empty part: it could not be taken along."""
+    private: str = Field(pattern=r"^[A-Za-z0-9+/]{43}=$", repr=False)
+    """The key that opens it, in base64."""
+
+
 class Login(BaseModel):
     key: Key
     provider: str = Field(max_length=40)
@@ -63,8 +75,7 @@ class Login(BaseModel):
     share: Share = Field(default_factory=Share)
     options: dict[str, Any] = Field(default_factory=dict)
     place: Place | None = None
-    sign_in: int | None = Field(default=None, ge=1, le=MAX_PARTS)
-    """The part of the file with its sign-in, sealed by the computer it was on."""
+    sign_in: SealedSignIn | None = None
 
 
 class Account(BaseModel):
@@ -124,6 +135,8 @@ class Made(BaseModel):
     version: str = Field(default=__version__, max_length=32)
     computer: Short = ""
     system: Short = ""
+    sign_ins_until: datetime | None = None
+    """The sign-ins in the file are taken in until then; afterwards they may be back where they were."""
 
 
 class Content(BaseModel):
@@ -136,7 +149,7 @@ class Content(BaseModel):
     @field_validator("made")
     @classmethod
     def _with_a_zone(cls, value: Made) -> Made:
-        if value.at.tzinfo is None:
+        if value.at.tzinfo is None or (value.sign_ins_until and value.sign_ins_until.tzinfo is None):
             raise ValueError("a moment without its zone")
         return value
 
@@ -145,7 +158,7 @@ class Content(BaseModel):
         proxies, pools = [p.key for p in self.proxies], [p.key for p in self.pools]
         logins = [login for a in self.accounts for login in a.logins]
         own = [a.key for a in self.accounts] + [login.key for login in logins] + proxies + pools
-        parts = [login.sign_in for login in logins if login.sign_in is not None]
+        parts = [login.sign_in.part for login in logins if login.sign_in is not None]
         if len(set(own)) != len(own) or len(set(parts)) != len(parts):
             raise ValueError("a key is used twice")
         named = {a.proxy for a in self.accounts} | {p.backup for p in self.proxies}
@@ -159,7 +172,23 @@ class Content(BaseModel):
         return self.model_dump_json(exclude_none=True).encode()
 
 
-def load(data: bytes, parts: int) -> Content:
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """A file somebody typed the right password for."""
+
+    content: Content
+    parts: list[bytes] = dataclass_field(repr=False)
+
+    def carried(self, login: Login, now: datetime) -> bytes | None:
+        """The login's sign-in, still sealed. ``None``: it did not come along, or came too late: by now it
+        may be back on its computer, and it must not be in two places."""
+        until = self.content.made.sign_ins_until
+        if login.sign_in is None or until is None or until <= now:
+            return None
+        return self.parts[login.sign_in.part - 1] or None
+
+
+def load(data: bytes, parts: Sequence[bytes]) -> Opened:
     """Raises ``BundleError``. The file is whole and the password was right, so whatever is wrong here was
     written that way: by a later version, or by somebody who wants to try what happens."""
     try:
@@ -167,6 +196,7 @@ def load(data: bytes, parts: int) -> Content:
     except ValidationError as exc:
         newer = any(e["loc"] == ("version",) for e in exc.errors(include_input=False, include_url=False))
         raise BundleError(reason("bundle_newer" if newer else "bundle_damaged")) from None
-    if any((login.sign_in or 0) > parts for a in content.accounts for login in a.logins):
+    numbers = [login.sign_in.part for a in content.accounts for login in a.logins if login.sign_in]
+    if max(numbers, default=0) > len(parts):
         raise BundleError(reason("bundle_damaged"))
-    return content
+    return Opened(content, list(parts))

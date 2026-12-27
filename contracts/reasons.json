@@ -25,17 +25,33 @@
     ],
     "text": "「{name}」的登录失效了"
   },
+  "account.move": {
+    "params": [],
+    "text": "把登录搬到另一台电脑"
+  },
+  "account.move_end": {
+    "params": [],
+    "text": "搬登录结束"
+  },
   "account.moved": {
     "params": [
       "name"
     ],
     "text": "「{name}」的登录搬走了"
   },
+  "account.pack": {
+    "params": [],
+    "text": "删除这台电脑上的登录"
+  },
   "account.resting": {
     "params": [
       "name"
     ],
     "text": "「{name}」先休息一会儿"
+  },
+  "account.unpack": {
+    "params": [],
+    "text": "放好搬来的登录"
   },
   "account_disabled": {
     "params": [],
@@ -940,6 +956,14 @@
     "params": [],
     "text": "请管理员提高你的上限，或者等到下个月"
   },
+  "hint/move_not_accepted": {
+    "params": [],
+    "text": "在这台电脑上登录这个账号"
+  },
+  "hint/move_unreadable": {
+    "params": [],
+    "text": "在这台电脑上登录这个账号"
+  },
   "hint/needs_login": {
     "params": [],
     "text": "重新登录这个账号"
@@ -1044,6 +1068,10 @@
     "params": [],
     "text": "登录这个账号"
   },
+  "hint/sign_in_moving": {
+    "params": [],
+    "text": "等它搬完；不想搬了可以取消"
+  },
   "hint/sign_in_needed": {
     "params": [],
     "text": "重新登录这个账号"
@@ -1059,6 +1087,10 @@
   "hint/sign_in_window_closed": {
     "params": [],
     "text": "重新开始登录"
+  },
+  "hint/signed_in_elsewhere": {
+    "params": [],
+    "text": "要在这台电脑上用，就重新登录一次"
   },
   "hint/step_not_finished": {
     "params": [],
@@ -1580,6 +1612,70 @@
   "most_left": {
     "params": [],
     "text": "剩余最多"
+  },
+  "move_going_on": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录已经在搬了，先处理上一次"
+  },
+  "move_gone": {
+    "params": [],
+    "text": "没有这次搬家"
+  },
+  "move_not_accepted": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 不认搬来的登录，请在这边登录一次"
+  },
+  "move_not_offered": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的登录搬不了，请到那边登录一次"
+  },
+  "move_not_ready": {
+    "params": [],
+    "text": "这次搬家已经结束，或者还没有准备好"
+  },
+  "move_not_your_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录在别人的电脑上，只有电脑的主人能搬"
+  },
+  "move_nothing": {
+    "params": [],
+    "text": "这里没有能一起搬的登录，可以不带登录导出，到那边登录一次"
+  },
+  "move_original": {
+    "params": [
+      "tool"
+    ],
+    "text": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次"
+  },
+  "move_other_person": {
+    "params": [],
+    "text": "搬来的登录是另一个人的，没有放进去"
+  },
+  "move_signed_in_here": {
+    "params": [],
+    "text": "这台电脑上已经登录了这个账号，没有动它"
+  },
+  "move_still_usable": {
+    "params": [
+      "date"
+    ],
+    "text": "文件在 {date} 之前都能用，过了那天才能放回来，免得两台电脑同时登录"
+  },
+  "move_too_large": {
+    "params": [],
+    "text": "这个登录的文件大得不正常，没有搬"
+  },
+  "move_unreadable": {
+    "params": [],
+    "text": "搬来的登录读不出来，请在这边登录一次"
   },
   "needs_login": {
     "params": [],
@@ -2261,6 +2357,10 @@
     "params": [],
     "text": "这个账号已经在列表里了"
   },
+  "sign_in_arriving": {
+    "params": [],
+    "text": "正在放好搬来的登录"
+  },
   "sign_in_cancelled": {
     "params": [],
     "text": "已取消登录"
@@ -2297,6 +2397,10 @@
   "sign_in_missing": {
     "params": [],
     "text": "这个账号还没有登录"
+  },
+  "sign_in_moving": {
+    "params": [],
+    "text": "这个账号的登录正在搬到另一台电脑"
   },
   "sign_in_needed": {
     "params": [
@@ -2358,6 +2462,12 @@
     "params": [],
     "text": "管理员还没有配置发信服务，暂时无法注册"
   },
+  "signed_in_elsewhere": {
+    "params": [
+      "date"
+    ],
+    "text": "登录在 {date} 搬去了另一台电脑"
+  },
   "signup_limit": {
     "params": [],
     "text": "这个网络注册太频繁了，请稍后再试"
@@ -2377,6 +2487,14 @@
   "step/alone": {
     "params": [],
     "text": "请先退出其他窗口，登录才不会回到别的窗口"
+  },
+  "step/aside": {
+    "params": [],
+    "text": "先收起来，这台电脑不再用它"
+  },
+  "step/ask": {
+    "params": [],
+    "text": "请电脑收起登录并加密"
   },
   "step/check": {
     "params": [],
@@ -2438,6 +2556,10 @@
     "params": [],
     "text": "添加代理、账号和号池"
   },
+  "step/seal": {
+    "params": [],
+    "text": "加密"
+  },
   "step/send": {
     "params": [],
     "text": "交给电脑去做"
@@ -2450,6 +2572,10 @@
     "params": [],
     "text": "关闭原来的窗口"
   },
+  "step/unseal": {
+    "params": [],
+    "text": "解密"
+  },
   "step/wait": {
     "params": [],
     "text": "等当前这一步做完"
@@ -2457,6 +2583,14 @@
   "step/who": {
     "params": [],
     "text": "看看现在登录的是谁"
+  },
+  "step/who_now": {
+    "params": [],
+    "text": "问官方程序现在登录的是谁"
+  },
+  "step/write": {
+    "params": [],
+    "text": "写进这个账号自己的目录"
   },
   "step_not_finished": {
     "params": [],

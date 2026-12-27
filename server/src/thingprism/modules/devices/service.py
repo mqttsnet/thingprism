@@ -55,9 +55,16 @@ log = logging.getLogger("thingprism.devices")
 ONLINE_WITHIN = timedelta(seconds=75)
 """A runner asks for work at least every half minute."""
 SHORT, LONG = timedelta(minutes=3), timedelta(days=60)
-MUST_HAPPEN = (Kind.FORGET_ACCOUNT, Kind.FORGET_WINDOW, Kind.FORGET_FOLDER, Kind.PAGE_FORGET)
+MUST_HAPPEN = (
+    Kind.FORGET_ACCOUNT,
+    Kind.FORGET_WINDOW,
+    Kind.FORGET_FOLDER,
+    Kind.PAGE_FORGET,
+    Kind.SIGN_IN_DROP,
+    Kind.SIGN_IN_BACK,
+)
 """Whenever the computer is next switched on. What is asked for is gone from here already."""
-AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK)
+AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK, Kind.SIGN_IN_KEY)
 """Somebody waits for the answer, see ``ask``."""
 ASK_SECONDS = 25.0
 WAITS: dict[str, timedelta] = {

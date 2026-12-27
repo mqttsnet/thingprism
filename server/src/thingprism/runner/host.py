@@ -38,6 +38,7 @@ from .instances.preparing import Preparer
 from .instances.profiles import Profiles, window_key
 from .instances.records import Record
 from .instances.supervisor import Supervisor
+from .moving import Moves
 from .protocol import Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
 from .reasons import reason
 from .signing import AlreadyTold, Reply, SignIns
@@ -81,12 +82,18 @@ class Host:
         self.preparer = self.supervisor.preparer
         self.environments = environments or Environments(profiles, self.machine)
         self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
+        self.moves = Moves(self.supervisor)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
             Kind.SIGN_IN: self.sign_ins.start,
             Kind.SIGN_IN_PASTE: self.sign_ins.paste,
             Kind.SIGN_IN_CANCEL: self.sign_ins.cancel,
+            Kind.SIGN_IN_PACK: self.moves.pack,
+            Kind.SIGN_IN_DROP: self.moves.drop,
+            Kind.SIGN_IN_BACK: self.moves.back,
+            Kind.SIGN_IN_KEY: self.moves.key,
+            Kind.SIGN_IN_UNPACK: self.moves.unpack,
             Kind.LAUNCH: self._launch,
             Kind.SWITCH: self._switch,
             Kind.STOP: self._stop,

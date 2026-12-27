@@ -98,7 +98,7 @@ class ProviderOut(BaseModel):
     needs_base_url: bool
     supports: list[str]
     """``quota``, ``usage``, ``switch``, ``resume``, ``copy_space``, ``sign_in_per_space``, ``skills``,
-    ``mcp``, ``rules``, ``models``."""
+    ``move``, ``mcp``, ``rules``, ``models``."""
     panels: list[str] = Field(default_factory=list)
     options_schema: dict[str, Any] | None = None
 
@@ -233,6 +233,16 @@ class Identity(BaseModel):
     """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible."""
     hint: str | None = Field(default=None, max_length=32)
     """The masked installation id the official program made for itself, to show it is its own."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Movable:
+    """The account's sign-in can be taken to another computer of the same person: it is no more than these
+    files. A vendor says so only when its program keeps the sign-in nowhere else and accepts the files on
+    another computer. An id the program made for this computer is not among them."""
+
+    files: tuple[str, ...]
+    """Names in the account's directory, all of them ``private``."""
 
 
 class Isolation(Protocol):
@@ -594,6 +604,7 @@ class Provider:
     """Whether ``isolation.identity`` can say who is signed in. If not, nothing is compared before a start,
     and the window does not claim to be verified."""
     sign_in: SignIn | None = None
+    movable: Movable | None = None
     launch: Launch | None = None
     conversations: Conversations | None = None
     quota: Quota | None = None
@@ -634,6 +645,7 @@ class Provider:
             and bool(self.desktop and self.desktop.copyable),
             "sign_in_per_space": OpenMode.DESKTOP in self.open_modes
             and bool(self.desktop and self.desktop.sign_in_in_window_data),
+            "move": self.movable is not None,
             "models": self.gateway is not None,
             "waiting": self.conversations is not None and Activity.WAITING in self.conversations.tells,
             "finished": self.conversations is not None

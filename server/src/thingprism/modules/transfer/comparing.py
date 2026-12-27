@@ -9,6 +9,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
@@ -22,7 +23,7 @@ from thingprism.modules.proxies import service as proxies
 from thingprism.modules.proxies.schemas import ProxyExit
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .content import Account, Content, Login, Proxy, Seen
+from .content import Account, Content, Login, Opened, Proxy, Seen
 from .reasons import reason
 from .schemas import (
     AccountCheck,
@@ -86,7 +87,8 @@ def proxies_here(session: Session, ctx: WorkspaceContext, incoming: Sequence[Pro
 # ------------------------------------------------------------------ what is in the file
 
 
-def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, content: Content) -> TransferPreview:
+def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, opened: Opened) -> TransferPreview:
+    content = opened.content
     here = accounts_here(session, ctx, box, content.accounts)
     known = proxies_here(session, ctx, content.proxies)
     by_key = {p.key: p for p in content.proxies}
@@ -95,12 +97,16 @@ def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, content: Co
         version=content.made.version,
         computer=content.made.computer,
         system=content.made.system,
-        accounts=[_shown(a, by_key.get(a.proxy or ""), known, here.get(a.key)) for a in content.accounts],
+        accounts=[
+            _shown(opened, a, by_key.get(a.proxy or ""), known, here.get(a.key)) for a in content.accounts
+        ],
+        sign_ins_until=content.made.sign_ins_until,
         pools=[p.name for p in content.pools],
     )
 
 
 def _shown(
+    opened: Opened,
     account: Account,
     proxy: Proxy | None,
     known: Mapping[str, uuid.UUID],
@@ -115,7 +121,7 @@ def _shown(
         color=account.color,
         vendor_id=accounts.vendor_of(first.provider),
         provider=first.provider,
-        logins=[_login(login) for login in account.logins],
+        logins=[_login(opened, login) for login in account.logins],
         proxy=TransferProxy(key=proxy.key, name=proxy.name, exit=proxy.exit, here=known.get(proxy.key))
         if proxy
         else None,
@@ -127,14 +133,14 @@ def _shown(
     )
 
 
-def _login(login: Login) -> TransferLogin:
+def _login(opened: Opened, login: Login) -> TransferLogin:
     found = registry.get(login.provider)
     return TransferLogin(
         provider=login.provider,
         use=found.descriptor.use if found else None,
         email=login.email,
         plan=login.plan,
-        sign_in="carried" if login.sign_in else "key" if login.api_key else "needed",
+        sign_in="carried" if opened.carried(login, utcnow()) else "key" if login.api_key else "needed",
     )
 
 

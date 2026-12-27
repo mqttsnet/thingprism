@@ -1333,6 +1333,11 @@ def _mark_current_session(session: Session, token: str | None) -> None:
 # ---------------------------------------------------------------- helpers
 
 
+def confirm_password(session: Session, user_id: uuid.UUID, password: str) -> None:
+    """Before something that only the person themselves may do. Raises ``Forbidden``."""
+    _confirm_password(session, user_id, password)
+
+
 def _confirm_password(session: Session, user_id: uuid.UUID, password: str) -> User:
     record = session.get(User, user_id)
     if record is None or not verify_password(record.password_hash, password):
