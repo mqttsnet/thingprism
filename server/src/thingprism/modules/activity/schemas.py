@@ -21,6 +21,14 @@ page is there, and nobody can see from outside what happens in it. ``cut``: its 
 goes through. ``gone``: closed; only in events."""
 
 
+class Spent(BaseModel):
+    """Tokens of answers that ended in one second of the last minute."""
+
+    ago: int
+    """Seconds, so that the clock of whoever reads it does not matter."""
+    tokens: int
+
+
 class ActivitySource(BaseModel):
     id: uuid.UUID
     """The window's, the application's or the chat account's own ID."""
@@ -33,8 +41,8 @@ class ActivitySource(BaseModel):
     state: SourceState
     reason: Reason | None = None
     """Why it waits, or is cut."""
-    minute_tokens: int = Field(default=0, ge=0)
-    """Tokens of the last minute."""
+    minute: list[Spent] = Field(default_factory=list)
+    """What it used in the last minute, the oldest first."""
 
 
 class ActivityToday(BaseModel):
@@ -44,7 +52,7 @@ class ActivityToday(BaseModel):
 
 class ActivityOut(BaseModel):
     sources: list[ActivitySource]
-    minute_tokens: int
+    minute: list[Spent]
     today: ActivityToday
     """In the time zone that was asked for."""
 

@@ -1035,9 +1035,12 @@
       },
       "ActivityOut": {
         "properties": {
-          "minute_tokens": {
-            "title": "Minute Tokens",
-            "type": "integer"
+          "minute": {
+            "items": {
+              "$ref": "#/components/schemas/Spent"
+            },
+            "title": "Minute",
+            "type": "array"
           },
           "sources": {
             "items": {
@@ -1052,7 +1055,7 @@
         },
         "required": [
           "sources",
-          "minute_tokens",
+          "minute",
           "today"
         ],
         "title": "ActivityOut",
@@ -1086,11 +1089,12 @@
             "title": "Kind",
             "type": "string"
           },
-          "minute_tokens": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Minute Tokens",
-            "type": "integer"
+          "minute": {
+            "items": {
+              "$ref": "#/components/schemas/Spent"
+            },
+            "title": "Minute",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -11896,6 +11900,25 @@
           "source"
         ],
         "title": "SourceEvent",
+        "type": "object"
+      },
+      "Spent": {
+        "description": "Tokens of answers that ended in one second of the last minute.",
+        "properties": {
+          "ago": {
+            "title": "Ago",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ago",
+          "tokens"
+        ],
+        "title": "Spent",
         "type": "object"
       },
       "StoppedAll": {

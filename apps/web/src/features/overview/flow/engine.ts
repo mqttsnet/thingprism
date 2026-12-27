@@ -20,6 +20,8 @@ export interface FlowSource {
   tokens: number
   /** At work without telling each request. */
   repeats: boolean
+  /** Chooses an account anew for each request: its line follows, and what is on its way goes on. */
+  roams: boolean
 }
 
 export interface FlowTarget {
@@ -27,6 +29,12 @@ export interface FlowTarget {
   color: string
   /** Cannot be used now: a broken, pale line. */
   resting: boolean
+}
+
+/** A row at the right, and the colour of the account behind it. */
+export interface Aim {
+  target: string
+  color: string
 }
 
 export interface Light {
@@ -38,8 +46,14 @@ export interface Light {
   at: number
   /** Not before this moment (the dots of an answer follow each other). */
   from: number
+  /** Tells the requests of one source apart. */
+  id?: string
+  /** Its answer was faster than its light: so many dots go back once it has arrived. */
+  answered?: number
+  /** It came to nothing: nobody has to be waited for. */
+  failed?: boolean
   /** A request that was refused: back to the prism, then on to another account. */
-  back?: { target: string; color: string }
+  back?: Aim
   size: number
 }
 
@@ -75,7 +89,6 @@ export class FlowEngine {
   private targetPlace = new Map<string, { y: number; place: number }>()
   private ways = new Map<string, Way>()
   private repeatAt = new Map<string, number>()
-  private turned = new Set<string>()
 
   /** Where the rows are. A new layout forgets the old ways. */
   layout(stage: Stage, sourceY: ReadonlyMap<string, number>, targetY: ReadonlyMap<string, number>) {
@@ -93,12 +106,11 @@ export class FlowEngine {
     this.targets = targets
     for (const source of sources) {
       const was = before.get(source.id)
-      if (!was || was.target === source.target || this.turned.has(source.id)) continue
+      if (!was || was.target === source.target || source.roams) continue
       this.lights = this.lights.filter((l) => l.source !== source.id)
       const old = this.targetPlace.get(was.target)
       if (old && !this.still) this.swings.set(source.id, { y: old.y, color: was.color, since: now })
     }
-    this.turned.clear()
     const ids = new Set(sources.map((s) => s.id))
     this.lights = this.lights.filter((l) => ids.has(l.source))
     for (const id of this.repeatAt.keys()) if (!ids.has(id)) this.repeatAt.delete(id)
@@ -120,50 +132,59 @@ export class FlowEngine {
     return known
   }
 
-  /** A request went out. */
-  request(sourceId: string, now: number) {
-    const source = this.sources.find((s) => s.id === sourceId)
-    if (!source || this.still) return
-    this.lights.push({ kind: 'request', source: source.id, target: source.target, color: source.color, at: 0, from: now, size: 2 })
+  /** A request went out, to this row. */
+  request(sourceId: string, { target, color }: Aim, now: number, id?: string) {
+    if (this.still || !this.sources.some((s) => s.id === sourceId)) return
+    this.lights.push({ kind: 'request', source: sourceId, target, color, at: 0, from: now, size: 2, id })
   }
 
   /** The account did not take it: its light turns back to the prism and goes on to this one. */
-  rerouted(sourceId: string, to: { target: string; color: string }, now: number) {
-    const source = this.sources.find((s) => s.id === sourceId)
-    if (!source || this.still || source.target === to.target) return
-    // Its line leads there from now on; that is this light's doing, not a change of account.
-    this.turned.add(sourceId)
-    const light = this.lights.filter((l) => l.source === sourceId && l.kind === 'request' && !l.back).at(-1)
+  rerouted(sourceId: string, from: string, to: Aim, now: number, id?: string) {
+    if (this.still || from === to.target || !this.sources.some((s) => s.id === sourceId)) return
+    const light = this.lights.filter((l) => l.source === sourceId && l.target === from && l.kind === 'request' && l.id === id && !l.back).at(-1)
     if (light) {
       light.back = to
       return
     }
-    const path = this.wayOf(sourceId, source.target)
+    const path = this.wayOf(sourceId, from)
     if (!path) return
-    this.nodes.set(source.target, { kind: 'refused', since: now })
-    this.lights.push({ kind: 'request', source: sourceId, target: source.target, color: REFUSED_COLOR, at: path.length, from: now, back: to, size: 2 })
+    this.nodes.set(from, { kind: 'refused', since: now })
+    this.lights.push({ kind: 'request', source: sourceId, target: from, color: REFUSED_COLOR, at: path.length, from: now, back: to, size: 2, id })
   }
 
   /** The answer begins: its account need not be waited for any more. */
-  firstOutput(sourceId: string, now: number) {
-    const source = this.sources.find((s) => s.id === sourceId)
-    if (source) this.answerWith(source, FIRST_DOTS, now)
+  firstOutput(sourceId: string, from: Aim, now: number, id?: string) {
+    this.answerWith(sourceId, from, FIRST_DOTS, now, id)
   }
 
   /** An answer is complete: more tokens, more dots. */
-  answer(sourceId: string, tokens: number, now: number) {
-    const source = this.sources.find((s) => s.id === sourceId)
-    if (source) this.answerWith(source, Math.min(26, 8 + Math.round(Math.sqrt(Math.max(0, tokens)) / 6)), now)
+  answer(sourceId: string, from: Aim, tokens: number, now: number, id?: string) {
+    this.answerWith(sourceId, from, Math.min(26, 8 + Math.round(Math.sqrt(Math.max(0, tokens)) / 6)), now, id)
   }
 
-  private answerWith(source: FlowSource, dots: number, now: number) {
-    this.nodes.delete(source.target)
-    const path = this.wayOf(source.id, source.target)
-    if (!path || this.still) return
-    for (let i = 0; i < dots; i++) {
-      const size = 1.3 + (i % 3) * 0.35
-      this.lights.push({ kind: 'answer', source: source.id, target: source.target, color: source.color, at: path.length, from: now + i * DOT_EVERY_MS, size })
+  /** It came to nothing: no light comes back, and the account shows that it was not served. */
+  failed(sourceId: string, from: Aim, now: number, id?: string) {
+    const light = this.onItsWay(sourceId, id)
+    if (light) light.failed = true
+    else if (!this.still) this.nodes.set(from.target, { kind: 'refused', since: now })
+  }
+
+  private onItsWay = (sourceId: string, id?: string) =>
+    id ? this.lights.find((l) => l.kind === 'request' && l.source === sourceId && l.id === id) : undefined
+
+  private answerWith(sourceId: string, { target, color }: Aim, dots: number, now: number, id?: string) {
+    const light = this.onItsWay(sourceId, id)
+    if (light) {
+      light.answered = Math.min(26, (light.answered ?? 0) + dots)
+      return
     }
+    this.nodes.delete(target)
+    const path = this.wayOf(sourceId, target)
+    if (path && !this.still) this.lights.push(...this.dots(sourceId, { target, color }, dots, path.length, now))
+  }
+
+  private dots(source: string, { target, color }: Aim, count: number, at: number, now: number): Light[] {
+    return Array.from({ length: count }, (_, i) => ({ kind: 'answer', source, target, color, at, from: now + i * DOT_EVERY_MS, size: 1.3 + (i % 3) * 0.35 }))
   }
 
   /** When something has to happen next without an event, or null: nothing runs, nothing is drawn. */
@@ -178,7 +199,7 @@ export class FlowEngine {
     for (const s of this.sources) {
       if (!s.repeats || s.state !== 'busy' || this.still || (this.repeatAt.get(s.id) ?? 0) > now) continue
       this.repeatAt.set(s.id, now + REPEAT_MS)
-      this.request(s.id, now)
+      this.request(s.id, s, now)
     }
     const added: Light[] = []
     this.lights = this.lights.filter((light) => this.move(light, now, seconds, added))
@@ -205,8 +226,10 @@ export class FlowEngine {
       return false
     }
     if (!returning && light.at >= path.length) {
-      this.nodes.set(light.target, { kind: light.back ? 'refused' : this.repeats(light.source) ? 'arrived' : 'waiting', since: now })
+      const over = light.back || light.failed
+      this.nodes.set(light.target, { kind: over ? 'refused' : light.answered || this.repeats(light.source) ? 'arrived' : 'waiting', since: now })
       if (light.back) added.push({ ...light, color: REFUSED_COLOR, at: path.length })
+      else if (light.answered) added.push(...this.dots(light.source, light, light.answered, path.length, now))
       return false
     }
     return true

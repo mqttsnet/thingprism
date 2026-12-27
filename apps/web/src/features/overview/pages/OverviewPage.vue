@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { usePreferences } from '@/app/preferences'
@@ -34,7 +34,7 @@ import { useMinute } from '../useMinute'
 
 /** 总览: the numbers of today, who uses which account at this moment, and how the day has been. */
 const MOST_SOURCES = 6
-const NOTHING = nowOf({ sources: [], minute_tokens: 0, today: { tokens: 0, requests: 0 } }, 0)
+const NOTHING = nowOf({ sources: [], minute: [], today: { tokens: 0, requests: 0 } }, 0)
 
 const router = useRouter()
 const workspaceId = useWorkspaceId()
@@ -50,7 +50,8 @@ const windowForm = useWindowForm()
 const { launchAccount, launchPool } = useLaunch()
 
 const panel = ref<InstanceType<typeof FlowPanel> | null>(null)
-const activity = useActivity((event) => panel.value?.hear(event))
+// After the lists have changed: the light needs the row it goes to.
+const activity = useActivity((event) => void nextTick(() => panel.value?.hear(event)))
 const { at, samples } = useMinute(activity.now)
 const now = computed(() => activity.now.value ?? NOTHING)
 const today = computed(() => todayOf(now.value))

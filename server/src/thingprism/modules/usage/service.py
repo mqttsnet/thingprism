@@ -235,16 +235,14 @@ def since(session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidd
     return Since(tokens=int(tokens), requests=requests)
 
 
-def by_window(
+def answers_since(
     session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidden
-) -> dict[uuid.UUID, int]:
-    """Window -> its tokens since ``start``."""
+) -> list[tuple[uuid.UUID | None, datetime, int]]:
+    """Each answer since ``start``: its window, if it had one, its moment and its tokens."""
     rows = session.execute(
-        select(UsageRecord.instance_id, func.sum(UsageRecord.total))
-        .where(*_from(ctx, start, hidden), UsageRecord.instance_id.is_not(None))
-        .group_by(UsageRecord.instance_id)
+        select(UsageRecord.instance_id, UsageRecord.at, UsageRecord.total).where(*_from(ctx, start, hidden))
     )
-    return {window: int(tokens) for window, tokens in rows if window is not None}
+    return [(window, at, int(tokens)) for window, at, tokens in rows]
 
 
 def _from(ctx: WorkspaceContext, start: datetime, hidden: Hidden) -> list[ColumnElement[bool]]:
@@ -525,7 +523,7 @@ __all__ = [
     "Names",
     "Since",
     "Spent",
-    "by_window",
+    "answers_since",
     "cell",
     "export",
     "forget_old",

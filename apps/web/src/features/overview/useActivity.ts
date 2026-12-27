@@ -52,6 +52,8 @@ function applied(now: Now, event: ActivityEvent, at: number): Now {
       return withSource(now, event.source)
     case 'activity.answer':
       return withAnswer(now, { at, source: event.source_id, tokens: event.tokens?.total ?? 0, count: event.answers ?? 1 })
+    case 'activity.request':
+      return withAccount(now, event.source_id, event.account_id)
     case 'activity.rerouted':
     case 'activity.switched':
       return withAccount(now, event.source_id, event.to_account_id)

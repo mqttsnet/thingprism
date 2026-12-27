@@ -11,23 +11,30 @@ export interface Now {
   sources: readonly Source[]
   /** When the server was asked. */
   since: number
-  asked: { minuteTokens: number; today: Activity['today'] }
+  asked: { today: Activity['today'] }
+  /** What the server knew of the last minute: of everything, and of each source. */
+  before: { all: readonly Spent[]; of: ReadonlyMap<string, readonly Spent[]> }
   answers: readonly Answer[]
 }
-export interface Answer {
+interface Spent {
   at: number
-  source: string
   tokens: number
+}
+export interface Answer extends Spent {
+  source: string
   /** Several answers that ended close together come as one. */
   count: number
 }
 
 const MINUTE = 60_000
 
+const spentIn = (minute: Source['minute'], at: number): Spent[] => (minute ?? []).map(({ ago, tokens }) => ({ at: at - ago * 1000, tokens }))
+
 export const nowOf = (activity: Activity, at: number): Now => ({
   sources: activity.sources,
   since: at,
-  asked: { minuteTokens: activity.minute_tokens, today: activity.today },
+  asked: { today: activity.today },
+  before: { all: spentIn(activity.minute, at), of: new Map(activity.sources.map((s) => [s.id, spentIn(s.minute, at)])) },
   answers: [],
 })
 
@@ -35,10 +42,10 @@ export const nowOf = (activity: Activity, at: number): Now => ({
 export function withSource(now: Now, source: Source): Now {
   const rest = now.sources.filter((s) => s.id !== source.id)
   if (source.state === 'gone') return { ...now, sources: rest }
-  const known = now.sources.some((s) => s.id === source.id)
-  // The tokens of the last minute are counted here from now on.
-  const kept = { ...source, minute_tokens: now.sources.find((s) => s.id === source.id)?.minute_tokens ?? source.minute_tokens }
-  return { ...now, sources: known ? now.sources.map((s) => (s.id === source.id ? kept : s)) : [...rest, source] }
+  const known = now.sources.find((s) => s.id === source.id)
+  // Between two requests an application keeps to the account of the last one.
+  const kept = known && { ...source, account_id: source.account_id ?? (source.kind === 'app' ? known.account_id : null) }
+  return { ...now, sources: kept ? now.sources.map((s) => (s.id === source.id ? kept : s)) : [...rest, source] }
 }
 
 export const withAnswer = (now: Now, answer: Answer): Now => ({ ...now, answers: [...now.answers, answer] })
@@ -47,13 +54,12 @@ export function withAccount(now: Now, sourceId: string, accountId: string): Now 
   return { ...now, sources: now.sources.map((s) => (s.id === sourceId ? { ...s, account_id: accountId } : s)) }
 }
 
-const heardSince = (now: Now, from: number, source?: string) =>
-  now.answers.filter((a) => a.at > from && (!source || a.source === source)).reduce((sum, a) => sum + a.tokens, 0)
-/** What the server counted for the minute before it was asked leaves that minute bit by bit. */
-const fading = (tokens: number, now: Now, at: number) => tokens * Math.max(0, 1 - (at - now.since) / MINUTE)
+const sum = (list: readonly Spent[], from: number) => list.reduce((all, one) => (one.at > from ? all + one.tokens : all), 0)
 
+/** Each answer counts for one minute from when it ended, whether the server told of it or an event did. */
 export const minuteOf = (now: Now, at: number, source?: Source): number =>
-  Math.round(fading(source ? source.minute_tokens : now.asked.minuteTokens, now, at) + heardSince(now, at - MINUTE, source?.id))
+  sum(source ? (now.before.of.get(source.id) ?? []) : now.before.all, at - MINUTE) +
+  sum(source ? now.answers.filter((a) => a.source === source.id) : now.answers, at - MINUTE)
 
 export const todayOf = ({ asked, answers }: Now): Activity['today'] => ({
   tokens: asked.today.tokens + answers.reduce((sum, a) => sum + a.tokens, 0),

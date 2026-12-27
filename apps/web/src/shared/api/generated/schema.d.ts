@@ -4490,8 +4490,8 @@ export interface components {
         Activity: "busy" | "idle" | "waiting" | "unknown";
         /** ActivityOut */
         ActivityOut: {
-            /** Minute Tokens */
-            minute_tokens: number;
+            /** Minute */
+            minute: components["schemas"]["Spent"][];
             /** Sources */
             sources: components["schemas"]["ActivitySource"][];
             today: components["schemas"]["ActivityToday"];
@@ -4510,11 +4510,8 @@ export interface components {
              * @enum {string}
              */
             kind: "window" | "app" | "chat";
-            /**
-             * Minute Tokens
-             * @default 0
-             */
-            minute_tokens: number;
+            /** Minute */
+            minute?: components["schemas"]["Spent"][];
             /** Name */
             name: string;
             /** Pool Id */
@@ -8231,6 +8228,16 @@ export interface components {
              */
             kind: "activity.source";
             source: components["schemas"]["ActivitySource"];
+        };
+        /**
+         * Spent
+         * @description Tokens of answers that ended in one second of the last minute.
+         */
+        Spent: {
+            /** Ago */
+            ago: number;
+            /** Tokens */
+            tokens: number;
         };
         /** StoppedAll */
         StoppedAll: {
