@@ -45,6 +45,10 @@ class SchemaMismatch(RuntimeError):
     """The database was migrated by a build whose migration history this build does not share."""
 
 
+class MigrationFailed(RuntimeError):
+    """A migration could not be carried out. Nothing of it stayed: the database is as it was before."""
+
+
 class Migration(NamedTuple):
     name: str  # file name without ``.py``: ``0008_login_checks``
     sha256: str  # of the file, as ``migrations/released.txt`` lists it
@@ -91,7 +95,9 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
     """Upgrade to head. Returns the path of the backup taken (SQLite) before upgrading, if any.
 
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
-    cannot read the database can say which image migrated it. Raises ``SchemaMismatch``.
+    cannot read the database can say which image migrated it. All migrations are one transaction: when
+    one fails, or the process is killed, none has happened. Raises ``SchemaMismatch`` or
+    ``MigrationFailed``.
     """
     url = engine.url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(alembic_config(url))
@@ -119,6 +125,10 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
             # inside a transaction, so it is set before the first one begins.
             connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             connection.commit()
+            # Python's driver begins a transaction only before it changes rows. Without one, every
+            # change of the schema up to the first of those would stay when a later step fails, under
+            # the old revision number: the next start would trip over it, for good.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
         try:
             _adopt_sign_in_preview(connection)
             config = alembic_config(url)
@@ -130,12 +140,34 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
                     raise RuntimeError(f"migration left {len(broken)} broken foreign keys, e.g. {broken[0]}")
             _record(connection, scripts, ours, recorded, build)
             connection.commit()
+        except Exception as exc:
+            connection.rollback()
+            raise MigrationFailed(_failure(exc, current, head, recorded, backup)) from exc
         finally:
             if sqlite:
                 connection.rollback()
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
                 connection.commit()
     return backup
+
+
+def _failure(
+    exc: Exception, current: str | None, head: str | None, recorded: dict[str, _Applied], backup: str | None
+) -> str:
+    cause = str(getattr(exc, "orig", None) or exc).strip().splitlines()
+    lines = [
+        f"The database could not be upgraded from schema {current or '(empty)'} to {head}: "
+        f"{cause[0] if cause else type(exc).__name__}",
+        "The database is as it was before. ThingPrism is not starting. Either:",
+        "  - remove the cause, such as a full disk, and start it again; or",
+    ]
+    last = recorded[max(recorded)].by if recorded else None
+    known = f"ThingPrism {last}" if last else "the version you had before"
+    lines.append(f"  - go on with {known}, which still reads it.")
+    if backup:
+        lines.append(f"A copy from before the upgrade is in {backup}.")
+    lines.append("If it happens again, please report it: https://github.com/mqttsnet/thingprism/issues")
+    return "\n".join(lines)
 
 
 def create_schema(connection: Connection, revision: str) -> None:

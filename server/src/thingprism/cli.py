@@ -123,8 +123,9 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         _run(args)
-    except migrate.SchemaMismatch as exc:
-        # The database belongs to another build: say so plainly and stop, without a traceback.
+    except (migrate.SchemaMismatch, migrate.MigrationFailed) as exc:
+        # The database belongs to another build, or could not be upgraded: say so plainly and stop,
+        # without a traceback.
         logging.getLogger("thingprism").error("%s", exc)
         sys.exit(STARTUP_FAILURE)
 
