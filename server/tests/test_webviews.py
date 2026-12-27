@@ -267,7 +267,8 @@ def test_which_way_a_page_opens_depends_on_what_the_account_relies_on(
 
 
 @pytest.mark.parametrize(
-    ("system", "engine"), [("macOS 27.3", "embedded"), ("Windows 11", "browser"), ("Ubuntu 24.04", "browser")]
+    ("system", "engine"),
+    [("macOS 27.3", "embedded"), ("Windows 11", "browser"), ("Ubuntu 24.04", "embedded")],
 )
 def test_inside_the_app_only_where_nothing_was_seen_to_pass_the_proxy(
     hub: Hub, computer: Computer, account: str, in_app: None, system: str, engine: str

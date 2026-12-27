@@ -176,9 +176,7 @@ def test_only_what_was_tried_is_claimed() -> None:
     assert not applies("browser", "macos").signed_in, "a browser does not say who is signed in"
     embedded = applies("embedded", "macos")
     assert embedded.signed_in and embedded.webrtc and not (embedded.timezone or embedded.locale)
-    assert not applies("embedded", "windows").webrtc and not applies("embedded", "linux").webrtc, (
-        "not measured"
-    )
+    assert applies("embedded", "linux").webrtc and not applies("embedded", "windows").webrtc
 
 
 def test_the_engine_that_can_do_what_the_account_needs() -> None:

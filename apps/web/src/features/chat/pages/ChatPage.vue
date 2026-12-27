@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
             <IconButton v-if="!isDetached" icon="open" :label="t('chat.detach')" @click="detach" />
           </template>
         </ChatBar>
-        <EmbeddedStage v-if="inApp" :key="inApp.id" v-model:detached="isDetached" :view="inApp" :icon="icon" />
+        <EmbeddedStage v-if="inApp" :key="inApp.id" v-model:detached="isDetached" :view="inApp" :icon="icon" @outside="current && pages.openOutside(current.login.account_id)" />
         <WindowStage
           v-else
           :key="current.login.account_id"

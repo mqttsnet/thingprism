@@ -43,6 +43,8 @@ export function useChatPages() {
     busy,
     viewOf: (accountId: string): WebView | undefined => views.byAccount.value.get(accountId),
     open: (accountId: string) => run(async () => pages.open(accountId, (await embedded.support()).native), 'chat.notOpened'),
+    /** In a browser window although the app could show it: where that did not work. */
+    openOutside: (accountId: string) => run(() => pages.open(accountId, false), 'chat.notOpened'),
     /** Inside the desktop app: at once in the page, and remembered for the next time. */
     zoom: (view: WebView, percent: number) =>
       run(async () => {

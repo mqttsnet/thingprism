@@ -31,10 +31,10 @@ class Applies(BaseModel):
 
 def applies(engine: Engine, system: System) -> Applies:
     if engine == "embedded":
-        # Measured on macOS 27: a view behind a proxy has no WebRTC at all, since it would send past the
-        # proxy, and no view reaches this computer or its network. Not measured on Windows and Linux.
+        # Measured on macOS 27 and Debian 12: a view behind a proxy has no WebRTC at all, since it would
+        # send past the proxy, and no view reaches this computer or its network. Not measured on Windows.
         # Location is always refused there, so "ask" does not reach the page.
-        tight = system == "macos"
+        tight = system in ("macos", "linux")
         return Applies(locale=system == "windows", webrtc=tight, local=tight, window=True, signed_in=True)
     return Applies(
         timezone=system != "windows", locale=True, webrtc=True, geolocation=True, local=True, window=True

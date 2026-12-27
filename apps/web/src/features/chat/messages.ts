@@ -40,6 +40,7 @@ export default defineMessages({
       zoom: '缩放，现在是 {percent}%',
       detach: '放到单独的窗口',
       bringBack: '放回这里',
+      outside: '用浏览器打开',
     },
   },
   en: {
@@ -82,6 +83,7 @@ export default defineMessages({
       zoom: 'Zoom, now {percent}%',
       detach: 'Move to a window of its own',
       bringBack: 'Bring it back here',
+      outside: 'Open in the browser',
     },
   },
 })

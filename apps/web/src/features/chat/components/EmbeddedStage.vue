@@ -16,6 +16,7 @@ import { embedded, onEmbedded, rectangleOf, whyNot } from '../embedded'
  * all the while: what somebody was typing is still there.
  */
 const props = defineProps<{ view: WebView; icon?: string }>()
+const emit = defineEmits<{ outside: [] }>()
 const place = ref<HTMLElement>()
 /** The view did not open: why, as far as it is known. */
 const problem = ref<string | null>(null)
@@ -84,7 +85,10 @@ watch(visible, (is) => {
       <UiButton kind="primary" icon="refresh" @click="tryAgain">{{ t('common.retry') }}</UiButton>
     </Halo>
     <Halo v-else-if="problem !== null" icon="warn" state="bad" :title="t('chat.notOpened')" :description="problem || undefined">
-      <UiButton kind="primary" icon="refresh" @click="open">{{ t('common.retry') }}</UiButton>
+      <div class="actions">
+        <UiButton kind="primary" icon="refresh" @click="open">{{ t('common.retry') }}</UiButton>
+        <UiButton icon="open" @click="emit('outside')">{{ t('chat.outside') }}</UiButton>
+      </div>
     </Halo>
     <Halo v-else-if="detached" :icon="icon ?? 'window'" :title="t('chat.inWindow')" :description="t('chat.inWindowHint')">
       <UiButton icon="dockdown" @click="bringBack">{{ t('chat.bringBack') }}</UiButton>
@@ -100,6 +104,13 @@ watch(visible, (is) => {
   place-items: center;
   min-height: 0;
   padding: 24px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .place > * {
