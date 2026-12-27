@@ -13,6 +13,7 @@ proxy a name (as in links copied from proxy programs); a line that starts with `
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import unquote
 
 from .endpoint import ProxyEndpoint, ProxyKind
@@ -33,6 +34,10 @@ _SEPARATORS = re.compile(r"\s*[,;|]\s*|\s+")
 MAX_NAME = 80
 
 
+PasteProblem = Literal["proxy_line_unreadable", "proxy_line_kind"]
+"""Registered reasons: no address and port were found, or a type that nobody here speaks."""
+
+
 @dataclass(frozen=True, slots=True)
 class PastedProxy:
     line: int
@@ -43,11 +48,15 @@ class PastedProxy:
     name: str | None = None
     kind_known: bool = False
     """Whether the line said the type; otherwise it was guessed from the port."""
-    error: str | None = None
+    error: PasteProblem | None = None
 
 
 class PasteError(ValueError):
-    """The line is not a proxy; the message is Chinese and can be shown."""
+    """The line is not a proxy. ``code`` says why."""
+
+    def __init__(self, code: PasteProblem) -> None:
+        super().__init__(code)
+        self.code: PasteProblem = code
 
 
 def parse_lines(text: str) -> list[PastedProxy]:
@@ -60,7 +69,7 @@ def parse_lines(text: str) -> list[PastedProxy]:
         try:
             endpoint, name, known = parse_line(line)
         except PasteError as exc:
-            found.append(PastedProxy(number, _masked(line), error=str(exc)))
+            found.append(PastedProxy(number, _masked(line), error=exc.code))
         else:
             shown = endpoint.address + (f" · {endpoint.username}" if endpoint.username else "")
             found.append(PastedProxy(number, shown, endpoint, name, known))
@@ -75,14 +84,14 @@ def parse_line(line: str) -> tuple[ProxyEndpoint, str | None, bool]:
     if match := _SCHEME.match(rest):
         kind = SCHEMES.get(match[1].lower())
         if kind is None:
-            raise PasteError(f"不支持「{match[1][:16]}」，只支持 HTTP、HTTPS 和 SOCKS5")
+            raise PasteError("proxy_line_kind")
         rest = match[2].rstrip("/")
         encoded = True
     host, port, username, password = _fields(rest)
     if not host or not _HOST.match(host):
-        raise PasteError("没有认出代理的地址")
+        raise PasteError("proxy_line_unreadable")
     if not _is_port(port):
-        raise PasteError("端口要是 1 到 65535 之间的数字")
+        raise PasteError("proxy_line_unreadable")
     if encoded:  # in an address, special characters of the credentials are written as %XX
         username, password = unquote(username), unquote(password)
     guessed: ProxyKind = "socks5" if int(port) in SOCKS_PORTS else "http"

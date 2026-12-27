@@ -26,6 +26,7 @@ from .schemas import (
     OutboundMailOut,
     PreferencesUpdate,
     Pulse,
+    PulseIn,
     UnreadCount,
 )
 
@@ -106,10 +107,11 @@ def delete_notification(notification_id: uuid.UUID, ctx: Viewer, session: DB) ->
     service.delete_notification(session, ctx, notification_id)
 
 
-@router.get("/notifications/pulse", operation_id="getNotificationPulse")
-def get_notification_pulse(ctx: Viewer, session: DB, after: uuid.UUID | None = None) -> Pulse:
-    """Polled by the app: unread count, notifications newer than ``after``, announcements in effect."""
-    return service.pulse(session, ctx, after)
+@router.post("/notifications/pulse", operation_id="pulseNotifications")
+def pulse_notifications(data: PulseIn, ctx: Viewer, session: DB) -> Pulse:
+    """Say where I am, and hear what is new: unread count, what to pop up here, announcements in effect.
+    Asked for when the live channel says so and once a minute."""
+    return service.pulse(session, ctx, data)
 
 
 # ---------------------------------------------------------------- announcements

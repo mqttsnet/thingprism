@@ -148,9 +148,12 @@ def _blocked(row: Account, down: Mapping[uuid.UUID, Reason], now: datetime) -> R
 
 def set_status(session: Session, row: Account, value: AccountStatus, why: Reason | None = None) -> None:
     """Record whether the account is signed in. Losing a sign-in is told once, not at every try."""
-    lost = value == AccountStatus.NEEDS_LOGIN and row.status != AccountStatus.NEEDS_LOGIN and not row.draft
+    was_lost = row.status == AccountStatus.NEEDS_LOGIN
+    lost = value == AccountStatus.NEEDS_LOGIN and not was_lost and not row.draft
     row.status, row.status_reason = value.value, why
     row.updated_at = utcnow()
+    if was_lost and value == AccountStatus.OK:
+        notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
     if not lost:
         return
     why = why or reason("needs_login")
@@ -185,6 +188,7 @@ def set_status(session: Session, row: Account, value: AccountStatus, why: Reason
         ref_id=row.id,
         level="warning",
         owner_id=row.owner_id,
+        matter=f"sign_in:{row.id}",
     )
 
 

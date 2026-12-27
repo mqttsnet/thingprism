@@ -74,7 +74,7 @@ def test_turning_it_on(client: TestClient, owner: dict, step: list[int]) -> None
     assert client.get("/api/auth/mfa").json()["enabled"] is False
     wrong = client.post("/api/auth/mfa/totp/confirm", json={"code": "000000"})
     assert wrong.status_code == 400
-    assert wrong.json()["error"]["code"] == "mfa_invalid"
+    assert wrong.json()["error"]["code"] == "mfa_setup_code_wrong"
 
     codes = client.post("/api/auth/mfa/totp/confirm", json={"code": totp.code_at(setup["secret"], step[0])})
     assert codes.status_code == 200
@@ -145,7 +145,7 @@ def test_a_code_works_once(client: TestClient, owner: dict, step: list[int]) -> 
     password_step(client)
     reused = client.post("/api/auth/login/mfa", json={"code": code})
     assert reused.status_code == 401
-    assert reused.json()["error"]["code"] == "mfa_invalid"
+    assert reused.json()["error"]["code"] == "mfa_invalid_left"
     # An older code, still inside the clock window, is refused too.
     older = client.post("/api/auth/login/mfa", json={"code": totp.code_at(secret, step[0] - 1)})
     assert older.status_code == 401
@@ -276,7 +276,7 @@ def test_a_super_admin_resets_someone_elses(
 
     users = client.get("/api/admin/users", params={"q": MEMBER}).json()["items"]
     assert users[0]["mfa_enabled"] is True
-    assert client.delete(f"/api/admin/users/{owner_id}/mfa").json()["error"]["code"] == "cannot_change_self"
+    assert client.delete(f"/api/admin/users/{owner_id}/mfa").json()["error"]["code"] == "cannot_reset_own_mfa"
     from_member = member.delete(f"/api/admin/users/{member_id}/mfa")
     assert from_member.status_code == 403
 

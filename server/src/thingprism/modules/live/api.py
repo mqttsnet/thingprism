@@ -14,6 +14,7 @@ from pydantic import Field, RootModel, create_model
 
 from thingprism.core import live
 from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.core.signed_in import while_signed_in
 from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Role
@@ -67,7 +68,7 @@ async def stream_live(
                 yield f"id: {news.upto}\n\n"
 
     return StreamingResponse(
-        events(),
+        while_signed_in(request, events()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

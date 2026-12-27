@@ -1,4 +1,4 @@
-"""ThingPrism: self-hosted AI content operations workbench."""
+"""ThingPrism: one place for your AI accounts, tools and API keys, on your own computer or server."""
 
 from importlib.metadata import PackageNotFoundError, version
 

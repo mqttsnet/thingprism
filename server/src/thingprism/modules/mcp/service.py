@@ -5,7 +5,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
@@ -99,6 +99,15 @@ def create_token(session: Session, ctx: WorkspaceContext, data: TokenCreate) -> 
     return TokenCreated(**_outs(session, [row])[0].model_dump(), token=token)
 
 
+@workspace.on_member_removed
+def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Their tokens would be refused anyway, but come back to life when they are invited again."""
+    mine = (AccessToken.workspace_id == workspace_id, AccessToken.user_id == user_id)
+    session.execute(
+        update(AccessToken).where(*mine, AccessToken.revoked_at.is_(None)).values(revoked_at=utcnow())
+    )
+
+
 def revoke_token(session: Session, ctx: WorkspaceContext, token_id: uuid.UUID) -> TokenOut:
     row = session.get(AccessToken, token_id)
     if row is None or row.workspace_id != ctx.workspace_id or not (row.user_id == ctx.user.id or _admin(ctx)):
@@ -130,7 +139,7 @@ def authenticate(session: Session, workspace_id: uuid.UUID | None, authorization
     users = identity.users_by_id(session, [row.user_id])
     user = users.get(row.user_id)
     if role is None or user is None:
-        raise Unauthorized("令牌的主人已不是这个工作区的成员", code="token_invalid")
+        raise Unauthorized("令牌的主人已不是这个工作区的成员", code="token_member_gone")
     now = utcnow()
     if row.last_used_at is None or now - row.last_used_at > TOUCH_EVERY:
         row.last_used_at = now

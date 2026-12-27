@@ -14,6 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from thingprism.core import signed_in
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.live_rows import follow
@@ -32,7 +33,6 @@ from thingprism.modules.sharing.schemas import ShareRef
 from . import permissions
 from .models import Invitation, Membership, Workspace, WorkspaceDefaults
 from .schemas import (
-    FEATURE_LABELS,
     ROLE_LABELS,
     ROLE_RANK,
     AdminWorkspace,
@@ -88,7 +88,7 @@ def run_setup(
     """Create the first super admin and the default workspace (every feature, no limits), and set who
     else may sign up. Only allowed while no user exists."""
     if identity.has_users(session):
-        raise Forbidden("工作台已完成初始化", code="setup_done")
+        raise Forbidden("ThingPrism 已经设置过了", code="setup_done")
     if not expected_token or not tokens_match(expected_token, data.setup_token):
         raise Forbidden("初始化令牌不正确", code="invalid_setup_token")
     user = identity.create_user(
@@ -206,10 +206,13 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
         workspace_id: uuid.UUID,
         user: identity.CurrentUser,
         session: DB,
+        request: Request,
     ) -> WorkspaceContext:
+        checked = signed_in.now()
         workspace, role = _membership_of(session, workspace_id, user)
         if ROLE_RANK[role] < ROLE_RANK[minimum]:
-            raise Forbidden("当前角色无权执行此操作")
+            raise PermissionDenied("你在这个工作区的角色不能做这件事")
+        signed_in.remember(request, (workspace_id, user.id), checked)
         return WorkspaceContext(
             workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
         )
@@ -246,9 +249,7 @@ def require(ctx: WorkspaceContext, key: str) -> None:
     feature = permissions.feature_of(key)
     if feature is not None:
         require_feature(ctx, feature)
-    raise PermissionDenied(
-        f"你在这个工作区的角色不能{permissions.BY_KEY[key].label}", details={"permission": key}
-    )
+    raise PermissionDenied("你在这个工作区的角色不能做这件事", details={"permission": key})
 
 
 def require_permission(key: str) -> Callable[..., WorkspaceContext]:
@@ -267,7 +268,7 @@ def require_permission(key: str) -> Callable[..., WorkspaceContext]:
 def require_feature(ctx: WorkspaceContext, feature: Feature) -> None:
     if feature not in ctx.features:
         raise FeatureDisabled(
-            f"这个工作区没有开通「{FEATURE_LABELS[feature]}」，请联系平台管理员",
+            "这个工作区没有开通这个功能，请联系平台管理员",
             details={"feature": feature.value},
         )
 
@@ -371,7 +372,7 @@ def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> 
 def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID, role: Role) -> MemberOut:
     member = _membership(session, ctx, user_id)
     if not _can_manage(ctx, member.role) or not _can_manage(ctx, role):
-        raise Forbidden("只有所有者可以设置或修改管理员和所有者", code="role_not_allowed")
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     before = member.role
@@ -379,6 +380,7 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     session.flush()
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role:
+        signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
         audit.record(
             session,
             ctx,
@@ -417,7 +419,7 @@ def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -
     """Remove someone from the workspace. Returns what is left for an admin to do."""
     member = _membership(session, ctx, user_id)
     if not _can_manage(ctx, member.role):
-        raise Forbidden("只有所有者可以移出管理员和所有者", code="role_not_allowed")
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     return _take_out(session, ctx, member, "member.removed")
 
 
@@ -429,10 +431,11 @@ def leave(session: Session, ctx: WorkspaceContext) -> None:
 def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, action: str) -> list[LeftToDo]:
     user_id = member.user_id
     if member.role == Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
-        raise Conflict("工作区至少要有一位所有者", code="last_owner")
+        raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     names = identity.display_names(session, [user_id])
     left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
+    signed_in.ended(session, [(ctx.workspace_id, user_id)])
     session.flush()
     audit.record(
         session,
@@ -476,7 +479,7 @@ def _invitation_out(invitation: Invitation, names: dict[uuid.UUID, str]) -> Invi
 
 def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationCreate) -> InvitationCreated:
     if not _can_manage(ctx, data.role):
-        raise Forbidden("只有所有者可以邀请管理员和所有者", code="role_not_allowed")
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     token = new_token()
     invitation = Invitation(
         workspace_id=ctx.workspace_id,
@@ -535,7 +538,7 @@ def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uu
 def _by_token(session: Session, token: str) -> Invitation:
     invitation = session.scalar(select(Invitation).where(Invitation.token_digest == token_digest(token)))
     if invitation is None:
-        raise NotFound("邀请链接无效，请向管理员要一个新的链接", code="invitation_not_found")
+        raise NotFound("邀请链接无效，请向管理员要一个新的链接", code="invitation_link_invalid")
     return invitation
 
 
@@ -582,16 +585,18 @@ def accept_invitation(
             raise AppError("请填写邮箱、名字和密码", code="account_required")
         email = identity.normalize_email(data.email)
         if invitation.email and email != invitation.email:
-            raise Forbidden("这个邀请只能用受邀的邮箱注册", code="invitation_email_mismatch")
+            raise Forbidden("这个邀请只能用受邀的邮箱注册", code="invitation_other_email")
         if identity.email_exists(session, email):
-            raise Conflict("这个邮箱已经注册，请先登录再打开邀请链接", code="email_taken")
+            raise Conflict("该邮箱已注册，请直接登录", code="email_taken")
         user = identity.create_user(
             session, NewUser(email=email, display_name=data.display_name, password=data.password)
         )
         created = True
     elif invitation.email and identity.normalize_email(user.email) != invitation.email:
         raise Forbidden(
-            f"这个邀请发给了 {invitation.email}，请用该邮箱登录后再打开", code="invitation_email_mismatch"
+            f"这个邀请发给了 {invitation.email}，请用该邮箱登录后再打开",
+            code="invitation_email_mismatch",
+            params={"email": invitation.email},
         )
     if role_of(session, invitation.workspace_id, user.id) is not None:
         raise Conflict("你已经是这个工作区的成员", code="already_member")
@@ -623,7 +628,11 @@ def _check_member_limit(session: Session, workspace_id: uuid.UUID) -> None:
         select(func.count()).select_from(Membership).where(Membership.workspace_id == workspace_id)
     )
     if (count or 0) >= limit:
-        raise Conflict(f"这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员", code="member_limit")
+        raise Conflict(
+            f"这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员",
+            code="member_limit",
+            params={"limit": limit},
+        )
 
 
 # ---------------------------------------------------------------- platform administration

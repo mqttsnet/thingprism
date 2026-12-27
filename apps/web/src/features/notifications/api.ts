@@ -9,6 +9,8 @@ export type MailSettingsIn = Schemas['MailSettingsIn']
 export type OutboundMail = Schemas['OutboundMailOut']
 export type MailDelivery = Schemas['MailDelivery']
 export type NotificationPreferences = Schemas['NotificationPreferences']
+export type PreferencesUpdate = Schemas['PreferencesUpdate']
+export type CategoryPreference = Schemas['CategoryPreference']
 export type Category = Schemas['Category']
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
@@ -63,10 +65,8 @@ export function usePreferences(workspaceId: MaybeRefOrGetter<string>) {
   })
 }
 
-export function savePreferences(workspaceId: string, muted: Category[]) {
-  return unwrap(
-    api.PUT('/api/workspaces/{workspace_id}/notifications/preferences', { params: { path: ws(workspaceId) }, body: { muted } }),
-  )
+export function savePreferences(workspaceId: string, body: PreferencesUpdate) {
+  return unwrap(api.PUT('/api/workspaces/{workspace_id}/notifications/preferences', { params: { path: ws(workspaceId) }, body }))
 }
 
 // ---------------------------------------------------------------- inbox and announcements
@@ -77,6 +77,8 @@ export type Announcement = Schemas['AnnouncementOut']
 export type ManagedAnnouncement = Schemas['AnnouncementAdminOut']
 export type AnnouncementIn = Schemas['AnnouncementIn']
 export type Pulse = Schemas['Pulse']
+export type PopUp = Schemas['PopUp']
+export type Place = Schemas['PlaceIn']
 export type AnnouncementScope = 'workspace' | 'system'
 
 /** Levels from least to most pressing; each is also the Naive UI type it is shown with. */
@@ -101,12 +103,8 @@ export function fetchNotifications(
   )
 }
 
-export function fetchPulse(workspaceId: string, after: string | null) {
-  return unwrap(
-    api.GET('/api/workspaces/{workspace_id}/notifications/pulse', {
-      params: { path: ws(workspaceId), query: { after: after ?? undefined } },
-    }),
-  )
+export function fetchPulse(workspaceId: string, body: Schemas['PulseIn']) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/notifications/pulse', { params: { path: ws(workspaceId) }, body }))
 }
 
 export function markNotificationsRead(workspaceId: string, body: { ids?: string[]; all: boolean }) {
@@ -125,15 +123,6 @@ export function markAnnouncementRead(workspaceId: string, announcementId: string
   return unwrap(
     api.POST('/api/workspaces/{workspace_id}/announcements/{announcement_id}/read', {
       params: { path: { ...ws(workspaceId), announcement_id: announcementId } },
-    }),
-  )
-}
-
-export function savePushPreferences(workspaceId: string, mutedPush: Category[]) {
-  return unwrap(
-    api.PUT('/api/workspaces/{workspace_id}/notifications/preferences', {
-      params: { path: ws(workspaceId) },
-      body: { muted_push: mutedPush },
     }),
   )
 }

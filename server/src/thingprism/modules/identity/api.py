@@ -198,7 +198,11 @@ def start_oauth(
     same browser; the provider then returns to ``/api/auth/oauth/{provider}/callback``."""
     client = clients.get(provider)
     if client is None:
-        raise NotFound(f"管理员没有开启 {provider.value} 登录", code="oauth_not_configured")
+        raise NotFound(
+            f"管理员没有开启 {provider.value} 登录",
+            code="oauth_not_configured",
+            params={"provider": provider.value},
+        )
     link_user = service.current_user(request, session).id if body.link else None
     attempt = oauth.Attempt.new(
         provider,

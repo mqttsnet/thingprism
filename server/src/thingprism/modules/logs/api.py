@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.core.signed_in import while_signed_in
 from thingprism.core.trace import LogArea, LogLevel
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
@@ -110,7 +111,7 @@ async def stream_logs(
             await asyncio.sleep(LOOK_EVERY)
 
     return StreamingResponse(
-        events(),
+        while_signed_in(request, events()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

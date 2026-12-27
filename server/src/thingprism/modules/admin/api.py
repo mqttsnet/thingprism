@@ -278,7 +278,7 @@ def put_registration(
     ):
         raise Conflict(
             "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」",
-            code="mail_not_configured",
+            code="mail_for_codes_missing",
         )
     identity.save_registration_settings(session, actor, body)
     return _system(request, session)
@@ -289,7 +289,7 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
     """Send a test message to the current super admin's own address."""
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
-        raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_not_configured")
+        raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_server_missing")
     try:
         mailer.send(
             Mail(
@@ -300,9 +300,7 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
         )
     except MailError as exc:
         log.warning("Test mail failed (%s): %s", exc.code, exc.detail)
-        raise BadGateway(
-            f"测试邮件没有发出去：{exc.message}", code="mail_failed", details={"detail": exc.detail}
-        ) from None
+        raise BadGateway.because(exc.reason, details={"detail": exc.detail}) from None
     return MailTestOut(to=actor.email)
 
 

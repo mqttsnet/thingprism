@@ -98,14 +98,14 @@ def send_registration_code(body: CodeRequest, request: Request, session: DB) -> 
     email = identity.registration_check(session, body.email, body.invite).email
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
-        raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="mail_not_configured")
+        raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="sign_up_without_mail")
     code = identity.new_code(session, email)
     limit.hit(key)
     try:
         mailer.send(identity.code_message(email, code))
     except MailError as exc:
         log.warning("Sending a registration code failed (%s): %s", exc.code, exc.detail)
-        raise BadGateway("验证码邮件没有发出去，请稍后重试", code="mail_failed") from None
+        raise BadGateway("验证码邮件没有发出去，请稍后重试", code="code_not_sent") from None
     identity.store_code(session, email, code)
     return CodeSent(
         resend_after=int(identity.CODE_RESEND.total_seconds()),

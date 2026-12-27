@@ -30,33 +30,27 @@ from thingprism.integrations import mail
 from thingprism.modules.audit import service as audit
 from thingprism.modules.audit.schemas import Recorded
 from thingprism.modules.identity import service as identity
-from thingprism.modules.identity.schemas import PlatformRole, UserOut
+from thingprism.modules.identity.schemas import UserOut
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.schemas import UpdateRelease
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import letters
+from . import choices, letters, places
 from .models import (
     Announcement,
     AnnouncementRead,
     MailSettings,
     Notification,
     NotificationEvent,
-    NotificationPreference,
     OutboundMail,
 )
 from .schemas import (
-    CATEGORY_LABELS,
-    CHANNELS,
-    FOR_ADMINS,
-    FOR_SUPERADMINS,
     AnnouncementAdminOut,
     AnnouncementIn,
     AnnouncementOut,
     Category,
-    CategoryPreference,
     Level,
     MailDelivery,
     MailSettingsIn,
@@ -64,13 +58,14 @@ from .schemas import (
     MailTest,
     MailTestResult,
     MarkRead,
-    NotificationChannel,
     NotificationOut,
     NotificationPage,
     NotificationPreferences,
     OutboundMailOut,
+    PopUp,
     PreferencesUpdate,
     Pulse,
+    PulseIn,
     UnreadCount,
 )
 
@@ -81,7 +76,9 @@ DIGEST_LIMIT = 30
 PERMANENT = {"recipient_refused"}
 KEEP_READ = timedelta(days=90)
 KEEP_UNREAD = timedelta(days=365)
-PULSE_LIMIT = 10
+POP_UP_MOST = 10
+AWAY_AFTER = places.AWAY_AFTER
+last_active = places.last_active
 
 
 Status = Literal["queued", "sending", "sent", "failed"]
@@ -97,6 +94,9 @@ register_reasons(
         "note_role_admin": ("角色：管理员", "Role: admin"),
         "note_role_member": ("角色：成员", "Role: member"),
         "note_role_viewer": ("角色：只读", "Role: viewer"),
+        "note_exported": ("{name} 导出了 {count} 个账号", "{name} exported {count} accounts"),
+        "note_exported_names": ("{accounts}", "{accounts}"),
+        "note_exported_keys": ("{accounts}。文件里有 API Key", "{accounts}. The file holds API keys"),
         "note_update": ("ThingPrism {version} 可以更新了", "ThingPrism {version} is available"),
         "note_update_how": (
             "到「设置 → 关于」看更新内容和升级方法",
@@ -341,60 +341,14 @@ def deliveries(session: Session, ref_ids: list[uuid.UUID]) -> dict[uuid.UUID, Ma
 # ---------------------------------------------------------------- preferences
 
 
-def _preferences(
-    session: Session, workspace_id: uuid.UUID, user_ids: set[uuid.UUID]
-) -> dict[uuid.UUID, NotificationPreference]:
-    rows = session.scalars(
-        select(NotificationPreference).where(
-            NotificationPreference.workspace_id == workspace_id, NotificationPreference.user_id.in_(user_ids)
-        )
-    ).all()
-    return {r.user_id: r for r in rows}
-
-
-def _muted(row: NotificationPreference | None, channel: NotificationChannel) -> set[str]:
-    if row is None:
-        return set()
-    return set((row.muted if channel == NotificationChannel.EMAIL else row.muted_push) or [])
-
-
 def get_preferences(session: Session, ctx: WorkspaceContext) -> NotificationPreferences:
-    row = _preferences(session, ctx.workspace_id, {ctx.user.id}).get(ctx.user.id)
-    email, push = _muted(row, NotificationChannel.EMAIL), _muted(row, NotificationChannel.PUSH)
-    admin = ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
-    superadmin = ctx.user.platform_role == PlatformRole.SUPERADMIN
-    categories = [
-        CategoryPreference(
-            key=c,
-            label=label,
-            description=description,
-            channels=[ch for ch in NotificationChannel if ch in CHANNELS[c]],
-            push=NotificationChannel.PUSH in CHANNELS[c] and c.value not in push,
-            email=NotificationChannel.EMAIL in CHANNELS[c] and c.value not in email,
-        )
-        for c, (label, description) in CATEGORY_LABELS.items()
-        if (superadmin if c in FOR_SUPERADMINS else admin or c not in FOR_ADMINS)
-    ]
-    return NotificationPreferences(
-        email=ctx.user.email, mail_enabled=mail_enabled(session, ctx.workspace_id), categories=categories
-    )
+    return choices.read(session, ctx, mail_enabled=mail_enabled(session, ctx.workspace_id))
 
 
 def update_preferences(
     session: Session, ctx: WorkspaceContext, data: PreferencesUpdate
 ) -> NotificationPreferences:
-    row = session.get(NotificationPreference, (ctx.workspace_id, ctx.user.id))
-    if row is None:
-        row = NotificationPreference(
-            workspace_id=ctx.workspace_id, user_id=ctx.user.id, muted=[], muted_push=[]
-        )
-        session.add(row)
-    if data.muted is not None:
-        row.muted = sorted({c.value for c in data.muted})
-    if data.muted_push is not None:
-        row.muted_push = sorted({c.value for c in data.muted_push})
-    row.updated_at = utcnow()
-    session.flush()
+    choices.update(session, ctx, data)
     return get_preferences(session, ctx)
 
 
@@ -455,28 +409,37 @@ def notify(
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
+    matter: str | None = None,
+    in_front: bool = False,
 ) -> int:
     """Tell each of ``user_ids`` who is a member: always in their inbox, by mail too while the
-    workspace sends mail and they did not turn ``category`` off. Returns how many were told."""
+    workspace sends mail and they did not turn ``category`` off. Returns how many were told.
+
+    ``matter`` is the id of the to-do it is about (``proxy:<id>``): nobody is told of it a second time
+    before ``settle`` was called for it, however often it is noticed and whatever was restarted.
+    ``in_front``: it is about a window they are looking at right now, so nothing pops up."""
     wanted = {u for u in user_ids if u}
     if not wanted:
         return 0
-    members = workspace.member_ids(session, workspace_id)
-    people = sorted(u for u in wanted if u in members)
+    people = wanted & workspace.member_ids(session, workspace_id).keys()
+    if matter is not None and people:
+        people -= _still_open(session, workspace_id, matter)
     if not people:
         return 0
-    by_mail = NotificationChannel.EMAIL in CHANNELS[category] and mail_enabled(session, workspace_id)
-    prefs = _preferences(session, workspace_id, set(people)) if by_mail else {}
-    link = link[:300]
-    for user_id in people:
+    preferences = choices.of_people(session, workspace_id, people)
+    by_mail = mail_enabled(session, workspace_id)
+    now = utcnow()
+    said = {**_said(title, detail), "link": link[:300], "ref_id": ref_id, "matter": matter}
+    for user_id in sorted(people):
+        chosen = preferences.get(user_id)
+        seen = in_front and (chosen is None or chosen.quiet_in_front)
         row = Notification(
             workspace_id=workspace_id,
             user_id=user_id,
             category=category.value,
             level=level,
-            **_said(title, detail),
-            link=link,
-            ref_id=ref_id,
+            shown_at=now if seen else None,
+            **said,
         )
         session.add(row)
         _changed(session, workspace_id, user_id)
@@ -484,18 +447,52 @@ def notify(
             session.flush()
             for handler in _on_notified:
                 handler(session, row)
-        if by_mail and category.value not in _muted(prefs.get(user_id), NotificationChannel.EMAIL):
+        if by_mail and not seen and choices.choice(chosen, category).email:
             session.add(
-                NotificationEvent(
-                    workspace_id=workspace_id,
-                    user_id=user_id,
-                    category=category.value,
-                    **_said(title, detail),
-                    link=link,
-                    ref_id=ref_id,
-                )
+                NotificationEvent(workspace_id=workspace_id, user_id=user_id, category=category.value, **said)
             )
     return len(people)
+
+
+def _still_open(session: Session, workspace_id: uuid.UUID, matter: str) -> set[uuid.UUID]:
+    """Who was told of it and has not heard yet that it is settled."""
+    return set(
+        session.scalars(
+            select(Notification.user_id).where(
+                Notification.workspace_id == workspace_id,
+                Notification.matter == matter,
+                Notification.settled_at.is_(None),
+            )
+        )
+    )
+
+
+def settle(session: Session, workspace_id: uuid.UUID, matter: str) -> None:
+    """The matter needs nobody any more: the window goes on, the proxy is back, the account is signed in.
+    What was said about it counts as read, a system notification of it goes, and it is neither mailed nor
+    forwarded. When it happens again, it is told again."""
+    about = Notification.workspace_id == workspace_id, Notification.matter == matter
+    people = set(
+        session.scalars(select(Notification.user_id).where(*about, Notification.settled_at.is_(None)))
+    )
+    if not people:
+        return
+    now = utcnow()
+    session.execute(
+        update(Notification)
+        .where(*about, Notification.settled_at.is_(None))
+        .values(settled_at=now, read_at=func.coalesce(Notification.read_at, now))
+        .execution_options(synchronize_session="fetch")
+    )
+    session.execute(
+        delete(NotificationEvent).where(
+            NotificationEvent.workspace_id == workspace_id,
+            NotificationEvent.matter == matter,
+            NotificationEvent.mail_id.is_(None),
+        )
+    )
+    for user_id in sorted(people):
+        _changed(session, workspace_id, user_id)
 
 
 def notify_users(
@@ -566,6 +563,7 @@ def notify_admins(
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
+    matter: str | None = None,
     quiet_for: timedelta | None = None,
     owner_id: uuid.UUID | None = None,
     but_not: uuid.UUID | None = None,
@@ -596,6 +594,7 @@ def notify_admins(
         link=link,
         ref_id=ref_id,
         level=level,
+        matter=matter,
     )
 
 
@@ -605,6 +604,10 @@ def on_audit(session: Session, event: Recorded) -> None:
         return
     ws = event.workspace_id
     details = event.details
+    if event.action == "account.exported":
+        if details.get("locked"):
+            _exported(session, event)
+        return
     label = event.target_label or "未命名"
     if event.action == "member.joined":
         role = details.get("role")
@@ -635,7 +638,26 @@ def on_audit(session: Session, event: Recorded) -> None:
         )
 
 
-WATCHED = {"member.joined", "member.role_changed"}
+def _exported(session: Session, event: Recorded) -> None:
+    """The other owners hear at once that accounts have left, with their keys, in a file."""
+    names = [str(name) for name in event.details.get("accounts") or []]
+    shown = " · ".join(names[:NAMES_SHOWN]) + (" …" if len(names) > NAMES_SHOWN else "")
+    code = "note_exported_keys" if event.details.get("keys") else "note_exported_names"
+    owners = set(workspace.member_ids(session, event.workspace_id, Role.OWNER))
+    notify(
+        session,
+        event.workspace_id,
+        owners - {event.actor_id},
+        Category.ACCOUNTS_EXPORTED,
+        title=reason("note_exported", name=event.actor_name, count=int(event.details.get("count") or 0)),
+        detail=reason(code, accounts=shown) if shown else None,
+        link=f"/w/{event.workspace_id}/settings/logs?tab=operations",
+        level="warning",
+    )
+
+
+NAMES_SHOWN = 3
+WATCHED = {"member.joined", "member.role_changed", "account.exported"}
 
 audit.subscribe(on_audit)
 
@@ -676,6 +698,7 @@ def _notification_out(row: Notification) -> NotificationOut:
         detail=row.detail,
         detail_reason=row.detail_reason,
         link=row.link,
+        matter=row.matter,
         read=row.read_at is not None,
         created_at=row.created_at,
     )
@@ -734,31 +757,61 @@ def delete_notification(session: Session, ctx: WorkspaceContext, notification_id
     _changed(session, ctx.workspace_id, ctx.user.id)
 
 
-def pulse(session: Session, ctx: WorkspaceContext, after: uuid.UUID | None) -> Pulse:
-    """What changed since ``after``: the app polls this to update the bell and pop up what is new.
-    Without ``after`` (the app just opened) nothing counts as new, so old notifications do not pop up."""
-    cursor = session.scalar(
-        select(Notification.id).where(*_mine(ctx)).order_by(Notification.id.desc()).limit(1)
-    )
-    latest: list[NotificationOut] = []
-    if after is not None and cursor is not None and cursor > after:
-        rows = session.scalars(
-            select(Notification)
-            .where(*_mine(ctx), Notification.id > after, Notification.read_at.is_(None))
-            .order_by(Notification.id.desc())
-            .limit(PULSE_LIMIT)
-        ).all()
-        latest = [_notification_out(r) for r in rows]
+def pulse(session: Session, ctx: WorkspaceContext, data: PulseIn) -> Pulse:
+    """How things stand, and what to pop up at ``data.place``. Without ``after`` (the app just opened)
+    nothing does: what happened before is in the list."""
+    now = utcnow()
+    if data.place is not None:
+        places.here(session, ctx.user.id, data.place, now)
+    newest = select(Notification.id).where(*_mine(ctx)).order_by(Notification.id.desc()).limit(1)
     return Pulse(
         unread=unread_count(session, ctx),
-        latest=latest,
-        cursor=cursor,
+        pop_up=_pop_up(session, ctx, data, now),
+        settled=_settled(session, ctx, now) if data.after is not None else [],
+        cursor=session.scalar(newest),
         announcements=visible_announcements(session, ctx),
+    )
+
+
+def _pop_up(session: Session, ctx: WorkspaceContext, data: PulseIn, now: datetime) -> list[PopUp]:
+    if data.after is None or data.place is None:
+        return []
+    chosen = choices.of_people(session, ctx.workspace_id, [ctx.user.id]).get(ctx.user.id)
+    everywhere = chosen is not None and chosen.everywhere
+    if not everywhere and not places.in_use(session, ctx.user.id, data.place, now):
+        return []
+    query = select(Notification).where(
+        *_mine(ctx),
+        Notification.id > data.after,
+        Notification.created_at > now - places.NEWS_FOR,
+        Notification.read_at.is_(None),
+    )
+    if not everywhere:
+        query = query.where(Notification.shown_at.is_(None))
+    found = []
+    for row in session.scalars(query.order_by(Notification.id.desc()).limit(POP_UP_MOST)).all():
+        how = choices.choice(chosen, Category(row.category))
+        if not (how.banner or how.sound) or (not everywhere and not places.claim(session, row.id, now)):
+            continue
+        found.append(PopUp(**_notification_out(row).model_dump(), banner=how.banner, sound=how.sound))
+    return found[::-1]
+
+
+def _settled(session: Session, ctx: WorkspaceContext, now: datetime) -> list[uuid.UUID]:
+    return list(
+        session.scalars(
+            select(Notification.id).where(
+                *_mine(ctx),
+                Notification.settled_at > now - places.NEWS_FOR,
+                Notification.shown_at.is_not(None),
+            )
+        )
     )
 
 
 def prune(session: Session, now: datetime) -> int:
     """Read notifications go after ``KEEP_READ``, any after ``KEEP_UNREAD``."""
+    places.prune(session, now)
     result = cast(
         CursorResult[tuple[()]],
         session.execute(

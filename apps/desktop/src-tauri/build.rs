@@ -1,13 +1,10 @@
+include!("src/commands.rs");
+
 fn main() {
-    // The app's own commands get permissions (allow-update-state, …) that only a capability can
-    // grant: the shell gives them to the web UI in main.rs (`allow_web_ui`), and to nothing else.
+    println!("cargo:rerun-if-changed=src/commands.rs");
+    let commands: Vec<&'static str> = COMMANDS.iter().flat_map(|(_, commands)| *commands).copied().collect();
     tauri_build::try_build(
-        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
-            "update_state",
-            "update_check",
-            "update_download",
-            "update_install",
-        ])),
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(commands.leak())),
     )
     .expect("failed to run the Tauri build script");
 }

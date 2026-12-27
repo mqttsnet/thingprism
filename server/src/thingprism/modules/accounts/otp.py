@@ -55,7 +55,7 @@ def parse(text: str) -> Otp:
         return _checked(Otp(_base32(text)))
     parts = urlsplit(text)
     if parts.netloc.lower() != "totp":
-        raise InvalidOtp("只支持按时间变化的验证码（TOTP）")
+        raise InvalidOtp("只支持按时间变化的验证码（TOTP）", code="otp_not_by_time")
     query = {k: v[0] for k, v in parse_qs(parts.query).items()}
     try:
         otp = Otp(
@@ -65,7 +65,7 @@ def parse(text: str) -> Otp:
             algorithm=query.get("algorithm", "SHA1").upper().replace("-", ""),
         )
     except ValueError:
-        raise InvalidOtp("二维码里的地址不完整，请重新复制") from None
+        raise InvalidOtp("二维码里的地址不完整，请重新复制", code="otp_link_incomplete") from None
     return _checked(otp)
 
 
@@ -80,7 +80,7 @@ def code(otp: Otp, now: float) -> tuple[str, int]:
 
 def _checked(otp: Otp) -> Otp:
     if otp.algorithm not in _DIGESTS or otp.digits not in (6, 7, 8) or not 10 <= otp.period <= 300:
-        raise InvalidOtp("这个验证码的格式不常见，暂时不支持")
+        raise InvalidOtp("这个验证码的格式不常见，暂时不支持", code="otp_unusual")
     try:
         key = _key(otp.secret)
     except (binascii.Error, ValueError):

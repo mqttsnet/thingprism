@@ -5,7 +5,7 @@
 //! each update package is signed with the project's update key; `tauri.conf.json` holds the public
 //! key and the manifest addresses (docs/release-maintenance.md, 「桌面安装与更新」). The web UI drives
 //! the steps through four commands, which only the main window gets, and only on the bundled
-//! server's origin (`allow_web_ui` in main.rs):
+//! server's origin (`allow_web_ui` in grants.rs):
 //!
 //! - `update_state`: what this copy is, and how far an update has got
 //! - `update_check`: look for a new release
@@ -411,7 +411,7 @@ fn install_now(app: &AppHandle, update: &Update, bytes: Vec<u8>) -> Option<(Fail
     );
     // The server must let go of the database and the data folder first, and on Windows its program
     // file, which the installer replaces.
-    if let Err(message) = crate::stop_server(app) {
+    if let Err(message) = crate::server::stop(app) {
         note(app, format!("the server did not stop: {message}"));
         return Some(start_again(app, Failure::new(Stage::Stop, message), bytes));
     }
@@ -428,7 +428,7 @@ fn install_now(app: &AppHandle, update: &Update, bytes: Vec<u8>) -> Option<(Fail
 }
 
 fn start_again(app: &AppHandle, failure: Failure, bytes: Vec<u8>) -> (Failure, Option<Vec<u8>>) {
-    match crate::restart_server(app) {
+    match crate::server::restart(app) {
         Ok(()) => {
             note(app, "the current version runs again");
             (failure, Some(bytes))

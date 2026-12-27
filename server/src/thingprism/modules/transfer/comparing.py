@@ -16,11 +16,12 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.device import CheckResult
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environment
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.proxies.schemas import ProxyExit
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import environment
 from .content import Account, Content, Login, Proxy, Seen
 from .reasons import reason
 from .schemas import (
@@ -193,7 +194,9 @@ def plan(
             ways[key] = _own(by_key[key])
     else:
         way = _here(session, ctx, box, data.proxy)
-    seen = environment.seen(session, ctx.workspace_id, data.device_id, None)
+    local = devices.local(session, ctx.workspace_id) if data.device_id is None else None
+    device_id = local.id if local is not None else data.device_id
+    seen = environment.seen(session, ctx.workspace_id, device_id, None)
     return Plan(chosen, ways, way, by_key, Seen.model_validate(seen))
 
 

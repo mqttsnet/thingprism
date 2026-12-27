@@ -118,7 +118,7 @@ def test_a_test_mail_uses_the_form_as_it_is(client: TestClient, workspace_id: st
 
 
 def test_a_failed_test_mail_says_why(client: TestClient, workspace_id: str, mailbox: Mailbox) -> None:
-    mailbox.fail = mail.MailError("auth_failed", "邮件服务拒绝了用户名或密码", "535 bad credentials")
+    mailbox.fail = mail.MailError("auth_failed", "535 bad credentials")
 
     response = client.post(
         f"/api/workspaces/{workspace_id}/mail/test", json={"settings": MAIL, "to": "me@example.com"}
@@ -193,24 +193,20 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
     tell_admins(app, workspace_id, Category.PROXY_PROBLEM, "代理连不上")  # mail not set up yet
     configure(client, workspace_id)
     prefs = client.put(
-        f"/api/workspaces/{workspace_id}/notifications/preferences", json={"muted": ["proxy_problem"]}
+        f"/api/workspaces/{workspace_id}/notifications/preferences",
+        json={"categories": [{"key": "proxy_problem", "email": False}]},
     ).json()
-    assert {c["key"]: c["email"] for c in prefs["categories"]} == {
-        "waiting": False,  # over before a digest goes out; never by mail, like the next two
-        "finished": False,
-        "quota_back": False,
+    mailed = {c["key"]: c["email"] for c in prefs["categories"] if c["email"] is not None}
+    assert mailed == {
         "quota_low": True,
-        "account_switched": False,  # never by mail
-        "all_used_up": True,
         "sign_in_needed": True,
         "proxy_problem": False,
         "computer_lost": True,
+        "temporary_window": True,
         "member_limit": True,
+        "accounts_exported": True,
         "member_joined": True,
         "membership": True,
-        "temporary_window": True,
-        "announcement": False,  # never by mail
-        "system_update": False,  # the owner is a super admin; never by mail
     }
 
     tell_admins(app, workspace_id, Category.PROXY_PROBLEM, "代理连不上")
@@ -232,7 +228,13 @@ def test_members_choose_only_from_what_concerns_them(
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
     # They have accounts, pools and windows of their own; proxies and invitations are for admins.
     offered = {c["key"] for c in prefs["categories"]}
-    assert offered == set(Category) - {"proxy_problem", "member_joined", "system_update"}
+    assert offered == set(Category) - {
+        "all_used_up",
+        "accounts_exported",
+        "proxy_problem",
+        "member_joined",
+        "system_update",
+    }
 
 
 def test_failed_mail_is_retried_then_given_up(
@@ -243,7 +245,7 @@ def test_failed_mail_is_retried_then_given_up(
         f"/api/workspaces/{workspace_id}/invitations",
         json={"role": "member", "email": "new@example.com", "send_email": True},
     )
-    mailbox.fail = mail.MailError("unavailable", "无法连接邮件服务，检查地址和端口")
+    mailbox.fail = mail.MailError("unavailable")
 
     statuses = []
     for attempt in range(1, service.MAX_ATTEMPTS + 1):
@@ -269,7 +271,7 @@ def test_a_refused_address_is_not_retried(
         f"/api/workspaces/{workspace_id}/invitations",
         json={"role": "member", "email": "nobody@example.com", "send_email": True},
     )
-    mailbox.fail = mail.MailError("recipient_refused", "邮件服务拒收这个收件地址")
+    mailbox.fail = mail.MailError("recipient_refused")
 
     app.state.mailer.tick()
 

@@ -23,17 +23,22 @@ STEP = "step/"
 
 
 def codes() -> dict[str, dict[str, object]]:
-    """Code -> its parameters and its Chinese text. Raises when one code has two texts."""
+    """Code -> its parameters and its Chinese text."""
+    texts = {code: min(found) for code, found in sentences().items()}
+    return {code: {"params": reasons.parameters(text), "text": text} for code, text in sorted(texts.items())}
+
+
+def sentences() -> dict[str, set[str]]:
+    """Code -> every Chinese text it is used with. One each, or the client would tell the wrong one
+    (``tests/test_contract.py``)."""
     from thingprism import app  # noqa: F401 - importing the app registers every module's reasons
     from thingprism.integrations.providers.registry import registry
 
     registry.all()  # and this one those of the vendors
-    texts = reasons.registered() | registered_hints()
-    for code, text in sorted(set(_from_source())):
-        known = texts.setdefault(code, text)
-        if known != text and code.startswith(STEP):
-            raise ValueError(f"the step {code!r} has two texts: {known!r} and {text!r}")
-    return {code: {"params": reasons.parameters(text), "text": text} for code, text in sorted(texts.items())}
+    found: dict[str, set[str]] = {}
+    for code, text in [*(reasons.registered() | registered_hints()).items(), *_from_source()]:
+        found.setdefault(code, set()).add(text)
+    return found
 
 
 def _from_source() -> Iterator[tuple[str, str]]:

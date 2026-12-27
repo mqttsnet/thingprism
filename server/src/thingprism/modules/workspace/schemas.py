@@ -139,7 +139,7 @@ class InvitationCreate(BaseModel):
     shares: list[ShareRef] = Field(default_factory=list, max_length=50)
     """What they can use as soon as they have joined. What is gone by then is left out."""
     send_email: bool = False
-    """Mail the link to ``email`` (needs mail set up in 设置 → 邮件服务)."""
+    """Mail the link to ``email`` (needs mail set up in 设置 → 发信邮箱)."""
 
     @model_validator(mode="after")
     def _email_to_send_to(self) -> "InvitationCreate":

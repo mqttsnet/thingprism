@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { i18n } from '@/app/i18n'
 
 import type { ManagedAnnouncement } from './api'
-import { audienceText, categoryText } from './texts'
+import { audienceText, detailOf, titleOf } from './texts'
 
-const { t, te } = i18n.global
-const translator = { t: (key: string, values?: Record<string, unknown>) => t(key, values ?? {}), te: (key: string) => te(key) }
+const { t } = i18n.global
+const translator = { t: (key: string, values?: Record<string, unknown>) => t(key, values ?? {}) }
 
 function announcement(fields: Partial<ManagedAnnouncement>): ManagedAnnouncement {
   return { scope: 'workspace', min_role: null, user_ids: null, ...fields } as ManagedAnnouncement
@@ -19,22 +19,6 @@ describe('notification texts', () => {
   })
   afterEach(() => {
     i18n.global.locale.value = detected
-  })
-
-  it('name categories in the interface language', () => {
-    const server = { key: 'member_joined', label: '有人通过邀请加入', description: '只发给管理员和所有者' }
-    expect(categoryText(translator, server)).toEqual({ label: server.label, description: server.description })
-    i18n.global.locale.value = 'en'
-    expect(categoryText(translator, server)).toEqual({
-      label: 'Someone joined through an invitation',
-      description: 'Only for admins and owners',
-    })
-  })
-
-  it("keep the server's name for a category the interface does not know", () => {
-    i18n.global.locale.value = 'en'
-    const later = { key: 'from_a_newer_server', label: '新的类别', description: '新版本的服务端才有' }
-    expect(categoryText(translator, later)).toEqual({ label: '新的类别', description: '新版本的服务端才有' })
   })
 
   it('say who an announcement is for, as the server used to', () => {
@@ -50,5 +34,13 @@ describe('notification texts', () => {
     i18n.global.locale.value = 'en'
     expect(audienceText(translator, announcement({ min_role: 'member' }), names)).toBe('Member and above')
     expect(audienceText(translator, announcement({ user_ids: ['u1', 'u2'] }), names)).toBe('Members: Ann, Bo')
+  })
+
+  it('say what happened in the language of the reader', () => {
+    const reason = { code: 'todo_waiting', text: '「商城」等你批准', params: { name: '商城' } }
+    const item = { title: reason.text, title_reason: reason, detail: '写于旧版本', detail_reason: null }
+    expect([titleOf(item), detailOf(item)]).toEqual(['「商城」等你批准', '写于旧版本'])
+    i18n.global.locale.value = 'en'
+    expect([titleOf(item), detailOf(item)]).toEqual(['“商城” waits for your approval', '写于旧版本'])
   })
 })

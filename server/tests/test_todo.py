@@ -26,7 +26,7 @@ def window(hub: Hub, computer: Computer, name: str = "商城后端", **values: A
             working_dir="/work",
             open_mode="cli",
             space="new",
-            **{"state": "waiting", "last_used_at": utcnow()} | values,
+            **{"state": "waiting", "state_since": utcnow()} | values,
         )
         session.add(row)
         session.flush()
@@ -55,7 +55,7 @@ def test_nothing_waits(hub: Hub) -> None:
 def test_a_window_waits_for_approval(hub: Hub) -> None:
     here, there = hub.computer(), hub.computer("公司 Mac", embedded=False)
     account = hub.account("工作", computer=here)
-    old = window(hub, here, active_account_id=account, last_used_at=utcnow() - timedelta(minutes=3))
+    old = window(hub, here, active_account_id=account, state_since=utcnow() - timedelta(minutes=3))
     window(hub, there, "手机端")
 
     first, second = hub.call("GET", "/todo")
@@ -134,6 +134,25 @@ def test_accounts_to_sign_in_again_and_about_to_end(hub: Hub) -> None:
     assert found[0]["action"] == "relogin" and found[0]["refs"]["account_id"] == str(lost)
     assert found[0]["detail"] is None  # it would only say the same again
     assert {i["action"] for i in found[1:]} == {"look"}
+
+
+def test_what_is_settled_is_read_and_told_again_next_time(hub: Hub) -> None:
+    account = hub.account("个人")
+
+    def becomes(status: accounts.AccountStatus) -> None:
+        with hub.session() as session:
+            accounts.set_status(session, session.get_one(Account, account), status)
+
+    def unread() -> int:
+        return hub.call("GET", "/notifications")["unread"]
+
+    becomes(accounts.AccountStatus.NEEDS_LOGIN)
+    [told] = hub.call("GET", "/notifications")["items"]
+    assert told["matter"] == hub.call("GET", "/todo")[0]["id"]  # the panel does not say it twice
+    becomes(accounts.AccountStatus.OK)
+    assert unread() == 0 and hub.call("GET", "/todo") == []
+    becomes(accounts.AccountStatus.NEEDS_LOGIN)
+    assert unread() == 1
 
 
 def test_a_pool_asks_and_the_answer_settles_it(hub: Hub) -> None:

@@ -133,9 +133,7 @@ def change_seat_plan(
     if data.places is not None:
         given = _taken(session, [row.id]).get(row.id, 0)
         if data.places < given:
-            raise Conflict(
-                f"已经给出去 {given} 个，先收回再减少", code="seats_in_use", params={"count": given}
-            )
+            raise Conflict(f"已经给出去 {given} 个，先收回这些", code="seats_in_use", params={"count": given})
         row.places = data.places
     if data.name is not None:
         row.name = data.name.strip()

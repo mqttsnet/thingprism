@@ -1,6 +1,6 @@
-# Published images whose data volumes may still be out there, oldest first. The Release workflow
-# (scripts/upgrade-release.sh) upgrades a SQLite volume written by each of them to the candidate, on
-# top of the current `latest` (SQLite and PostgreSQL). An image that can no longer be pulled (Docker
+# Published images whose data may still be out there, oldest first. The Release workflow
+# (scripts/upgrade-release.sh) upgrades an installation of each of them to the candidate, on SQLite and
+# on PostgreSQL, on top of the current `latest`. An image that can no longer be pulled (Docker
 # Hub drops untagged images) is skipped with a warning. Add the digest of every release that stops
 # being `latest`.
 #

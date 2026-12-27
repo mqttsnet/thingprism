@@ -15,6 +15,7 @@ export const CATEGORY_ICONS: Record<Category, string> = {
   computer_lost: 'pc',
   temporary_window: 'folder',
   member_limit: 'chart',
+  accounts_exported: 'key',
   member_joined: 'users',
   membership: 'team',
   announcement: 'file',

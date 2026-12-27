@@ -49,8 +49,13 @@ class Watch:
 
     def stop(self) -> None:
         self._stop.set()
+        self._host.end()
 
     def _run(self) -> None:
+        try:
+            self._host.begin()
+        except Exception:
+            log.exception("what the last run left open could not be ended")
         while not self._stop.wait(self._every):
             try:
                 changes = self._host.look()

@@ -84,8 +84,9 @@ def test_a_pasted_list_keeps_line_numbers_and_explains_what_it_cannot_read() -> 
     text = "# from my shop\n\nproxy.example:8000\nvmess://abc\nproxy.example\nproxy.example:99999:u1:hunter22\n@:\n"
     found = parse_lines(text)
     assert [f.line for f in found] == [3, 4, 5, 6, 7]
-    assert found[0].error is None and all(f.endpoint is None and f.error for f in found[1:])
-    assert "vmess" in str(found[1].error) and "端口" in str(found[3].error)
+    unreadable = "proxy_line_unreadable"
+    assert [f.error for f in found] == [None, "proxy_line_kind", unreadable, unreadable, unreadable]
+    assert all(f.endpoint is None for f in found[1:])
     assert "hunter22" not in found[3].text
 
 

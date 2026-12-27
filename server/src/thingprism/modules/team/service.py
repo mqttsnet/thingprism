@@ -270,7 +270,7 @@ def delete_seats(session: Session, ctx: WorkspaceContext, plan_id: uuid.UUID) ->
     out = _seats_changed(session, ctx, plan_id)
     if out.taken:
         raise Conflict(
-            f"已经给出去 {out.taken} 个，先收回再删除", code="seats_in_use", params={"count": out.taken}
+            f"已经给出去 {out.taken} 个，先收回这些", code="seats_in_use", params={"count": out.taken}
         )
     session.delete(plan)
     session.flush()

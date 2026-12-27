@@ -1,7 +1,7 @@
 {
   "account.action": {
     "params": [],
-    "text": "账号操作：…"
+    "text": "账号操作"
   },
   "account.export": {
     "params": [],
@@ -65,13 +65,17 @@
     "params": [],
     "text": "这个账号没有共享给你"
   },
+  "account_on_no_computer": {
+    "params": [],
+    "text": "这个账号没有登录在任何电脑上"
+  },
   "account_paused": {
     "params": [],
     "text": "已停用"
   },
   "account_pending": {
     "params": [],
-    "text": "… 的注册还在等待审核，请在「设置 → 平台管理 → 用户」里通过或拒绝"
+    "text": "账号正在等待管理员审核，通过后就可以登录"
   },
   "account_private": {
     "params": [],
@@ -151,6 +155,18 @@
     "params": [],
     "text": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址"
   },
+  "browser_missing": {
+    "params": [],
+    "text": "这台电脑上没有找到 Chrome 或 Edge"
+  },
+  "browser_not_started": {
+    "params": [],
+    "text": "浏览器没有打开，请再试一次"
+  },
+  "browser_unknown": {
+    "params": [],
+    "text": "确认不了这个账号上次的窗口关了没有，所以没有打开"
+  },
   "bundle_damaged": {
     "params": [],
     "text": "这个文件不完整，或者被改动过，打不开"
@@ -188,6 +204,18 @@
     "params": [],
     "text": "不能在这里修改自己的状态、角色或密码"
   },
+  "cannot_reset_own_mfa": {
+    "params": [],
+    "text": "不能在这里重置自己的两步验证，请到「账号安全」页操作"
+  },
+  "check_failed": {
+    "params": [],
+    "text": "检查没有做完，请再试一次"
+  },
+  "check_not_here": {
+    "params": [],
+    "text": "这台电脑上还不能检查环境"
+  },
   "claude_desktop_unproven": {
     "params": [],
     "text": "Claude 桌面版多开已经做好，还在等真机实测，测过就会打开"
@@ -199,24 +227,36 @@
     "text": "这个空间第一次打开要登录。请先退出其他 {tool} 窗口，退出后会自动继续"
   },
   "code_cooldown": {
-    "params": [],
-    "text": "请 … 秒后再获取验证码"
+    "params": [
+      "seconds"
+    ],
+    "text": "请 {seconds} 秒后再获取验证码"
   },
   "code_expired": {
     "params": [],
     "text": "验证码已失效，请重新获取"
   },
   "code_invalid": {
-    "params": [],
-    "text": "验证码不正确…"
+    "params": [
+      "left"
+    ],
+    "text": "验证码不正确，还可以再试 {left} 次"
   },
   "code_limit": {
     "params": [],
     "text": "获取验证码太频繁，请一小时后再试"
   },
+  "code_not_sent": {
+    "params": [],
+    "text": "验证码邮件没有发出去，请稍后重试"
+  },
   "code_required": {
     "params": [],
     "text": "请填写邮箱验证码"
+  },
+  "code_used_up": {
+    "params": [],
+    "text": "验证码不正确，请重新获取一个"
   },
   "command_unreadable": {
     "params": [],
@@ -351,8 +391,14 @@
     "text": "「{name}」一直没有回应"
   },
   "domain_not_allowed": {
+    "params": [
+      "allowed"
+    ],
+    "text": "只能使用 {allowed} 邮箱注册"
+  },
+  "email_in_use": {
     "params": [],
-    "text": "只能使用 … 邮箱注册"
+    "text": "该邮箱已被使用"
   },
   "email_taken": {
     "params": [],
@@ -382,6 +428,18 @@
     ],
     "text": "{date} 改过时区或语言"
   },
+  "environment_ended": {
+    "params": [],
+    "text": "ThingPrism 停止了，这个窗口也一起关了"
+  },
+  "environment_invalid": {
+    "params": [],
+    "text": "环境的设置不正确"
+  },
+  "environment_not_open": {
+    "params": [],
+    "text": "这个账号的窗口没有开着"
+  },
   "existing_in_use": {
     "params": [
       "name"
@@ -398,7 +456,7 @@
   },
   "feature_disabled": {
     "params": [],
-    "text": "这个工作区没有开通「…」，请联系平台管理员"
+    "text": "这个工作区没有开通这个功能，请联系平台管理员"
   },
   "first_in_order": {
     "params": [],
@@ -412,6 +470,74 @@
     "params": [],
     "text": "被拒绝访问，先停用一会儿"
   },
+  "forward_bad_address": {
+    "params": [],
+    "text": "这个地址不完整，请从对方那里重新复制"
+  },
+  "forward_gone": {
+    "params": [],
+    "text": "对方不认识这个地址，机器人可能已经删除"
+  },
+  "forward_key_word": {
+    "params": [],
+    "text": "对方要求消息里有指定的关键词，请在机器人里把「ThingPrism」加为关键词"
+  },
+  "forward_not_secure": {
+    "params": [],
+    "text": "公网上的地址要以 https 开头"
+  },
+  "forward_refused": {
+    "params": [
+      "status"
+    ],
+    "text": "对方没有收下这条通知（{status}）"
+  },
+  "forward_several": {
+    "params": [
+      "count"
+    ],
+    "text": "有 {count} 条通知在等你看"
+  },
+  "forward_target_not_found": {
+    "params": [],
+    "text": "没有找到这个转发地址"
+  },
+  "forward_test": {
+    "params": [],
+    "text": "转发已经接通，以后的通知会发到这里"
+  },
+  "forward_too_many": {
+    "params": [
+      "limit"
+    ],
+    "text": "最多可以添加 {limit} 个转发地址"
+  },
+  "forward_too_often": {
+    "params": [],
+    "text": "发得太频繁，对方暂时不收"
+  },
+  "forward_unreachable": {
+    "params": [],
+    "text": "连不上这个地址"
+  },
+  "forward_unreadable": {
+    "params": [],
+    "text": "保存的地址打不开（服务密钥可能换过），请重新添加"
+  },
+  "forward_wrong_place": {
+    "params": [
+      "service"
+    ],
+    "text": "这不是{service}的地址"
+  },
+  "forward_wrong_secret": {
+    "params": [],
+    "text": "签名密钥不对"
+  },
+  "forward_wrong_sender": {
+    "params": [],
+    "text": "对方只接受指定的 IP，请把这台服务器加进去"
+  },
   "gateway_account_answered": {
     "params": [
       "account"
@@ -423,6 +549,10 @@
       "account"
     ],
     "text": "{account} 没有回答"
+  },
+  "gateway_alias_not_found": {
+    "params": [],
+    "text": "没有这个别名"
   },
   "gateway_alias_order": {
     "params": [],
@@ -465,7 +595,7 @@
   },
   "gateway_model_not_found": {
     "params": [],
-    "text": "没有这个别名"
+    "text": "没有这个模型"
   },
   "gateway_model_off": {
     "params": [
@@ -581,6 +711,18 @@
     "params": [],
     "text": "在窗口设置里改一下启动参数"
   },
+  "hint/browser_missing": {
+    "params": [],
+    "text": "安装 Chrome 或 Edge 之后再试"
+  },
+  "hint/browser_not_started": {
+    "params": [],
+    "text": "再试一次；还不行就导出日志"
+  },
+  "hint/browser_unknown": {
+    "params": [],
+    "text": "关掉这个账号的窗口，再试一次"
+  },
   "hint/bundle_damaged": {
     "params": [],
     "text": "重新传一次这个文件；还不行就在原来的电脑上再导出一次"
@@ -596,6 +738,10 @@
   "hint/bundle_too_large": {
     "params": [],
     "text": "分几次导出，每次少选几个账号"
+  },
+  "hint/check_failed": {
+    "params": [],
+    "text": "再试一次；一直这样就检查这个账号的代理"
   },
   "hint/claude_desktop_unproven": {
     "params": [],
@@ -652,6 +798,18 @@
   "hint/forbidden": {
     "params": [],
     "text": "检查这个账号和代理，过一会儿会再试"
+  },
+  "hint/forward_gone": {
+    "params": [],
+    "text": "在对方那里重新复制地址，再添加一次"
+  },
+  "hint/forward_unreachable": {
+    "params": [],
+    "text": "看看网络，或者对方的服务是否在运行"
+  },
+  "hint/forward_wrong_secret": {
+    "params": [],
+    "text": "重新填写签名密钥"
   },
   "hint/gateway_all_tried": {
     "params": [],
@@ -829,6 +987,10 @@
     "params": [],
     "text": "重新开始登录"
   },
+  "hint/sign_in_window_closed": {
+    "params": [],
+    "text": "重新开始登录"
+  },
   "hint/step_not_finished": {
     "params": [],
     "text": "等它做完再换，或者先停下当前这一步"
@@ -917,13 +1079,13 @@
     "params": [],
     "text": "先安装并打开一次这个工具"
   },
-  "hint/transfer_not_yours": {
-    "params": [],
-    "text": "先取消勾选它，或者请对方自己导出"
-  },
   "hint/transfer_proxy_local": {
     "params": [],
     "text": "换一个这里已经有的代理"
+  },
+  "hint/transfer_seat": {
+    "params": [],
+    "text": "先取消勾选它，再导出其他账号"
   },
   "hint/transfer_secret_unreadable": {
     "params": [],
@@ -1028,12 +1190,22 @@
     "text": "初始化令牌不正确"
   },
   "invitation_email_mismatch": {
+    "params": [
+      "email"
+    ],
+    "text": "这个邀请发给了 {email}，请用该邮箱登录后再打开"
+  },
+  "invitation_link_invalid": {
     "params": [],
-    "text": "这个邀请发给了 …，请用该邮箱登录后再打开"
+    "text": "邀请链接无效，请向管理员要一个新的链接"
   },
   "invitation_not_found": {
     "params": [],
     "text": "邀请不存在"
+  },
+  "invitation_other_email": {
+    "params": [],
+    "text": "这个邀请只能用受邀的邮箱注册"
   },
   "invite_invalid": {
     "params": [],
@@ -1077,11 +1249,23 @@
   },
   "last_owner": {
     "params": [],
-    "text": "工作区至少要有一位所有者"
+    "text": "工作区至少要有一位所有者，请先把另一位成员设为所有者"
   },
   "least_low": {
     "params": [],
     "text": "都低于门槛，它剩得最多"
+  },
+  "login_locked": {
+    "params": [
+      "minutes"
+    ],
+    "text": "登录失败次数太多，请 {minutes} 分钟后再试"
+  },
+  "login_locked_network": {
+    "params": [
+      "minutes"
+    ],
+    "text": "这个网络的登录失败次数太多，请 {minutes} 分钟后再试"
   },
   "low_credits": {
     "params": [
@@ -1118,17 +1302,63 @@
     ],
     "text": "本周额度剩 {left}%，低于 {limit}%"
   },
-  "mail_failed": {
+  "mail_auth_failed": {
     "params": [],
-    "text": "测试邮件没有发出去：…"
+    "text": "邮件服务拒绝了用户名或密码。很多邮箱要用授权码，而不是登录密码"
+  },
+  "mail_disconnected": {
+    "params": [],
+    "text": "邮件服务断开了连接，检查端口和加密方式是否对应（465 一般用 SSL，587 用 STARTTLS）"
+  },
+  "mail_for_codes_missing": {
+    "params": [],
+    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」"
   },
   "mail_not_configured": {
     "params": [],
-    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST）"
+    "text": "还没有启用邮件服务，请先在「设置 → 邮件服务」里配置"
   },
   "mail_password_unreadable": {
     "params": [],
     "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写"
+  },
+  "mail_recipient_refused": {
+    "params": [],
+    "text": "邮件服务拒收这个收件地址"
+  },
+  "mail_send_failed": {
+    "params": [],
+    "text": "邮件没有发出去"
+  },
+  "mail_sender_refused": {
+    "params": [],
+    "text": "邮件服务不允许用这个发件地址发信，发件地址通常要和登录账号一致"
+  },
+  "mail_server_missing": {
+    "params": [],
+    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST）"
+  },
+  "mail_smtp_error": {
+    "params": [
+      "number"
+    ],
+    "text": "邮件服务返回错误 {number}"
+  },
+  "mail_timeout": {
+    "params": [],
+    "text": "连接邮件服务超时，检查地址、端口和网络"
+  },
+  "mail_tls_failed": {
+    "params": [],
+    "text": "加密连接失败，检查端口和加密方式是否对应（465 一般用 SSL，587 用 STARTTLS）"
+  },
+  "mail_tls_unsupported": {
+    "params": [],
+    "text": "邮件服务不支持 STARTTLS，换成 SSL 或不加密再试"
+  },
+  "mail_unavailable": {
+    "params": [],
+    "text": "无法连接邮件服务，检查地址和端口"
   },
   "mcp_app_owner_gone": {
     "params": [],
@@ -1187,8 +1417,10 @@
     "text": "连不上这个地址"
   },
   "member_limit": {
-    "params": [],
-    "text": "这个工作区最多 … 位成员，已经满了。请联系工作区管理员"
+    "params": [
+      "limit"
+    ],
+    "text": "这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员"
   },
   "member_limit_reached": {
     "params": [],
@@ -1204,19 +1436,39 @@
   },
   "mfa_already_enabled": {
     "params": [],
-    "text": "两步验证已经开启"
+    "text": "两步验证已经开启，如需更换验证器请先关闭"
   },
   "mfa_expired": {
     "params": [],
-    "text": "登录已过期，请重新登录"
+    "text": "登录已过期，请重新输入密码"
   },
   "mfa_invalid": {
     "params": [],
     "text": "验证码不正确"
   },
+  "mfa_invalid_last": {
+    "params": [],
+    "text": "验证码不正确，请稍后重新登录"
+  },
+  "mfa_invalid_left": {
+    "params": [
+      "left"
+    ],
+    "text": "验证码不正确，还可以再试 {left} 次"
+  },
+  "mfa_locked": {
+    "params": [
+      "minutes"
+    ],
+    "text": "验证码错误次数太多，请 {minutes} 分钟后再试"
+  },
   "mfa_not_enabled": {
     "params": [],
     "text": "两步验证没有开启"
+  },
+  "mfa_setup_code_wrong": {
+    "params": [],
+    "text": "验证码不正确，请确认手机时间准确后再试"
   },
   "mode_not_supported": {
     "params": [
@@ -1267,6 +1519,25 @@
       "at"
     ],
     "text": "最早 {at} 恢复"
+  },
+  "note_exported": {
+    "params": [
+      "count",
+      "name"
+    ],
+    "text": "{name} 导出了 {count} 个账号"
+  },
+  "note_exported_keys": {
+    "params": [
+      "accounts"
+    ],
+    "text": "{accounts}。文件里有 API Key"
+  },
+  "note_exported_names": {
+    "params": [
+      "accounts"
+    ],
+    "text": "{accounts}"
   },
   "note_limit_near": {
     "params": [
@@ -1418,8 +1689,10 @@
     "text": "通知不存在"
   },
   "oauth_not_configured": {
-    "params": [],
-    "text": "管理员没有开启 … 登录"
+    "params": [
+      "provider"
+    ],
+    "text": "管理员没有开启 {provider} 登录"
   },
   "options_invalid": {
     "params": [],
@@ -1453,15 +1726,31 @@
   },
   "otp_invalid": {
     "params": [],
+    "text": "密钥不正确：只包含字母 A-Z 和数字 2-7，请整段复制"
+  },
+  "otp_link_incomplete": {
+    "params": [],
     "text": "二维码里的地址不完整，请重新复制"
   },
   "otp_missing": {
     "params": [],
     "text": "这个账号没有保存两步验证密钥"
   },
+  "otp_not_by_time": {
+    "params": [],
+    "text": "只支持按时间变化的验证码（TOTP）"
+  },
   "otp_unreadable": {
     "params": [],
     "text": "保存的两步验证密钥打不开（服务密钥可能换过），请重新填写"
+  },
+  "otp_unusual": {
+    "params": [],
+    "text": "这个验证码的格式不常见，暂时不支持"
+  },
+  "page.device": {
+    "params": [],
+    "text": "在这台电脑上打开网页"
   },
   "page_signed_out": {
     "params": [],
@@ -1501,7 +1790,7 @@
   },
   "permission_denied": {
     "params": [],
-    "text": "你在这个工作区的角色不能…"
+    "text": "你在这个工作区的角色不能做这件事"
   },
   "pinned": {
     "params": [],
@@ -1526,8 +1815,10 @@
     "text": "号池「{pool}」没有能用的账号了"
   },
   "pool.switch": {
-    "params": [],
-    "text": "给「…」换号"
+    "params": [
+      "name"
+    ],
+    "text": "给「{name}」换号"
   },
   "pool.switched": {
     "params": [
@@ -1757,13 +2048,17 @@
     "params": [],
     "text": "代理没有准备好，请再试一次"
   },
+  "relay_owner_unknown": {
+    "params": [],
+    "text": "这个系统分不清是谁在用代理，为了不让其他程序借用，没有打开"
+  },
   "resets_first": {
     "params": [],
     "text": "本周额度最先重置"
   },
   "role_not_allowed": {
     "params": [],
-    "text": "只有所有者可以移出管理员和所有者"
+    "text": "管理员和所有者只能由所有者邀请、修改和移出"
   },
   "same_conversation": {
     "params": [],
@@ -1796,7 +2091,7 @@
     "params": [
       "count"
     ],
-    "text": "已经给出去 {count} 个，先收回再减少"
+    "text": "已经给出去 {count} 个，先收回这些"
   },
   "seats_taken": {
     "params": [
@@ -1811,7 +2106,7 @@
   },
   "setup_done": {
     "params": [],
-    "text": "工作台已完成初始化"
+    "text": "ThingPrism 已经设置过了"
   },
   "share_differs": {
     "params": [],
@@ -1926,6 +2221,20 @@
     "params": [],
     "text": "太久没有完成登录，请重新开始"
   },
+  "sign_in_window_closed": {
+    "params": [],
+    "text": "登录窗口关掉了，还没有登录完"
+  },
+  "sign_up_waiting": {
+    "params": [
+      "email"
+    ],
+    "text": "{email} 的注册还在等待审核，请在「设置 → 管理 → 用户」里通过或拒绝"
+  },
+  "sign_up_without_mail": {
+    "params": [],
+    "text": "管理员还没有配置发信服务，暂时无法注册"
+  },
   "signup_limit": {
     "params": [],
     "text": "这个网络注册太频繁了，请稍后再试"
@@ -2038,7 +2347,7 @@
   },
   "superadmin_required": {
     "params": [],
-    "text": "只有超级管理员可以管理…"
+    "text": "需要超级管理员权限"
   },
   "switch_by_hand": {
     "params": [],
@@ -2063,6 +2372,12 @@
   "switched_by_hand": {
     "params": [],
     "text": "手动换的"
+  },
+  "system.forward_failed": {
+    "params": [
+      "place"
+    ],
+    "text": "通知没有转发到 {place}"
   },
   "tag_missing": {
     "params": [],
@@ -2141,6 +2456,10 @@
     "params": [],
     "text": "令牌无效、已过期或已撤销"
   },
+  "token_member_gone": {
+    "params": [],
+    "text": "令牌的主人已不是这个工作区的成员"
+  },
   "token_not_found": {
     "params": [],
     "text": "令牌不存在"
@@ -2151,7 +2470,7 @@
   },
   "too_many_requests": {
     "params": [],
-    "text": "…，请 … 分钟后再试"
+    "text": "试得太多了，过几分钟再试"
   },
   "tool_answer": {
     "params": [
@@ -2213,7 +2532,7 @@
   },
   "tool_unknown": {
     "params": [],
-    "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+    "text": "这个工具不能这样打开"
   },
   "toolkit.public_failed": {
     "params": [
@@ -2377,12 +2696,6 @@
     "params": [],
     "text": "这里已经有了"
   },
-  "transfer_not_yours": {
-    "params": [
-      "name"
-    ],
-    "text": "「{name}」登录在别人的电脑上，只有本人能导出"
-  },
   "transfer_nothing_chosen": {
     "params": [],
     "text": "先选至少一个要导入的账号"
@@ -2390,6 +2703,12 @@
   "transfer_proxy_local": {
     "params": [],
     "text": "它用的是原来那台电脑上的代理软件，这里要有同样的代理才能用"
+  },
+  "transfer_seat": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是团队给的席位，不能带走，到新电脑上重新登录一次"
   },
   "transfer_secret_unreadable": {
     "params": [
@@ -2471,7 +2790,7 @@
   },
   "user_not_found": {
     "params": [],
-    "text": "没有这个用户：…"
+    "text": "用户不存在"
   },
   "user_not_pending": {
     "params": [],

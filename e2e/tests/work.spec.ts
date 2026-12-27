@@ -1,0 +1,24 @@
+import { signInToCodex } from './official-tools'
+import { dialog, expect, open, test } from './support'
+
+test('a window: created, started with its account, switched and stopped', async ({ page, owner, tools }) => {
+  test.setTimeout(120_000)
+  await signInToCodex(owner, tools, 'work@example.com', 'pro', '公司')
+  await signInToCodex(owner, tools, 'home@example.com', 'plus', '个人')
+  await open(page, owner, 'work')
+  await page.getByRole('button', { name: '新建窗口' }).first().click()
+  await dialog(page).getByLabel('名字').fill('商城后端')
+  await dialog(page).getByLabel('工作目录').fill('/data')
+  await dialog(page).getByRole('button', { name: '创建并启动' }).click()
+
+  const main = page.locator('main')
+  await expect(main).toContainText('商城后端')
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible({ timeout: 30_000 })
+  const started = () => tools.calls('codex').filter((c) => c.mode === 'interactive' && c.cwd === '/data')
+  await expect.poll(() => started().length, { timeout: 30_000 }).toBe(1)
+  const first = started()[0]!.env.CODEX_HOME
+  expect(first, 'the window has a directory of its own').toContain('/.thingprism/')
+
+  await page.getByRole('button', { name: '停止', exact: true }).click()
+  await expect(page.getByRole('button', { name: '启动', exact: true })).toBeVisible({ timeout: 30_000 })
+})

@@ -92,12 +92,11 @@ def _move(
 ) -> None:
     for use in uses:
         refs = {"pool_id": pool.id, "instance_id": use.instance_id, "account_id": to}
-        said = {"name": use.name}
         try:
             with trace(
                 "pool.switch",
                 f"给「{use.name}」换号",
-                params=said,
+                params={"name": use.name},
                 workspace_id=pool.workspace_id,
                 refs=refs,
                 lasting=True,
@@ -140,13 +139,14 @@ def _suggest(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Cha
     notifications.notify_admins(
         session,
         pool.workspace_id,
-        Category.ACCOUNT_SWITCHED,
+        Category.WAITING,
         title=reason("note_switch_question", before=before, after=after),
         detail=found.reason,
         link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=pool.id,
         level="warning",
         owner_id=pool.owner_id,
+        matter=f"switch:{pool.id}",
     )
 
 
@@ -156,6 +156,11 @@ def _withdraw(session: Session, pool: Pool, account_id: uuid.UUID) -> None:
     if row is not None and row.from_account_id == account_id:
         session.delete(row)
         session.flush()
+        _answered(session, pool)
+
+
+def _answered(session: Session, pool: Pool) -> None:
+    notifications.settle(session, pool.workspace_id, f"switch:{pool.id}")
 
 
 def _tell(session: Session, pool: Pool, account_id: uuid.UUID, why: Reason) -> None:
@@ -212,6 +217,7 @@ def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: 
     if not accept:
         row.declined_at = utcnow()
         session.flush()
+        _answered(session, pool)
         return
     if (why := accounts.usable(session, ctx.workspace_id, row.to_account_id)) is not None:
         raise Conflict.because(why)
@@ -224,6 +230,7 @@ def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: 
     to, reason_given = row.to_account_id, row.reason
     session.delete(row)
     session.flush()
+    _answered(session, pool)
     _move(session, pool, uses, to, reason_given, automatic=False)
 
 
@@ -278,6 +285,7 @@ def record_switch(
     )
     session.execute(delete(PoolSuggestion).where(PoolSuggestion.pool_id == pool.id))
     session.flush()
+    _answered(session, pool)
     event(
         "pool.switched",
         f"号池「{pool.name}」换到了「{after}」",

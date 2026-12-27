@@ -72,7 +72,7 @@ async function remove(item: NotificationItem) {
     <UiButton v-if="live.unread" data-testid="inbox-read-all" @click="live.markRead('all')">{{ t('notifications.inbox.readAll') }}</UiButton>
     <IconButton
       icon="sliders"
-      :label="t('notifications.settings')"
+      :label="t('notifications.settings.title')"
       @click="router.push({ name: 'settings-notifications', params: { workspaceId } })"
     />
   </PageHead>

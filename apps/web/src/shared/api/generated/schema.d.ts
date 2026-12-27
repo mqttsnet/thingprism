@@ -1584,6 +1584,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/forwards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Targets
+         * @description Your own places only; nobody sees those of others.
+         */
+        get: operations["listForwards"];
+        put?: never;
+        /**
+         * Add
+         * @description Sends a first message right away and keeps the address only when that arrives.
+         */
+        post: operations["addForward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/forwards/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove */
+        delete: operations["deleteForward"];
+        options?: never;
+        head?: never;
+        /** Update */
+        patch: operations["updateForward"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/forwards/{target_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test
+         * @description Send one message now. What went wrong is in ``error``.
+         */
+        post: operations["testForward"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/gateway": {
         parameters: {
             query?: never;
@@ -2373,13 +2435,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Notification Pulse
-         * @description Polled by the app: unread count, notifications newer than ``after``, announcements in effect.
-         */
-        get: operations["getNotificationPulse"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Pulse Notifications
+         * @description Say where I am, and hear what is new: unread count, what to pop up here, announcements in effect.
+         *     Asked for when the live channel says so and once a minute.
+         */
+        post: operations["pulseNotifications"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4157,20 +4220,33 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "waiting" | "finished" | "quota_low" | "quota_back" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "computer_lost" | "temporary_window" | "member_limit" | "member_joined" | "membership" | "announcement" | "system_update";
+        Category: "waiting" | "finished" | "quota_low" | "quota_back" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "computer_lost" | "temporary_window" | "member_limit" | "accounts_exported" | "member_joined" | "membership" | "announcement" | "system_update";
+        /**
+         * CategoryChoice
+         * @description Only what is given changes.
+         */
+        CategoryChoice: {
+            /** Banner */
+            banner?: boolean | null;
+            /** Email */
+            email?: boolean | null;
+            key: components["schemas"]["Category"];
+            /** Sound */
+            sound?: boolean | null;
+        };
         /** CategoryPreference */
         CategoryPreference: {
-            /** Channels */
-            channels: components["schemas"]["NotificationChannel"][];
+            /** Banner */
+            banner: boolean;
             /** Description */
             description: string;
             /** Email */
-            email: boolean;
+            email: boolean | null;
             key: components["schemas"]["Category"];
             /** Label */
             label: string;
-            /** Push */
-            push: boolean;
+            /** Sound */
+            sound: boolean;
         };
         /**
          * Changed
@@ -4503,6 +4579,61 @@ export interface components {
             account_id: string | null;
             /** Pool Id */
             pool_id: string | null;
+        };
+        /** ForwardTargetIn */
+        ForwardTargetIn: {
+            /** Address */
+            address: string;
+            /** Categories */
+            categories?: components["schemas"]["Category"][] | null;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "wecom" | "feishu" | "dingtalk" | "bark" | "ntfy" | "webhook";
+            /** Secret */
+            secret?: string | null;
+        };
+        /** ForwardTargetOut */
+        ForwardTargetOut: {
+            /** Categories */
+            categories: components["schemas"]["Category"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            error: components["schemas"]["Reason"] | null;
+            /** Has Secret */
+            has_secret: boolean;
+            /** Hint */
+            hint: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "wecom" | "feishu" | "dingtalk" | "bark" | "ntfy" | "webhook";
+            /** Stopped */
+            stopped: boolean;
+        };
+        /**
+         * ForwardTargetUpdate
+         * @description Only the fields that are sent change. For another address, add another place.
+         */
+        ForwardTargetUpdate: {
+            /** Categories */
+            categories?: components["schemas"]["Category"][] | null;
+            /** Enabled */
+            enabled?: boolean | null;
         };
         /**
          * GatewayAddresses
@@ -5094,7 +5225,7 @@ export interface components {
          * @description What a runner can be asked to do.
          * @enum {string}
          */
-        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "custom_check";
+        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "custom_check" | "page_open" | "page_act" | "page_check" | "page_forget";
         /**
          * LeftToDo
          * @description Something only an admin can do, outside of ThingPrism, after a member has gone.
@@ -5469,12 +5600,6 @@ export interface components {
             /** Name */
             name: string;
         };
-        /**
-         * NotificationChannel
-         * @description How a notification reaches someone besides their inbox, which always gets it.
-         * @enum {string}
-         */
-        NotificationChannel: "push" | "email";
         /** NotificationOut */
         NotificationOut: {
             category: components["schemas"]["Category"];
@@ -5498,6 +5623,8 @@ export interface components {
             level: "info" | "success" | "warning" | "error";
             /** Link */
             link: string;
+            /** Matter */
+            matter: string | null;
             /** Read */
             read: boolean;
             /** Title */
@@ -5519,8 +5646,12 @@ export interface components {
             categories: components["schemas"]["CategoryPreference"][];
             /** Email */
             email: string;
+            /** Everywhere */
+            everywhere: boolean;
             /** Mail Enabled */
             mail_enabled: boolean;
+            /** Quiet In Front */
+            quiet_in_front: boolean;
         };
         /**
          * OAuthProvider
@@ -5638,6 +5769,28 @@ export interface components {
         PinIn: {
             /** Account Id */
             account_id: string | null;
+        };
+        /**
+         * PlaceIn
+         * @description An open page or app, and whether somebody is there.
+         */
+        PlaceIn: {
+            /** Can Show */
+            can_show: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Idle Seconds */
+            idle_seconds: number;
+            /** In Front */
+            in_front: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "desktop" | "browser" | "phone";
         };
         /**
          * PlatformRole
@@ -5852,12 +6005,55 @@ export interface components {
              */
             to_account_id: string;
         };
-        /** PreferencesUpdate */
+        /**
+         * PopUp
+         * @description One to show now, here. Nobody else is asked to show it, unless the person wants it everywhere.
+         */
+        PopUp: {
+            /** Banner */
+            banner: boolean;
+            category: components["schemas"]["Category"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Detail */
+            detail: string;
+            detail_reason: components["schemas"]["Reason"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "success" | "warning" | "error";
+            /** Link */
+            link: string;
+            /** Matter */
+            matter: string | null;
+            /** Read */
+            read: boolean;
+            /** Sound */
+            sound: boolean;
+            /** Title */
+            title: string;
+            title_reason: components["schemas"]["Reason"] | null;
+        };
+        /**
+         * PreferencesUpdate
+         * @description Only what is given changes.
+         */
         PreferencesUpdate: {
-            /** Muted */
-            muted?: components["schemas"]["Category"][] | null;
-            /** Muted Push */
-            muted_push?: components["schemas"]["Category"][] | null;
+            /** Categories */
+            categories?: components["schemas"]["CategoryChoice"][];
+            /** Everywhere */
+            everywhere?: boolean | null;
+            /** Quiet In Front */
+            quiet_in_front?: boolean | null;
         };
         /**
          * ProfileUpdate
@@ -6152,17 +6348,26 @@ export interface components {
         };
         /**
          * Pulse
-         * @description What the app polls for: enough to update the bell and pop up what is new.
+         * @description What the app asks for when the live channel says that something changed: enough to update the
+         *     bell and pop up what is new.
          */
         Pulse: {
             /** Announcements */
             announcements: components["schemas"]["AnnouncementOut"][];
             /** Cursor */
             cursor: string | null;
-            /** Latest */
-            latest: components["schemas"]["NotificationOut"][];
+            /** Pop Up */
+            pop_up: components["schemas"]["PopUp"][];
+            /** Settled */
+            settled: string[];
             /** Unread */
             unread: number;
+        };
+        /** PulseIn */
+        PulseIn: {
+            /** After */
+            after?: string | null;
+            place?: components["schemas"]["PlaceIn"] | null;
         };
         /** QualitySourceOut */
         QualitySourceOut: {
@@ -18110,6 +18315,530 @@ export interface operations {
             };
         };
     };
+    listForwards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForwardTargetOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForwardTargetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForwardTargetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForwardTargetUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForwardTargetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    testForward: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForwardTargetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getGateway: {
         parameters: {
             query?: never;
@@ -23881,18 +24610,20 @@ export interface operations {
             };
         };
     };
-    getNotificationPulse: {
+    pulseNotifications: {
         parameters: {
-            query?: {
-                after?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 workspace_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PulseIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

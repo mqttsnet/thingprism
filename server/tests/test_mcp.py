@@ -14,8 +14,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from thingprism.core.db import utcnow
+from thingprism.core.schemas import TokenCount
 from thingprism.integrations.toolkit.client import Link
 from thingprism.integrations.web import AddressRule
+from thingprism.modules.accounts.models import Account
+from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.logs.models import LogEventRow
 from thingprism.modules.mcp import public
@@ -24,7 +28,11 @@ from thingprism.modules.mcp.public import PublicServers
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.toolkit import merging
 from thingprism.modules.toolkit.models import ToolkitItem
+from thingprism.modules.usage import service as usage
+from thingprism.modules.usage.schemas import UsageReport
 from thingprism.modules.workspace import permissions
+from thingprism.modules.workspace.models import Membership
+from thingprism.modules.workspace.schemas import Role
 
 from .conftest import add_member, login_as, login_owner
 from .hub import OTHER_TOOL, TOOL, Computer, Hub
@@ -230,6 +238,59 @@ def test_accounts_quota_and_which_one_is_next(hub: Hub) -> None:
     hub.call("PATCH", f"/accounts/{low}", json={"paused": True})
     nobody = mcp.use("get_recommended_account", provider=TOOL)
     assert nobody["account"] is None and nobody["reason"]["code"]
+
+
+def test_what_belongs_to_another_member_is_not_there(hub: Hub) -> None:
+    """The same as on the pages: a sign-in belongs to who made it, admins included."""
+    with hub.session() as session:
+        owner = session.scalars(select(User.id)).one()
+    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    with hub.session() as session:
+        member = session.scalars(select(User.id).where(User.id != owner)).one()
+    here = hub.computer()
+    theirs, mine = hub.account("Canary", computer=here), hub.account("Mine", computer=here)
+    hub.account("Team key", provider="openai")
+    with hub.session() as session:
+        session.get_one(Account, theirs).owner_id = owner
+        session.get_one(Account, mine).owner_id = member
+        for account, tokens in ((theirs, 1000), (mine, 7)):
+            count = TokenCount.of(input=tokens)
+            report = UsageReport(
+                source="tool",
+                provider=TOOL,
+                external_id=str(account),
+                account_id=account,
+                at=utcnow(),
+                tokens=count,
+            )
+            usage.record(session, hub.ws, [report])
+    login_as(hub.client, "member@example.com")
+    for mcp in (_mcp(hub, "write"), _mcp(hub, root=True)):
+        assert {a["name"] for a in mcp.use("list_accounts")["accounts"]} == {"Mine", "Team key"}
+        chosen = mcp.use("get_recommended_account", provider=TOOL)["account"]
+        assert chosen is None or chosen["name"] == "Mine"
+        used = mcp.use("get_usage", days=1)
+        assert used["total"]["total"] == 7
+        answers = [mcp.use(tool) for tool in ("list_accounts", "get_usage", "list_windows")]
+        assert "Canary" not in json.dumps(answers) and str(theirs) not in json.dumps(answers)
+    login_owner(hub.client)
+    assert "Mine" not in {a["name"] for a in _mcp(hub).use("list_accounts")["accounts"]}
+
+
+def test_a_token_does_not_come_back_with_its_member(hub: Hub) -> None:
+    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    login_as(hub.client, "member@example.com")
+    mcp = _mcp(hub)
+    assert mcp.tools()
+    member = hub.client.get("/api/auth/me").json()["id"]
+    login_owner(hub.client)
+    hub.call("DELETE", f"/members/{member}")
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert mcp.post(ping).status_code == 401
+    with hub.session() as session:
+        assert session.scalars(select(AccessToken)).one().revoked_at is not None
+        session.add(Membership(workspace_id=hub.ws, user_id=uuid.UUID(member), role=Role.MEMBER))
+    assert mcp.post(ping).status_code == 401  # they are back, the old token is not
 
 
 def test_usage_and_proxies(hub: Hub) -> None:

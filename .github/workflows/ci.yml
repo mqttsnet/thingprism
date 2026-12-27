@@ -116,3 +116,39 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: ./scripts/smoke.sh thingprism:ci
+
+  # What a person does, in a browser, against the image: e2e/run.sh. Nothing in that network can reach
+  # the internet.
+  browser:
+    name: browser (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [personal, team]
+    steps:
+      - uses: actions/checkout@v6
+      - id: meta
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          tags: thingprism:ci
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+      - run: ./e2e/run.sh thingprism:ci ${{ matrix.mode }}
+      - name: Keep the traces and the server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.mode }}
+          if-no-files-found: ignore
+          path: |
+            e2e/test-results/
+            e2e/logs/

@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     into an image with ``make image``, is ``source`` (updated with ``make update``)."""
 
     update_check: bool = True
-    """Look for new ThingPrism releases. Super admins choose how often in 设置 → 关于与诊断;
+    """Look for new ThingPrism releases. Super admins choose how often in 设置 → 关于;
     ``false`` turns checking off for everyone, the 检查更新 button included, so the server never
     contacts GitHub (for networks without internet access)."""
 

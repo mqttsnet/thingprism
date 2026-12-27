@@ -81,6 +81,36 @@ function serverProcesses() {
     .map((line) => Number(line.trim().split(/\s+/)[0]))
 }
 
+/** Every cookie of an answer. Debian's own Node (18) has no `getSetCookie` and joins them with commas, which
+ * also stand in their dates. */
+function setCookies(headers) {
+  if (headers.getSetCookie) return headers.getSetCookie()
+  return (headers.get('set-cookie') ?? '').split(/,\s*(?=[^;,=\s]+=)/).filter(Boolean)
+}
+
+/** Finishes the first-run setup and returns the ids of the AI vendors the server offers. */
+async function vendors() {
+  const send = async (path, init) => {
+    const response = await fetch(base + path, init)
+    if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`)
+    return response
+  }
+  const made = await send('/api/setup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: 'smoke@example.test',
+      display_name: 'Smoke test',
+      password: 'smoke-test-password',
+      setup_token: readFileSync(join(dataDir, 'setup-token'), 'utf8').trim(),
+    }),
+  })
+  const headers = { cookie: setCookies(made.headers).map((cookie) => cookie.split(';')[0]).join('; ') }
+  const [workspace] = await (await send('/api/workspaces', { headers })).json()
+  const providers = await (await send(`/api/workspaces/${workspace.id}/providers`, { headers })).json()
+  return providers.map((provider) => provider.id)
+}
+
 const alive = (check) => async () => {
   if (exited) throw new Error('the app exited early')
   if (output.includes('server exited')) throw new Error('the bundled server exited')
@@ -111,6 +141,12 @@ try {
     execFileSync('import', ['-window', 'root', screenshot])
     console.log(`screenshot: ${screenshot}`)
   }
+
+  // Vendors are found in their folder while the server runs, not imported by name, so a build can
+  // lose them without any other sign than an empty list.
+  const found = await vendors()
+  if (!found.includes('codex') || !found.includes('openai')) throw new Error(`vendors are missing from the build: ${found}`)
+  console.log(`first-run setup works, ${found.length} vendors are there`)
 } catch (error) {
   console.error(output)
   app.kill('SIGKILL')

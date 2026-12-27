@@ -307,11 +307,13 @@ def test_asking_first_waits_for_a_yes(hub: Hub, windows: FakeWindows) -> None:
     assert (
         question["instance_ids"] == [str(use.instance_id)] and question["reason"]["code"] == "low_five_hour"
     )
-    assert len(hub.call("GET", "/notifications?category=account_switched")["items"]) == 1, "asked once"
+    [asked] = hub.call("GET", "/notifications?category=waiting")["items"]  # once
+    assert asked["matter"] == f"switch:{pool['id']}" and not asked["read"]
 
     answered = hub.call("POST", f"{path}/suggestion", json={"accept": True})
 
     assert answered["suggestion"] is None and windows.switched == [("一", good, False)]
+    assert hub.call("GET", "/notifications?category=waiting")["items"][0]["read"]  # nobody has to answer
     [event] = hub.call("GET", f"{path}/events")
     assert event["automatic"] is False
     assert hub.refused("POST", f"{path}/suggestion", json={"accept": True})["code"] == "pool_suggestion_gone"

@@ -232,12 +232,12 @@ def _address(data: ProxyIn | ProxyUpdate) -> tuple[ProxyEndpoint, str | None]:
         try:
             found, name, known = parse_line(data.address)
         except PasteError as exc:
-            raise AppError(str(exc), code="proxy_line_unreadable") from None
+            raise AppError.because(reason(exc.code)) from None
         if data.kind is not None and not known:
             found = ProxyEndpoint(data.kind, found.host, found.port, found.username, found.password)
         return found, name
     if not data.host or not data.port:  # pragma: no cover - the schema asks for one of the two
-        raise AppError("请填写代理的地址和端口", code="proxy_line_unreadable")
+        raise AppError.because(reason("proxy_line_unreadable"))
     host = data.host.strip().strip("[]").lower()
     username = data.username or None
     return ProxyEndpoint(data.kind or "http", host, data.port, username, data.password or None), None
@@ -336,7 +336,7 @@ def add_many(
             place = PastedLine(number=line.line, text=line.text)
             found = line.endpoint
             if found is None:
-                code = "proxy_line_kind" if "只支持" in (line.error or "") else "proxy_line_unreadable"
+                code = line.error or "proxy_line_unreadable"
                 failed.append(ProxyImportFailure(line=place, reason=reason(code)))
                 continue
             if data.kind is not None and not line.kind_known:
