@@ -2,6 +2,7 @@
 
 - ``relay``: a local HTTP proxy in front of the real one, for tools, web views and browsers;
   ``relay_process`` runs one next to a tool that outlives ThingPrism.
+- ``family``: whose connection it is, for a relay in front of a browser that cannot send a password.
 - ``upstream``: the only code that connects, and only to the proxy itself.
 - ``reach``, ``exit``: latency, which vendors it reaches, and where it comes out.
 - ``paste``, ``local``: proxies that a user pasted, and those that run on this computer.
@@ -13,7 +14,8 @@ resolved by the proxy, and passwords appear in no text, log or process argument.
 """
 
 from .endpoint import KINDS, ProxyEndpoint, ProxyError, ProxyKind
+from .family import Family, can_tell
 from .local_networks import is_local
 from .relay import Relay
 
-__all__ = ["KINDS", "ProxyEndpoint", "ProxyError", "ProxyKind", "Relay", "is_local"]
+__all__ = ["KINDS", "Family", "ProxyEndpoint", "ProxyError", "ProxyKind", "Relay", "can_tell", "is_local"]

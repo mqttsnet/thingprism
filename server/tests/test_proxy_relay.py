@@ -16,7 +16,8 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from thingprism.integrations.proxies import ProxyEndpoint, ProxyKind, Relay
+from thingprism.integrations.proxies import Family, ProxyEndpoint, ProxyKind, Relay, can_tell
+from thingprism.integrations.proxies import family as families
 from thingprism.integrations.proxies.local_networks import is_local
 from thingprism.integrations.proxies.relay_process import is_running
 
@@ -441,3 +442,115 @@ def test_the_relay_process_refuses_bad_settings_without_quoting_them(tmp_path: P
     process, path = _start_process(tmp_path, kind="ftp", host="canary-secret", port=1)
     out, _ = process.communicate(timeout=30)
     assert process.returncode == 1 and "error" in out and "canary" not in out and not path.exists()
+
+
+# ------------------------------------------------------------------ a browser, which cannot send a password
+
+ASKS = """
+import subprocess, sys, urllib.request
+if sys.argv[2] == "helper":  # like a browser, whose network lives in a process of its own
+    raise SystemExit(subprocess.call([sys.executable, "-c", sys.stdin.read(), sys.argv[1], "self"]))
+input_ = sys.stdin.readline() if sys.argv[2] == "waits" else ""
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": sys.argv[1]}))
+try:
+    print(opener.open("http://site.test/", timeout=20).read().decode())
+except urllib.error.HTTPError as error:
+    print(error.code, error.headers["X-ThingPrism-Error"])
+"""
+
+
+def _program(server: str, how: str) -> "subprocess.Popen[str]":
+    pipe = subprocess.PIPE
+    command = [sys.executable, "-c", ASKS, server, how]
+    return subprocess.Popen(command, stdin=pipe, stdout=pipe, text=True)  # noqa: S603
+
+
+@pytest.fixture
+def private(web: Site) -> Iterator[tuple[Relay, Family, FakeProxy]]:
+    family = Family()
+    with (
+        http_proxy(web.port) as proxy,
+        Relay(ProxyEndpoint("http", "127.0.0.1", proxy.port), secret=False, family=family) as relay,
+    ):
+        yield relay, family, proxy
+
+
+def test_this_system_tells_whose_a_connection_is() -> None:
+    assert can_tell()
+
+
+@pytest.mark.parametrize("how", ["waits", "helper"])
+def test_only_the_program_and_its_helpers_get_in(private: tuple[Relay, Family, FakeProxy], how: str) -> None:
+    relay, family, proxy = private
+    ours = _program(relay.server, how)
+    family.adopt(ours.pid)
+    # Another program of the same user, at the same time.
+    with httpx2.Client(proxy=relay.server, trust_env=False) as client:
+        answer = client.get("http://site.test/")
+    assert (answer.status_code, answer.headers["x-thingprism-error"]) == (403, "relay_auth")
+    assert relay.strangers == 1 and not proxy.heads and relay.last_error is None
+    out, _ = ours.communicate(ASKS if how == "helper" else "\n", timeout=30)
+    assert out.strip() == "hello" and relay.strangers == 1
+
+
+def test_a_program_that_is_faster_than_its_name_waits(private: tuple[Relay, Family, FakeProxy]) -> None:
+    relay, family, _ = private
+    ours = _program(relay.server, "self")
+    threading.Timer(0.5, family.adopt, [ours.pid]).start()
+    out, _ = ours.communicate(timeout=30)
+    assert out.strip() == "hello"
+
+
+def test_without_a_name_nobody_gets_in(
+    private: tuple[Relay, Family, FakeProxy], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relay, family, proxy = private
+    monkeypatch.setattr(families.Family.owns, "__kwdefaults__", {"wait": 0.1})
+    out, _ = _program(relay.server, "self").communicate(timeout=30)
+    assert out.strip() == "403 relay_auth" and not proxy.heads
+    ended = _program(relay.server, "self")
+    ended.communicate(timeout=30)
+    with pytest.raises(LookupError):
+        family.adopt(ended.pid)
+    with pytest.raises(LookupError):  # the number is taken, but by a program that started at another time
+        family.adopt(os.getpid(), started=1.0)
+    out, _ = _program(relay.server, "self").communicate(timeout=30)
+    assert out.strip() == "403 relay_auth"
+
+
+def test_when_the_system_does_not_tell_nobody_gets_in(
+    private: tuple[Relay, Family, FakeProxy], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relay, family, proxy = private
+
+    def denied(*_: object, **__: object) -> None:
+        raise families.psutil.AccessDenied
+
+    monkeypatch.setattr(families.psutil.Process, "net_connections", denied)
+    ours = _program(relay.server, "waits")
+    family.adopt(ours.pid)
+    out, _ = ours.communicate("\n", timeout=30)
+    assert out.strip() == "403 relay_auth" and not proxy.heads and not can_tell()
+
+
+def test_the_relay_process_learns_later_whom_it_serves(tmp_path: Path, web: Site) -> None:
+    import psutil
+
+    with http_proxy(web.port) as proxy:
+        family = tmp_path / "family.json"
+        process, _ = _start_process(
+            tmp_path, kind="http", host="127.0.0.1", port=proxy.port, token=None, family_file=str(family)
+        )
+        assert process.stdout is not None
+        server = f"http://127.0.0.1:{json.loads(process.stdout.readline())['port']}"
+        ours = _program(server, "waits")
+        fresh = tmp_path / "family.new"
+        fresh.write_text(json.dumps({"pid": ours.pid, "started": psutil.Process(ours.pid).create_time()}))
+        fresh.rename(family)
+        out, _ = ours.communicate("\n", timeout=30)
+        assert out.strip() == "hello" and not family.exists()
+        out, _ = _program(server, "self").communicate(timeout=30)
+        assert out.strip() == "403 relay_auth"
+        process.terminate()
+        assert process.wait(10) == 0
+        process.stdout.close()

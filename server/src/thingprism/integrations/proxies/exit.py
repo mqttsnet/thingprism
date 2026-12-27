@@ -48,10 +48,10 @@ def find_exit(
 ) -> ExitInfo:
     """The exit of the proxy. Raises ``ProxyError`` or ``ExitServiceError``."""
     # The address of the service comes from the server's settings, so a local one is allowed.
-    with Relay(endpoint, secret=False, allow_local=True, connect_timeout=timeout) as relay:
+    with Relay(endpoint, allow_local=True, connect_timeout=timeout) as relay:
         try:
             with httpx2.Client(
-                proxy=relay.server, timeout=timeout, follow_redirects=False, trust_env=False
+                proxy=relay.url, timeout=timeout, follow_redirects=False, trust_env=False
             ) as client:
                 response = client.get(check_url, headers={"Accept": "application/json"})
         except httpx2.TimeoutException:

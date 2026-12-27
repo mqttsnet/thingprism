@@ -8,9 +8,10 @@ its own relay:
 
 It listens on loopback only, resolves no names, refuses destinations on this machine and its local
 network, and answers 502 when the proxy is down. It has no way to connect to a destination itself
-(see ``upstream``). With ``secret=True`` a random password is needed to use it, so other programs on
-the computer cannot borrow it; a desktop app started with ``--proxy-server`` cannot send one, a web
-view or a browser under our control can (``username`` and ``password``).
+(see ``upstream``). Other programs on the computer cannot borrow it: with ``secret=True`` a random
+password is needed, which tools and web views under our control can send (``username``, ``password``);
+a browser or a desktop app started with ``--proxy-server`` cannot, and is known by its process instead
+(``family``).
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from urllib.parse import urlsplit
 
 from . import background
 from .endpoint import ProxyEndpoint, ProxyError, basic, bracketed
+from .family import Family
 from .http1 import CHUNK, Headers, closing_head, copy_body, end_to_end, parse_head
 from .local_networks import is_local
 from .upstream import AUTH_REFUSED, MAX_HEAD, Stream, open_proxy, open_tunnel, read_head, status_of
@@ -34,6 +36,7 @@ HEAD_TIMEOUT = 60.0
 LINGER = 60.0
 """How long the other direction may be silent once one side has finished sending."""
 USER = "tp"
+NOT_YOURS = "这个本机代理只给 ThingPrism 启动的程序使用"
 
 _REASONS = {400: "Bad Request", 403: "Forbidden", 407: "Proxy Authentication Required", 502: "Bad Gateway"}
 
@@ -50,6 +53,7 @@ class Relay:
         endpoint: ProxyEndpoint,
         *,
         secret: bool = True,
+        family: Family | None = None,
         port: int = 0,
         token: str | None = None,
         allow_local: bool = False,
@@ -60,6 +64,9 @@ class Relay:
         """Why the latest connection failed through the proxy's fault; ``None`` once one works again."""
         self._token = (token or secrets.token_urlsafe(24)) if secret else None
         self._expected = basic(USER, self._token).encode() if self._token else None
+        self._family = family
+        self.strangers = 0
+        """How many connections of other programs were turned away."""
         self._allow_local = allow_local
         self._timeout = connect_timeout
         self._open: set[asyncio.StreamWriter] = set()
@@ -125,6 +132,10 @@ class Relay:
         try:
             async with asyncio.timeout(HEAD_TIMEOUT):
                 head = await read_head(reader)
+            if not await self._is_welcome(writer):
+                self.strangers += 1
+                await _answer(writer, 403, NOT_YOURS, "relay_auth")
+                return
             await self._request(head, reader, writer)
         except ProxyError as exc:
             if exc.is_proxy_fault:
@@ -137,6 +148,13 @@ class Relay:
             self._open.discard(writer)
             writer.close()
 
+    async def _is_welcome(self, writer: asyncio.StreamWriter) -> bool:
+        """Asked once per connection: it cannot change hands without its program."""
+        if self._family is None:
+            return True
+        port: int = writer.get_extra_info("peername")[1]
+        return await asyncio.to_thread(self._family.owns, port, self.port)
+
     async def _request(self, head: bytes, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         line, headers = parse_head(head)
         method, _, rest = line.partition(b" ")
@@ -145,7 +163,7 @@ class Relay:
             await _answer(writer, 400, "请求看不懂", "bad_request")
         elif self._expected is not None and not _authorised(headers, self._expected):
             challenge = b'Proxy-Authenticate: Basic realm="ThingPrism"\r\n'
-            await _answer(writer, 407, "这个本机代理只给 ThingPrism 启动的程序使用", "relay_auth", challenge)
+            await _answer(writer, 407, NOT_YOURS, "relay_auth", challenge)
         elif self._held is not None:
             raise self._held
         elif method == b"CONNECT":
