@@ -118,7 +118,7 @@ def test_a_test_mail_uses_the_form_as_it_is(client: TestClient, workspace_id: st
 
 
 def test_a_failed_test_mail_says_why(client: TestClient, workspace_id: str, mailbox: Mailbox) -> None:
-    mailbox.fail = mail.MailError("auth_failed", "邮件服务拒绝了用户名或密码", "535 bad credentials")
+    mailbox.fail = mail.MailError("auth_failed", "535 bad credentials")
 
     response = client.post(
         f"/api/workspaces/{workspace_id}/mail/test", json={"settings": MAIL, "to": "me@example.com"}
@@ -245,7 +245,7 @@ def test_failed_mail_is_retried_then_given_up(
         f"/api/workspaces/{workspace_id}/invitations",
         json={"role": "member", "email": "new@example.com", "send_email": True},
     )
-    mailbox.fail = mail.MailError("unavailable", "无法连接邮件服务，检查地址和端口")
+    mailbox.fail = mail.MailError("unavailable")
 
     statuses = []
     for attempt in range(1, service.MAX_ATTEMPTS + 1):
@@ -271,7 +271,7 @@ def test_a_refused_address_is_not_retried(
         f"/api/workspaces/{workspace_id}/invitations",
         json={"role": "member", "email": "nobody@example.com", "send_email": True},
     )
-    mailbox.fail = mail.MailError("recipient_refused", "邮件服务拒收这个收件地址")
+    mailbox.fail = mail.MailError("recipient_refused")
 
     app.state.mailer.tick()
 

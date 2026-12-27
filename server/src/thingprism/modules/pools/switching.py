@@ -92,12 +92,11 @@ def _move(
 ) -> None:
     for use in uses:
         refs = {"pool_id": pool.id, "instance_id": use.instance_id, "account_id": to}
-        said = {"name": use.name}
         try:
             with trace(
                 "pool.switch",
                 f"给「{use.name}」换号",
-                params=said,
+                params={"name": use.name},
                 workspace_id=pool.workspace_id,
                 refs=refs,
                 lasting=True,

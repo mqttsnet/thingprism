@@ -73,7 +73,7 @@ def test_opening_registration_needs_mail(client: TestClient, owner: dict) -> Non
     response = client.put("/api/admin/system/registration", json=registration())
 
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "mail_not_configured"
+    assert response.json()["error"]["code"] == "mail_for_codes_missing"
     # Without email verification it needs no mail server.
     assert client.put("/api/admin/system/registration", json=registration(verify=False)).status_code == 200
 
@@ -124,10 +124,10 @@ def test_wrong_codes_count_and_run_out(
     for _ in range(5):
         response = guest.post("/api/register", json={**NEW, "code": wrong})
         assert response.status_code == 400
-        assert response.json()["error"]["code"] == "code_invalid"
-        messages.append(response.json()["error"]["message"])
-    assert "还可以再试 4 次" in messages[0]
-    assert "请重新获取" in messages[-1]
+        said = response.json()["error"]
+        messages.append((said["code"], said["params"]))
+    assert messages[0] == ("code_invalid", {"left": 4})
+    assert messages[-1] == ("code_used_up", {})
 
     response = guest.post("/api/register", json={**NEW, "code": code})
     assert response.json()["error"]["code"] == "code_expired"
@@ -208,12 +208,12 @@ def test_a_failed_send_keeps_no_code(
 ) -> None:
     set_registration(client)
     guest = visitor(app)
-    mailer.fail = MailError("unavailable", "connection refused")
+    mailer.fail = MailError("unavailable")
 
     response = guest.post("/api/register/code", json={"email": NEW["email"]})
 
     assert response.status_code == 502
-    assert response.json()["error"]["code"] == "mail_failed"
+    assert response.json()["error"]["code"] == "code_not_sent"
     mailer.fail = None
     assert guest.post("/api/register/code", json={"email": NEW["email"]}).status_code == 202
 

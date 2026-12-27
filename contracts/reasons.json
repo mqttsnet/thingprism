@@ -1,7 +1,7 @@
 {
   "account.action": {
     "params": [],
-    "text": "账号操作：…"
+    "text": "账号操作"
   },
   "account.export": {
     "params": [],
@@ -65,13 +65,17 @@
     "params": [],
     "text": "这个账号没有共享给你"
   },
+  "account_on_no_computer": {
+    "params": [],
+    "text": "这个账号没有登录在任何电脑上"
+  },
   "account_paused": {
     "params": [],
     "text": "已停用"
   },
   "account_pending": {
     "params": [],
-    "text": "… 的注册还在等待审核，请在「设置 → 平台管理 → 用户」里通过或拒绝"
+    "text": "账号正在等待管理员审核，通过后就可以登录"
   },
   "account_private": {
     "params": [],
@@ -200,6 +204,10 @@
     "params": [],
     "text": "不能在这里修改自己的状态、角色或密码"
   },
+  "cannot_reset_own_mfa": {
+    "params": [],
+    "text": "不能在这里重置自己的两步验证，请到「账号安全」页操作"
+  },
   "check_failed": {
     "params": [],
     "text": "检查没有做完，请再试一次"
@@ -219,24 +227,36 @@
     "text": "这个空间第一次打开要登录。请先退出其他 {tool} 窗口，退出后会自动继续"
   },
   "code_cooldown": {
-    "params": [],
-    "text": "请 … 秒后再获取验证码"
+    "params": [
+      "seconds"
+    ],
+    "text": "请 {seconds} 秒后再获取验证码"
   },
   "code_expired": {
     "params": [],
     "text": "验证码已失效，请重新获取"
   },
   "code_invalid": {
-    "params": [],
-    "text": "验证码不正确…"
+    "params": [
+      "left"
+    ],
+    "text": "验证码不正确，还可以再试 {left} 次"
   },
   "code_limit": {
     "params": [],
     "text": "获取验证码太频繁，请一小时后再试"
   },
+  "code_not_sent": {
+    "params": [],
+    "text": "验证码邮件没有发出去，请稍后重试"
+  },
   "code_required": {
     "params": [],
     "text": "请填写邮箱验证码"
+  },
+  "code_used_up": {
+    "params": [],
+    "text": "验证码不正确，请重新获取一个"
   },
   "command_unreadable": {
     "params": [],
@@ -371,8 +391,14 @@
     "text": "「{name}」一直没有回应"
   },
   "domain_not_allowed": {
+    "params": [
+      "allowed"
+    ],
+    "text": "只能使用 {allowed} 邮箱注册"
+  },
+  "email_in_use": {
     "params": [],
-    "text": "只能使用 … 邮箱注册"
+    "text": "该邮箱已被使用"
   },
   "email_taken": {
     "params": [],
@@ -430,7 +456,7 @@
   },
   "feature_disabled": {
     "params": [],
-    "text": "这个工作区没有开通「…」，请联系平台管理员"
+    "text": "这个工作区没有开通这个功能，请联系平台管理员"
   },
   "first_in_order": {
     "params": [],
@@ -1160,12 +1186,22 @@
     "text": "初始化令牌不正确"
   },
   "invitation_email_mismatch": {
+    "params": [
+      "email"
+    ],
+    "text": "这个邀请发给了 {email}，请用该邮箱登录后再打开"
+  },
+  "invitation_link_invalid": {
     "params": [],
-    "text": "这个邀请发给了 …，请用该邮箱登录后再打开"
+    "text": "邀请链接无效，请向管理员要一个新的链接"
   },
   "invitation_not_found": {
     "params": [],
     "text": "邀请不存在"
+  },
+  "invitation_other_email": {
+    "params": [],
+    "text": "这个邀请只能用受邀的邮箱注册"
   },
   "invite_invalid": {
     "params": [],
@@ -1209,11 +1245,23 @@
   },
   "last_owner": {
     "params": [],
-    "text": "工作区至少要有一位所有者"
+    "text": "工作区至少要有一位所有者，请先把另一位成员设为所有者"
   },
   "least_low": {
     "params": [],
     "text": "都低于门槛，它剩得最多"
+  },
+  "login_locked": {
+    "params": [
+      "minutes"
+    ],
+    "text": "登录失败次数太多，请 {minutes} 分钟后再试"
+  },
+  "login_locked_network": {
+    "params": [
+      "minutes"
+    ],
+    "text": "这个网络的登录失败次数太多，请 {minutes} 分钟后再试"
   },
   "low_credits": {
     "params": [
@@ -1250,17 +1298,63 @@
     ],
     "text": "本周额度剩 {left}%，低于 {limit}%"
   },
-  "mail_failed": {
+  "mail_auth_failed": {
     "params": [],
-    "text": "测试邮件没有发出去：…"
+    "text": "邮件服务拒绝了用户名或密码。很多邮箱要用授权码，而不是登录密码"
+  },
+  "mail_disconnected": {
+    "params": [],
+    "text": "邮件服务断开了连接，检查端口和加密方式是否对应（465 一般用 SSL，587 用 STARTTLS）"
+  },
+  "mail_for_codes_missing": {
+    "params": [],
+    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」"
   },
   "mail_not_configured": {
     "params": [],
-    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST）"
+    "text": "还没有启用邮件服务，请先在「设置 → 邮件服务」里配置"
   },
   "mail_password_unreadable": {
     "params": [],
     "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写"
+  },
+  "mail_recipient_refused": {
+    "params": [],
+    "text": "邮件服务拒收这个收件地址"
+  },
+  "mail_send_failed": {
+    "params": [],
+    "text": "邮件没有发出去"
+  },
+  "mail_sender_refused": {
+    "params": [],
+    "text": "邮件服务不允许用这个发件地址发信，发件地址通常要和登录账号一致"
+  },
+  "mail_server_missing": {
+    "params": [],
+    "text": "没有配置发信服务（THINGPRISM_SMTP_HOST）"
+  },
+  "mail_smtp_error": {
+    "params": [
+      "number"
+    ],
+    "text": "邮件服务返回错误 {number}"
+  },
+  "mail_timeout": {
+    "params": [],
+    "text": "连接邮件服务超时，检查地址、端口和网络"
+  },
+  "mail_tls_failed": {
+    "params": [],
+    "text": "加密连接失败，检查端口和加密方式是否对应（465 一般用 SSL，587 用 STARTTLS）"
+  },
+  "mail_tls_unsupported": {
+    "params": [],
+    "text": "邮件服务不支持 STARTTLS，换成 SSL 或不加密再试"
+  },
+  "mail_unavailable": {
+    "params": [],
+    "text": "无法连接邮件服务，检查地址和端口"
   },
   "mcp_app_owner_gone": {
     "params": [],
@@ -1319,8 +1413,10 @@
     "text": "连不上这个地址"
   },
   "member_limit": {
-    "params": [],
-    "text": "这个工作区最多 … 位成员，已经满了。请联系工作区管理员"
+    "params": [
+      "limit"
+    ],
+    "text": "这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员"
   },
   "member_limit_reached": {
     "params": [],
@@ -1336,19 +1432,39 @@
   },
   "mfa_already_enabled": {
     "params": [],
-    "text": "两步验证已经开启"
+    "text": "两步验证已经开启，如需更换验证器请先关闭"
   },
   "mfa_expired": {
     "params": [],
-    "text": "登录已过期，请重新登录"
+    "text": "登录已过期，请重新输入密码"
   },
   "mfa_invalid": {
     "params": [],
     "text": "验证码不正确"
   },
+  "mfa_invalid_last": {
+    "params": [],
+    "text": "验证码不正确，请稍后重新登录"
+  },
+  "mfa_invalid_left": {
+    "params": [
+      "left"
+    ],
+    "text": "验证码不正确，还可以再试 {left} 次"
+  },
+  "mfa_locked": {
+    "params": [
+      "minutes"
+    ],
+    "text": "验证码错误次数太多，请 {minutes} 分钟后再试"
+  },
   "mfa_not_enabled": {
     "params": [],
     "text": "两步验证没有开启"
+  },
+  "mfa_setup_code_wrong": {
+    "params": [],
+    "text": "验证码不正确，请确认手机时间准确后再试"
   },
   "mode_not_supported": {
     "params": [
@@ -1569,8 +1685,10 @@
     "text": "通知不存在"
   },
   "oauth_not_configured": {
-    "params": [],
-    "text": "管理员没有开启 … 登录"
+    "params": [
+      "provider"
+    ],
+    "text": "管理员没有开启 {provider} 登录"
   },
   "options_invalid": {
     "params": [],
@@ -1604,15 +1722,27 @@
   },
   "otp_invalid": {
     "params": [],
+    "text": "密钥不正确：只包含字母 A-Z 和数字 2-7，请整段复制"
+  },
+  "otp_link_incomplete": {
+    "params": [],
     "text": "二维码里的地址不完整，请重新复制"
   },
   "otp_missing": {
     "params": [],
     "text": "这个账号没有保存两步验证密钥"
   },
+  "otp_not_by_time": {
+    "params": [],
+    "text": "只支持按时间变化的验证码（TOTP）"
+  },
   "otp_unreadable": {
     "params": [],
     "text": "保存的两步验证密钥打不开（服务密钥可能换过），请重新填写"
+  },
+  "otp_unusual": {
+    "params": [],
+    "text": "这个验证码的格式不常见，暂时不支持"
   },
   "page.device": {
     "params": [],
@@ -1656,7 +1786,7 @@
   },
   "permission_denied": {
     "params": [],
-    "text": "你在这个工作区的角色不能…"
+    "text": "你在这个工作区的角色不能做这件事"
   },
   "pinned": {
     "params": [],
@@ -1681,8 +1811,10 @@
     "text": "号池「{pool}」没有能用的账号了"
   },
   "pool.switch": {
-    "params": [],
-    "text": "给「…」换号"
+    "params": [
+      "name"
+    ],
+    "text": "给「{name}」换号"
   },
   "pool.switched": {
     "params": [
@@ -1922,7 +2054,7 @@
   },
   "role_not_allowed": {
     "params": [],
-    "text": "只有所有者可以移出管理员和所有者"
+    "text": "管理员和所有者只能由所有者邀请、修改和移出"
   },
   "same_conversation": {
     "params": [],
@@ -1955,7 +2087,7 @@
     "params": [
       "count"
     ],
-    "text": "已经给出去 {count} 个，先收回再减少"
+    "text": "已经给出去 {count} 个，先收回这些"
   },
   "seats_taken": {
     "params": [
@@ -1970,7 +2102,7 @@
   },
   "setup_done": {
     "params": [],
-    "text": "工作台已完成初始化"
+    "text": "ThingPrism 已经设置过了"
   },
   "share_differs": {
     "params": [],
@@ -2089,6 +2221,16 @@
     "params": [],
     "text": "登录窗口关掉了，还没有登录完"
   },
+  "sign_up_waiting": {
+    "params": [
+      "email"
+    ],
+    "text": "{email} 的注册还在等待审核，请在「设置 → 管理 → 用户」里通过或拒绝"
+  },
+  "sign_up_without_mail": {
+    "params": [],
+    "text": "管理员还没有配置发信服务，暂时无法注册"
+  },
   "signup_limit": {
     "params": [],
     "text": "这个网络注册太频繁了，请稍后再试"
@@ -2201,7 +2343,7 @@
   },
   "superadmin_required": {
     "params": [],
-    "text": "只有超级管理员可以管理…"
+    "text": "需要超级管理员权限"
   },
   "switch_by_hand": {
     "params": [],
@@ -2320,7 +2462,7 @@
   },
   "too_many_requests": {
     "params": [],
-    "text": "…，请 … 分钟后再试"
+    "text": "试得太多了，过几分钟再试"
   },
   "tool_answer": {
     "params": [
@@ -2382,7 +2524,7 @@
   },
   "tool_unknown": {
     "params": [],
-    "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+    "text": "这个工具不能这样打开"
   },
   "toolkit.public_failed": {
     "params": [
@@ -2640,7 +2782,7 @@
   },
   "user_not_found": {
     "params": [],
-    "text": "没有这个用户：…"
+    "text": "用户不存在"
   },
   "user_not_pending": {
     "params": [],

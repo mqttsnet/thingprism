@@ -115,7 +115,7 @@ def test_create_a_user_with_a_workspace(client: TestClient, app: FastAPI, owner:
     assert [(w["name"], w["role"]) for w in made.get("/api/workspaces").json()] == [
         ("Made 的工作区", "owner")
     ]
-    assert client.post("/api/admin/users", json=body).json()["error"]["code"] == "email_taken"
+    assert client.post("/api/admin/users", json=body).json()["error"]["code"] == "email_in_use"
 
 
 def test_deactivating_signs_out_and_blocks_sign_in(
@@ -204,7 +204,7 @@ def test_system_overview_and_test_mail(client: TestClient, owner: dict, mailer: 
     assert sent.json() == {"to": OWNER["email"]}
     assert [m.to for m in mailer.sent] == [OWNER["email"]]
 
-    mailer.fail = MailError("auth_failed", "邮件服务拒绝了用户名或密码", "535 authentication failed")
+    mailer.fail = MailError("auth_failed", "535 authentication failed")
     failed = client.post("/api/admin/system/mail-test")
     assert failed.status_code == 502
     assert "拒绝" in failed.json()["error"]["message"]
@@ -213,7 +213,7 @@ def test_system_overview_and_test_mail(client: TestClient, owner: dict, mailer: 
 
 def test_without_mail(client: TestClient, owner: dict) -> None:
     assert client.get("/api/admin/system").json()["mail_configured"] is False
-    assert client.post("/api/admin/system/mail-test").json()["error"]["code"] == "mail_not_configured"
+    assert client.post("/api/admin/system/mail-test").json()["error"]["code"] == "mail_server_missing"
 
 
 def test_migration_makes_the_earliest_user_super_admin(tmp_path: Path) -> None:

@@ -43,9 +43,8 @@ def run(
         raise NotFound("没有这个操作", code="action_not_found")
     options = found.options_model.model_validate(row.options) if found.options_model else None
     refs = {"account_id": row.id, "device_id": row.device_id}
-    with trace(
-        "account.action", f"账号操作：{action.label}", workspace_id=row.workspace_id, refs=refs, lasting=True
-    ) as t:
+    with trace("account.action", "账号操作", workspace_id=row.workspace_id, refs=refs, lasting=True) as t:
+        t.note(action.label)
         audit.record(
             session,
             ctx,
@@ -63,7 +62,7 @@ def run(
                 raise BadGateway.because(why)
             return ActionRun(state="done", message=None, result=result.data or {}, trace_id=t.id)
         if row.device_id is None:
-            raise Conflict("这个账号没有登录在任何电脑上", code="device_required")
+            raise Conflict("这个账号没有登录在任何电脑上", code="account_on_no_computer")
         devices.require_use(session, row.device_id, ctx.user.id, "run")
         spec = service.tool_spec(session, box, row.id).model_dump(mode="json")
         payload = {**spec, "name": name, "arguments": arguments}

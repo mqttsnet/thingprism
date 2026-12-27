@@ -16,6 +16,7 @@ from thingprism.core import totp
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
+from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.security import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -41,7 +42,6 @@ from .models import (
     UserTotp,
 )
 from .schemas import (
-    PLATFORM_ROLE_LABELS,
     PLATFORM_ROLE_RANK,
     IdentityOut,
     MfaStatus,
@@ -148,7 +148,7 @@ def create_user(
     """Create a user. ``actor`` is the platform admin creating it, recorded in the security log."""
     email = normalize_email(data.email)
     if session.scalar(select(func.count()).select_from(User).where(User.email == email)):
-        raise Conflict("该邮箱已被使用", code="email_taken")
+        raise Conflict("该邮箱已被使用", code="email_in_use")
     user = User(
         email=email,
         display_name=data.display_name.strip(),
@@ -164,6 +164,32 @@ def create_user(
             session, "admin.user_created", actor, user, details={"platform_role": platform_role.value}
         )
     return UserOut.model_validate(user)
+
+
+register_reasons(
+    {
+        "login_locked": (
+            "登录失败次数太多，请 {minutes} 分钟后再试",
+            "Too many failed sign-ins. Try again in {minutes} minutes",
+        ),
+        "login_locked_network": (
+            "这个网络的登录失败次数太多，请 {minutes} 分钟后再试",
+            "Too many failed sign-ins from this network. Try again in {minutes} minutes",
+        ),
+        "mfa_locked": (
+            "验证码错误次数太多，请 {minutes} 分钟后再试",
+            "Too many wrong codes. Try again in {minutes} minutes",
+        ),
+        "mfa_invalid_left": (
+            "验证码不正确，还可以再试 {left} 次",
+            "The code is not correct. You can try {left} more times",
+        ),
+        "mfa_invalid_last": (
+            "验证码不正确，请稍后重新登录",
+            "The code is not correct. Sign in again later",
+        ),
+    }
+)
 
 
 class AccountUnavailable(Forbidden):
@@ -240,20 +266,20 @@ def _check_login_limits(session: Session, email: str) -> None:
         session, "auth.login_failed", since=since, email=email, limit=LOGIN_FAILURES_PER_EMAIL
     )
     if len(by_email) >= LOGIN_FAILURES_PER_EMAIL:
-        _too_many(by_email[-1], "登录失败次数太多", code="login_locked")
+        _too_many(by_email[-1], "login_locked")
     ip = current_client().ip
     if ip:
         by_ip = audit.failure_times(
             session, "auth.login_failed", since=since, ip=ip, limit=LOGIN_FAILURES_PER_IP
         )
         if len(by_ip) >= LOGIN_FAILURES_PER_IP:
-            _too_many(by_ip[-1], "这个网络的登录失败次数太多", code="login_locked")
+            _too_many(by_ip[-1], "login_locked_network")
 
 
-def _too_many(oldest_counted: datetime, what: str, *, code: str) -> NoReturn:
+def _too_many(oldest_counted: datetime, code: str) -> NoReturn:
     wait = max(1, math.ceil((oldest_counted + LOGIN_WINDOW - utcnow()).total_seconds()))
     minutes = math.ceil(wait / 60)
-    raise TooManyRequests(f"{what}，请 {minutes} 分钟后再试", code=code, details={"retry_after": wait})
+    raise TooManyRequests.because(reason(code, minutes=minutes), details={"retry_after": wait})
 
 
 def start_session(
@@ -571,7 +597,10 @@ def registration_check(session: Session, email: str, invite: str | None) -> Sign
     if settings.domains and email.rpartition("@")[2] not in settings.domains:
         allowed = "、".join(f"@{d}" for d in settings.domains)
         raise Forbidden(
-            f"只能使用 {allowed} 邮箱注册", code="domain_not_allowed", details={"domains": settings.domains}
+            f"只能使用 {allowed} 邮箱注册",
+            code="domain_not_allowed",
+            details={"domains": settings.domains},
+            params={"allowed": allowed},
         )
     if session.scalar(select(User.id).where(User.email == email)) is not None:
         raise Conflict("该邮箱已注册，请直接登录", code="email_taken")
@@ -598,7 +627,10 @@ def new_code(session: Session, email: str) -> str:
     if recent and recent[0] > now - CODE_RESEND:
         wait = math.ceil((recent[0] + CODE_RESEND - now).total_seconds())
         raise TooManyRequests(
-            f"请 {wait} 秒后再获取验证码", code="code_cooldown", details={"retry_after": wait}
+            f"请 {wait} 秒后再获取验证码",
+            code="code_cooldown",
+            details={"retry_after": wait},
+            params={"seconds": wait},
         )
     if len(recent) >= CODES_PER_HOUR:
         raise TooManyRequests("获取验证码太频繁，请一小时后再试", code="code_limit")
@@ -795,8 +827,9 @@ def _use_code(session: Session, email: str, code: str) -> None:
         # The request fails, which rolls the session back: commit first so wrong guesses count.
         session.commit()
         left = CODE_ATTEMPTS - row.attempts
-        hint = f"，还可以再试 {left} 次" if left else "，请重新获取"
-        raise AppError(f"验证码不正确{hint}", code="code_invalid")
+        if left:
+            raise AppError(f"验证码不正确，还可以再试 {left} 次", code="code_invalid", params={"left": left})
+        raise AppError("验证码不正确，请重新获取一个", code="code_used_up")
     session.delete(row)
 
 
@@ -858,13 +891,12 @@ def _check_manage(actor: UserOut, user: User) -> None:
     if user.id == actor.id:
         raise Forbidden("不能在这里修改自己的状态、角色或密码", code="cannot_change_self")
     if not at_least(actor, PlatformRole.SUPERADMIN) and user.platform_role != PlatformRole.USER:
-        label = PLATFORM_ROLE_LABELS[user.platform_role]
-        raise Forbidden(f"只有超级管理员可以管理{label}", code="superadmin_required")
+        raise Forbidden("需要超级管理员权限", code="superadmin_required")
 
 
 def check_new_user_role(actor: UserOut, role: PlatformRole) -> None:
     if role != PlatformRole.USER and not at_least(actor, PlatformRole.SUPERADMIN):
-        raise Forbidden("只有超级管理员可以设置平台角色", code="superadmin_required")
+        raise Forbidden("需要超级管理员权限", code="superadmin_required")
 
 
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
@@ -941,7 +973,7 @@ def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
     them out everywhere. They can sign in with their password and turn it on again."""
     user = _user(session, user_id)
     if user.id == actor.id:
-        raise Forbidden("不能在这里重置自己的两步验证，请到「账号安全」页操作", code="cannot_change_self")
+        raise Forbidden("不能在这里重置自己的两步验证，请到「账号安全」页操作", code="cannot_reset_own_mfa")
     _remove_mfa(session, user)
     session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     _admin_event(session, "admin.mfa_reset", actor, user)
@@ -967,12 +999,13 @@ def reset_mfa_by_email(session: Session, email: str) -> bool:
 def reset_password(session: Session, email: str, password: str) -> UserOut:
     """Set a password and sign the user out everywhere. A disabled account is enabled again, so
     whoever runs this on the server can always get back in. A sign-up that waits for approval is
-    refused: approving it also gives it its workspace, and that happens under 平台管理 → 用户."""
+    refused: approving it also gives it its workspace, and that happens under 设置 → 管理 → 用户."""
     user = _by_email(session, email)
     if user.status == UserStatus.PENDING:
         raise Conflict(
-            f"{user.email} 的注册还在等待审核，请在「设置 → 平台管理 → 用户」里通过或拒绝",
-            code="account_pending",
+            f"{user.email} 的注册还在等待审核，请在「设置 → 管理 → 用户」里通过或拒绝",
+            code="sign_up_waiting",
+            params={"email": user.email},
         )
     activated = user.status != UserStatus.ACTIVE
     user.password_hash = hash_password(password)
@@ -1011,7 +1044,7 @@ def all_users(session: Session) -> list[UserSummary]:
 def _by_email(session: Session, email: str) -> User:
     user = session.scalar(select(User).where(User.email == normalize_email(email)))
     if user is None:
-        raise NotFound(f"没有这个用户：{email}", code="user_not_found")
+        raise NotFound("用户不存在", code="user_not_found")
     return user
 
 
@@ -1085,16 +1118,16 @@ def confirm_totp(
     record = _user(session, user.id)
     row = session.get(UserTotp, user.id)
     if record.mfa_enabled:
-        raise Conflict("两步验证已经开启", code="mfa_already_enabled")
+        raise Conflict("两步验证已经开启，如需更换验证器请先关闭", code="mfa_already_enabled")
     if row is None:
         raise Conflict("请先扫码添加验证器", code="totp_not_started")
     try:
         secret = box.open(row.secret_sealed, context=_totp_context(user.id))
     except SecretUnreadable:
-        raise Conflict("验证器设置已失效，请重新扫码", code="totp_not_started") from None
+        raise Conflict("请先扫码添加验证器", code="totp_not_started") from None
     step = totp.match(secret, code, after_step=0)
     if step is None:
-        raise AppError("验证码不正确，请确认手机时间准确后再试", code="mfa_invalid")
+        raise AppError("验证码不正确，请确认手机时间准确后再试", code="mfa_setup_code_wrong")
     now = utcnow()
     row.confirmed_at = now
     row.last_step = step
@@ -1136,17 +1169,17 @@ def finish_mfa_login(session: Session, box: SecretBox, user_id: uuid.UUID, code:
         session, "auth.mfa_failed", since=utcnow() - LOGIN_WINDOW, user_id=user_id, limit=MFA_FAILURES
     )
     if len(failures) >= MFA_FAILURES:
-        _too_many(failures[-1], "验证码错误次数太多", code="mfa_locked")
+        _too_many(failures[-1], "mfa_locked")
     record = session.get(User, user_id)
     if record is None or record.status != UserStatus.ACTIVE or not record.mfa_enabled:
-        raise Unauthorized("登录已过期，请重新登录", code="mfa_expired")
+        raise Unauthorized("登录已过期，请重新输入密码", code="mfa_expired")
     factor = _second_factor(session, box, record, code)
     if factor is None:
         _own_event(session, "auth.mfa_failed", record)
         session.commit()  # the request fails and rolls back: keep the failure, it counts
         left = MFA_FAILURES - len(failures) - 1
-        hint = f"，还可以再试 {left} 次" if left else "，请稍后重新登录"
-        raise Unauthorized(f"验证码不正确{hint}", code="mfa_invalid", details={"attempts_left": left})
+        why = reason("mfa_invalid_left", left=left) if left else reason("mfa_invalid_last")
+        raise Unauthorized.because(why, details={"attempts_left": left})
     if factor == "recovery":
         _own_event(
             session, "auth.recovery_code_used", record, details={"left": _recovery_left(session, record.id)}

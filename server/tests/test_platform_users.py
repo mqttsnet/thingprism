@@ -280,7 +280,7 @@ def test_features_gate_routes(client: TestClient, app: FastAPI, workspace_id: st
     assert response.json()["features"] == ["accounts"]
     refused = client.get(f"{base}/mcp/tokens")
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled")
-    assert "网关与 MCP" in refused.json()["error"]["message"]
+    assert refused.json()["error"]["details"] == {"feature": "gateway"}
     assert client.get(f"{base}/members").status_code == 200  # every workspace has members
     mine = client.get("/api/workspaces").json()[0]
     assert mine["features"] == ["accounts"]
@@ -447,7 +447,7 @@ def test_recovery_from_the_command_line(
             identity.password_login(session, "boss@example.com", "a brand new password").email
             == "boss@example.com"
         )
-    with pytest.raises(SystemExit, match="没有这个用户"):
+    with pytest.raises(SystemExit, match="用户不存在"):
         cli.main(["users", "set-role", "nobody@example.com", "admin"])
 
     # A sign-up waiting for approval is approved on the users page, where it also gets its
