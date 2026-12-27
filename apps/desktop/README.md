@@ -43,6 +43,8 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
 - macOS asks the user once, when the first notification is due. A build with an ad-hoc signature may send notifications, and what the user has allowed survives an update (tried with macOS 27.3). macOS refuses them, without asking anybody, for an app without any signature and for one that runs from a temporary folder, which is where it puts a downloaded app that was never moved to Applications. The settings page says so.
 - On macOS the app runs with the hardened runtime. `src-tauri/Entitlements.plist` disables library validation, because the server in `Resources/server` loads `libpython` and extension modules that are signed separately. Keep this entitlement: the Developer ID signed app needs it just the same.
 
+- **What it takes**, measured on a Mac mini (Apple silicon, macOS 27.3) in December 2026 with an unoptimised shell and the packaged server: the window with something in it after 0.6 s, the first page with its data after 2.7 s (3.1 to 5.8 s for the very first start). At rest the shell and its web view use 0.6 % of one processor with the window open and 0.3 % in the tray, and about 330 to 380 MB of memory, most of it for drawing the page; the server about 180 MB (measured on Linux). Each open window that has a relay or a terminal of ours adds a helper of 37 or 31 MB. After a minute in which every process of the app stood still, as in sleep, the page went on by itself.
+
 | | macOS | Windows | Linux |
 |---|---|---|---|
 | Data | `~/Library/Application Support/com.mqttsnet.thingprism` | `%APPDATA%\com.mqttsnet.thingprism` | `~/.local/share/com.mqttsnet.thingprism` |

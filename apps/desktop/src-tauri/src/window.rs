@@ -137,6 +137,8 @@ fn event_script(what: &str, detail: &serde_json::Value) -> String {
 ///   handles them. They go to the Downloads folder under the name the server gave (` (1)` and so on
 ///   when it is taken), and the page is told where, see `downloads`.
 ///
+/// Files that are dropped go to the page (`dragDropEnabled` is off): Tauri would keep every drop for itself.
+///
 /// `visible`: not when the system started the app at sign-in; then it waits in the tray.
 pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow, Box<dyn Error>> {
     let mut config = app
@@ -176,6 +178,9 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
             if matches!(url.scheme(), "mailto" | "tel") {
                 open_outside(url);
                 return false;
+            }
+            if url.scheme() == "file" {
+                return false; // a file that was dropped beside its place
             }
             true
         })
