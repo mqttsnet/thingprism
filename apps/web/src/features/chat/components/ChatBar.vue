@@ -27,7 +27,7 @@ const work = computed(() => usesOf(props.row.account).find((use) => use.use === 
     <span class="space" />
     <slot />
     <IconButton v-if="work" :icon="work.icon" :label="work.label" @click="work.run()" />
-    <RouterLink v-slot="{ navigate }" custom :to="{ name: 'accounts', params: { workspaceId }, query: { account: row.account.id } }">
+    <RouterLink v-slot="{ navigate }" custom :to="{ name: 'accounts', params: { workspaceId }, query: { id: row.account.id } }">
       <IconButton icon="more" :label="t('chat.details')" @click="navigate()" />
     </RouterLink>
   </header>
@@ -41,7 +41,7 @@ const work = computed(() => usesOf(props.row.account).find((use) => use.use === 
   gap: 10px;
   height: 46px;
   padding: 0 12px 0 20px;
-  border-bottom: 1px solid var(--tp-line);
+  border-bottom: 1px solid var(--tp-border);
 }
 
 b {

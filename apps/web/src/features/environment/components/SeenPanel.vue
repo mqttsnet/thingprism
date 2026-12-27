@@ -23,7 +23,7 @@ const emit = defineEmits<{ look: [] }>()
           <dt class="tp-sub">{{ line.name }}</dt>
           <dd>
             {{ line.value }}
-            <span v-if="line.good !== null" class="tp-hidden">{{ t(line.good ? 'environment.asSet' : 'environment.notAsSet') }}</span>
+            <span v-if="line.good !== null" class="tp-visually-hidden">{{ t(line.good ? 'environment.asSet' : 'environment.notAsSet') }}</span>
           </dd>
         </span>
       </div>
@@ -72,7 +72,7 @@ dt {
 }
 
 .ok {
-  color: var(--tp-ok);
+  color: var(--tp-success);
 }
 
 .note {

@@ -77,7 +77,7 @@ const option = <V extends string>(...values: V[]) => values.map((value) => ({ va
   <Sheet v-model:open="open" :title="t('environment.title', { name: account.name })" :description="t('environment.hint')" :width="760">
     <AsyncState :query="query" :what="t('environment.what')">
       <template v-if="environment">
-        <Banner v-if="environment.blocked" icon="warn">
+        <Banner v-if="environment.blocked" icon="warn" class="blocked">
           {{ reasonText(environment.blocked) }}
           <template v-if="newAddress" #action>
             <UiButton kind="ink" size="s" :loading="busy" @click="run(server.acceptExit, 'environment.notSaved')">{{ t('environment.goOn') }}</UiButton>
@@ -139,6 +139,10 @@ const option = <V extends string>(...values: V[]) => values.map((value) => ({ va
 </template>
 
 <style scoped>
+.blocked {
+  margin-top: 14px;
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 250px;

@@ -35,7 +35,7 @@ const view = computed(() => current.value && pages.viewOf(current.value.login.ac
 const provider = computed(() => current.value && providerById.value.get(current.value.login.provider))
 const icon = computed(() => groups.value.find((g) => g.rows.some((r) => r === current.value))?.vendor.icon)
 const needsLogin = computed(() => current.value?.login.status === 'needs_login')
-const open = computed(() => new Set((pages.views.data.value ?? []).filter((v) => v.state !== 'closed').map((v) => v.account_id)))
+const open = computed(() => new Set((pages.views.data.value ?? []).filter((v) => v.state === 'open' || v.state === 'cut').map((v) => v.account_id)))
 
 /** Choosing an account means wanting its page: it opens, or comes to the front. */
 function choose(row: ChatRow) {

@@ -31,12 +31,18 @@ describe('what a website sees', () => {
     expect(lines.every((l) => l.good === null)).toBe(true)
     expect(of(lines, 'exit')?.value).toBe('203.0.113.7')
     expect(of(lines, 'canvas')).toBeUndefined()
+    expect(of(lines, 'webrtc')?.value).toBe('只走代理')
   })
 
   it('names what a check saw otherwise', () => {
     const lines = seenLines(environment({ check: check({ locale: 'zh-CN', webrtc: false }, ['locale', 'webrtc']) }), null, true, NOW)
     expect([of(lines, 'exit')?.good, of(lines, 'timezone')?.good, of(lines, 'locale')?.good, of(lines, 'webrtc')?.good]).toEqual([true, true, false, false])
     expect(of(lines, 'canvas')?.value).toBe('4EF8CB89')
+  })
+
+  it('names the language of dates when only that one is another', () => {
+    const lines = seenLines(environment({ check: check({ dates: 'zh-CN' }, ['dates']) }), null, true, NOW)
+    expect(of(lines, 'locale')).toMatchObject({ good: false, value: '英语（美国） · 日期和数字用简体中文' })
   })
 
   it('promises nothing the window cannot do', () => {

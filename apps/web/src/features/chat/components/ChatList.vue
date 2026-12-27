@@ -84,8 +84,8 @@ function second({ login }: ChatRow): string {
               <b class="tp-ellipsis">{{ row.account.name }}</b>
               <span class="tp-sub tp-ellipsis" :class="{ 'tp-warn': row.login.status === 'needs_login' }">{{ second(row) }}</span>
             </span>
-            <span v-else class="tp-hidden">{{ row.account.name }}</span>
-            <span v-if="open.has(row.login.account_id)" class="tp-hidden">{{ t('chat.isOpen') }}</span>
+            <span v-else class="tp-visually-hidden">{{ row.account.name }}</span>
+            <span v-if="open.has(row.login.account_id)" class="tp-visually-hidden">{{ t('chat.isOpen') }}</span>
             <kbd v-if="!narrow && shortcut(row)" aria-hidden="true">{{ shortcut(row) }}</kbd>
           </button>
         </template>
@@ -102,7 +102,7 @@ function second({ login }: ChatRow): string {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--tp-line);
+  border-right: 1px solid var(--tp-border);
   background: color-mix(in srgb, var(--tp-soft) 60%, transparent);
 }
 
@@ -170,7 +170,7 @@ h1 {
 }
 
 .row:hover {
-  background: var(--tp-hover);
+  background: var(--tp-soft-strong);
 }
 
 .row:active {
@@ -180,7 +180,7 @@ h1 {
 
 .row[aria-current] {
   background: var(--tp-surface);
-  box-shadow: var(--tp-shadow-s);
+  box-shadow: var(--tp-raised-shadow);
 }
 
 .disc {
@@ -204,7 +204,7 @@ h1 {
   height: 10px;
   border: 2px solid var(--tp-surface);
   border-radius: 50%;
-  background: var(--tp-ok);
+  background: var(--tp-success);
 }
 
 .words {
@@ -222,9 +222,12 @@ h1 {
 }
 
 kbd {
+  padding: 0;
+  background: none;
   color: var(--tp-text-muted);
   font-family: inherit;
   font-size: 11.5px;
+  white-space: nowrap;
   opacity: 0;
 }
 
@@ -243,10 +246,11 @@ kbd {
   border-radius: var(--tp-radius);
   color: var(--tp-text-muted);
   font-size: 13px;
+  text-decoration: none;
 }
 
 .manage:hover {
-  background: var(--tp-hover);
+  background: var(--tp-soft-strong);
 }
 
 .narrow header {

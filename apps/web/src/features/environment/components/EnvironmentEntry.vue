@@ -52,7 +52,7 @@ const line = computed(() => {
 }
 
 .entry:hover {
-  background: var(--tp-hover);
+  background: var(--tp-soft-strong);
 }
 
 .words {

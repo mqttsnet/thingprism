@@ -27,7 +27,11 @@ export function seenLines(environment: Shown, exitIp: string | null | undefined,
 
   const zone = seen?.timezone ?? (applies.timezone ? environment.used_timezone : null)
   const language = seen?.locale ?? (applies.locale ? environment.used_locale : null)
-  const webrtc = !proxied ? 'webrtcOpen' : (seen?.webrtc ?? environment.webrtc_proxy_only) ? 'webrtcSafe' : 'webrtcLeak'
+  // Only a check knows whether something leaks; before it this says what is set.
+  const kept = seen?.webrtc ?? environment.webrtc_proxy_only
+  const webrtc = !proxied ? 'webrtcOpen' : !kept ? 'webrtcLeak' : seen?.webrtc == null ? 'webrtcSet' : 'webrtcSafe'
+  /** A page may be asked for in one language and write its dates in another; then the line names both. */
+  const dates = differs('dates') && seen?.dates ? t('environment.datesIn', { language: languageText(seen.dates) }) : ''
   const system = [seen?.system, seen?.browser].filter(Boolean).join(' · ')
   const graphics = [seen?.webgl_renderer && shortRenderer(seen.webgl_renderer), seen?.webgl_hash].filter(Boolean).join(' · ')
   const line = (key: string, value: string, good: boolean | null): SeenLine => ({ key, name: t(`environment.seen.${key}`), value, good })
@@ -35,7 +39,7 @@ export function seenLines(environment: Shown, exitIp: string | null | undefined,
   return [
     line('exit', seen?.exit_ip ?? exitIp ?? t(proxied ? 'common.unknown' : 'environment.computerAddress'), verdict(seen?.exit_ip, 'exit_ip')),
     line('timezone', zone ? zoneText(zone, now) : computer, verdict(seen?.timezone, 'timezone')),
-    line('locale', language ? languageText(language) : computer, verdict(seen?.locale, 'locale', 'dates')),
+    line('locale', [language ? languageText(language) : computer, dates].filter(Boolean).join(' · '), verdict(seen?.locale, 'locale', 'dates')),
     line('webrtc', t(`environment.${webrtc}`), proxied ? verdict(seen?.webrtc, 'webrtc') : null),
     line('geolocation', t(`environment.geo.${environment.geolocation}`), null),
     line('storage', t('environment.storage'), null),

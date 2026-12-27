@@ -75,6 +75,10 @@ const text = computed<{ title: string; description?: string; look?: 'running' | 
   padding: 24px;
 }
 
+.stage > * {
+  max-width: 440px;
+}
+
 .otp {
   width: 300px;
   max-width: 100%;
