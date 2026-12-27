@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -32,6 +32,10 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 /// The server ends with this code when it wants to be started again, to put a backup back before it opens
 /// the database (`RESTART_EXIT_CODE` on its side).
 const START_AGAIN: i32 = 86;
+/// How this program writes down the end of the server.
+const EXITED: &str = "server exited";
+/// How much of the log the splash shows when the server does not start.
+const LAST_LINES: usize = 6;
 /// A server that asks for it twice in this time would do so for ever.
 const TOO_SOON: Duration = Duration::from_secs(10);
 
@@ -140,7 +144,7 @@ fn spawn(
     let begun = Instant::now();
     std::thread::spawn(move || {
         let (line, code) = match child.wait() {
-            Ok(status) => (format!("server exited ({status})"), status.code()),
+            Ok(status) => (format!("{EXITED} ({status})"), status.code()),
             Err(error) => (format!("cannot wait for the server: {error}"), None),
         };
         record(&log, &line);
@@ -179,6 +183,22 @@ fn start_again(app: &AppHandle, exited: Arc<AtomicBool>) -> Result<(), Box<dyn E
 fn program(app: &AppHandle) -> tauri::Result<PathBuf> {
     let name = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
     Ok(app.path().resource_dir()?.join(FOLDER).join(name))
+}
+
+/// How the log ends: what the server said last, without what this program and the packaging say about its end.
+pub fn last_words(log: &Path) -> String {
+    let bytes = std::fs::read(log).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty() && !line.starts_with(EXITED) && !line.starts_with("[PYI-"))
+        .collect();
+    lines[lines.len().saturating_sub(LAST_LINES)..].join("\n")
+}
+
+pub fn log_path(app: &AppHandle) -> Option<PathBuf> {
+    app.state::<Server>().place.get().map(|place| place.log_path.clone())
 }
 
 /// Copies what the server writes, line by line, to the log (and to this program's stderr).

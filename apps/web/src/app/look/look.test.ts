@@ -104,6 +104,15 @@ describe('the look on the page', () => {
     expect(store.look).toMatchObject({ accent: 'blue', rail: 'slim' })
   })
 
+  it('grows and shrinks by one step, and not beyond the ends', () => {
+    const store = useLook()
+    const sizes = (['larger', 'larger', 'smaller', 'smaller', 'smaller', 'normal'] as const).map((how) => {
+      store.resize(how)
+      return store.look.size
+    })
+    expect(sizes).toEqual([110, 110, 100, 90, 90, 100])
+  })
+
   it('has a wallpaper of its own for every tone', () => {
     const wall = (tone: Tone) => paletteOf({ dark: true, accent: 'coral', tone, moreContrast: false }).wallpaper
     const walls = (Object.keys(TONES) as Tone[]).map(wall)

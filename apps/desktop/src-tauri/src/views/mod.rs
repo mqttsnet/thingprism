@@ -109,8 +109,19 @@ struct View {
     /// Its own window, while it is detached.
     window: Option<tauri::Window>,
     bounds: Bounds,
-    /// Something of the site has come.
+    /// It is the one somebody looks at in the main window.
+    shown: bool,
+    /// When the site was last asked for its page from the beginning.
+    asked: Instant,
+    /// Something of the site has come since.
     arrived: Arc<AtomicBool>,
+}
+
+impl View {
+    fn asks_again(&mut self) {
+        self.asked = Instant::now();
+        self.arrived.store(false, Ordering::Relaxed);
+    }
 }
 
 thread_local! {
@@ -212,10 +223,11 @@ pub async fn web_view_bounds(app: AppHandle, id: String, bounds: Bounds) -> Resu
 #[tauri::command]
 pub async fn web_view_show(app: AppHandle, id: String) -> Result<(), String> {
     on_main(&app, move |_| {
-        VIEWS.with_borrow(|views| {
+        VIEWS.with_borrow_mut(|views| {
             for (other, view) in views {
                 if view.window.is_none() {
-                    view.web.set_visible(*other == id).map_err(told)?;
+                    view.shown = *other == id;
+                    view.web.set_visible(view.shown).map_err(told)?;
                 }
             }
             Ok(())
@@ -228,9 +240,10 @@ pub async fn web_view_show(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn web_view_hide(app: AppHandle, id: Option<String>) -> Result<(), String> {
     on_main(&app, move |_| {
-        VIEWS.with_borrow(|views| {
+        VIEWS.with_borrow_mut(|views| {
             for (each, view) in views {
                 if view.window.is_none() && id.as_ref().is_none_or(|id| id == each) {
+                    view.shown = false;
                     view.web.set_visible(false).map_err(told)?;
                 }
             }
@@ -251,8 +264,14 @@ pub async fn web_view_close(app: AppHandle, id: String) -> Result<(), String> {
 pub async fn web_view_go(app: AppHandle, id: String, action: String) -> Result<(), String> {
     on_main(&app, move |_| {
         with_view(&id, |view| match action.as_str() {
-            "reload" => view.web.reload().map_err(told),
-            "home" => view.web.load_url(&view.home).map_err(told),
+            "reload" => {
+                view.asks_again();
+                view.web.reload().map_err(told)
+            }
+            "home" => {
+                view.asks_again();
+                view.web.load_url(&view.home).map_err(told)
+            }
             "back" => view.web.evaluate_script("history.back()").map_err(told),
             "forward" => view.web.evaluate_script("history.forward()").map_err(told),
             _ => Err("unknown action".into()),
@@ -328,6 +347,8 @@ fn open(app: &AppHandle, about: &Told, bounds: Bounds, ready: Sender<Result<(), 
         home: about.url.clone(),
         window: None,
         bounds,
+        shown: false,
+        asked: Instant::now(),
         arrived: arrived.clone(),
     };
     VIEWS.with_borrow_mut(|views| views.insert(about.id.clone(), view));
@@ -403,7 +424,9 @@ fn behave<'a>(
         None => builder,
     };
     builder
-        .with_visible(true)
+        // An empty view is white. The web UI shows it once something has come; a window the page opens has nobody
+        // to do that.
+        .with_visible(reports.is_none())
         .with_focused(false)
         .with_devtools(cfg!(debug_assertions))
         .with_clipboard(true)
@@ -496,11 +519,27 @@ fn drop_view(_app: &AppHandle, id: &str) -> bool {
 
 /// Our own page starts anew and knows of no view: none may stay on top of it. It shows again what it needs.
 pub fn hide_all() {
-    VIEWS.with_borrow(|views| {
-        for view in views.values().filter(|view| view.window.is_none()) {
+    VIEWS.with_borrow_mut(|views| {
+        for view in views.values_mut().filter(|view| view.window.is_none()) {
+            view.shown = false;
             let _ = view.web.set_visible(false);
         }
     });
+}
+
+/// Loads the page again that somebody looks at: the one in front in a window of its own, or the one shown in the
+/// main window. False: there is none. For the menu, on the main thread.
+#[cfg(target_os = "macos")]
+pub fn reload_front() -> bool {
+    VIEWS.with_borrow(|views| {
+        let own = views.values().find(|view| {
+            view.window
+                .as_ref()
+                .is_some_and(|window| window.is_focused().unwrap_or(false))
+        });
+        let front = own.or_else(|| views.values().find(|view| view.window.is_none() && view.shown));
+        front.is_some_and(|view| view.web.reload().is_ok())
+    })
 }
 
 /// The app ends: the views go before the window they are in.
@@ -608,18 +647,16 @@ fn watch(app: AppHandle, line: Line, about: Told) {
         let path = format!("/web-views/{}/reading", about.id);
         let every = Duration::from_secs(about.reading_every_seconds.clamp(2, 60));
         let mut last = String::new();
-        let begun = Instant::now();
-        let mut missing = true;
+        let mut said_for = None;
         loop {
             std::thread::sleep(every);
-            if missing && (begun.elapsed() > ARRIVES_WITHIN || has_arrived(&app, &about.id)) {
-                missing = false;
-                if !has_arrived(&app, &about.id) {
-                    let detail = serde_json::json!({
-                        "type": "state", "id": about.id, "loading": false, "address": "", "failed": true,
-                    });
-                    window::tell_page(&app, "web-view", &detail);
-                }
+            let waiting = waits_since(&app, &about.id);
+            if waiting != said_for && waiting.is_some_and(|since| since.elapsed() > ARRIVES_WITHIN) {
+                said_for = waiting;
+                let detail = serde_json::json!({
+                    "type": "state", "id": about.id, "loading": false, "address": "", "failed": true,
+                });
+                window::tell_page(&app, "web-view", &detail);
             }
             match look(&app, &about) {
                 Ok(Some(seen)) if seen != last => {
@@ -636,12 +673,15 @@ fn watch(app: AppHandle, line: Line, about: Told) {
     });
 }
 
-fn has_arrived(app: &AppHandle, id: &str) -> bool {
+/// Since when nothing of the site has come; none when something has, or the page is closed.
+fn waits_since(app: &AppHandle, id: &str) -> Option<Instant> {
     let id = id.to_owned();
     on_main(app, move |_| {
-        with_view(&id, |view| Ok(view.arrived.load(Ordering::Relaxed)))
+        with_view(&id, |view| {
+            Ok((!view.arrived.load(Ordering::Relaxed)).then_some(view.asked))
+        })
     })
-    .unwrap_or(false)
+    .unwrap_or_default()
 }
 
 /// None: the page did not answer in time, which it does not have to.

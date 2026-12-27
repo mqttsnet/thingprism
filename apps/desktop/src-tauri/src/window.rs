@@ -6,14 +6,31 @@
 use std::error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use tauri::plugin::TauriPlugin;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 use crate::downloads::Downloads;
-use crate::{tray, views};
+use crate::{settings, startup, texts, tray, views};
 
 pub fn main(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
+}
+
+const KEPT: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED)
+    .union(StateFlags::FULLSCREEN);
+
+/// Size and place of the main window are kept for the next start; a screen that is gone does not count. Whether
+/// it was visible is not: the app may have ended from the tray.
+pub fn place_plugin() -> TauriPlugin<Wry> {
+    tauri_plugin_window_state::Builder::new()
+        .with_filter(|label| label == "main")
+        .with_state_flags(KEPT)
+        .build()
 }
 
 /// Brings the main window to the front, wherever it was: behind others, in the Dock or taskbar, hidden.
@@ -33,16 +50,24 @@ pub fn window_show(app: AppHandle) {
     show(&app);
 }
 
-/// Whether the web UI is in the window, and no longer the splash.
+/// What is in the window: first the splash, then the web UI.
 #[derive(Default)]
-pub struct Page(AtomicBool);
+pub struct Page {
+    splash: AtomicBool,
+    web_ui: AtomicBool,
+}
 
 pub fn page_is_there(app: &AppHandle) {
-    app.state::<Page>().0.store(true, Ordering::SeqCst);
+    app.state::<Page>().web_ui.store(true, Ordering::SeqCst);
 }
 
 pub fn has_page(app: &AppHandle) -> bool {
-    app.state::<Page>().0.load(Ordering::SeqCst)
+    app.state::<Page>().web_ui.load(Ordering::SeqCst)
+}
+
+/// Whether the splash can be told something.
+pub fn has_splash(app: &AppHandle) -> bool {
+    app.state::<Page>().splash.load(Ordering::SeqCst)
 }
 
 /// Opens a page of the web UI by its path. The page does it by itself when it can, so that nothing that is
@@ -63,6 +88,10 @@ pub fn open_page(app: &AppHandle, path: &str) {
 
 /// Hides the main window without ending what it does: its page stays alive and keeps the tray right.
 pub fn hide(app: &AppHandle) {
+    // Not only at the end: from here on the app may run for days, and end with the computer.
+    if let Err(error) = app.save_window_state(KEPT) {
+        eprintln!("the place of the window is not kept: {error}");
+    }
     if let Some(window) = main(app) {
         let _ = window.hide();
     }
@@ -108,7 +137,7 @@ fn event_script(what: &str, detail: &serde_json::Value) -> String {
 ///
 /// `visible`: not when the system started the app at sign-in; then it waits in the tray.
 pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow, Box<dyn Error>> {
-    let config = app
+    let mut config = app
         .config()
         .app
         .windows
@@ -116,10 +145,14 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
         .find(|window| window.label == "main")
         .ok_or("main window is missing from tauri.conf.json")?
         .clone();
+    config.url = WebviewUrl::App(format!("index.html?lang={}", texts::language(app)).into());
     let own = format!("http://127.0.0.1:{port}");
-    let for_new_windows = app.clone();
+    let (for_new_windows, for_links) = (app.clone(), app.clone());
+    let shown = AtomicBool::new(!visible);
     let window = WebviewWindowBuilder::from_config(app, &config)?
-        .visible(visible)
+        // Shown once there is something to see, or it would flash white first.
+        .visible(false)
+        .theme(theme_of(settings::get(app).dark))
         .on_new_window(move |url, _features| {
             if url.origin().ascii_serialization() == own {
                 if let Some(window) = main(&for_new_windows) {
@@ -130,16 +163,29 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
             }
             NewWindowResponse::Deny
         })
-        .on_navigation(|url| {
+        .on_navigation(move |url| {
+            if url.scheme() == SPLASH_LINKS {
+                // Only the splash has these links; the pages do everything else through commands.
+                if !has_page(&for_links) {
+                    startup::chosen(&for_links, url.path());
+                }
+                return false;
+            }
             if matches!(url.scheme(), "mailto" | "tel") {
                 open_outside(url);
                 return false;
             }
             true
         })
-        .on_page_load(|_, payload| {
-            if matches!(payload.event(), PageLoadEvent::Started) {
-                views::hide_all();
+        .on_page_load(move |window, payload| match payload.event() {
+            PageLoadEvent::Started => views::hide_all(),
+            PageLoadEvent::Finished => {
+                window.state::<Page>().splash.store(true, Ordering::SeqCst);
+                if !shown.swap(true, Ordering::SeqCst) {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                    eprintln!("[shell] window visible");
+                }
             }
         })
         .on_download(|webview, event| {
@@ -154,6 +200,7 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
             true
         })
         .build()?;
+    paint(&window);
     let closing = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
@@ -161,6 +208,38 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
         }
     });
     Ok(window)
+}
+
+/// `thingprism-shell:again`, `log` and `quit`: links of the splash when the server does not start.
+const SPLASH_LINKS: &str = "thingprism-shell";
+
+/// The colours of the splash and of the page before it is there (splash.css, `page` in the web's theme.ts).
+const LIGHT: Color = Color(246, 246, 246, 255);
+const DARK: Color = Color(23, 28, 35, 255);
+
+const fn theme_of(dark: Option<bool>) -> Option<Theme> {
+    match dark {
+        Some(true) => Some(Theme::Dark),
+        Some(false) => Some(Theme::Light),
+        None => None,
+    }
+}
+
+/// What shows where the page has not drawn yet, also while the window is made larger.
+fn paint(window: &WebviewWindow) {
+    let dark = matches!(window.theme(), Ok(Theme::Dark));
+    let _ = window.set_background_color(Some(if dark { DARK } else { LIGHT }));
+}
+
+/// The interface is dark or light by choice, or follows the system (null). The title bar goes along, and the
+/// next start begins in the right colour.
+#[tauri::command]
+pub fn window_look(app: AppHandle, dark: Option<bool>) -> Result<(), String> {
+    if let Some(window) = main(&app) {
+        window.set_theme(theme_of(dark)).map_err(|error| error.to_string())?;
+        paint(&window);
+    }
+    settings::change(&app, |settings| settings.dark = dark)
 }
 
 /// Opens a web address or `mailto:` link in the system's default app. Nothing else (no files, no

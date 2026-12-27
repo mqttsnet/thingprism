@@ -6,6 +6,7 @@
 //! - `server`: the bundled server, started and stopped with the app
 //! - `startup`: from the start of the program to the first page
 //! - `window`, `downloads`: the main window, its links and what is saved from it
+//! - `menu`: the menu at the top of the screen (macOS)
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
 //! - `line`: what only this app may ask the server
 //! - `links`: `thingprism://…`
@@ -27,6 +28,8 @@ mod grants;
 mod identity;
 mod line;
 mod links;
+#[cfg(target_os = "macos")]
+mod menu;
 mod notices;
 mod server;
 mod settings;
@@ -53,6 +56,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(autostart::plugin())
+        .plugin(window::place_plugin())
         .manage(server::Server::default())
         .manage(settings::Kept::default())
         .manage(downloads::Downloads::default())
@@ -73,6 +77,8 @@ fn main() {
             notices::notice_settings,
             notices::idle_seconds,
             window::window_show,
+            window::window_look,
+            startup::window_let_in,
             autostart::autostart_get,
             autostart::autostart_set,
             tray::tray_get,

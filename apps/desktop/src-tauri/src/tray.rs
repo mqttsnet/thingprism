@@ -6,6 +6,7 @@
 //! menu has two rows, open and quit.
 
 use std::error::Error;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -188,16 +189,25 @@ pub fn quit(app: &AppHandle) {
         app.exit(0);
         return;
     };
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return; // the question is there already
+    }
     let ending = app.clone();
-    app.dialog()
+    let mut dialog = app
+        .dialog()
         .message(question.text)
         .title(question.title)
-        .buttons(MessageDialogButtons::OkCancelCustom(question.yes, question.no))
-        .show(move |yes| {
-            if yes {
-                ending.exit(0);
-            }
-        });
+        .buttons(MessageDialogButtons::OkCancelCustom(question.yes, question.no));
+    if let Some(window) = window::main(app).filter(|window| window.is_visible().unwrap_or(false)) {
+        dialog = dialog.parent(&window);
+    }
+    dialog.show(move |yes| {
+        ASKING.store(false, Ordering::SeqCst);
+        if yes {
+            ending.exit(0);
+        }
+    });
 }
 
 /// The main window is to be closed: it only hides when the app stays in the tray, and quits otherwise.
@@ -225,7 +235,11 @@ pub fn closing(app: &AppHandle, api: &CloseRequestApi) {
 
 #[tauri::command]
 pub fn tray_fill(app: AppHandle, content: Content) -> Result<(), String> {
-    settings::change(&app, |settings| settings.language = Some(content.language.clone()))?;
+    if settings::get(&app).language.as_deref() != Some(content.language.as_str()) {
+        settings::change(&app, |settings| settings.language = Some(content.language.clone()))?;
+        #[cfg(target_os = "macos")]
+        crate::menu::set(&app);
+    }
     if let Some(tray) = app.tray_by_id(TRAY) {
         let menu = menu(&app, &content).map_err(|error| error.to_string())?;
         tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;

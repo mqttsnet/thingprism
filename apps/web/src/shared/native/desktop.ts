@@ -56,6 +56,28 @@ export function onOpenPage(open: (path: string) => void): () => void {
   return () => globalThis.removeEventListener('thingprism:open', listener)
 }
 
+/**
+ * On one's own computer the app lets its owner in by itself, as at its start. True: it is on its way to `next`.
+ * False: somebody has to sign in.
+ */
+export const letIn = async (next: string): Promise<boolean> =>
+  inDesktopApp() && ((await invokeDesktop('window_let_in', { next }).catch(() => false)) as boolean)
+
+/** The title bar and the first moment of the next start in our colours; null follows the system. */
+export const showLook = (dark: boolean | null) => invokeDesktop('window_look', { dark })
+
+export type SizeChange = 'larger' | 'smaller' | 'normal'
+
+/** Hears 放大, 缩小 and 实际大小 of the menu at the top of the screen (macOS). Returns the function that stops it. */
+export function onSize(change: (how: SizeChange) => void): () => void {
+  const listener = (event: Event) => {
+    const how = (event as CustomEvent<{ change?: unknown } | null>).detail?.change
+    if (how === 'larger' || how === 'smaller' || how === 'normal') change(how)
+  }
+  globalThis.addEventListener('thingprism:size', listener)
+  return () => globalThis.removeEventListener('thingprism:size', listener)
+}
+
 /** Brings the app's window up, also from the tray. */
 export const showWindow = () => invokeDesktop('window_show')
 

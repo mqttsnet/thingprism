@@ -4,12 +4,13 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::line::Line;
+use crate::line::{Line, Trouble};
 use crate::{autostart, grants, links, server, settings, texts, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
@@ -23,6 +24,8 @@ pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
             false
         }
     };
+    #[cfg(target_os = "macos")]
+    menu_setup(app);
     let hidden = in_tray && autostart::started_hidden();
     if hidden {
         window::leave_dock(app);
@@ -38,14 +41,25 @@ pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
 fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: &Path, exited: &AtomicBool) {
     let started = Instant::now();
     while !server::healthy(port) {
-        if exited.load(Ordering::SeqCst) || started.elapsed() > server::STARTUP_TIMEOUT {
-            let log = serde_json::to_string(&log_path.display().to_string()).unwrap_or_default();
+        let ended = exited.load(Ordering::SeqCst);
+        if ended || started.elapsed() > server::STARTUP_TIMEOUT {
+            let reason = server::last_words(log_path);
+            eprintln!("[shell] server failed: {reason}; log {}", log_path.display());
+            let told = serde_json::json!({ "ended": ended, "reason": reason });
+            // A server that ends at once is faster than the splash.
+            for _ in 0..200 {
+                if window::has_splash(window.app_handle()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
             let _ = window.eval(format!(
-                "window.thingprismStartupFailed && window.thingprismStartupFailed({log})"
+                "window.thingprismStartupFailed && window.thingprismStartupFailed({told})"
             ));
+            window::show(window.app_handle());
             return;
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(50));
     }
     let app = window.app_handle().clone();
     let version = app.package_info().version.to_string();
@@ -69,19 +83,76 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     }
 }
 
-/// Where the window goes first. On somebody's own computer the server lets them in without asking for anything
-/// (`modules/workspace/shell_api.py`); with several people, or once there is a password, the page asks.
-fn first_page(app: &AppHandle, port: u16, data_dir: &Path, waiting: Option<String>) -> Url {
-    #[derive(Deserialize)]
-    struct Entered {
-        code: String,
-        new: bool,
+/// A link of the splash was clicked, after a start that failed.
+pub fn chosen(app: &AppHandle, what: &str) {
+    match what {
+        "again" => app.request_restart(),
+        "log" => {
+            if let Some(log) = server::log_path(app) {
+                if let Err(error) = open::that_detached(&log) {
+                    eprintln!("cannot open {}: {error}", log.display());
+                }
+            }
+        }
+        "quit" => app.exit(1),
+        _ => {}
     }
+}
+
+#[cfg(target_os = "macos")]
+fn menu_setup(app: &AppHandle) {
+    crate::menu::set(app);
+    app.on_menu_event(|app, event| {
+        crate::menu::chosen(app, event.id().as_ref());
+    });
+}
+
+/// The page has nobody signed in, after a backup was put back or when a session has ended. Answers whether the
+/// window is on its way in; not twice within ten seconds, or a page that is refused all the same would go round
+/// for ever.
+#[tauri::command(async)]
+pub fn window_let_in(app: AppHandle, next: String) -> bool {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.is_some_and(|last| last.elapsed() < Duration::from_secs(10)) {
+            return false;
+        }
+        *last = Some(Instant::now());
+    }
+    let (Some(window), Some(entered)) = (window::main(&app), enter(&app).unwrap_or_default()) else {
+        return false;
+    };
+    let path = serde_json::Value::from(entered.leading_to(&next));
+    window.eval(format!("window.location.replace({path})")).is_ok()
+}
+
+#[derive(Deserialize)]
+struct Entered {
+    code: String,
+    new: bool,
+}
+
+impl Entered {
+    /// The server sends the window on to `next`, and only to a page of its own.
+    fn leading_to(&self, next: &str) -> String {
+        format!("/api/shell/enter?code={}&next={}", self.code, links::encoded(next))
+    }
+}
+
+/// None: somebody has to sign in.
+fn enter(app: &AppHandle) -> Result<Option<Entered>, Trouble> {
     let who = serde_json::json!({ "display_name": texts::name_of_the_user() });
-    let path = match app.state::<Line>().ask::<Entered>("/enter", &who) {
+    app.state::<Line>().ask("/enter", &who)
+}
+
+/// Where the window goes first. On somebody's own computer the server lets them in without asking for anything
+/// (`modules/workspace/shell_api.py`); with several people, or where the owner wants to be asked, the page asks.
+fn first_page(app: &AppHandle, port: u16, data_dir: &Path, waiting: Option<String>) -> Url {
+    let path = match enter(app) {
         Ok(Some(entered)) => {
             let next = waiting.unwrap_or_else(|| if entered.new { "/welcome" } else { "/" }.to_owned());
-            format!("/api/shell/enter?code={}&next={}", entered.code, links::encoded(&next))
+            entered.leading_to(&next)
         }
         Ok(None) => waiting.unwrap_or_else(|| "/".to_owned()),
         Err(trouble) => {

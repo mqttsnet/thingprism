@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useMedia } from '@/shared/lib/useMedia'
 
 import { cssVariables, paletteOf } from '../theme'
-import { CORNER_SCALE, DEFAULT_LOOK, isDefaultLook, LOOK_KEY, parseLook, writeLook, type Look } from './options'
+import { CORNER_SCALE, DEFAULT_LOOK, isDefaultLook, LOOK_KEY, LOOK_OPTIONS, parseLook, writeLook, type Look } from './options'
 
 function read(): string | null {
   try {
@@ -45,6 +45,13 @@ export const useLook = defineStore('look', () => {
     look.value = { ...look.value, [key]: value }
   }
 
+  /** One step larger or smaller, or as it came. */
+  function resize(how: 'larger' | 'smaller' | 'normal') {
+    const at = LOOK_OPTIONS.size.indexOf(look.value.size) + (how === 'larger' ? 1 : -1)
+    const size = how === 'normal' ? DEFAULT_LOOK.size : LOOK_OPTIONS.size[at]
+    if (size) set('size', size)
+  }
+
   /** Back to how it came; answers what it was, to put it back. */
   function reset(): Look {
     const before = look.value
@@ -77,6 +84,7 @@ export const useLook = defineStore('look', () => {
     palette,
     isDefault: computed(() => isDefaultLook(look.value)),
     set,
+    resize,
     reset,
     restore: (before: Look) => (look.value = before),
     apply,

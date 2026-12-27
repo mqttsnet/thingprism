@@ -19,6 +19,8 @@ pub struct Settings {
     pub told_where: bool,
     /// The interface's language as the page last said it: `zh-CN` or `en`.
     pub language: Option<String>,
+    /// Whether the interface is dark, when that was chosen; none follows the system.
+    pub dark: Option<bool>,
 }
 
 impl Default for Settings {
@@ -27,6 +29,7 @@ impl Default for Settings {
             keep_running: true,
             told_where: false,
             language: None,
+            dark: None,
         }
     }
 }
@@ -93,6 +96,7 @@ mod tests {
             keep_running: false,
             told_where: true,
             language: Some("en".to_owned()),
+            dark: Some(true),
         };
         write(&path, &chosen).unwrap();
         assert_eq!(read(&path), chosen);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { onOpenPage, onTray } from './desktop'
+import { onOpenPage, onSize, onTray } from './desktop'
 
 /** As the shell does it (apps/desktop/src-tauri/src/window.rs); true: nobody took it. */
 const say = (what: string, detail: unknown) => globalThis.dispatchEvent(new CustomEvent(`thingprism:${what}`, { detail, cancelable: true }))
@@ -15,6 +15,15 @@ describe('what the desktop app tells the page', () => {
     expect(open).toHaveBeenCalledTimes(1)
     stop()
     expect(say('open', { path: '/' })).toBe(true)
+  })
+
+  it('hears a size from the menu, and nothing else', () => {
+    const change = vi.fn()
+    const stop = onSize(change)
+    for (const how of ['larger', 'enormous', undefined, 'normal']) say('size', { change: how })
+    stop()
+    say('size', { change: 'smaller' })
+    expect(change.mock.calls).toEqual([['larger'], ['normal']])
   })
 
   it('knows an opened menu from a chosen row', () => {
