@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.integrations import mail
+from thingprism.integrations.web import AddressRule
 from thingprism.modules.notifications import service
 from thingprism.modules.notifications.models import NotificationEvent, OutboundMail
 from thingprism.modules.notifications.schemas import Category
@@ -126,8 +127,8 @@ def test_a_failed_test_mail_says_why(client: TestClient, workspace_id: str, mail
 
     assert response.status_code == 400
     error = response.json()["error"]
-    assert error["code"] == "mail_failed"
-    assert error["details"] == {"reason": "auth_failed", "detail": "535 bad credentials"}
+    assert error["code"] == "mail_auth_failed" and "授权码" in error["message"]
+    assert error["details"] == {"detail": "535 bad credentials"}
 
 
 def test_an_invitation_can_be_mailed(
@@ -160,7 +161,7 @@ def test_an_invitation_mail_needs_mail_and_an_address(client: TestClient, worksp
 
     assert no_address.status_code == 422
     assert no_mail.status_code == 409
-    assert no_mail.json()["error"]["code"] == "mail_not_configured"
+    assert no_mail.json()["error"]["code"] == "mail_off"
     # Nothing was half-made: the invitation went with the refused mail.
     assert client.get(url).json() == []
 
@@ -253,7 +254,7 @@ def test_failed_mail_is_retried_then_given_up(
         with app.state.session_factory.begin() as session:
             row = session.scalars(select(OutboundMail)).one()
             assert row.attempts == attempt
-            assert row.last_error == "无法连接邮件服务，检查地址和端口"
+            assert row.error is not None and row.error.code == "mail_unavailable"
             statuses.append(row.status)
             if row.status == "queued":
                 assert row.next_attempt_at > utcnow()
@@ -261,6 +262,7 @@ def test_failed_mail_is_retried_then_given_up(
     assert statuses == ["queued"] * (service.MAX_ATTEMPTS - 1) + ["failed"]
     outbox = client.get(f"/api/workspaces/{workspace_id}/mail/outbox").json()
     assert [(m["kind"], m["status"], m["attempts"]) for m in outbox] == [("invitation", "failed", 5)]
+    assert outbox[0]["error"]["code"] == "mail_unavailable"
 
 
 def test_a_refused_address_is_not_retried(
@@ -364,3 +366,33 @@ def test_what_is_still_unread_and_how_it_is_called(
         row.read_at = row.created_at
         session.flush()
         assert service.still_unread(session, [row.id]) == []
+
+
+def test_the_mail_server_is_an_address_somebody_typed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It is looked up once, and the connection goes to what was checked."""
+    asked: list[tuple[str, int]] = []
+
+    def connect(address: tuple[str, int], *_: Any, **__: Any) -> Any:
+        asked.append(address)
+        raise ConnectionRefusedError("nobody there")
+
+    monkeypatch.setattr(mail.socket, "create_connection", connect)
+    message = mail.Mail(to="you@example.com", subject="hi", text="hello")
+
+    def fails(rule: AddressRule, security: mail.Security = "none") -> str:
+        server = mail.Server("smtp.example.com", 25, security, "", None, "me@example.com")
+        with pytest.raises(mail.MailError) as caught:
+            mail.send(server, message, rule=rule)
+        return caught.value.code
+
+    def leads_to(*addresses: str) -> Any:
+        return lambda host, port, **_: [(2, 1, 6, "", (address, port)) for address in addresses]
+
+    assert fails(AddressRule(resolver=leads_to("169.254.169.254"))) == "not_allowed"
+    own = leads_to("192.168.1.20")
+    assert fails(AddressRule(own_network=False, resolver=own)) == "not_allowed"
+    assert asked == []
+    assert fails(AddressRule(resolver=own)) == "unavailable"
+    two = leads_to("93.184.215.14", "93.184.215.15")
+    assert fails(AddressRule(resolver=two), "ssl") == "unavailable"
+    assert asked == [("192.168.1.20", 25), ("93.184.215.14", 25), ("93.184.215.15", 25)]

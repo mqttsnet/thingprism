@@ -27,6 +27,7 @@ from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.integrations import mail
+from thingprism.integrations.web import AddressRule
 from thingprism.modules.audit import service as audit
 from thingprism.modules.audit.schemas import Recorded
 from thingprism.modules.identity import service as identity
@@ -85,6 +86,30 @@ Status = Literal["queued", "sending", "sent", "failed"]
 
 register_reasons(
     {
+        "mail_off": (
+            "这个工作区还没有启用发信邮箱，请先在「设置 → 管理 → 发信邮箱」里配置",
+            "This workspace sends no mail yet. Set it up under Settings → Administration → Outgoing mail",
+        ),
+        "mail_no_site": (
+            "发信邮箱里还没有填写站点地址，邮件里的邀请链接需要它",
+            "Outgoing mail has no address of this site yet, which the link in an invitation needs",
+        ),
+        "mail_switched_off": ("发信邮箱已关闭", "Outgoing mail was switched off"),
+        "mail_password_unreadable": (
+            "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 管理 → 发信邮箱」里重新填写",
+            "The mail password cannot be read (the service key may have changed). Enter it again under"
+            " Settings → Administration → Outgoing mail",
+        ),
+        "announcement_ends_first": ("结束时间要晚于开始时间", "The end has to be later than the beginning"),
+        "announcement_no_title": ("公告需要标题", "An announcement needs a title"),
+        "announcement_strangers": (
+            "只能发给这个工作区的成员",
+            "Only members of this workspace can get it",
+        ),
+        "announcement_for_all": (
+            "系统公告发给这台服务器上的所有用户，不能按角色或成员筛选",
+            "A system announcement goes to everybody on this server, not to a role or some members",
+        ),
         "note_member_joined": ("{name} 通过邀请加入了工作区", "{name} joined the workspace by invitation"),
         "note_role_changed": (
             "{actor} 改了你在工作区「{workspace}」的角色",
@@ -112,12 +137,12 @@ class MailFailed(AppError):
 
 
 class MailNotReady(Conflict):
-    code = "mail_not_configured"
+    code = "mail_off"
 
 
 class InvalidAnnouncement(AppError):
     status = 422
-    code = "invalid_announcement"
+    code = "announcement_no_title"
 
 
 def _context(workspace_id: uuid.UUID) -> str:
@@ -212,10 +237,7 @@ def _password(row: MailSettings, box: SecretBox) -> str | None:
     try:
         return box.open(row.password_sealed, context=_context(row.workspace_id))
     except SecretUnreadable:
-        raise MailNotReady(
-            "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写",
-            code="mail_password_unreadable",
-        ) from None
+        raise MailNotReady.because(reason("mail_password_unreadable")) from None
 
 
 def _server(row: MailSettings, box: SecretBox) -> mail.Server:
@@ -230,7 +252,9 @@ def _server(row: MailSettings, box: SecretBox) -> mail.Server:
     )
 
 
-def send_test(session: Session, ctx: WorkspaceContext, data: MailTest, box: SecretBox) -> MailTestResult:
+def send_test(
+    session: Session, ctx: WorkspaceContext, data: MailTest, box: SecretBox, rule: AddressRule
+) -> MailTestResult:
     """Send one message with the settings in the form, saved or not. Waits for the mail server."""
     form = data.settings
     password = form.password
@@ -251,9 +275,10 @@ def send_test(session: Session, ctx: WorkspaceContext, data: MailTest, box: Secr
         letters.language_of(ctx.user.language), user=ctx.user.display_name, workspace=workspace_name
     )
     try:
-        mail.send(server, mail.Mail(to=data.to, subject=letter.subject, text=letter.text, html=letter.html))
+        message = mail.Mail(to=data.to, subject=letter.subject, text=letter.text, html=letter.html)
+        mail.send(server, message, rule=rule)
     except mail.MailError as exc:
-        raise MailFailed(exc.message, details={"reason": exc.code, "detail": exc.detail}) from None
+        raise MailFailed.because(exc.reason, details={"detail": exc.detail}) from None
     return MailTestResult(sent_to=data.to)
 
 
@@ -272,7 +297,7 @@ def list_outbox(session: Session, ctx: WorkspaceContext, limit: int = 30) -> lis
             subject=r.subject,
             status=cast(Status, r.status),
             attempts=r.attempts,
-            last_error=r.last_error,
+            error=r.error,
             created_at=r.created_at,
             sent_at=r.sent_at,
         )
@@ -295,9 +320,9 @@ def queue_invitation(
 ) -> None:
     row = _settings(session, ctx.workspace_id)
     if row is None or not row.enabled:
-        raise MailNotReady("还没有启用邮件服务，请先在「设置 → 邮件服务」里配置")
+        raise MailNotReady.because(reason("mail_off"))
     if not row.site_url:
-        raise MailNotReady("邮件服务里还没有填写站点地址，邮件里的邀请链接需要它")
+        raise MailNotReady.because(reason("mail_no_site"))
     name = workspace.workspace_name(session, ctx.workspace_id)
     link = f"{row.site_url}/invite/{token}"
     days = max(1, round((expires_at - utcnow()) / timedelta(days=1)))
@@ -332,7 +357,7 @@ def deliveries(session: Session, ref_ids: list[uuid.UUID]) -> dict[uuid.UUID, Ma
         select(OutboundMail).where(OutboundMail.ref_id.in_(ref_ids)).order_by(OutboundMail.created_at)
     ).all()
     return {
-        r.ref_id: MailDelivery(status=cast(Status, r.status), error=r.last_error, sent_at=r.sent_at)
+        r.ref_id: MailDelivery(status=cast(Status, r.status), error=r.error, sent_at=r.sent_at)
         for r in rows
         if r.ref_id
     }
@@ -962,7 +987,7 @@ def _admin_out(
 def _fill(row: Announcement, data: AnnouncementIn, now: datetime) -> None:
     starts = data.starts_at or (row.starts_at if row.id and row.starts_at <= now else now)
     if data.ends_at is not None and data.ends_at <= starts:
-        raise InvalidAnnouncement("结束时间要晚于开始时间", details={"field": "ends_at"})
+        raise InvalidAnnouncement.because(reason("announcement_ends_first"), details={"field": "ends_at"})
     row.title = data.title.strip()
     row.body = data.body.strip()
     row.level = data.level
@@ -974,7 +999,7 @@ def _fill(row: Announcement, data: AnnouncementIn, now: datetime) -> None:
     row.ends_at = data.ends_at
     row.updated_at = now
     if not row.title:
-        raise InvalidAnnouncement("公告需要标题", details={"field": "title"})
+        raise InvalidAnnouncement.because(reason("announcement_no_title"), details={"field": "title"})
 
 
 def _workspace_audience(
@@ -984,7 +1009,7 @@ def _workspace_audience(
         members = workspace.member_ids(session, ctx.workspace_id)
         strangers = [u for u in data.user_ids if u not in members]
         if strangers:
-            raise InvalidAnnouncement("只能发给这个工作区的成员", details={"field": "user_ids"})
+            raise InvalidAnnouncement.because(reason("announcement_strangers"), details={"field": "user_ids"})
         row.user_ids = sorted({str(u) for u in data.user_ids})
         row.min_role = None
     else:
@@ -1071,7 +1096,7 @@ def _system_announcement(session: Session, announcement_id: uuid.UUID) -> Announ
 
 def _system_only(data: AnnouncementIn) -> None:
     if data.user_ids is not None or data.min_role is not None:
-        raise InvalidAnnouncement("系统公告发给这台服务器上的所有用户，不能按角色或成员筛选")
+        raise InvalidAnnouncement.because(reason("announcement_for_all"))
 
 
 def list_system_announcements(session: Session, actor: UserOut) -> list[AnnouncementAdminOut]:
@@ -1223,12 +1248,12 @@ def prepare(session: Session, mail_id: uuid.UUID, box: SecretBox) -> tuple[mail.
         return None
     settings = _settings(session, row.workspace_id)
     if settings is None or not settings.enabled:
-        row.status, row.last_error = "failed", "邮件服务已关闭"
+        row.status, row.error = "failed", reason("mail_switched_off")
         return None
     try:
         server = _server(settings, box)
     except AppError as exc:
-        row.status, row.last_error = "failed", str(exc)[:300]
+        row.status, row.error = "failed", Reason(code=exc.code, text=exc.message, params=exc.params or {})
         return None
     return server, mail.Mail(to=row.to_address, subject=row.subject, text=row.body_text, html=row.body_html)
 
@@ -1239,9 +1264,9 @@ def finish(session: Session, mail_id: uuid.UUID, error: mail.MailError | None, n
         return
     row.attempts += 1
     if error is None:
-        row.status, row.sent_at, row.last_error = "sent", now, None
+        row.status, row.sent_at, row.error = "sent", now, None
         return
-    row.last_error = error.message[:300]
+    row.error = error.reason
     if row.attempts >= MAX_ATTEMPTS or error.code in PERMANENT:
         row.status = "failed"
     else:

@@ -5604,8 +5604,7 @@ export interface components {
          * @description How an invitation mail is doing.
          */
         MailDelivery: {
-            /** Error */
-            error: string | null;
+            error: components["schemas"]["Reason"] | null;
             /** Sent At */
             sent_at: string | null;
             /**
@@ -5926,6 +5925,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            error: components["schemas"]["Reason"] | null;
             /**
              * Id
              * Format: uuid
@@ -5933,8 +5933,6 @@ export interface components {
             id: string;
             /** Kind */
             kind: string;
-            /** Last Error */
-            last_error: string | null;
             /** Sent At */
             sent_at: string | null;
             /**

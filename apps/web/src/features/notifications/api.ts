@@ -15,14 +15,6 @@ export type Category = Schemas['Category']
 
 const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
 
-/** `label` is for pages not translated yet (the members page); the others read notifications.mail.status. */
-export const DELIVERY_STATUS: Record<MailDelivery['status'], { label: string; tone: 'success' | 'default' | 'warning' | 'error' | 'info' }> = {
-  queued: { label: '等待发送', tone: 'info' },
-  sending: { label: '发送中', tone: 'info' },
-  sent: { label: '已发送', tone: 'success' },
-  failed: { label: '发送失败', tone: 'error' },
-}
-
 /** Common mailbox providers: choosing one fills in the server, port and encryption (names in notifications.mail.presets). */
 export const MAIL_PRESETS = [
   { key: 'qq', host: 'smtp.qq.com', port: 465, security: 'ssl' },
@@ -81,16 +73,10 @@ export type PopUp = Schemas['PopUp']
 export type Place = Schemas['PlaceIn']
 export type AnnouncementScope = 'workspace' | 'system'
 
-/** Levels from least to most pressing; each is also the Naive UI type it is shown with. */
+/** Levels from least to most pressing. */
 export const LEVELS: readonly NotificationLevel[] = ['info', 'success', 'warning', 'error']
 
 export const DISPLAYS: readonly Announcement['display'][] = ['panel', 'banner', 'popup']
-
-export const ANNOUNCEMENT_TONE: Record<ManagedAnnouncement['status'], 'info' | 'success' | 'default'> = {
-  scheduled: 'info',
-  active: 'success',
-  ended: 'default',
-}
 
 export function fetchNotifications(
   workspaceId: string,

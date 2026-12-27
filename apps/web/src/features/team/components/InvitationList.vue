@@ -4,6 +4,7 @@ import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { attempt } from '@/shared/api/attempt'
+import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { dateTimeText } from '@/shared/lib/time'
 import { toastDone } from '@/shared/ui/toast'
@@ -34,7 +35,7 @@ async function revoke(id: string) {
           v-if="invitation.email_delivery"
           class="tp-sub"
           :class="{ 'tp-warn': invitation.email_delivery.status === 'failed' }"
-          :title="invitation.email_delivery.error ?? undefined"
+          :title="reasonText(invitation.email_delivery.error) || undefined"
           data-testid="invitation-mail"
         >
           {{ t(`team.mail.${invitation.email_delivery.status}`) }}

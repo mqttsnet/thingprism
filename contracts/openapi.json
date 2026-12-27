@@ -5923,13 +5923,12 @@
           "error": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/Reason"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Error"
+            ]
           },
           "sent_at": {
             "anyOf": [
@@ -6785,6 +6784,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6793,17 +6802,6 @@
           "kind": {
             "title": "Kind",
             "type": "string"
-          },
-          "last_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Error"
           },
           "sent_at": {
             "anyOf": [
@@ -6843,7 +6841,7 @@
           "subject",
           "status",
           "attempts",
-          "last_error",
+          "error",
           "created_at",
           "sent_at"
         ],

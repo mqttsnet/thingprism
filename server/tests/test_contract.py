@@ -6,8 +6,6 @@ from thingprism import contract
 BEING_SEPARATED = {
     "device_is_server",
     "gateway_model_not_found",
-    "invalid_announcement",
-    "mail_not_configured",
     "provider_missing",
     "proxy_line_unreadable",
     "sign_in.run",

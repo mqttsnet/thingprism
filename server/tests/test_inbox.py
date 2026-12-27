@@ -386,7 +386,7 @@ def test_announcements_for_a_role_or_some_members(
         json=NOTICE | {"user_ids": [str(uuid.uuid4())]},
     )
     assert stranger.status_code == 422
-    assert stranger.json()["error"]["code"] == "invalid_announcement"
+    assert stranger.json()["error"]["code"] == "announcement_strangers"
 
     assert visible(client, workspace_id) == ["给成员以上"]
     login_as(client, "member@example.com")

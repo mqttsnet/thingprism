@@ -97,7 +97,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         box: SecretBox = app.state.secret_box
         technical = log_files.install(settings.data_dir, "server")
-        mailer = Mailer(session_factory, box, delay=timedelta(seconds=settings.notify_delay_seconds))
+        mailer = Mailer(
+            session_factory,
+            box,
+            delay=timedelta(seconds=settings.notify_delay_seconds),
+            rule=lambda: app.state.outbound.addresses,
+        )
         app.state.mailer = mailer
         workers: list[Worker] = [
             # The log comes first and goes last: it hears about all the others.

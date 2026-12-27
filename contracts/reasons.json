@@ -117,9 +117,25 @@
     "params": [],
     "text": "你已经是这个工作区的成员"
   },
+  "announcement_ends_first": {
+    "params": [],
+    "text": "结束时间要晚于开始时间"
+  },
+  "announcement_for_all": {
+    "params": [],
+    "text": "系统公告发给这台服务器上的所有用户，不能按角色或成员筛选"
+  },
+  "announcement_no_title": {
+    "params": [],
+    "text": "公告需要标题"
+  },
   "announcement_not_found": {
     "params": [],
     "text": "公告不存在"
+  },
+  "announcement_strangers": {
+    "params": [],
+    "text": "只能发给这个工作区的成员"
   },
   "api_key_missing": {
     "params": [],
@@ -1222,10 +1238,6 @@
     "params": [],
     "text": "这个窗口不存在"
   },
-  "invalid_announcement": {
-    "params": [],
-    "text": "公告需要标题"
-  },
   "invalid_credentials": {
     "params": [],
     "text": "邮箱或密码不正确"
@@ -1363,13 +1375,21 @@
     "params": [],
     "text": "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」"
   },
-  "mail_not_configured": {
+  "mail_no_site": {
     "params": [],
-    "text": "还没有启用邮件服务，请先在「设置 → 邮件服务」里配置"
+    "text": "发信邮箱里还没有填写站点地址，邮件里的邀请链接需要它"
+  },
+  "mail_not_allowed": {
+    "params": [],
+    "text": "这台服务器不允许连接这个地址的邮件服务"
+  },
+  "mail_off": {
+    "params": [],
+    "text": "这个工作区还没有启用发信邮箱，请先在「设置 → 管理 → 发信邮箱」里配置"
   },
   "mail_password_unreadable": {
     "params": [],
-    "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写"
+    "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 管理 → 发信邮箱」里重新填写"
   },
   "mail_recipient_refused": {
     "params": [],
@@ -1392,6 +1412,10 @@
       "number"
     ],
     "text": "邮件服务返回错误 {number}"
+  },
+  "mail_switched_off": {
+    "params": [],
+    "text": "发信邮箱已关闭"
   },
   "mail_timeout": {
     "params": [],
