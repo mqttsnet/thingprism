@@ -20,21 +20,37 @@ export interface VendorInfo {
   icon: string
   /** Where it is at home; 添加账号 lists them apart. */
   region: Schemas['VendorOut']['region']
+  /** A tool somebody added by a command: it is a vendor of its own here, with nothing but that tool. */
+  added?: boolean
   /** One provider at most for each use. */
   work?: Provider
   chat?: Provider
   gateway?: Provider
 }
 
+/** Tools people add by a command (features/customTools) have ids of this form. */
+export const isAdded = (providerId: string | null | undefined) => !!providerId?.startsWith('custom:')
+
+/**
+ * On the server all added tools have the same vendor. To people each is something by itself, with its own
+ * name, so it counts as its own vendor in everything the pages show.
+ */
+export const ownVendor = <T extends { vendor_id: string }>(thing: T, providerId: string): T =>
+  isAdded(providerId) ? { ...thing, vendor_id: providerId } : thing
+
 /** Vendors with what they offer, in the server's order; ones that offer nothing are left out. */
 export function groupVendors(vendors: readonly Schemas['VendorOut'][], providers: readonly Provider[], canChat = true): VendorInfo[] {
-  return [...vendors]
+  const added = providers
+    .filter((p) => isAdded(p.id))
+    .map((tool): VendorInfo => ({ id: tool.id, name: tool.name, icon: 'run', region: 'intl', added: true, work: tool }))
+  const known = [...vendors]
     .sort((a, b) => a.order - b.order)
     .map((vendor) => {
-      const of = (use: Use) => providers.find((p) => p.vendor_id === vendor.id && p.use === use)
+      const of = (use: Use) => providers.find((p) => p.vendor_id === vendor.id && p.use === use && !isAdded(p.id))
       return { id: vendor.id, name: vendor.name, icon: vendor.icon, region: vendor.region, work: of('work'), chat: canChat ? of('chat') : undefined, gateway: of('gateway') }
     })
     .filter((v) => v.work || v.chat || v.gateway)
+  return [...known, ...added]
 }
 
 /** The logo of a tool: its own where there is one, else that of its vendor. */
@@ -59,7 +75,7 @@ export function useVendors() {
   })
   const providers = useQuery({
     queryKey: ['providers', workspaceId],
-    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/providers', { params: inWorkspace(workspaceId.value) })),
+    queryFn: async () => (await unwrap(api.GET('/api/workspaces/{workspace_id}/providers', { params: inWorkspace(workspaceId.value) }))).map((p) => ownVendor(p, p.id)),
     staleTime: Infinity,
   })
   const list = computed(() => groupVendors(vendors.data.value ?? [], providers.data.value ?? [], canChat))

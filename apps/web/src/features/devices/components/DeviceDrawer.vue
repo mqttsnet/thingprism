@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useVendors } from '@/features/accounts/vendors'
+import ToolSection from '@/features/customTools/components/ToolSection.vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
@@ -73,6 +74,7 @@ function disconnect() {
           </KeyValue>
         </dl>
       </DrawerSection>
+      <ToolSection v-if="mine && !device.container" :key="device.id" :device-id="device.id" />
       <div v-if="manageable" class="foot">
         <UiButton v-if="device.online" icon="radar" @click="actions.scan(device)">{{ t('devices.scan') }}</UiButton>
         <UiButton v-if="mine && !device.is_this" icon="trash" @click="disconnect">{{ t('devices.disconnect') }}</UiButton>

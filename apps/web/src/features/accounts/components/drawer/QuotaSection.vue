@@ -9,6 +9,7 @@ import Meter from '@/shared/ui/Meter.vue'
 import type { Account } from '../../api'
 import { extraText, resetText, windowLabel } from '../../quota'
 import { meterColor, tableWindows, type StateContext } from '../../state'
+import { isAdded } from '../../vendors'
 
 /** What is left, in large numbers: the first thing people open an account for. */
 const props = defineProps<{ account: Account; context: StateContext }>()
@@ -38,7 +39,7 @@ const extra = computed(() => extraText(props.account))
         <span class="tp-sub">{{ resetText(window, context.now) }}</span>
       </div>
     </div>
-    <p v-else class="tp-sub none">{{ t('quota.unknown') }}</p>
+    <p v-else class="tp-sub none">{{ t(isAdded(account.provider) ? 'customTool.noQuota' : 'quota.unknown') }}</p>
     <p v-for="model in account.resting_models" :key="model.model" class="tp-sub note" :title="reasonText(model.reason) || undefined">
       {{ t('accounts.drawer.restingModel', { model: model.model, when: untilText(model.until, context.now) }) }}
     </p>

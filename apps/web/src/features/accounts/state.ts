@@ -6,10 +6,11 @@ import type { Tone } from '@/shared/ui/StatusDot.vue'
 
 import type { Account } from './api'
 import { mainWindows, tightest } from './quota'
+import { isAdded } from './vendors'
 
 /** How an account is doing, worked out from everything known about it, in one place for all pages. */
 export interface AccountState {
-  code: 'ok' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
+  code: 'ok' | 'inside' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
   tone: Tone
   /** Minutes until it can be used again. */
   minutes?: number
@@ -43,6 +44,8 @@ export function accountState(account: Account, { proxies, lowPercent, now }: Sta
   const left = tightest(account)
   if (left === 0) return { code: 'used_up', tone: 'warn' }
   if (left !== null && left < lowPercent) return { code: 'low', tone: 'warn' }
+  // Whether somebody is signed in to an added tool can only be seen in the tool itself.
+  if (account.status === 'unknown' && isAdded(account.provider)) return { code: 'inside', tone: 'off' }
   if (account.status === 'unknown') return { code: 'unknown', tone: 'off' }
   return { code: 'ok', tone: 'ok' }
 }

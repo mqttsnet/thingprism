@@ -182,7 +182,7 @@ export default defineMessages({
     signIn: {
       addTitle: '添加账号',
       addHint: '一个账号只加一次，工作和对话都能用',
-      region: { intl: '国际', cn: '中国大陆', key: '按量付费' },
+      region: { intl: '国际', cn: '中国大陆', other: '其他' },
       purpose: '用来做什么',
       both: '两边各登录一次，先登录 {tool}',
       oneUse: '至少选一种',
@@ -276,6 +276,7 @@ export default defineMessages({
     },
     accountState: {
       ok: '正常',
+      inside: '登录在工具里看',
       paused: '已停用',
       moved: '登录在另一台电脑上',
       needs_login: '需要登录',
@@ -480,7 +481,7 @@ export default defineMessages({
     signIn: {
       addTitle: 'Add account',
       addHint: 'Add an account once, for work and for chat',
-      region: { intl: 'International', cn: 'Mainland China', key: 'Pay as you go' },
+      region: { intl: 'International', cn: 'Mainland China', other: 'Other' },
       purpose: 'What is it for?',
       both: 'You sign in once for each, {tool} first',
       oneUse: 'Choose at least one',
@@ -574,6 +575,7 @@ export default defineMessages({
     },
     accountState: {
       ok: 'OK',
+      inside: 'Signed in inside the tool',
       paused: 'Off',
       moved: 'Signed in on another computer',
       needs_login: 'Signed out',

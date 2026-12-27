@@ -66,6 +66,8 @@ const waitText = computed(() => {
 /** What it waits for: another sign-in that is still going on, or somebody. */
 const waitHint = computed(() => reasonText(signIn.value?.message) || (signIn.value?.state === 'waiting_browser' ? t('signIn.wait.hint') : undefined))
 const action = computed(() => {
+  // Nothing opens for an added tool: people sign in inside it later.
+  if (vendor.value?.added) return t('common.add')
   const where = provider.value && whereOf(form.value, provider.value)
   return t(where ? `signIn.where.${where}.action` : `signIn.method.${method.value}.action`)
 })

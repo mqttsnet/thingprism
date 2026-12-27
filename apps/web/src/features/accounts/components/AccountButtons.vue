@@ -7,6 +7,7 @@ import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 
 import type { Account } from '../api'
+import { useCustomToolFlow } from '@/features/customTools/flow'
 import { useWindowActions } from '@/features/instances/useWindowActions'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
 
@@ -14,6 +15,7 @@ import { useAccountActions } from '../useAccountActions'
 import { useAccountRights } from '../useAccountRights'
 import { useAccountUses } from '../useAccountUses'
 import { useOtp } from '../useOtp'
+import { isAdded } from '../vendors'
 
 /** The buttons at the end of a row: one per login, and everything else in a menu. */
 const props = defineProps<{ account: Account }>()
@@ -24,6 +26,7 @@ const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
 const otp = useOtp()
 const windows = useWindowActions()
+const custom = useCustomToolFlow()
 const transfer = useTransferFlow()
 
 const uses = computed(() => usesOf(props.account))
@@ -50,6 +53,7 @@ const menu = computed<MenuAction[]>(() => {
       label: t(account.status === 'paused' ? 'accounts.action.resume' : 'accounts.action.pause'),
       run: () => void actions.togglePaused(account),
     },
+    ...(isAdded(account.provider) && account.device_id ? [{ key: 'tool', icon: 'sliders', label: t('customTool.settings'), run: () => custom.open({ kind: 'edit', deviceId: account.device_id!, provider: account.provider }) }] : []),
     ...(allowed('accounts.export') ? [{ key: 'export', icon: 'up2', label: t('accounts.action.export'), run: () => transfer.openExport([account.id]) }] : []),
     { key: 'remove', icon: 'trash', label: t('accounts.action.remove'), run: () => actions.remove([account]) },
   ]

@@ -14,7 +14,7 @@ import { useSignInFlow } from '../signInFlow'
 import { accountState, stateText, type StateContext } from '../state'
 import { useAccountActions } from '../useAccountActions'
 import { useAccountRights } from '../useAccountRights'
-import { useVendors } from '../vendors'
+import { isAdded, useVendors } from '../vendors'
 import BelongsSection from './drawer/BelongsSection.vue'
 import DetailsSection from './drawer/DetailsSection.vue'
 import EnvironmentSection from './drawer/EnvironmentSection.vue'
@@ -76,7 +76,7 @@ function remove() {
       <BelongsSection v-if="works" :account="account" :editable="rights.mayPool.value" />
       <EnvironmentSection v-if="account.kind !== 'api'" :account="account" :now="context.now" :editable="editable" />
       <OtpSection v-if="account.kind !== 'api'" :account="account" :editable="editable" />
-      <ShareSection v-if="account.kind === 'tool'" :account="account" :editable="editable" />
+      <ShareSection v-if="account.kind === 'tool' && !isAdded(account.provider)" :account="account" :editable="editable" />
       <DetailsSection :account="account" :now="context.now" :editable="editable" />
       <div v-if="editable" class="foot">
         <UiButton v-if="rights.manages.value && works && account.kind === 'tool' && !account.is_default" icon="star" @click="actions.makeDefault(account)">

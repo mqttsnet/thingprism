@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
+import { ownVendor } from './vendors'
+
 /** One account at one vendor, with a login for each use it was signed in to. */
 export type Account = Schemas['AccountOut']
 export type Login = Schemas['AccountLoginOut']
@@ -18,8 +20,9 @@ export type QuotaWindow = Schemas['QuotaWindow']
 /** Quotas are read by the server on its own schedule; the page looks for news this often. */
 const REFRESH_MS = 30_000
 
-export function fetchAccounts(workspaceId: string) {
-  return unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: inWorkspace(workspaceId) }))
+export async function fetchAccounts(workspaceId: string) {
+  const accounts = await unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: inWorkspace(workspaceId) }))
+  return accounts.map((account) => ownVendor(account, account.provider))
 }
 
 export function useAccounts() {
