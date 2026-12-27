@@ -644,6 +644,8 @@ export const REASONS_EN: Record<string, string> = {
   tool_timeout: '{tool} did not answer. Try again later',
   tool_too_old: 'This version of {tool} is too old. Update it first',
   tool_unknown: 'This version of ThingPrism does not know this tool. Update it first',
+  'toolkit.apply': 'Change “{name}”',
+  'toolkit.apply_several': 'Change skills, MCP servers and rules',
   'toolkit.public_failed': '“{name}” does not work properly',
   'toolkit.sign_in_ended': 'The sign-in at “{name}” could not be renewed',
   'toolkit.update_check_failed': 'The new version of the skill “{name}” could not be looked up',

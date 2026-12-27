@@ -2854,6 +2854,16 @@
     "params": [],
     "text": "这个工具不能这样打开"
   },
+  "toolkit.apply": {
+    "params": [
+      "name"
+    ],
+    "text": "修改「{name}」"
+  },
+  "toolkit.apply_several": {
+    "params": [],
+    "text": "修改技能、MCP 和指令"
+  },
   "toolkit.public_failed": {
     "params": [
       "name"

@@ -121,7 +121,7 @@ def _log(story: Story, note: Reason) -> str:
 
     def tell(why: Reason, level: LogLevel, cause: str | None, **refs: uuid.UUID) -> None:
         event(
-            f"gateway.{why.code.removeprefix('gateway_')}",
+            why.code,  # as it is: the page says it in the reader's language by this code
             why.text,
             area="gateway",
             level=level,

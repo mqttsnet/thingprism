@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from thingprism import contract
 from thingprism.core.db import utcnow
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.modules.gateway import apps, catalog
@@ -610,7 +611,9 @@ def test_keys_and_words_stay_out_of_the_log(desk: Desk, caplog: pytest.LogCaptur
     desk.hub.app.state.log_keeper.flush()
     with desk.hub.session() as session:
         logged = [str(vars(row)) for row in session.scalars(select(LogEventRow))]
+        named = set(session.scalars(select(LogEventRow.code).where(LogEventRow.area == "gateway")))
     assert any("upstream_unauthorized" in row for row in logged)  # it did write something down
+    assert "gateway_account_failed" in named <= contract.codes().keys()  # and can be read in every language
     text += "".join(logged)
     for secret in (KEYS["openai"], KEYS["openrouter"], created["key"], "geheime frage"):
         assert secret not in text
