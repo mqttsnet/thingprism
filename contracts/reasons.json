@@ -1711,7 +1711,7 @@
   },
   "not_found": {
     "params": [],
-    "text": "不存在"
+    "text": "工作区不存在"
   },
   "not_in_pool": {
     "params": [],
@@ -2377,6 +2377,10 @@
   "share_viewer": {
     "params": [],
     "text": "只读成员不能使用账号，先把角色改成「成员」"
+  },
+  "shell_only": {
+    "params": [],
+    "text": "这个地址只给桌面程序用"
   },
   "sign_in.run": {
     "params": [],

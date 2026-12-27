@@ -42,7 +42,7 @@ describe('what a website sees', () => {
 
   it('names the language of dates when only that one is another', () => {
     const lines = seenLines(environment({ check: check({ dates: 'zh-CN' }, ['dates']) }), null, true, NOW)
-    expect(of(lines, 'locale')).toMatchObject({ good: false, value: '英语（美国） · 日期和数字用简体中文' })
+    expect(of(lines, 'locale')).toMatchObject({ good: false, value: '英语（美国） · 日期和数字用中文（中国）' })
   })
 
   it('promises nothing the window cannot do', () => {

@@ -540,6 +540,7 @@ export const REASONS_EN: Record<string, string> = {
   share_personal: 'A personal subscription is for one person and cannot be shared. A pool of API keys can',
   share_target_gone: 'What you want to share is gone',
   share_viewer: 'Viewers cannot use accounts. Change the role to member first',
+  shell_only: 'This address is for the desktop app only',
   'sign_in.run': 'Signing in',
   'sign_in.start': 'Sign in to {name}',
   sign_in_already_added: 'This account is in the list already',
