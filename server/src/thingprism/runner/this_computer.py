@@ -7,6 +7,7 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Machine
 
 from .instances import shellpath
@@ -15,7 +16,7 @@ from .instances import shellpath
 def this_machine(environ: Mapping[str, str] = os.environ) -> Machine:
     system = shellpath.current_system()
     home = Path.home()
-    env = shellpath.login_environment(home, environ, system)
+    env = child_env(shellpath.login_environment(home, environ, system))
     folders = {
         "macos": ["/Applications", str(home / "Applications"), "/System/Applications/Utilities"],
         "windows": [env.get("LOCALAPPDATA", "") + "\\Programs", env.get("ProgramFiles", "")],

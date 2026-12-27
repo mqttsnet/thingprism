@@ -68,6 +68,10 @@ class Known:
         values = [w.remaining for w in self.windows if w.remaining is not None]
         return min(values, default=None)
 
+    def used_up(self) -> bool:
+        """The last reading said that nothing is left of the account as a whole."""
+        return any(w.remaining == 0 for w in self.windows if not w.scope)
+
 
 NOTHING = Known(None, ())
 

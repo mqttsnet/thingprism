@@ -23,12 +23,12 @@ const days = computed(() => daysLeft(props.proxy.expires_on, props.now))
 <template>
   <DrawerSection :title="t('accounts.drawer.details')">
     <dl>
-      <KeyValue :name="t('proxies.address')">
+      <KeyValue v-if="proxy.host" :name="t('proxies.address')">
         {{ addressText(proxy) }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setAddress(proxy)">{{ t('common.change') }}</UiButton></template>
       </KeyValue>
       <KeyValue v-if="proxy.username || proxy.password_hint" :name="t('proxies.credentials')">{{ t('proxies.credentialsKept') }}</KeyValue>
-      <KeyValue :name="t('proxies.exitIp')">{{ exit?.ip ?? '—' }}</KeyValue>
+      <KeyValue v-if="editable || exit?.ip" :name="t('proxies.exitIp')">{{ exit?.ip ?? '—' }}</KeyValue>
       <KeyValue v-if="exit?.isp" :name="t('proxies.isp')">{{ exit.isp }}</KeyValue>
       <KeyValue v-if="exit?.timezone" :name="t('accounts.drawer.timezone')">
         {{ zoneText(exit.timezone, now) }} <span class="tp-sub">{{ t('proxies.detected') }}</span>

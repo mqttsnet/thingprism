@@ -25,6 +25,8 @@ from thingprism.integrations.toolkit.github import Place, read_address
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
 from thingprism.modules.logs.models import LogEventRow
+from thingprism.modules.sharing import service as sharing
+from thingprism.modules.sharing.schemas import ShareRef
 from thingprism.modules.toolkit.models import ToolkitItem
 from thingprism.modules.toolkit.worker import SkillUpdates
 from thingprism.runner.protocol import Ask, CommandResult
@@ -478,6 +480,9 @@ def test_a_members_computer_is_their_own_and_the_team_shares_on_purpose(
     try:
         params = {"device_id": str(laptop.id)}
         hub.call("POST", "/toolkit/sync", params=params)
+        assert hub.call("GET", "/toolkit", params=params) == []  # the team's own were not given to them
+        with hub.session() as session:
+            sharing.give(session, hub.ws, member_id, ShareRef(kind="toolkit"), by=None)
         mine = {i["name"]: i for i in hub.call("GET", "/toolkit", params=params)}
         assert set(mine) == {"polish", "team-mcp"}  # nothing of the other computer
         body = {"provider": A, "enabled": True}

@@ -74,6 +74,8 @@ def _apply(
         case "set_proxy":
             service.update(session, ctx, row.id, AccountUpdate(proxy_id=_id(data.value)), box)
         case "set_pool":
+            service.require_change(ctx, row)
+            service.require_no_seat(session, row)
             pool_id = _id(data.value)
             if pool_id is None:
                 pools().leave(session, ctx, row.id)
@@ -101,6 +103,7 @@ def refresh(
     session: Session, ctx: WorkspaceContext, row: Account, box: SecretBox, *, outbound: Outbound
 ) -> None:
     """Look again now: the key is tried, a quota is asked for on the account's computer."""
+    service.require_change(ctx, row)
     for login in service.logins(session, row):
         if login.kind == ProviderKind.API:
             sign_ins.recheck_key(session, login, box, outbound=outbound)

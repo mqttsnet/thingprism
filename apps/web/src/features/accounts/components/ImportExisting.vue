@@ -1,29 +1,24 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
-import { usePreferences } from '@/app/preferences'
-import { attempt } from '@/shared/api/attempt'
+import { useEmailText } from '@/app/emailText'
 import { t } from '@/shared/i18n/text'
-import { maskEmail } from '@/shared/lib/email'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useAccountApi } from '../api'
+import { useExistingSignIns } from '../useExistingSignIns'
 import { useVendors } from '../vendors'
 
 /** Official tools that are signed in on this computer already; adding one leaves it as it is. */
 const emit = defineEmits<{ done: [] }>()
-const api = useAccountApi()
-const preferences = usePreferences()
+const emailText = useEmailText()
 const { providerName, providerIcon } = useVendors()
 
-const found = useQuery({ queryKey: ['existing-sign-ins'], queryFn: api.existingSignIns, gcTime: 0, retry: false })
+const { found, fresh, busy, add } = useExistingSignIns()
 const keyOf = (item: { device_id: string; provider: string }) => `${item.device_id}/${item.provider}`
-const fresh = computed(() => (found.data.value ?? []).filter((item) => !item.account_id))
 /** All new ones are taken unless somebody says otherwise. */
 const left = ref<ReadonlySet<string>>(new Set())
 const taken = computed(() => fresh.value.filter((item) => !left.value.has(keyOf(item))))
@@ -34,16 +29,8 @@ function toggle(key: string) {
   left.value = next
 }
 
-const busy = ref(false)
 async function take() {
-  busy.value = true
-  let count = 0
-  // One after the other: each reads the tool's own files on the computer.
-  for (const { provider, device_id } of taken.value) {
-    if (await attempt(api.startSignIn({ provider, device_id, method: 'existing', name: '' }), t('signIn.failed'))) count += 1
-  }
-  busy.value = false
-  api.changed()
+  const count = await add(taken.value)
   if (!count) return
   toastDone(t('accounts.importing.added', { count }))
   emit('done')
@@ -63,7 +50,7 @@ async function take() {
             <span class="words">
               <b class="tp-strong">{{ providerName(item.provider) }}</b>
               <span class="tp-sub">
-                {{ [item.email && (preferences.hideEmails ? maskEmail(item.email) : item.email), item.plan].filter(Boolean).join(' · ') }}
+                {{ [emailText(item.email), item.plan].filter(Boolean).join(' · ') }}
               </span>
             </span>
             <span v-if="item.account_id" class="tp-sub">{{ t('accounts.importing.known') }}</span>

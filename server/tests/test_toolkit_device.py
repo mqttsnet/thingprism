@@ -507,10 +507,16 @@ NATIVE: dict[str, tuple[str, str]] = {
         '[mcp_servers.two]\nurl = "https://x.example/mcp"\nenabled = false\n'
         '[mcp_servers.two.headers]\nK = "v"\n',
     ),
-    "cursor": (
-        ".cursor/mcp.json",
-        '{"mcpServers": {"one": {"command": "npx", "args": ["a"]},'
-        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    "copilot": (
+        ".copilot/mcp-config.json",
+        '{"mcpServers": {"one": {"type": "local", "command": "npx", "args": ["a"], "tools": ["*"]},'
+        ' "two": {"type": "http", "url": "https://x.example/mcp", "headers": {"K": "v"},'
+        ' "tools": ["read"]}}}',
+    ),
+    "kimi_code": (
+        ".kimi-code/mcp.json",
+        '{"mcpServers": {"one": {"command": "npx", "args": ["a"], "deferred": true},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}, "enabled": false}}}',
     ),
     "opencode": (
         ".config/opencode/opencode.jsonc",
@@ -588,6 +594,22 @@ def test_the_format_of_every_tool(provider: str, tmp_path: Path) -> None:
             and '"timeout": 9' in after
             and not (tmp_path / ".config/opencode/opencode.json").exists()
         )
+
+
+def test_a_tool_that_is_not_here_has_no_skills(tmp_path: Path) -> None:
+    """It would read the skills of the others, but nobody wants to be told of a tool they do not have."""
+    skill = tmp_path / ".claude" / "skills" / "review"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: Review\ndescription: Looks\n---\nLook.")
+    tools = [_native("claude"), _native("opencode")]
+
+    def who() -> list[tuple[str, bool]]:
+        found = device.scan(tmp_path, tools, {})["skills"]
+        return sorted((entry["provider"], entry["fixed"]) for entry in found)
+
+    assert who() == [("claude", False)]
+    (tmp_path / ".config" / "opencode").mkdir(parents=True)
+    assert who() == [("claude", False), ("opencode", True)], "it cannot be switched off for that one alone"
 
 
 def test_every_tool_with_files_is_covered() -> None:

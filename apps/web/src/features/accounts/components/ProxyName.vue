@@ -16,7 +16,8 @@ const proxy = computed(() => (props.proxyId ? proxies.byId.value.get(props.proxy
     <Flag :country="(proxy.pending_exit ?? proxy.exit)?.country" />
     <span class="tp-ellipsis">{{ proxy.name }}</span>
   </span>
-  <span v-else>{{ proxyId ? '…' : t('accounts.direct') }}</span>
+  <!-- Never 直连 for one the reader may not see: that would be wrong. -->
+  <span v-else>{{ proxyId ? (proxies.isSuccess.value ? t('accounts.proxyNotShared') : '…') : t('accounts.direct') }}</span>
 </template>
 
 <style scoped>

@@ -3,6 +3,10 @@
     "params": [],
     "text": "账号操作"
   },
+  "account.drop": {
+    "params": [],
+    "text": "删除这台电脑上的登录"
+  },
   "account.export": {
     "params": [],
     "text": "导出账号"
@@ -25,17 +29,37 @@
     ],
     "text": "「{name}」的登录失效了"
   },
+  "account.move": {
+    "params": [],
+    "text": "把登录搬到另一台电脑"
+  },
+  "account.move_end": {
+    "params": [],
+    "text": "搬登录结束"
+  },
   "account.moved": {
     "params": [
       "name"
     ],
     "text": "「{name}」的登录搬走了"
   },
+  "account.pack": {
+    "params": [],
+    "text": "取出这个账号的登录"
+  },
+  "account.put_back": {
+    "params": [],
+    "text": "把登录放回原处"
+  },
   "account.resting": {
     "params": [
       "name"
     ],
     "text": "「{name}」先休息一会儿"
+  },
+  "account.unpack": {
+    "params": [],
+    "text": "放好搬来的登录"
   },
   "account_disabled": {
     "params": [],
@@ -117,9 +141,25 @@
     "params": [],
     "text": "你已经是这个工作区的成员"
   },
+  "announcement_ends_first": {
+    "params": [],
+    "text": "结束时间要晚于开始时间"
+  },
+  "announcement_for_all": {
+    "params": [],
+    "text": "系统公告发给这台服务器上的所有用户，不能按角色或成员筛选"
+  },
+  "announcement_no_title": {
+    "params": [],
+    "text": "公告需要标题"
+  },
   "announcement_not_found": {
     "params": [],
     "text": "公告不存在"
+  },
+  "announcement_strangers": {
+    "params": [],
+    "text": "只能发给这个工作区的成员"
   },
   "api_key_missing": {
     "params": [],
@@ -138,6 +178,41 @@
   "args_unreadable": {
     "params": [],
     "text": "启动参数里的引号没有成对"
+  },
+  "backup_failed": {
+    "params": [
+      "why"
+    ],
+    "text": "备份没有做成：{why}"
+  },
+  "backup_gone": {
+    "params": [],
+    "text": "这个备份不在了"
+  },
+  "backup_no_room": {
+    "params": [
+      "free",
+      "needed"
+    ],
+    "text": "磁盘空间不够：备份大约要 {needed} MB，只剩 {free} MB"
+  },
+  "backup_not_ours": {
+    "params": [],
+    "text": "这不是 ThingPrism 的备份文件"
+  },
+  "backup_not_readable": {
+    "params": [],
+    "text": "这是升级时自动留下的数据库文件，要按升级说明手动恢复"
+  },
+  "backup_running": {
+    "params": [],
+    "text": "正在备份，请稍等"
+  },
+  "backup_unreadable": {
+    "params": [
+      "why"
+    ],
+    "text": "这个备份用不了：{why}"
   },
   "backup_used": {
     "params": [],
@@ -158,6 +233,12 @@
   "browser_missing": {
     "params": [],
     "text": "这台电脑上没有找到 Chrome 或 Edge"
+  },
+  "browser_named_missing": {
+    "params": [
+      "browser"
+    ],
+    "text": "这台电脑上没有找到 {browser}"
   },
   "browser_not_started": {
     "params": [],
@@ -266,6 +347,14 @@
     "params": [],
     "text": "这台电脑上出了意外错误，请看日志"
   },
+  "computer_is_server": {
+    "params": [],
+    "text": "这是一台服务器，不能再连接到别的服务器"
+  },
+  "computer_older": {
+    "params": [],
+    "text": "这台电脑上的 ThingPrism 比服务器旧，请先更新它"
+  },
   "conversation_gone": {
     "params": [],
     "text": "这个对话不存在"
@@ -330,6 +419,18 @@
     "params": [],
     "text": "只有工作用的账号可以设为默认"
   },
+  "device_clock_ahead": {
+    "params": [
+      "minutes"
+    ],
+    "text": "它的时间快了 {minutes} 分钟，请在那台电脑上打开自动对时"
+  },
+  "device_clock_behind": {
+    "params": [
+      "minutes"
+    ],
+    "text": "它的时间慢了 {minutes} 分钟，请在那台电脑上打开自动对时"
+  },
   "device_code_off": {
     "params": [],
     "text": "要先在 ChatGPT 的安全设置里打开「设备码登录」"
@@ -342,11 +443,21 @@
     "params": [],
     "text": "这台就是服务器自己，不能断开"
   },
+  "device_is_shared": {
+    "params": [],
+    "text": "这台就是服务器自己，整个工作区共用"
+  },
+  "device_leaving": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上还有团队的登录要退出，等它下次联网会自动完成"
+  },
   "device_newer": {
     "params": [
       "name"
     ],
-    "text": "「{name}」上的 ThingPrism 版本不一样，请更新到同一个版本"
+    "text": "「{name}」上的 ThingPrism 比服务器新，请更新服务器"
   },
   "device_no_route": {
     "params": [],
@@ -363,6 +474,12 @@
       "name"
     ],
     "text": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism"
+  },
+  "device_older": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上的 ThingPrism 是旧版本，请更新它"
   },
   "device_private": {
     "params": [
@@ -400,6 +517,14 @@
     "params": [],
     "text": "该邮箱已被使用"
   },
+  "email_needed": {
+    "params": [],
+    "text": "写一个邮箱，以后用它登录"
+  },
+  "email_needed_for_mail": {
+    "params": [],
+    "text": "你还没有填写自己的邮箱"
+  },
   "email_taken": {
     "params": [],
     "text": "该邮箱已注册，请直接登录"
@@ -428,6 +553,10 @@
     ],
     "text": "{date} 改过时区或语言"
   },
+  "environment.check": {
+    "params": [],
+    "text": "检查环境"
+  },
   "environment_ended": {
     "params": [],
     "text": "ThingPrism 停止了，这个窗口也一起关了"
@@ -435,6 +564,25 @@
   "environment_invalid": {
     "params": [],
     "text": "环境的设置不正确"
+  },
+  "environment_ip_changed": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "出口从 {before} 换成了 {after}，确认之后再打开"
+  },
+  "environment_no_device": {
+    "params": [],
+    "text": "先选一台电脑：网页在那台电脑上打开"
+  },
+  "environment_no_engine": {
+    "params": [],
+    "text": "这台电脑上不能按这个账号的设置打开网页"
+  },
+  "environment_not_measured": {
+    "params": [],
+    "text": "这个系统上还没有验证过内嵌窗口不会绕过代理，所以在浏览器里打开"
   },
   "environment_not_open": {
     "params": [],
@@ -461,6 +609,10 @@
   "first_in_order": {
     "params": [],
     "text": "排在最前"
+  },
+  "first_password_in_app": {
+    "params": [],
+    "text": "第一次设置密码，请在这台电脑的应用里做"
   },
   "folder_not_absolute": {
     "params": [],
@@ -587,6 +739,10 @@
     ],
     "text": "这个应用本月的用量到了上限（{limit} tokens）"
   },
+  "gateway_member_removed": {
+    "params": [],
+    "text": "连接这个应用的人已经离开工作区，回答没有写完"
+  },
   "gateway_model_not_allowed": {
     "params": [
       "model"
@@ -637,6 +793,14 @@
     "params": [],
     "text": "网关现在只接受这台电脑上的连接"
   },
+  "gateway_own_pool_needed": {
+    "params": [],
+    "text": "请选一个共享给你的号池"
+  },
+  "gateway_pool_taken": {
+    "params": [],
+    "text": "这个应用用的号池不再共享给连接它的人"
+  },
   "gateway_port_busy": {
     "params": [
       "port"
@@ -670,6 +834,10 @@
   "gateway_wrong_pool": {
     "params": [],
     "text": "网关只能用 API Key 的号池"
+  },
+  "grok_desktop_unproven": {
+    "params": [],
+    "text": "官方没有说明 Grok Build 桌面版（原 Cursor）怎么按账号分开，还没有测过"
   },
   "hint/account_elsewhere": {
     "params": [],
@@ -711,9 +879,17 @@
     "params": [],
     "text": "在窗口设置里改一下启动参数"
   },
+  "hint/backup_no_room": {
+    "params": [],
+    "text": "清理一些空间，再备份一次"
+  },
   "hint/browser_missing": {
     "params": [],
     "text": "安装 Chrome 或 Edge 之后再试"
+  },
+  "hint/browser_named_missing": {
+    "params": [],
+    "text": "换一个浏览器，或者用内置窗口登录"
   },
   "hint/browser_not_started": {
     "params": [],
@@ -773,7 +949,7 @@
   },
   "hint/device_newer": {
     "params": [],
-    "text": "两边都更新到最新版本"
+    "text": "在服务器上更新 ThingPrism"
   },
   "hint/device_not_allowed": {
     "params": [],
@@ -782,6 +958,10 @@
   "hint/device_offline": {
     "params": [],
     "text": "在那台电脑上打开 ThingPrism，然后再试"
+  },
+  "hint/device_older": {
+    "params": [],
+    "text": "在那台电脑上更新 ThingPrism"
   },
   "hint/device_private": {
     "params": [],
@@ -794,6 +974,14 @@
   "hint/device_silent": {
     "params": [],
     "text": "看看那台电脑是不是睡着了，然后再试"
+  },
+  "hint/environment_ip_changed": {
+    "params": [],
+    "text": "看看是不是你换的代理，没问题就点继续"
+  },
+  "hint/environment_no_engine": {
+    "params": [],
+    "text": "在这个账号的环境里换一种窗口"
   },
   "hint/forbidden": {
     "params": [],
@@ -835,6 +1023,22 @@
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
   },
+  "hint/grok_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
+  },
+  "hint/join_code_gone": {
+    "params": [],
+    "text": "在服务器上重新生成一个，十分钟内有效"
+  },
+  "hint/join_link_unreadable": {
+    "params": [],
+    "text": "重新复制一次整段链接"
+  },
+  "hint/join_server_unreachable": {
+    "params": [],
+    "text": "确认两边在同一个网络，或者服务器的地址对外可用"
+  },
   "hint/keep_close_first": {
     "params": [],
     "text": "关掉窗口，再存一次"
@@ -854,6 +1058,10 @@
   "hint/key_unreadable": {
     "params": [],
     "text": "重新填写这个 API Key"
+  },
+  "hint/kimi_code_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
   },
   "hint/mcp_needs_login": {
     "params": [],
@@ -875,6 +1083,14 @@
     "params": [],
     "text": "请管理员提高你的上限，或者等到下个月"
   },
+  "hint/move_not_accepted": {
+    "params": [],
+    "text": "在这台电脑上登录这个账号"
+  },
+  "hint/move_unreadable": {
+    "params": [],
+    "text": "在这台电脑上登录这个账号"
+  },
   "hint/needs_login": {
     "params": [],
     "text": "重新登录这个账号"
@@ -891,6 +1107,10 @@
     "params": [],
     "text": "看看每个账号被跳过的原因"
   },
+  "hint/opencode_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
+  },
   "hint/original_open": {
     "params": [],
     "text": "退出已经打开的那个程序，再试一次"
@@ -898,6 +1118,10 @@
   "hint/others_not_closed": {
     "params": [],
     "text": "退出其他窗口之后再试一次；登录好以后就能同时打开几个"
+  },
+  "hint/page_not_opened": {
+    "params": [],
+    "text": "再试一次；还不行就导出日志"
   },
   "hint/paste_code_refused": {
     "params": [],
@@ -930,6 +1154,10 @@
   "hint/proxy_exit_moved": {
     "params": [],
     "text": "确认新的出口没有问题，或者换一个代理"
+  },
+  "hint/proxy_not_shared": {
+    "params": [],
+    "text": "请管理员把它共享给你，或者换一个代理"
   },
   "hint/proxy_password_unreadable": {
     "params": [],
@@ -975,6 +1203,10 @@
     "params": [],
     "text": "登录这个账号"
   },
+  "hint/sign_in_moving": {
+    "params": [],
+    "text": "等它搬完；不想搬了可以取消"
+  },
   "hint/sign_in_needed": {
     "params": [],
     "text": "重新登录这个账号"
@@ -990,6 +1222,10 @@
   "hint/sign_in_window_closed": {
     "params": [],
     "text": "重新开始登录"
+  },
+  "hint/signed_in_elsewhere": {
+    "params": [],
+    "text": "要在这台电脑上用，就重新登录一次"
   },
   "hint/step_not_finished": {
     "params": [],
@@ -1034,6 +1270,10 @@
   "hint/tool_ended_early": {
     "params": [],
     "text": "看看它在窗口里写了什么；多数时候是要更新或重新登录"
+  },
+  "hint/tool_ignores_proxy": {
+    "params": [],
+    "text": "等官方修好；或者给它用一个没有代理的账号"
   },
   "hint/tool_not_found": {
     "params": [],
@@ -1173,10 +1413,6 @@
     "params": [],
     "text": "这个窗口不存在"
   },
-  "invalid_announcement": {
-    "params": [],
-    "text": "公告需要标题"
-  },
   "invalid_credentials": {
     "params": [],
     "text": "邮箱或密码不正确"
@@ -1219,6 +1455,58 @@
     "params": [],
     "text": "轮到它了"
   },
+  "join_already": {
+    "params": [
+      "name"
+    ],
+    "text": "这台电脑已经连接着「{name}」"
+  },
+  "join_certificate": {
+    "params": [
+      "host"
+    ],
+    "text": "这台电脑不信任 {host} 的证书。自己签的证书要先装到这台电脑上"
+  },
+  "join_code_gone": {
+    "params": [],
+    "text": "这个连接码过期了、用过了或者不对，请在服务器上重新生成一个"
+  },
+  "join_ended": {
+    "params": [],
+    "text": "服务器已经断开这台电脑"
+  },
+  "join_link_unreadable": {
+    "params": [],
+    "text": "这不是连接电脑的链接，请从服务器的「电脑 → 连接电脑」里整段复制"
+  },
+  "join_needs_https": {
+    "params": [
+      "host"
+    ],
+    "text": "{host} 不在你自己的网络里，又没有用 HTTPS，路上的人能看到内容。请给服务器配上 HTTPS"
+  },
+  "join_no_server": {
+    "params": [
+      "host"
+    ],
+    "text": "{host} 上没有能连接的 ThingPrism，它可能还是旧版本"
+  },
+  "join_server_unreachable": {
+    "params": [
+      "host"
+    ],
+    "text": "连不上 {host}，请看看这台电脑能不能打开那个地址"
+  },
+  "join_stranger": {
+    "params": [],
+    "text": "那个地址上回答的不是这台服务器，或者它已经断开了这台电脑"
+  },
+  "join_windows_open": {
+    "params": [
+      "count"
+    ],
+    "text": "它打开的 {count} 个窗口还开着，先关掉"
+  },
   "keep_bad_path": {
     "params": [],
     "text": "这个位置不能用，请填完整的文件夹路径"
@@ -1246,6 +1534,10 @@
   "key_unreadable": {
     "params": [],
     "text": "保存的 API Key 打不开（服务密钥可能换过），请重新填写"
+  },
+  "kimi_code_desktop_unproven": {
+    "params": [],
+    "text": "官方没有说明 Kimi Code 桌面版怎么按账号分开，还没有测过"
   },
   "last_owner": {
     "params": [],
@@ -1314,13 +1606,21 @@
     "params": [],
     "text": "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」"
   },
-  "mail_not_configured": {
+  "mail_no_site": {
     "params": [],
-    "text": "还没有启用邮件服务，请先在「设置 → 邮件服务」里配置"
+    "text": "发信邮箱里还没有填写站点地址，邮件里的邀请链接需要它"
+  },
+  "mail_not_allowed": {
+    "params": [],
+    "text": "这台服务器不允许连接这个地址的邮件服务"
+  },
+  "mail_off": {
+    "params": [],
+    "text": "这个工作区还没有启用发信邮箱，请先在「设置 → 管理 → 发信邮箱」里配置"
   },
   "mail_password_unreadable": {
     "params": [],
-    "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 邮件服务」里重新填写"
+    "text": "邮件密码无法解密（服务密钥可能已更换），请在「设置 → 管理 → 发信邮箱」里重新填写"
   },
   "mail_recipient_refused": {
     "params": [],
@@ -1343,6 +1643,10 @@
       "number"
     ],
     "text": "邮件服务返回错误 {number}"
+  },
+  "mail_switched_off": {
+    "params": [],
+    "text": "发信邮箱已关闭"
   },
   "mail_timeout": {
     "params": [],
@@ -1371,6 +1675,10 @@
   "mcp_needs_login": {
     "params": [],
     "text": "需要登录后才能使用"
+  },
+  "mcp_no_sign_in": {
+    "params": [],
+    "text": "它没有说明怎么登录，请按它的文档填写密钥"
   },
   "mcp_not_mcp": {
     "params": [],
@@ -1403,6 +1711,26 @@
       "name"
     ],
     "text": "「{name}」没有正常工作，它的工具暂时不能用"
+  },
+  "mcp_sign_in_elsewhere": {
+    "params": [],
+    "text": "它不接受在这里登录，请在要用它的工具里登录"
+  },
+  "mcp_sign_in_not_secure": {
+    "params": [],
+    "text": "它的登录没有加密，为了安全没有继续"
+  },
+  "mcp_sign_in_refused": {
+    "params": [],
+    "text": "登录没有成功，请再试一次"
+  },
+  "mcp_sign_in_unreachable": {
+    "params": [],
+    "text": "它的登录页面暂时连不上"
+  },
+  "mcp_sign_in_wrong": {
+    "params": [],
+    "text": "它的登录信息前后不一致，为了安全没有继续"
   },
   "mcp_timeout": {
     "params": [],
@@ -1480,6 +1808,70 @@
     "params": [],
     "text": "剩余最多"
   },
+  "move_going_on": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录已经在搬了，先处理上一次"
+  },
+  "move_gone": {
+    "params": [],
+    "text": "没有这次搬家"
+  },
+  "move_not_accepted": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 不认搬来的登录，请在这边登录一次"
+  },
+  "move_not_offered": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的登录搬不了，请到那边登录一次"
+  },
+  "move_not_ready": {
+    "params": [],
+    "text": "这次搬家已经结束，或者还没有准备好"
+  },
+  "move_not_your_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录在别人的电脑上，只有电脑的主人能搬"
+  },
+  "move_nothing": {
+    "params": [],
+    "text": "这里没有能一起搬的登录，可以不带登录导出，到那边登录一次"
+  },
+  "move_original": {
+    "params": [
+      "tool"
+    ],
+    "text": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次"
+  },
+  "move_other_person": {
+    "params": [],
+    "text": "搬来的登录是另一个人的，没有放进去"
+  },
+  "move_signed_in_here": {
+    "params": [],
+    "text": "这台电脑上已经登录了这个账号，没有动它"
+  },
+  "move_still_usable": {
+    "params": [
+      "date"
+    ],
+    "text": "文件在 {date} 之前都能用，过了那天才能放回来，免得两台电脑同时登录"
+  },
+  "move_too_large": {
+    "params": [],
+    "text": "这个登录的文件大得不正常，没有搬"
+  },
+  "move_unreadable": {
+    "params": [],
+    "text": "搬来的登录读不出来，请在这边登录一次"
+  },
   "needs_login": {
     "params": [],
     "text": "需要登录"
@@ -1487,6 +1879,10 @@
   "never_signed_in": {
     "params": [],
     "text": "还没有登录"
+  },
+  "no_screen": {
+    "params": [],
+    "text": "这个窗口开在自己的终端里，只能在那台电脑上看"
   },
   "no_terminal": {
     "params": [],
@@ -1499,10 +1895,6 @@
   "none_available": {
     "params": [],
     "text": "没有能用的账号"
-  },
-  "not_found": {
-    "params": [],
-    "text": "工作区不存在"
   },
   "not_in_pool": {
     "params": [],
@@ -1586,6 +1978,25 @@
     ],
     "text": "用它的 {count} 个账号先不使用，不会改成直连"
   },
+  "note_proxy_expires": {
+    "params": [
+      "days",
+      "name"
+    ],
+    "text": "代理「{name}」{days} 天后到期"
+  },
+  "note_proxy_expires_today": {
+    "params": [
+      "name"
+    ],
+    "text": "代理「{name}」今天到期"
+  },
+  "note_proxy_expires_tomorrow": {
+    "params": [
+      "name"
+    ],
+    "text": "代理「{name}」明天到期"
+  },
   "note_proxy_moved": {
     "params": [
       "name"
@@ -1613,6 +2024,12 @@
       "source"
     ],
     "text": "{source} 给它 {score} 分，低于你设的 {limit} 分"
+  },
+  "note_quota_back": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的额度恢复了"
   },
   "note_quota_low": {
     "params": [
@@ -1694,6 +2111,10 @@
     ],
     "text": "管理员没有开启 {provider} 登录"
   },
+  "opencode_desktop_unproven": {
+    "params": [],
+    "text": "官方没有说明 OpenCode 桌面版怎么按账号分开，还没有测过"
+  },
   "options_invalid": {
     "params": [],
     "text": "这些设置不正确"
@@ -1752,9 +2173,31 @@
     "params": [],
     "text": "在这台电脑上打开网页"
   },
+  "page_none": {
+    "params": [],
+    "text": "这个账号没有可以打开的官网页面"
+  },
+  "page_not_open": {
+    "params": [],
+    "text": "这个页面没有打开"
+  },
+  "page_not_opened": {
+    "params": [],
+    "text": "页面没有打开，请再试一次"
+  },
+  "page_private": {
+    "params": [],
+    "text": "这个页面是别人登录的，只有本人能打开"
+  },
   "page_signed_out": {
     "params": [],
     "text": "官方网页上已经退出登录了"
+  },
+  "pairing_only_here": {
+    "params": [
+      "host"
+    ],
+    "text": "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次"
   },
   "paste_code_refused": {
     "params": [],
@@ -1881,13 +2324,6 @@
     "params": [],
     "text": "登录要用的端口被别的程序占用，关掉其他登录窗口再试"
   },
-  "protocol_mismatch": {
-    "params": [
-      "ours",
-      "theirs"
-    ],
-    "text": "两边的 ThingPrism 版本不一样（{theirs} 和 {ours}），请都更新到最新"
-  },
   "provider_missing": {
     "params": [],
     "text": "这个版本里没有它的支持"
@@ -1959,6 +2395,10 @@
   "proxy_not_found": {
     "params": [],
     "text": "代理不存在"
+  },
+  "proxy_not_shared": {
+    "params": [],
+    "text": "这个代理没有共享给你，或者不再共享给你"
   },
   "proxy_own_backup": {
     "params": [],
@@ -2056,6 +2496,14 @@
     "params": [],
     "text": "本周额度最先重置"
   },
+  "restore_cannot_restart": {
+    "params": [],
+    "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
+  },
+  "restore_needs_command": {
+    "params": [],
+    "text": "用的是 PostgreSQL，要在服务器上用命令恢复到一个空的数据库"
+  },
   "role_not_allowed": {
     "params": [],
     "text": "管理员和所有者只能由所有者邀请、修改和移出"
@@ -2063,6 +2511,10 @@
   "same_conversation": {
     "params": [],
     "text": "同一个对话接着用"
+  },
+  "screen_not_reached": {
+    "params": [],
+    "text": "没有连上这个窗口的画面，请再试一次"
   },
   "seat_left_at_vendor": {
     "params": [
@@ -2078,6 +2530,10 @@
   "seat_not_yours": {
     "params": [],
     "text": "这个席位没有给你"
+  },
+  "seat_of_the_team": {
+    "params": [],
+    "text": "这是团队给的席位，名称、到期日和收回都在「团队 → 席位」里"
   },
   "seat_other_vendor": {
     "params": [],
@@ -2099,6 +2555,26 @@
       "places"
     ],
     "text": "「{name}」的 {places} 个席位都给出去了"
+  },
+  "server_certificate": {
+    "params": [],
+    "text": "这台电脑不信任它的证书，可能过期了，会一直重试"
+  },
+  "server_not_connected": {
+    "params": [],
+    "text": "没有这个连接"
+  },
+  "server_older": {
+    "params": [],
+    "text": "服务器上的 ThingPrism 比这台电脑旧，请先更新服务器"
+  },
+  "server_silent": {
+    "params": [],
+    "text": "暂时连不上，会一直重试"
+  },
+  "server_wrong": {
+    "params": [],
+    "text": "服务器出错了，会一直重试"
   },
   "session_not_found": {
     "params": [],
@@ -2124,9 +2600,33 @@
     "params": [],
     "text": "只读成员不能使用账号，先把角色改成「成员」"
   },
-  "sign_in.run": {
+  "shell_only": {
     "params": [],
-    "text": "登录 …"
+    "text": "这个地址只给桌面程序用"
+  },
+  "sign_in.done": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录成功"
+  },
+  "sign_in.failed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」没有登录成功"
+  },
+  "sign_in.given_up": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录取消了"
+  },
+  "sign_in.run": {
+    "params": [
+      "tool"
+    ],
+    "text": "登录 {tool}"
   },
   "sign_in.start": {
     "params": [
@@ -2137,6 +2637,10 @@
   "sign_in_already_added": {
     "params": [],
     "text": "这个账号已经在列表里了"
+  },
+  "sign_in_arriving": {
+    "params": [],
+    "text": "正在放好搬来的登录"
   },
   "sign_in_cancelled": {
     "params": [],
@@ -2174,6 +2678,10 @@
   "sign_in_missing": {
     "params": [],
     "text": "这个账号还没有登录"
+  },
+  "sign_in_moving": {
+    "params": [],
+    "text": "这个账号的登录正在搬到另一台电脑"
   },
   "sign_in_needed": {
     "params": [
@@ -2235,6 +2743,12 @@
     "params": [],
     "text": "管理员还没有配置发信服务，暂时无法注册"
   },
+  "signed_in_elsewhere": {
+    "params": [
+      "date"
+    ],
+    "text": "登录在 {date} 搬去了另一台电脑"
+  },
   "signup_limit": {
     "params": [],
     "text": "这个网络注册太频繁了，请稍后再试"
@@ -2254,6 +2768,14 @@
   "step/alone": {
     "params": [],
     "text": "请先退出其他窗口，登录才不会回到别的窗口"
+  },
+  "step/aside": {
+    "params": [],
+    "text": "先收起来，这台电脑不再用它"
+  },
+  "step/ask": {
+    "params": [],
+    "text": "请电脑收起登录并加密"
   },
   "step/check": {
     "params": [],
@@ -2315,6 +2837,10 @@
     "params": [],
     "text": "添加代理、账号和号池"
   },
+  "step/seal": {
+    "params": [],
+    "text": "加密"
+  },
   "step/send": {
     "params": [],
     "text": "交给电脑去做"
@@ -2327,6 +2853,10 @@
     "params": [],
     "text": "关闭原来的窗口"
   },
+  "step/unseal": {
+    "params": [],
+    "text": "解密"
+  },
   "step/wait": {
     "params": [],
     "text": "等当前这一步做完"
@@ -2334,6 +2864,14 @@
   "step/who": {
     "params": [],
     "text": "看看现在登录的是谁"
+  },
+  "step/who_now": {
+    "params": [],
+    "text": "问官方程序现在登录的是谁"
+  },
+  "step/write": {
+    "params": [],
+    "text": "写进这个账号自己的目录"
   },
   "step_not_finished": {
     "params": [],
@@ -2440,6 +2978,30 @@
     ],
     "text": "「{name}」明天到期"
   },
+  "todo_moved": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录搬走了，那边能用了吗"
+  },
+  "todo_moved_back": {
+    "params": [
+      "until"
+    ],
+    "text": "{until} 之前可以放回来，之后会删掉"
+  },
+  "todo_moved_several": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 个登录搬走了，那边能用了吗"
+  },
+  "todo_moved_until": {
+    "params": [
+      "until"
+    ],
+    "text": "文件到 {until} 之前能用"
+  },
   "todo_on_computer": {
     "params": [
       "device"
@@ -2490,6 +3052,12 @@
     ],
     "text": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里"
   },
+  "tool_ignores_proxy": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 不会完全走代理，会露出这台电脑的真实 IP，所以有代理的账号不能用它"
+  },
   "tool_not_found": {
     "params": [
       "tool"
@@ -2501,6 +3069,10 @@
       "tool"
     ],
     "text": "{tool} 没有启动成功，请重新安装它再试"
+  },
+  "tool_on_another_computer": {
+    "params": [],
+    "text": "这个工具不在那台电脑上"
   },
   "tool_path_invalid": {
     "params": [
@@ -2532,13 +3104,29 @@
   },
   "tool_unknown": {
     "params": [],
-    "text": "这个工具不能这样打开"
+    "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+  },
+  "toolkit.apply": {
+    "params": [
+      "name"
+    ],
+    "text": "修改「{name}」"
+  },
+  "toolkit.apply_several": {
+    "params": [],
+    "text": "修改技能、MCP 和指令"
   },
   "toolkit.public_failed": {
     "params": [
       "name"
     ],
     "text": "「{name}」没有正常工作"
+  },
+  "toolkit.sign_in_ended": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录没有续上"
   },
   "toolkit.update_check_failed": {
     "params": [
@@ -2667,6 +3255,18 @@
   "toolkit_shared_skill": {
     "params": [],
     "text": "它在公共技能目录里，不能只为一个工具关闭"
+  },
+  "toolkit_sign_in_local": {
+    "params": [],
+    "text": "本机运行的 MCP 不用在这里登录，请按它的文档填写密钥"
+  },
+  "toolkit_sign_in_needs_address": {
+    "params": [],
+    "text": "请先设置这台服务器的公开地址（https），登录完才能回到这里"
+  },
+  "toolkit_sign_in_not_here": {
+    "params": [],
+    "text": "这个 MCP 装在另一台电脑上，请在那台电脑的工具里登录"
   },
   "toolkit_skill_too_big": {
     "params": [],
@@ -2824,6 +3424,17 @@
     "params": [],
     "text": "备用"
   },
+  "web.open": {
+    "params": [
+      "name",
+      "site"
+    ],
+    "text": "打开「{name}」的{site}"
+  },
+  "web.shell": {
+    "params": [],
+    "text": "软件里的页面没有打开"
+  },
   "window_already_open": {
     "params": [],
     "text": "这个窗口已经开着"
@@ -2881,6 +3492,10 @@
   "window_not_temporary": {
     "params": [],
     "text": "这个窗口不是临时窗口，文件夹本来就是你的"
+  },
+  "window_private": {
+    "params": [],
+    "text": "这个窗口用的是别人自己的账号，只有本人能操作"
   },
   "window_unknown": {
     "params": [],

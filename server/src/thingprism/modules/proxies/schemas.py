@@ -15,7 +15,8 @@ _HOST = r"^[A-Za-z0-9._\-:\[\]]+$"
 
 
 class ProxyExit(BaseModel):
-    ip: str
+    ip: str | None
+    """``None`` for members: a proxy was given to them to use, not to know."""
     country: str | None
     """ISO 3166 code in capitals."""
     city: str | None
@@ -56,8 +57,9 @@ class ProxyOut(BaseModel):
     id: uuid.UUID
     name: str
     kind: ProxyKindName
-    host: str
-    port: int
+    host: str | None
+    port: int | None
+    """Both ``None`` for members, as are the user name, the exit's address and what is said about it."""
     username: str | None
     password_hint: str | None
     device_id: uuid.UUID | None

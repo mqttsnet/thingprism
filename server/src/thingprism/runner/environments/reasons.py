@@ -8,6 +8,7 @@ __all__ = ["reason"]
 register_reasons(
     {
         "browser_missing": "这台电脑上没有找到 Chrome 或 Edge",
+        "browser_named_missing": "这台电脑上没有找到 {browser}",
         "browser_not_started": "浏览器没有打开，请再试一次",
         "browser_unknown": "确认不了这个账号上次的窗口关了没有，所以没有打开",
         "relay_owner_unknown": "这个系统分不清是谁在用代理，为了不让其他程序借用，没有打开",
@@ -21,6 +22,7 @@ register_reasons(
 register_hints(
     {
         "browser_missing": ("安装 Chrome 或 Edge 之后再试", None),
+        "browser_named_missing": ("换一个浏览器，或者用内置窗口登录", None),
         "browser_not_started": ("再试一次；还不行就导出日志", "export_logs"),
         "browser_unknown": ("关掉这个账号的窗口，再试一次", None),
         "check_failed": ("再试一次；一直这样就检查这个账号的代理", "change_proxy"),

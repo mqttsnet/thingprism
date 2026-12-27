@@ -12,7 +12,7 @@ import { useQualityComparison, useQualitySources, type Proxy } from '../../api'
 import { isWorrying, qualityLevel } from '../../state'
 
 /** IP 质量: the score, what kind of address it is, what is known against it, and what other sites say. */
-const props = defineProps<{ proxy: Proxy }>()
+const props = defineProps<{ proxy: Proxy; /** Asking other sites and choosing one is for who looks after the proxies. */ editable: boolean }>()
 const emit = defineEmits<{ settings: [] }>()
 
 const sources = useQualitySources()
@@ -58,7 +58,7 @@ function openPage() {
 <template>
   <DrawerSection :title="t('proxies.quality.title')">
     <template #action>
-      <UiButton kind="link" @click="emit('settings')">{{ quality ? t('proxies.quality.from', { source: nameOf(quality.source) }) : t('proxies.quality.choose') }}</UiButton>
+      <UiButton v-if="editable" kind="link" @click="emit('settings')">{{ quality ? t('proxies.quality.from', { source: nameOf(quality.source) }) : t('proxies.quality.choose') }}</UiButton>
     </template>
     <template v-if="level && score !== null">
       <p class="score">
@@ -93,7 +93,7 @@ function openPage() {
       </dl>
       <p class="tp-sub why">{{ t('proxies.quality.compareHint') }}</p>
     </template>
-    <div class="more">
+    <div v-if="editable" class="more">
       <UiButton kind="link" @click="comparing = !comparing">{{ t(comparing ? 'proxies.quality.less' : 'proxies.quality.compare') }}</UiButton>
       <UiButton v-if="proxy.exit?.ip" kind="link" @click="openPage">{{ t('proxies.quality.page') }}</UiButton>
     </div>

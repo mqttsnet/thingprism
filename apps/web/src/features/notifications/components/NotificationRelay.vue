@@ -2,17 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { t } from '@/shared/i18n/text'
 import { onLive, onLiveAgain, useLiveQueries } from '@/shared/live'
 import { chime } from '@/shared/native/chime'
 import { systemNotifications, type NoticeClick } from '@/shared/native/notifications'
 import { currentShell } from '@/shared/native/platform'
 import { inFront } from '@/shared/native/presence'
-import { closeNotice, showNotice } from '@/shared/ui/notices'
+import { closeNotice, noticesHeld, showNotice } from '@/shared/ui/notices'
 
 import { openLink, type NotificationLevel, type PopUp } from '../api'
 import { useDeviceNotifications } from '../device'
-import { CATEGORY_ICONS } from '../levels'
+import { CARD, CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications, type Arrivals } from '../live'
 import { mine } from '../once'
 import { detailOf, titleOf } from '../texts'
@@ -49,6 +50,9 @@ onLiveAgain(() => live.hear())
 watch(todo.count, (count) => void systemNotifications.setBadge(count), { immediate: true })
 onBeforeUnmount(() => void systemNotifications.setBadge(0))
 useLiveQueries({ what: TODO_AREAS, keys: () => [['todo', props.workspaceId]] })
+// The dialog about a moved sign-in was closed: it may have been answered.
+const transfer = useTransferFlow()
+watch(() => transfer.moving, (id) => id === null && void todo.refetch())
 
 const openInbox = (query?: Record<string, string>) =>
   void router.push({ name: 'notifications', params: { workspaceId: props.workspaceId }, query })
@@ -105,7 +109,7 @@ function follow({ id, link }: NoticeClick) {
 /** Which to-do a notification that was shown is about. */
 const matters = new Map<string, string>()
 
-const cardId = (id: string) => `notification:${id}`
+const cardId = (id: string) => `${CARD}${id}`
 
 function showCard({ id, title, body, icon, level, link }: Item) {
   showNotice({
@@ -134,7 +138,7 @@ const stopListening = live.onArrival(async (news) => {
   const banners = due.filter((item) => item.banner)
   const loud = due.some((item) => item.sound)
   if (inFront()) {
-    banners.slice(0, SHOWN_AT_ONCE).forEach(showCard)
+    if (!noticesHeld.value) banners.slice(0, SHOWN_AT_ONCE).forEach(showCard)
     if (loud) chime()
     void offer()
     return

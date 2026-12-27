@@ -15,8 +15,8 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session, object_session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
@@ -34,13 +34,16 @@ from thingprism.integrations.providers.base import (
     SignInProgress,
     SignInState,
 )
+from thingprism.integrations.providers.common import custom_tool
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environments
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.environments.sign_in import SignInPlace
 
 from . import service
 from .models import Account, SignIn
@@ -55,6 +58,10 @@ from .schemas import (
 )
 
 TIMEOUT = timedelta(minutes=15)
+ATTENDED = timedelta(minutes=3)
+"""A sign-in in the browser may hold a port others need, so it waits only while the page that started it
+still asks how it goes. Not less: browsers let a page that is behind another ask once a minute, and the
+person is at the vendor's page just then."""
 KEEP_DRAFT = timedelta(hours=1)
 """A failed first sign-in may be tried again in another way for this long."""
 OVER = frozenset({SignInState.DONE, SignInState.FAILED, SignInState.CANCELLED})
@@ -97,7 +104,7 @@ def start(
     ) as t:
         row = _account(session, ctx, found, data, old)
         t.refer(account_id=row.id, device_id=row.device_id, proxy_id=row.proxy_id)
-        _replace(session, row)
+        _replace(session, ctx, row, data.method)
         sign_in = SignIn(
             workspace_id=ctx.workspace_id,
             account_id=row.id,
@@ -109,7 +116,7 @@ def start(
             state=SignInState.STARTING.value,
             trace_id=t.id,
             started_by=ctx.user.id,
-            expires_at=utcnow() + TIMEOUT,
+            expires_at=utcnow() + (ATTENDED if _holds_a_port(row, data.method) else TIMEOUT),
         )
         session.add(sign_in)
         session.flush()
@@ -119,6 +126,9 @@ def start(
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
+        elif found.sign_in is None and data.method != LoginMethod.WINDOW:
+            # A tool somebody added: nobody but its user can see who is signed in there, or sign in.
+            _done(session, ctx, sign_in, row, None, status=AccountStatus.UNKNOWN)
         elif data.method == LoginMethod.WINDOW:
             t.step("page", "等你在官方网页上登录")
             sign_in.state = SignInState.WAITING_BROWSER.value
@@ -155,7 +165,10 @@ def _account(
     """The login to sign in: the one named, another one of the same account, or a new account."""
     device_id = None
     if found.descriptor.kind != ProviderKind.API and data.method != LoginMethod.WINDOW:
-        device_id = _device(session, ctx, data.device_id or (old.device_id if old else None))
+        wanted = data.device_id or (old.device_id if old else None) or _home_of(session, ctx, found)
+        device_id = _device(session, ctx, wanted)
+        if found.id.startswith(custom_tool.PREFIX) and _home_of(session, ctx, found) != device_id:
+            raise Conflict("这个工具不在那台电脑上", code="tool_on_another_computer")
     row, belongs_to = None, old
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
@@ -184,6 +197,16 @@ def _account(
     row.device_id = device_id
     row.login_method = data.method.value
     return row
+
+
+def _home_of(session: Session, ctx: WorkspaceContext, found: Provider) -> uuid.UUID | None:
+    """The computer a tool was added to. The built-in ones may be on any."""
+    if not found.id.startswith(custom_tool.PREFIX):
+        return None
+    for device_id in devices.usable_by(session, ctx):
+        if any(tool.provider_id == found.id for tool in devices.custom_tools(session, device_id)):
+            return device_id
+    return None
 
 
 def _device(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID:
@@ -222,11 +245,26 @@ def _only_one_uses_the_original(
         )
 
 
-def _replace(session: Session, row: Account) -> None:
-    """One sign-in at a time per login: a new one ends the one before it."""
-    for before in session.scalars(
-        select(SignIn).where(SignIn.account_id == row.id, SignIn.state.not_in(_OVER))
-    ):
+def _holds_a_port(row: Account, method: LoginMethod) -> bool:
+    """The vendor's page answers to a fixed address of the computer, which one program at a time can have."""
+    return method == LoginMethod.BROWSER and row.device_id is not None
+
+
+def _replace(session: Session, ctx: WorkspaceContext, row: Account, method: LoginMethod) -> None:
+    """One sign-in at a time per login: a new one ends the one before it. In a browser it is one per
+    person, too: the official program answers on a fixed port, so theirs from before would be in the way."""
+    same = SignIn.account_id == row.id
+    if _holds_a_port(row, method):
+        same = or_(
+            same,
+            and_(
+                SignIn.started_by == ctx.user.id,
+                SignIn.device_id == row.device_id,
+                SignIn.provider == row.provider,
+                SignIn.method == method.value,
+            ),
+        )
+    for before in session.scalars(select(SignIn).where(same, SignIn.state.not_in(_OVER))):
         _tell_cancel(session, before)
         _finish(before, SignInState.CANCELLED, reason("sign_in_replaced"))
 
@@ -245,7 +283,18 @@ def _send(session: Session, sign_in: SignIn, row: Account, data: SignInCreate, b
         "sign_in_id": str(sign_in.id),
         "method": sign_in.method,
     }
+    if data.method == LoginMethod.BROWSER:
+        payload["place"] = _place(session, row, data, box).model_dump(mode="json")
     devices.send(session, row.device_id, "sign_in", payload, str(sign_in.id))
+
+
+def _place(session: Session, row: Account, data: SignInCreate, box: SecretBox) -> SignInPlace:
+    """Where the official page opens. The account's own window needs a way out that may be used now."""
+    if data.place != "builtin" or row.device_id is None:
+        return SignInPlace(browser=data.browser or "default")
+    owner = environments.Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id, row.owner_id)
+    device = devices.require_online(session, row.device_id)
+    return SignInPlace(page=environments.page_spec(session, box, owner, device))
 
 
 # ---------------------------------------------------------------- API keys
@@ -353,7 +402,13 @@ def get(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID) -> SignI
 
 
 def read(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID) -> SignInOut:
-    return _out(get(session, ctx, sign_in_id))
+    """How it goes. Asking also keeps it alive (``ATTENDED``), up to the end nobody can move."""
+    row = get(session, ctx, sign_in_id)
+    if row.state not in _OVER:
+        kept = min(utcnow() + ATTENDED, row.created_at + TIMEOUT)
+        if kept - row.expires_at > ATTENDED / 6:  # not a write for every question
+            row.expires_at = kept
+    return _out(row)
 
 
 def paste(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID, text: str) -> SignInOut:
@@ -473,6 +528,8 @@ def _done(
     sign_in: SignIn,
     row: Account,
     identity: Identity | None,
+    *,
+    status: AccountStatus = AccountStatus.OK,
 ) -> None:
     message: Reason | None = None
     first = row.draft
@@ -488,7 +545,7 @@ def _done(
         row.plan = identity.plan or row.plan
     if row.kind != ProviderKind.API and row.owner_id is None:
         row.owner_id = sign_in.started_by  # from before accounts had owners
-    service.set_status(session, row, AccountStatus.OK)
+    service.set_status(session, row, status)
     if first:
         message = service.joined(session, ctx, row, pool_id=sign_in.pool_id)
     if sign_in.seat_plan_id is not None and sign_in.started_by is not None:
@@ -532,17 +589,28 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
 def _finish(row: SignIn, state: SignInState, message: Reason | None) -> None:
     row.state, row.message, row.ended_at = state.value, message, utcnow()
     row.url = row.user_code = None  # of no use to anyone any more
-    failed = state == SignInState.FAILED
-    event(
-        "sign_in.end",
-        "登录成功" if state == SignInState.DONE else "登录结束",
-        reason=message,
-        level="error" if failed else "info",
-        state="failed" if failed else "ok",
-        workspace_id=row.workspace_id,
-        trace_id=row.trace_id,
-        refs={"account_id": row.account_id, "device_id": row.device_id},
-    )
+    session = object_session(row)
+    account = session.get(Account, row.account_id) if session is not None else None
+    name = account.name if account is not None else ""
+    more: dict[str, Any] = {
+        "reason": message,
+        "workspace_id": row.workspace_id,
+        "trace_id": row.trace_id,
+        "refs": {"account_id": row.account_id, "device_id": row.device_id},
+    }
+    if state == SignInState.DONE:
+        event("sign_in.done", f"「{name}」登录成功", params={"name": name}, state="ok", **more)
+    elif state == SignInState.CANCELLED:
+        event("sign_in.given_up", f"「{name}」的登录取消了", params={"name": name}, state="ok", **more)
+    else:
+        event(
+            "sign_in.failed",
+            f"「{name}」没有登录成功",
+            params={"name": name},
+            level="error",
+            state="failed",
+            **more,
+        )
 
 
 def sweep(session: Session, now: datetime) -> None:
@@ -593,6 +661,6 @@ def _out(row: SignIn) -> SignInOut:
         user_code=row.user_code,
         message=row.message,
         account_id=row.account_id,
-        expires_at=row.expires_at,
+        expires_at=row.created_at + TIMEOUT,
         trace_id=row.trace_id,
     )

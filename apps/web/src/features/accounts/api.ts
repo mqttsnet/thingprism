@@ -3,6 +3,9 @@ import { computed } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { remember } from '@/shared/lib/remember'
+
+import { ownVendor } from './vendors'
 
 /** One account at one vendor, with a login for each use it was signed in to. */
 export type Account = Schemas['AccountOut']
@@ -18,9 +21,16 @@ export type QuotaWindow = Schemas['QuotaWindow']
 /** Quotas are read by the server on its own schedule; the page looks for news this often. */
 const REFRESH_MS = 30_000
 
-export function fetchAccounts(workspaceId: string) {
-  return unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: inWorkspace(workspaceId) }))
+export async function fetchAccounts(workspaceId: string) {
+  const accounts = await unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: inWorkspace(workspaceId) }))
+  return accounts.map((account) => ownVendor(account, account.provider))
 }
+
+/** By the account's own id and by that of each login: pools and windows name a login. */
+const accountsById = remember(
+  (accounts: readonly Account[] | undefined): ReadonlyMap<string, Account> =>
+    new Map((accounts ?? []).flatMap((a) => [[a.id, a] as const, ...a.logins.map((l) => [l.account_id, a] as const)])),
+)
 
 export function useAccounts() {
   const workspaceId = useWorkspaceId()
@@ -29,10 +39,7 @@ export function useAccounts() {
     queryFn: () => fetchAccounts(workspaceId.value),
     refetchInterval: REFRESH_MS,
   })
-  /** By the account's own id and by that of each login: pools and windows name a login. */
-  const byId = computed(
-    () => new Map((query.data.value ?? []).flatMap((a) => [[a.id, a] as const, ...a.logins.map((l) => [l.account_id, a] as const)])),
-  )
+  const byId = computed(() => accountsById(query.data.value))
   return { ...query, byId }
 }
 

@@ -2,6 +2,7 @@ import { defineVendor } from '../vendor'
 
 export default defineVendor({
   id: 'claude',
+  installGuide: 'https://code.claude.com/docs/en/setup',
   paste: { question: 'claude.paste', placeholder: 'claude.code' },
   gateway: {
     name: 'Claude Code',

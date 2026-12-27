@@ -73,7 +73,7 @@ async function save() {
       <Icon v-else name="laptop" />
       <span class="words">
         <b>{{ place || t('accounts.region.noProxy') }}</b>
-        <span class="tp-sub">{{ exit ? t('accounts.region.fromExit', { ip: exit.ip }) : t('accounts.region.fromComputer') }}</span>
+        <span class="tp-sub">{{ exit ? t('accounts.region.fromExit', { ip: exit.ip ?? '' }) : t('accounts.region.fromComputer') }}</span>
       </span>
       <span class="tp-sub tp-number">{{ zoneClock(zone, now) }}</span>
     </div>

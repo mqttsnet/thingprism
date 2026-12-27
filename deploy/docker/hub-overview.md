@@ -4,9 +4,11 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet%2Fthingprism-181717?style=flat-square&logo=github)](https://github.com/mqttsnet/thingprism) ![Docker Pulls](https://img.shields.io/docker/pulls/mqttsnet/thingprism?style=flat-square&logo=docker&logoColor=white) ![Image Size](https://img.shields.io/docker/image-size/mqttsnet/thingprism/latest?style=flat-square&logo=docker&logoColor=white) ![Platforms](https://img.shields.io/badge/platform-linux%2Famd64%20%7C%20linux%2Farm64-2496ED?style=flat-square&logo=linux&logoColor=white) [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](https://github.com/mqttsnet/thingprism/blob/main/LICENSE)
 
-One place for all your AI accounts: see every quota, let account pools pick the right one, give each account its own proxy and space, open several windows at once, and offer one gateway to your other apps. Subscriptions of OpenAI (Codex) and Claude (Claude Code), and API keys of many vendors and compatible APIs.
+One place for all your AI accounts: see every quota, let account pools pick the right one, give each account its own proxy and space, open several windows at once, and offer one gateway to your other apps. Subscriptions of OpenAI (Codex) and Claude (Claude Code), the websites of many vendors, and API keys of many vendors and compatible APIs.
 
-Signing in is always done by the official programs. ThingPrism does not copy sign-ins between computers and does not record conversations.
+**This image is the server**: the gateway, API keys and the team, and the computers people connect to it. It contains none of the official tools, so accounts of Codex and Claude Code live on the computers of the people: install the [desktop app](https://github.com/mqttsnet/thingprism/releases/latest) there and connect it under **Settings → Computers → Connect a computer**. For the accounts on your own computer alone, the desktop app is all you need.
+
+Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers and does not record conversations.
 
 一个地方管好所有 AI 账号：额度一眼看清、号池自动选号、每个账号独立代理和空间、同时开多个窗口，再用一个网关接给其他应用。[中文说明见下方](#中文说明)。
 
@@ -24,7 +26,7 @@ Signing in is always done by the official programs. ThingPrism does not copy sig
 | `0.1` | The newest 0.1.x |
 | `latest` | The newest release |
 
-Every tag is built for `linux/amd64` and `linux/arm64` and includes Chromium. To keep exactly one build, pin a version or its digest (`mqttsnet/thingprism@sha256:…`). `docker inspect` shows the source commit in `THINGPRISM_COMMIT`.
+Every tag is built for `linux/amd64` and `linux/arm64`. To keep exactly one build, pin a version or its digest (`mqttsnet/thingprism@sha256:…`). `docker inspect` shows the source commit in `THINGPRISM_COMMIT`.
 
 ## Quick start (one person, SQLite)
 
@@ -93,9 +95,11 @@ Use ThingPrism only with accounts you own or are authorized to operate, and foll
 
 ThingPrism 是可自托管的 AI 账号中枢：在一个地方看清所有 AI 账号的额度，让号池自动选号，给每个账号配独立的代理和空间，同时开多个窗口，再用一个网关接给其他应用。支持 OpenAI（Codex）和 Claude（Claude Code）的订阅账号，以及各家和兼容接口的 API Key。
 
-登录始终由官方程序完成，不在电脑之间复制登录信息，也不记录对话内容。
+**这个镜像是服务器**：网关、API Key 和团队，以及大家连接上来的电脑。镜像里不带任何官方工具，Codex 和 Claude Code 的账号留在各人自己的电脑上：在那里安装[桌面版](https://github.com/mqttsnet/thingprism/releases/latest)，再用「设置 → 电脑 → 连接电脑」连上来。只管理自己电脑上的账号，装桌面版就够了。
 
-**标签**：`0.1.0`（发布后不再重新构建）、`0.1`（最新的 0.1.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`，内置 Chromium。
+登录始终在官方程序和官方网站里完成，不在电脑之间复制登录信息，也不记录对话内容。
+
+**标签**：`0.1.0`（发布后不再重新构建）、`0.1`（最新的 0.1.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`。
 
 **个人模式（SQLite）**：
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useTerminal } from '@/features/terminal/useTerminal'
 import { traceLog } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
@@ -16,6 +17,7 @@ import { useWindowForm } from '../windowForm'
 const props = defineProps<{ window: Instance }>()
 const actions = useWindowActions()
 const form = useWindowForm()
+const terminal = useTerminal()
 
 const open = computed(() => isOpen(props.window))
 const log = computed(() => (props.window.state === 'failed' ? traceLog(props.window.trace_id) : undefined))
@@ -30,7 +32,8 @@ const menu = computed<MenuAction[]>(() => [
 <template>
   <div class="buttons" @click.stop>
     <template v-if="open">
-      <IconButton icon="open" :label="t('windows.action.show')" accent @click="actions.focus(window)" />
+      <IconButton v-if="window.screen" icon="run" :label="t('terminal.look')" accent @click="terminal.open(window)" />
+      <IconButton icon="open" :label="t('windows.action.show')" :accent="!window.screen" @click="actions.focus(window)" />
       <IconButton icon="stop" :label="t('windows.action.stop')" @click="actions.stop(window)" />
     </template>
     <template v-else-if="window.state === 'failed'">

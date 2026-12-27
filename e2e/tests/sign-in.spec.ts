@@ -40,7 +40,7 @@ test('with GitHub: refused for a stranger, bound to the user with the same addre
   const user = await newUser()
   const viaGitHub = async (account: GitHubAccount, answer: 'Authorize' | 'Cancel' = 'Authorize') => {
     standIns.github.account = account
-    await page.getByRole('button', { name: '使用 GitHub 登录' }).click()
+    await page.getByRole('button', { name: '用 GitHub 登录' }).click()
     await expect(page.getByRole('heading', { name: 'Authorize ThingPrism' })).toBeVisible()
     await page.getByRole('link', { name: answer }).click()
   }
@@ -70,17 +70,18 @@ test('with a second step: an authenticator, and a recovery code once', async ({ 
   const me = await signInQuietly(page, user)
   await open(page, me, 'settings/security')
   const card = page.getByTestId('mfa-card')
-  await card.getByRole('button', { name: '开启两步验证' }).click()
-  const box = page.locator('.n-modal')
+  await card.getByRole('button', { name: '开启', exact: true }).click()
+  const box = dialog(page)
   await box.getByLabel('当前密码').fill(user.password)
   await box.getByRole('button', { name: '继续' }).click()
   const app = new Authenticator((await box.getByTestId('totp-secret').textContent())!.trim())
-  await box.getByLabel('验证码').fill(await app.next())
+  await box.getByLabel('验证码', { exact: true }).fill(await app.next())
   await box.getByRole('button', { name: '开启', exact: true }).click()
-  const recovery = await box.getByTestId('recovery-codes').locator('code').allTextContents()
-  expect(recovery).toHaveLength(10)
+  const codes = box.getByTestId('recovery-codes').locator('code')
+  await expect(codes).toHaveCount(10)
+  const recovery = await codes.allTextContents()
   await box.getByRole('button', { name: '我已保存' }).click()
-  await expect(card).toContainText('已开启')
+  await expect(card).toContainText('两步验证已开启')
 
   const enter = async (code: string) => {
     await page.locator('input[name=one-time-code], input[name=recovery-code]').fill(code)

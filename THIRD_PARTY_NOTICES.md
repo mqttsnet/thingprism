@@ -2,7 +2,11 @@
 
 ThingPrism is released under the [Apache License 2.0](LICENSE). It contains code, data and images adapted
 from the projects below. Libraries installed as dependencies keep their own licences, which come with
-them; this file lists only what was copied or adapted into this repository.
+them; this file lists only what was copied or adapted into this repository. One of them reaches a part of
+the system that people may want to know about: the desktop app asks for Touch ID or the password on macOS
+through [objc2-local-authentication](https://github.com/madsmtm/objc2) (Zlib, Apache-2.0 or MIT). The terminal
+in the page is drawn by [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), which is part of the built web
+app.
 
 | Project | Used for | Licence |
 | --- | --- | --- |

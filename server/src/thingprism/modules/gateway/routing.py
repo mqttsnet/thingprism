@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.errors import AppError
+from thingprism.core.reasons import reason as any_reason
 from thingprism.core.schemas import Reason
 from thingprism.integrations.llm import Protocol, Target
 from thingprism.integrations.providers.registry import registry
@@ -203,7 +204,7 @@ def _route(session: Session, box: SecretBox, caller: Caller, wanted: Wanted, off
     row = accounts.get(session, caller.workspace_id, offer.account_id)
     provider = registry.get(row.provider)
     if provider is None or provider.gateway is None:
-        raise AppError("这家供应商没有加载成功", code="provider_missing")
+        raise AppError.because(any_reason("provider_missing"))
     proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
     target = Target(
         vendor=provider.gateway.configured(row.options or {}),

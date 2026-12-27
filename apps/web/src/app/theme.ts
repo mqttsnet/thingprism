@@ -72,6 +72,9 @@ export const FLOW = {
   ink: '#11142D',
 } as const
 
+/** A code for a camera, and other things that look like paper in every theme. */
+export const PAPER = { ink: '#11142D', light: '#FFFFFF' } as const
+
 /** From risky to clean, left to right on the scale of an address's quality. */
 export const QUALITY_SCALE = ['#E2574C', '#F0A63A', '#8CC152', '#1FA97A'] as const
 

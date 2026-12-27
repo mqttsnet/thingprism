@@ -7,6 +7,7 @@ import Meter from '@/shared/ui/Meter.vue'
 import type { Account } from '../api'
 import { resetText, windowLabel, windowValue } from '../quota'
 import { meterColor, tableWindows } from '../state'
+import { isAdded } from '../vendors'
 
 /** What is left, one thin bar per window. Unknown is said in words, never drawn as empty. */
 const props = defineProps<{ account: Account; lowPercent: number; now: Date }>()
@@ -16,7 +17,7 @@ const windows = computed(() => tableWindows(props.account))
 
 <template>
   <span v-if="account.status === 'needs_login'" class="tp-sub">{{ t('accounts.quotaAfterSignIn') }}</span>
-  <span v-else-if="windows.length === 0" class="tp-sub">{{ t('quota.unknown') }}</span>
+  <span v-else-if="windows.length === 0" class="tp-sub">{{ isAdded(account.provider) ? '—' : t('quota.unknown') }}</span>
   <div v-else class="bars">
     <div v-for="window in windows" :key="window.kind" :title="resetText(window, now)">
       <span>{{ windowLabel(account.provider, window) }}</span>

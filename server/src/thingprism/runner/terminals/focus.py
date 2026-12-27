@@ -12,6 +12,7 @@ from collections.abc import Iterator
 
 import psutil
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import System
 
 SECONDS = 10.0
@@ -62,7 +63,7 @@ def bring_to_front(pid: int, system: System) -> bool:
 def _run(command: list[str]) -> str:
     try:
         done = subprocess.run(  # noqa: S603 - fixed programs, process numbers as arguments
-            command, capture_output=True, timeout=SECONDS, check=False, text=True
+            command, env=child_env(), capture_output=True, timeout=SECONDS, check=False, text=True
         )
     except (OSError, subprocess.TimeoutExpired):
         return ""

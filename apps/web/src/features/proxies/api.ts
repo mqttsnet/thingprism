@@ -3,6 +3,7 @@ import { computed, type Ref } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { rememberById } from '@/shared/lib/remember'
 
 export type Proxy = Schemas['ProxyOut']
 export type ProxyExit = Schemas['ProxyExit']
@@ -20,6 +21,8 @@ export function fetchProxies(workspaceId: string) {
   return unwrap(api.GET('/api/workspaces/{workspace_id}/proxies', { params: inWorkspace(workspaceId) }))
 }
 
+const proxiesById = rememberById<Proxy>()
+
 export function useProxies() {
   const workspaceId = useWorkspaceId()
   const query = useQuery({
@@ -27,7 +30,7 @@ export function useProxies() {
     queryFn: () => fetchProxies(workspaceId.value),
     refetchInterval: (q) => (q.state.data?.some((p) => p.state === 'unknown') ? CHECKING_MS : REFRESH_MS),
   })
-  const byId = computed(() => new Map((query.data.value ?? []).map((p) => [p.id, p])))
+  const byId = computed(() => proxiesById(query.data.value))
   return { ...query, byId }
 }
 

@@ -15,7 +15,10 @@ export type SignupLinkIn = Schemas['SignupLinkIn']
 export type AdminWorkspace = Schemas['AdminWorkspace']
 export type WorkspacePlan = Schemas['WorkspacePlan']
 
+export type SecurityGroup = Schemas['SecurityGroup']
+
 export const USERS_PER_PAGE = 50
+export const SECURITY_PER_PAGE = 50
 export const WORKSPACES_PER_PAGE = 50
 
 export interface UserFilter {
@@ -121,3 +124,20 @@ export const putRegistration = (body: RegistrationSettings) =>
   unwrap(api.PUT('/api/admin/system/registration', { body }))
 
 export const sendTestMail = () => unwrap(api.POST('/api/admin/system/mail-test'))
+
+// ---------------------------------------------------------------- security log
+
+export function useSecurityLog(filter: MaybeRefOrGetter<{ group?: SecurityGroup; failures: boolean; ip: string; page: number }>) {
+  return useQuery({
+    queryKey: computed(() => ['security-events', toValue(filter)]),
+    queryFn: () => {
+      const { group, failures, ip, page } = toValue(filter)
+      return unwrap(
+        api.GET('/api/admin/security-events', {
+          params: { query: { group, failures: failures || undefined, ip: ip || undefined, limit: SECURITY_PER_PAGE, offset: page * SECURITY_PER_PAGE } },
+        }),
+      )
+    },
+    placeholderData: keepPreviousData,
+  })
+}

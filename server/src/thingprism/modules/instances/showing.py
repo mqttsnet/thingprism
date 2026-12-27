@@ -46,7 +46,11 @@ def out(
     usable: Collection[uuid.UUID],
     now: datetime,
     until: datetime | None = None,
+    *,
+    theirs: bool = False,
 ) -> InstanceOut:
+    """``theirs``: it runs with another member's own account. That there is a window is no secret, since it
+    takes up the computer; with which account, where and on what they work is."""
     device = devices.get(row.device_id) if row.device_id is not None else None
     state: InstanceState = row.state  # type: ignore[assignment]
     why = Reason.model_validate(row.state_reason) if row.state_reason else None
@@ -55,31 +59,33 @@ def out(
         state, why = "unknown", reason("device_offline", name=device.name if device else "?")
     return InstanceOut(
         id=row.id,
-        name=row.name,
+        name="" if theirs else row.name,
         provider=row.provider,
         device_id=row.device_id,
-        working_dir=row.working_dir,
+        working_dir="" if theirs else row.working_dir,
         temporary=row.temporary,
         temporary_until=until,
         open_mode=row.open_mode,  # type: ignore[arg-type]
         space=row.space,  # type: ignore[arg-type]
         copy_from=row.copy_from,
-        account_id=row.account_id,
-        pool_id=row.pool_id,
-        active_account_id=row.active_account_id,
-        proxy_id=row.proxy_id,
-        args=row.args,
+        account_id=None if theirs else row.account_id,
+        pool_id=None if theirs else row.pool_id,
+        active_account_id=None if theirs else row.active_account_id,
+        proxy_id=None if theirs else row.proxy_id,
+        args="" if theirs else row.args,
         terminal=row.terminal,
         share=row.share,
         state=state,
+        screen=row.screen and not theirs and state in ("running", "waiting"),
         state_since=row.state_since,
-        state_reason=why,
-        fix=fix_for(why.code) if why is not None else None,
+        state_reason=None if theirs else why,
+        fix=fix_for(why.code) if why is not None and not theirs else None,
         verified=row.verified,
-        conversation_id=row.conversation_id,
+        conversation_id=None if theirs else row.conversation_id,
         started_at=row.started_at,
         last_used_at=row.last_used_at,
         created_at=row.created_at,
-        mine=row.device_id is None or row.device_id in usable,
-        trace_id=row.trace_id,
+        mine=not theirs and (row.device_id is None or row.device_id in usable),
+        theirs=theirs,
+        trace_id=None if theirs else row.trace_id,
     )

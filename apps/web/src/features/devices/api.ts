@@ -3,12 +3,13 @@ import { computed } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { rememberById } from '@/shared/lib/remember'
 
 export type Device = Schemas['DeviceOut']
-export type DeviceRoute = Schemas['DeviceRoute']
 export type DeviceAllow = Schemas['DeviceAllow']
-export type RouteKind = DeviceRoute['kind']
 type OpenMode = Schemas['ToolPath']['mode']
+
+const devicesById = rememberById<Device>()
 
 export function useDevices() {
   const workspaceId = useWorkspaceId()
@@ -17,7 +18,7 @@ export function useDevices() {
     queryFn: () => fetchDevices(workspaceId.value),
     refetchInterval: 20_000,
   })
-  const byId = computed(() => new Map((query.data.value ?? []).map((d) => [d.id, d])))
+  const byId = computed(() => devicesById(query.data.value))
   /** The computer the app runs on, when it runs on one. */
   const own = computed(() => query.data.value?.find((d) => d.is_this))
   return { ...query, byId, own }

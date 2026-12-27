@@ -1,14 +1,14 @@
 <script setup lang="ts">
+import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
-import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
 import type { Device } from '../api'
 import { may } from '../rights'
-import { deviceIcon, ROUTE_ICONS, routeText } from '../routesText'
+import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
 import ToolIcons from './ToolIcons.vue'
 
@@ -20,7 +20,7 @@ const actions = useDeviceActions()
 /** Of somebody else's computer that is not shared, only its name is known. */
 const about = (d: Device, now: Date) =>
   [
-    d.online ? d.os : d.last_seen_at ? t('devices.offlineSince', { when: sinceText(d.last_seen_at, now) }) : t('devices.offline'),
+    d.problem ? reasonText(d.problem) : d.online ? d.os : d.last_seen_at ? t('devices.offlineSince', { when: sinceText(d.last_seen_at, now) }) : t('devices.offline'),
     d.accounts ? t('accounts.accountsCount', { count: d.accounts }) : '',
   ]
     .filter(Boolean)
@@ -36,13 +36,12 @@ const about = (d: Device, now: Date) =>
             <Tile :icon="deviceIcon(device)" />
             <span class="words">
               <b class="tp-strong tp-ellipsis">{{ device.name }}</b>
-              <span class="tp-sub about"><StatusDot :tone="device.online ? 'ok' : 'off'" />{{ about(device, now) }}</span>
+              <span class="tp-sub about"><StatusDot :tone="device.problem ? 'warn' : device.online ? 'ok' : 'off'" />{{ about(device, now) }}</span>
             </span>
           </button>
         </td>
         <td class="col-mid tp-sub">
-          <span v-if="device.online && device.route" class="route"><Icon :name="ROUTE_ICONS[device.route]" :size="16" />{{ routeText(device) }}</span>
-          <template v-else>{{ device.online ? '' : t('devices.unreachable') }}</template>
+          {{ device.is_this ? t('devices.thisOne') : device.online ? '' : t('devices.unreachable') }}
         </td>
         <td class="col-low"><ToolIcons :device="device" /></td>
         <td class="cell-actions">
@@ -70,8 +69,7 @@ const about = (d: Device, now: Date) =>
   min-width: 0;
 }
 
-.about,
-.route {
+.about {
   display: flex;
   align-items: center;
   gap: 7px;

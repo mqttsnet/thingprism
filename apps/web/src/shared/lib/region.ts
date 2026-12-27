@@ -93,7 +93,9 @@ export function cityName(zone: string): string {
 
 export function zoneText(zone: string, at: Date): string {
   const offset = zoneOffset(zone, at)
-  return offset === null ? zone : `${cityName(zone)} ${offsetText(offset)}`
+  if (offset === null) return zone
+  // UTC is no city: its name would only be said twice.
+  return ['UTC', 'Etc/UTC', 'GMT'].includes(zone) ? offsetText(offset) : `${cityName(zone)} ${offsetText(offset)}`
 }
 
 /** The clock on the wall there, with 昨天 or 明天 when it is another day than here. */

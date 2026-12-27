@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 import { type Page } from '@playwright/test'
 
-import { ADMIN, expect, fillSignIn, open, signInQuietly, type StandIns, test } from './support'
+import { ADMIN, dialog, expect, fillSignIn, open, signInQuietly, type StandIns, test } from './support'
 
 const HOME = /\/w\/[0-9a-f-]{36}\/overview$/
 
@@ -24,20 +24,22 @@ async function signUp(page: Page, standIns: StandIns, user: ReturnType<typeof so
   await page.locator('button[type=submit]').click()
 }
 
-test('closed until the super admin opens it; then a new user waits for approval', async ({ page, standIns, browser }) => {
+test('closed until the super admin opens it; then a new user waits for approval', async ({ page, admin, standIns, browser }) => {
   await page.goto('/register')
   await expect(page.getByText('暂未开放注册')).toBeVisible()
 
   const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, locale: 'zh-CN' })
   const office = await context.newPage()
   const boss = await signInQuietly(office, ADMIN)
-  await open(office, boss, 'settings/registration')
+  await open(office, boss, 'settings/admin?tab=registration')
   const settings = office.getByTestId('registration-settings')
-  await settings.getByText('开放注册', { exact: true }).click()
-  await settings.getByRole('switch', { name: '注册后需要管理员审核' }).click()
-  await settings.getByLabel('限定邮箱域名').fill('e2e.test')
-  await settings.getByRole('button', { name: '保存' }).click()
-  await expect(office.getByText('已保存：开放注册')).toBeVisible()
+  await settings.getByRole('radio', { name: '开放' }).click()
+  await settings.getByRole('switch', { name: '注册后要管理员通过' }).click()
+  await settings.getByRole('button', { name: '更改' }).click()
+  await dialog(office).getByRole('textbox').fill('e2e.test')
+  await dialog(office).getByRole('button').last().click()
+  await expect(settings).toContainText('@e2e.test')
+  await expect.poll(() => admin.get('/register')).toMatchObject({ mode: 'open', approval: true, domains: ['e2e.test'] })
 
   await test.step('an address of another domain gets no code', async () => {
     await page.goto('/register')
@@ -54,17 +56,19 @@ test('closed until the super admin opens it; then a new user waits for approval'
   await fillSignIn(page, user)
   await expect(page.getByText('账号正在等待管理员审核')).toBeVisible()
 
-  await open(office, boss, 'settings/users')
-  await office.getByRole('textbox', { name: '搜索用户' }).fill(user.email)
-  const row = office.getByTestId('user-row').filter({ hasText: user.email })
+  await open(office, boss, 'settings/admin?tab=users')
+  await office.getByRole('searchbox', { name: '搜索用户' }).fill(user.email)
+  const row = office.locator(`[data-testid=user-row][data-email="${user.email}"]`)
+  await expect(row, 'who decides sees the whole address').toContainText(user.email)
   await row.getByRole('button', { name: '通过' }).click()
   await expect(row).not.toContainText('待审核')
   await fillSignIn(page, user)
   await expect(page).toHaveURL(HOME)
 
   await test.step('turned off, they are signed out and stay out', async () => {
-    await row.getByRole('button', { name: '停用' }).click()
-    await office.getByRole('button', { name: '确认' }).click()
+    await row.getByRole('button', { name: `${user.name} 的更多操作` }).click()
+    await office.getByRole('menuitem', { name: '停用' }).click()
+    await dialog(office).getByRole('button', { name: '停用' }).click()
     await expect(row).toContainText('已停用')
     await page.reload()
     await expect(page).toHaveURL(/\/login/)

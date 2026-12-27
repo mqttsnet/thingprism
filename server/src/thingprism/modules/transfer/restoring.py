@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Identity, LoginMethod, Provider, ProviderKind
@@ -26,8 +27,8 @@ from thingprism.modules.proxies.schemas import ProxyIn, ProxyUpdate
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import comparing
-from .content import Account, Content, Login, Place, Pool, Proxy
+from . import comparing, moving
+from .content import Account, Login, Opened, Place, Pool, Proxy
 from .reasons import reason
 from .schemas import IfHere, TransferImport, TransferSkipped
 
@@ -38,6 +39,8 @@ class Restored:
     updated: list[uuid.UUID] = field(default_factory=list)
     skipped: list[TransferSkipped] = field(default_factory=list)
     to_sign_in: list[uuid.UUID] = field(default_factory=list)
+    arriving: list[uuid.UUID] = field(default_factory=list)
+    """Their sign-in came along; their computer is putting it into place."""
     not_in_pool: list[str] = field(default_factory=list)
     proxies: list[uuid.UUID] = field(default_factory=list)
     """New ones, to be checked."""
@@ -55,19 +58,25 @@ class _Work:
 
 
 def restore(
-    session: Session, ctx: WorkspaceContext, box: SecretBox, content: Content, data: TransferImport
+    session: Session, ctx: WorkspaceContext, box: SecretBox, opened: Opened, data: TransferImport
 ) -> Restored:
+    content = opened.content
     choices: dict[str, IfHere] = {c.key: c.if_here for c in data.accounts}
     chosen = [a for a in content.accounts if a.key in choices]
     if not chosen:
         raise Conflict.because(reason("transfer_nothing_chosen"))
-    work = _Work(session, ctx, box, _device(session, ctx, data.device_id, chosen))
+    device_id = _device(session, ctx, data.device_id)
+    now = utcnow()
+    coming = sum(opened.carried(login, now) is not None for a in chosen for login in a.logins)
+    # First of all, because the computer answers only after a commit.
+    door = moving.open_door(session, ctx, device_id, coming) if coming else None
+    work = _Work(session, ctx, box, device_id)
     here = comparing.accounts_here(session, ctx, box, chosen)
     wanted = [a for a in chosen if _wanted(work, a, choices[a.key], here.get(a.key))]
     if data.proxy == "own":
         ways = _proxies(work, content.proxies, {a.proxy for a in wanted if a.proxy})
     else:
-        ways = dict.fromkeys({a.proxy for a in wanted}, proxies.get(session, ctx.workspace_id, data.proxy).id)
+        ways = dict.fromkeys({a.proxy for a in wanted}, proxies.visible(session, ctx, data.proxy).id)
     for account in wanted:
         existing = here.get(account.key) if choices[account.key] == "replace" else None
         before = dict(work.rows)
@@ -84,9 +93,11 @@ def restore(
             first = accounts.logins(session, work.rows[_supported(account)[0].key], ctx)[0]
             (work.done.updated if existing is not None else work.done.added).append(first.id)
     _pools(work, content.pools, wanted)
-    for row in work.rows.values():
+    logins = {login.key: login for a in wanted for login in a.logins}
+    for key, row in work.rows.items():
         if row.status == AccountStatus.NEEDS_LOGIN:
-            work.done.to_sign_in.append(row.id)
+            came = door is not None and _take_in(work, door, opened, logins[key], row)
+            (work.done.arriving if came else work.done.to_sign_in).append(row.id)
     if work.done.added or work.done.updated:
         audit.record(
             session,
@@ -103,9 +114,7 @@ def restore(
     return work.done
 
 
-def _device(
-    session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None, chosen: Sequence[Account]
-) -> uuid.UUID | None:
+def _device(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID | None:
     """Where the tools will be signed in. Without a computer it is asked for at the first sign-in."""
     if device_id is None:
         local = devices.local(session, ctx.workspace_id)
@@ -270,6 +279,17 @@ def _method(found: Provider, before: LoginMethod) -> LoginMethod:
     computer's own directory."""
     offered = [m for m in found.descriptor.login_methods if m is not LoginMethod.EXISTING]
     return before if before in offered else offered[0] if offered else before
+
+
+def _take_in(work: _Work, door: moving.Door, opened: Opened, login: Login, row: accounts.Account) -> bool:
+    sealed = opened.carried(login, utcnow())
+    if sealed is None or login.sign_in is None or row.device_id != door.device_id:
+        return False
+    try:
+        with work.session.begin_nested():
+            return moving.take_in(work.session, work.box, door, row, login.sign_in, sealed)
+    except AppError:  # its proxy is down, for example: the account is there, and can be signed in later
+        return False
 
 
 # ------------------------------------------------------------------ pools

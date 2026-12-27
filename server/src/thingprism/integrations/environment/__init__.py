@@ -12,7 +12,16 @@ place that differs from the real one is never reported.
 Pure: no database, no clock, no network. ``runner/environments`` opens the windows.
 """
 
-from .engines import Applies, Engine, System, applies, choose
+from .engines import Applies, Engine, System, applies, choose, measured_tight
 from .settings import EnvironmentSettings, WindowSettings
 
-__all__ = ["Applies", "Engine", "EnvironmentSettings", "System", "WindowSettings", "applies", "choose"]
+__all__ = [
+    "Applies",
+    "Engine",
+    "EnvironmentSettings",
+    "System",
+    "WindowSettings",
+    "applies",
+    "choose",
+    "measured_tight",
+]

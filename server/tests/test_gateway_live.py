@@ -14,7 +14,7 @@ from thingprism.core import live
 from thingprism.core.schemas import TokenCount
 from thingprism.modules.activity.schemas import AnswerEvent
 from thingprism.modules.gateway import telling
-from thingprism.modules.gateway.telling import READ, TELLING
+from thingprism.modules.gateway.telling import MANAGE, TELLING
 
 from .llm_fakes import CHAT_USAGE, Script, chat_stream
 from .test_gateway import OPENAI, ROUTER, Desk, desk, vendors
@@ -83,7 +83,7 @@ def test_the_steps_of_a_request(desk: Desk, told: list[live.Told]) -> None:
     assert asks.at <= speaks.at <= ends.at and ends.tokens.total == 120 and ends.ok and ends.answers == 1
     assert (rests.source.state, rests.source.minute_tokens) == ("idle", 120)
     assert {(one.permission, one.workspace_id) for one in told if one.event in events} == {
-        (READ, desk.hub.ws)
+        (MANAGE, desk.hub.ws)
     }
     text = "".join(one.event.model_dump_json() for one in told)
     assert "geheime" not in text and app["key"] not in text

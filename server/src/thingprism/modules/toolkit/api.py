@@ -1,8 +1,10 @@
+import html
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
+from fastapi.responses import HTMLResponse
 
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import ERROR_RESPONSES
@@ -21,6 +23,7 @@ from .schemas import (
     ToolkitItemUpdate,
     ToolkitKind,
     ToolkitPreview,
+    ToolkitSignInOut,
     ToolkitSourceIn,
     ToolkitSourceOut,
     ToolkitSwitch,
@@ -34,6 +37,15 @@ router = APIRouter(
     responses=ERROR_RESPONSES,
     dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
 )
+returning = APIRouter(prefix="/api/toolkit", tags=["toolkit"])
+"""Where a browser comes back to. Its secret is in the address (``sign_ins``)."""
+
+_PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{title} · ThingPrism</title>
+<meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">
+<body style="font:16px/1.6 system-ui;display:grid;place-content:center;min-height:90vh;text-align:center">
+<h1 style="font-size:22px;margin:0">{title}</h1><p>{text}</p><p lang="en" style="opacity:.7">{english}</p>
+"""
+
 Reader = Annotated[WorkspaceContext, Depends(require_permission("toolkit.read"))]
 User = Annotated[WorkspaceContext, Depends(require_permission("toolkit.manage"))]
 
@@ -141,6 +153,33 @@ def renew(item_id: uuid.UUID, ctx: User, session: DB, transport: Transport) -> T
 def test(item_id: uuid.UUID, ctx: User, session: DB, device_id: uuid.UUID | None = None) -> ToolkitItemOut:
     """Start or call an MCP server once and list what it can do."""
     return service.test(session, ctx, item_id, device_id)
+
+
+@router.post("/{item_id}/sign-in", operation_id="signInToToolkitItem")
+def sign_in(item_id: uuid.UUID, ctx: User, session: DB, request: Request) -> ToolkitSignInOut:
+    """Sign ThingPrism in at an MCP server that asks for it. This sign-in is for reading which tools it
+    has and for offering it through the gateway; the official tools sign in themselves."""
+    base = request.app.state.settings.public_url or str(request.base_url)
+    return service.sign_in(session, ctx, item_id, base)
+
+
+@router.delete("/{item_id}/sign-in", operation_id="signOutOfToolkitItem")
+def sign_out(item_id: uuid.UUID, ctx: User, session: DB) -> ToolkitItemOut:
+    return service.sign_out(session, ctx, item_id)
+
+
+@returning.get("/sign-in", include_in_schema=False)
+def came_back(request: Request) -> HTMLResponse:
+    """The browser, back from the server's own page. Perhaps nobody is signed in to ThingPrism in it, so
+    it learns only whether it worked."""
+    why = service.came_back(request.app.state.session_factory, dict(request.query_params))
+    title, text, english = (
+        ("登录完成", "可以关闭这个页面，回到 ThingPrism。", "Signed in. You can close this page.")
+        if why is None
+        else ("没有登录成功", why.text, "The sign-in did not work. Go back to ThingPrism and try again.")
+    )
+    page = _PAGE.format(title=html.escape(title), text=html.escape(text), english=html.escape(english))
+    return HTMLResponse(page, 200 if why is None else 400, {"Cache-Control": "no-store"})
 
 
 @router.post("/{item_id}/unify", operation_id="unifyToolkitItem")

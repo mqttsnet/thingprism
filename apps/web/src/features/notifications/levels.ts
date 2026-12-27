@@ -2,6 +2,9 @@ import type { Tone } from '@/shared/ui/StatusDot.vue'
 
 import type { Category, NotificationLevel } from './api'
 
+/** What the ids of cards about a notification begin with. */
+export const CARD = 'notification:'
+
 /** What a notification is about, as an icon. */
 export const CATEGORY_ICONS: Record<Category, string> = {
   waiting: 'run',

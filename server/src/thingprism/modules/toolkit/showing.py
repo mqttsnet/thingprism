@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.registry import registry
 
+from . import sign_ins
 from .models import ToolkitDevice, ToolkitItem, ToolkitSettings, ToolkitState
 from .schemas import (
     ToolkitItemDetail,
@@ -39,9 +40,15 @@ def origin(code: str) -> ToolkitOrigin:
 
 
 def listed(
-    session: Session, workspace_id: uuid.UUID, device_id: uuid.UUID, kind: ToolkitKind | None = None
+    session: Session,
+    workspace_id: uuid.UUID,
+    device_id: uuid.UUID,
+    kind: ToolkitKind | None = None,
+    *,
+    team: bool = True,
 ) -> list[ToolkitItem]:
-    """What is on this computer, and what the workspace has besides."""
+    """What is on this computer, and what the workspace has besides. ``team``: whether this member was
+    given the workspace's own."""
     query = select(ToolkitItem).where(
         ToolkitItem.workspace_id == workspace_id,
         or_(ToolkitItem.device_id == device_id, ToolkitItem.device_id.is_(None)),
@@ -54,7 +61,7 @@ def listed(
     shown = [
         row
         for row in rows
-        if (row.device_id is not None or (row.kind, row.name.lower()) not in here)
+        if (row.device_id is not None or (team and (row.kind, row.name.lower()) not in here))
         and row.source not in hidden
     ]
     return sorted(shown, key=lambda row: (_KIND_ORDER.get(row.kind, 9), row.name.lower()))
@@ -75,10 +82,11 @@ def states_of(session: Session, rows: Sequence[ToolkitItem]) -> dict[uuid.UUID, 
 
 def items(session: Session, rows: Sequence[ToolkitItem]) -> list[ToolkitItemOut]:
     states = states_of(session, rows)
-    return [item(row, states.get(row.id, [])) for row in rows]
+    ours = sign_ins.signed_in(session, [row.id for row in rows if row.kind == "mcp"])
+    return [item(row, states.get(row.id, []), signed_in=row.id in ours) for row in rows]
 
 
-def item(row: ToolkitItem, states: Sequence[ToolkitState]) -> ToolkitItemOut:
+def item(row: ToolkitItem, states: Sequence[ToolkitState], *, signed_in: bool = False) -> ToolkitItemOut:
     order = {provider.id: place for place, provider in enumerate(registry.all())}
     on = sorted((s for s in states if s.enabled), key=lambda s: order.get(s.provider, 99))
     differs = next((s.provider for s in on if s.differs), None)
@@ -106,6 +114,7 @@ def item(row: ToolkitItem, states: Sequence[ToolkitState]) -> ToolkitItemOut:
         scripts=len(row.script_files),
         public=row.public,
         builtin=False,
+        signed_in=signed_in,
         on_device=row.device_id is not None,
     )
 

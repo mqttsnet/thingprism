@@ -92,6 +92,11 @@ class AddressRule:
             self._check(ipaddress.ip_address(value))
         return found
 
+    def is_own(self, host: str, port: int) -> bool:
+        """Whether a name leads only into the own network. Blocks; raises ``AddressRefused``."""
+        found = [ipaddress.ip_address(value) for value in self.addresses(host, port)]
+        return all(any(meant in network for meant in _meant(a) for network in OWN) for a in found)
+
     def _check(self, address: Address) -> None:
         for meant in _meant(address):
             if any(meant in network for network in NEVER):

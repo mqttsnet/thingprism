@@ -577,12 +577,15 @@ def test_an_answer_without_end_is_cut_off(
 ) -> None:
     from thingprism.integrations.toolkit import client as mcp_client
 
+    # Before it starts: who reads its output waits with the limit of that moment.
+    monkeypatch.setattr(mcp_client, "MAX_ANSWER", 100_000)
     hub.computer()
     _publish(hub)
     app = Client(hub.app, None, _app_key(hub))
     _said(app, "notes__read", page="a")
-    monkeypatch.setattr(mcp_client, "MAX_ANSWER", 100_000)
+    began = time.monotonic()
     assert app.refusal("notes__read", page="flood") == "mcp_server_failed"
+    assert time.monotonic() - began < 20  # because it is too long, not because its time is over
     for held in servers._open.values():
         held.failed_at = None
     assert _said(app, "notes__read", page="a")  # started again, and in order

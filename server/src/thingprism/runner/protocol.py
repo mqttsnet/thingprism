@@ -4,7 +4,8 @@ The server decides, the runner acts. It asks for commands (``Ask`` -> ``Work``),
 with one or more ``CommandResult`` (a sign-in reports every step; the last has ``final``), and sends
 ``Happened`` for what nobody asked about: a window was closed, a conversation went idle, a line for
 the log. Commands may be delivered twice when an answer is lost, so each has an id and the runner
-does nothing twice. No token of a sign-in is ever part of a message.
+does nothing twice. No token of a sign-in is ever part of a message;
+when its owner moves a sign-in to another computer, it passes through here sealed (``moving``).
 """
 
 import enum
@@ -30,6 +31,11 @@ class Kind(enum.StrEnum):
     SIGN_IN = "sign_in"
     SIGN_IN_PASTE = "sign_in_paste"
     SIGN_IN_CANCEL = "sign_in_cancel"
+    SIGN_IN_PACK = "sign_in_pack"
+    SIGN_IN_DROP = "sign_in_drop"
+    SIGN_IN_BACK = "sign_in_back"
+    SIGN_IN_KEY = "sign_in_key"
+    SIGN_IN_UNPACK = "sign_in_unpack"
     LAUNCH = "launch"
     SWITCH = "switch"
     STOP = "stop"
@@ -47,6 +53,8 @@ class Kind(enum.StrEnum):
     TOOLKIT_SCAN = "toolkit_scan"
     TOOLKIT_APPLY = "toolkit_apply"
     PROXY_CHECK = "proxy_check"
+    SCREEN_OPEN = "screen_open"
+    """Somebody wants to see a window: connect its screen to the server under the given number."""
     CUSTOM_CHECK = "custom_check"
     """Look for the program of a tool the user wants to add."""
     PAGE_OPEN = "page_open"
@@ -132,6 +140,7 @@ class RunState(BaseModel):
     ended_at: datetime | None = None
     exit_code: int | None = None
     working_dir: str | None = None
+    screen: bool = False
     conversation_id: str | None = None
     activity: Activity = Activity.UNKNOWN
     verified: bool = False
@@ -166,6 +175,8 @@ class Hello(BaseModel):
     os: str = Field(max_length=80)
     session_id: uuid.UUID
     """New with every start of the runner."""
+    clock: datetime | None = None
+    """What time it is there. Nothing here depends on it being right, see ``modules/devices/clocks.py``."""
     addresses: list[dict[str, str]] = Field(default_factory=list, max_length=32)
     runs: list[RunState] = Field(default_factory=list)
     """Windows found again after a restart."""

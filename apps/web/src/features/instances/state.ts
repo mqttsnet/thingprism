@@ -26,4 +26,7 @@ export const isOpen = ({ state }: WithState) => state === 'running' || state ===
 /** Whether stopping it would end something. */
 export const isLive = (instance: WithState) => isOpen(instance) || isBusy(instance)
 
+/** Of a window with somebody else's own account only the tool and its state are known: worth a row while it runs. */
+export const isWorthShowing = (window: WithState & { theirs: boolean }) => !window.theirs || isLive(window)
+
 export const SPACES: readonly Space[] = ['new', 'copy', 'original']

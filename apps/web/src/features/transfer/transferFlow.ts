@@ -9,6 +9,8 @@ export const useTransferFlow = defineStore('transfer-flow', () => {
   /** Accounts to export, by the id of the account or of one of its logins; null: nothing is exported. */
   const exporting = shallowRef<readonly string[] | null>(null)
   const importing = shallowRef(false)
+  /** A move to go on with: fetch the file again, say that it works over there, or take it back. */
+  const moving = shallowRef<string | null>(null)
   let onDone: (() => void) | undefined
 
   /** `done` runs once the file is written: a selection has then done its work. */
@@ -29,6 +31,8 @@ export const useTransferFlow = defineStore('transfer-flow', () => {
 
   const openImport = () => void (importing.value = true)
   const closeImport = () => void (importing.value = false)
+  const openMove = (id: string) => void (moving.value = id)
+  const closeMove = () => void (moving.value = null)
 
-  return { exporting, importing, openExport, exported, closeExport, openImport, closeImport }
+  return { exporting, importing, moving, openExport, exported, closeExport, openImport, closeImport, openMove, closeMove }
 })

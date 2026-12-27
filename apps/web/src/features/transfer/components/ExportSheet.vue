@@ -5,17 +5,20 @@ import { useAccounts, type Account } from '@/features/accounts/api'
 import { localeOf, timezoneOf } from '@/features/accounts/region'
 import { useVendors } from '@/features/accounts/vendors'
 import { useProxies } from '@/features/proxies/api'
-import { attempt } from '@/shared/api/attempt'
+import { attempt, reportError } from '@/shared/api/attempt'
+import { ApiError, errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
 import { saveFile } from '@/shared/lib/download'
 import { languageText, zoneText } from '@/shared/lib/region'
+import RadioList from '@/shared/ui/RadioList.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useTransferApi } from '../api'
-import { PASSWORD_LEAST } from '../state'
+import { exportName } from '../saveMove'
+import { PASSWORD_LEAST, USE_DAYS } from '../state'
 import { useTransferFlow } from '../transferFlow'
 import PasswordField from './PasswordField.vue'
 
@@ -24,7 +27,7 @@ const flow = useTransferFlow()
 const api = useTransferApi()
 const accounts = useAccounts()
 const proxies = useProxies()
-const { vendorIcon } = useVendors()
+const { vendorIcon, providerById } = useVendors()
 
 const open = computed({ get: () => flow.exporting !== null, set: (is) => is || flow.closeExport() })
 /** Two logins of one account are one account. */
@@ -32,14 +35,26 @@ const list = computed<Account[]>(() => [
   ...new Set((flow.exporting ?? []).flatMap((id) => accounts.byId.value.get(id) ?? [])),
 ])
 
+/** Only what works here now can be moved, and only by tools that take it on another computer. */
+const canMove = computed(() =>
+  list.value.some((a) => a.logins.some((l) => l.status === 'ok' && providerById.value.get(l.provider)?.supports.includes('move'))),
+)
+const signIns = ref<'stay' | 'move'>('stay')
+const ways = computed(() =>
+  (['stay', 'move'] as const).map((value) => ({ value, label: t(`transfer.export.${value}`), hint: t(`transfer.export.${value}Hint`) })),
+)
 const password = ref('')
+const myPassword = ref('')
+const myError = ref<string | null>(null)
 const error = ref<string | null>(null)
 const busy = ref(false)
 watch(open, () => {
-  password.value = ''
-  error.value = null
+  signIns.value = 'stay'
+  password.value = myPassword.value = ''
+  error.value = myError.value = null
 })
 watch(password, () => (error.value = null))
+watch(myPassword, () => (myError.value = null))
 
 function lineOf(account: Account): string {
   const proxy = account.proxy_id ? proxies.byId.value.get(account.proxy_id) : undefined
@@ -52,15 +67,29 @@ async function run() {
     error.value = t('transfer.export.passwordHint', { least: PASSWORD_LEAST })
     return
   }
+  if (signIns.value === 'move') return move()
   const count = list.value.length
   busy.value = true
   const file = await attempt(api.exportFile({ ids: list.value.map((a) => a.id), password: password.value }), t('common.failed'))
   busy.value = false
   if (!file) return
-  const date = new Date().toISOString().slice(0, 10)
-  saveFile(`${t('transfer.export.fileName', { date })}.tpx`, file.value)
+  saveFile(exportName(), file.value)
   toastDone(t('transfer.export.done', { count }))
   flow.exported()
+}
+
+/** The computers set the sign-ins aside; the other dialog goes on from there. */
+async function move() {
+  busy.value = true
+  try {
+    const started = await api.startMove({ ids: list.value.map((a) => a.id), password: password.value, my_password: myPassword.value })
+    flow.exported()
+    flow.openMove(started.id)
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.code === 'wrong_password') myError.value = errorText(failure, t('common.failed'))
+    else reportError(failure, t('common.failed'))
+  }
+  busy.value = false
 }
 </script>
 
@@ -76,6 +105,7 @@ async function run() {
           </span>
         </li>
       </ul>
+      <RadioList v-if="canMove" v-model="signIns" class="password" :label="t('transfer.export.signIns')" :options="ways" />
       <PasswordField
         v-model="password"
         class="password"
@@ -86,10 +116,32 @@ async function run() {
         autofocus
       />
       <p class="tp-sub note">{{ t('transfer.export.warning') }}</p>
-      <p class="tp-sub note">{{ t('transfer.export.signIns') }}</p>
+      <template v-if="signIns === 'move'">
+        <PasswordField
+          v-model="myPassword"
+          class="password"
+          :label="t('transfer.export.myPassword')"
+          :hint="t('transfer.export.myPasswordHint')"
+          :error="myError"
+        />
+        <div class="then">
+          <b>{{ t('transfer.export.moveTitle') }}</b>
+          <span class="tp-sub">{{ t('transfer.export.moveSteps', { days: USE_DAYS, last: USE_DAYS + 1 }) }}</span>
+        </div>
+      </template>
+      <p v-else-if="!canMove" class="tp-sub note">{{ t('transfer.export.onlyStay') }}</p>
     </form>
     <template #footer>
-      <UiButton kind="primary" type="submit" form="transfer-export" wide :loading="busy" :disabled="!list.length">{{ t('transfer.export.run') }}</UiButton>
+      <UiButton
+        kind="primary"
+        type="submit"
+        form="transfer-export"
+        wide
+        :loading="busy"
+        :disabled="!list.length || (signIns === 'move' && !myPassword)"
+      >
+        {{ t(signIns === 'move' ? 'transfer.export.runMove' : 'transfer.export.run') }}
+      </UiButton>
     </template>
   </Sheet>
 </template>
@@ -124,5 +176,14 @@ b {
 
 .note {
   margin-top: 10px;
+}
+
+.then {
+  display: grid;
+  gap: 3px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--tp-radius-card);
+  background: var(--tp-soft);
 }
 </style>

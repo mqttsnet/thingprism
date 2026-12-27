@@ -1,13 +1,8 @@
 import type { Role } from '@/app/navigation'
-
 import { reasonText } from '@/shared/i18n/reasons'
+import { t } from '@/shared/i18n/text'
 
 import type { ManagedAnnouncement, NotificationItem } from './api'
-
-/** The part of vue-i18n this needs (`useI18n()` or `i18n.global`). */
-export interface Translator {
-  t: (key: string, values?: Record<string, unknown>) => string
-}
 
 const SHOWN_NAMES = 3
 
@@ -15,7 +10,7 @@ const SHOWN_NAMES = 3
  * Who an announcement is for: every user (system announcements), every member, a role and above,
  * or chosen members, named from `names` (user id → display name) as far as it knows them.
  */
-export function audienceText({ t }: Translator, item: ManagedAnnouncement, names: Readonly<Record<string, string>>): string {
+export function audienceText(item: ManagedAnnouncement, names: Readonly<Record<string, string>>): string {
   if (item.scope === 'system') return t('notifications.manager.audience.everyone')
   if (item.user_ids) {
     const known = item.user_ids.flatMap((id) => (names[id] ? [names[id]] : []))

@@ -56,9 +56,9 @@ def save_mail_settings(data: MailSettingsIn, ctx: Admin, session: DB, box: Box) 
 
 
 @router.post("/mail/test", operation_id="sendTestMail")
-def send_test_mail(data: MailTest, ctx: Admin, session: DB, box: Box) -> MailTestResult:
+def send_test_mail(data: MailTest, ctx: Admin, session: DB, box: Box, request: Request) -> MailTestResult:
     """Send one message with the settings as they are in the form, and wait for the mail server."""
-    return service.send_test(session, ctx, data, box)
+    return service.send_test(session, ctx, data, box, request.app.state.outbound.addresses)
 
 
 @router.get("/mail/outbox", operation_id="listOutboundMail")

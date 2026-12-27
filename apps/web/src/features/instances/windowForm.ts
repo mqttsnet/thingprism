@@ -15,7 +15,7 @@ export const bindingOf = (instance: Pick<Instance, 'account_id' | 'pool_id'>): B
 export const sameBinding = (a: Binding | null, b: Binding | null) => a?.kind === b?.kind && a?.id === b?.id
 
 /** A window's settings, for a new one (perhaps with something chosen already) or an existing one. */
-export type WindowRequest = { kind: 'new'; provider?: string; binding?: Binding } | { kind: 'edit'; instance: Instance }
+export type WindowRequest = { kind: 'new'; provider?: string; binding?: Binding; deviceId?: string } | { kind: 'edit'; instance: Instance }
 
 /** Opens the sheet of ./components/WindowSheet.vue from any page; it is mounted once in the frame. */
 export const useWindowForm = defineStore('window-form', () => {
@@ -26,6 +26,7 @@ export const useWindowForm = defineStore('window-form', () => {
     request,
     switching,
     create: (provider?: string, binding?: Binding) => (request.value = { kind: 'new', provider, binding }),
+    createOn: (deviceId: string) => (request.value = { kind: 'new', deviceId }),
     edit: (instance: Instance) => (request.value = { kind: 'edit', instance }),
     close: () => (request.value = null),
   }

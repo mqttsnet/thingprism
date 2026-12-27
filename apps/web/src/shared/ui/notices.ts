@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 /**
  * Cards at the upper right for things that happened without the user: an account that runs low, an
@@ -26,6 +26,8 @@ const LIMIT = 3
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 export const notices = shallowRef<readonly Notice[]>([])
+/** True while something is open where the cards would lie on top of it: they wait until it is closed. */
+export const noticesHeld = ref(false)
 
 export function closeNotice(id: string): void {
   clearTimeout(timers.get(id))

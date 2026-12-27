@@ -73,6 +73,9 @@ async function send() {
 <style scoped>
 form {
   display: grid;
-  gap: 16px;
+}
+
+form > .tp-sub {
+  margin-top: 12px;
 }
 </style>

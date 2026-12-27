@@ -2,7 +2,8 @@
 
 import logging
 import os
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from email.utils import parseaddr
@@ -22,6 +23,7 @@ from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
+from thingprism.core.shell import EntryCodes
 from thingprism.housekeeping import Housekeeper
 from thingprism.integrations.mail import Server, SmtpMailer
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider
@@ -31,11 +33,16 @@ from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.activity import api as activity_api
 from thingprism.modules.admin import api as admin_api
 from thingprism.modules.audit import api as audit_api
+from thingprism.modules.backups import api as backups_api
+from thingprism.modules.backups.worker import DailyBackup
+from thingprism.modules.computer import api as computer_api
 from thingprism.modules.devices import api as devices_api
-from thingprism.modules.devices import runner_api
+from thingprism.modules.devices import pairing_api, runner_api
 from thingprism.modules.devices import service as devices
-from thingprism.modules.devices.embedded import EmbeddedRunners
+from thingprism.modules.devices.embedded import EmbeddedRunners, runner_folder
+from thingprism.modules.devices.sealed_requests import SealedRequests
 from thingprism.modules.diagnostics import api as diagnostics_api
+from thingprism.modules.environments import api as environments_api
 from thingprism.modules.folders import api as folders_api
 from thingprism.modules.forwarding import api as forwarding_api
 from thingprism.modules.forwarding.worker import Forwarder
@@ -70,7 +77,14 @@ from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
 from thingprism.modules.usage import api as usage_api
+from thingprism.modules.webviews import api as webviews_api
+from thingprism.modules.webviews import service as webviews
+from thingprism.modules.webviews import shell_api as webviews_shell
+from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
+from thingprism.modules.workspace import shell_api as workspace_shell_api
+from thingprism.runner.connections import Connections
+from thingprism.runner.workers import Workers
 
 log = logging.getLogger("thingprism")
 
@@ -96,7 +110,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         box: SecretBox = app.state.secret_box
         technical = log_files.install(settings.data_dir, "server")
-        mailer = Mailer(session_factory, box, delay=timedelta(seconds=settings.notify_delay_seconds))
+        mailer = Mailer(
+            session_factory,
+            box,
+            delay=timedelta(seconds=settings.notify_delay_seconds),
+            rule=lambda: app.state.outbound.addresses,
+        )
         app.state.mailer = mailer
         workers: list[Worker] = [
             # The log comes first and goes last: it hears about all the others.
@@ -108,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
             InstanceKeeper(session_factory, box=box),
             Housekeeper(session_factory),
+            DailyBackup(session_factory, settings, engine),
             app.state.gateway_models,
             app.state.gateway_listener,
             SkillUpdates(
@@ -116,6 +136,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         if settings.embedded_runner:
             workers.append(EmbeddedRunners(session_factory, settings=settings))
+        if app.state.workers is not None:
+            workers.append(app.state.workers)
+        with session_factory.begin() as session:
+            webviews.after_a_start(session)
         for worker in workers:
             worker.start()
         try:
@@ -123,6 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             for worker in reversed(workers):
                 worker.stop()
+            page_exits.close_all()
             await app.state.gateway.close()
             app.state.public_mcp.close()
             log_files.remove(technical)
@@ -139,11 +164,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.setup_token = _setup_token(settings, session_factory)
     app.state.secret_box = SecretBox(settings.load_secret_key())
-    devices.configure(box=app.state.secret_box)
+    devices.configure(box=app.state.secret_box, container=settings.deployment == "docker")
     instances.configure(box=app.state.secret_box)
-    toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir)
-    app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     addresses = AddressRule(own_network=settings.allow_private_addresses)
+    toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir, addresses=addresses)
+    with session_factory() as session:
+        devices.learn_custom_tools(session)
+    # The other servers this computer works for. A server in a container is nobody's computer.
+    here = settings.embedded_runner and settings.deployment != "docker"
+    app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
+    app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
+    app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
     )
@@ -161,6 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
         count_remote=devices.count_remote,
     )
+    app.state.entry_codes = EntryCodes()
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
@@ -172,6 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
+    app.add_middleware(SealedRequests, key_of=_channel_keys(session_factory))
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(health.VersionHeaderMiddleware)
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
@@ -182,22 +215,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity_api.router)
     app.include_router(admin_api.router)
     app.include_router(workspace_api.router)
+    app.include_router(workspace_shell_api.router)
     app.include_router(audit_api.router)
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)
     app.include_router(transfer_api.router)
+    app.include_router(environments_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
     app.include_router(activity_api.router)
     app.include_router(team_api.router)
     app.include_router(proxies_api.router)
+    app.include_router(pairing_api.router)  # before the one that reads what follows /devices/ as an id
+    app.include_router(pairing_api.computers)
+    app.include_router(computer_api.router)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)
     app.include_router(folders_api.router)  # before /instances/{instance_id}
     app.include_router(instances_api.router)
+    app.include_router(webviews_api.router)
+    app.include_router(webviews_shell.router)
     app.include_router(gateway_api.router)
     app.include_router(gateway_api.protocol)
     app.include_router(toolkit_api.router)
+    app.include_router(toolkit_api.returning)
     app.include_router(live_api.router())
     app.include_router(logs_api.router)
     app.include_router(diagnostics_api.router)
@@ -209,10 +250,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_api.protocol)
     app.include_router(mcp_api.door)
     app.include_router(updates_api.router)
+    app.include_router(backups_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)
     return app
+
+
+def _channel_keys(session_factory: sessionmaker[Session]) -> Callable[[uuid.UUID], bytes | None]:
+    def key_of(device_id: uuid.UUID) -> bytes | None:
+        with session_factory() as session:
+            return devices.channel_key(session, device_id)
+
+    return key_of
 
 
 def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> str | None:

@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
 
 /**
  * Everything that floats above the page (sheets, drawers, menus, popovers) registers here while it is
@@ -33,9 +33,19 @@ function remove(overlay: Overlay) {
   if (open.length === 0) globalThis.removeEventListener('keydown', onKeydown)
 }
 
-/** Register the caller while `shown` is true. */
-export function useOverlay(shown: Readonly<Ref<boolean>>, close: () => void): void {
+/**
+ * Register the caller while `shown` is true. Answers how many lay below when it opened: what opens later
+ * lies above, whatever was put into the page first. It stays while the overlay leaves.
+ */
+export function useOverlay(shown: Readonly<Ref<boolean>>, close: () => void): Readonly<Ref<number>> {
   const overlay: Overlay = { close }
-  watch(shown, (is) => (is ? add(overlay) : remove(overlay)), { immediate: true })
+  const below = ref(0)
+  function change(is: boolean) {
+    if (!is) return remove(overlay)
+    below.value = open.length
+    add(overlay)
+  }
+  watch(shown, change, { immediate: true })
   onBeforeUnmount(() => remove(overlay))
+  return below
 }

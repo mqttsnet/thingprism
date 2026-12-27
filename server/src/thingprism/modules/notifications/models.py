@@ -54,7 +54,8 @@ class OutboundMail(Timestamped, Base):
     """``queued``, ``sending``, ``sent`` or ``failed``."""
     attempts: Mapped[int] = mapped_column(default=0)
     next_attempt_at: Mapped[datetime] = mapped_column(default=utcnow)
-    last_error: Mapped[str | None] = mapped_column(String(300))
+    error: Mapped[Reason | None]
+    """Why the latest try failed."""
     sent_at: Mapped[datetime | None]
 
 

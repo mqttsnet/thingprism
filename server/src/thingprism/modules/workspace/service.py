@@ -22,6 +22,7 @@ from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
+    Language,
     NewUser,
     PlatformRole,
     RegistrationMode,
@@ -73,7 +74,7 @@ def context(session: Session, workspace_id: uuid.UUID, user: UserOut, role: Role
     """Act in a workspace as ``user`` with ``role`` (background work that already checked both)."""
     workspace = session.get(Workspace, workspace_id)
     if workspace is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return WorkspaceContext(workspace_id=workspace_id, user=user, role=role, features=features_of(workspace))
 
 
@@ -109,6 +110,17 @@ def run_setup(
                 domains=[],
             ),
         )
+    return user
+
+
+def owner_of_this_computer(session: Session, display_name: str, language: Language) -> UserOut | None:
+    """Whom the desktop app lets in by itself: the one user without a password, made with a workspace at the
+    first start. ``None``: there are several people, or the owner has a password."""
+    if identity.has_users(session):
+        return identity.without_password(session)
+    user = identity.create_owner_without_password(session, display_name, language)
+    create_workspace(session, user, None, plan=WorkspacePlan(features=list(Feature)))
+    identity.record_signup(session, user, "setup")
     return user
 
 
@@ -183,7 +195,7 @@ def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
 def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return _workspace_out(workspace, ctx.role)
 
 
@@ -195,7 +207,7 @@ def _membership_of(session: Session, workspace_id: uuid.UUID, user: UserOut) -> 
     ).first()
     # Non-members get 404 so workspace IDs cannot be probed.
     if row is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return row[0], row[1]
 
 
@@ -285,7 +297,7 @@ def requires_feature(feature: Feature) -> Callable[..., None]:
         try:
             workspace_id = uuid.UUID(str(raw))
         except ValueError:
-            raise NotFound("工作区不存在") from None
+            raise NotFound("工作区不存在", code="workspace_not_found") from None
         workspace, role = _membership_of(session, workspace_id, user)
         require_feature(
             WorkspaceContext(
@@ -378,6 +390,9 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     before = member.role
     member.role = role
     session.flush()
+    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER] <= ROLE_RANK[before]:
+        for handler in _only_watching:
+            handler(session, ctx.workspace_id, user_id)
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role:
         signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
@@ -397,6 +412,7 @@ JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uui
 RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
 _joined: list[JoinedHandler] = []
 _removed: list[RemovedHandler] = []
+_only_watching: list[RemovedHandler] = []
 
 
 def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
@@ -412,6 +428,13 @@ def on_member_removed(handler: RemovedHandler) -> RemovedHandler:
     When one fails, the member stays: half a removal would be believed to be a whole one. The modules that
     build on others are asked first."""
     _removed.insert(0, handler)
+    return handler
+
+
+def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
+    """The same shape, when somebody stays and may only look from now on (``Role.VIEWER``): what they had
+    running or connected has to end, what is theirs stays theirs."""
+    _only_watching.append(handler)
     return handler
 
 

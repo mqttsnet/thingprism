@@ -1,0 +1,16 @@
+#!/bin/sh
+# Somebody at another computer: runs in a terminal what a test puts into the shared folder, line by line,
+# and says yes to it. What the terminals show is in `terminal`.
+FOLDER=/opt/stand-ins/shared
+while :; do
+  if [ -f "$FOLDER/line" ]; then
+    line="$(cat "$FOLDER/line")"
+    rm -f "$FOLDER/line"
+    (
+      echo "\$ $line"
+      echo y | sh -c "$line" 2>&1
+      echo "[ended: $line]"
+    ) >>"$FOLDER/terminal" &
+  fi
+  sleep 0.2
+done

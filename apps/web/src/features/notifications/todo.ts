@@ -38,6 +38,7 @@ export const TODO_ICONS: Record<Todo['kind'], string> = {
   switch: 'swap',
   proxy: 'globe',
   sign_in: 'key',
+  moved: 'laptop',
   expiring: 'clock',
 }
 

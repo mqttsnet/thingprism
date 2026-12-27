@@ -46,6 +46,8 @@ router = APIRouter(
 )
 Reader = Annotated[WorkspaceContext, Depends(require_permission("gateway.read"))]
 Manager = Annotated[WorkspaceContext, Depends(require_permission("gateway.manage"))]
+Connector = Annotated[WorkspaceContext, Depends(require_permission("gateway.connect"))]
+"""Members have only the applications they have connected themselves; admins have all."""
 
 
 def _listener(request: Request) -> GatewayListener:
@@ -84,31 +86,31 @@ def list_apps(ctx: Reader, session: DB) -> list[GatewayAppOut]:
 
 
 @router.post("/apps", status_code=status.HTTP_201_CREATED, operation_id="createGatewayApp")
-def create_app(data: GatewayAppIn, ctx: Manager, session: DB, lists: Lists) -> GatewayAppCreated:
+def create_app(data: GatewayAppIn, ctx: Connector, session: DB, lists: Lists) -> GatewayAppCreated:
     """The answer has the application's key, which is not shown again."""
     lists.refresh_soon(ctx.workspace_id)
     return apps.create(session, ctx, data)
 
 
 @router.patch("/apps/{app_id}", operation_id="updateGatewayApp")
-def update_app(app_id: uuid.UUID, data: GatewayAppUpdate, ctx: Manager, session: DB) -> GatewayAppOut:
+def update_app(app_id: uuid.UUID, data: GatewayAppUpdate, ctx: Connector, session: DB) -> GatewayAppOut:
     return apps.update(session, ctx, app_id, data)
 
 
 @router.post("/apps/{app_id}/rotate", operation_id="rotateGatewayKey")
-def rotate_key(app_id: uuid.UUID, ctx: Manager, session: DB) -> GatewayAppCreated:
+def rotate_key(app_id: uuid.UUID, ctx: Connector, session: DB) -> GatewayAppCreated:
     """A new key. The old one stops working at once."""
     return apps.rotate(session, ctx, app_id)
 
 
 @router.delete("/apps/{app_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteGatewayApp")
-def delete_app(app_id: uuid.UUID, ctx: Manager, session: DB) -> None:
+def delete_app(app_id: uuid.UUID, ctx: Connector, session: DB) -> None:
     """Disconnect it at once. It can be restored for ten minutes."""
     apps.revoke(session, ctx, app_id)
 
 
 @router.post("/apps/{app_id}/restore", operation_id="restoreGatewayApp")
-def restore_app(app_id: uuid.UUID, ctx: Manager, session: DB) -> GatewayAppOut:
+def restore_app(app_id: uuid.UUID, ctx: Connector, session: DB) -> GatewayAppOut:
     return apps.restore(session, ctx, app_id)
 
 

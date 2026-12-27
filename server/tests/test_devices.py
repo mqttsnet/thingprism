@@ -262,7 +262,7 @@ def test_a_computer_that_never_answers(app: FastAPI, mac: Runner, heard: list[di
 
 
 def test_another_version_is_told_to_update(mac: Runner) -> None:
-    assert code(mac.hello(protocol=PROTOCOL + 1)) == "protocol_mismatch"
+    assert code(mac.hello(protocol=PROTOCOL + 1)) == "server_older"
 
 
 def test_a_computer_cannot_answer_for_another(
@@ -283,3 +283,36 @@ def test_a_new_member_has_no_computers(app: FastAPI, client: TestClient, workspa
     (shown,) = devices(client, workspace_id).values()
     assert not shown["mine"]
     assert client.post(f"/api/workspaces/{workspace_id}/devices/{shown['id']}/scan").status_code == 403
+
+
+# ------------------------------------------------------------------ somebody leaves
+
+
+def test_a_computer_goes_with_its_owner_once_it_is_clean(
+    app: FastAPI, client: TestClient, workspace_id: str, heard: list[dict[str, Any]]
+) -> None:
+    """A seat of the team is signed in there: that has to come off, and nothing else may go on."""
+    add_member(app, workspace_id, "ann@example.com", "member")
+    add_device(app, workspace_id, "ann@example.com", "mac")
+    add_device(app, workspace_id, "ann@example.com", "old laptop")
+    mac = Runner(app, "mac")
+    seat = ask_for(app, Kind.FORGET_ACCOUNT, {"provider": "codex", "account_id": str(uuid.uuid4())})
+    ask_for(app)
+    ann = member_id(app, "ann@example.com")
+    left = client.delete(f"/api/workspaces/{workspace_id}/members/{ann}").json()["left_to_do"]
+    assert [todo["what"]["code"] for todo in left] == ["device_leaving"]
+    assert set(devices(client, workspace_id)) & {"mac", "old laptop"} == set()
+    # It still comes in, gets this one thing to do, and is out with the answer.
+    assert mac.hello().status_code == 200
+    assert [c["id"] for c in mac.ask()] == [seat]
+    assert heard == []
+    mac.answer(seat, ok=True)
+    assert code(mac.hello()) == "invalid_runner_token"
+    assert code(Runner(app, "old laptop").hello()) == "invalid_runner_token"
+    with app.state.session_factory() as session:
+        assert session.scalars(select(Device).where(Device.kind != "embedded")).all() == []
+
+
+def member_id(app: FastAPI, email: str) -> uuid.UUID:
+    with app.state.session_factory() as session:
+        return session.scalars(select(User.id).where(User.email == email)).one()

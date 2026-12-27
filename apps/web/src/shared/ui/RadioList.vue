@@ -12,7 +12,7 @@ export interface RadioOption<T> {
   badge?: string
 }
 
-const props = defineProps<{ options: readonly RadioOption<V>[]; label: string }>()
+const props = defineProps<{ options: readonly RadioOption<V>[]; label: string; hideLabel?: boolean }>()
 const model = defineModel<V>({ required: true })
 const id = useId()
 
@@ -29,7 +29,7 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div class="field">
-    <span :id="id" class="label">{{ label }}</span>
+    <span :id="id" class="label" :class="{ 'tp-visually-hidden': hideLabel }">{{ label }}</span>
     <div class="list" role="radiogroup" :aria-labelledby="id" @keydown="onKey">
       <button
         v-for="option in options"

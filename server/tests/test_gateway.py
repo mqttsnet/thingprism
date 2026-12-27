@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from thingprism import contract
 from thingprism.core.db import utcnow
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.modules.gateway import apps, catalog
@@ -582,11 +583,11 @@ def test_only_admins_manage_it(app: FastAPI, client: TestClient, desk: Desk) -> 
     created = desk.app()
     add_member(app, desk.hub.workspace_id, "member@example.com", "member")
     login_as(client, "member@example.com")
-    assert len(desk.hub.call("GET", "/gateway/apps")) == 1 and desk.requests() == []
+    assert desk.hub.call("GET", "/gateway/apps") == [] == desk.requests()
+    for method, path in (("POST", "/rotate"), ("DELETE", ""), ("POST", "/restore")):
+        theirs = f"/gateway/apps/{created['id']}{path}"
+        assert desk.hub.refused(method, theirs)["status"] == 404  # their own ones: test_gateway_team
     for method, path, body in (
-        ("POST", "/gateway/apps", {"name": "x"}),
-        ("POST", f"/gateway/apps/{created['id']}/rotate", None),
-        ("DELETE", f"/gateway/apps/{created['id']}", None),
         ("PUT", "/gateway", {"scope": "lan"}),
         ("POST", "/gateway/aliases", {"name": "a", "alias_of": "b"}),
     ):
@@ -610,7 +611,9 @@ def test_keys_and_words_stay_out_of_the_log(desk: Desk, caplog: pytest.LogCaptur
     desk.hub.app.state.log_keeper.flush()
     with desk.hub.session() as session:
         logged = [str(vars(row)) for row in session.scalars(select(LogEventRow))]
+        named = set(session.scalars(select(LogEventRow.code).where(LogEventRow.area == "gateway")))
     assert any("upstream_unauthorized" in row for row in logged)  # it did write something down
+    assert "gateway_account_failed" in named <= contract.codes().keys()  # and can be read in every language
     text += "".join(logged)
     for secret in (KEYS["openai"], KEYS["openrouter"], created["key"], "geheime frage"):
         assert secret not in text

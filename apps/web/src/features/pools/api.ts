@@ -3,6 +3,7 @@ import { computed, type Ref } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { rememberById } from '@/shared/lib/remember'
 
 export type Pool = Schemas['PoolOut']
 export type PoolMember = Schemas['PoolMember']
@@ -18,6 +19,8 @@ export function fetchPools(workspaceId: string) {
   return unwrap(api.GET('/api/workspaces/{workspace_id}/pools', { params: inWorkspace(workspaceId) }))
 }
 
+const poolsById = rememberById<Pool>()
+
 export function usePools() {
   const workspaceId = useWorkspaceId()
   const query = useQuery({
@@ -25,7 +28,7 @@ export function usePools() {
     queryFn: () => fetchPools(workspaceId.value),
     refetchInterval: REFRESH_MS,
   })
-  const byId = computed(() => new Map((query.data.value ?? []).map((p) => [p.id, p])))
+  const byId = computed(() => poolsById(query.data.value))
   return { ...query, byId }
 }
 

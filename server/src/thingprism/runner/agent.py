@@ -13,12 +13,14 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from thingprism.core.db import utcnow
 from thingprism.core.schemas import Reason
 
 from .host import Host
 from .link import LinkError, ServerLink
 from .outbox import Outbox
-from .protocol import Ask, Command, CommandResult, Hello, RunState, Welcome
+from .protocol import Ask, Command, CommandResult, Hello, Kind, RunState, Welcome
+from .reasons import reason
 from .this_computer import describe_os
 
 log = logging.getLogger("thingprism.runner")
@@ -79,7 +81,9 @@ class Agent:
         version: str,
         outbox: Outbox | None = None,
         addresses: Callable[[], list[dict[str, str]]] = list,
+        told: Callable[[LinkError | None], None] = lambda _problem: None,
     ) -> None:
+        """``told``: how the connection is, after every try; ``None`` when it works."""
         self.link = link
         self.host = host
         self.name = name
@@ -87,6 +91,7 @@ class Agent:
         self.outbox = outbox or Outbox()
         self.session_id = uuid.uuid4()
         self._addresses = addresses
+        self._told = told
         self._lock = threading.Lock()
         self._working: set[uuid.UUID] = set()
         self._done: deque[uuid.UUID] = deque(maxlen=REMEMBER)
@@ -102,6 +107,7 @@ class Agent:
                 if self.welcome is None or time.monotonic() - greeted > HELLO_EVERY_SECONDS:
                     self.welcome = self.link.hello(self._hello())
                     greeted = time.monotonic()
+                    self._told(None)
                 with self._lock:
                     working = sorted(self._working)
                 work = self.link.ask(Ask(wait_seconds=ASK_SECONDS, working=working))
@@ -111,6 +117,7 @@ class Agent:
             except LinkError as exc:
                 log.log(logging.ERROR if exc.lasting else logging.INFO, "%s: %s", self.name, exc)
                 self.welcome = None
+                self._told(exc)
                 stop.wait(300.0 if exc.lasting else wait)
                 wait = min(wait * 2, 30.0)
             except Exception:
@@ -124,6 +131,7 @@ class Agent:
             name=self.name[:80],
             os=describe_os(),
             session_id=self.session_id,
+            clock=utcnow(),
             addresses=self._addresses(),
             runs=self.host.runs(),
         )
@@ -148,9 +156,23 @@ class Agent:
                 told.append(True)
             self.outbox.answer(CommandResult(id=command.id, final=final, ok=ok, result=result, reason=reason))
 
-        self.host.handle(command, reply)
+        if command.kind is Kind.SCREEN_OPEN:
+            self._show(command, reply)
+        else:
+            self.host.handle(command, reply)
         if not told:
             reply({}, ok=False)
+
+    def _show(self, command: Command, reply: Callable[..., None]) -> None:
+        """The answer goes out first: the connection lasts for as long as somebody looks."""
+        screen = self.host.screen(uuid.UUID(str(command.payload["run_id"])))
+        if screen is None:
+            why = reason("no_screen")
+            reply({"ok": False}, ok=False, reason=why)
+            return
+        reply({"ok": True})
+        number = uuid.UUID(str(command.payload["number"]))
+        self.link.join(number, screen, watch=bool(command.payload.get("watch", True)))
 
     def _send(self, stop: threading.Event) -> None:
         wait = 0.5

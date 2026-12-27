@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
 
 import { type Page, test as base, expect } from '@playwright/test'
 
 import { StandIns } from '../stand-ins'
 import { Api } from './api'
-import { OfficialTools } from './official-tools'
+import { OfficialTools, OtherComputer } from './official-tools'
 
 export { expect }
 export type { StandIns }
@@ -36,11 +37,19 @@ interface PerTest {
 interface PerWorker {
   standIns: StandIns
   tools: OfficialTools
+  /** A computer of somebody's own, not connected to anything yet. */
+  desk: OtherComputer
   /** The super admin, through the API. */
   admin: Api
 }
 
 export const test = base.extend<PerTest, PerWorker>({
+  /** A card at the upper right may appear at any moment and lie over what a test wants to press: it is
+   * put away first, as a person would. */
+  page: async ({ page }, use) => {
+    await page.addLocatorHandler(page.getByRole('alertdialog'), async (card) => card.first().getByRole('button').last().click())
+    await use(page)
+  },
   standIns: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
@@ -54,6 +63,13 @@ export const test = base.extend<PerTest, PerWorker>({
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       await use(new OfficialTools(process.env.E2E_SHARED ?? '/shared'))
+    },
+    { scope: 'worker' },
+  ],
+  desk: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await use(new OtherComputer(join(process.env.E2E_SHARED ?? '/shared', 'computer')))
     },
     { scope: 'worker' },
   ],

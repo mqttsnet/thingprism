@@ -90,21 +90,23 @@ export function useWindowActions() {
     if (await attempt(api.resume(conversation.id), t('common.failed'))) toastDone(t('windows.resumed', { title: conversation.title }))
   }
 
-  /** The tool was not found: pick a place where it might be, or type one. */
-  async function choosePath(window: Instance) {
+  /** The tool was not found: pick a place where it might be, or type one. Answers whether one is set. */
+  async function choosePath(window: Pick<Instance, 'device_id' | 'provider' | 'open_mode'>): Promise<boolean> {
     const { device_id: device, provider, open_mode: mode } = window
-    if (!device) return
+    if (!device) return false
     const found = await attempt(devices.toolCandidates(device, provider, mode), t('common.failed'))
-    if (!found) return
+    if (!found) return false
     const OTHER = ''
     const picked = await choose({
       title: t('windows.toolWhere', { tool: providerName(provider) }),
       description: t('windows.toolNotFound'),
       options: [...found.value.map((path) => ({ value: path, label: path, icon: 'file' })), { value: OTHER, label: t('windows.toolOther'), icon: 'edit' }],
     })
-    if (picked === null) return
+    if (picked === null) return false
     const path = picked || (await askText({ title: t('windows.toolPath'), placeholder: t('windows.toolPathExample') }))
-    if (path && (await attempt(devices.setToolPath(device, provider, mode, path), t('common.failed')))) toastDone(t('windows.toolSet'))
+    if (!path || !(await attempt(devices.setToolPath(device, provider, mode, path), t('common.failed')))) return false
+    toastDone(t('windows.toolSet'))
+    return true
   }
 
   function signInAgain(window: Instance) {

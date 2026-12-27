@@ -37,6 +37,7 @@ def run(
     box: SecretBox,
 ) -> ActionRun:
     row = service.get(session, ctx, account_id)
+    service.require_change(ctx, row)
     found = service.provider(row.provider)
     action = found.action(name)
     if action is None:

@@ -48,6 +48,8 @@ class InstanceOut(BaseModel):
     state: InstanceState
     """``waiting``: the tool waits for the user to approve something. ``unknown``: its computer cannot
     be reached; nothing is ended or deleted because of that."""
+    screen: bool
+    """It can be seen and used in the page (``/screen``), also when it runs on another computer."""
     state_since: datetime | None
     state_reason: Reason | None
     fix: Fix | None
@@ -60,6 +62,8 @@ class InstanceOut(BaseModel):
     created_at: datetime
     mine: bool
     """Whether the member may start, stop and change it."""
+    theirs: bool
+    """It runs with another member's own account: only the tool and the state are told, ``name`` is empty."""
     trace_id: str | None
 
 

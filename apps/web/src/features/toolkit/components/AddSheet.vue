@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import { useWorkspace } from '@/app/useWorkspace'
 import type { Provider } from '@/features/accounts/vendors'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
@@ -22,6 +23,7 @@ import EnabledFor from './EnabledFor.vue'
 const props = defineProps<{ kind: Kind; tools: readonly Provider[] }>()
 const open = defineModel<boolean>('open', { required: true })
 const api = useToolkitApi()
+const { allowed } = useWorkspace()
 
 const text = ref('')
 const name = ref('')
@@ -99,7 +101,7 @@ const rule = computed(() => props.kind === 'rule')
     </template>
     <template v-if="rule || step === 'decide'">
       <DrawerSection :title="t('toolkit.forWhom')" class="gap"><EnabledFor :tools="tools" :on="enabledFor" @change="setFor" /></DrawerSection>
-      <SettingRow :title="t('toolkit.share')" :description="t('toolkit.shareHint')" dense><UiSwitch v-model="share" :label="t('toolkit.share')" /></SettingRow>
+      <SettingRow v-if="allowed('toolkit.share')" :title="t('toolkit.share')" :description="t('toolkit.shareHint')" dense><UiSwitch v-model="share" :label="t('toolkit.share')" /></SettingRow>
     </template>
     <template v-if="step !== 'choose'" #footer>
       <UiButton v-if="step === 'decide'" kind="primary" wide :loading="busy" @click="add">{{ t('common.add') }}</UiButton>

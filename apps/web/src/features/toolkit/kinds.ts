@@ -27,6 +27,16 @@ export const TONES: Record<ToolkitItem['status'], Tone> = { ok: 'ok', needs_logi
 /** Whether somebody else's program owns it: it can be switched here, not changed or removed. */
 export const isOwned = (item: Pick<ToolkitItem, 'builtin' | 'managed_by'>) => item.builtin || item.managed_by !== null
 
+/** What the workspace offers is changed by those who may do that; what is on a computer, by who works there. */
+export interface Rights {
+  edit: boolean
+  share: boolean
+}
+export const mayChange = (item: Pick<ToolkitItem, 'on_device'>, rights: Rights) => (item.on_device ? rights.edit : rights.share)
+/** One sign-in serves everybody who uses the entry, so it is not every member's to make or end. */
+export const maySignIn = (item: Pick<ToolkitItem, 'on_device' | 'public'>, rights: Rights) =>
+  item.on_device && !item.public ? rights.edit : rights.share
+
 /** Where something comes from: words of ours are translated, names of programs are not. */
 export function originText(origin: ToolkitItem['source']): string {
   const key = `toolkit.origin.${origin.code}`

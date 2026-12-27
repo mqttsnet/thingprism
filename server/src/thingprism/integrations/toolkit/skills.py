@@ -78,9 +78,10 @@ class FoundSkill:
 
 
 def scan(places: Places, provider: str, files: ToolFiles) -> list[FoundSkill]:
-    """The skills one tool has now."""
+    """The skills one tool has now. One that was never used here has none, although it would read the
+    folders that belong to all of them."""
     found: dict[str, FoundSkill] = {}
-    if files.skills is None:
+    if files.skills is None or not (places.home / files.home).is_dir():
         return []
     for folder in folders(places.home / files.skills):
         source, linked = _source(places, provider, folder)

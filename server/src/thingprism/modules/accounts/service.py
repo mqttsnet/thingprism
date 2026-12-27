@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
@@ -41,6 +41,7 @@ from thingprism.modules.environments import service as environments
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -48,7 +49,16 @@ from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
 from . import quota
 from . import watching as watching  # what open pages hear is said there
-from .arriving import Brought, arrived, describe, keep_otp, left, otp_secret, sign_in_with_key
+from .arriving import (
+    Brought,
+    arrived,
+    describe,
+    keep_otp,
+    left,
+    otp_secret,
+    sign_in_with_key,
+    signed_in_again,
+)
 from .cooldown import ErrorKind
 from .models import Account, AccountSettings
 from .ports import Pools, connect_pools, pools
@@ -68,6 +78,8 @@ from .state import (
     cool_down,
     failed,
     in_use,
+    proxy_problems,
+    resting_models,
     set_status,
     settings_of,
     states,
@@ -94,9 +106,11 @@ __all__ = [
     "otp_secret",
     "read_soon",
     "record_quota",
+    "resting_models",
     "secret",
     "set_status",
     "sign_in_with_key",
+    "signed_in_again",
     "states",
     "succeeded",
     "tool_spec",
@@ -106,6 +120,8 @@ __all__ = [
 
 COLOR_SLOTS = tuple("12345678")
 """The palette of the page (``--s1`` to ``--s8``)."""
+OF_THE_TEAM = frozenset({"name", "plan", "expires_on"})
+"""Fields of a seat that its holder does not change."""
 SHARED = ("name", "color", "tags", "note", "proxy_id", "cli_timezone", "otp_sealed")
 """Columns that belong to the whole account and are the same in all of its rows."""
 NOTE_FOR = timedelta(days=7)
@@ -309,6 +325,7 @@ def account_counts(session: Session, workspace_ids: Collection[uuid.UUID]) -> di
 def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) -> list[AccountOut]:
     now = utcnow()
     known = states(session, rows, now)
+    tired = resting_models(session, known, now)
     pool_of = pools().pool_of(session, workspace_id)
     refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
     chosen = environments.settings_in(session, workspace_id)
@@ -355,6 +372,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 quota=reading(first),
                 cooldown_until=rest.resting_until,
                 cooldown_reason=rest.resting_reason,
+                resting_models=tired.get(first.id, []),
                 key_hint=first.key_hint,
                 base_url=first.base_url,
                 has_otp=first.otp_sealed is not None,
@@ -434,15 +452,15 @@ def region(session: Session, row: Account) -> tuple[str | None, str | None]:
 
 def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSpec:
     """Everything a computer needs to run something for the account: the only place where a login turns
-    into what is sent to a device. Refuses while the account's proxy is down, because without it the
-    program would show the computer's own address."""
+    into what is sent to a device. Refuses while the account's proxy is down or no longer given to its
+    owner, because without it the program would show the computer's own address."""
     row = session.get(Account, account_id)
     if row is None:
         raise AccountNotFound("账号不存在")
     proxy = None
     if row.proxy_id is not None:
-        if (down := proxies.blocked(session, row.proxy_id)) is not None:
-            raise Conflict.because(down)
+        if (why := proxy_problems(session, [row]).get(row.id)) is not None:
+            raise Conflict.because(why)
         found = proxies.endpoint(session, box, row.proxy_id)
         proxy = ProxySpec(
             kind=found.kind,
@@ -490,6 +508,7 @@ def record_quota(
         return
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
+    was_used_up = quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up()
     taken = quota.record(session, row.workspace_id, row.id, reading, now)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
@@ -507,6 +526,23 @@ def record_quota(
     )
     if taken:
         _tell_low(session, row, chosen.low_quota_percent)
+        if was_used_up:
+            _tell_back(session, row)
+
+
+def _tell_back(session: Session, row: Account) -> None:
+    """Said when a reading shows it, not when the time of the reset has come: that is only a promise."""
+    if row.paused or quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up():
+        return
+    notifications.notify_admins(
+        session,
+        row.workspace_id,
+        Category.QUOTA_BACK,
+        title=reason("note_quota_back", name=row.name),
+        link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
+        ref_id=row.id,
+        owner_id=row.owner_id,
+    )
 
 
 def _tell_low(session: Session, row: Account, limit: int) -> None:
@@ -587,7 +623,7 @@ def add(
     if belongs_to is None:
         check_limit(session, ctx.workspace_id)
         if proxy_id is not None:
-            proxies.get(session, ctx.workspace_id, proxy_id)
+            proxies.visible(session, ctx, proxy_id)
     row = Account(
         workspace_id=ctx.workspace_id,
         # An API key is the workspace's, a sign-in is the person's.
@@ -667,12 +703,15 @@ def update(
 ) -> AccountOut:
     """Change what was given. Fields of the whole account go to all of its logins."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
     given = data.model_fields_set
+    if given & OF_THE_TEAM:
+        require_no_seat(session, row)
     group = logins(session, row, ctx)
     proxy_before = row.proxy_id
     if "proxy_id" in given:
-        if data.proxy_id is not None:
-            proxies.get(session, ctx.workspace_id, data.proxy_id)
+        if data.proxy_id is not None and data.proxy_id != row.proxy_id:  # one that was taken back may stay
+            proxies.visible(session, ctx, data.proxy_id)
         _set_all(group, "proxy_id", data.proxy_id)
     for field in given & {"name", "color", "tags", "note", "cli_timezone"}:
         if (value := getattr(data, field)) is not None:
@@ -773,6 +812,8 @@ def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
 def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove the whole account. The sign-in on its computer is deleted there too."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
+    require_no_seat(session, row)
     group = logins(session, row, ctx)
     _audit(session, ctx, "account.deleted", row, {"providers": [r.provider for r in group]})
     for login in group:
@@ -782,6 +823,8 @@ def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> No
 def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove one login of an account; the last one takes the account with it."""
     row = get(session, ctx, account_id)
+    require_change(ctx, row)
+    require_no_seat(session, row)
     _audit(session, ctx, "account.deleted", row, {"providers": [row.provider]})
     remove(session, row)
 
@@ -973,3 +1016,17 @@ devices.connect_accounts(_DeviceAccounts())
 
 def require_manage(ctx: WorkspaceContext) -> None:
     workspace.require(ctx, "accounts.manage")
+
+
+def require_no_seat(session: Session, row: Account) -> None:
+    """A seat is the team's. Its holder signs in, refreshes it and chooses how they work with it; what it
+    is called, until when it is paid and that it goes is decided under 团队 → 席位."""
+    if sharing.is_seat(session, row.id):
+        raise Forbidden("这是团队给的席位，名称、到期日和收回都在「团队 → 席位」里", code="seat_of_the_team")
+
+
+def require_change(ctx: WorkspaceContext, row: Account) -> None:
+    """Refuse unless this member may change the account. A sign-in is its person's, whatever their role:
+    nobody else can even see it, so nobody else could change it. API keys are the workspace's."""
+    if row.owner_id is None or row.owner_id != ctx.user.id:
+        require_manage(ctx)

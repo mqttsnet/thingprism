@@ -23,6 +23,23 @@ services:
       - ../../e2e/stand-ins/bin/xterm:/usr/local/bin/xterm:ro
       - ${E2E_SHARED:?a folder everybody may write to}:/opt/stand-ins/shared
 
+  # A person's own computer with the same official programs, which the tests connect to the server.
+  computer:
+    image: ${THINGPRISM_IMAGE:?}
+    hostname: desk
+    init: true
+    command: ["/opt/stand-ins/bin/computer"]
+    healthcheck:
+      disable: true
+    environment:
+      DISPLAY: ":0"
+    volumes:
+      - ../../server/tests/fake_tools:/opt/stand-ins/tools:ro
+      - ../../e2e/stand-ins/bin/computer:/opt/stand-ins/bin/computer:ro
+      - ../../e2e/stand-ins/bin/codex:/usr/local/bin/codex:ro
+      - ../../e2e/stand-ins/bin/xterm:/usr/local/bin/xterm:ro
+      - ${E2E_SHARED}/computer:/opt/stand-ins/shared
+
 networks:
   default:
     internal: true

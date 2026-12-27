@@ -3,7 +3,7 @@ what it reports, API keys that are tried first, and what is left behind when som
 
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -13,17 +13,19 @@ from sqlalchemy import func, select
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason
 from thingprism.integrations.providers.base import Descriptor, LoginMethod, Provider, ProviderKind, Use
+from thingprism.integrations.providers.common import custom_tool
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts import sign_ins
 from thingprism.modules.accounts.models import Account, SignIn
 from thingprism.modules.accounts.service import provider
+from thingprism.modules.devices import known_tools
 from thingprism.modules.devices import service as devices
-from thingprism.modules.devices.models import Device
+from thingprism.modules.devices.models import Device, DeviceCustomTool
 from thingprism.runner.protocol import CommandResult
 
 from .conftest import OWNER, add_member, login_as
-from .hub import BAD_KEY, GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
+from .hub import BAD_KEY, GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Computer, Hub
 
 PROXY_PASSWORD = "canary-proxy-password"
 
@@ -74,7 +76,7 @@ def test_an_account_appears_when_its_sign_in_has_worked(hub: Hub) -> None:
     late = report(hub, begun, "failed", reason={"code": "sign_in_timeout", "text": "x"})
     assert late["state"] == "done"
     trace = hub.call("GET", f"/logs/traces/{begun['trace_id']}")
-    assert (trace[-1]["code"], trace[-1]["state"]) == ("sign_in.end", "ok")
+    assert (trace[-1]["code"], trace[-1]["state"]) == ("sign_in.done", "ok")
     assert "account.created" in [e["action"] for e in hub.call("GET", "/audit")["items"]]
 
 
@@ -281,7 +283,7 @@ def test_a_key_that_does_not_work_is_not_kept(hub: Hub) -> None:
     trace = hub.call("GET", f"/logs/traces/{refused['trace_id']}")
     assert [(e["code"], e["step"], e["state"]) for e in trace[-2:]] == [
         ("sign_in.start", "key", "failed"),
-        ("sign_in.end", None, "failed"),
+        ("sign_in.failed", None, "failed"),
     ]
     assert trace[-1]["reason"]["code"] == "upstream_unauthorized" and trace[-1]["level"] == "error"
     assert BAD_KEY not in json.dumps(trace, ensure_ascii=False)
@@ -392,6 +394,48 @@ def test_a_page_that_is_signed_out_is_noticed_and_signed_in_again(hub: Hub, chat
     assert (account["status"], account["plan"]) == ("ok", "Plus"), "without a sign-in of ours too"
 
 
+def test_a_sign_in_waits_while_its_page_is_open(hub: Hub) -> None:
+    """In a browser it can hold a port that others need. The end after 15 minutes does not move."""
+    computer = hub.computer()
+    begun = start(hub)
+    computer.commands()
+    ends = begun["expires_at"]
+
+    def later(minutes: float) -> None:
+        with hub.session() as session:
+            row = session.get_one(SignIn, uuid.UUID(begun["id"]))
+            row.created_at -= timedelta(minutes=minutes)
+            row.expires_at -= timedelta(minutes=minutes)
+        with hub.session() as session:
+            sign_ins.sweep(session, utcnow())
+
+    for _ in range(5):
+        later(2.5)
+        assert hub.call("GET", f"/sign-ins/{begun['id']}")["state"] == "starting"
+    assert hub.call("GET", f"/sign-ins/{begun['id']}")["expires_at"] < ends
+    later(2.6)
+    assert hub.call("GET", f"/sign-ins/{begun['id']}")["message"]["code"] == "sign_in_timeout"
+
+    begun = start(hub)
+    computer.commands()
+    later(3.1)
+    assert hub.call("GET", f"/sign-ins/{begun['id']}")["state"] == "failed", "nobody asked"
+    assert computer.command("sign_in_cancel")
+
+
+def test_a_person_waits_for_one_page_of_a_vendor(hub: Hub) -> None:
+    computer = hub.computer()
+    first, second = start(hub), start(hub)
+    before = hub.call("GET", f"/sign-ins/{first['id']}")
+    assert (before["state"], before["message"]["code"]) == ("cancelled", "sign_in_replaced")
+    assert hub.call("GET", f"/sign-ins/{second['id']}")["state"] == "starting"
+    assert [c.kind for c in computer.commands()] == ["sign_in", "sign_in_cancel", "sign_in"]
+
+    third = start(hub, provider=OTHER_TOOL)
+    assert hub.call("GET", f"/sign-ins/{second['id']}")["state"] == "starting", "another vendor's page"
+    assert third["state"] == "starting"
+
+
 def test_a_page_sign_in_that_was_given_up_adds_nothing(hub: Hub, chat: str) -> None:
     begun = start(hub, provider=chat, method="window")
     hub.call("DELETE", f"/sign-ins/{begun['id']}", status=204)
@@ -464,3 +508,70 @@ def test_a_member_signs_in_again_but_puts_nothing_in_its_place(hub: Hub) -> None
 
     assert hub.row(key).secret_sealed == before
     assert hub.call("POST", "/sign-ins", status=201, json={**again, "account_id": own})["state"] == "starting"
+
+
+# ---------------------------------------------------------------- tools somebody added
+
+
+@pytest.fixture
+def added(hub: Hub) -> Iterator[Callable[..., tuple[Computer, str]]]:
+    """A computer with a tool that was added to it by a command, and the provider's ID."""
+    ids: list[str] = []
+
+    def add(variable: str | None, **device: Any) -> tuple[Computer, str]:
+        computer = hub.computer(**device)
+        with hub.session() as session:
+            row = DeviceCustomTool(
+                workspace_id=hub.ws,
+                device_id=computer.id,
+                name="我的工具",
+                command="mytool --fast",
+                home_variable=variable,
+                path="/usr/local/bin/mytool",
+            )
+            session.add(row)
+            session.flush()
+            known_tools.learn(row, session.get_one(Device, computer.id))
+            ids.append(custom_tool.provider_id(row.id))
+        return computer, ids[-1]
+
+    yield add
+    for one in ids:
+        registry.forget_custom(one)
+
+
+def test_an_account_of_an_added_tool_is_there_at_once(hub: Hub, added: Any) -> None:
+    """Who is signed in there can only be seen in the tool itself: nothing is asked and nothing claimed."""
+    computer, tool = added("MYTOOL_HOME")
+    assert tool in [p["id"] for p in hub.call("GET", "/providers")]
+    assert "custom" in [v["id"] for v in hub.call("GET", "/vendors")]
+
+    made = [start(hub, provider=tool, method="app", name=name) for name in ("一", "二")]
+
+    assert [m["state"] for m in made] == ["done", "done"] and computer.commands() == []
+    listed = [(a["name"], a["status"], a["device_id"]) for a in hub.call("GET", "/accounts")]
+    assert listed == [("一", "unknown", str(computer.id)), ("二", "unknown", str(computer.id))]
+
+
+def test_a_tool_that_keeps_one_sign_in_has_one_account(hub: Hub, added: Any) -> None:
+    _, tool = added(None)
+    assert start(hub, provider=tool, method="existing")["state"] == "done"
+    again = {"provider": tool, "method": "existing"}
+    assert hub.refused("POST", "/sign-ins", json=again)["code"] == "existing_in_use"
+
+
+def test_an_added_tool_stays_on_its_computer(hub: Hub, added: Any) -> None:
+    other = hub.computer("另一台", embedded=False)
+    _, tool = added("MYTOOL_HOME")
+    body = {"provider": tool, "method": "app", "device_id": str(other.id)}
+    assert hub.refused("POST", "/sign-ins", json=body)["code"] == "tool_on_another_computer"
+
+
+def test_a_tool_on_somebody_elses_computer_is_not_offered(hub: Hub, added: Any) -> None:
+    add_member(hub.app, hub.workspace_id, "colleague@example.com", "admin")
+    people = {m["email"]: uuid.UUID(m["user_id"]) for m in hub.call("GET", "/members")}
+    theirs = people["colleague@example.com"]
+    _, tool = added("MYTOOL_HOME", name="同事的电脑", owner_id=theirs, embedded=False)
+    assert tool not in [p["id"] for p in hub.call("GET", "/providers")]
+    refused = hub.refused("POST", "/sign-ins", json={"provider": tool, "method": "app"})
+    assert refused["code"] == "device_required"

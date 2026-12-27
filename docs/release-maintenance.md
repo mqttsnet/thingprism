@@ -232,7 +232,7 @@ A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3
 | --- | --- |
 | 某个厂商的工具或接口变了 | 每个厂商在 `integrations/providers/<id>/` 有自己的目录和测试，改动不影响其他厂商。解析用匿名样本测试，登录和启动用 `server/tests/fake_tools` 里的替身测试。 |
 | HTTP 接口或数据库变更 | 提交 OpenAPI 差异、Alembic 迁移，并用上一个稳定版本的数据卷做升级测试。另外维护一个「最早支持直接升级的版本」，每次缩小范围时公开中间升级路径。 |
-| Chromium、Playwright 或 Python 运行时变更 | 驱动和浏览器成对锁定，验证环境隔离、资料目录重开、登录和关闭。发行说明单独列出依赖变化。 |
+| Python 运行时变更 | 镜像、`uv.lock` 和桌面 sidecar 一起换，重跑冒烟和升级测试。发行说明单独列出依赖变化。 |
 | 用户反馈升级后打不开 | 先看服务日志：启动检查会说明原因和处理办法。「设置 → 关于」显示版本和更新情况；管理员可以在「设置 → 日志」导出诊断包（zip）：版本与运行环境、各表条数、最近的警告和错误。网址、邮箱、IP、令牌和密钥会被去掉（`server/tests/test_diagnostics.py` 断言）。 |
 
 ### 验收演练

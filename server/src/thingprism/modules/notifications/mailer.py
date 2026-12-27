@@ -3,6 +3,7 @@ clears old notifications."""
 
 import logging
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.integrations import mail
+from thingprism.integrations.web import AddressRule
 
 from . import service
 
@@ -24,9 +26,12 @@ class Mailer:
         box: SecretBox,
         *,
         delay: timedelta,
+        rule: Callable[[], AddressRule],
         every: float = 5.0,
     ) -> None:
+        """``rule``: which addresses this installation may reach that a user has typed in."""
         self._factory = factory
+        self._rule = rule
         self._box = box
         self.delay = delay
         """How long a member's events wait before their digest goes out."""
@@ -73,7 +78,7 @@ class Mailer:
                 continue
             error: mail.MailError | None = None
             try:
-                mail.send(*work)
+                mail.send(*work, rule=self._rule())
             except mail.MailError as exc:
                 error = exc
                 log.warning("mail %s not sent: %s %s", mail_id, exc.code, exc.detail)

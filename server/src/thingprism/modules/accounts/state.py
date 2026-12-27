@@ -4,7 +4,7 @@ One place decides what stands in the way, so that a pool never offers what a lau
 """
 
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -24,7 +24,7 @@ from . import quota
 from .cooldown import ErrorKind, rest
 from .models import Account, AccountSettings, Cooldown
 from .quota import Known
-from .schemas import AccountSettingsIO, AccountStatus
+from .schemas import AccountSettingsIO, AccountStatus, RestingModel
 
 IN_USE = timedelta(minutes=10)
 """A running window reports its account about once a minute (``touch``)."""
@@ -43,6 +43,7 @@ register_reasons(
         ),
         "note_sign_in_needed": ("「{name}」需要重新登录", "“{name}” needs to sign in again"),
         "note_quota_low": ("「{name}」只剩 {left}%", "“{name}” has {left}% left"),
+        "note_quota_back": ("「{name}」的额度恢复了", "“{name}” has quota again"),
     }
 )
 register_hints(
@@ -116,15 +117,14 @@ def states(
     refresh = every(session, next(iter(rows)).workspace_id)
     readings = quota.known(session, ids)
     rests = resting(session, ids, now, scope=scope)
-    proxied = {r.proxy_id for r in rows if r.proxy_id is not None}
-    down = proxies.blocked_many(session, proxied) if proxied else {}
+    held = proxy_problems(session, rows)
     out: dict[uuid.UUID, AccountState] = {}
     for row in rows:
         reading = readings.get(row.id, quota.NOTHING)
         until, why = rests.get(row.id, (None, None))
         out[row.id] = AccountState(
             row=row,
-            blocked=_blocked(row, down, now),
+            blocked=_blocked(row, held.get(row.id), now),
             resting_until=until,
             resting_reason=why,
             quota=reading,
@@ -133,14 +133,33 @@ def states(
     return out
 
 
-def _blocked(row: Account, down: Mapping[uuid.UUID, Reason], now: datetime) -> Reason | None:
+def proxy_problems(session: Session, rows: Collection[Account]) -> dict[uuid.UUID, Reason]:
+    """Login -> why its proxy keeps it from being used: it is down, or it was taken back from the person
+    the login belongs to. Nothing connects directly instead. ``rows`` are of one workspace."""
+    through = [r for r in rows if r.proxy_id is not None]
+    if not through:
+        return {}
+    down = proxies.blocked_many(session, {r.proxy_id for r in through if r.proxy_id is not None})
+    uses = {(r.owner_id, r.proxy_id) for r in through if r.owner_id is not None and r.proxy_id is not None}
+    taken = proxies.withheld(session, through[0].workspace_id, uses)
+    found: dict[uuid.UUID, Reason] = {}
+    for row in through:
+        why = taken.get((row.owner_id, row.proxy_id)) if row.owner_id and row.proxy_id else None
+        if why is None and row.proxy_id is not None:
+            why = down.get(row.proxy_id)
+        if why is not None:
+            found[row.id] = why
+    return found
+
+
+def _blocked(row: Account, held: Reason | None, now: datetime) -> Reason | None:
     if row.draft:
         return reason("never_signed_in")
     if row.status == AccountStatus.NEEDS_LOGIN:
         return row.status_reason or reason("needs_login")
     if row.expires_on is not None and row.expires_on < now.date():
         return reason("subscription_ended", date=row.expires_on.isoformat())
-    return down.get(row.proxy_id) if row.proxy_id is not None else None
+    return held
 
 
 # ---------------------------------------------------------------- what happened to it
@@ -221,6 +240,23 @@ def resting(
     for row in rows:
         if row.until is not None and (row.account_id not in out or row.until > out[row.account_id][0]):
             out[row.account_id] = (row.until, row.reason)
+    return out
+
+
+def resting_models(
+    session: Session, account_ids: Collection[uuid.UUID], now: datetime
+) -> dict[uuid.UUID, list[RestingModel]]:
+    """What ``resting`` leaves out unless it is asked for that very model: rests that are about one model."""
+    rows = session.scalars(
+        select(Cooldown)
+        .where(Cooldown.account_id.in_(set(account_ids)), Cooldown.scope != "", Cooldown.until > now)
+        .order_by(Cooldown.scope)
+    )
+    out: dict[uuid.UUID, list[RestingModel]] = {}
+    for row in rows:
+        if row.until is not None:
+            rest = RestingModel(model=row.scope, until=row.until, reason=row.reason)
+            out.setdefault(row.account_id, []).append(rest)
     return out
 
 

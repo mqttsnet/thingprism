@@ -5,7 +5,6 @@ export default defineMessages({
     gateway: {
       running: '运行中',
       stopped: '已停止',
-      notRunning: '没能运行',
       switch: '网关开关',
       connect: '连接应用',
       modelAddress: '模型地址',
@@ -50,6 +49,8 @@ export default defineMessages({
       firstTitle: '「{model}」先走谁',
       firstHint: '其他的按原来的顺序排在后面',
       firstIs: '{model} 现在先走「{name}」',
+      noPool: '还没有共享给你的号池',
+      noPoolHint: '应用要用号池里的 API Key。请管理员在「团队」里共享一个给你',
       connectWhich: '连接哪个应用',
       connectHint: '会为它单独建一把密钥，随时能断开',
       connectTo: '连接 {name}',
@@ -97,7 +98,6 @@ export default defineMessages({
     gateway: {
       running: 'Running',
       stopped: 'Stopped',
-      notRunning: 'Could not start',
       switch: 'Gateway on or off',
       connect: 'Connect app',
       modelAddress: 'Model address',
@@ -142,6 +142,8 @@ export default defineMessages({
       firstTitle: 'Who answers “{model}” first?',
       firstHint: 'The others follow in the order they have',
       firstIs: '{model} now goes to “{name}” first',
+      noPool: 'No pool is shared with you yet',
+      noPoolHint: 'Apps use the API keys of a pool. Ask an admin to share one with you under Team',
       connectWhich: 'Which app?',
       connectHint: 'It gets a key of its own and can be disconnected any time',
       connectTo: 'Connect {name}',

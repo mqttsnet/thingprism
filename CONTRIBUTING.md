@@ -19,6 +19,10 @@ Thanks for helping. ThingPrism is developed in the open under the MqttsNet commu
 8. Keep pull requests focused. Describe the user-visible behavior and how you verified it.
 9. Push and open the pull request as soon as the change is done. It is merged only after every check has passed.
 
+## A computer without a screen
+
+There is no package for this yet. From a clone, `uv run --project server thingprism runner --join '<link>'` connects the computer to a server, with the link from Settings → Computers → Connect a computer; `--list` and `--leave` show and end it. The official tools have to be installed there.
+
 ## Scope we will not accept
 
 Browser fingerprint spoofing, anti-detection, captcha solving, scraping, private chat protocols, reselling or sharing subscriptions, reading or copying the sign-ins of official programs, and anything that stores real account credentials or user content in the repository.

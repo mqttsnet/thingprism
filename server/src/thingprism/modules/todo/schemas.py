@@ -8,8 +8,8 @@ from pydantic import BaseModel
 
 from thingprism.core.schemas import Reason
 
-TodoKind = Literal["waiting", "switch", "proxy", "sign_in", "expiring"]
-TodoAction = Literal["approve", "accept_switch", "change_proxy", "relogin", "look"]
+TodoKind = Literal["waiting", "switch", "proxy", "sign_in", "moved", "expiring"]
+TodoAction = Literal["approve", "accept_switch", "change_proxy", "relogin", "finish_move", "look"]
 
 
 class TodoRefs(BaseModel):
@@ -20,6 +20,7 @@ class TodoRefs(BaseModel):
     instance_id: uuid.UUID | None = None
     proxy_id: uuid.UUID | None = None
     device_id: uuid.UUID | None = None
+    move_id: uuid.UUID | None = None
 
 
 class TodoOut(BaseModel):

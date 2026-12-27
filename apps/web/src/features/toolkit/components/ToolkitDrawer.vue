@@ -17,7 +17,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useToolkitItem, type ToolkitItem } from '../api'
-import { isOwned, originText } from '../kinds'
+import { isOwned, mayChange, maySignIn, originText } from '../kinds'
 import { useToolkitActions } from '../useToolkitActions'
 import EnabledFor from './EnabledFor.vue'
 import ItemIcon from './ItemIcon.vue'
@@ -27,7 +27,8 @@ import ItemState from './ItemState.vue'
 const props = defineProps<{ items: readonly ToolkitItem[]; tools: readonly Provider[] }>()
 const id = defineModel<string | null>('id', { required: true })
 
-const { canEdit } = useWorkspace()
+const { canEdit, allowed } = useWorkspace()
+const rights = computed(() => ({ edit: canEdit.value, share: allowed('toolkit.share') }))
 const actions = useToolkitActions()
 
 const current = computed(() => props.items.find((i) => i.id === id.value))
@@ -37,12 +38,17 @@ const item = useLast(() => current.value)
 const detail = useToolkitItem(computed(() => current.value?.id))
 const more = computed(() => (detail.data.value?.id === item.value?.id ? detail.data.value : undefined))
 
-const testing = ref(false)
-async function test() {
+/** Who may change the entry itself; switching it for a tool on one's own computer is something else. */
+const editable = computed(() => !!item.value && mayChange(item.value, rights.value))
+const signer = computed(() => item.value?.kind === 'mcp' && maySignIn(item.value, rights.value))
+
+/** Both ask a server that may take its time. */
+const busy = ref<'test' | 'signIn' | null>(null)
+async function wait(what: 'test' | 'signIn') {
   if (!item.value) return
-  testing.value = true
-  await actions.test(item.value)
-  testing.value = false
+  busy.value = what
+  await actions[what](item.value)
+  busy.value = null
 }
 function remove() {
   if (item.value) actions.remove(item.value)
@@ -62,6 +68,9 @@ function remove() {
         <b>{{ t(`toolkit.status.${item.status}`) }}</b>
         <span class="tp-sub">{{ reasonText(item.status_reason) }}</span>
         <template v-if="canEdit && item.status === 'differs'" #action><UiButton size="s" @click="actions.unify(item)">{{ t('toolkit.unify') }}</UiButton></template>
+        <template v-else-if="signer && item.status === 'needs_login'" #action>
+          <UiButton size="s" :loading="busy === 'signIn'" @click="wait('signIn')">{{ t('toolkit.signIn') }}</UiButton>
+        </template>
       </Banner>
       <Banner v-if="item.scripts" icon="warn" class="notice">
         <b>{{ t('toolkit.scripts', { count: item.scripts }) }}</b>
@@ -82,7 +91,7 @@ function remove() {
           </dl>
           <DrawerSection v-if="item.tools.length" :title="t('toolkit.canDo')">
             <SettingRow v-for="tool in item.tools" :key="tool.name" :title="tool.name" :description="tool.description || undefined" dense>
-              <UiSwitch :model-value="tool.enabled ?? true" :label="tool.name" :disabled="!canEdit" @update:model-value="(on) => item && actions.setTool(item, tool.name, on)" />
+              <UiSwitch :model-value="tool.enabled ?? true" :label="tool.name" :disabled="!editable" @update:model-value="(on) => item && actions.setTool(item, tool.name, on)" />
             </SettingRow>
           </DrawerSection>
           <DrawerSection v-if="more.content" :title="item.kind === 'skill' ? 'SKILL.md' : t('toolkit.content')">
@@ -97,11 +106,16 @@ function remove() {
       </DrawerSection>
       <DrawerSection v-if="item.kind === 'mcp'" :title="t('nav.gateway')">
         <SettingRow :title="t('toolkit.public')" :description="t('toolkit.publicHint')" dense>
-          <UiSwitch :model-value="item.public" :label="t('toolkit.public')" :disabled="!canEdit" @update:model-value="(on) => item && actions.setPublic(item, on)" />
+          <UiSwitch :model-value="item.public" :label="t('toolkit.public')" :disabled="!rights.share" @update:model-value="(on) => item && actions.setPublic(item, on)" />
         </SettingRow>
       </DrawerSection>
-      <div v-if="canEdit" class="foot">
-        <UiButton v-if="item.kind === 'mcp'" icon="radar" :loading="testing" @click="test">{{ t('toolkit.test') }}</UiButton>
+      <DrawerSection v-if="item.signed_in" :title="t('toolkit.signIn')">
+        <SettingRow :title="t('toolkit.signedIn')" :description="t('toolkit.signInFor')" dense>
+          <UiButton v-if="signer" size="s" @click="actions.signOut(item)">{{ t('toolkit.signOut') }}</UiButton>
+        </SettingRow>
+      </DrawerSection>
+      <div v-if="editable" class="foot">
+        <UiButton v-if="item.kind === 'mcp'" icon="radar" :loading="busy === 'test'" @click="wait('test')">{{ t('toolkit.test') }}</UiButton>
         <UiButton v-else-if="more && !isOwned(item)" icon="edit" @click="actions.edit(more)">{{ t('toolkit.edit') }}</UiButton>
         <UiButton v-if="item.update_to" @click="actions.upgrade([item])">{{ t('toolkit.update') }}</UiButton>
         <UiButton v-if="item.managed_by" icon="pause" @click="actions.disable(item)">{{ t('toolkit.disable') }}</UiButton>

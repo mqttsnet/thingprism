@@ -52,6 +52,8 @@ class UserOut(BaseModel):
     platform_role: PlatformRole
     mfa_enabled: bool = False
     """Two-step sign-in is on."""
+    has_password: bool = True
+    """Without one the desktop app lets its owner in by itself."""
     language: Language = "auto"
     """``auto``: as the browser."""
 
@@ -136,8 +138,11 @@ class ProfileUpdate(BaseModel):
 
 
 class PasswordChange(BaseModel):
-    current_password: str = Field(min_length=1, max_length=256)
+    current_password: str | None = Field(default=None, max_length=256)
+    """Not for the first one."""
     new_password: str = Field(min_length=10, max_length=256)
+    email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    """With the first password: the address to sign in with from then on."""
 
 
 class OAuthProviderOut(BaseModel):

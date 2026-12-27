@@ -7,20 +7,27 @@ import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 
 import type { Account } from '../api'
+import { useCustomToolFlow } from '@/features/customTools/flow'
 import { useWindowActions } from '@/features/instances/useWindowActions'
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 
 import { useAccountActions } from '../useAccountActions'
+import { useAccountRights } from '../useAccountRights'
 import { useAccountUses } from '../useAccountUses'
 import { useOtp } from '../useOtp'
+import { isAdded } from '../vendors'
 
 /** The buttons at the end of a row: one per login, and everything else in a menu. */
 const props = defineProps<{ account: Account }>()
 
-const { canEdit } = useWorkspace()
+const { allowed } = useWorkspace()
+const rights = useAccountRights()
 const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
 const otp = useOtp()
 const windows = useWindowActions()
+const custom = useCustomToolFlow()
+const transfer = useTransferFlow()
 
 const uses = computed(() => usesOf(props.account))
 
@@ -33,10 +40,10 @@ const menu = computed<MenuAction[]>(() => {
   return [
     ...moreUsesOf(account).map((use) => ({ key: `also-${use.use}`, icon: use.icon, label: use.label, run: use.run })),
     ...(work && login ? [{ key: 'temporary', icon: 'clock', label: t('windows.temporary.open'), run: () => void windows.openTemporary(work, login.account_id) }] : []),
-    ...(works && account.kind === 'tool' && !account.is_default
+    ...(rights.manages.value && works && account.kind === 'tool' && !account.is_default
       ? [{ key: 'default', icon: 'star', label: t('accounts.action.makeDefault'), run: () => void actions.makeDefault(account) }]
       : []),
-    ...(works ? [{ key: 'pool', icon: 'pool', label: t('accounts.action.pool'), run: () => void actions.setPool([account]) }] : []),
+    ...(rights.mayPool.value && works ? [{ key: 'pool', icon: 'pool', label: t('accounts.action.pool'), run: () => void actions.setPool([account]) }] : []),
     { key: 'proxy', icon: 'globe', label: t('accounts.action.proxy'), run: () => void actions.setProxy([account]) },
     { key: 'tags', icon: 'tag', label: t('accounts.action.tags'), run: () => void actions.setTags(account) },
     ...(account.has_otp ? [{ key: 'otp', icon: 'clock', label: t('accounts.action.copyCode'), run: () => void otp.copy(account) }] : []),
@@ -46,6 +53,8 @@ const menu = computed<MenuAction[]>(() => {
       label: t(account.status === 'paused' ? 'accounts.action.resume' : 'accounts.action.pause'),
       run: () => void actions.togglePaused(account),
     },
+    ...(isAdded(account.provider) && account.device_id ? [{ key: 'tool', icon: 'sliders', label: t('customTool.settings'), run: () => custom.open({ kind: 'edit', deviceId: account.device_id!, provider: account.provider }) }] : []),
+    ...(allowed('accounts.export') ? [{ key: 'export', icon: 'up2', label: t('accounts.action.export'), run: () => transfer.openExport([account.id]) }] : []),
     { key: 'remove', icon: 'trash', label: t('accounts.action.remove'), run: () => actions.remove([account]) },
   ]
 })
@@ -53,7 +62,7 @@ const menu = computed<MenuAction[]>(() => {
 
 <template>
   <div class="buttons" @click.stop>
-    <template v-if="canEdit">
+    <template v-if="rights.mayChange(account)">
       <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
       <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
     </template>

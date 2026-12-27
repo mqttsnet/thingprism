@@ -12,7 +12,7 @@ from thingprism.core.reasons import reason
 from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
 from thingprism.modules.accounts import service
 from thingprism.modules.accounts.keeper import AccountKeeper
-from thingprism.modules.accounts.models import QuotaState
+from thingprism.modules.accounts.models import Account, QuotaState
 from thingprism.modules.accounts.quota import next_reading
 
 from .hub import KEY_PROVIDER, TOOL, Hub
@@ -161,3 +161,34 @@ def test_low_quota_is_told_once(hub: Hub) -> None:
     other = uuid.UUID(pool["account_ids"][0])  # type: ignore[index]
     read(hub, other, 3)
     assert len(hub.call("GET", "/notifications?category=quota_low")["items"]) == 1, "its pool speaks for it"
+
+
+def test_a_quota_that_is_back_is_told_once(hub: Hub) -> None:
+    """When a reading shows it. The hour of the reset alone tells nothing."""
+    account = hub.account("我的账号")
+    now = utcnow()
+
+    def told() -> list[str]:
+        notes = hub.call("GET", "/notifications")["items"]
+        return [n["title"] for n in notes if n["category"] == "quota_back"]
+
+    read(hub, account, 60, at=now)
+    read(hub, account, 0, at=now)
+    assert told() == []
+    after_the_reset = now + timedelta(days=3)
+    read(hub, account, error=reason("tool_timeout", tool="X"), at=after_the_reset)
+    assert told() == [], "nobody could look"
+
+    for left in (100, 90):
+        read(hub, account, left, at=after_the_reset)
+    assert told() == ["「我的账号」的额度恢复了"]
+
+
+def test_a_paused_account_says_nothing(hub: Hub) -> None:
+    account = hub.account("停用的")
+    read(hub, account, 0)
+    with hub.session() as session:
+        session.get_one(Account, account).paused = True
+    read(hub, account, 100)
+    read(hub, account, 100)
+    assert "quota_back" not in [n["category"] for n in hub.call("GET", "/notifications")["items"]]

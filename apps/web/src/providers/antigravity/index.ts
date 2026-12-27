@@ -2,5 +2,6 @@ import { defineVendor } from '../vendor'
 
 export default defineVendor({
   id: 'antigravity',
-  paste: { question: 'antigravity.paste', placeholder: 'antigravity.code' },
+  installGuide: 'https://antigravity.google/download',
+  signInHints: { existing: 'antigravity.existing' },
 })

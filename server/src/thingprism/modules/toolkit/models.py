@@ -79,6 +79,28 @@ class ToolkitState(Base):
     """This tool has it in another form than most of the others."""
 
 
+class ToolkitSignIn(Base):
+    """A sign-in of ThingPrism's own at an MCP server: for reading which tools it has, and for offering it
+    to other applications. The official tools sign in themselves and never get this one."""
+
+    __tablename__ = "toolkit_sign_ins"
+
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("toolkit_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    """Who signed in: the server sees everything as done by this person."""
+    url: Mapped[str] = mapped_column(String(2048))
+    """The address it is for. When the server gets another one, the sign-in is not used there."""
+    place: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """Where the server lets people sign in (``integrations.toolkit.sign_in.Place``)."""
+    secrets_sealed: Mapped[str] = mapped_column(Text)
+    """How the place knows us, and its tokens."""
+    good_until: Mapped[datetime | None]
+    """``NULL``: it was not said."""
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class ToolkitDevice(Base):
     """The last look at one computer: which tools and places there are."""
 

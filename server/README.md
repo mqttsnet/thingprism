@@ -1,6 +1,7 @@
 # ThingPrism server
 
-Python package `thingprism`: FastAPI API, scheduler and (later) browser runner.
+Python package `thingprism`: the HTTP API, its background work, and the runner that starts the official
+tools on a computer (`thingprism runner`).
 
 ```bash
 uv sync

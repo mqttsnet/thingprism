@@ -14,7 +14,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import { useInstances } from '../api'
 import ConversationTable from '../components/ConversationTable.vue'
 import WindowTable from '../components/WindowTable.vue'
-import { isLive } from '../state'
+import { isLive, isWorthShowing } from '../state'
 import { useWindowActions } from '../useWindowActions'
 import { useWindowForm } from '../windowForm'
 
@@ -25,7 +25,7 @@ const now = useNow()
 const form = useWindowForm()
 const actions = useWindowActions()
 
-const list = computed(() => windows.data.value ?? [])
+const list = computed(() => (windows.data.value ?? []).filter(isWorthShowing))
 const mine = computed(() => list.value.filter((w) => w.mine))
 const query = useQueryParam<'history'>('tab')
 const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (query.value = value === 'history' ? value : null) })

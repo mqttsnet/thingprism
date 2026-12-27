@@ -38,8 +38,11 @@ from .instances.preparing import Preparer
 from .instances.profiles import Profiles, window_key
 from .instances.records import Record
 from .instances.supervisor import Supervisor
+from .moving import Moves
 from .protocol import Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
 from .reasons import reason
+from .screens import known as screens
+from .screens.known import ScreenId
 from .signing import AlreadyTold, Reply, SignIns
 from .terminals import available
 from .terminals.focus import bring_to_front
@@ -71,7 +74,7 @@ class Host:
         vendors: Registry = registry,
         machine: Callable[[], Machine] | None = None,
         supervisor: Supervisor | None = None,
-        open_url: Callable[[str], object] = webbrowser.open,
+        open_url: Callable[[str], object] = lambda url: webbrowser.open(url),
         environments: Environments | None = None,
     ) -> None:
         self.profiles = profiles
@@ -79,14 +82,20 @@ class Host:
         self.machine = machine or ThisMachine()
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
         self.preparer = self.supervisor.preparer
-        self.sign_ins = SignIns(self.supervisor, open_url)
         self.environments = environments or Environments(profiles, self.machine)
+        self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
+        self.moves = Moves(self.supervisor)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
             Kind.SIGN_IN: self.sign_ins.start,
             Kind.SIGN_IN_PASTE: self.sign_ins.paste,
             Kind.SIGN_IN_CANCEL: self.sign_ins.cancel,
+            Kind.SIGN_IN_PACK: self.moves.pack,
+            Kind.SIGN_IN_DROP: self.moves.drop,
+            Kind.SIGN_IN_BACK: self.moves.back,
+            Kind.SIGN_IN_KEY: self.moves.key,
+            Kind.SIGN_IN_UNPACK: self.moves.unpack,
             Kind.LAUNCH: self._launch,
             Kind.SWITCH: self._switch,
             Kind.STOP: self._stop,
@@ -319,11 +328,15 @@ class Host:
     # ------------------------------------------------------------ removing
 
     def _forget(self, command: Command, reply: Reply) -> None:
-        """The account was removed: its directory goes, with the sign-in that only it had."""
+        """The account was removed: its directory goes, with the sign-in that only it had. A window that
+        still works with it is closed first, in the way that lets the tool save: the account is gone for
+        good, and leaving its sign-in behind because of a window would be worse than closing that."""
         account_id = str(uuid.UUID(str(command.payload["account_id"])))
         home = self.profiles.find("account", account_id)
-        if home is not None and self.supervisor.in_use(home):
-            raise ToolFailed(reason("account_in_use"))
+        if home is not None:
+            self.supervisor.close_all_of(home)
+            if self.supervisor.in_use(home):
+                raise ToolFailed(reason("account_in_use"))
         text = "删除这个账号在这台电脑上的目录"
         with _trace(command, "account.forget", text):
             self.profiles.remove("account", account_id)
@@ -362,6 +375,10 @@ class Host:
         from thingprism.integrations.proxies import device
 
         reply(device.check(command.payload))
+
+    def screen(self, run_id: uuid.UUID) -> ScreenId | None:
+        """The screen of a window that runs in a terminal of ours."""
+        return screens.find(self.profiles.run, run_id)
 
     # ------------------------------------------------------------ what happens by itself
 

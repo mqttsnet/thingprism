@@ -1,23 +1,29 @@
 <script setup lang="ts">
+import { useWorkspace } from '@/app/useWorkspace'
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 
 import type { Account } from '../api'
 import { useAccountActions } from '../useAccountActions'
+import { useAccountRights } from '../useAccountRights'
 
 /** What to do with all selected accounts; it stands at the foot of the list while there are any. */
 const props = defineProps<{ accounts: readonly Account[] }>()
 const emit = defineEmits<{ clear: [] }>()
 const actions = useAccountActions()
+const transfer = useTransferFlow()
+const { allowed } = useWorkspace()
+const { mayPool } = useAccountRights()
 
-const BUTTONS = [
-  { icon: 'pool', label: 'accounts.action.pool', run: actions.setPool },
+const buttons = [
+  ...(mayPool.value ? [{ icon: 'pool', label: 'accounts.action.pool', run: actions.setPool }] : []),
   { icon: 'globe', label: 'accounts.action.proxy', run: actions.setProxy },
   { icon: 'tag', label: 'accounts.addTag', run: actions.addTag },
   { icon: 'refresh', label: 'common.refresh', run: actions.refresh },
   { icon: 'pause', label: 'accounts.action.pause', run: actions.pause },
-] as const
+]
 
 /** The selection has done its work once the action went through. */
 async function run(action: (list: readonly Account[]) => Promise<boolean>) {
@@ -33,8 +39,11 @@ function remove() {
 <template>
   <div class="batch" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
     <b>{{ t('accounts.selected', { count: accounts.length }) }}</b>
-    <button v-for="button in BUTTONS" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
+    <button v-for="button in buttons" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
       <Icon :name="button.icon" :size="16" /><span>{{ t(button.label) }}</span>
+    </button>
+    <button v-if="allowed('accounts.export')" type="button" :title="t('accounts.action.export')" @click="transfer.openExport(accounts.map((a) => a.id), () => emit('clear'))">
+      <Icon name="up2" :size="16" /><span>{{ t('accounts.action.export') }}</span>
     </button>
     <button type="button" :title="t('accounts.action.remove')" @click="remove">
       <Icon name="trash" :size="16" /><span>{{ t('accounts.action.remove') }}</span>

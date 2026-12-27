@@ -119,6 +119,8 @@ def interactive(args: list[str]) -> None:
     if account.get("emailAddress") == settings().get("refuse", ""):
         print("Error: something went wrong", file=sys.stderr)
         sys.exit(1)
+    if sys.stdout.isatty():
+        print("fake claude is here", flush=True)
     resumed = args[args.index("--resume") + 1] if "--resume" in args else None
     slug = "".join(c if c.isalnum() else "-" for c in os.getcwd())
     folder = config() / "projects" / slug

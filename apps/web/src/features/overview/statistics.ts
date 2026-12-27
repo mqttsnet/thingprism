@@ -50,6 +50,12 @@ export function nextResets(accounts: readonly Account[], now: Date, most: number
     .slice(0, most)
 }
 
+/** Why there is no next reset: every quota is full, or nobody knows. Unknown is never called full. */
+export function withoutResets(accounts: readonly Account[]): 'full' | 'unknown' {
+  const known = accounts.flatMap((a) => leadWindow(a)?.remaining ?? [])
+  return known.length > 0 && known.every((left) => left === 100) ? 'full' : 'unknown'
+}
+
 /** A small curve of numbers as a path, the last one at the right end. */
 export function curvePath(values: readonly number[], width: number, height: number, room: number): string {
   if (values.length < 2) return ''

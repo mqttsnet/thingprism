@@ -14,7 +14,7 @@ import pytest
 
 from thingprism.integrations.environment import EnvironmentSettings
 from thingprism.integrations.providers.base import Machine, ToolFailed
-from thingprism.runner.environments import Check, Environments, PageSpec
+from thingprism.runner.environments import Check, Environments, PageSpec, browsers
 from thingprism.runner.environments.checking import check
 from thingprism.runner.environments.windows import page_key, waits_on_this_computer
 from thingprism.runner.host import Host
@@ -262,6 +262,15 @@ def test_forgetting_deletes_what_the_pages_stored(desk: Desk) -> None:
     assert desk.profiles.find("window", page_key(spec.identity_id)) is None
 
 
+def test_no_test_reaches_a_browser_of_this_computer(tmp_path: Path) -> None:
+    """See ``no_real_browser`` in conftest."""
+    real = Machine(system="linux", home=tmp_path, find_command=lambda _name: Path("/usr/bin/google-chrome"))
+    with pytest.raises(AssertionError, match="real browser"):
+        browsers.find(real)
+    with pytest.raises(AssertionError, match=r"tried to open"):
+        Host(Profiles(tmp_path / "tp")).sign_ins._open_url("https://a.test/")
+
+
 # ---------------------------------------------------------------- the commands of the server
 
 
@@ -302,6 +311,14 @@ def test_a_leak_and_a_silent_service_are_told(desk: Desk, tmp_path: Path) -> Non
     with _here(body="<h1>not found</h1>") as (port, _asked), http_proxy(port) as proxy:
         seen = check(spec.model_copy(update={"proxy": through(proxy)}), desk.machine(), tmp_path)
     assert seen.webrtc is False and seen.exit_ip is None
+
+
+def test_without_the_address_service_everything_else_still_counts(desk: Desk, tmp_path: Path) -> None:
+    spec = Check(
+        identity_id=uuid.uuid4(), provider="p", timezone="Asia/Tokyo", exit_url="http://127.0.0.1:9/json"
+    )
+    seen = check(spec, desk.machine(), tmp_path)
+    assert seen.exit_ip is None and seen.timezone == "Asia/Tokyo" and seen.browser == "Chrome 159"
 
 
 # ---------------------------------------------------------------- helpers

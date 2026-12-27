@@ -1,0 +1,71 @@
+"""When somebody leaves a workspace, or is removed: their windows and conversations go with them."""
+
+import contextlib
+import uuid
+
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.errors import Conflict
+from thingprism.modules.accounts.service import Account
+from thingprism.modules.devices import service as devices
+from thingprism.modules.devices.service import Device
+from thingprism.modules.workspace import service as workspace
+from thingprism.runner.protocol import Kind
+
+from . import actions, windows
+from .models import Conversation, Instance
+
+
+@workspace.on_member_removed
+def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Their windows go: those with an account of their own, and those on a computer of theirs. Asked before
+    the accounts and the computers are taken care of. On their own computer nothing is closed."""
+    theirs = select(Account.id).where(Account.workspace_id == workspace_id, Account.owner_id == user_id)
+    computers = select(Device.id).where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
+    own = set(session.scalars(computers))
+    rows = session.scalars(
+        select(Instance).where(
+            Instance.workspace_id == workspace_id,
+            or_(
+                Instance.active_account_id.in_(theirs),
+                Instance.account_id.in_(theirs),
+                Instance.device_id.in_(own),
+            ),
+        )
+    ).all()
+    for row in rows:
+        if row.device_id is not None and row.device_id not in own:
+            about = {"instance_id": str(row.id)}
+            if row.state not in windows.AT_REST:
+                devices.send(session, row.device_id, Kind.STOP, about, None)
+            devices.send(session, row.device_id, Kind.FORGET_WINDOW, about, None)
+            if row.temporary:
+                devices.send(session, row.device_id, Kind.FORGET_FOLDER, about, None)
+        session.delete(row)
+    session.execute(
+        delete(Conversation).where(
+            Conversation.workspace_id == workspace_id,
+            or_(Conversation.account_id.in_(theirs), Conversation.device_id.in_(own)),
+        )
+    )
+    session.flush()
+
+
+@workspace.on_only_watching
+def only_watching(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """A viewer starts nothing, so what they have open on the workspace's computers is closed. The windows
+    stay theirs, for the day they may work again."""
+    rows = session.scalars(
+        select(Instance)
+        .join(Device, Device.id == Instance.device_id)
+        .where(
+            Instance.workspace_id == workspace_id,
+            Instance.created_by == user_id,
+            Instance.state.not_in(windows.AT_REST),
+            or_(Device.owner_id.is_(None), Device.owner_id != user_id),
+        )
+    ).all()
+    for row in rows:
+        with contextlib.suppress(Conflict):  # its computer is away, and closes nothing now
+            actions.stop_row(session, row)

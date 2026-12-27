@@ -38,6 +38,13 @@ class PoolSuggestionOut(BaseModel):
     created_at: datetime
 
 
+class PoolForModel(BaseModel):
+    model: str
+    account_id: uuid.UUID | None
+    """``None``: nobody can answer for it now."""
+    reason: Reason | None
+
+
 class PoolOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -56,6 +63,8 @@ class PoolOut(BaseModel):
     next_account_id: uuid.UUID | None
     next_reason: Reason | None
     """Why that one is next; without one, why there is none."""
+    for_models: list[PoolForModel] = Field(default_factory=list)
+    """Models for which it is another one than ``next_account_id``, because that one rests for them."""
     earliest_return_at: datetime | None
     earliest_return_account_id: uuid.UUID | None
     suggestion: PoolSuggestionOut | None

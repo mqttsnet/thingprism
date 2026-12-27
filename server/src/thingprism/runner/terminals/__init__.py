@@ -5,9 +5,11 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Machine, ToolFailed
 
 from ..reasons import reason
+from ..screens import terminal as in_a_terminal
 from . import linux, macos, windows
 from .base import Terminal
 
@@ -16,10 +18,14 @@ ALL = {"macos": macos.TERMINALS, "linux": linux.TERMINALS, "windows": windows.TE
 
 Run = Callable[[Sequence[str]], None]
 
+OURS = Terminal("thingprism", "ThingPrism", lambda _machine: in_a_terminal.available(), in_a_terminal.shell)
+"""The window appears in ThingPrism itself (``runner.screens``). Last in the list: the first choice only
+where there is no other, on a server or in a container."""
+
 
 def available(machine: Machine) -> list[Terminal]:
     """The terminals of this computer; the first is used unless the user chose another."""
-    return [t for t in ALL[machine.system] if t.installed(machine)]
+    return [t for t in (*ALL[machine.system], OURS) if t.installed(machine)]
 
 
 def choose(machine: Machine, wanted: str | None) -> Terminal:
@@ -45,6 +51,7 @@ def start(command: Sequence[str]) -> None:
     try:
         process = subprocess.Popen(  # noqa: S603 - built in this package
             command,
+            env=child_env(),
             stdin=quiet,
             stdout=quiet,
             stderr=subprocess.PIPE if helper else quiet,

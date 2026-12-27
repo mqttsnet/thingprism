@@ -17,5 +17,10 @@ export function placeText(exit: Pick<ProxyExit, 'country' | 'city' | 'timezone'>
   return [...new Set([country, cityText(exit)])].filter(Boolean).join(' · ')
 }
 
-/** 「SOCKS5 · us1.proxy.example:1080」; never the user name or the password. */
-export const addressText = (proxy: Pick<Proxy, 'kind' | 'host' | 'port'>) => `${proxy.kind.toUpperCase()} · ${proxy.host}:${proxy.port}`
+/**
+ * 「SOCKS5 · us1.proxy.example:1080」; never the user name or the password. Members see only the kind of
+ * a proxy that was given to them, not where it is.
+ */
+export function addressText({ kind, host, port }: Pick<Proxy, 'kind'> & { host: string | null; port: number | null }): string {
+  return host === null ? kind.toUpperCase() : `${kind.toUpperCase()} · ${host}:${port}`
+}

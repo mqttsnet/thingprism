@@ -31,6 +31,7 @@ from .callers import Caller
 from .reasons import reason
 
 READ = "usage.read"
+MANAGE = "gateway.manage"
 A_SECOND = 10
 """Events of one application."""
 OF_A_REQUEST = 3
@@ -245,7 +246,13 @@ class Telling:
 
     @staticmethod
     def _tell(caller: Caller, event: live.Live) -> None:
-        live.tell_now(caller.workspace_id, event, permission=READ)
+        for permission, user_id in who_hears(caller.user_id, caller.by_admin):
+            live.tell_now(caller.workspace_id, event, permission=permission, user_id=user_id)
+
+
+def who_hears(user_id: uuid.UUID | None, by_admin: bool) -> list[tuple[str, uuid.UUID | None]]:
+    """The admins, and the member who has connected the application. Other members have their own."""
+    return [(MANAGE, None)] if by_admin or user_id is None else [(MANAGE, None), (READ, user_id)]
 
 
 def source(caller: Caller, state: SourceState, minute_tokens: int = 0) -> ActivitySource:

@@ -5,19 +5,36 @@
 //!
 //! - `server`: the bundled server, started and stopped with the app
 //! - `startup`: from the start of the program to the first page
-//! - `window`: the main window, its links and its downloads
+//! - `window`, `downloads`: the main window, its links and what is saved from it
+//! - `views`: the official pages of accounts, each a stranger in a view of its own
+//! - `line`: what only this app may ask the server
+//! - `links`: `thingprism://…`
+//! - `tray`, `autostart`: staying alive without a window, starting with the system
+//! - `identity`: is it really the owner who sits here
+//! - `folder`: the system's folder dialog
 //! - `update`: updates of the app itself
 //! - `notices`: the system's own notifications, and how long nobody has touched the computer
+//! - `settings`, `texts`: the few things the shell keeps and says by itself
 //! - `commands`, `grants`: what the web UI may call, and nothing else
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod commands;
+mod downloads;
+mod folder;
 mod grants;
+mod identity;
+mod line;
+mod links;
 mod notices;
 mod server;
+mod settings;
 mod startup;
+mod texts;
+mod tray;
 mod update;
+mod views;
 mod window;
 
 use tauri::RunEvent;
@@ -32,8 +49,16 @@ fn main() {
                 update::from_command_line(app.clone());
             }
         }))
+        .plugin(links::plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(autostart::plugin())
         .manage(server::Server::default())
+        .manage(settings::Kept::default())
+        .manage(downloads::Downloads::default())
+        .manage(links::Waiting::default())
+        .manage(window::Page::default())
+        .manage(tray::Shown::default())
         .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             update::update_state,
@@ -47,6 +72,25 @@ fn main() {
             notices::notice_clicked,
             notices::notice_settings,
             notices::idle_seconds,
+            window::window_show,
+            autostart::autostart_get,
+            autostart::autostart_set,
+            tray::tray_get,
+            tray::tray_set,
+            tray::tray_fill,
+            identity::identity_available,
+            identity::identity_confirm,
+            folder::pick_folder,
+            views::web_view_support,
+            views::web_view_open,
+            views::web_view_bounds,
+            views::web_view_show,
+            views::web_view_hide,
+            views::web_view_close,
+            views::web_view_go,
+            views::web_view_zoom,
+            views::web_view_detach,
+            views::web_view_attach,
         ])
         .setup(|app| {
             startup::begin(app.handle())?;
@@ -58,10 +102,15 @@ fn main() {
     // What has to be there before the system's first event is set up here.
     notices::setup(app.handle());
 
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        RunEvent::Exit => {
+            views::end(app);
             notices::end(app);
             server::end(app);
         }
+        // A click on the icon in the Dock, or opening the app once more.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show(app),
+        _ => {}
     });
 }

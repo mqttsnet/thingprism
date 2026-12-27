@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.errors import AppError, Conflict
 from thingprism.core.schemas import Reason
-from thingprism.core.trace import trace
+from thingprism.core.trace import event, trace
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.toolkit import rules
 from thingprism.integrations.toolkit.servers import Server
@@ -54,15 +54,25 @@ def apply_each(
     label: str = "",
 ) -> list[Reason | None]:
     refs = {"device_id": device_id}
-    title = f"修改「{label}」" if label else "修改技能、MCP 和指令"
-    params = {"name": label} if label else None
-    with trace("toolkit.apply", title, workspace_id=ctx.workspace_id, refs=refs, params=params) as t:
+    ws = ctx.workspace_id
+    one = trace("toolkit.apply", f"修改「{label}」", workspace_id=ws, refs=refs, params={"name": label})
+    several = trace("toolkit.apply_several", "修改技能、MCP 和指令", workspace_id=ws, refs=refs)
+    with one if label else several:
         answer = asking.ask(session, ctx, device_id, "toolkit_apply", {"changes": list(changes)})
         out: list[Reason | None] = []
         for change, result in zip(changes, answer.get("results") or [], strict=True):
             why = Reason.model_validate(result["reason"]) if result.get("reason") else None
             if why is not None:
-                t.note(why.text, level="warn", name=change.get("name"), provider=change.get("provider"))
+                what = {"name": change.get("name"), "provider": change.get("provider")}
+                event(
+                    why.code,
+                    why.text,
+                    level="warn",
+                    workspace_id=ws,
+                    detail=what,
+                    params=why.params,
+                    reason=why,
+                )
             out.append(why)
         return out
 

@@ -67,7 +67,7 @@ def _opened(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     run.pid, run.process_started_at = now.pid, now.process_started_at
     run.started_at = now.started_at
     run.conversation_id = now.conversation_id or run.conversation_id
-    row.run_id, row.state, row.activity = run.id, "running", now.activity.value
+    row.run_id, row.state, row.activity, row.screen = run.id, "running", now.activity.value, now.screen
     row.state_reason = now.reason.model_dump() if now.reason else None
     row.active_account_id, row.verified = run.account_id, now.verified
     row.conversation_id = now.conversation_id

@@ -35,7 +35,7 @@ const emit = defineEmits<{ act: [] }>()
 <style scoped>
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) 34px;
   align-items: center;
   gap: 4px;
   height: 42px;

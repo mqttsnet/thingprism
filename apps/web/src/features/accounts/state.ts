@@ -6,10 +6,11 @@ import type { Tone } from '@/shared/ui/StatusDot.vue'
 
 import type { Account } from './api'
 import { mainWindows, tightest } from './quota'
+import { isAdded } from './vendors'
 
 /** How an account is doing, worked out from everything known about it, in one place for all pages. */
 export interface AccountState {
-  code: 'ok' | 'paused' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
+  code: 'ok' | 'inside' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
   tone: Tone
   /** Minutes until it can be used again. */
   minutes?: number
@@ -32,6 +33,8 @@ export const EXPIRY_WARN_DAYS = 3
 
 export function accountState(account: Account, { proxies, lowPercent, now }: StateContext): AccountState {
   if (account.status === 'paused') return { code: 'paused', tone: 'off' }
+  // Its sign-in was taken to another computer on purpose: nothing here waits for anybody.
+  if (account.status_reason?.code === 'signed_in_elsewhere') return { code: 'moved', tone: 'off' }
   if (account.status === 'needs_login') return { code: 'needs_login', tone: 'warn' }
   const proxy = account.proxy_id ? proxies.get(account.proxy_id) : undefined
   if (proxy?.state === 'down') return { code: 'proxy_down', tone: 'warn' }
@@ -41,12 +44,14 @@ export function accountState(account: Account, { proxies, lowPercent, now }: Sta
   const left = tightest(account)
   if (left === 0) return { code: 'used_up', tone: 'warn' }
   if (left !== null && left < lowPercent) return { code: 'low', tone: 'warn' }
+  // Whether somebody is signed in to an added tool can only be seen in the tool itself.
+  if (account.status === 'unknown' && isAdded(account.provider)) return { code: 'inside', tone: 'off' }
   if (account.status === 'unknown') return { code: 'unknown', tone: 'off' }
   return { code: 'ok', tone: 'ok' }
 }
 
 export function stateText(state: AccountState, account?: Pick<Account, 'status_reason'>): string {
-  if (state.code === 'unknown' && account?.status_reason) return reasonText(account.status_reason)
+  if ((state.code === 'unknown' || state.code === 'moved') && account?.status_reason) return reasonText(account.status_reason)
   return t(`accountState.${state.code}`, { count: state.minutes ?? 0 })
 }
 
@@ -59,13 +64,15 @@ const PRESSING: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 
 
 /** Whether somebody should look at it: the number on the rail and the filter 需处理. */
 export function needsAttention(account: Account, context: StateContext): boolean {
-  if (account.status === 'paused') return false
-  return PRESSING.includes(accountState(account, context).code) || expiresSoon(account, context.now)
+  const { code } = accountState(account, context)
+  if (code === 'paused' || code === 'moved') return false
+  return PRESSING.includes(code) || expiresSoon(account, context.now)
 }
 
 /** Whether work could start with it right now. */
 export function usable(account: Account, context: StateContext): boolean {
-  return accountState(account, context).code === 'ok'
+  const { code } = accountState(account, context)
+  return code === 'ok' || code === 'inside'
 }
 
 /** Colour of an account's quota bars: grey when it is out of use, amber when little is left. */

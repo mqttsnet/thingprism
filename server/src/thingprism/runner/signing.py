@@ -5,6 +5,8 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from pydantic import Field
+
 from thingprism.core.redact import hiding
 from thingprism.core.trace import Trace, trace
 from thingprism.integrations.providers.base import (
@@ -18,6 +20,8 @@ from thingprism.integrations.providers.base import (
     ToolFailed,
 )
 
+from .environments import Environments
+from .environments.sign_in import OwnWindow, SignInPlace, open_in_browser
 from .instances.supervisor import Supervisor
 from .protocol import Command, ToolSpec
 from .reasons import reason
@@ -29,6 +33,8 @@ Reply = Callable[..., None]
 class SignInSpec(ToolSpec):
     sign_in_id: uuid.UUID
     method: LoginMethod
+    place: SignInPlace = Field(default_factory=SignInPlace)
+    """Where the page opens, for ``browser``."""
 
 
 class AlreadyTold(ToolFailed):
@@ -36,10 +42,13 @@ class AlreadyTold(ToolFailed):
 
 
 class SignIns:
-    def __init__(self, supervisor: Supervisor, open_url: Callable[[str], object]) -> None:
+    def __init__(
+        self, supervisor: Supervisor, open_url: Callable[[str], object], environments: Environments
+    ) -> None:
         self._supervisor = supervisor
         self._preparer = supervisor.preparer
         self._open_url = open_url
+        self._environments = environments
         self._lock = threading.Lock()
         self._running: dict[uuid.UUID, SignInRun] = {}
         self._cancelled: set[uuid.UUID] = set()
@@ -56,6 +65,7 @@ class SignIns:
         with trace(
             "sign_in.run",
             f"登录 {tool}",
+            params={"tool": tool},
             trace_id=command.trace_id,
             workspace_id=command.workspace_id,
             area="sign_in",
@@ -109,11 +119,19 @@ class SignIns:
             if not now.over:
                 reply(now.model_dump(mode="json"), final=False)
 
-        run = sign_in.start(
-            SignInRequest(
-                method=spec.method, call=call, report=report, open_url=lambda url: void(self._open_url(url))
-            )
-        )
+        page = spec.place.page
+        window = OwnWindow(self._environments, page) if page is not None else None
+
+        def show(url: str) -> None:
+            if window is not None:
+                window.show(url)
+            else:
+                machine = self._preparer.machine()
+                open_in_browser(spec.place.browser, url, machine, self._open_url)
+
+        run = sign_in.start(SignInRequest(method=spec.method, call=call, report=report, open_url=show))
+        if window is not None:
+            window.watch(run)
         with self._lock:
             self._running[spec.sign_in_id] = run
             if spec.sign_in_id in self._cancelled:
@@ -121,9 +139,13 @@ class SignIns:
         try:
             done = run.run()
         finally:
+            if window is not None:
+                window.end()
             with self._lock:
                 self._running.pop(spec.sign_in_id, None)
                 self._cancelled.discard(spec.sign_in_id)
+        if window is not None:
+            done = window.told(done)
         if done.state is SignInState.FAILED:
             t.note("官方程序的输出", level="warn", output=run.output)
         return done
@@ -179,7 +201,3 @@ class _Turn:
     def __exit__(self, *_error: object) -> None:
         if self._lock is not None and self._held:
             self._lock.release()
-
-
-def void(_value: object) -> None:
-    return None

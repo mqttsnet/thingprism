@@ -1,5 +1,7 @@
 """What open pages hear of windows while they work: only what really happened, and only who may know."""
 
+# ruff: noqa: F401, F811 - ``world`` is a fixture
+
 import json
 import time
 import uuid
@@ -16,7 +18,7 @@ from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.proxies.service import tell as proxy_changed
 
 from .computer import wait_until
-from .test_instances import World, running, world  # noqa: F401 - the fixture
+from .test_instances import World, running, world
 
 
 @pytest.fixture
@@ -42,11 +44,11 @@ def states(told: list[live.Told], window: str) -> list[str]:
     return [state for n, state in enumerate(found) if n == 0 or found[n - 1] != state]
 
 
-def sources(world: World) -> list[dict[str, Any]]:  # noqa: F811
+def sources(world: World) -> list[dict[str, Any]]:
     return world.client.get(f"{world.url}/activity", params={"tz": "UTC"}).json()["sources"]
 
 
-def test_a_window_from_opening_to_the_end(world: World, told: list[live.Told]) -> None:  # noqa: F811
+def test_a_window_from_opening_to_the_end(world: World, told: list[live.Told]) -> None:
     first, second = world.account("claude", "a@example.com"), world.account("claude", "b@example.com")
     made = world.create("claude", first)
     world.until(made["id"], lambda r: running(r) and r["conversation_id"])
@@ -84,13 +86,29 @@ def test_a_window_from_opening_to_the_end(world: World, told: list[live.Told]) -
     assert world.computer.project.name not in words and "example.com" not in words
 
 
-def read(world: World) -> None:  # noqa: F811
+def test_only_its_owner_hears_of_a_window_with_their_own_account(
+    world: World,
+    told: list[live.Told],
+) -> None:
+    me = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
+    first = world.account("claude", "a@example.com", owner_id=me)
+    second = world.account("claude", "b@example.com", owner_id=me)
+    made = world.create("claude", first)
+    world.until(made["id"], running)
+    world.post(made["id"], "switch", account_id=second)
+    world.until(made["id"], lambda r: running(r) and r["active_account_id"] == second)
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    assert of(told, "activity.switched") and {one.user_id for one in activities(told)} == {me}
+
+
+def read(world: World) -> None:
     """One round of reading, now. With the clock set forward the computer would count as gone."""
     world.keeper._done.clear()
     world.keeper.tick(utcnow())
 
 
-def test_a_finished_answer_is_told_with_its_tokens(world: World, told: list[live.Told]) -> None:  # noqa: F811
+def test_a_finished_answer_is_told_with_its_tokens(world: World, told: list[live.Told]) -> None:
     account = world.account("claude", "a@example.com")
     made = world.create("claude", account)
     row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
@@ -109,7 +127,7 @@ def test_a_finished_answer_is_told_with_its_tokens(world: World, told: list[live
     assert len(of(told, "activity.answer")) == 1
 
 
-def test_a_window_whose_proxy_is_down_is_cut_off(world: World, told: list[live.Told]) -> None:  # noqa: F811
+def test_a_window_whose_proxy_is_down_is_cut_off(world: World, told: list[live.Told]) -> None:
     account = world.account("codex", "a@example.com")
     made = world.create("codex", account)
     world.until(made["id"], running)

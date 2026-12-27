@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AccountCheck, IncomingAccount } from './api'
-import { arrives, firstChoice, noteOf, serverIsHere, toBase64, wanted } from './state'
+import { arrives, firstChoice, noteOf, serverIsHere, stepOf, toBase64, wanted } from './state'
 
 type SignIn = IncomingAccount['logins'][number]['sign_in']
 const account = (key: string, signIns: SignIn[] = ['needed'], more: Partial<IncomingAccount> = {}) =>
@@ -44,6 +44,14 @@ describe('the note below the table', () => {
     expect(noteOf([hardware]).kind).toBe('hardware')
     expect(noteOf([check({ rows: [{ item: 'webgl', before: null, here: 'b', verdict: 'unknown' }] })]).kind).toBe('moved')
   })
+})
+
+it('knows where a move is', () => {
+  expect(stepOf(undefined)).toBe('packing')
+  expect(stepOf({ state: 'ready', may_come_back: true })).toBe('ready')
+  expect(stepOf({ state: 'away', may_come_back: false })).toBe('away')
+  expect(stepOf({ state: 'away', may_come_back: true })).toBe('tooOld')
+  expect(stepOf({ state: 'back', may_come_back: false })).toBe('returned')
 })
 
 it('knows a server on this computer from any other', () => {

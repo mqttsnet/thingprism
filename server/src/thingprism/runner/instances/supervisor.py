@@ -36,6 +36,7 @@ from thingprism.integrations.providers.base import (
 
 from ..protocol import LaunchSpec, RunState, SwitchSpec, ToolSpec
 from ..reasons import reason
+from ..screens import known as screens
 from ..terminals import Run
 from . import opening, relays
 from . import process as processes
@@ -52,6 +53,7 @@ STEP_POLL_SECONDS = 0.5
 LOOK_SECONDS = 20.0
 """Longer than one look can take: it may have to close a window where somebody else has signed in."""
 STOP_SECONDS = 10.0
+CLOSE_ALL_SECONDS = 60.0
 SURE_SECONDS = 5.0
 """How long a tool has to stay open after a switch before the old account is given up. Some look up the
 sign-in on the network first and end only then."""
@@ -250,6 +252,18 @@ class Supervisor:
             self._maybe_open(r) for r in self.records.all() if Path(r.working_dir).is_relative_to(folder)
         )
 
+    def close_all_of(self, home: Path) -> None:
+        """Every window that works with this directory. One that is being opened right now is waited for."""
+        deadline = time.monotonic() + CLOSE_ALL_SECONDS
+        while time.monotonic() < deadline:
+            there = [r for r in self.records.all() if r.home == str(home) and self._maybe_open(r)]
+            if not there:
+                return
+            for record in there:
+                with contextlib.suppress(ToolFailed):  # busy, or gone meanwhile: looked at once more
+                    self.stop(record.instance_id)
+            time.sleep(STEP_POLL_SECONDS)
+
     @staticmethod
     def _maybe_open(record: Record) -> bool:
         return processes.state(record.process) is not Known.GONE
@@ -385,6 +399,7 @@ class Supervisor:
             working_dir=spec.working_dir,
             process=process,
             relay=ready.relay,
+            screen=screens.find(self.run_folder, spec.run_id) is not None,
             started_at=since,
             resumed=spec.resume,
             conversation_id=spec.resume,

@@ -13,6 +13,7 @@ from thingprism.core.errors import Conflict
 from thingprism.integrations.providers.base import LoginMethod
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import Share
+from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.environments import service as environment
 from thingprism.modules.pools import service as pools
@@ -25,8 +26,13 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .content import Account, Content, Login, Made, Place, Pool, Proxy, Seen
 from .reasons import reason
 
+Rows = list[tuple[Login, accounts.Account]]
+"""Each login of the content with the one here that it was made from."""
 
-def collect(session: Session, ctx: WorkspaceContext, box: SecretBox, ids: Collection[uuid.UUID]) -> Content:
+
+def collect(
+    session: Session, ctx: WorkspaceContext, box: SecretBox, ids: Collection[uuid.UUID]
+) -> tuple[Content, Rows]:
     """``ids`` may name any login of an account; the whole account goes along."""
     chosen = _chosen(session, ctx, ids)
     used_pools = _pools(session, ctx, chosen)
@@ -45,12 +51,13 @@ def collect(session: Session, ctx: WorkspaceContext, box: SecretBox, ids: Collec
         for m in p.members
     }
     out: list[Account] = []
-    number = 0
+    rows: Rows = []
     for n, group in enumerate(chosen, 1):
-        logins = []
+        logins: list[Login] = []
         for row in group:
-            number += 1
-            logins.append(_login(session, box, f"l{number}", row, places.get(row.id)))
+            login = _login(session, box, f"l{len(rows) + 1}", row, places.get(row.id))
+            rows.append((login, row))
+            logins.append(login)
         first = group[0]
         out.append(
             Account(
@@ -67,12 +74,13 @@ def collect(session: Session, ctx: WorkspaceContext, box: SecretBox, ids: Collec
                 logins=logins,
             )
         )
-    return Content(
+    content = Content(
         made=_made(session, ctx, chosen),
         accounts=out,
         proxies=[_proxy(session, ctx, box, p, proxy_keys) for p in used_proxies],
         pools=[_pool(p, pool_keys[p.id]) for p in used_pools],
     )
+    return content, rows
 
 
 def _chosen(
@@ -199,3 +207,22 @@ def _made(session: Session, ctx: WorkspaceContext, chosen: Sequence[Sequence[acc
         else devices.local(session, ctx.workspace_id)
     )
     return Made(at=utcnow(), computer=device.name if device else "", system=device.os if device else "")
+
+
+def record(session: Session, ctx: WorkspaceContext, found: Content, *, sign_ins: Sequence[str] = ()) -> None:
+    """Who took which accounts along, and whether with their keys. The other owners are told of it."""
+    names = [a.name for a in found.accounts]
+    audit.record(
+        session,
+        ctx,
+        "account.exported",
+        target_type="account",
+        target_label="、".join(names),
+        details={
+            "locked": True,
+            "count": len(names),
+            "accounts": names,
+            "keys": any(login.api_key for a in found.accounts for login in a.logins),
+            **({"sign_ins": list(sign_ins)} if sign_ins else {}),
+        },
+    )

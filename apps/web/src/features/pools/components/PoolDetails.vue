@@ -23,7 +23,8 @@ import StrategyPicker from './StrategyPicker.vue'
 
 /** Everything about one pool: what it has, who is in it, and how it chooses. */
 const props = defineProps<{ pool: Pool; now: Date }>()
-const { canEdit, workspaceId } = useWorkspace()
+const { allowed, workspaceId } = useWorkspace()
+const canEdit = computed(() => allowed('pools.manage'))
 const router = useRouter()
 const accounts = useAccounts()
 const accountActions = useAccountActions()
@@ -62,7 +63,7 @@ async function refresh() {
       >
         {{ t('pools.toGateway') }}
       </UiButton>
-      <UiButton v-else-if="pool.use === 'launch' && canEdit" kind="primary" icon="play" @click="launchPool(pool)">{{ t('pools.start') }}</UiButton>
+      <UiButton v-else-if="pool.use === 'launch' && allowed('instances.use')" kind="primary" icon="play" @click="launchPool(pool)">{{ t('pools.start') }}</UiButton>
     </header>
     <PoolSummary :pool="pool" :now="now" :editable="canEdit" @unpin="actions.pin(pool, null, '')" />
 

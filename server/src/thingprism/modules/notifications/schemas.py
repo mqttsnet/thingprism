@@ -132,7 +132,7 @@ class OutboundMailOut(BaseModel):
     subject: str
     status: Literal["queued", "sending", "sent", "failed"]
     attempts: int
-    last_error: str | None
+    error: Reason | None
     created_at: datetime
     sent_at: datetime | None
 
@@ -141,7 +141,7 @@ class MailDelivery(BaseModel):
     """How an invitation mail is doing."""
 
     status: Literal["queued", "sending", "sent", "failed"]
-    error: str | None
+    error: Reason | None
     sent_at: datetime | None
 
 

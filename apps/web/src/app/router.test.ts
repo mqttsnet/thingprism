@@ -39,16 +39,25 @@ describe('navigation', () => {
     const member = keys(settingsOf('member')).flatMap(([, pages]) => pages)
     expect(member).toContain('settings-general')
     expect(member).toContain('settings-team')
-    expect(member).not.toContain('settings-mail')
-    expect(keys(settingsOf('admin')).flatMap(([, pages]) => pages)).toContain('settings-mail')
+    expect(member).not.toContain('settings-admin')
+    expect(keys(settingsOf('admin')).flatMap(([, pages]) => pages)).toContain('settings-admin')
   })
 
   it('adds platform administration for platform admins, whatever their workspace role', () => {
     const platform = (role: string) => keys(settingsOf('viewer', role)).find(([key]) => key === 'platform')?.[1] ?? []
     expect(platform('user')).toEqual([])
-    expect(platform('admin')).toEqual(['settings-users', 'settings-workspaces', 'settings-signup-links', 'settings-registration'])
-    // The security log and system announcements are for super admins only.
-    expect(platform('superadmin')).toEqual([...platform('admin'), 'settings-security-log', 'settings-system-announcements'])
+    expect(platform('admin')).toEqual(['settings-admin'])
+    expect(platform('superadmin')).toEqual(['settings-admin'])
+  })
+
+  it('leads the old addresses of administration to its tabs', () => {
+    const params = { workspaceId: 'w' }
+    for (const [path, tab] of [['users', 'users'], ['signup-links', 'registration'], ['mail', 'mail'], ['security-log', 'security']]) {
+      const record = router.getRoutes().find((r) => r.name === `settings-${path}`)
+      expect(record?.path).toBe(`/w/:workspaceId/settings/${path}`)
+      const redirect = record?.redirect as (to: object) => object
+      expect(redirect({ params, query: { user: 'u' } })).toEqual({ name: 'settings-admin', params, query: { user: 'u', tab } })
+    }
   })
 
   it('ranks roles', () => {
@@ -103,6 +112,15 @@ describe('route guard', () => {
     sessionWith({ user, workspaces: [workspace('w1')] })
     expect(await guard(to('login', '/login', { public: true }))).toEqual(home)
     expect(await guard(to('home', '/w/w1'))).toBe(true)
+  })
+
+  it('finds the workspace for a page of the settings the desktop app opens', async () => {
+    const link = { ...to('root', '/settings/devices'), fullPath: '/settings/devices?join=x' }
+    sessionWith({ user, workspaces: [workspace('w1')] })
+    expect(await guard(link)).toBe('/w/w1/settings/devices?join=x')
+    expect(await guard({ ...to('root', '/welcome'), fullPath: '/welcome' })).toBe('/w/w1/welcome')
+    sessionWith({})
+    expect(await guard(link)).toEqual({ name: 'login', query: { redirect: '/settings/devices?join=x' } })
   })
 
   it('sends a link into a feature the workspace has not been given back to its first page', async () => {

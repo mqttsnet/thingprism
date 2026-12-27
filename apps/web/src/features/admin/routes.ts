@@ -1,40 +1,32 @@
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteRecordRaw, RouteRecordRedirectOption } from 'vue-router'
 
 /**
- * Platform administration: listed for platform admins and super admins, whatever their workspace
- * role. It manages accounts, sign-up and what each workspace may use, never a workspace's content.
+ * Administration, one entry of the settings with a tab for each part. The addresses the parts
+ * had as pages of their own lead to their tab.
  */
+const MOVED = {
+  users: 'users',
+  workspaces: 'workspaces',
+  'signup-links': 'registration',
+  registration: 'registration',
+  mail: 'mail',
+  announcements: 'announcements',
+  'system-announcements': 'announcements',
+  'security-log': 'security',
+}
+
+const toTab =
+  (tab: string): RouteRecordRedirectOption =>
+  (to) => ({ name: 'settings-admin', params: to.params, query: { ...to.query, tab } })
+
 const routes: RouteRecordRaw[] = [
   {
-    path: 'users',
-    name: 'settings-users',
-    component: () => import('./pages/UsersPage.vue'),
-    meta: { settings: { group: 'platform', label: 'admin.users', icon: 'users', order: 10, platformRole: 'admin' } },
+    path: 'admin',
+    name: 'settings-admin',
+    component: () => import('./pages/AdminPage.vue'),
+    meta: { settings: { group: 'platform', label: 'nav.administration', icon: 'server', order: 10, minRole: 'admin', platformRole: 'admin', ownHeading: true } },
   },
-  {
-    path: 'workspaces',
-    name: 'settings-workspaces',
-    component: () => import('./pages/WorkspacesPage.vue'),
-    meta: { settings: { group: 'platform', label: 'admin.workspaces', icon: 'box', order: 20, platformRole: 'admin' } },
-  },
-  {
-    path: 'signup-links',
-    name: 'settings-signup-links',
-    component: () => import('./pages/SignupLinksPage.vue'),
-    meta: { settings: { group: 'platform', label: 'admin.links', icon: 'copy', order: 30, platformRole: 'admin' } },
-  },
-  {
-    path: 'registration',
-    name: 'settings-registration',
-    component: () => import('./pages/SystemPage.vue'),
-    meta: { settings: { group: 'platform', label: 'admin.registration', icon: 'lock', order: 40, platformRole: 'admin' } },
-  },
-  {
-    path: 'security-log',
-    name: 'settings-security-log',
-    component: () => import('./pages/SecurityLogPage.vue'),
-    meta: { settings: { group: 'platform', label: 'admin.securityLog', icon: 'clock', order: 50, platformRole: 'superadmin' } },
-  },
+  ...Object.entries(MOVED).map(([path, tab]) => ({ path: `settings/${path}`, name: `settings-${path}`, redirect: toTab(tab) })),
 ]
 
 export default routes

@@ -14,6 +14,7 @@ from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.service import ActiveUse
 
 from . import counting, history, results, temporary, windows
+from . import leaving as leaving  # hears when a member goes
 from .actions import OPEN, configure, focus, start, stop, stop_all, stop_row, switch, switch_row, verify
 from .models import Instance, InstanceRun
 from .schemas import Switching

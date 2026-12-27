@@ -202,6 +202,10 @@ def test_an_account_gets_its_own_directory_and_the_original_is_left_alone(
     assert original.is_relative_to(machine.home)
     account = Homes(account=tmp_path / "account", original=original)
     env = isolation.environment(account, machine)
+    if provider.descriptor.login_methods == (LoginMethod.EXISTING,):
+        # One sign-in per computer, used where it is: there is nothing an account could have of its own.
+        assert env == {} and isolation.shared == () and provider.movable is None
+        return
     assert str(tmp_path / "account") in env.values()
     assert "HOME" not in env, "changing HOME would hide the keychain from the tool"
     assert isolation.environment(Homes(account=None, original=original), machine) == {}

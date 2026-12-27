@@ -9,7 +9,7 @@ import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { untilText } from '@/shared/lib/time'
 
-import { hoursOf, nextResets } from '../statistics'
+import { hoursOf, nextResets, withoutResets } from '../statistics'
 import HoursChart from './HoursChart.vue'
 import ShortList, { type ShortLine } from './ShortList.vue'
 
@@ -56,7 +56,7 @@ const resets = computed((): ShortLine[] =>
     </section>
     <section>
       <h2>{{ t('overview.nextResets') }}</h2>
-      <ShortList :lines="resets" :empty="t('overview.allFull')" />
+      <ShortList :lines="resets" :empty="t(`overview.noResets.${withoutResets(accounts)}`)" />
     </section>
   </div>
 </template>

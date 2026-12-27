@@ -124,7 +124,7 @@ def answer(folder: Path, method: str, params: dict[str, Any]) -> dict[str, Any]:
         time.sleep(600)
     if method == "account/read":
         auth = read_json(folder / "auth.json")
-        if not auth:
+        if not auth or how.get("signed_out"):
             return {"account": None, "requiresOpenaiAuth": True}
         if "OPENAI_API_KEY" in auth:
             return {"account": {"type": "apiKey"}, "requiresOpenaiAuth": True}

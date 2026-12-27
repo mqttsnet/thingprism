@@ -42,13 +42,13 @@ function close() {
   emit('closed')
 }
 
-useOverlay(open, close)
+const below = useOverlay(open, close)
 useFocusTrap(panel, active)
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="mounted" class="veil" :class="{ shown, top }" :inert="!open" @pointerdown.self="close">
+    <div v-if="mounted" class="veil" :class="{ shown, top }" :style="{ '--below': below }" :inert="!open" @pointerdown.self="close">
       <section
         ref="panel"
         v-bind="$attrs"
@@ -78,7 +78,7 @@ useFocusTrap(panel, active)
 .veil {
   position: fixed;
   inset: 0;
-  z-index: var(--tp-z-sheet);
+  z-index: calc(var(--tp-z-sheet) + var(--below));
   display: grid;
   place-items: center;
   padding: 20px;
@@ -118,6 +118,7 @@ useFocusTrap(panel, active)
 
 .head {
   padding: 22px 52px 0 24px;
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -169,7 +170,8 @@ h2 {
 
   .veil:not(.top) .sheet {
     width: 100%;
-    max-height: 100%;
+    /* Against the window: a percentage of a row that grows with its content is no limit. */
+    max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
     padding-bottom: env(safe-area-inset-bottom);
     border-radius: var(--tp-radius-l) var(--tp-radius-l) 0 0;
     transform: translateY(100%);

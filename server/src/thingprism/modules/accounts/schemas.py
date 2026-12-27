@@ -59,6 +59,12 @@ class AccountLoginOut(BaseModel):
     is_default: bool
 
 
+class RestingModel(BaseModel):
+    model: str
+    until: datetime
+    reason: Reason | None
+
+
 class AccountOut(BaseModel):
     """A person's account at a vendor. ``id``, ``provider``, the status and the quota are those of the
     login that was added first; ``logins`` has all of them."""
@@ -93,6 +99,8 @@ class AccountOut(BaseModel):
     """``None``: the provider reports none."""
     cooldown_until: datetime | None
     cooldown_reason: Reason | None
+    resting_models: list[RestingModel] = Field(default_factory=list)
+    """Models it cannot be asked for now, while everything else works."""
     key_hint: str | None
     base_url: str | None
     has_otp: bool
@@ -230,6 +238,12 @@ class SignInCreate(BaseModel):
     """Sign this account in again; with another provider of the same vendor: add that login to it."""
     api_key: str | None = Field(default=None, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
+    place: Literal["builtin", "system_browser"] | None = None
+    """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
+    its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network
+    and whoever is signed in there."""
+    browser: Literal["default", "chrome", "safari", "edge"] | None = None
+    """Which one, for ``system_browser``."""
 
 
 class SignInPaste(BaseModel):

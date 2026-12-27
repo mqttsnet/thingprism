@@ -12,10 +12,12 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Machine, ToolFailed
 
 from ..reasons import reason
-from ..terminals import Run, choose, open_script
+from ..screens import known as screens
+from ..terminals import OURS, Run, choose, open_script
 from . import process as processes
 from . import scripts
 from .process import ProcessId
@@ -66,10 +68,15 @@ def in_terminal(
         working_dir=window.working_dir,
     )
     try:
-        open_script(chosen, files.script, machine, run)
+        if chosen.id == OURS.id:
+            screens.start(chosen.command(files.script, machine), window.working_dir, folder, window.run_id)
+        else:
+            open_script(chosen, files.script, machine, run)
         return _wait(files, SETTLE_SECONDS if settle is None else settle)
     except BaseException:
         files.remove()
+        if chosen.id == OURS.id:
+            screens.stop(folder, window.run_id)
         raise
 
 
@@ -127,6 +134,7 @@ def cleanup(folder: Path, run_id: str, machine: Machine) -> str | None:
     files = scripts.Files.of(folder, run_id, machine.system)
     code = scripts.read_exit(files)
     files.remove()
+    screens.stop(folder, run_id)
     return code
 
 
@@ -187,7 +195,7 @@ def start_app(command: Sequence[str], env: Mapping[str, str] | None, folder: Pat
     try:
         process = subprocess.Popen(  # noqa: S603 - the official app the user installed
             command,
-            env=dict(env) if env is not None else None,
+            env=dict(env) if env is not None else child_env(),
             cwd=str(folder) if folder.is_dir() else None,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

@@ -6,6 +6,8 @@ while the old window is still open, and find out first whether it will work.
 
 import contextlib
 import shlex
+import threading
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,7 +32,7 @@ from ..protocol import AccountSpec, ProxySpec, ToolSpec
 from ..reasons import reason
 from . import relays, tools
 from .env import compose
-from .profiles import Profiles
+from .profiles import Profiles, being_moved
 from .relays import RelayId
 
 InUse = Callable[[Path], bool]
@@ -79,6 +81,8 @@ class Preparer:
         self.profiles = profiles
         self.registry = registry
         self.machine = machine
+        self._lock = threading.Lock()
+        self._asking: Counter[Path] = Counter()
 
     def provider(self, provider_id: str) -> Provider:
         provider = self.registry.get(provider_id)
@@ -111,8 +115,12 @@ class Preparer:
         provider, machine = self.provider(account.provider), self.machine()
         isolation = provider.isolation
         assert isolation is not None  # noqa: S101
+        if spec.proxy is not None and not provider.keeps_to_proxy:
+            raise ToolFailed(reason("tool_ignores_proxy", tool=provider.descriptor.name))
         program = tools.locate(provider, mode, machine, spec.tool_paths.get(f"{provider.id}:{mode}"))
         homes = self.homes(account, share=share)
+        if homes.account is not None and being_moved(homes.account):
+            raise ToolFailed(reason("sign_in_moving"))
         notes: list[Note] = []
         if not in_use(homes.used):
             # Links are only touched while nobody works with the directory.
@@ -155,11 +163,32 @@ class Preparer:
     @contextlib.contextmanager
     def calling(self, spec: ToolSpec, *, in_use: InUse, timeout: float = 45.0) -> Iterator[ToolCall]:
         """The official program, ready to be asked something about this account."""
-        ready = self.ready(spec, OpenMode.CLI, share=True, in_use=in_use)
+        home = None if spec.account.existing else self.profiles.find("account", str(spec.account.id))
+        with self._counted(home):
+            ready = self.ready(spec, OpenMode.CLI, share=True, in_use=in_use)
+            try:
+                yield ready.call(timeout)
+            finally:
+                ready.release()
+
+    @contextlib.contextmanager
+    def _counted(self, home: Path | None) -> Iterator[None]:
+        if home is None:
+            yield
+            return
+        with self._lock:
+            self._asking[home] += 1
         try:
-            yield ready.call(timeout)
+            yield
         finally:
-            ready.release()
+            with self._lock:
+                self._asking[home] -= 1
+
+    def is_asking(self, home: Path) -> bool:
+        """Whether the official program is being asked about this account at this moment. It may renew the
+        sign-in while it is at it."""
+        with self._lock:
+            return self._asking[home] > 0
 
 
 def _options(provider: Provider, account: AccountSpec) -> BaseModel | None:

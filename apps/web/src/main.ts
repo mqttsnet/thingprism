@@ -12,4 +12,7 @@ import { mountSprite } from './shared/icons/sprite'
 
 recoverFromStaleChunks(router)
 mountSprite()
-createApp(App).use(createPinia()).use(router).use(VueQueryPlugin).use(i18n).mount('#app')
+// Answers of the server are replaced, never changed in place, so nothing inside them has to be watched:
+// that costs a proxy for every field of every row.
+const queryClientConfig = { defaultOptions: { queries: { shallow: true } } }
+createApp(App).use(createPinia()).use(router).use(VueQueryPlugin, { queryClientConfig }).use(i18n).mount('#app')

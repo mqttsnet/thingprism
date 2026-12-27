@@ -9,7 +9,9 @@ import signal
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
+
+from common import settings
 
 ARGS = sys.argv[1:]
 FOLDER = Path(os.environ["FAKE_TOOLS"])
@@ -46,8 +48,11 @@ def load(url: str, hops: int = 3) -> tuple[int, str]:
     answer = connection.getresponse()
     body = answer.read().decode()
     note("page", url=url, status=answer.status, body=body[:500], direct=direct)
+    if (back := parse_qs(to.query).get("redirect_uri")) and settings().get("browser_signs_in"):
+        # The user has signed in: the site sends the page back to the program that waits for it.
+        load(f"{back[0]}?code=one-time&state={parse_qs(to.query)['state'][0]}", 2)
     if answer.status in (302, 303) and hops and (then := answer.getheader("Location")):
-        return load(then, hops - 1)
+        return load(urljoin(url, then), hops - 1)
     return answer.status, body
 
 
@@ -66,7 +71,10 @@ def with_pipe() -> None:
             elif method == "Target.attachToTarget":
                 result = {"sessionId": "s"}
             elif method == "Page.navigate":
-                text = load(asked["params"]["url"])[1]
+                try:
+                    text = load(asked["params"]["url"])[1]
+                except OSError:
+                    result = {"errorText": "net::ERR_NAME_NOT_RESOLVED"}
             elif method == "Runtime.evaluate":
                 seen = {
                     "timezone": os.environ.get("TZ", "UTC"),

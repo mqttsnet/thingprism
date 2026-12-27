@@ -9,17 +9,17 @@ from contextlib import contextmanager
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
-from thingprism.core.errors import AppError
 from thingprism.core.redact import hiding
 from thingprism.core.trace import Trace, trace
 from thingprism.integrations import bundle
 from thingprism.integrations.bundle import BundleError
-from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import collecting, comparing, content, restoring
-from .content import Content
-from .reasons import reason
+from .content import Content, Opened
+from .moving import open_ones as open_moves
+from .moving import tidy as tidy_moves
+from .reasons import reason, said_plainly
 from .schemas import (
     AccountCheck,
     LockedFile,
@@ -29,6 +29,8 @@ from .schemas import (
     TransferImported,
     TransferPreview,
 )
+
+__all__ = ["check", "export", "file_name", "open_moves", "preview", "restore", "tidy_moves"]
 
 
 def file_name(at: str) -> str:
@@ -40,33 +42,15 @@ def export(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transf
     password = data.password.get_secret_value()
     with (
         trace("account.export", "导出账号", workspace_id=ctx.workspace_id) as t,
-        _said_plainly(),
+        said_plainly(),
         hiding(password),
     ):
         t.step("collect", "收集账号、代理和号池")
-        found = collecting.collect(session, ctx, box, data.ids)
+        found, _ = collecting.collect(session, ctx, box, data.ids)
         t.step("lock", "用密码加密")
         out = bundle.write(bundle.create(password), found.dump())
-        _record(session, ctx, found)
+        collecting.record(session, ctx, found)
     return out
-
-
-def _record(session: Session, ctx: WorkspaceContext, found: Content) -> None:
-    """Who took which accounts along, and whether with their keys. The other owners are told of it."""
-    names = [a.name for a in found.accounts]
-    audit.record(
-        session,
-        ctx,
-        "account.exported",
-        target_type="account",
-        target_label="、".join(names),
-        details={
-            "locked": True,
-            "count": len(names),
-            "accounts": names,
-            "keys": any(login.api_key for a in found.accounts for login in a.logins),
-        },
-    )
 
 
 def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, data: LockedFile) -> TransferPreview:
@@ -84,7 +68,7 @@ def check(
         trace("account.import_check", "导入前检查环境", workspace_id=ctx.workspace_id) as t,
         _opened(t, data) as found,
     ):
-        plan = comparing.plan(session, ctx, box, found, data)
+        plan = comparing.plan(session, ctx, box, found.content, data)
         session.commit()  # nothing stays open while the proxies are asked
         return comparing.compare(plan, ask)
 
@@ -104,6 +88,7 @@ def restore(
             updated=done.updated,
             skipped=done.skipped,
             to_sign_in=done.to_sign_in,
+            arriving=done.arriving,
             not_in_pool=done.not_in_pool,
             proxies_added=len(done.proxies),
             trace_id=t.id,
@@ -112,32 +97,23 @@ def restore(
 
 
 @contextmanager
-def _said_plainly() -> Iterator[None]:
-    """What is wrong with a file, as an answer to the request."""
-    try:
-        yield
-    except BundleError as exc:
-        raise AppError.because(exc.reason) from None
-
-
-@contextmanager
-def _opened(t: Trace, data: LockedFile) -> Iterator[Content]:
+def _opened(t: Trace, data: LockedFile) -> Iterator[Opened]:
     """The content of the file, which exists only inside the block. Nothing of it reaches the log."""
     password = data.password.get_secret_value()
-    with _said_plainly(), hiding(password):
+    with said_plainly(), hiding(password):
         t.step("open", "用密码打开文件")
         found = _open(data.file, password)
-        with hiding(*_secrets(found)):
+        with hiding(*_secrets(found.content)):
             yield found
 
 
-def _open(file: str, password: str) -> Content:
+def _open(file: str, password: str) -> Opened:
     try:
         raw = base64.b64decode(file, validate=True)
     except (binascii.Error, ValueError):
         raise BundleError(reason("bundle_not_ours")) from None
     opened = bundle.read(raw, password)
-    return content.load(opened.content, len(opened.parts))
+    return content.load(opened.content, opened.parts)
 
 
 def _secrets(found: Content) -> Iterator[str | None]:
@@ -145,4 +121,6 @@ def _secrets(found: Content) -> Iterator[str | None]:
         yield proxy.password
     for account in found.accounts:
         yield account.otp
-        yield from (login.api_key for login in account.logins)
+        for login in account.logins:
+            yield login.api_key
+            yield login.sign_in.private if login.sign_in else None

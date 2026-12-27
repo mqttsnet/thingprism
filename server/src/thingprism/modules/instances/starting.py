@@ -11,10 +11,12 @@ from thingprism.core.errors import Conflict
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import Account
+from thingprism.modules.devices.service import Device
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import LaunchSpec, ProxySpec
+from thingprism.runner.terminals import OURS as OUR_TERMINAL
 
 from .models import Instance
 from .reasons import reason
@@ -46,7 +48,7 @@ def check_account(
     session: Session, ctx: WorkspaceContext | None, row: Instance, account_id: uuid.UUID
 ) -> Account:
     """The account, unless it cannot be used in this window by this member."""
-    account = accounts.get(session, row.workspace_id, account_id)
+    account = accounts.get(session, ctx or row.workspace_id, account_id)
     if account.provider != row.provider:
         raise Conflict.because(reason("window_wrong_tool", tool=tool_name(row.provider)))
     if ctx is not None and (why := accounts.may_use(session, ctx, account)) is not None:
@@ -91,10 +93,17 @@ def spec(
         working_dir="" if row.temporary else row.working_dir,
         temporary=row.temporary,
         args=row.args,
-        terminal=row.terminal,
+        terminal=row.terminal or _usual_terminal(session, row),
         share=row.share,
         resume=resume,
     )
+
+
+def _usual_terminal(session: Session, row: Instance) -> str | None:
+    """Nobody sits in front of another computer, so a window there opens in ThingPrism. None: the first
+    terminal of the computer, and ThingPrism's own where there is none."""
+    device = session.get(Device, row.device_id) if row.device_id is not None else None
+    return OUR_TERMINAL.id if device is not None and device.kind != "embedded" else None
 
 
 def tool_name(provider_id: str) -> str:

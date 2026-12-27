@@ -1,6 +1,6 @@
 """Codex by OpenAI: the command line tool and the desktop app."""
 
-from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Provider, ProviderKind, Use
+from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Movable, Provider, ProviderKind, Use
 from .conversations import CodexConversations
 from .isolation import CodexIsolation
 from .launch import CodexLaunch
@@ -41,6 +41,7 @@ PROVIDER = Provider(
     ),
     isolation=CodexIsolation(),
     sign_in=CodexSignIn(),
+    movable=Movable(files=("auth.json",)),
     launch=CodexLaunch(),
     conversations=CodexConversations(),
     quota=CodexQuota(),

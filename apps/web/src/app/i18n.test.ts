@@ -53,6 +53,16 @@ describe('interface texts', () => {
     expect(missing).toEqual([])
   })
 
+  it('stand in messages.ts, where every language has them, and not in the code', () => {
+    // A language is called by its own name everywhere, and people type 万 as a unit.
+    const meant = ['./auth/AuthLayout.vue', '../features/team/texts.ts']
+    const comments = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(^|\s)\/\/.*/g
+    const found = Object.entries(sources)
+      .filter(([path]) => !meant.includes(path))
+      .flatMap(([path, code]) => [...code.replace(comments, '').matchAll(/.*\p{Script=Han}.*/gu)].map((line) => `${path}: ${line[0].trim()}`))
+    expect(found).toEqual([])
+  })
+
   it('refuse a top-level key used by two files', () => {
     const one = { default: { 'zh-CN': { a: '一' }, en: { a: 'one' } } }
     expect(() => mergeMessages({ 'a/messages.ts': one, 'b/messages.ts': one })).toThrow(/already used/)

@@ -41,7 +41,11 @@ class Device(Timestamped, Base):
     session_id: Mapped[uuid.UUID | None]
     """The run of the runner that is connected; another one means it was restarted."""
     peer_secret_sealed: Mapped[str | None] = mapped_column(Text)
-    """The key agreed on when pairing, for the calls this server makes and to encrypt them."""
+    """The key made from the token when it was paired, for messages that come without HTTPS."""
+    protocol: Mapped[int | None]
+    """What its ThingPrism speaks. Another than ours: it cannot work before both are the same version."""
+    clock_ahead: Mapped[int] = mapped_column(default=0, server_default="0")
+    """By how many seconds its clock is wrong, in whole minutes; 0: right, or never told."""
 
     tools: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     """What the last scan found: ``{provider, mode, version, path}``."""
@@ -65,6 +69,9 @@ class Device(Timestamped, Base):
     access: Mapped[str] = mapped_column(String(16), default="owner")
     """``owner``: only its owner may use it; others see its name. ``workspace``: every member may, within
     their role. Only the owner may widen it; the server's own computer is the workspace's."""
+
+    leaving_at: Mapped[datetime | None]
+    """Its owner has left the workspace. It only takes what still has to come off, see ``leaving.py``."""
 
     allow_view: Mapped[bool] = mapped_column(default=True)
     allow_run: Mapped[bool] = mapped_column(default=True)
@@ -106,10 +113,11 @@ class DevicePairing(Timestamped, Base):
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
-    code_sealed: Mapped[str] = mapped_column(Text)
-    """Sealed, not hashed: the key exchange needs the code itself, and six digits hide in no hash."""
+    code_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    """The fingerprint by which a computer names the code."""
+    key_sealed: Mapped[str] = mapped_column(Text, default="")
+    """The key for the answer, made from the code. Empty once it was used."""
     expires_at: Mapped[datetime]
-    attempts: Mapped[int] = mapped_column(default=0)
     used_at: Mapped[datetime | None]
     device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))

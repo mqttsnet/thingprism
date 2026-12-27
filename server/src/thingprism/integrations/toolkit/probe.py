@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from thingprism.integrations.web import AddressRule
+
 from .client import Link, McpFailed, connect
 from .servers import Server
 
@@ -40,12 +42,18 @@ class Probed:
     """The last lines a local server wrote to its error output. Not redacted yet."""
 
 
-def probe(server: Server, *, environ: Mapping[str, str] | None = None, seconds: float = SECONDS) -> Probed:
+def probe(
+    server: Server,
+    *,
+    environ: Mapping[str, str] | None = None,
+    seconds: float = SECONDS,
+    addresses: AddressRule | None = None,
+) -> Probed:
     """Never raises for a server that does not work."""
     deadline = time.monotonic() + seconds
     link: Link | None = None
     try:
-        link = connect(server, environ)
+        link = connect(server, environ, addresses)
         hello = link.greet(seconds)
         listed = list_tools(link, hello, max(deadline - time.monotonic(), 1.0))
     except McpFailed as exc:

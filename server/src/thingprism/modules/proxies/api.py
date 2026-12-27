@@ -12,7 +12,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import checks, service, showing
+from . import checks, expiring, service, showing
 from .reasons import reason
 from .schemas import (
     LocalProxyOut,
@@ -147,6 +147,8 @@ def update_proxy(
         session.commit()
         monitor.check([proxy_id], seconds=FIRST_CHECK_SECONDS)
         session.expire_all()
+    if "expires_on" in data.model_fields_set:
+        expiring.tell(session, utcnow(), proxy_id)
     return service.read(session, ctx, proxy_id)
 
 
@@ -170,7 +172,7 @@ def accept_exit(proxy_id: uuid.UUID, ctx: Manager, session: DB) -> ProxyOut:
 
 
 @router.get("/proxies/{proxy_id}/quality", operation_id="compareProxyQuality")
-def compare_quality(proxy_id: uuid.UUID, ctx: Reader, session: DB, monitor: Monitor) -> list[ProxyQuality]:
+def compare_quality(proxy_id: uuid.UUID, ctx: Manager, session: DB, monitor: Monitor) -> list[ProxyQuality]:
     """What every website says about the exit. Each is asked at most once a day."""
     ip = service.get(session, ctx.workspace_id, proxy_id).exit_ip
     if ip is None:

@@ -50,6 +50,8 @@ class Instance(Timestamped, Base):
     share: Mapped[bool] = mapped_column(default=True)
 
     state: Mapped[str] = mapped_column(String(16), default="stopped")
+    screen: Mapped[bool] = mapped_column(default=False)
+    """It runs in a terminal of ours: it can be seen and used from elsewhere."""
     state_since: Mapped[datetime | None] = mapped_column(default=utcnow)
     """When it came into this state."""
     activity: Mapped[str] = mapped_column(String(8), default="unknown")

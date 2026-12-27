@@ -33,6 +33,8 @@ Kind = Literal["account", "window", "temporary"]
 FOLDERS: dict[Kind, str] = {"account": "a", "window": "d", "temporary": "t"}
 OWNER = "owner.json"
 SIGNED_IN = "signed-in.json"
+SET_ASIDE = "moving"
+"""Where a sign-in waits that is being moved to another computer."""
 MADE_BY = "thingprism"
 
 
@@ -125,6 +127,11 @@ class Profiles:
         write_json(folder / SIGNED_IN, {"key": identity.key, "email": identity.email})
 
     @staticmethod
+    def forget_identity(home: Path) -> None:
+        """The sign-in has left: whoever signs in here next is the first one again."""
+        (home / OWN / SIGNED_IN).unlink(missing_ok=True)
+
+    @staticmethod
     def known_identity(home: Path) -> Identity | None:
         value = read_json(home / OWN / SIGNED_IN)
         return Identity(key=value.get("key"), email=value.get("email")) if isinstance(value, dict) else None
@@ -172,6 +179,11 @@ def _delete(path: Path) -> None:
     for child in path.iterdir():
         _delete(child)
     path.rmdir()
+
+
+def being_moved(home: Path) -> bool:
+    """The account's sign-in is on its way to another computer (``runner.moving``)."""
+    return (home / OWN / SET_ASIDE).is_dir()
 
 
 def window_key(instance_id: uuid.UUID | str, account_id: uuid.UUID | str | None) -> str:

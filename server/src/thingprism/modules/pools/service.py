@@ -35,6 +35,7 @@ from .schemas import (
     ActiveUse,
     PoolCreate,
     PoolEventOut,
+    PoolForModel,
     PoolMember,
     PoolMemberIn,
     PoolOut,
@@ -118,6 +119,12 @@ def _out(
     members = members_of(session, pool, rows, active, now)
     choice = policy.choose(rules, members, now)
     told = policy.verdicts(rules, members, now)
+    tired = accounts.resting_models(session, [r.account_id for r in rows], now)
+    for_models: list[PoolForModel] = []
+    for model in sorted({rest.model for rests in tired.values() for rest in rests}):
+        other = policy.choose(rules, members_of(session, pool, rows, active, now, model=model), now)
+        if other.account_id != choice.account_id:
+            for_models.append(PoolForModel(model=model, account_id=other.account_id, reason=other.reason))
     return PoolOut(
         id=pool.id,
         name=pool.name,
@@ -147,6 +154,7 @@ def _out(
         remaining=policy.pool_remaining(members, now),
         next_account_id=choice.account_id,
         next_reason=choice.reason,
+        for_models=for_models,
         earliest_return_at=choice.earliest_return_at,
         earliest_return_account_id=choice.earliest_return_account_id,
         suggestion=_suggestion_out(suggestion) if suggestion is not None else None,

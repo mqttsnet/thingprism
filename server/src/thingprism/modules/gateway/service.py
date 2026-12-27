@@ -3,7 +3,7 @@
 from datetime import timedelta
 from ipaddress import ip_address
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
@@ -16,7 +16,7 @@ from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .apps import PREFIX, authenticate, check_place, key_of, scope_of
+from .apps import PREFIX, authenticate, check_place, key_of, scope_of, seen_by
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
 from .models import GatewayApp, GatewayModel, GatewaySettings
@@ -42,7 +42,13 @@ __all__ = [
 RECENT = timedelta(minutes=10)
 """An application that has not asked for that long is not at work, and stands in the way."""
 
-follow(GatewayApp, "gateway", permission="gateway.read", quiet={"used_tokens", "used_month", "last_used_at"})
+follow(
+    GatewayApp,
+    "gateway",
+    permission="gateway.read",
+    id=lambda _: None,  # members hear it as well, and have only their own applications
+    quiet={"used_tokens", "used_month", "last_used_at"},
+)
 follow(GatewayModel, "gateway", permission="gateway.read")
 follow(GatewaySettings, "gateway", permission="gateway.read", id=lambda _: None)
 
@@ -54,9 +60,8 @@ def _at_work(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
         return []
     asking = {now.app_id: now.account_id for now in REQUESTS.now(ctx.workspace_id)}
     rows = session.scalars(
-        select(GatewayApp)
+        seen_by(ctx)
         .where(
-            GatewayApp.workspace_id == ctx.workspace_id,
             GatewayApp.revoked_at.is_(None),
             or_(GatewayApp.id.in_(asking), GatewayApp.last_used_at > utcnow() - RECENT),
         )

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
+
+import { t } from '../i18n/text'
+import IconButton from './IconButton.vue'
 
 /**
  * A line (or, with `rows`, a box) of text with its label above and what is wrong with it below. The
@@ -17,13 +20,18 @@ const props = defineProps<{
   mono?: boolean
   autofocus?: boolean
   autocomplete?: string
+  /** A password that can be looked at. */
+  reveal?: boolean
 }>()
 const model = defineModel<string>({ required: true })
+/** Vue turns what is typed into a number field into a number; it stays text here, and may be empty. */
+const typed = computed({ get: () => model.value, set: (value: string | number) => (model.value = String(value)) })
 
 const id = useId()
 const input = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
 // Not `autofocus`: browsers honour that only while the page loads.
 onMounted(() => props.autofocus && input.value?.focus({ preventScroll: true }))
+const shown = ref(false)
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
@@ -48,10 +56,10 @@ defineExpose({ focus: () => input.value?.focus() })
       <input
         :id="id"
         ref="input"
-        v-model="model"
+        v-model="typed"
         v-bind="$attrs"
-        :class="{ mono, bad: error, short: $slots.default }"
-        :type="type ?? 'text'"
+        :class="{ mono, bad: error, short: $slots.default || reveal }"
+        :type="shown ? 'text' : (type ?? 'text')"
         :placeholder="placeholder"
         :autocomplete="autocomplete ?? 'off'"
         :aria-invalid="!!error || undefined"
@@ -59,7 +67,11 @@ defineExpose({ focus: () => input.value?.focus() })
         :data-autofocus="autofocus || undefined"
         spellcheck="false"
       />
-      <span v-if="$slots.default" class="inside"><slot /></span>
+      <span v-if="$slots.default || reveal" class="inside">
+        <slot>
+          <IconButton :icon="shown ? 'eye' : 'eyeoff'" :label="t('common.showPassword')" :pressed="shown" @click="shown = !shown" />
+        </slot>
+      </span>
     </div>
     <p v-if="error || hint" :id="`${id}-note`" class="tp-sub" :class="{ 'tp-warn': error }" :role="error ? 'alert' : undefined">
       {{ error || hint }}

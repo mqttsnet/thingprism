@@ -47,15 +47,46 @@ export class OfficialTools {
   }
 }
 
+/** Somebody's own computer, called `desk`: another container with the stand-ins (stand-ins/bin/computer). */
+export class OtherComputer {
+  readonly tools: OfficialTools
+
+  constructor(private readonly folder: string) {
+    this.tools = new OfficialTools(folder)
+  }
+
+  /** Runs this in a terminal there, and says yes. */
+  run(line: string) {
+    writeFileSync(join(this.folder, 'line.part'), line)
+    renameSync(join(this.folder, 'line.part'), join(this.folder, 'line'))
+  }
+
+  /** What its terminals have shown. */
+  terminal(): string {
+    try {
+      return readFileSync(join(this.folder, 'terminal'), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+}
+
 /** An account of the stand-in Codex, signed in through the API with a code. Returns its id. */
-export async function signInToCodex(person: Person, tools: OfficialTools, email: string, plan = 'plus', name = ''): Promise<string> {
+export async function signInToCodex(
+  person: Person,
+  tools: OfficialTools,
+  email: string,
+  plan = 'plus',
+  name = '',
+  device_id?: string,
+): Promise<string> {
   tools.set({ email, plan, consent: true })
   const path = `/workspaces/${person.workspace}/sign-ins`
   // The computer is there a moment after the workspace.
   await expect
     .poll(async () => (await person.api.get<{ tools: unknown[] }[]>(`/workspaces/${person.workspace}/devices`))[0]?.tools.length ?? 0, { timeout: 20_000 })
     .toBeGreaterThan(0)
-  const { id, account_id } = await person.api.post<{ id: string; account_id: string }>(path, { provider: 'codex', method: 'device_code', name })
+  const { id, account_id } = await person.api.post<{ id: string; account_id: string }>(path, { provider: 'codex', method: 'device_code', name, device_id })
   await expect.poll(async () => (await person.api.get<{ state: string }>(`${path}/${id}`)).state, { timeout: 30_000 }).toBe('done')
   return account_id
 }

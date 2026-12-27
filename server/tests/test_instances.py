@@ -30,8 +30,8 @@ from thingprism.modules.workspace.models import Workspace
 from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
-from .conftest import add_member, login_as
-from .fake_tools import SECRET
+from .conftest import add_member, login_as, login_owner
+from .fake_tools import SECRET, alive
 
 
 class World:
@@ -125,7 +125,7 @@ def test_the_computer_and_its_tools_are_listed(world: World) -> None:
     (device,) = world.devices()
     assert device["is_this"] and device["online"] and device["route"] == "self" and device["mine"]
     assert {(t["provider"], t["mode"]) for t in device["tools"]} == {("codex", "cli"), ("claude", "cli")}
-    assert [t["id"] for t in device["terminals"]] == ["xterm"]
+    assert [t["id"] for t in device["terminals"]] == ["xterm", "thingprism"]
 
 
 @pytest.mark.parametrize("tool", ["codex", "claude"])
@@ -228,6 +228,87 @@ def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> N
         assert [(a.status_code, a.json()["error"]["code"]) for a in attempts(wrong)] == [(404, code)] * (
             2 if field == "proxy_id" else 3
         )
+
+
+def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
+    """On the server's own computer, which everybody in the workspace may use."""
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    add_member(world.app, world.workspace_id, "bob@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
+    account = world.account("codex", "ann@private.example", owner_id=ann)
+    made = world.create("codex", account, name="我的窗口")
+    row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    assert row["mine"] and not row["theirs"]
+    world.keeper._done.clear()
+    world.keeper.tick(utcnow())
+    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
+    (talked,) = world.client.get(f"{world.url}/conversations").json()
+
+    login_as(world.client, "bob@example.com")
+    (seen,) = world.client.get(f"{world.url}/instances").json()
+    assert (seen["id"], seen["state"], seen["theirs"], seen["mine"]) == (made["id"], "running", True, False)
+    told = json.dumps(seen, ensure_ascii=False) + json.dumps(world.get(made["id"]), ensure_ascii=False)
+    for secret in (account, row["conversation_id"], world.computer.project.name, "ann@private", "我的窗口"):
+        assert secret not in told
+    url = f"{world.url}/instances/{made['id']}"
+    attempts = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
+    attempts += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
+    attempts += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
+    assert {answer.json()["error"]["code"] for answer in attempts} == {"window_private", "permission_denied"}
+    assert attempts[1].json()["error"]["code"] == "permission_denied", "closing is for who looks after it"
+    assert world.client.get(f"{world.url}/conversations").json() == []
+    resumed = world.client.post(f"{world.url}/conversations/{talked['id']}/resume", json={})
+    assert resumed.status_code == 404
+    activity = world.client.get(f"{world.url}/activity", params={"tz": "UTC"}).json()
+    assert activity["sources"] == []
+    assert world.client.post(f"{world.url}/instances/stop-all").json() == {"stopping": 0}
+    login_owner(world.client)
+    records = json.dumps(world.client.get(f"{world.url}/audit").json(), ensure_ascii=False)
+    assert made["id"] in records and account not in records and "我的窗口" not in records
+    login_as(world.client, "bob@example.com")
+    # Bob cannot use her account in a window of his own either; to him it does not exist.
+    body = {"name": "x", "provider": "codex", "account_id": account, "working_dir": "/srv", "start": False}
+    assert world.client.post(f"{world.url}/instances", json=body).status_code == 404
+    login_owner(world.client)
+    assert world.get(made["id"])["theirs"] and world.post(made["id"], "stop").status_code == 200
+    login_as(world.client, "ann@example.com")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+
+
+def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None:
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = world.client.get("/api/auth/me").json()["id"]
+    account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    login_owner(world.client)
+    url = f"{world.url}/members/{ann}"
+    assert world.client.patch(url, json={"role": "admin"}).status_code == 200
+    assert world.get(made["id"])["state"] == "running", "who may do more keeps what is open"
+    assert world.client.patch(url, json={"role": "viewer"}).status_code == 200
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    assert world.computer.profiles.find("account", account) is not None
+
+
+def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None:
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = world.client.get("/api/auth/me").json()["id"]
+    account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
+    made = world.create("codex", account)
+    world.until(made["id"], running)
+    pid, home = world.computer.tools.started[-1]["pid"], world.computer.profiles.find("account", account)
+    assert home is not None and home.is_dir()
+    login_owner(world.client)
+    gone = world.client.delete(f"{world.url}/members/{ann}")
+    assert gone.status_code == 200 and gone.json()["left_to_do"] == []
+    assert world.client.get(f"{world.url}/instances").json() == []
+    # On the workspace's computer the window is closed and the sign-in deleted, in whatever order the
+    # computer gets to it.
+    wait_until(lambda: not home.exists(), 40)
+    wait_until(lambda: not alive(pid))
 
 
 def test_closing_the_window_by_hand_is_noticed(world: World) -> None:
@@ -364,8 +445,8 @@ def test_no_secret_reaches_the_server(world: World) -> None:
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"provider": "nothing"}, "tool_unknown"),
-        ({"provider": "claude", "open_mode": "desktop"}, "tool_unknown"),
+        ({"provider": "nothing"}, "mode_not_supported"),
+        ({"provider": "claude", "open_mode": "desktop"}, "mode_not_supported"),
         ({"provider": "claude"}, "window_wrong_tool"),
     ],
 )

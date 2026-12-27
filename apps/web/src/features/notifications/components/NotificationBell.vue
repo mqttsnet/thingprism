@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { t } from '@/shared/i18n/text'
@@ -8,12 +8,13 @@ import { sinceText } from '@/shared/lib/time'
 import { useNow } from '@/shared/lib/useNow'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { closeNotice, notices, noticesHeld } from '@/shared/ui/notices'
 import Popover from '@/shared/ui/Popover.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
-import { CATEGORY_ICONS } from '../levels'
+import { CARD, CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications } from '../live'
 import { detailOf, titleOf } from '../texts'
 import { useTodo, type Todo } from '../todo'
@@ -36,9 +37,16 @@ const open = ref(false)
 const button = ref<InstanceType<typeof IconButton> | null>(null)
 const anchor = computed(() => (button.value?.$el as HTMLElement | undefined) ?? null)
 
+// The cards would lie on the panel, which says the same: those about notifications go, others wait.
+watch(open, (is) => {
+  noticesHeld.value = is
+  if (is) for (const { id } of notices.value) if (id.startsWith(CARD)) closeNotice(id)
+})
+onBeforeUnmount(() => (noticesHeld.value = false))
+
 const recent = useQuery({
   queryKey: computed(() => ['notifications-recent', props.workspaceId, live.version]),
-  queryFn: () => fetchNotifications(props.workspaceId, { limit: LATEST }),
+  queryFn: () => fetchNotifications(props.workspaceId, { limit: LATEST * 2 }),
   enabled: open,
   staleTime: 5_000,
 })
@@ -49,7 +57,12 @@ const label = computed(() => {
   return live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label')
 })
 const news = computed(() => live.announcements.filter((item) => !item.read))
-const nothingNew = computed(() => !news.value.length && !recent.data.value?.items.length)
+/** What still waits stands above with its button; the news does not say it a second time. */
+const latest = computed(() => {
+  const waiting = new Set(todo.items.value.map((item) => item.id))
+  return (recent.data.value?.items ?? []).filter((item) => !item.matter || !waiting.has(item.matter)).slice(0, LATEST)
+})
+const nothingNew = computed(() => !news.value.length && !latest.value.length)
 
 function go(name: string, query?: Record<string, string>) {
   open.value = false
@@ -104,7 +117,7 @@ function pick(item: NotificationItem) {
     <AsyncState :query="recent" :what="t('notifications.title')">
       <p v-if="nothingNew" class="tp-sub none">{{ t('notifications.noNotifications') }}</p>
       <NotificationRow
-        v-for="item in recent.data.value?.items ?? []"
+        v-for="item in latest"
         :key="item.id"
         :icon="CATEGORY_ICONS[item.category]"
         :title="titleOf(item)"
@@ -115,7 +128,7 @@ function pick(item: NotificationItem) {
         @click="pick(item)"
       />
     </AsyncState>
-    <footer v-if="!nothingNew">
+    <footer v-if="recent.data.value?.items.length || news.length">
       <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
     </footer>
   </Popover>

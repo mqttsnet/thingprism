@@ -16,7 +16,8 @@ import PoolCard from '../components/PoolCard.vue'
 import PoolDetails from '../components/PoolDetails.vue'
 
 /** Accounts that stand in for each other: pick a pool at the left, see and change it at the right. */
-const { canEdit } = useWorkspace()
+const { allowed } = useWorkspace()
+const canEdit = computed(() => allowed('pools.manage'))
 const pools = usePools()
 const now = useNow()
 const chosen = useQueryParam('id')

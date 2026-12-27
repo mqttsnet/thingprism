@@ -21,7 +21,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import apps
 from .callers import Caller
-from .models import GatewayRequest
+from .models import GatewayApp, GatewayRequest
 from .reasons import reason
 from .schemas import GatewayRequestOut, GatewayRouteStep
 
@@ -106,6 +106,7 @@ def write(session: Session, story: Story) -> None:
             model=(outcome.model or story.model)[:120],
             conversation_id=story.conversation[:32],
             at=story.at,
+            duration_ms=duration_ms,
             tokens=tokens,
             raw=outcome.usage,
         )
@@ -120,7 +121,7 @@ def _log(story: Story, note: Reason) -> str:
 
     def tell(why: Reason, level: LogLevel, cause: str | None, **refs: uuid.UUID) -> None:
         event(
-            f"gateway.{why.code.removeprefix('gateway_')}",
+            why.code,  # as it is: the page says it in the reader's language by this code
             why.text,
             area="gateway",
             level=level,
@@ -151,6 +152,8 @@ def list_requests(
     session: Session, ctx: WorkspaceContext, *, before: datetime | None, limit: int, app_id: uuid.UUID | None
 ) -> list[GatewayRequestOut]:
     query = select(GatewayRequest).where(GatewayRequest.workspace_id == ctx.workspace_id)
+    if not apps.manages(ctx):
+        query = query.where(GatewayRequest.app_id.in_(apps.seen_by(ctx).with_only_columns(GatewayApp.id)))
     if before is not None:
         query = query.where(GatewayRequest.at < before)
     if app_id is not None:

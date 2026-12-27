@@ -107,6 +107,8 @@ export async function guard(to: RouteLocationNormalized) {
   }
   if (to.meta.public || to.name === 'root') {
     const workspaceId = session.defaultWorkspaceId
+    // The desktop app knows a page of the settings and the welcome, not in which workspace somebody is.
+    if (workspaceId && to.name === 'root' && (to.path.startsWith('/settings/') || to.path === '/welcome')) return `/w/${workspaceId}${to.fullPath}`
     return workspaceId ? { name: 'home', params: { workspaceId } } : true
   }
   if (to.meta.feature) {

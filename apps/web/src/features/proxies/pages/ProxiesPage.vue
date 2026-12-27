@@ -27,7 +27,8 @@ import { countriesOf, crowded, exitOf } from '../state'
 import { useProxyActions } from '../useProxyActions'
 
 /** 代理: the ways out, whether they work and how clean they are, and who uses which. */
-const { canEdit } = useWorkspace()
+const { allowed } = useWorkspace()
+const canEdit = computed(() => allowed('proxies.manage'))
 const proxies = useProxies()
 const accounts = useAccounts()
 const settings = useProxySettings()

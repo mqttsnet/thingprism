@@ -22,7 +22,8 @@ OPEN_WITHIN = timedelta(seconds=150)
 AWAY_AFTER = timedelta(minutes=5)
 NEWS_FOR = timedelta(minutes=10)
 """What is older than that does not pop up when a computer wakes: it is in the list, and still counted."""
-FORGET_AFTER = timedelta(days=30)
+FORGET_AFTER = timedelta(days=1)
+"""Only the last minutes say anything about where somebody is; when they worked is nobody's business."""
 
 
 def here(session: Session, user_id: uuid.UUID, place: PlaceIn, now: datetime) -> None:

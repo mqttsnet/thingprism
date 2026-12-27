@@ -15,8 +15,7 @@ dependencies = [
     "argon2-cffi>=25.1",
     "psycopg[binary]>=3.3,<4",
     "httpx2[socks]>=2.18,<3",
-    "cryptography>=46",
-    "playwright>=1.55,<2",
+    "cryptography>=51",
     # Who a process is (start time, children) the same way on all three systems.
     "psutil>=7,<8",
     # Edits another tool's TOML settings without losing its comments and order.

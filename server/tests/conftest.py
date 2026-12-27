@@ -6,8 +6,10 @@ Tests run against SQLite by default. Set ``THINGPRISM_TEST_DATABASE_URL`` to a P
 
 import os
 import uuid
-from collections.abc import Iterator
+import webbrowser
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -25,6 +27,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import NewUser
 from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
+from thingprism.runner.environments import browsers
 
 from .fakes import FakeMailer
 from .hub import Hub
@@ -97,6 +100,43 @@ def nothing_goes_out(app: FastAPI) -> Iterator[None]:
     app.state.outbound = Outbound(transport=httpx2.MockTransport(refuse))  # type: ignore[arg-type]
     yield
     app.state.proxy_monitor.probe, app.state.outbound = before
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "real_browser: looks at the browser that is installed, on a page of ours"
+    )
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Computers that run tests have browsers. A test that finds one by mistake would open a window, and a
+    page of somebody else in it; it fails instead."""
+    if request.node.get_closest_marker("real_browser") is not None:
+        return
+    own = tmp_path_factory.getbasetemp()
+
+    def guarded(find: Callable[..., Any]) -> Callable[..., Any]:
+        def look(*args: Any) -> Any:
+            found = find(*args)
+            program = getattr(found, "program", found)
+            assert program is None or program.is_relative_to(own), (
+                f"this test found a real browser: {program}"
+            )
+            return found
+
+        return look
+
+    for name in ("find", "installed"):
+        monkeypatch.setattr(browsers, name, guarded(getattr(browsers, name)))
+
+    def refuse(url: str, *_: object, **__: object) -> bool:
+        raise AssertionError(f"this test tried to open {url} in the browser of this computer")
+
+    for name in ("open", "open_new", "open_new_tab"):
+        monkeypatch.setattr(webbrowser, name, refuse)
 
 
 @pytest.fixture
