@@ -42,15 +42,17 @@
 
 每个账号只加一次。在这里看清每份额度还剩多少，让号池挑出合适的账号，给每个账号配自己的代理和独立空间，换号之后接着原来的对话继续。数据都留在你自己的电脑上，团队也可以共用一台服务器。
 
-账号有两种用法：
+账号有三种用法：
 
-| | 工作 | 网关 |
-|---|---|---|
-| 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 把 AI 接给你的其他应用 |
-| 怎么用 | 打开厂商自己的桌面版或命令行 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
-| 支持 | Codex、Claude Code | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
+| | 工作 | 对话 | 网关 |
+|---|---|---|---|
+| 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 提问和聊天，和在官网上一样 | 把 AI 接给你的其他应用 |
+| 怎么用 | 打开厂商自己的桌面版或命令行 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
+| 支持 | Codex、Claude Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
-登录始终由官方程序完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
+登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
+
+**用桌面版还是 Docker？** 官方工具和官方网站要在有屏幕的电脑上用，管理自己的账号请装[桌面版](#桌面应用macoswindowslinux)。Docker 版是服务器：网关、API Key 和团队，以及[连接上来的电脑](#连接自己的电脑)，镜像里不带任何官方工具。
 
 ## 系统架构
 
@@ -79,7 +81,7 @@ flowchart LR
   GW -- API Key --> AI
 ```
 
-所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并在服务所在的电脑上启动官方工具；个人模式、团队模式和桌面应用都用它启动。详见[架构](docs/architecture.md)。
+所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面，并负责服务所在的这台电脑；个人模式、团队模式和桌面应用都用它启动。桌面应用也可以同时为一台服务器工作：它主动连过去，在自己的电脑上启动官方工具。详见[架构](docs/architecture.md)。
 
 ## 核心特性
 
@@ -89,12 +91,14 @@ flowchart LR
 | **号池** | 把你自己的几个账号放在一起。四种选号方式，额度快用完前提前换，出错后自动冷却，每次选了谁、为什么都看得到 |
 | **工作** | 同一个工具同时开几个窗口，各用各的账号。可以全新开始、复制现有的，或者用原来的那份。换号后接着同一段对话继续 |
 | **代理** | 每个账号固定一个出口，显示国家、延迟记录和 IP 质量。代理连不上或换了国家，用它的账号会先暂停，绝不改成直连 |
-| **独立空间** | 每个账号有自己的目录和设置。时区和语言跟着代理走，也可以自己改 |
+| **对话** | 打开厂商自己的网站，每个账号各自登录、互不影响；在桌面版里直接显示，或者用你的 Chrome、Edge 打开单独的窗口 |
+| **独立空间** | 每个账号有自己的目录、浏览器数据和设置。时区和语言跟着代理走，也可以自己改；检查一次就能看到网站会看到什么 |
+| **电脑** | 把自己的电脑连到服务器，使用上面的账号；换电脑时，把账号放进一个用密码锁住的文件带走 |
 | **网关** | 给其他应用一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议，能设备用顺序和每个应用的 token 上限。它用的是 API Key，不是订阅账号的登录 |
 | **技能与 MCP** | Codex、Claude Code 等工具共用一份清单：在别处装的这里也能看到，每一项给谁用由你决定 |
 | **用量** | 按账号、项目和模型统计 token，输入、缓存、输出和思考分开计 |
 | **日志** | 一次操作一条记录：每一步、哪里失败、为什么，旁边就是解决按钮。密钥、密码和对话内容从不写入 |
-| **团队** | 多人共用一台服务器：所有者、管理员、成员、只读四种角色，邀请和共享号池 |
+| **团队** | 多人共用一台服务器：所有者、管理员、成员、只读四种角色，邀请，共享号池和代理，分配公司买的席位，每月上限。对话内容和成员自己的账号别人看不到 |
 | **语言** | 简体中文和英文 |
 
 ## 技术栈
@@ -164,7 +168,16 @@ API Key 和代理密码用服务密钥加密保存。没有设置 `THINGPRISM_SE
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到右上角「我的账户 → 第三方登录」中绑定。
 
-可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区」中决定每个工作区开通哪些功能、最多多少成员和账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 发信邮箱」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
+可选：开放注册。第一个管理员就是超级管理员，在首次初始化时、之后在「设置 → 管理 → 注册与登录」中选择谁能注册：不开放（账号由管理员新建，成员由工作区邀请）、凭注册链接，或者开放注册（可要求管理员审核）。平台管理员在「注册链接」中生成可限人数和有效期的链接，在「用户」中审核、停用和重置用户，在「工作区」中决定每个工作区开通哪些功能、最多多少成员和账号；他们只看到工作区的归属和规模，看不到内容。要用邮箱验证码确认邮箱，配置发信服务：`THINGPRISM_SMTP_HOST`、`THINGPRISM_SMTP_PORT`（默认 587）、`THINGPRISM_SMTP_SECURITY`（默认 `starttls`，也可以是 `ssl` 或 `none`）、`THINGPRISM_SMTP_USERNAME`、`THINGPRISM_SMTP_PASSWORD` 和 `THINGPRISM_MAIL_FROM`。这个发信服务只发注册验证码、审核通知和测试邮件；邀请和通知走各工作区在「设置 → 管理 → 发信邮箱」里配置的邮箱。唯一的超级管理员无法登录时，运行 `docker compose exec thingprism thingprism users reset-password <邮箱> --stdin` 或 `users set-role <邮箱> superadmin`。
+
+### 连接自己的电脑
+
+OpenAI 和 Claude 的账号留在各人自己的电脑上，不在容器里：
+
+1. 在服务器上打开「设置 → 电脑 → 连接电脑」，复制链接。链接 10 分钟内有效，用一次就作废。
+2. 在自己的电脑上安装[桌面版](#桌面应用macoswindowslinux)，打开「设置 → 电脑 → 连接到服务器」，把链接贴进去。
+
+这台电脑属于你。登录信息留在电脑上，和桌面版里你自己的账号分开存放。由电脑主动连接服务器，不需要在路由器上开放端口；服务器不在你自己的网络里时，必须使用 HTTPS。两边都可以随时断开。
 
 ### 从 0.0.x 升级
 
@@ -255,8 +268,8 @@ thingprism/
 
 | 版本 | 范围 | 状态 |
 |------|------|------|
-| 0.1 | 账号、号池、代理、工作、网关、技能与 MCP、用量、日志；macOS、Windows、Linux 桌面版和 Docker | 当前版本 |
-| 之后 | 在软件里和网页版 AI 对话、使用其他电脑上的账号、更多厂商、用手机操作自己的电脑 | 开发中 |
+| 0.1 | 账号、号池、代理、工作、对话、网关、技能与 MCP、用量、日志、团队、连接电脑；macOS、Windows、Linux 桌面版和 Docker | 当前版本 |
+| 之后 | 更多官方工具、连接没有屏幕的电脑、用手机操作自己的电脑 | 开发中 |
 
 ## 使用与授权
 

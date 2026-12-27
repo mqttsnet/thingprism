@@ -42,15 +42,17 @@ A prism turns one beam of light into many colours. ThingPrism is one entrance to
 
 Add each account once. See what is left of every quota, let a pool pick the right account, give each account its own proxy and its own space, and carry on with the same conversation after a switch. Everything stays on your computer; a team can share one server.
 
-Accounts are used in two ways:
+Accounts are used in three ways:
 
-| | Work | Gateway |
-|---|---|---|
-| What for | Let AI do things on your computer: code, documents, files | Give AI to your other apps |
-| How | Starts the vendor's own desktop app or command line | One address and one key, with the OpenAI and Anthropic protocols |
-| With | Codex, Claude Code | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
+| | Work | Chat | Gateway |
+|---|---|---|---|
+| What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
+| How | Starts the vendor's own desktop app or command line | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
+| With | Codex, Claude Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
-Signing in is always done by the official programs. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
+Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
+
+**Desktop app or Docker?** The official tools and websites need a computer with a screen, so for your own accounts install the [desktop app](#desktop-app-macos-windows-linux). The Docker image is the server: the gateway, API keys and the team, and the computers [connected to it](#connect-your-own-computer). It contains none of the official tools.
 
 ## Architecture
 
@@ -79,7 +81,7 @@ flowchart LR
   GW -- API key --> AI
 ```
 
-One image runs every role. `thingprism all`, the default, serves the API and web UI and starts the official tools on the computer it runs on, in one process; personal mode, team mode and the desktop app all start it. See [Architecture](docs/architecture.md).
+One image runs every role. `thingprism all`, the default, serves the API and web UI and works on the computer it runs on, in one process; personal mode, team mode and the desktop app all start it. A desktop app can work for a server as well: it connects to it by itself and starts the official tools on its own computer. See [Architecture](docs/architecture.md).
 
 ## Core Features
 
@@ -89,12 +91,14 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Pools** | Put several of your own accounts together. Four ways to choose, limits before a quota runs dry, cool-down after errors, and a clear reason for every choice |
 | **Work** | Open several windows of the same tool, each with its own account. Start fresh, copy an existing setup, or use the original one. Switch accounts and go on with the same conversation |
 | **Proxies** | One exit per account, with country, latency history and IP quality. If a proxy fails or changes country, its accounts pause; they never fall back to a direct connection |
-| **Separate space** | Each account has its own directory and settings. Time zone and language follow the proxy and can be changed |
+| **Chat** | The vendors' own websites, each account signed in for itself, in the desktop app or in a window of your Chrome or Edge |
+| **Separate space** | Each account has its own directory, browser data and settings. Time zone and language follow the proxy and can be changed. A check shows what a website would see |
+| **Computers** | Connect your own computers to a server and work with the accounts on them. Take accounts to another computer in a file locked with a password |
 | **Gateway** | One address and one key for your other apps, speaking the OpenAI and Anthropic protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
 | **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |
-| **Team** | Several people share one server: owner, admin, member and viewer roles, invitations and shared pools |
+| **Team** | Several people share one server: owner, admin, member and viewer roles, invitations, shared pools and proxies, seats the company bought, and a monthly limit. Conversations and members' own accounts stay private |
 | **Languages** | English and Simplified Chinese |
 
 ## Tech Stack
@@ -160,13 +164,22 @@ Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service liste
 
 In team mode members cannot enter addresses in the server's own network (model services, MCP servers, proxies). Set `THINGPRISM_ALLOW_PRIVATE_ADDRESSES=true` to allow them.
 
-Everyone can turn on two-step sign-in with an authenticator app under 我的账户 → 两步验证 (My account → Two-step verification), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 安全日志 (Settings → Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
+Everyone can turn on two-step sign-in with an authenticator app under 我的账户 → 两步验证 (My account → Two-step verification), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 管理 → 安全日志 (Settings → Administration → Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
 API keys and proxy passwords are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 我的账户 → 第三方登录 (My account → Other ways to sign in).
 
-Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 注册与登录 (Settings → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区 (Workspaces) which features each workspace gets and how many members and accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 发信邮箱 (Settings → Outgoing mail). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
+Optional: let people sign up. The first administrator is the super admin. At first-run setup, and later under 设置 → 管理 → 注册与登录 (Settings → Administration → Sign-up and sign-in), they choose who may sign up: nobody (admins create accounts, workspaces invite members), people with a sign-up link, or anyone, optionally after an admin approves them. Platform admins hand out sign-up links (with a use limit and an expiry) under 注册链接 (Sign-up links), approve, disable and reset users under 用户 (Users), and decide under 工作区 (Workspaces) which features each workspace gets and how many members and accounts it may have; they see who owns a workspace and how big it is, never its content. To confirm addresses with an emailed code, configure outgoing mail with `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT` (default 587), `THINGPRISM_SMTP_SECURITY` (`starttls` by default, or `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD` and `THINGPRISM_MAIL_FROM`. This mail server only sends sign-up codes, approval notices and test mail; invitations and notifications go through the mail service each workspace sets under 设置 → 管理 → 发信邮箱 (Settings → Administration → Mail server). If the only super admin is locked out, run `docker compose exec thingprism thingprism users reset-password <email> --stdin` or `users set-role <email> superadmin`.
+
+### Connect your own computer
+
+OpenAI and Claude accounts live on the computers of the people, not in the container:
+
+1. On the server, open 设置 → 电脑 → 连接电脑 (Settings → Computers → Connect a computer) and copy the link. It works once, for ten minutes.
+2. On your computer, install the [desktop app](#desktop-app-macos-windows-linux), open 设置 → 电脑 → 连接到服务器 (Settings → Computers → Connect to a server) and paste it.
+
+The computer belongs to you. Sign-ins stay on it, kept apart from your own accounts in the app. The computer calls the server, so nothing has to be opened on your router. A server outside your own network needs HTTPS. You can disconnect at any time, on either side.
 
 ### Coming from 0.0.x
 
@@ -262,8 +275,8 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 
 | Version | Scope | Status |
 |---------|-------|--------|
-| 0.1 | Accounts, pools, proxies, Work, gateway, skills and MCP, usage, logs; desktop apps for macOS, Windows and Linux, and Docker | Current |
-| Later | Chatting on the vendors' own sites inside ThingPrism, using accounts on your other computers, more vendors, operating your computers from a phone | In development |
+| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Current |
+| Later | More official tools, connecting computers without a screen, operating your computers from a phone | In development |
 
 ## Use and Licensing
 
