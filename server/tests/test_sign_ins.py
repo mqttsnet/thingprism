@@ -11,13 +11,16 @@ import pytest
 from sqlalchemy import func, select
 
 from thingprism.core.db import utcnow
+from thingprism.core.reasons import reason
 from thingprism.integrations.providers.base import Descriptor, LoginMethod, Provider, ProviderKind, Use
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts import sign_ins
 from thingprism.modules.accounts.models import Account, SignIn
 from thingprism.modules.accounts.service import provider
+from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
+from thingprism.runner.protocol import CommandResult
 
 from .conftest import add_member, login_as
 from .hub import BAD_KEY, GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
@@ -91,6 +94,32 @@ def test_a_wrong_paste_can_be_corrected(hub: Hub) -> None:
     report(hub, begun, "done")
     refused = hub.refused("POST", f"/sign-ins/{begun['id']}/paste", json={"text": "x"})
     assert (refused["status"], refused["code"]) == (409, "sign_in_not_waiting")
+
+
+def test_the_computers_answer_to_a_paste_reaches_the_page(hub: Hub) -> None:
+    """The computer answers the paste itself, apart from its reports about the sign-in."""
+    computer = hub.computer()
+    begun = start(hub, method="link")
+    computer.commands()
+    report(hub, begun, "waiting_paste", url="https://auth.example.com/x")
+
+    def paste(answer: dict[str, Any]) -> dict[str, Any]:
+        body = {"text": "https://auth.example.com/x"}
+        assert hub.call("POST", f"/sign-ins/{begun['id']}/paste", json=body)["state"] == "checking"
+        command = computer.command("sign_in_paste")
+        with hub.session() as session:
+            told = CommandResult(id=command.id, ok=answer["ok"], result=answer)
+            devices.answer(session, computer.id, told)
+        return hub.call("GET", f"/sign-ins/{begun['id']}")
+
+    wrong = reason("paste_first_link").model_dump()
+    out = paste({"ok": False, "reason": wrong})
+    assert (out["state"], out["message"]["code"]) == ("waiting_paste", "paste_first_link")
+    out = paste({"ok": True, "reason": None})
+    assert (out["state"], out["message"]) == ("checking", None), "the reports of the sign-in follow"
+    report(hub, begun, "waiting_paste")
+    out = paste({"ok": False, "reason": reason("sign_in_not_waiting").model_dump()})
+    assert (out["state"], out["message"]["code"]) == ("failed", "sign_in_not_waiting")
 
 
 def test_giving_up_leaves_nothing_behind(hub: Hub) -> None:

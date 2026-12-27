@@ -388,6 +388,21 @@ def progress(session: Session, _device: Any, ref: str | None, result: dict[str, 
         )
 
 
+@devices.on_result("sign_in_paste")
+def pasted(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
+    """Whether the computer could do something with what was pasted. If not, the user is told why and may
+    paste again; a paste that was right is followed by the sign-in's own reports."""
+    row = session.get(SignIn, uuid.UUID(ref)) if ref else None
+    if row is None or row.state in _OVER or result.get("ok"):
+        return
+    why = Reason.model_validate(result["reason"]) if result.get("reason") else reason("sign_in_not_waiting")
+    if why.code == "sign_in_not_waiting":
+        # The program that waited for it has ended, so nobody would take another try either.
+        _finish(row, SignInState.FAILED, why)
+    else:
+        row.state, row.message = SignInState.WAITING_PASTE.value, why
+
+
 def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: str | None = None) -> None:
     """The official page of a chat login shows that somebody is, or that nobody is, signed in there."""
     account = session.get(Account, account_id)
