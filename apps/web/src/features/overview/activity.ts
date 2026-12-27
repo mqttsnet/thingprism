@@ -22,6 +22,8 @@ interface Spent {
 }
 export interface Answer extends Spent {
   source: string
+  /** The login it was taken from. */
+  account?: string | null
   /** Several answers that ended close together come as one. */
   count: number
 }

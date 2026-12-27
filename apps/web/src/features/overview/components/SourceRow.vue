@@ -38,7 +38,7 @@ const name = computed(() => (props.source.kind === 'chat' ? t('overview.source.c
   grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  height: 48px;
+  height: var(--source-row, 48px);
   padding-right: 8px;
   border-radius: var(--tp-radius);
   color: inherit;

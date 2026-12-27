@@ -27,7 +27,7 @@ export interface PoolRow extends Shared {
   current: Account | undefined
 }
 
-/** As many as fit beside the prism. */
+/** As many as there are without a measured room. */
 export const MOST_ROWS = 7
 /** Accounts outside every pool, below the pools. */
 const LOOSE_ACCOUNTS = 3
@@ -58,11 +58,11 @@ const usedBy = (sources: readonly Source[], account: Account) =>
  * Accounts in use are always there, then those in a pool, then any. They stand in the order of the list,
  * so nothing jumps when a window opens.
  */
-export function accountRows(accounts: readonly Account[], pools: readonly Pool[], sources: readonly Source[], context: StateContext): AccountRow[] {
+export function accountRows(accounts: readonly Account[], pools: readonly Pool[], sources: readonly Source[], context: StateContext, most = MOST_ROWS): AccountRow[] {
   const inPool = members(pools)
   const on = accounts.filter((a) => a.status !== 'paused')
   const rank = (a: Account) => (usedBy(sources, a).length ? 0 : has(a, inPool) ? 1 : 2)
-  const chosen = new Set([...on].sort((a, b) => rank(a) - rank(b)).slice(0, MOST_ROWS))
+  const chosen = new Set([...on].sort((a, b) => rank(a) - rank(b)).slice(0, most))
   return on.filter((a) => chosen.has(a)).map((a) => accountRow(a, usedBy(sources, a), context))
 }
 
@@ -72,8 +72,9 @@ export function poolRows(
   pools: readonly Pool[],
   sources: readonly Source[],
   context: StateContext,
+  most = MOST_ROWS,
 ): Row[] {
-  const shown = pools.filter((p) => p.members.length > 0).slice(0, MOST_ROWS)
+  const shown = pools.filter((p) => p.members.length > 0).slice(0, most)
   const inPool = members(pools)
   const loose = accounts
     .filter((a) => a.status !== 'paused' && !has(a, inPool))
@@ -85,7 +86,7 @@ export function poolRows(
       const id = using[0]?.account_id ?? pool.next_account_id
       return { kind: 'pool', key: `pool:${pool.id}`, pool, users: using.map((s) => s.name), current: id ? byId.get(id) : undefined }
     }),
-    ...loose.slice(0, Math.min(LOOSE_ACCOUNTS, MOST_ROWS - shown.length)),
+    ...loose.slice(0, Math.min(LOOSE_ACCOUNTS, most - shown.length)),
   ]
 }
 

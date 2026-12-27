@@ -76,7 +76,8 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     }
     ratio = Math.min(SHARPEST, globalThis.devicePixelRatio || 1)
     const [width, height] = [Math.round(box.width) + MARGIN, Math.round(box.height)]
-    if (element.width !== width * ratio || element.height !== height * ratio) {
+    const resized = element.width !== width * ratio || element.height !== height * ratio
+    if (resized) {
       element.width = width * ratio
       element.height = height * ratio
     }
@@ -88,6 +89,8 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     const at = (keys: readonly string[]) => new Map(keys.flatMap((key) => (places.has(key) ? [[key, places.get(key)!] as const] : [])))
     engine.layout(stageOf(width - MARGIN, height), at(view.value.sources.map((s) => s.id)), at(view.value.targets.map((t) => t.key)))
     root.value.style.setProperty('--prism-scale', String(engine.stage!.scale))
+    // A canvas of a new size is empty: not even for one frame.
+    if (resized && context) paint(context, ratio, engine, { ...view.value, widths, gradients }, performance.now())
   }
 
   function show() {

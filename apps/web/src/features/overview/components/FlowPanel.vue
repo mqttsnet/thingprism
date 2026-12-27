@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 
 import { useLook } from '@/app/look'
 import { FLOW } from '@/app/theme'
-import { useAccounts } from '@/features/accounts/api'
+import { useAccounts, type Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
 import type { StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
@@ -34,6 +34,8 @@ const props = defineProps<{
   rows: readonly Row[]
   proxies: ReadonlyMap<string, Proxy>
   context: StateContext
+  /** Tokens of an account since midnight. */
+  today: (account: Account) => number | undefined
 }>()
 const emit = defineEmits<{ act: [row: Row] }>()
 
@@ -169,13 +171,14 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
     </div>
     <ul class="targets">
       <template v-for="row in rows" :key="row.key">
-        <PoolLine v-if="row.kind === 'pool'" :row="row" @act="emit('act', row)" />
+        <PoolLine v-if="row.kind === 'pool'" :row="row" :today="today" @act="emit('act', row)" />
         <AccountLine
           v-else
           :row="row"
           :color="hex(row.account.color)"
           :proxy="row.account.proxy_id ? proxies.get(row.account.proxy_id) : undefined"
           :context="context"
+          :today="today(row.account)"
           @act="emit('act', row)"
         />
       </template>
@@ -188,8 +191,9 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
 .flow {
   display: grid;
   grid-template-columns: var(--flow-columns);
-  flex: none;
-  min-height: 320px;
+  flex: 8 1 236px;
+  min-height: 236px;
+  max-height: calc(var(--wished) * 1.15);
 }
 
 .sources,
@@ -268,7 +272,9 @@ canvas {
 @container page (max-width: 43rem) {
   .flow {
     display: block;
+    flex: none;
     min-height: 0;
+    max-height: none;
   }
 
   .middle {
@@ -283,7 +289,9 @@ canvas {
 @media (max-width: 760px) {
   .flow {
     display: block;
+    flex: none;
     min-height: 0;
+    max-height: none;
   }
 
   .middle {

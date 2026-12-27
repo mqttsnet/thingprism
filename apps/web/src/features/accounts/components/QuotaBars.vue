@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useTokensToday } from '@/features/usage/today'
 import { t } from '@/shared/i18n/text'
+import { formatTokens } from '@/shared/lib/format'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account } from '../api'
-import { resetText, windowLabel, windowValue } from '../quota'
+import { metered, resetText, windowLabel, windowValue } from '../quota'
 import { meterColor, tableWindows } from '../state'
 import { isAdded } from '../vendors'
 
@@ -13,10 +15,13 @@ import { isAdded } from '../vendors'
 const props = defineProps<{ account: Account; lowPercent: number; now: Date }>()
 
 const windows = computed(() => tableWindows(props.account))
+const byUse = computed(() => metered(props.account))
+const today = useTokensToday(byUse)
 </script>
 
 <template>
   <span v-if="account.status === 'needs_login'" class="tp-sub">{{ t('accounts.quotaAfterSignIn') }}</span>
+  <span v-else-if="byUse" class="by-use" :title="t('quota.meteredHint')"><span>{{ t('quota.meteredToday') }}</span><span>{{ formatTokens(today(account) ?? 0) }}</span></span>
   <span v-else-if="windows.length === 0" class="tp-sub">{{ isAdded(account.provider) ? '—' : t('quota.unknown') }}</span>
   <div v-else class="bars">
     <div v-for="window in windows" :key="window.kind" :title="resetText(window, now)">
@@ -37,6 +42,15 @@ const windows = computed(() => tableWindows(props.account))
   display: grid;
   gap: 5px;
   width: 190px;
+}
+
+.by-use {
+  display: flex;
+  justify-content: space-between;
+  width: 190px;
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bars div {
