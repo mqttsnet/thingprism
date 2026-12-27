@@ -48,8 +48,9 @@ class MoveOut(BaseModel):
     may_come_back: bool
     """The sign-ins can return to where they were: before the file was fetched, and once it is too old."""
     items: list[MoveItemOut]
-    computer_off: bool
-    """The computer the sign-ins are on is not connected. What was decided happens once it is."""
+    waiting: bool
+    """It was decided, and the computer the sign-ins are on has not said yet that it is done. A live event
+    ``moves`` tells when it has."""
     trace_id: str | None
 
 

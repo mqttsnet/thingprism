@@ -6587,8 +6587,6 @@ export interface components {
         };
         /** MoveOut */
         MoveOut: {
-            /** Computer Off */
-            computer_off: boolean;
             /**
              * Id
              * Format: uuid
@@ -6615,6 +6613,8 @@ export interface components {
              * Format: date-time
              */
             use_until: string;
+            /** Waiting */
+            waiting: boolean;
         };
         /** MyShare */
         MyShare: {

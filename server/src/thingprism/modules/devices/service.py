@@ -769,6 +769,17 @@ def _failed_shape(kind: str, why: Reason | None) -> dict[str, Any]:
     }
 
 
+def last_states(session: Session, refs: Collection[str], kinds: Collection[str]) -> dict[str, str]:
+    """How the last command of these kinds about each of these stands (``DeviceCommand.state``). Not there:
+    there was none, or it was answered more than a day ago."""
+    found = (
+        select(DeviceCommand.ref, DeviceCommand.state)
+        .where(DeviceCommand.ref.in_(refs), DeviceCommand.kind.in_([str(k) for k in kinds]))
+        .order_by(DeviceCommand.id)
+    )
+    return {ref: state for ref, state in session.execute(found) if ref is not None}
+
+
 def sweep(session: Session, now: datetime) -> int:
     """End commands nobody answered in time, and forget old ones."""
     late = session.scalars(

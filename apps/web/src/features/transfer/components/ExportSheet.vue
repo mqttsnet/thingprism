@@ -13,6 +13,7 @@ import { saveFile } from '@/shared/lib/download'
 import { languageText, zoneText } from '@/shared/lib/region'
 import RadioList from '@/shared/ui/RadioList.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
+import TextField from '@/shared/ui/TextField.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -21,7 +22,6 @@ import { useTransferApi } from '../api'
 import { exportName } from '../saveMove'
 import { PASSWORD_LEAST, serverIsHere, USE_DAYS } from '../state'
 import { useTransferFlow } from '../transferFlow'
-import PasswordField from './PasswordField.vue'
 
 /** 导出: the chosen accounts into one file, locked with a password. */
 const flow = useTransferFlow()
@@ -105,9 +105,11 @@ async function run() {
         </li>
       </ul>
       <RadioList v-if="canMove" v-model="signIns" class="password" :label="t('transfer.export.signIns')" :options="ways" />
-      <PasswordField
+      <TextField
         v-model="password"
-        class="password"
+        type="password"
+        reveal
+        maxlength="256"
         :label="t('transfer.export.passwordLabel')"
         :hint="t('transfer.export.passwordHint', { least: PASSWORD_LEAST })"
         :error="error"

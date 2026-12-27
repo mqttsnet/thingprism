@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
+from thingprism.core import live
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.integrations import bundle
@@ -295,11 +296,9 @@ def test_it_is_back_when_its_computer_says_so(hub: Hub, old: Machine) -> None:
     """The computer is off when somebody decides, and stays off for longer than a move is remembered."""
     source = old.account()
     move = packed(hub, source)
-    old.off.set()
-    with hub.session() as session:
-        session.get_one(Device, old.shown.id).last_seen_at = utcnow() - timedelta(days=8)
+    old.off.set()  # a moment ago: by when it was last seen it still counts as connected
     done = hub.call("POST", f"/transfer/moves/{move['id']}/back")
-    assert (done["state"], done["computer_off"]) == ("back", True)
+    assert (done["state"], done["waiting"]) == ("back", True)
     here = account(hub, source)
     assert (here["status"], here["status_reason"]["code"]) == ("needs_login", "moving_back")
     assert hub.call("GET", "/todo") == [], "nothing is left to decide"
@@ -307,10 +306,42 @@ def test_it_is_back_when_its_computer_says_so(hub: Hub, old: Machine) -> None:
         moving.tidy(session, utcnow() + timedelta(days=90))
     old.off.clear()
     wait_until(lambda: account(hub, source)["status"] == "ok")
-    assert old.signed_in(source)
+    assert old.signed_in(source) and now(hub, move)["waiting"] is False
     with hub.session() as session:
         moving.tidy(session, utcnow() + timedelta(days=90))
     assert hub.refused("GET", f"/transfer/moves/{move['id']}")["code"] == "move_gone"
+
+
+@pytest.mark.parametrize("how", ["back", "arrived"])
+def test_nothing_is_said_before_the_computer_has_answered(
+    hub: Hub, old: Machine, how: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also when it does not answer for so long that the command is given up: it is asked again."""
+    heard: list[tuple[str, Any]] = []
+    source = old.account()
+    move = packed(hub, source)
+    if how == "arrived":
+        fetch(hub, move)
+    old.off.set()
+    assert hub.call("POST", f"/transfer/moves/{move['id']}/{how}")["waiting"] is True
+    for weeks in (9, 18):
+        with hub.session() as session:
+            devices.sweep(session, utcnow() + timedelta(weeks=weeks))
+        with hub.session() as session:
+            moving.tidy(session, utcnow() + timedelta(weeks=weeks))
+        assert now(hub, move)["waiting"] is True and old.holds_a_sign_in()
+
+    send = live.channel.send
+    monkeypatch.setattr(
+        live.channel, "send", lambda told: (heard.append((told.event.kind, told)), send(told))[1]
+    )
+    old.off.clear()
+    wait_until(lambda: now(hub, move)["waiting"] is False)
+    assert old.signed_in(source) is (how == "back") and old.holds_a_sign_in() is (how == "back")
+    told = [t for _, t in heard if isinstance(t.event, live.Changed) and t.event.what == "moves"]
+    with hub.session() as session:
+        me = session.scalars(select(User.id)).one()
+    assert told and all(t.user_id == me and str(t.event.id) == move["id"] for t in told), "nobody else hears"
 
 
 def test_too_late_it_is_signed_in_by_hand(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AccountCheck, IncomingAccount } from './api'
-import { arrives, firstChoice, noteOf, serverIsHere, stepOf, toBase64, wanted } from './state'
+import { arrives, firstChoice, noteOf, serverIsHere, stepOf, toBase64, wanted, wordsOf } from './state'
 
 type SignIn = IncomingAccount['logins'][number]['sign_in']
 const account = (key: string, signIns: SignIn[] = ['needed'], more: Partial<IncomingAccount> = {}) =>
@@ -59,6 +59,16 @@ it('knows where a move is', () => {
   expect(stepOf({ state: 'away', may_come_back: false, items: works })).toBe('works')
   expect(stepOf({ state: 'away', may_come_back: true, items: [...works, there] })).toBe('tooOld')
   expect(stepOf({ state: 'back', may_come_back: false, items: [there] })).toBe('returned')
+})
+
+it('says that something is done only when the computer has said so', () => {
+  expect(wordsOf('returned', true, false)).toBe('returning')
+  expect(wordsOf('returned', true, true)).toBe('returnsLater')
+  expect(wordsOf('returned', false, true)).toBe('returned')
+  expect(wordsOf('arrived', true, false)).toBe('deleting')
+  expect(wordsOf('arrived', true, true)).toBe('deletesLater')
+  expect(wordsOf('arrived', false, false)).toBe('arrived')
+  expect(wordsOf('away', true, true)).toBe('away')
 })
 
 it('knows a server on this computer from any other', () => {

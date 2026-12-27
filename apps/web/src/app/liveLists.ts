@@ -15,6 +15,7 @@ const LISTS: Record<string, readonly string[]> = {
   usage: ['usage', 'team'],
   workspace: ['team', 'members', 'invitations'],
   gateway: ['gateway', 'gateway-apps', 'gateway-models', 'gateway-requests'],
+  moves: ['moves', 'todo'],
   toolkit: ['toolkit', 'toolkit-item', 'toolkit-sources'],
 }
 

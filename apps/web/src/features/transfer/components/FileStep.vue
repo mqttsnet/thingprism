@@ -3,9 +3,9 @@ import { ref } from 'vue'
 
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
+import TextField from '@/shared/ui/TextField.vue'
 
 import { serverIsHere } from '../state'
-import PasswordField from './PasswordField.vue'
 
 /** The file and its password. A file can be dropped here as well. */
 defineProps<{ fileName: string; fileError: string | null; passwordError: string | null }>()
@@ -52,9 +52,11 @@ function onPick(event: Event) {
     </button>
     <input ref="input" type="file" accept=".tpx" class="tp-visually-hidden" tabindex="-1" :aria-label="t('transfer.import.choose')" @change="onPick" />
     <p v-if="fileError" id="transfer-file-error" class="tp-sub tp-warn" role="alert">{{ fileError }}</p>
-    <PasswordField
+    <TextField
       v-model="password"
-      class="password"
+      type="password"
+      reveal
+      maxlength="256"
       :label="t('transfer.password')"
       :hint="t('transfer.import.passwordHint')"
       :error="passwordError"

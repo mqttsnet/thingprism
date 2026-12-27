@@ -14,8 +14,8 @@ export type Imported = Schemas['TransferImported']
 export type LockedFile = Schemas['LockedFile']
 export type Move = Schemas['MoveOut']
 
-/** Looked at often while the computers are at it; afterwards nothing changes by itself. */
-const PACKING_MS = 1_000
+/** The live channel says when a computer has answered. In case it is interrupted, this asks as well. */
+const ANSWER_MS = 3_000
 
 export function useMove(id: Ref<string | null>) {
   const workspaceId = useWorkspaceId()
@@ -23,7 +23,7 @@ export function useMove(id: Ref<string | null>) {
     queryKey: ['moves', workspaceId, id],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/transfer/moves/{move_id}', { params: inWorkspace(workspaceId.value, { move_id: id.value! }) })),
     enabled: () => !!id.value,
-    refetchInterval: (q) => (q.state.data?.state === 'packing' ? PACKING_MS : false),
+    refetchInterval: (q) => (q.state.data?.state === 'packing' || q.state.data?.waiting ? ANSWER_MS : false),
   })
 }
 

@@ -6945,10 +6945,6 @@
       },
       "MoveOut": {
         "properties": {
-          "computer_off": {
-            "title": "Computer Off",
-            "type": "boolean"
-          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6997,6 +6993,10 @@
             "format": "date-time",
             "title": "Use Until",
             "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -7006,7 +7006,7 @@
           "use_until",
           "may_come_back",
           "items",
-          "computer_off",
+          "waiting",
           "trace_id"
         ],
         "title": "MoveOut",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useVendors } from '@/features/accounts/vendors'
 import { attempt, traceLog } from '@/shared/api/attempt'
@@ -13,7 +13,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useMove, useTransferApi, type Move } from '../api'
 import { useSaveMove } from '../saveMove'
-import { stepOf, type MoveStep } from '../state'
+import { stepOf, wordsOf, type MoveWords } from '../state'
 import { useTransferFlow } from '../transferFlow'
 
 /** Sign-ins on their way to another computer: from being set aside until it works over there. */
@@ -27,7 +27,7 @@ const open = computed({ get: () => flow.moving !== null, set: (is) => is || flow
 const busy = ref(false)
 
 const step = computed(() => stepOf(move.value))
-const SIGNS: Record<MoveStep, { icon: string; state?: 'running' | 'good' | 'bad' }> = {
+const SIGNS: Record<MoveWords, { icon: string; state?: 'running' | 'good' | 'bad' }> = {
   packing: { icon: 'box', state: 'running' },
   ready: { icon: 'lock', state: 'good' },
   away: { icon: 'laptop' },
@@ -36,6 +36,10 @@ const SIGNS: Record<MoveStep, { icon: string; state?: 'running' | 'good' | 'bad'
   failed: { icon: 'warn', state: 'bad' },
   arrived: { icon: 'check', state: 'good' },
   returned: { icon: 'check', state: 'good' },
+  returning: { icon: 'refresh', state: 'running' },
+  returnsLater: { icon: 'clock' },
+  deleting: { icon: 'refresh', state: 'running' },
+  deletesLater: { icon: 'clock' },
 }
 const over = computed(() => step.value === 'arrived' || step.value === 'returned' || step.value === 'failed')
 
@@ -46,14 +50,20 @@ function lineOf(item: Move['items'][number]): string {
   return step.value === 'packing' || step.value === 'ready' ? t(`transfer.move.${item.state}`) : ''
 }
 
-/** What was decided is done on the computer the sign-ins are on, which may be off. */
-const words = computed(() => {
-  const later = move.value?.computer_off ?? false
-  if (step.value === 'returned' && later) return { title: t('transfer.move.returning'), hint: t('transfer.move.returningHint') }
-  const hint = step.value === 'arrived' && later ? 'arrivedLater' : (`${step.value}Hint` as const)
-  return { title: t(`transfer.move.${step.value}`), hint: t(`transfer.move.${hint}`, { date: move.value ? dayText(move.value.use_until) : '' }) }
-})
-const sign = computed(() => (step.value === 'returned' && move.value?.computer_off ? { icon: 'clock' } : SIGNS[step.value]))
+/** A computer that is on answers within a second or two. */
+const ANSWERS_WITHIN = 6_000
+const late = ref(false)
+watch(
+  () => move.value?.waiting ?? false,
+  (waits, _before, onCleanup) => {
+    late.value = false
+    if (!waits) return
+    const timer = setTimeout(() => (late.value = true), ANSWERS_WITHIN)
+    onCleanup(() => clearTimeout(timer))
+  },
+  { immediate: true },
+)
+const words = computed(() => wordsOf(step.value, move.value?.waiting ?? false, late.value))
 
 async function act(work: (id: string) => Promise<unknown>) {
   if (!move.value) return
@@ -67,11 +77,11 @@ const back = () => act((id) => attempt(api.takeMoveBack(id), t('common.failed'))
 </script>
 
 <template>
-  <Sheet v-model:open="open" :label="words.title" :locked="step === 'packing'">
+  <Sheet v-model:open="open" :label="t(`transfer.move.${words}`)" :locked="step === 'packing'">
     <Halo
-      v-bind="sign"
-      :title="words.title"
-      :description="words.hint"
+      v-bind="SIGNS[words]"
+      :title="t(`transfer.move.${words}`)"
+      :description="t(`transfer.move.${words}Hint`, { date: move ? dayText(move.use_until) : '' })"
     >
       <UiButton v-if="step === 'failed' && traceLog(move?.trace_id)" kind="link" @click="traceLog(move?.trace_id)?.()">
         {{ t('common.viewLog') }}
