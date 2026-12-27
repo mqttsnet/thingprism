@@ -1,4 +1,4 @@
-"""Who a change is made through: the member on a page (nothing set), or an MCP client acting for them.
+"""Who a change is made through: the member on a page (nothing set), or an application that asks over MCP.
 
 The MCP module sets it around each call with ``acting_via``. ``audit.record`` reads ``current_via`` and
 stores it with the event, so the modules that record their own changes need not know who called them.
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 class ViaKind(enum.StrEnum):
     MCP = "mcp"
-    """An outside client over MCP; ``ref_id`` is its access token."""
+    """An outside client over MCP; ``ref_id`` is the application at the gateway."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +22,7 @@ class Via:
     kind: ViaKind
     ref_id: uuid.UUID | None
     label: str
-    """Shown in the audit log, e.g. 「MCP · 我的电脑」."""
+    """Shown in the audit log, e.g. 「应用 · Cherry Studio」."""
 
     @property
     def value(self) -> str:

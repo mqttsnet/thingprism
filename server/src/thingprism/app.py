@@ -246,8 +246,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_api.admin)
     app.include_router(forwarding_api.router)
     app.include_router(todo_api.router)
-    app.include_router(mcp_api.router)
-    app.include_router(mcp_api.protocol)
     app.include_router(mcp_api.door)
     app.include_router(updates_api.router)
     app.include_router(backups_api.router)

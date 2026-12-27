@@ -15,7 +15,6 @@ from thingprism.modules.gateway import models as gateway_models
 from thingprism.modules.identity import models as identity_models
 from thingprism.modules.instances import models as instances_models
 from thingprism.modules.logs import models as logs_models
-from thingprism.modules.mcp import models as mcp_models
 from thingprism.modules.notifications import models as notifications_models
 from thingprism.modules.pools import models as pools_models
 from thingprism.modules.proxies import models as proxies_models
@@ -40,7 +39,6 @@ __all__ = [
     "identity_models",
     "instances_models",
     "logs_models",
-    "mcp_models",
     "notifications_models",
     "pools_models",
     "proxies_models",

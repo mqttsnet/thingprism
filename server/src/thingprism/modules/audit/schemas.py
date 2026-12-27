@@ -23,8 +23,8 @@ class AuditGroup(enum.StrEnum):
 
 
 class AuditSource(enum.StrEnum):
-    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an MCP client
-    acting for them."""
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an
+    application that asks over MCP."""
 
     MEMBER = "member"
     MCP = "mcp"
@@ -94,8 +94,6 @@ ACTION_LABELS: dict[str, str] = {
     "gateway.key_rotated": "更换网关密钥",
     "gateway.models_changed": "修改网关模型",
     "settings.mail_changed": "修改邮件服务",
-    "mcp.token_created": "创建 MCP 令牌",
-    "mcp.token_revoked": "撤销 MCP 令牌",
     "announcement.published": "发布公告",
     "announcement.updated": "修改公告",
     "announcement.withdrawn": "撤回公告",
@@ -135,7 +133,7 @@ class AuditEventOut(BaseModel):
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
     via: str | None
-    """``mcp:<token>``; empty when a member acted on a page."""
+    """``mcp:<application>``; empty when a member acted on a page."""
     via_label: str | None
     """「MCP · 我的电脑」…"""
     created_at: datetime

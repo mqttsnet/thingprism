@@ -272,13 +272,13 @@ def owner_id(client: TestClient) -> str:
 
 def test_features_gate_routes(client: TestClient, app: FastAPI, workspace_id: str) -> None:
     base = f"/api/workspaces/{workspace_id}"
-    assert client.get(f"{base}/mcp/tokens").status_code == 200
+    assert client.get(f"{base}/gateway/apps").status_code == 200
 
     response = client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["accounts"]})
 
     assert response.status_code == 200, response.text
     assert response.json()["features"] == ["accounts"]
-    refused = client.get(f"{base}/mcp/tokens")
+    refused = client.get(f"{base}/gateway/apps")
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled")
     assert refused.json()["error"]["details"] == {"feature": "gateway"}
     assert client.get(f"{base}/members").status_code == 200  # every workspace has members
@@ -289,7 +289,7 @@ def test_features_gate_routes(client: TestClient, app: FastAPI, workspace_id: st
     add_member(app, workspace_id, "viewer@example.com", "viewer")
     stranger = signed_in(app, "viewer@example.com")
     client.delete(f"{base}/members/{user_row(client, 'viewer@example.com')['id']}")
-    assert stranger.get(f"{base}/mcp/tokens").status_code == 404  # not a member: no hint it exists
+    assert stranger.get(f"{base}/gateway/apps").status_code == 404  # not a member: no hint it exists
 
 
 def test_a_plan_must_be_complete(client: TestClient, workspace_id: str) -> None:
@@ -301,15 +301,15 @@ def test_a_plan_must_be_complete(client: TestClient, workspace_id: str) -> None:
 
 def test_mcp_needs_the_gateway_feature(client: TestClient, workspace_id: str) -> None:
     base = f"/api/workspaces/{workspace_id}"
-    token = client.post(f"{base}/mcp/tokens", json={"name": "cli", "access": "write"}).json()["token"]
+    key = client.post(f"{base}/gateway/apps", json={"name": "cli", "mcp": True}).json()["key"]
     call = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-    headers = {"authorization": f"Bearer {token}"}
+    headers = {"authorization": f"Bearer {key}"}
     other = TestClient(client.app)  # type: ignore[arg-type]
-    assert other.post(f"{base}/mcp", json=call, headers=headers).status_code == 200
+    assert other.post("/mcp", json=call, headers=headers).status_code == 200
 
     client.put(f"/api/admin/workspaces/{workspace_id}/plan", json={"features": ["accounts"]})
-    refused = other.post(f"{base}/mcp", json=call, headers=headers)
-    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "feature_disabled")
+    refused = other.post("/mcp", json=call, headers=headers)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "gateway_no_feature")
 
 
 def test_defaults_for_new_workspaces(client: TestClient, app: FastAPI, owner: dict) -> None:
@@ -390,7 +390,7 @@ def test_require_permission() -> None:
         workspace.require(ctx, "workspace.members")
     assert denied.value.details == {"permission": "workspace.members"}
     with pytest.raises(workspace.FeatureDisabled):
-        workspace.require(ctx, "mcp.connect")
+        workspace.require(ctx, "gateway.read")
     with pytest.raises(KeyError):
         workspace.require_permission("nothing.here")
     assert callable(workspace.require_permission("accounts.read"))
