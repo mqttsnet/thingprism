@@ -181,6 +181,7 @@ class About(BaseModel):
     workspace_id: uuid.UUID
     person: str
     """Whose computer it will be there."""
+    person_id: uuid.UUID
     version: str
 
 

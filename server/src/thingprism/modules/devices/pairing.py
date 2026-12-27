@@ -206,6 +206,7 @@ def _about(session: Session, ctx: WorkspaceContext) -> joining.About:
         workspace=workspace.workspace_name(session, ctx.workspace_id),
         workspace_id=ctx.workspace_id,
         person=ctx.user.display_name or ctx.user.email,
+        person_id=ctx.user.id,
         version=__version__,
     )
 

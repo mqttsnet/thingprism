@@ -62,7 +62,18 @@ class Connection(BaseModel):
     workspace: str
     workspace_id: uuid.UUID
     person: str
+    person_id: uuid.UUID | None = None
+    """``None``: written before this was kept."""
     joined_at: datetime
+
+    def of(self, server: str, about: joining.About) -> bool:
+        """Whether it is the connection of this person with this workspace. Somebody else who connects the
+        same computer begins with an empty folder: what waits in there to be sent is not theirs."""
+        if self.server != server or self.workspace_id != about.workspace_id:
+            return False
+        if self.person_id is None:
+            return self.person == about.person
+        return self.person_id == about.person_id
 
 
 class ConnectionState(BaseModel):
@@ -130,11 +141,7 @@ class Connections:
         return found, about
 
     def _before(self, found: joining.JoinLink, about: joining.About) -> Connection | None:
-        """The connection with this very workspace, from now or from before."""
-        for known in self.all():
-            if known.server == found.server and known.workspace_id == about.workspace_id:
-                return known
-        return None
+        return next((known for known in self.all() if known.of(found.server, about)), None)
 
     def _over(self, id: str) -> bool:
         """The server does not want this computer any more, as far as can be told (``link.STRANGER``)."""
@@ -156,6 +163,7 @@ class Connections:
             workspace=about.workspace,
             workspace_id=about.workspace_id,
             person=about.person,
+            person_id=about.person_id,
             joined_at=utcnow(),
         )
         Profiles(self.folder(made.id)).prepare()

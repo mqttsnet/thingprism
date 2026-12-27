@@ -290,7 +290,8 @@ def _connected(args: argparse.Namespace) -> int:
 def _join(connections: "Connections", link: str, *, ask: bool) -> "Connection | None":
     found, about = connections.look(link)
     print(f"服务器：{found.server}\n工作区：{about.workspace}\n这台电脑会属于：{about.person}\n")
-    print("它可以在这台电脑上启动和停止官方工具、登录账号，并看到装了哪些工具、工具里登录着哪个邮箱。")
+    print("它可以在这台电脑上启动和停止官方工具、登录账号。")
+    print("它会看到：装了哪些工具、工具里登录着哪个邮箱、这些工具里已有会话的标题和用量（不含会话内容）。")
     print("登录信息只留在这台电脑上。以后可以用 --leave 断开。")
     if ask and input("连接吗？[y/N] ").strip().lower() not in ("y", "yes", "是"):
         return None

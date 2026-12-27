@@ -34,6 +34,7 @@ from thingprism.runner.connections import Connection, Connections, open_link
 from thingprism.runner.instances.profiles import Profiles
 from thingprism.runner.joining import JoinRefused, read_link
 from thingprism.runner.link import HttpLink, LinkError
+from thingprism.runner.outbox import Outbox
 from thingprism.runner.protocol import PROTOCOL, Ask, CommandResult, Happened, Hello
 from thingprism.runner.remote import _state_after
 from thingprism.runner.workers import Workers
@@ -414,6 +415,41 @@ def test_a_computer_that_was_sent_away_can_come_back(hub: Hub, server: str, tmp_
     assert again.token != first.token and here.state(again.id).state == "connecting"
     assert open_link(again).hello(Hello(**HELLO)).device_id == again.device_id
     assert here.all() == [again]
+
+
+def test_somebody_else_does_not_get_the_folder(hub: Hub, server: str, tmp_path: Path) -> None:
+    """Ada's computer was sent away and is connected again with Ben's link."""
+    add_member(hub.app, hub.workspace_id, "ben@example.com", "member")
+    ben = TestClient(hub.app)
+    login_as(ben, "ben@example.com")
+    here = Connections(tmp_path)
+    ada = here.join(begin(hub, server)["real"].page)
+    waiting = Outbox(here.folder(ada.id) / "run" / "log-outbox.jsonl")
+    waiting.log({"text": "a line of hers"})
+    Profiles(here.folder(ada.id)).get("account", str(uuid.uuid4()), "codex")
+
+    both = here.join(begin(hub, server, client=ben)["real"].page)
+    assert both.id != ada.id, "two people may share a computer"
+    here.leave(both, forget=True)
+
+    hub.call("DELETE", f"/devices/{ada.device_id}", status=204)
+    here.tell(ada.id, _state_after(LinkError("x", code="invalid_runner_token", lasting=True)))
+    theirs = here.join(begin(hub, server, client=ben)["real"].page)
+    folder = here.folder(theirs.id)
+    assert theirs.id != ada.id and here.accounts(theirs.id) == 0
+    assert Outbox(folder / "run" / "log-outbox.jsonl").news() is None
+    assert here.accounts(ada.id) == 1 and (here.folder(ada.id) / "run" / "log-outbox.jsonl").exists()
+
+    # The same name is not the same person, and a connection from before knows only the name.
+    file = here.folder(ada.id) / "connection.json"
+    old = json.loads(file.read_text())
+    about = joining.About(
+        workspace="w", workspace_id=ada.workspace_id, person=ada.person, person_id=uuid.uuid4(), version="1"
+    )
+    assert not ada.of(server, about)
+    file.write_text(json.dumps({k: v for k, v in old.items() if k != "person_id"}))
+    before = here.get(ada.id)
+    assert before is not None and before.of(server, about)
 
 
 def test_leaving_with_everything(hub: Hub, server: str, tmp_path: Path) -> None:
