@@ -886,7 +886,8 @@ export interface paths {
         put?: never;
         /**
          * Look Into Backup
-         * @description Read it from the beginning to the end: when it was made, and how much is in it.
+         * @description Read it from the beginning to the end: when it was made, how much is in it, and who may do everything
+         *     once it is restored.
          */
         post: operations["lookIntoBackup"];
         delete?: never;
@@ -4943,6 +4944,8 @@ export interface components {
             name: string;
             /** Proxies */
             proxies: number;
+            /** Superadmins */
+            superadmins: components["schemas"]["BackupSuperadmin"][];
             /** Users */
             users: number;
             /** Version */
@@ -4992,6 +4995,18 @@ export interface components {
         BackupSettingsIn: {
             /** Automatic */
             automatic: boolean;
+        };
+        /** BackupSuperadmin */
+        BackupSuperadmin: {
+            /** Email */
+            email: string;
+            /** Here */
+            here: boolean;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
         };
         /** BackupUnlock */
         BackupUnlock: {

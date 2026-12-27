@@ -2140,6 +2140,13 @@
             "title": "Proxies",
             "type": "integer"
           },
+          "superadmins": {
+            "items": {
+              "$ref": "#/components/schemas/BackupSuperadmin"
+            },
+            "title": "Superadmins",
+            "type": "array"
+          },
           "users": {
             "title": "Users",
             "type": "integer"
@@ -2160,7 +2167,8 @@
           "users",
           "workspaces",
           "accounts",
-          "proxies"
+          "proxies",
+          "superadmins"
         ],
         "title": "BackupContents",
         "type": "object"
@@ -2251,6 +2259,30 @@
           "automatic"
         ],
         "title": "BackupSettingsIn",
+        "type": "object"
+      },
+      "BackupSuperadmin": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "here": {
+            "title": "Here",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "since",
+          "here"
+        ],
+        "title": "BackupSuperadmin",
         "type": "object"
       },
       "BackupUnlock": {
@@ -21847,7 +21879,7 @@
     },
     "/api/backups/{name}/look": {
       "post": {
-        "description": "Read it from the beginning to the end: when it was made, and how much is in it.",
+        "description": "Read it from the beginning to the end: when it was made, how much is in it, and who may do everything\nonce it is restored.",
         "operationId": "lookIntoBackup",
         "parameters": [
           {

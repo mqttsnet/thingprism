@@ -52,7 +52,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import IO, Any, BinaryIO
 
 from alembic.script import ScriptDirectory
 from sqlalchemy import (
@@ -100,6 +100,8 @@ CLEARED_BY = "0025"
 SESSIONS = "auth_sessions"
 """Who was signed in when the backup was taken."""
 KEY_MEMBER = "secret-key"
+MAX_MEMBER = 16 * 2**20
+"""What is read whole: the description, the key and the counts. They are a few kilobytes."""
 CONTENTS = "contents.json"
 
 BATCH = 1000
@@ -521,6 +523,14 @@ def _add_file(tar: tarfile.TarFile, name: str, path: Path) -> None:
 
 
 @dataclass(frozen=True, slots=True)
+class Superadmin:
+    id: str
+    email: str
+    since: str
+    """When this person was added."""
+
+
+@dataclass(frozen=True, slots=True)
 class Contents:
     """What an archive holds, read from its beginning to its end."""
 
@@ -530,12 +540,15 @@ class Contents:
     rows: dict[str, int]
     digest: str | None = None
     """The same for the same rows, whenever it was written."""
+    superadmins: tuple[Superadmin, ...] = ()
+    """Who may do everything once it is restored."""
 
 
 def inspect_archive(path: Path) -> Contents:
     """Read a whole archive without restoring it. Raises ``BackupError`` when it is no backup, was cut
     short or cannot be read, so whoever gets an answer can rely on the file."""
     rows: dict[str, int] = {}
+    superadmins: list[Superadmin] = []
     try:
         with tarfile.open(path, mode="r|gz") as tar:
             manifest: dict[str, Any] | None = None
@@ -544,6 +557,9 @@ def inspect_archive(path: Path) -> Contents:
                     manifest = _read_manifest(tar, member)
                 elif match := _TABLE_MEMBER.fullmatch(member.name):
                     stream = tar.extractfile(member)
+                    if match.group(1) == "users" and stream is not None:
+                        rows["users"] = _read_users(stream, manifest, superadmins)
+                        continue
                     rows[match.group(1)] = sum(1 for _ in stream) if stream is not None else 0
                 elif member.name == CONTENTS:
                     contents = json.loads(_read_member(tar, member))
@@ -555,10 +571,23 @@ def inspect_archive(path: Path) -> Contents:
                         created_at=datetime.fromisoformat(manifest["created_at"]),
                         rows=rows,
                         digest=contents.get("digest"),
+                        superadmins=tuple(superadmins),
                     )
     except (OSError, tarfile.TarError, EOFError, zlib.error, KeyError, TypeError, ValueError) as exc:
         raise BackupError(f"读取备份文件失败（{exc}）。文件可能不完整或已损坏。") from exc
     raise BackupError("备份文件不完整或已损坏。")
+
+
+def _read_users(stream: IO[bytes], manifest: dict[str, Any], superadmins: list[Superadmin]) -> int:
+    """Counts them, and notes who may do everything."""
+    [columns] = [[name for name, _ in t["columns"]] for t in manifest["tables"] if t["name"] == "users"]
+    count = 0
+    for line in stream:
+        count += 1
+        row = dict(zip(columns, json.loads(line), strict=True))
+        if row.get("platform_role") == "superadmin":
+            superadmins.append(Superadmin(str(row["id"]), str(row["email"]), str(row["created_at"])))
+    return count
 
 
 def check_restorable(settings: Settings, path: Path) -> None:
@@ -1087,6 +1116,8 @@ def _read_member(tar: tarfile.TarFile, member: tarfile.TarInfo) -> bytes:
     stream = tar.extractfile(member)
     if stream is None:
         raise BackupError(f"读不出 {member.name}。")
+    if member.size > MAX_MEMBER:
+        raise BackupError(f"{member.name} 大得不正常：备份文件已损坏，或者被改过。")
     return stream.read()
 
 

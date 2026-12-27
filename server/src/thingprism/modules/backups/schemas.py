@@ -48,6 +48,13 @@ class BackupSettingsIn(BaseModel):
     automatic: bool
 
 
+class BackupSuperadmin(BaseModel):
+    email: str
+    since: datetime
+    here: bool
+    """The same person is a super admin here now. ``False`` also for the same address on another account."""
+
+
 class BackupContents(BaseModel):
     name: str
     made_at: datetime
@@ -56,6 +63,8 @@ class BackupContents(BaseModel):
     workspaces: int
     accounts: int
     proxies: int
+    superadmins: list[BackupSuperadmin]
+    """Who may do everything once this is restored, with the passwords of that time."""
 
 
 class BackupUpload(BaseModel):

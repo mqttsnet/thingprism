@@ -100,9 +100,10 @@ def unlock_backup(name: str, body: BackupUnlock, _: identity.SuperAdmin, request
 
 
 @router.post("/{name}/look", operation_id="lookIntoBackup")
-def look_into_backup(name: str, _: identity.SuperAdmin, request: Request) -> BackupContents:
-    """Read it from the beginning to the end: when it was made, and how much is in it."""
-    return service.look_into(_settings(request), name)
+def look_into_backup(name: str, _: identity.SuperAdmin, request: Request, session: DB) -> BackupContents:
+    """Read it from the beginning to the end: when it was made, how much is in it, and who may do everything
+    once it is restored."""
+    return service.look_into(session, _settings(request), name)
 
 
 @router.post(

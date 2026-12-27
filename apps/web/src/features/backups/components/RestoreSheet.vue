@@ -22,6 +22,10 @@ const api = useBackupApi()
 type Step = 'locked' | 'reading' | 'ask' | 'restarting' | 'stayed'
 const step = ref<Step>('reading')
 const contents = ref<BackupContents | null>(null)
+/** Who would run this server afterwards without doing so now: normal on a new computer, a warning otherwise. */
+const strangers = computed(() => contents.value?.superadmins.filter((a) => !a.here) ?? [])
+const names = (admins: readonly BackupContents['superadmins'][number][]) =>
+  admins.map((a) => t('backups.restoreSheet.superadmin', { email: a.email, date: dateTimeText(a.since) })).join(t('backups.restoreSheet.comma'))
 const password = ref('')
 const myPassword = ref('')
 const error = ref<string | null>(null)
@@ -101,7 +105,9 @@ const restore = () =>
         <KeyValue :name="t('backups.restoreSheet.holds')">
           {{ t('backups.restoreSheet.counts', { accounts: contents.accounts, proxies: contents.proxies, users: contents.users }) }}
         </KeyValue>
+        <KeyValue :name="t('backups.restoreSheet.superadmins')">{{ contents.superadmins.map((a) => a.email).join(t('backups.restoreSheet.comma')) }}</KeyValue>
       </dl>
+      <p v-if="strangers.length" class="tp-warn field">{{ t('backups.restoreSheet.strangers', { who: names(strangers) }) }}</p>
       <div class="then">
         <b>{{ t('backups.restoreSheet.then') }}</b>
         <span class="tp-sub">{{ t('backups.restoreSheet.thenText') }}</span>

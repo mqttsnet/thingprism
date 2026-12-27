@@ -42,6 +42,7 @@ from .schemas import (
     BackupItem,
     BackupKind,
     BackupsOut,
+    BackupSuperadmin,
     BackupUpload,
     EarlierVersion,
     LastRestore,
@@ -269,7 +270,7 @@ def delete(session: Session, settings: Settings, actor: UserOut, name: str) -> N
 # ---------------------------------------------------------------- looking into one, and bringing one
 
 
-def look_into(settings: Settings, name: str) -> BackupContents:
+def look_into(session: Session, settings: Settings, name: str) -> BackupContents:
     item, path = _find(settings, name)
     if item.kind == "before_upgrade" or path.name.endswith(stream.SUFFIX):
         raise Conflict.because(reason("backup_not_readable"))
@@ -280,6 +281,8 @@ def look_into(settings: Settings, name: str) -> BackupContents:
     if found.revision < backup.CLEARED_BY:
         # Restored here it would be upgraded at once, which removes what somebody wants back.
         raise Conflict.because(reason("backup_before_the_hub"))
+    now = identity.users_by_id(session, identity.superadmin_ids(session)).values()
+    here = {(str(u.id), u.email) for u in now}
     rows = found.rows
     return BackupContents(
         name=item.name,
@@ -289,6 +292,12 @@ def look_into(settings: Settings, name: str) -> BackupContents:
         workspaces=rows.get("workspaces", 0),
         accounts=rows.get("accounts", 0),
         proxies=rows.get("proxies", 0),
+        superadmins=[
+            BackupSuperadmin(
+                email=a.email, since=datetime.fromisoformat(a.since), here=(a.id, a.email) in here
+            )
+            for a in found.superadmins
+        ],
     )
 
 
@@ -368,7 +377,7 @@ def put_back(
     identity.confirm_password(session, actor.id, my_password)
     if (problem := _why_not_here(settings)) is not None:
         raise Conflict.because(problem)
-    found = look_into(settings, name)
+    found = look_into(session, settings, name)
     _, path = _find(settings, name)
     _check_versions(settings, path)
     engine = create_db_engine(settings.resolved_database_url)

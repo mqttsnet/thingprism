@@ -1,14 +1,16 @@
 """Backups on the page (modules/backups) and the restore at the next start (restarting)."""
 
 import io
+import json
 import os
 import shutil
 import signal
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from copy import copy
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -240,16 +242,76 @@ def test_on_postgresql_the_page_says_the_command(settings: Settings) -> None:
 
 
 def test_what_an_upgrade_would_clear_is_not_restored_here(
-    client: TestClient, workspace_id: str, clean: Path, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, workspace_id: str, settings: Settings, clean: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A backup of 0.0.x: this version would remove its works in the same moment."""
     name = made(client)
     found = backup.inspect_archive(clean / name)
     monkeypatch.setattr(backup, "inspect_archive", lambda _path: replace(found, revision="0023"))
     restarting.on_restart(lambda: pytest.fail("it must not restart"))
-    for path, body in (("look", None), ("restore", {"my_password": OWNER["password"]})):
-        answer = client.post(f"/api/backups/{name}/{path}", json=body)
-        assert (answer.status_code, answer.json()["error"]["code"]) == (409, "backup_before_the_hub")
+    looked = client.post(f"/api/backups/{name}/look")
+    asked = client.post(f"/api/backups/{name}/restore", json={"my_password": OWNER["password"]})
+    assert [a.status_code for a in (looked, asked)] == [409, 409]
+    assert looked.json()["error"]["code"] == "backup_before_the_hub"
+    here = service._why_not_here(settings)  # on PostgreSQL the page restores nothing at all
+    assert asked.json()["error"]["code"] == (here.code if here else "backup_before_the_hub")
+
+
+def _with(archive: Path, change: Callable[[str, list[str], bytes], bytes]) -> bytes:
+    """The archive with other content. ``change`` hears a name, the columns of users and the bytes."""
+    out = io.BytesIO()
+    with tarfile.open(archive) as old, tarfile.open(fileobj=out, mode="w:gz") as new:
+
+        def read(member: Any) -> bytes:
+            stream = old.extractfile(member)
+            assert stream is not None
+            return stream.read()
+
+        tables = json.loads(read("manifest.json"))["tables"]
+        [columns] = [[name for name, _ in t["columns"]] for t in tables if t["name"] == "users"]
+        for member in old.getmembers():
+            data = change(member.name, columns, read(member))
+            member.size = len(data)
+            new.addfile(member, io.BytesIO(data))
+    return out.getvalue()
+
+
+def test_it_says_who_may_do_everything_afterwards(client: TestClient, workspace_id: str, clean: Path) -> None:
+    """A file from somebody else may bring a super admin along, or the address of one here with another
+    password: only the very same person counts as being here."""
+    name = made(client)
+    [me] = client.post(f"/api/backups/{name}/look").json()["superadmins"]
+    assert (me["email"], me["here"]) == (OWNER["email"], True)
+
+    def with_strangers(member: str, columns: list[str], data: bytes) -> bytes:
+        if member == "database/users.jsonl":
+            row = json.loads(data.splitlines()[0])
+            for email in ("mallory@example.com", OWNER["email"]):
+                row[columns.index("id")], row[columns.index("email")] = str(uuid7()), email
+                data += json.dumps(row).encode() + b"\n"
+        if member == "contents.json":
+            contents = json.loads(data)
+            contents["rows"]["users"] += 2
+            data = json.dumps(contents).encode()
+        return data
+
+    sent = client.post("/api/backups/upload", content=_with(clean / name, with_strangers)).json()["name"]
+    seen = client.post(f"/api/backups/{sent}/look").json()["superadmins"]
+    assert [(a["email"], a["here"]) for a in seen] == [
+        (OWNER["email"], True), ("mallory@example.com", False), (OWNER["email"], False),
+    ]  # fmt: skip
+
+
+def test_a_description_that_is_far_too_large_is_not_read(
+    client: TestClient, workspace_id: str, clean: Path
+) -> None:
+    name = made(client)
+    spaces = b" " * (17 * 2**20)
+    large = _with(clean / name, lambda member, _, data: spaces + data if member == "manifest.json" else data)
+    answer = client.post("/api/backups/upload", content=large)
+    if answer.is_success:
+        answer = client.post(f"/api/backups/{answer.json()['name']}/look")
+    assert answer.json()["error"]["code"] == "backup_unreadable"
 
 
 # ---------------------------------------------------------------- at the next start
