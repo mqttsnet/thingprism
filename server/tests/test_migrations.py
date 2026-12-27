@@ -277,15 +277,15 @@ def test_a_failure_in_the_middle_leaves_the_database_as_it_was(tmp_path: Path, s
     with engine.connect() as connection:
         untouched = connection.execute(text(schema)).all()
 
+    message = ""
     for _ in range(2):
         with pytest.raises(migrate.MigrationFailed) as failed:
             migrate.upgrade(engine, tmp_path / "backups", build=BUILD)
+        message = str(failed.value)
         with engine.connect() as connection:
             assert connection.execute(text(schema)).all() == untouched
         assert migrate.current_revision(engine) == start
     [backup] = (tmp_path / "backups").glob("*.sqlite3")
-
-    message = str(failed.value)
     assert f"could not be upgraded from schema {start}" in message
     assert "table usage_records already exists" in message
     assert "The database is as it was before" in message
