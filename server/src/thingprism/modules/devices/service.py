@@ -24,6 +24,7 @@ from sqlalchemy import event as db_events
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, SessionTransaction
 
+from thingprism.core import signed_in
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
@@ -361,6 +362,8 @@ def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: 
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage
+    if data.access is not None or data.allow is not None:
+        signed_in.ended(session, [device_id])  # who looks into a window there is asked again
     row.updated_at = utcnow()
     session.flush()
     _audit(session, ctx, "device.updated", row, changed)
@@ -383,6 +386,7 @@ def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Non
     if row.kind == "embedded":
         raise Conflict.because(reason("device_is_server"))
     ring_after_commit(session, device_id)  # it may be waiting for work: it hears so at once
+    signed_in.ended(session, [device_id])
     _require_owner(ctx, row, widening=False)
     _audit(session, ctx, "device.removed", row, {})
     session.delete(row)

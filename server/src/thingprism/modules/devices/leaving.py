@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from thingprism.core import signed_in
 from thingprism.core.db import utcnow
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import LeftToDo
@@ -45,6 +46,7 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
     ).all()
     for row in rows:
         ring_after_commit(session, row.id)
+        signed_in.ended(session, [row.id])
         due = False
         for command in waiting(session, row.id):
             if command.kind in MUST_HAPPEN:

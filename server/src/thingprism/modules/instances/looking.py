@@ -85,10 +85,14 @@ class Looking:
 
     # ------------------------------------------------------------ looking
 
+    async def computer_of(self, ctx: WorkspaceContext, instance_id: uuid.UUID) -> uuid.UUID:
+        """Whose rights decide who may look."""
+        return (await self._where(ctx, instance_id)).device_id
+
     async def watch(self, ctx: WorkspaceContext, instance_id: uuid.UUID) -> AsyncIterator[ScreenEvent]:
         """Raises before the first event when it cannot be shown. The stream may stay open for hours. That
-        its viewer signs out is noticed elsewhere (``core.signed_in``); whether they may still use this
-        computer is asked here again and again."""
+        its viewer signs out, or may not use the computer any more, is noticed elsewhere
+        (``core.signed_in``); whether the window is still there and theirs is asked here again and again."""
         place = await self._where(ctx, instance_id)
         key = (ctx.user.id, instance_id)
         try:
@@ -151,8 +155,9 @@ class Looking:
             elif data.text is not None:
                 await line.paste(data.text)
 
-        await self._send(ctx, instance_id, send)
+        # First, so that nothing can be typed without a record of it.
         await self._note(ctx, instance_id)
+        await self._send(ctx, instance_id, send)
 
     async def resize(self, ctx: WorkspaceContext, instance_id: uuid.UUID, size: Size) -> None:
         await self._send(ctx, instance_id, lambda line: line.resize(size))
@@ -172,15 +177,18 @@ class Looking:
 
     async def _note(self, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
         key, now = (ctx.user.id, instance_id), time.monotonic()
-        before, self._typed[key] = self._typed.get(key), now
+        before = self._typed.get(key)
         if before is not None and now - before < SAME_VISIT_SECONDS:
+            self._typed[key] = now
             return
 
         def write() -> None:
             with self._factory.begin() as session:
                 windows.record(session, ctx, "instance.typed", windows.get(session, ctx, instance_id))
 
+        await self._where(ctx, instance_id)  # raises before anything is written down
         await run_in_threadpool(write)
+        self._typed[key] = now
 
 
 def _event(kind: bytes, content: bytes) -> ScreenEvent | None:

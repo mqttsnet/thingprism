@@ -25,7 +25,7 @@ from sqlalchemy import event as db_events
 from sqlalchemy.orm import Session, SessionTransaction
 
 Right = uuid.UUID | tuple[uuid.UUID, uuid.UUID]
-"""A sign-in by its ID, or a membership as (workspace, user)."""
+"""A sign-in or a computer by its ID, or a membership as (workspace, user)."""
 
 _PENDING = "thingprism.ended_rights"
 REMEMBER_SECONDS = 300.0

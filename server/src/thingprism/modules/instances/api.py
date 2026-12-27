@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import StreamingResponse
 
+from thingprism.core import signed_in
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES, AppError
 from thingprism.core.signed_in import while_signed_in
@@ -161,6 +162,8 @@ async def watch_instance_screen(
 ) -> StreamingResponse:
     """The terminal of a window: what is there to see, then what is new. It passes through, and is kept
     nowhere. A connection that breaks is opened again and starts with a clean terminal."""
+    checked = signed_in.now()
+    signed_in.remember(request, await views.computer_of(ctx, instance_id), checked)
     events = views.watch(ctx, instance_id)
     first = await anext(events)  # what goes wrong is an answer with a reason, not a stream that ends
 
