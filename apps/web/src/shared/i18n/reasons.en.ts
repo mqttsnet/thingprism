@@ -450,6 +450,7 @@ export const REASONS_EN: Record<string, string> = {
   move_too_large: 'The files of this sign-in are unusually large, so it was not moved',
   move_unreadable: 'The moved sign-in cannot be read. Sign in once on this computer',
   moving_away: 'The sign-in is packed and waits to be moved to another computer',
+  moving_back: 'The sign-in goes back as soon as its former computer is connected again',
   needs_login: 'Sign-in needed',
   never_signed_in: 'Not signed in yet',
   no_account_there: 'No {tool} account is signed in on “{name}”. Sign in there first',

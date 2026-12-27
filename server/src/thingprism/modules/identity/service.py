@@ -3,7 +3,7 @@
 import math
 import secrets
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, NoReturn
@@ -985,6 +985,17 @@ def check_new_user_role(actor: UserOut, role: PlatformRole) -> None:
         raise Forbidden("需要超级管理员权限", code="superadmin_required")
 
 
+DisabledHandler = Callable[[Session, uuid.UUID], None]
+_disabled: list[DisabledHandler] = []
+
+
+def on_disabled(handler: DisabledHandler) -> DisabledHandler:
+    """``handler(session, user_id)`` when somebody may not use this installation any more, in that
+    transaction: what goes on without a sign-in has to end too, in every workspace."""
+    _disabled.append(handler)
+    return handler
+
+
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
     user = _user(session, user_id)
     if not (user.id == actor.id and data.status is None and data.platform_role is None):
@@ -1001,6 +1012,8 @@ def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: User
         user.status = data.status
         if data.status == UserStatus.DISABLED:
             _end_sessions(session, user.id, keep_token=None)
+            for handler in _disabled:
+                handler(session, user.id)
     if data.display_name is not None and data.display_name.strip() != user.display_name:
         changes["display_name"] = data.display_name.strip()
         user.display_name = data.display_name.strip()

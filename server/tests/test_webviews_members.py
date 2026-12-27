@@ -58,11 +58,14 @@ def change(hub: Hub, person: uuid.UUID, how: str) -> None:
     login_owner(hub.client)
     if how == "removed":
         hub.call("DELETE", f"/members/{person}")
+    elif how == "disabled":
+        done = hub.client.patch(f"/api/admin/users/{person}", json={"status": "disabled"})
+        assert done.status_code == 200, done.text
     else:
         hub.call("PATCH", f"/members/{person}", json={"role": how})
 
 
-@pytest.mark.parametrize("how", ["viewer", "removed"])
+@pytest.mark.parametrize("how", ["viewer", "removed", "disabled"])
 def test_a_page_in_the_app_ends_with_the_right_to_open_one(
     hub: Hub, ann: uuid.UUID, account: str, in_app: None, how: str
 ) -> None:
@@ -75,7 +78,7 @@ def test_a_page_in_the_app_ends_with_the_right_to_open_one(
     assert shell(hub, "GET", f"/{view['id']}").status_code == 404 and not listens(port)
 
 
-@pytest.mark.parametrize("how", ["viewer", "removed"])
+@pytest.mark.parametrize("how", ["viewer", "removed", "disabled"])
 def test_a_page_on_a_computer_of_the_workspace_is_closed(
     hub: Hub, ann: uuid.UUID, account: str, how: str
 ) -> None:
