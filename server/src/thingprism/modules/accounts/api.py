@@ -3,13 +3,15 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
-from thingprism.integrations.providers.base import ProviderOut, Use
+from thingprism.integrations.providers.base import Provider, ProviderOut, Use
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.providers.vendors import VENDORS
+from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
@@ -54,16 +56,20 @@ Box = Annotated[SecretBox, Depends(_box)]
 
 
 @router.get("/providers", operation_id="listProviders")
-def list_providers(_: Reader) -> list[ProviderOut]:
-    """Everything an account can be made for, and what each of them can do. One that failed to load is
-    left out; the diagnostics say why."""
-    return [p.describe() for p in registry.all()]
+def list_providers(ctx: Reader, session: DB) -> list[ProviderOut]:
+    """Everything an account can be made for, and what each of them can do, with the tools somebody added
+    to a computer this member may use. One that failed to load is left out; the diagnostics say why."""
+    return [p.describe() for p in _providers(session, ctx)]
+
+
+def _providers(session: Session, ctx: WorkspaceContext) -> list[Provider]:
+    return [*registry.all(), *devices.custom_providers(session, ctx)]
 
 
 @router.get("/vendors", operation_id="listVendors")
-def list_vendors(_: Reader) -> list[VendorOut]:
+def list_vendors(ctx: Reader, session: DB) -> list[VendorOut]:
     """The companies behind the providers, in the order they are shown."""
-    found = {p.descriptor.vendor_id for p in registry.all()}
+    found = {p.descriptor.vendor_id for p in _providers(session, ctx)}
     vendors = sorted((v for v in VENDORS.values() if v.id in found), key=lambda v: v.order)
     return [VendorOut(id=v.id, name=v.name, icon=v.icon, region=v.region, order=v.order) for v in vendors]
 

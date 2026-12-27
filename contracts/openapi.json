@@ -36101,7 +36101,7 @@
     },
     "/api/workspaces/{workspace_id}/providers": {
       "get": {
-        "description": "Everything an account can be made for, and what each of them can do. One that failed to load is\nleft out; the diagnostics say why.",
+        "description": "Everything an account can be made for, and what each of them can do, with the tools somebody added\nto a computer this member may use. One that failed to load is left out; the diagnostics say why.",
         "operationId": "listProviders",
         "parameters": [
           {

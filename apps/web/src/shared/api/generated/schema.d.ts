@@ -2635,8 +2635,8 @@ export interface paths {
         };
         /**
          * List Providers
-         * @description Everything an account can be made for, and what each of them can do. One that failed to load is
-         *     left out; the diagnostics say why.
+         * @description Everything an account can be made for, and what each of them can do, with the tools somebody added
+         *     to a computer this member may use. One that failed to load is left out; the diagnostics say why.
          */
         get: operations["listProviders"];
         put?: never;

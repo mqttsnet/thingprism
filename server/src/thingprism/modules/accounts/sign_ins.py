@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
@@ -34,6 +34,7 @@ from thingprism.integrations.providers.base import (
     SignInProgress,
     SignInState,
 )
+from thingprism.integrations.providers.common import custom_tool
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
@@ -55,6 +56,10 @@ from .schemas import (
 )
 
 TIMEOUT = timedelta(minutes=15)
+ATTENDED = timedelta(minutes=3)
+"""A sign-in in the browser may hold a port others need, so it waits only while the page that started it
+still asks how it goes. Not less: browsers let a page that is behind another ask once a minute, and the
+person is at the vendor's page just then."""
 KEEP_DRAFT = timedelta(hours=1)
 """A failed first sign-in may be tried again in another way for this long."""
 OVER = frozenset({SignInState.DONE, SignInState.FAILED, SignInState.CANCELLED})
@@ -97,7 +102,7 @@ def start(
     ) as t:
         row = _account(session, ctx, found, data, old)
         t.refer(account_id=row.id, device_id=row.device_id, proxy_id=row.proxy_id)
-        _replace(session, row)
+        _replace(session, ctx, row, data.method)
         sign_in = SignIn(
             workspace_id=ctx.workspace_id,
             account_id=row.id,
@@ -109,7 +114,7 @@ def start(
             state=SignInState.STARTING.value,
             trace_id=t.id,
             started_by=ctx.user.id,
-            expires_at=utcnow() + TIMEOUT,
+            expires_at=utcnow() + (ATTENDED if _holds_a_port(row, data.method) else TIMEOUT),
         )
         session.add(sign_in)
         session.flush()
@@ -119,6 +124,9 @@ def start(
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
+        elif found.sign_in is None and data.method != LoginMethod.WINDOW:
+            # A tool somebody added: nobody but its user can see who is signed in there, or sign in.
+            _done(session, ctx, sign_in, row, None, status=AccountStatus.UNKNOWN)
         elif data.method == LoginMethod.WINDOW:
             t.step("page", "等你在官方网页上登录")
             sign_in.state = SignInState.WAITING_BROWSER.value
@@ -155,7 +163,10 @@ def _account(
     """The login to sign in: the one named, another one of the same account, or a new account."""
     device_id = None
     if found.descriptor.kind != ProviderKind.API and data.method != LoginMethod.WINDOW:
-        device_id = _device(session, ctx, data.device_id or (old.device_id if old else None))
+        wanted = data.device_id or (old.device_id if old else None) or _home_of(session, ctx, found)
+        device_id = _device(session, ctx, wanted)
+        if found.id.startswith(custom_tool.PREFIX) and _home_of(session, ctx, found) != device_id:
+            raise Conflict("这个工具不在那台电脑上", code="tool_on_another_computer")
     row, belongs_to = None, old
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
@@ -184,6 +195,16 @@ def _account(
     row.device_id = device_id
     row.login_method = data.method.value
     return row
+
+
+def _home_of(session: Session, ctx: WorkspaceContext, found: Provider) -> uuid.UUID | None:
+    """The computer a tool was added to. The built-in ones may be on any."""
+    if not found.id.startswith(custom_tool.PREFIX):
+        return None
+    for device_id in devices.usable_by(session, ctx):
+        if any(tool.provider_id == found.id for tool in devices.custom_tools(session, device_id)):
+            return device_id
+    return None
 
 
 def _device(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID:
@@ -222,11 +243,26 @@ def _only_one_uses_the_original(
         )
 
 
-def _replace(session: Session, row: Account) -> None:
-    """One sign-in at a time per login: a new one ends the one before it."""
-    for before in session.scalars(
-        select(SignIn).where(SignIn.account_id == row.id, SignIn.state.not_in(_OVER))
-    ):
+def _holds_a_port(row: Account, method: LoginMethod) -> bool:
+    """The vendor's page answers to a fixed address of the computer, which one program at a time can have."""
+    return method == LoginMethod.BROWSER and row.device_id is not None
+
+
+def _replace(session: Session, ctx: WorkspaceContext, row: Account, method: LoginMethod) -> None:
+    """One sign-in at a time per login: a new one ends the one before it. In a browser it is one per
+    person, too: the official program answers on a fixed port, so theirs from before would be in the way."""
+    same = SignIn.account_id == row.id
+    if _holds_a_port(row, method):
+        same = or_(
+            same,
+            and_(
+                SignIn.started_by == ctx.user.id,
+                SignIn.device_id == row.device_id,
+                SignIn.provider == row.provider,
+                SignIn.method == method.value,
+            ),
+        )
+    for before in session.scalars(select(SignIn).where(same, SignIn.state.not_in(_OVER))):
         _tell_cancel(session, before)
         _finish(before, SignInState.CANCELLED, reason("sign_in_replaced"))
 
@@ -353,7 +389,13 @@ def get(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID) -> SignI
 
 
 def read(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID) -> SignInOut:
-    return _out(get(session, ctx, sign_in_id))
+    """How it goes. Asking also keeps it alive (``ATTENDED``), up to the end nobody can move."""
+    row = get(session, ctx, sign_in_id)
+    if row.state not in _OVER:
+        kept = min(utcnow() + ATTENDED, row.created_at + TIMEOUT)
+        if kept - row.expires_at > ATTENDED / 6:  # not a write for every question
+            row.expires_at = kept
+    return _out(row)
 
 
 def paste(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID, text: str) -> SignInOut:
@@ -473,6 +515,8 @@ def _done(
     sign_in: SignIn,
     row: Account,
     identity: Identity | None,
+    *,
+    status: AccountStatus = AccountStatus.OK,
 ) -> None:
     message: Reason | None = None
     first = row.draft
@@ -488,7 +532,7 @@ def _done(
         row.plan = identity.plan or row.plan
     if row.kind != ProviderKind.API and row.owner_id is None:
         row.owner_id = sign_in.started_by  # from before accounts had owners
-    service.set_status(session, row, AccountStatus.OK)
+    service.set_status(session, row, status)
     if first:
         message = service.joined(session, ctx, row, pool_id=sign_in.pool_id)
     if sign_in.seat_plan_id is not None and sign_in.started_by is not None:
@@ -593,6 +637,6 @@ def _out(row: SignIn) -> SignInOut:
         user_code=row.user_code,
         message=row.message,
         account_id=row.account_id,
-        expires_at=row.expires_at,
+        expires_at=row.created_at + TIMEOUT,
         trace_id=row.trace_id,
     )

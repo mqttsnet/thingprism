@@ -2502,6 +2502,10 @@
     ],
     "text": "{tool} 没有启动成功，请重新安装它再试"
   },
+  "tool_on_another_computer": {
+    "params": [],
+    "text": "这个工具不在那台电脑上"
+  },
   "tool_path_invalid": {
     "params": [
       "tool"

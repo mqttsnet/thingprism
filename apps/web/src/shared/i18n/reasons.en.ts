@@ -567,6 +567,7 @@ export const REASONS_EN: Record<string, string> = {
   tool_ended_early: 'The program ended right after it opened (exit code {exit_code}). The reason is in its window',
   tool_not_found: '{tool} was not found on this computer',
   tool_not_started: '{tool} did not start. Install it again and retry',
+  tool_on_another_computer: 'This tool is not on that computer',
   tool_path_invalid: 'The program there is not {tool}',
   tool_path_missing: 'There is no file there',
   tool_store_only: '{tool} on this computer is from the Microsoft Store; several windows of it are not tested yet. Use the command line for now',
