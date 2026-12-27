@@ -30,7 +30,7 @@ from thingprism.modules.workspace.models import Workspace
 from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
-from .conftest import add_member, login_as
+from .conftest import add_member, login_as, login_owner
 from .fake_tools import SECRET
 
 
@@ -230,6 +230,52 @@ def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> N
         )
 
 
+def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
+    """On the server's own computer, which everybody in the workspace may use."""
+    add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    add_member(world.app, world.workspace_id, "bob@example.com", "member")
+    login_as(world.client, "ann@example.com")
+    ann = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
+    account = world.account("codex", "ann@private.example", owner_id=ann)
+    made = world.create("codex", account, name="我的窗口")
+    row = world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    assert row["mine"] and not row["theirs"]
+    world.keeper._done.clear()
+    world.keeper.tick(utcnow())
+    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
+    (talked,) = world.client.get(f"{world.url}/conversations").json()
+
+    login_as(world.client, "bob@example.com")
+    (seen,) = world.client.get(f"{world.url}/instances").json()
+    assert (seen["id"], seen["state"], seen["theirs"], seen["mine"]) == (made["id"], "running", True, False)
+    told = json.dumps(seen, ensure_ascii=False) + json.dumps(world.get(made["id"]), ensure_ascii=False)
+    for secret in (account, row["conversation_id"], world.computer.project.name, "ann@private", "我的窗口"):
+        assert secret not in told
+    url = f"{world.url}/instances/{made['id']}"
+    attempts = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
+    attempts += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
+    attempts += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
+    assert {answer.json()["error"]["code"] for answer in attempts} == {"window_private", "permission_denied"}
+    assert attempts[1].json()["error"]["code"] == "permission_denied", "closing is for who looks after it"
+    assert world.client.get(f"{world.url}/conversations").json() == []
+    resumed = world.client.post(f"{world.url}/conversations/{talked['id']}/resume", json={})
+    assert resumed.status_code == 404
+    activity = world.client.get(f"{world.url}/activity", params={"tz": "UTC"}).json()
+    assert activity["sources"] == []
+    assert world.client.post(f"{world.url}/instances/stop-all").json() == {"stopping": 0}
+    login_owner(world.client)
+    records = json.dumps(world.client.get(f"{world.url}/audit").json(), ensure_ascii=False)
+    assert made["id"] in records and account not in records and "我的窗口" not in records
+    login_as(world.client, "bob@example.com")
+    # Bob cannot use her account in a window of his own either; to him it does not exist.
+    body = {"name": "x", "provider": "codex", "account_id": account, "working_dir": "/srv", "start": False}
+    assert world.client.post(f"{world.url}/instances", json=body).status_code == 404
+    login_owner(world.client)
+    assert world.get(made["id"])["theirs"] and world.post(made["id"], "stop").status_code == 200
+    login_as(world.client, "ann@example.com")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+
+
 def test_closing_the_window_by_hand_is_noticed(world: World) -> None:
     account = world.account("codex", "a@example.com")
     made = world.create("codex", account)
@@ -364,8 +410,8 @@ def test_no_secret_reaches_the_server(world: World) -> None:
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"provider": "nothing"}, "tool_unknown"),
-        ({"provider": "claude", "open_mode": "desktop"}, "tool_unknown"),
+        ({"provider": "nothing"}, "mode_not_supported"),
+        ({"provider": "claude", "open_mode": "desktop"}, "mode_not_supported"),
         ({"provider": "claude"}, "window_wrong_tool"),
     ],
 )

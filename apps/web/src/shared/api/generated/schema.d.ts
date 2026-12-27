@@ -5493,6 +5493,8 @@ export interface components {
             temporary_until: string | null;
             /** Terminal */
             terminal: string | null;
+            /** Theirs */
+            theirs: boolean;
             /** Trace Id */
             trace_id: string | null;
             /** Verified */

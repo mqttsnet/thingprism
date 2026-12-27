@@ -4964,6 +4964,10 @@
             ],
             "title": "Terminal"
           },
+          "theirs": {
+            "title": "Theirs",
+            "type": "boolean"
+          },
           "trace_id": {
             "anyOf": [
               {
@@ -5012,6 +5016,7 @@
           "last_used_at",
           "created_at",
           "mine",
+          "theirs",
           "trace_id"
         ],
         "title": "InstanceOut",

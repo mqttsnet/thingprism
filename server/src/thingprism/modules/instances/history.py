@@ -8,12 +8,13 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.providers.base import Conversation as Found
 from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -34,9 +35,15 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[ConversationOut]:
     usable = devices.usable_by(session, ctx)
     if not usable:
         return []
+    hidden = accounts.hidden_from(session, ctx)
     rows = session.scalars(
         select(Conversation)
-        .where(Conversation.workspace_id == ctx.workspace_id, Conversation.device_id.in_(usable))
+        .where(
+            Conversation.workspace_id == ctx.workspace_id,
+            Conversation.device_id.in_(usable),
+            # What somebody did with their own account is theirs, also on a computer that several use.
+            or_(Conversation.account_id.is_(None), Conversation.account_id.not_in(hidden)),
+        )
         .order_by(Conversation.updated_at.desc())
         .limit(SHOWN)
     )
@@ -90,7 +97,11 @@ def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, 
     """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
     window for its folder. Returns the window."""
     row = session.get(Conversation, conversation_id)
-    visible = row is not None and row.device_id in devices.usable_by(session, ctx)
+    visible = (
+        row is not None
+        and row.device_id in devices.usable_by(session, ctx)
+        and row.account_id not in accounts.hidden_from(session, ctx)
+    )
     if row is None or row.workspace_id != ctx.workspace_id or not visible:
         raise NotFound("这个对话不存在", code="conversation_gone")
     open_one = session.scalars(

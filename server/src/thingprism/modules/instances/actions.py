@@ -125,7 +125,7 @@ def start(
 
 
 def stop(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
-    row = windows.mine(session, ctx, instance_id)
+    row = windows.mine(session, ctx, instance_id, to_close=True)
     stop_row(session, row)
     windows.record(session, ctx, "instance.stopped", row)
 
@@ -140,7 +140,7 @@ def stop_row(session: Session, row: Instance) -> None:
 
 
 def stop_all(session: Session, ctx: WorkspaceContext) -> int:
-    """Every open window on computers this member may use; the ones that cannot be reached stay."""
+    """Every open window this member may close; other people's and the ones that cannot be reached stay."""
     usable = devices.usable_by(session, ctx)
     rows = session.scalars(
         select(Instance).where(Instance.workspace_id == ctx.workspace_id, Instance.state.in_(OPEN))
@@ -150,7 +150,7 @@ def stop_all(session: Session, ctx: WorkspaceContext) -> int:
         if row.device_id is None or row.device_id not in usable:
             continue
         try:
-            devices.require_run(session, ctx, row.device_id)
+            windows.mine(session, ctx, row.id)
             stop_row(session, row)
         except (Conflict, Forbidden):
             continue

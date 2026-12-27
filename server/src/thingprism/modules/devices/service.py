@@ -301,7 +301,7 @@ def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: 
         row.name = data.name.strip()
     if data.access is not None:
         if row.kind == "embedded":
-            raise Conflict("这台就是服务器自己，整个工作区共用", code="device_is_server")
+            raise Conflict.because(reason("device_is_shared"))
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage
@@ -325,7 +325,7 @@ def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Non
     """Disconnect a computer. Its token stops working at once; the sign-ins stay where they are."""
     row = get(session, ctx.workspace_id, device_id)
     if row.kind == "embedded":
-        raise Conflict("这台就是服务器自己，不能断开", code="device_is_server")
+        raise Conflict.because(reason("device_is_server"))
     _require_owner(ctx, row, widening=False)
     _audit(session, ctx, "device.removed", row, {})
     session.delete(row)

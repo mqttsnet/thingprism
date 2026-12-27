@@ -112,7 +112,11 @@ def _tell_answers(session: Session, device: Device, reports: list[UsageReport]) 
             answers=len(some),
             at=max(report.at for report in some),
         )
-        live.tell(session, device.workspace_id, told, permission="usage.read", device_id=device.id)
+        account = session.get(Account, account_id) if account_id is not None else None
+        owner_id = account.owner_id if account is not None else None
+        live.tell(
+            session, device.workspace_id, told, permission="usage.read", user_id=owner_id, device_id=device.id
+        )
 
 
 Run = tuple[InstanceRun, Instance]

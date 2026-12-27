@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
-from thingprism.core.errors import Conflict, NotFound
+from thingprism.core.errors import Conflict, Forbidden, NotFound
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
@@ -14,10 +14,11 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
-from . import showing, starting
+from . import owning, showing, starting
 from .models import Instance
 from .reasons import reason
 from .schemas import InstanceCreate, InstanceOut, InstanceUpdate
@@ -41,8 +42,8 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[InstanceOut]:
         select(Instance).where(Instance.workspace_id == ctx.workspace_id).order_by(Instance.created_at)
     )
     visible = [row for row in rows if row.device_id is None or row.device_id in usable]
-    goes = showing.until(session, visible)
-    return [showing.out(row, known, usable, now, goes.get(row.id)) for row in visible]
+    goes, theirs = showing.until(session, visible), owning.others(session, ctx)
+    return [showing.out(row, known, usable, now, goes.get(row.id), theirs=theirs(row)) for row in visible]
 
 
 def get(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
@@ -54,24 +55,36 @@ def get(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Inst
     return row
 
 
-def mine(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
-    """The window, unless this member may not do anything with it."""
+def mine(
+    session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, *, to_close: bool = False
+) -> Instance:
+    """The window, unless this member may not do anything with it.
+
+    Everything that is done with a window goes through here. On a computer that several people use, a window
+    that runs with somebody's own account is theirs: whoever could type into it would work with that
+    person's subscription and read what they do. ``to_close``: who looks after the computer may still close
+    it, or it could never be switched off."""
     row = get(session, ctx, instance_id)
     if row.device_id is not None:
         devices.require_run(session, ctx, row.device_id)
+    if owning.owner_of(session, row) not in (None, ctx.user.id):
+        if not to_close:
+            raise Forbidden.because(reason("window_private"))
+        workspace.require(ctx, "devices.manage")
     return row
 
 
 def read(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> InstanceOut:
     row = get(session, ctx, instance_id)
     known, usable = _devices(session, ctx.workspace_id), devices.usable_by(session, ctx)
-    return showing.out(row, known, usable, utcnow(), showing.until(session, [row]).get(row.id))
+    theirs = owning.owner_of(session, row) not in (None, ctx.user.id)
+    return showing.out(row, known, usable, utcnow(), showing.until(session, [row]).get(row.id), theirs=theirs)
 
 
 def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Instance:
     provider = registry.get(data.provider)
     if provider is None or data.open_mode not in provider.open_modes:
-        raise NotFound("这个工具不能这样打开", code="tool_unknown")
+        raise NotFound.because(reason("mode_not_supported", tool=starting.tool_name(data.provider)))
     device_id = data.device_id or _usual_device(session, ctx, data)
     if device_id is None:
         raise Conflict.because(reason("window_no_device"))
@@ -97,7 +110,7 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
 def _usual_device(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> uuid.UUID | None:
     """Where the account is signed in; for a pool or a key, the server's own computer."""
     if data.account_id is not None:
-        account = accounts.get(session, ctx.workspace_id, data.account_id)
+        account = accounts.get(session, ctx, data.account_id)
         if account.device_id is not None:
             return account.device_id
     local = devices.local(session, ctx.workspace_id)
@@ -124,7 +137,7 @@ def check_binding(
         if pool.use != "launch" or pool.provider != provider:
             raise Conflict("这个号池里不是这个工具的账号", code="pool_other_tool")
     elif account_id is not None:
-        account = accounts.get(session, ctx.workspace_id, account_id)
+        account = accounts.get(session, ctx, account_id)
         if account.provider != provider:
             raise Conflict.because(reason("window_wrong_tool", tool=starting.tool_name(provider)))
         if (why := accounts.may_use(session, ctx, account)) is not None:
@@ -146,7 +159,7 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
     if data.open_mode is not None:
         provider = registry.get(row.provider)
         if provider is None or data.open_mode not in provider.open_modes:
-            raise NotFound("这个工具不能这样打开", code="tool_unknown")
+            raise NotFound.because(reason("mode_not_supported", tool=starting.tool_name(row.provider)))
         given["open_mode"] = data.open_mode.value
     changed = {name: value for name, value in given.items() if value is not None or name in NULLABLE}
     after = {name: changed.get(name, getattr(row, name)) for name in ("account_id", "pool_id", "proxy_id")}
@@ -193,13 +206,16 @@ def delete(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> N
 
 
 def record(session: Session, ctx: WorkspaceContext, action: str, row: Instance) -> None:
+    """The records are read by whoever looks after the workspace: of a window with somebody's own account
+    they say that it was used and with which tool, not its name or the account."""
+    private = owning.owner_of(session, row) is not None
     audit.record(
         session,
         ctx,
         action,
         target_type="instance",
         target_id=row.id,
-        target_label=row.name,
-        account_id=row.active_account_id or row.account_id,
+        target_label=starting.tool_name(row.provider) if private else row.name,
+        account_id=None if private else row.active_account_id or row.account_id,
         details={"provider": row.provider},
     )

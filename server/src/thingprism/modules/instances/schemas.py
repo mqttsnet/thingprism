@@ -60,6 +60,8 @@ class InstanceOut(BaseModel):
     created_at: datetime
     mine: bool
     """Whether the member may start, stop and change it."""
+    theirs: bool
+    """It runs with another member's own account: only the tool and the state are told, ``name`` is empty."""
     trace_id: str | None
 
 

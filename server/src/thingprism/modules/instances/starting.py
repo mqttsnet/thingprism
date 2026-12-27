@@ -46,7 +46,7 @@ def check_account(
     session: Session, ctx: WorkspaceContext | None, row: Instance, account_id: uuid.UUID
 ) -> Account:
     """The account, unless it cannot be used in this window by this member."""
-    account = accounts.get(session, row.workspace_id, account_id)
+    account = accounts.get(session, ctx or row.workspace_id, account_id)
     if account.provider != row.provider:
         raise Conflict.because(reason("window_wrong_tool", tool=tool_name(row.provider)))
     if ctx is not None and (why := accounts.may_use(session, ctx, account)) is not None:

@@ -7,6 +7,7 @@ between a tool and its vendor nobody here sees; its tokens come from the tool's 
 
 import uuid
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 
 from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
@@ -23,6 +24,7 @@ from thingprism.modules.devices.service import Device
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from . import owning
 from .models import Instance
 from .reasons import reason
 
@@ -64,27 +66,43 @@ def _seen(
     )
 
 
-def _proxies(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, uuid.UUID | None]:
-    """Window -> the proxy it goes through: its own, else that of its account."""
-    accounts = {row.active_account_id for row in rows if row.proxy_id is None and row.active_account_id}
-    of_account: dict[uuid.UUID, uuid.UUID | None] = {}
-    if accounts:
-        found = session.execute(select(Account.id, Account.proxy_id).where(Account.id.in_(accounts)))
-        of_account = {account_id: proxy_id for account_id, proxy_id in found}
-    return {
-        row.id: row.proxy_id or (of_account.get(row.active_account_id) if row.active_account_id else None)
-        for row in rows
-    }
+@dataclass(frozen=True, slots=True)
+class _Behind:
+    """What is behind a window that its row does not say."""
+
+    proxy_id: uuid.UUID | None
+    """Its own proxy, else that of its account."""
+    owner_id: uuid.UUID | None
+    """Whose account it runs with, when that is somebody's own. Then only they hear of it."""
+
+
+def _behind(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, _Behind]:
+    used = {row.id: row.active_account_id or row.account_id for row in rows}
+    wanted = {account_id for account_id in used.values() if account_id is not None}
+    found: dict[uuid.UUID, uuid.UUID | None] = {}
+    if wanted:
+        query = select(Account.id, Account.proxy_id).where(Account.id.in_(wanted))
+        found = {account_id: proxy_id for account_id, proxy_id in session.execute(query)}
+    behind: dict[uuid.UUID, _Behind] = {}
+    for row in rows:
+        account_id = used[row.id]
+        proxy_id = found.get(account_id) if account_id is not None else None
+        behind[row.id] = _Behind(row.proxy_id or proxy_id, owning.owner_of(session, row))
+    return behind
 
 
 def _tell(session: Session, rows: Iterable[Instance]) -> None:
     rows = list(rows)
-    through = _proxies(session, rows)
-    cut = proxies.blocked_many(session, {p for p in through.values() if p is not None})
+    behind = _behind(session, rows)
+    cut = proxies.blocked_many(session, {b.proxy_id for b in behind.values() if b.proxy_id is not None})
     for row in rows:
-        source = _seen(row, cut, through[row.id])
         live.tell(
-            session, row.workspace_id, SourceEvent(source=source), permission=SEES, device_id=row.device_id
+            session,
+            row.workspace_id,
+            SourceEvent(source=_seen(row, cut, behind[row.id].proxy_id)),
+            permission=SEES,
+            user_id=behind[row.id].owner_id,
+            device_id=row.device_id,
         )
 
 
@@ -106,7 +124,8 @@ def switched(session: Session, row: Instance, before: uuid.UUID | None, why: Rea
         reason=why or reason("switch_by_hand"),
         at=utcnow(),
     )
-    live.tell(session, row.workspace_id, told, permission=SEES, device_id=row.device_id)
+    owner_id = owning.owner_of(session, row)
+    live.tell(session, row.workspace_id, told, permission=SEES, user_id=owner_id, device_id=row.device_id)
 
 
 def _changed(session: Session, row: Instance) -> None:
@@ -144,9 +163,10 @@ def _sources(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
         )
         .order_by(Instance.started_at)
     ).all()
-    through, tokens = _proxies(session, rows), activity.minute_tokens(session, ctx)
-    cut = proxies.blocked_many(session, {p for p in through.values() if p is not None})
-    return [_seen(row, cut, through[row.id], tokens.get(row.id, 0)) for row in rows]
+    behind, tokens = _behind(session, rows), activity.minute_tokens(session, ctx)
+    rows = [row for row in rows if behind[row.id].owner_id in (None, ctx.user.id)]
+    cut = proxies.blocked_many(session, {b.proxy_id for b in behind.values() if b.proxy_id is not None})
+    return [_seen(row, cut, behind[row.id].proxy_id, tokens.get(row.id, 0)) for row in rows]
 
 
 @proxies.on_change
@@ -155,5 +175,5 @@ def _proxy_changed(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUI
     rows = session.scalars(
         select(Instance).where(Instance.workspace_id == workspace_id, Instance.state.not_in(CLOSED))
     ).all()
-    through = _proxies(session, rows)
-    _tell(session, [row for row in rows if through[row.id] == proxy_id])
+    behind = _behind(session, rows)
+    _tell(session, [row for row in rows if behind[row.id].proxy_id == proxy_id])

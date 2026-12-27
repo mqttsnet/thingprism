@@ -8,6 +8,8 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "device_is_server": "这台就是服务器自己，不能断开",
+        "device_is_shared": "这台就是服务器自己，整个工作区共用",
         "device_offline": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism",
         "device_silent": "「{name}」一直没有回应",
         "device_restarted": "「{name}」上的 ThingPrism 重启了，这个操作没有做完",

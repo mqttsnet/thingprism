@@ -65,6 +65,7 @@ class SignIns:
         with trace(
             "sign_in.run",
             f"登录 {tool}",
+            params={"tool": tool},
             trace_id=command.trace_id,
             workspace_id=command.workspace_id,
             area="sign_in",

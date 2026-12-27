@@ -388,6 +388,10 @@
     "params": [],
     "text": "这台就是服务器自己，不能断开"
   },
+  "device_is_shared": {
+    "params": [],
+    "text": "这台就是服务器自己，整个工作区共用"
+  },
   "device_newer": {
     "params": [
       "name"
@@ -2383,8 +2387,10 @@
     "text": "这个地址只给桌面程序用"
   },
   "sign_in.run": {
-    "params": [],
-    "text": "登录 …"
+    "params": [
+      "tool"
+    ],
+    "text": "登录 {tool}"
   },
   "sign_in.start": {
     "params": [
@@ -2856,7 +2862,7 @@
   },
   "tool_unknown": {
     "params": [],
-    "text": "这个工具不能这样打开"
+    "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
   },
   "toolkit.apply": {
     "params": [
@@ -3240,6 +3246,10 @@
   "window_not_temporary": {
     "params": [],
     "text": "这个窗口不是临时窗口，文件夹本来就是你的"
+  },
+  "window_private": {
+    "params": [],
+    "text": "这个窗口用的是别人自己的账号，只有本人能操作"
   },
   "window_unknown": {
     "params": [],
