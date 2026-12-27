@@ -88,6 +88,7 @@ def start(
     if data.pool_id is not None:
         pools().check(session, ctx.workspace_id, data.pool_id, found.id)
     old = service.get(session, ctx.workspace_id, data.account_id) if data.account_id else None
+    _check_right(session, ctx, found, data.method, old)
     name = found.descriptor.name
     with trace(
         "sign_in.start", f"登录 {name}", params={"name": name}, workspace_id=ctx.workspace_id, lasting=True
@@ -122,6 +123,16 @@ def start(
             t.step("device", "交给这台电脑上的官方程序")
             _send(session, sign_in, row, data, box)
     return _out(sign_in)
+
+
+def _check_right(
+    session: Session, ctx: WorkspaceContext, found: Provider, method: LoginMethod, old: Account | None
+) -> None:
+    """Whoever may use accounts may sign one in again. Everything else changes what the workspace has: a
+    new account, another login of one, another API key in place of the one that is there."""
+    again = old is not None and any(r.provider == found.id for r in service.logins(session, old))
+    if not again or method == LoginMethod.API_KEY:
+        service.require_manage(ctx)
 
 
 def _account(

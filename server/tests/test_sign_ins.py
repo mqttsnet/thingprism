@@ -405,3 +405,30 @@ def test_what_others_keep_of_a_login_goes_with_it(hub: Hub, monkeypatch: pytest.
     account = hub.account("甲")
     hub.call("DELETE", f"/accounts/{account}", status=204)
     assert heard == ["甲"]
+
+
+# ---------------------------------------------------------------- who may
+
+
+def test_a_member_signs_in_again_but_puts_nothing_in_its_place(hub: Hub) -> None:
+    hub.serve_keys()
+    hub.computer()
+    key = start(hub, provider=KEY_PROVIDER, method="api_key", api_key=GOOD_KEY)["account_id"]
+    tool = start(hub)["account_id"]
+    with hub.session() as session:
+        session.get_one(Account, uuid.UUID(tool)).draft = False
+    before = hub.row(key).secret_sealed
+    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    login_as(hub.client, "member@example.com")
+
+    other = f"{GOOD_KEY}-of-somebody-else"
+    for body in (
+        {"provider": KEY_PROVIDER, "method": "api_key", "api_key": other, "account_id": key},
+        {"provider": KEY_PROVIDER, "method": "api_key", "api_key": other, "account_id": tool},
+        {"provider": TOOL, "method": "browser"},
+    ):
+        assert hub.refused("POST", "/sign-ins", json=body)["code"] == "permission_denied"
+
+    assert hub.row(key).secret_sealed == before
+    again = {"provider": TOOL, "method": "browser", "account_id": tool}
+    assert hub.call("POST", "/sign-ins", status=201, json=again)["state"] == "starting"

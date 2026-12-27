@@ -170,9 +170,8 @@ def put_account_settings(data: AccountSettingsIO, ctx: Manager, session: DB) -> 
 @router.post("/sign-ins", status_code=status.HTTP_201_CREATED, operation_id="startSignIn")
 def start_sign_in(data: SignInCreate, ctx: User, session: DB, box: Box, request: Request) -> SignInOut:
     """Start signing in. The official program does it, on the chosen computer; ask for the state with
-    ``GET /sign-ins/{id}``. A new account needs ``accounts.manage``."""
-    if data.account_id is None:
-        service.require_manage(ctx)
+    ``GET /sign-ins/{id}``. Signing an account in again needs ``accounts.use``; a new account, another
+    login of one and another API key need ``accounts.manage``."""
     return sign_ins.start(session, ctx, data, box, transport=request.app.state.outbound.transport)
 
 
