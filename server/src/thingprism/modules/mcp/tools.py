@@ -2,7 +2,8 @@
 
 Names and descriptions are English in every interface language; they are written for a model. Answers
 leave out what a model does not need and a stranger should not have: e-mail addresses, exit addresses,
-proxy hosts and whole folder paths.
+proxy hosts and whole folder paths. What belongs to another member is left out as on the pages: every
+question to another module is asked as the caller (``ctx``), never as the workspace.
 
 What changes something is offered only to a program on this computer, with a token that was made for it.
 """
@@ -183,16 +184,16 @@ def _most_left(
     usable = [
         a
         for a in known
-        if a.provider == provider
-        and accounts.may_use(session, ctx, accounts.get(session, ctx.workspace_id, a.id)) is None
+        if a.provider == provider and accounts.may_use(session, ctx, accounts.get(session, ctx, a.id)) is None
     ]
     return max(usable, key=left, default=None)
 
 
 def _get_usage(session: Session, ctx: WorkspaceContext, asked: WhichUsage) -> dict[str, Any]:
-    names = usage.Names(accounts=accounts.names(session, ctx.workspace_id), devices={})
+    names = usage.Names(accounts=accounts.names(session, ctx), devices={})
     zone = usage.zone(asked.timezone)
-    found = usage.report(session, ctx.workspace_id, days=asked.days, tz=zone, names=names)
+    hidden = usage.hidden_from(session, ctx)
+    found = usage.report(session, ctx.workspace_id, days=asked.days, tz=zone, names=names, hidden=hidden)
     return {
         "days": asked.days,
         "total": found.total.model_dump(),
@@ -223,7 +224,7 @@ def _list_proxies(session: Session, ctx: WorkspaceContext, _: Nothing) -> dict[s
 
 
 def _list_windows(session: Session, ctx: WorkspaceContext, _: Nothing) -> dict[str, Any]:
-    names = {id: name for id, (name, _) in accounts.names(session, ctx.workspace_id).items()}
+    names = {id: name for id, (name, _) in accounts.names(session, ctx).items()}
     found = instances.windows.listing(session, ctx)
     return {"windows": [_window(window, names) for window in found if window.mine]}
 
@@ -254,7 +255,7 @@ def _start_window(session: Session, ctx: WorkspaceContext, asked: WhichWindow) -
 
 def _switch_account(session: Session, ctx: WorkspaceContext, asked: SwitchTo) -> dict[str, Any]:
     _on_this_computer(session, ctx, asked.window_id)
-    accounts.get(session, ctx.workspace_id, asked.account_id)
+    accounts.get(session, ctx, asked.account_id)
     target = SwitchIn(account_id=asked.account_id, keep_conversation=asked.keep_conversation)
     instances.switch(session, ctx, asked.window_id, target)
     return _now(session, ctx, asked.window_id)
@@ -270,7 +271,7 @@ def _on_this_computer(session: Session, ctx: WorkspaceContext, window_id: uuid.U
 
 def _now(session: Session, ctx: WorkspaceContext, window_id: uuid.UUID) -> dict[str, Any]:
     session.flush()
-    names = {id: name for id, (name, _) in accounts.names(session, ctx.workspace_id).items()}
+    names = {id: name for id, (name, _) in accounts.names(session, ctx).items()}
     return {"window": _window(instances.windows.read(session, ctx, window_id), names)}
 
 

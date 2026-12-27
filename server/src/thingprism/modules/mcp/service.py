@@ -5,7 +5,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
@@ -97,6 +97,15 @@ def create_token(session: Session, ctx: WorkspaceContext, data: TokenCreate) -> 
         details={"access": row.access},
     )
     return TokenCreated(**_outs(session, [row])[0].model_dump(), token=token)
+
+
+@workspace.on_member_removed
+def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Their tokens would be refused anyway, but come back to life when they are invited again."""
+    mine = (AccessToken.workspace_id == workspace_id, AccessToken.user_id == user_id)
+    session.execute(
+        update(AccessToken).where(*mine, AccessToken.revoked_at.is_(None)).values(revoked_at=utcnow())
+    )
 
 
 def revoke_token(session: Session, ctx: WorkspaceContext, token_id: uuid.UUID) -> TokenOut:
