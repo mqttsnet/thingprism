@@ -317,6 +317,18 @@ def test_errors_are_counted_in_a_row_and_per_model(hub: Hub) -> None:
     assert fail("unauthorized") is None and why(hub, account) == "key_rejected"
 
 
+def test_an_account_that_rests_for_one_model_says_which(hub: Hub) -> None:
+    """It works for all others, so its state stays as it is."""
+    account = hub.account("公司", provider=KEY_PROVIDER)
+    hub.with_session(lambda s: service.failed(s, account, "big", "rate_limited", utcnow()))
+    out = hub.call("GET", f"/accounts/{account}")
+    assert (out["status"], out["cooldown_until"]) == ("ok", None)
+    assert [(m["model"], m["reason"]["code"]) for m in out["resting_models"]] == [("big", "rate_limited")]
+
+    hub.with_session(lambda s: service.succeeded(s, account, "big"))
+    assert hub.call("GET", f"/accounts/{account}")["resting_models"] == []
+
+
 def test_a_key_that_can_no_longer_be_opened_is_said_so(hub: Hub) -> None:
     account = hub.account("公司", provider=KEY_PROVIDER, secret_sealed="broken")
     box = hub.app.state.secret_box

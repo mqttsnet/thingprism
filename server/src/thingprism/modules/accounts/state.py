@@ -24,7 +24,7 @@ from . import quota
 from .cooldown import ErrorKind, rest
 from .models import Account, AccountSettings, Cooldown
 from .quota import Known
-from .schemas import AccountSettingsIO, AccountStatus
+from .schemas import AccountSettingsIO, AccountStatus, RestingModel
 
 IN_USE = timedelta(minutes=10)
 """A running window reports its account about once a minute (``touch``)."""
@@ -43,6 +43,7 @@ register_reasons(
         ),
         "note_sign_in_needed": ("「{name}」需要重新登录", "“{name}” needs to sign in again"),
         "note_quota_low": ("「{name}」只剩 {left}%", "“{name}” has {left}% left"),
+        "note_quota_back": ("「{name}」的额度恢复了", "“{name}” has quota again"),
     }
 )
 register_hints(
@@ -221,6 +222,23 @@ def resting(
     for row in rows:
         if row.until is not None and (row.account_id not in out or row.until > out[row.account_id][0]):
             out[row.account_id] = (row.until, row.reason)
+    return out
+
+
+def resting_models(
+    session: Session, account_ids: Collection[uuid.UUID], now: datetime
+) -> dict[uuid.UUID, list[RestingModel]]:
+    """What ``resting`` leaves out unless it is asked for that very model: rests that are about one model."""
+    rows = session.scalars(
+        select(Cooldown)
+        .where(Cooldown.account_id.in_(set(account_ids)), Cooldown.scope != "", Cooldown.until > now)
+        .order_by(Cooldown.scope)
+    )
+    out: dict[uuid.UUID, list[RestingModel]] = {}
+    for row in rows:
+        if row.until is not None:
+            rest = RestingModel(model=row.scope, until=row.until, reason=row.reason)
+            out.setdefault(row.account_id, []).append(rest)
     return out
 
 

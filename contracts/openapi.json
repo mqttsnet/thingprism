@@ -615,6 +615,13 @@
               }
             ]
           },
+          "resting_models": {
+            "items": {
+              "$ref": "#/components/schemas/RestingModel"
+            },
+            "title": "Resting Models",
+            "type": "array"
+          },
           "share": {
             "$ref": "#/components/schemas/Share"
           },
@@ -9549,6 +9556,36 @@
           "at"
         ],
         "title": "ReroutedEvent",
+        "type": "object"
+      },
+      "RestingModel": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "until",
+          "reason"
+        ],
+        "title": "RestingModel",
         "type": "object"
       },
       "ResumeIn": {

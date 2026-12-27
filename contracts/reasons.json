@@ -1687,6 +1687,12 @@
     ],
     "text": "{source} 给它 {score} 分，低于你设的 {limit} 分"
   },
+  "note_quota_back": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的额度恢复了"
+  },
   "note_quota_low": {
     "params": [
       "left",

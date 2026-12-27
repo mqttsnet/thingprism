@@ -384,6 +384,7 @@ export const REASONS_EN: Record<string, string> = {
   note_proxy_moved_detail: 'From {before} to {after}. Its accounts ({count}) do not start until you confirm',
   note_proxy_unclean: 'The address of proxy “{name}” is not very clean',
   note_proxy_unclean_detail: '{source} gives it {score}, below your limit of {limit}',
+  note_quota_back: '“{name}” has quota again',
   note_quota_low: '“{name}” has only {left}% left',
   note_role_admin: 'Role: Admin',
   note_role_changed: '{actor} changed your role in the workspace “{workspace}”',

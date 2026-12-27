@@ -3755,6 +3755,8 @@ export interface components {
             /** Proxy Id */
             proxy_id: string | null;
             quota: components["schemas"]["QuotaOut"] | null;
+            /** Resting Models */
+            resting_models?: components["schemas"]["RestingModel"][];
             share: components["schemas"]["Share"];
             status: components["schemas"]["AccountStatus"];
             status_reason: components["schemas"]["Reason"] | null;
@@ -6783,6 +6785,17 @@ export interface components {
              * Format: uuid
              */
             to_account_id: string;
+        };
+        /** RestingModel */
+        RestingModel: {
+            /** Model */
+            model: string;
+            reason: components["schemas"]["Reason"] | null;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
         };
         /** ResumeIn */
         ResumeIn: {

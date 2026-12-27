@@ -68,6 +68,7 @@ from .state import (
     cool_down,
     failed,
     in_use,
+    resting_models,
     set_status,
     settings_of,
     states,
@@ -309,6 +310,7 @@ def account_counts(session: Session, workspace_ids: Collection[uuid.UUID]) -> di
 def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) -> list[AccountOut]:
     now = utcnow()
     known = states(session, rows, now)
+    tired = resting_models(session, known, now)
     pool_of = pools().pool_of(session, workspace_id)
     refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
     chosen = environments.settings_in(session, workspace_id)
@@ -355,6 +357,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 quota=reading(first),
                 cooldown_until=rest.resting_until,
                 cooldown_reason=rest.resting_reason,
+                resting_models=tired.get(first.id, []),
                 key_hint=first.key_hint,
                 base_url=first.base_url,
                 has_otp=first.otp_sealed is not None,
@@ -490,6 +493,7 @@ def record_quota(
         return
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
+    was_used_up = quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up()
     taken = quota.record(session, row.workspace_id, row.id, reading, now)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
@@ -507,6 +511,23 @@ def record_quota(
     )
     if taken:
         _tell_low(session, row, chosen.low_quota_percent)
+        if was_used_up:
+            _tell_back(session, row)
+
+
+def _tell_back(session: Session, row: Account) -> None:
+    """Said when a reading shows it, not when the time of the reset has come: that is only a promise."""
+    if row.paused or quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up():
+        return
+    notifications.notify_admins(
+        session,
+        row.workspace_id,
+        Category.QUOTA_BACK,
+        title=reason("note_quota_back", name=row.name),
+        link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
+        ref_id=row.id,
+        owner_id=row.owner_id,
+    )
 
 
 def _tell_low(session: Session, row: Account, limit: int) -> None:

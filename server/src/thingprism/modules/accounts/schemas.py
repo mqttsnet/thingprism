@@ -59,6 +59,12 @@ class AccountLoginOut(BaseModel):
     is_default: bool
 
 
+class RestingModel(BaseModel):
+    model: str
+    until: datetime
+    reason: Reason | None
+
+
 class AccountOut(BaseModel):
     """A person's account at a vendor. ``id``, ``provider``, the status and the quota are those of the
     login that was added first; ``logins`` has all of them."""
@@ -93,6 +99,8 @@ class AccountOut(BaseModel):
     """``None``: the provider reports none."""
     cooldown_until: datetime | None
     cooldown_reason: Reason | None
+    resting_models: list[RestingModel] = Field(default_factory=list)
+    """Models it cannot be asked for now, while everything else works."""
     key_hint: str | None
     base_url: str | None
     has_otp: bool
