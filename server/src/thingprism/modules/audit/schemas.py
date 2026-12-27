@@ -41,6 +41,7 @@ ACTION_LABELS: dict[str, str] = {
     "team.unshared": "收回共享",
     "team.limit_changed": "修改成员用量上限",
     "team.seats_changed": "修改席位",
+    "team.seat_removed": "在厂商后台移除了席位",
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",

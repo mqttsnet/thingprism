@@ -3072,6 +3072,20 @@
     ],
     "text": "在「{device}」上"
   },
+  "todo_seat": {
+    "params": [
+      "name",
+      "person",
+      "vendor"
+    ],
+    "text": "在 {vendor} 里移除「{person}」的席位「{name}」"
+  },
+  "todo_seat_email": {
+    "params": [
+      "email"
+    ],
+    "text": "在那边的邮箱是 {email}"
+  },
   "todo_waiting": {
     "params": [
       "name"

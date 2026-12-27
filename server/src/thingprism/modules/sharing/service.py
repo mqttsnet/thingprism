@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.errors import Conflict, NotFound
 
 from .models import SeatPlan, Share
+from .models import SeatRemoval as SeatRemoval
 from .schemas import SeatPlanIn, SeatPlanOut, SeatPlanUpdate, ShareKind, ShareRef
 
 _TARGET = {"pool": Share.pool_id, "proxy": Share.proxy_id, "seat": Share.seat_plan_id}
@@ -144,6 +145,12 @@ def change_seat_plan(
 def seats(session: Session, workspace_id: uuid.UUID) -> list[Share]:
     """Every seat that was given to somebody, signed in or not."""
     return [r for r in shares(session, workspace_id) if r.kind == "seat"]
+
+
+def removals(session: Session, workspace_id: uuid.UUID) -> list[SeatRemoval]:
+    """Seats that are still to be removed at their vendor, the oldest first."""
+    query = select(SeatRemoval).where(SeatRemoval.workspace_id == workspace_id)
+    return list(session.scalars(query.order_by(SeatRemoval.created_at, SeatRemoval.id)))
 
 
 def is_seat(session: Session, account_id: uuid.UUID) -> bool:

@@ -697,6 +697,8 @@ export const REASONS_EN: Record<string, string> = {
   todo_moved_several: '{count} sign-ins were moved. Do they work over there?',
   todo_moved_until: 'The file can be used until {until}',
   todo_on_computer: 'On “{device}”',
+  todo_seat: 'Remove the seat “{name}” of {person} at {vendor}',
+  todo_seat_email: 'Over there the e-mail address is {email}',
   todo_waiting: '“{name}” waits for your approval',
   token_invalid: 'The token is invalid, expired or revoked',
   token_member_gone: 'The owner of this token no longer belongs to this workspace',

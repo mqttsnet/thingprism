@@ -13,15 +13,17 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
+from thingprism.core.live_rows import follow
 from thingprism.core.reasons import reason, register_reasons
-from thingprism.integrations.providers.vendors import VENDORS
+from thingprism.integrations.providers.vendors import VENDORS, Vendor
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
+from thingprism.modules.identity import service as identity
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
@@ -32,14 +34,33 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import ROLE_RANK, LeftToDo, MemberOut, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .schemas import LimitIn, MyShare, MyTeam, Removal, ShareChange, SharedThing, TeamMember, TeamSeat
+from .schemas import (
+    LimitIn,
+    MyShare,
+    MyTeam,
+    Removal,
+    SeatToRemove,
+    ShareChange,
+    SharedThing,
+    TeamMember,
+    TeamSeat,
+)
 from .worked import MONTH, last_uses
 
 log = logging.getLogger("thingprism.team")
 
 register_reasons(
-    {"seat_left_at_vendor": "到 {vendor} 的管理后台移除「{name}」里的这个席位，我们不能代你操作"}
+    {
+        "seat_left_at_vendor": "到 {vendor} 的管理后台移除「{name}」里的这个席位，我们不能代你操作",
+        "todo_seat": (
+            "在 {vendor} 里移除「{person}」的席位「{name}」",
+            "Remove the seat “{name}” of {person} at {vendor}",
+        ),
+        "todo_seat_email": ("在那边的邮箱是 {email}", "Over there the e-mail address is {email}"),
+    }
 )
+# Whoever ticks one off ends it for every administrator.
+follow(sharing.SeatRemoval, "team", permission="team.manage")
 
 
 # ---------------------------------------------------------------- reading
@@ -169,6 +190,7 @@ def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
     if data.shared:
         name = _check(session, ctx.workspace_id, person.role, ref)
         done = sharing.give(session, ctx.workspace_id, person.user_id, ref, by=ctx.user.id)
+        _needed_again(session, person.user_id, ref)
     else:
         name = ""
         done = _take_back(session, ctx.workspace_id, person.user_id, ref)
@@ -203,6 +225,8 @@ def _take_back(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, re
     if row is None:
         return False
     account_id = row.account_id
+    if ref.kind == "seat" and ref.target_id is not None:
+        _note_removal(session, workspace_id, user_id, ref.target_id)
     session.delete(row)
     session.flush()
     if ref.kind == "proxy" and ref.target_id is not None:
@@ -212,6 +236,72 @@ def _take_back(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, re
         # The seat is the company's: its sign-in goes from the computer it is on.
         accounts.remove(session, accounts.get(session, workspace_id, account_id))
     return True
+
+
+def _note_removal(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, plan_id: uuid.UUID) -> None:
+    plan = sharing.seat_plan(session, workspace_id, plan_id)
+    person = identity.users_by_id(session, [user_id]).get(user_id)
+    email = person.email if person is not None and identity.gets_mail(person.email) else None
+    session.add(
+        sharing.SeatRemoval(
+            workspace_id=workspace_id,
+            seat_plan_id=plan_id,
+            user_id=user_id,
+            provider=plan.provider,
+            name=plan.name,
+            person=person.display_name or person.email if person is not None else "?",
+            email=email,
+        )
+    )
+
+
+def _needed_again(session: Session, user_id: uuid.UUID, ref: ShareRef) -> None:
+    """The same person has the same seat once more, so it must not be removed over there."""
+    if ref.kind == "seat":
+        session.execute(
+            delete(sharing.SeatRemoval).where(
+                sharing.SeatRemoval.user_id == user_id, sharing.SeatRemoval.seat_plan_id == ref.target_id
+            )
+        )
+
+
+def seats_to_remove(session: Session, ctx: WorkspaceContext) -> list[SeatToRemove]:
+    """What an administrator still has to do at the vendors; nothing for anybody else."""
+    if "team.manage" not in workspace.permissions_of(ctx):
+        return []
+    out = []
+    for row in sharing.removals(session, ctx.workspace_id):
+        vendor = _vendor(row.provider)
+        out.append(
+            SeatToRemove(
+                id=row.id,
+                name=row.name,
+                provider=row.provider,
+                vendor=vendor.name if vendor is not None else row.provider,
+                person=row.person,
+                email=row.email,
+                url=vendor.admin_url if vendor is not None else None,
+                since=row.created_at,
+            )
+        )
+    return out
+
+
+def seat_was_removed(session: Session, ctx: WorkspaceContext, removal_id: uuid.UUID) -> None:
+    """Somebody has done it over there. Said twice, it stays said."""
+    row = session.get(sharing.SeatRemoval, removal_id)
+    if row is None or row.workspace_id != ctx.workspace_id:
+        return
+    details = {"provider": row.provider, "member": row.person}
+    audit.record(
+        session, ctx, "team.seat_removed", target_type="seat", target_id=row.id, target_label=row.name,
+        details=details,
+    )  # fmt: skip
+    session.delete(row)
+
+
+def _vendor(provider: str) -> Vendor | None:
+    return VENDORS.get(accounts.vendor_of(provider))
 
 
 @workspace.on_member_joined
@@ -307,10 +397,10 @@ def removal(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> Remo
 def _left_to_do(held: Sequence[TeamSeat]) -> list[LeftToDo]:
     out: list[LeftToDo] = []
     for seat in held:
-        vendor = VENDORS.get(accounts.vendor_of(seat.provider))
+        vendor = _vendor(seat.provider)
         name = vendor.name if vendor is not None else seat.provider
         what = reason("seat_left_at_vendor", vendor=name, name=seat.name)
-        out.append(LeftToDo(what=what, url=getattr(vendor, "admin_url", None)))
+        out.append(LeftToDo(what=what, url=vendor.admin_url if vendor is not None else None))
     return out
 
 
