@@ -664,10 +664,18 @@ def _open(row: DeviceCommand) -> Command | None:
         return None
 
 
+def hold(session: Session, device_id: uuid.UUID) -> Device | None:
+    """The computer, which nobody removes until this transaction ends. Whoever changes commands takes the
+    computer first: one transaction that begins with the commands and one that begins with the computer
+    would wait for each other, and PostgreSQL would end one of them. SQLite writes one at a time anyway."""
+    lock = {"read": True, "key_share": True}
+    return session.get(Device, device_id, with_for_update=lock, populate_existing=True)
+
+
 def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     """What the computer should do now. What it was given before and does not know of is given again:
     the answer that carried it was lost."""
-    device = session.get(Device, device_id)
+    device = hold(session, device_id)
     if device is None:  # disconnected while it was waiting
         raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
     if ask.awake != device.awake:
@@ -694,13 +702,13 @@ def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
 
 def answer(session: Session, device_id: uuid.UUID, result: CommandResult) -> None:
     """An answer of a computer. Late and repeated ones change nothing."""
+    device = hold(session, device_id)
     row = session.get(DeviceCommand, result.id)
     if row is None or row.device_id != device_id or row.state not in ("queued", "sent"):
         return
     if result.final:
         row.state, row.finished_at = "done" if result.ok else "failed", utcnow()
         row.payload_sealed = ""  # it may have held a password; it is not needed any more
-    device = session.get(Device, device_id)
     if device is None or device.leaving_at is not None:
         session.flush()
         leaving.finish(session, device)  # nobody here waits for the answer

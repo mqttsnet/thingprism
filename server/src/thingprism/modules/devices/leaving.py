@@ -41,8 +41,13 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
     from .service import MUST_HAPPEN, ring_after_commit
 
     left: list[LeftToDo] = []
+    # The computer first and what it was asked second, as everywhere (``service.hold``): it may be asking for
+    # work at this moment, and two that take them the other way round wait for each other.
     rows = session.scalars(
-        select(Device).where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
+        select(Device)
+        .where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
+        .order_by(Device.id)
+        .with_for_update()
     ).all()
     for row in rows:
         ring_after_commit(session, row.id)
