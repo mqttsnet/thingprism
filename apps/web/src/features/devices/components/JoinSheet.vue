@@ -22,7 +22,7 @@ const props = defineProps<{ /** A link the system opened the app with. */ given?
 const open = defineModel<boolean>('open', { required: true })
 const servers = useConnectedServers()
 
-const MAY = ['windows', 'signIn', 'tools'] as const
+const MAY = ['windows', 'signIn', 'tools', 'history'] as const
 const link = ref('')
 const found = ref<ServerLook | null>(null)
 const busy = ref(false)

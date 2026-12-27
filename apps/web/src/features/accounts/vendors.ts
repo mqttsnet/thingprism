@@ -6,6 +6,7 @@ import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { hasText, t } from '@/shared/i18n/text'
 import { hasIcon } from '@/shared/icons/sprite'
+import { remember, rememberById } from '@/shared/lib/remember'
 
 /**
  * People think in vendors: one account at one vendor, used for its coding tool and for its chat
@@ -64,6 +65,13 @@ export function vendorName(vendor: Pick<VendorInfo, 'id' | 'name'>): string {
   return hasText(key) ? t(key) : vendor.name
 }
 
+/** Every row asks for these; they change only with the lists they come from. */
+const grouped = remember((vendors: readonly Schemas['VendorOut'][] | undefined, providers: readonly Provider[] | undefined, canChat: boolean) =>
+  groupVendors(vendors ?? [], providers ?? [], canChat),
+)
+const vendorsById = rememberById<VendorInfo>()
+const providersById = rememberById<Provider>()
+
 export function useVendors() {
   // The chat page is a part of its own; without it nothing offers to chat.
   const canChat = useRouter().hasRoute('chat')
@@ -78,9 +86,9 @@ export function useVendors() {
     queryFn: async () => (await unwrap(api.GET('/api/workspaces/{workspace_id}/providers', { params: inWorkspace(workspaceId.value) }))).map((p) => ownVendor(p, p.id)),
     staleTime: Infinity,
   })
-  const list = computed(() => groupVendors(vendors.data.value ?? [], providers.data.value ?? [], canChat))
-  const byId = computed(() => new Map(list.value.map((v) => [v.id, v])))
-  const providerById = computed(() => new Map((providers.data.value ?? []).map((p) => [p.id, p])))
+  const list = computed(() => grouped(vendors.data.value, providers.data.value, canChat))
+  const byId = computed(() => vendorsById(list.value))
+  const providerById = computed(() => providersById(providers.data.value))
   return {
     vendors: list,
     vendorById: byId,

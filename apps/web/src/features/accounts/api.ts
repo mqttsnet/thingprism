@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { remember } from '@/shared/lib/remember'
 
 import { ownVendor } from './vendors'
 
@@ -25,6 +26,12 @@ export async function fetchAccounts(workspaceId: string) {
   return accounts.map((account) => ownVendor(account, account.provider))
 }
 
+/** By the account's own id and by that of each login: pools and windows name a login. */
+const accountsById = remember(
+  (accounts: readonly Account[] | undefined): ReadonlyMap<string, Account> =>
+    new Map((accounts ?? []).flatMap((a) => [[a.id, a] as const, ...a.logins.map((l) => [l.account_id, a] as const)])),
+)
+
 export function useAccounts() {
   const workspaceId = useWorkspaceId()
   const query = useQuery({
@@ -32,10 +39,7 @@ export function useAccounts() {
     queryFn: () => fetchAccounts(workspaceId.value),
     refetchInterval: REFRESH_MS,
   })
-  /** By the account's own id and by that of each login: pools and windows name a login. */
-  const byId = computed(
-    () => new Map((query.data.value ?? []).flatMap((a) => [[a.id, a] as const, ...a.logins.map((l) => [l.account_id, a] as const)])),
-  )
+  const byId = computed(() => accountsById(query.data.value))
   return { ...query, byId }
 }
 
