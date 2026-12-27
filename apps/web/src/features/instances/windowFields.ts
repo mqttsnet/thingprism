@@ -45,7 +45,7 @@ const NEW: WindowFields = {
 
 /** What the sheet starts with. */
 export function fieldsFor(request: WindowRequest): WindowFields {
-  if (request.kind === 'new') return { ...NEW, provider: request.provider ?? '', binding: bindingKey(request.binding) }
+  if (request.kind === 'new') return { ...NEW, provider: request.provider ?? '', binding: bindingKey(request.binding), deviceId: request.deviceId ?? NEW.deviceId }
   const { instance: w } = request
   return {
     provider: w.provider,

@@ -3,8 +3,9 @@ import { useRouter } from 'vue-router'
 
 import { fetchAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
-import { useInstanceApi } from '@/features/instances/api'
+import { fetchInstances, useInstanceApi } from '@/features/instances/api'
 import { usePoolApi } from '@/features/pools/api'
+import { useTerminal } from '@/features/terminal/useTerminal'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
@@ -35,6 +36,7 @@ export function useTodoActions() {
   const windows = useInstanceApi()
   const pools = usePoolApi()
   const transfer = useTransferFlow()
+  const terminal = useTerminal()
 
   const look = (item: Todo) => {
     const { name, id } = placeOf(item)
@@ -52,12 +54,20 @@ export function useTodoActions() {
     else look(item)
   }
 
+  /** Where it can be seen in the page it is answered there, wherever it runs; else its own window comes up. */
+  async function approve(id: string) {
+    const found = await attempt(client.fetchQuery({ queryKey: ['instances', workspaceId.value], queryFn: () => fetchInstances(workspaceId.value) }), t('common.failed'))
+    const window = found?.value.find((w) => w.id === id)
+    if (window?.screen) terminal.open(window)
+    else if (found) await attempt(windows.focus(id), t('common.failed'))
+  }
+
   async function run(item: Todo): Promise<void> {
     const { instance_id: windowId, pool_id: poolId, move_id: moveId } = item.refs
     if (item.action === 'finish_move' && moveId) {
       transfer.openMove(moveId)
     } else if (item.action === 'approve' && windowId) {
-      await attempt(windows.focus(windowId), t('common.failed'))
+      await approve(windowId)
     } else if (item.action === 'accept_switch' && poolId) {
       if (await attempt(pools.answerSuggestion(poolId, true), t('common.failed'))) toastDone(t('notifications.todo.switching'))
       again()

@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useVendors } from '@/features/accounts/vendors'
 import ToolSection from '@/features/customTools/components/ToolSection.vue'
+import DeviceWindows from '@/features/terminal/components/DeviceWindows.vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
@@ -56,6 +57,8 @@ function disconnect() {
     <template v-if="mine && device" #actions><IconButton icon="edit" :label="t('common.rename')" @click="actions.rename(device)" /></template>
     <template v-if="device">
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
+      <DeviceWindows :device="device" :editable="canEdit" />
+
       <DrawerSection v-if="mine" :title="t('nav.team')">
         <SettingRow :title="t('devices.shared')" :description="t('devices.sharedHint')" dense>
           <UiSwitch :model-value="device.access === 'workspace'" :label="t('devices.shared')" @update:model-value="(on) => device && actions.share(device, on)" />
