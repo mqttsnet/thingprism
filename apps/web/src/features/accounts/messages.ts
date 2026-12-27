@@ -193,6 +193,8 @@ export default defineMessages({
       apiKey: 'API Key',
       nameExample: '例如：工作',
       nameOptional: '名字',
+      seatTitle: '登录「{name}」的席位',
+      seatHint: '用公司给你开通的那个账号登录',
       how: '怎么登录',
       method: {
         browser: { label: '浏览器登录', hint: '登完自动继续', action: '打开官方登录' },
@@ -461,6 +463,8 @@ export default defineMessages({
       apiKey: 'API key',
       nameExample: 'For example: work',
       nameOptional: 'Name',
+      seatTitle: 'Sign in to your seat of “{name}”',
+      seatHint: 'Use the account your company added there',
       how: 'How to sign in',
       method: {
         browser: { label: 'In the browser', hint: 'Continues by itself afterwards', action: 'Open official sign-in' },

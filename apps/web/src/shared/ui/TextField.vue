@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 
 import { t } from '../i18n/text'
 import IconButton from './IconButton.vue'
@@ -24,6 +24,8 @@ const props = defineProps<{
   reveal?: boolean
 }>()
 const model = defineModel<string>({ required: true })
+/** Vue turns what is typed into a number field into a number; it stays text here, and may be empty. */
+const typed = computed({ get: () => model.value, set: (value: string | number) => (model.value = String(value)) })
 
 const id = useId()
 const input = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
@@ -54,7 +56,7 @@ defineExpose({ focus: () => input.value?.focus() })
       <input
         :id="id"
         ref="input"
-        v-model="model"
+        v-model="typed"
         v-bind="$attrs"
         :class="{ mono, bad: error, short: $slots.default || reveal }"
         :type="shown ? 'text' : (type ?? 'text')"

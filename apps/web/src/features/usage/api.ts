@@ -29,15 +29,6 @@ export function useUsage(days: Readonly<Ref<Days>>, accountId?: Readonly<Ref<str
   })
 }
 
-/** Tokens each member used this month. */
-export function useMemberUsage() {
-  const workspaceId = useWorkspaceId()
-  return useQuery({
-    queryKey: ['usage-members', workspaceId],
-    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/usage/members', { params: inWorkspace(workspaceId.value) })),
-  })
-}
-
 export function exportUrl(workspaceId: string, days: Days): string {
   return `/api/workspaces/${workspaceId}/usage/export?days=${days}&tz=${encodeURIComponent(timeZone())}`
 }

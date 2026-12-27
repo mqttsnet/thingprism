@@ -20,7 +20,7 @@ import VendorStep from './VendorStep.vue'
 
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
-const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, ready, choice, run, method, ...go } = useSignInSteps()
+const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, ready, choice, run, method, ...go } = useSignInSteps()
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
 const signIn = computed(() => run.current.value)
@@ -37,6 +37,7 @@ const head = computed<{ title?: string; description?: string }>(() => {
     const names = { name: account.value.name, tool: provider.value?.name ?? '' }
     return { title: t('signIn.first', names), description: t('signIn.firstHint') }
   }
+  if (seatId.value) return { title: t('signIn.seatTitle', { name: form.value.name }), description: t('signIn.seatHint') }
   if (use.value === 'gateway') return { title: t('signIn.keyTitle'), description: t('signIn.keyDescription') }
   return { title: t('signIn.addVendor', { vendor: vendorText.value }) }
 })
@@ -62,6 +63,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       :provider="provider"
       :vendor="vendor"
       :account="account"
+      :seat="!!seatId"
       :key-vendors="use === 'gateway' && !account ? keyVendors : undefined"
     />
     <template v-else-if="signIn">

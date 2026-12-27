@@ -24,6 +24,8 @@ const props = defineProps<{
   vendor?: VendorInfo
   /** Another login of this account: nothing about the account itself is asked then. */
   account: Account | null
+  /** A seat of the company: what it is called and where it belongs is settled. */
+  seat?: boolean
   /** Who a key is from, when it is given to the gateway. */
   keyVendors?: readonly { value: string; label: string }[]
 }>()
@@ -48,7 +50,10 @@ const devices = useDevices()
 const isKey = computed(() => props.provider.kind === 'api')
 const method = computed({ get: () => methodOf(form.value, props.provider), set: (value) => (form.value.method = value) })
 const methods = computed(() =>
-  props.provider.login_methods.map((value) => ({
+  props.provider.login_methods
+    // A seat is a person's sign-in, never a key.
+    .filter((value) => !props.seat || value !== 'api_key')
+    .map((value) => ({
     value,
     label: t(`signIn.method.${value}.label`),
     hint: t(`signIn.method.${value}.hint`),
@@ -78,7 +83,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
   <TextField v-if="!account" v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')">
     <ColorButton v-model="color" look="dot" />
   </TextField>
-  <UseChoice v-if="!account && !isKey && vendor?.work && vendor.chat" v-model="form.uses" :vendor="vendor" />
+  <UseChoice v-if="!account && !seat && !isKey && vendor?.work && vendor.chat" v-model="form.uses" :vendor="vendor" />
 
   <RadioList v-if="methods.length > 1" v-model="method" :options="methods" :label="t('signIn.how')" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
@@ -102,7 +107,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
   />
 
   <div v-if="!account" class="pair">
-    <SelectField v-if="provider.use !== 'chat'" v-model="form.poolId" :label="t('signIn.pool')" :options="poolOptions" />
+    <SelectField v-if="provider.use !== 'chat' && !seat" v-model="form.poolId" :label="t('signIn.pool')" :options="poolOptions" />
     <SelectField v-model="form.proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
   </div>
   <SelectField

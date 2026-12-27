@@ -50,6 +50,11 @@ describe('the request to sign in', () => {
     expect(body).not.toHaveProperty('color')
   })
 
+  it('says whose seat it is', () => {
+    expect(signInBody(form, tool, null, 's1').seat_id).toBe('s1')
+    expect(signInBody(form, tool).seat_id).toBeNull()
+  })
+
   it('sends a key only where one is asked for, and says what is missing', () => {
     const keyed = { ...form, method: 'api_key' as const, apiKey: ' sk-1 ' }
     expect(signInBody(keyed, tool).api_key).toBe('sk-1')

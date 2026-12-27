@@ -57,7 +57,7 @@ export function missing(form: SignInForm, provider: Provider): 'key' | 'address'
 }
 
 /** The request for one sign-in. `account` is there for another login of an account that exists. */
-export function signInBody(form: SignInForm, provider: Provider, account?: Pick<Account, 'id'> | null): SignInCreate {
+export function signInBody(form: SignInForm, provider: Provider, account?: Pick<Account, 'id'> | null, seatId?: string): SignInCreate {
   const method = methodOf(form, provider)
   return {
     provider: provider.id,
@@ -65,6 +65,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
     device_id: provider.kind === 'api' ? null : form.deviceId || null,
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
     base_url: form.baseUrl.trim() || null,
+    seat_id: seatId ?? null,
     ...(account
       ? // The name is the account's already; the server ignores this one.
         { account_id: account.id, name: '' }

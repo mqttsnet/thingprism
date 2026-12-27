@@ -13,6 +13,8 @@ export type SignInRequest =
   | { kind: 'add'; vendorId?: string; use?: Use }
   /** One of an account's logins again, or its first login for a use. */
   | { kind: 'login'; account: Account; use: Use }
+  /** A seat of a subscription the company bought: its first sign-in, by the person who got it. */
+  | { kind: 'seat'; providerId: string; seatId: string; name: string }
 
 export const useSignInFlow = defineStore('sign-in-flow', () => {
   const request = shallowRef<SignInRequest | null>(null)

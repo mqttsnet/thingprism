@@ -16,11 +16,13 @@ export type SignInStep = 'vendor' | 'form' | 'wait' | 'link' | 'code' | 'failed'
 export function useSignInSteps() {
   const flow = useSignInFlow()
   const accounts = useAccounts()
-  const { vendors, vendorById } = useVendors()
+  const { vendors, vendorById, providerById } = useVendors()
 
   const vendor = shallowRef<VendorInfo>()
   const form = ref<SignInForm>(emptyForm())
   const keyVendor = ref('')
+  /** The seat this sign-in is for. */
+  const seatId = ref<string>()
   /** The logins still to do. */
   const queue = ref<Use[]>([])
   /** The account the first of two sign-ins made. */
@@ -63,7 +65,14 @@ export function useSignInSteps() {
       queue.value = []
       madeId.value = null
       renewing.value = false
-      if (request?.kind === 'login') {
+      seatId.value = undefined
+      if (request?.kind === 'seat') {
+        const tool = providerById.value.get(request.providerId)
+        vendor.value = tool && vendorById.value.get(tool.vendor_id)
+        form.value.name = request.name
+        seatId.value = request.seatId
+        queue.value = ['work']
+      } else if (request?.kind === 'login') {
         vendor.value = vendorById.value.get(request.account.vendor_id)
         queue.value = [request.use]
         renewing.value = request.account.logins.some((l) => l.use === request.use)
@@ -78,7 +87,7 @@ export function useSignInSteps() {
   watch(
     () => form.value.uses,
     (uses) => {
-      if (!account.value && (uses.work || uses.chat)) queue.value = signInOrder(uses)
+      if (!account.value && !seatId.value && (uses.work || uses.chat)) queue.value = signInOrder(uses)
     },
   )
   watch(keyVendor, (id) => {
@@ -118,7 +127,7 @@ export function useSignInSteps() {
     if (!provider.value || !ready.value) return
     // The one that was seen, even if the list has changed meanwhile.
     form.value.color = color.value
-    void run.start(signInBody(form.value, provider.value, account.value))
+    void run.start(signInBody(form.value, provider.value, account.value, seatId.value))
   }
 
   /** The second of two logins: at once where there is one way to do it, else with its own form. */
@@ -139,6 +148,7 @@ export function useSignInSteps() {
     keyVendor,
     keyVendors,
     renewing,
+    seatId,
     ready,
     choice,
     run,
