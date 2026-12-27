@@ -152,8 +152,10 @@ def used_this_month(row: GatewayApp, now: datetime) -> int:
 
 
 def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> None:
-    """Add an answer's tokens. The row is locked, since an application asks many things at once."""
-    row = session.get(GatewayApp, app_id, with_for_update=True, populate_existing=True)
+    """Add an answer's tokens. The row is locked, since an application asks many things at once. Not in
+    full: the request that was just written refers to it, which holds it a little already, and two that hold
+    it and want it whole would wait for each other for ever (PostgreSQL)."""
+    row = session.get(GatewayApp, app_id, with_for_update={"key_share": True}, populate_existing=True)
     if row is not None:
         row.used_tokens = used_this_month(row, now) + tokens
         row.used_month = month(now)
