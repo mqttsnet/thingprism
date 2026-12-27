@@ -16,9 +16,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.core.redact import redact
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.toolkit import device
 from thingprism.integrations.toolkit.github import Place, read_address
+from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
 from thingprism.modules.toolkit.models import ToolkitItem
 from thingprism.runner.protocol import Ask, CommandResult
@@ -109,7 +111,11 @@ def test_everything_the_tools_have_is_listed(hub: Hub, here: Working) -> None:
     assert (review["description"], review["scripts"], review["enabled_for"]) == ("Looks", 1, [A])
     assert list(_items(hub, "skill")) == ["Review"]
     detail = hub.call("GET", f"/toolkit/{docs['id']}")
-    assert detail["transport"] == "local" and FAKE in detail["address"] and detail["secret_label"] == "TOKEN"
+    assert (
+        detail["transport"] == "local"
+        and redact(FAKE) in detail["address"]
+        and detail["secret_label"] == "TOKEN"
+    )
     assert SECRET not in json.dumps(detail)
     skill = hub.call("GET", f"/toolkit/{review['id']}")
     assert "Look closely." in skill["content"] and skill["script_files"] == ["run.sh"]
@@ -126,6 +132,19 @@ def test_everything_the_tools_have_is_listed(hub: Hub, here: Working) -> None:
     assert _items(hub) == {}
     hub.call("PUT", "/toolkit/sources", json=[{"id": "claude", "enabled": True}])
     assert len(_items(hub)) == 2
+
+
+def test_the_home_directory_is_not_shown() -> None:
+    server = Server(
+        transport="stdio",
+        command="/Users/someone/.venv/bin/python",
+        args=("/home/someone/tools/server.py",),
+        cwd="/Users/someone/project",
+    )
+    shown = server.without_secrets()
+    assert "someone" not in json.dumps(shown)
+    assert shown["command"].endswith("/.venv/bin/python") and shown["cwd"].endswith("/project")
+    assert server.as_dict()["command"] == "/Users/someone/.venv/bin/python"
 
 
 def test_other_programs_changes_show_up(hub: Hub, here: Working) -> None:

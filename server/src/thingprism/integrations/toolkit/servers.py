@@ -60,12 +60,13 @@ class Server:
 
     def without_secrets(self) -> dict[str, Any]:
         """For the server, the page and the log: how it is started or reached, and the names of what is
-        kept back. Keys inside the command line or the address are taken out as well."""
+        kept back. Keys inside the command line or the address, and the name of the home directory, are
+        taken out as well."""
         return {
             "transport": self.transport,
-            "command": self.command,
+            "command": redact(self.command),
             "args": [redact(arg) for arg in self.args],
-            "cwd": self.cwd,
+            "cwd": redact(self.cwd),
             "url": redact(self.url),
             "secrets": sorted(self.secrets),
         }
