@@ -125,10 +125,17 @@ class PipedBrowser:
                     return found["sessionId"]
             time.sleep(0.05)
 
-    def evaluate(self, session: str, script: str) -> Any:
-        answer = self.call(
-            "Runtime.evaluate", session, expression=script, awaitPromise=True, returnByValue=True
-        )
+    def evaluate(self, session: str, script: str, seconds: float | None = None) -> Any:
+        """``seconds``: how long this one may take. An answer that comes later is passed over."""
+        until = self._until
+        if seconds is not None:
+            self._until = min(until, time.monotonic() + seconds)
+        try:
+            answer = self.call(
+                "Runtime.evaluate", session, expression=script, awaitPromise=True, returnByValue=True
+            )
+        finally:
+            self._until = until
         if "exceptionDetails" in answer:
             raise PipeClosed("the script failed")
         return answer["result"].get("value")

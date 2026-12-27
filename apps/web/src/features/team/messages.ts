@@ -40,7 +40,7 @@ export default defineMessages({
         takeSeatText: '对方电脑上的这个登录会退出，席位可以给别人',
         hint: {
           pool: '通过网关使用，成员看不到密钥',
-          proxy: '给账号绑定时可以选，看不到地址和密码',
+          proxy: '给账号绑定时可以选。页面上看不到地址和密码，但成员在自己电脑上用时，那台电脑会拿到',
           toolkit: '加入后自动出现',
           seat: '公司买的，{count} 个里给出了 {taken} 个，每个只给一个人',
         },
@@ -212,7 +212,7 @@ export default defineMessages({
         takeSeatText: 'It is signed out on their computer and can go to somebody else',
         hint: {
           pool: 'Used through the gateway; members do not see the keys',
-          proxy: 'Can be chosen for an account; members do not see address or password',
+          proxy: 'Can be chosen for an account. The pages show no address or password, but a computer of the member receives both when it is used there',
           toolkit: 'Appears by itself for members',
           seat: 'Bought by the company; {taken} of {count} given, each to one person',
         },

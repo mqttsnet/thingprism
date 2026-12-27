@@ -29,19 +29,34 @@ from .pipe import PipeClosed, PipedBrowser
 from .reasons import reason
 from .spec import Check, Seen
 
-SECONDS = 45.0
+SECONDS = 75.0
+"""For all of it, the start of the browser on a busy computer included."""
+PART_SECONDS = 8.0
 EXIT_SECONDS = 15.0
 
-LOOK = """(async () => {
-  const candidates = [];
+REGION = """(() => {
+  const dates = Intl.DateTimeFormat().resolvedOptions();
+  return { timezone: dates.timeZone, locale: navigator.language, dates: dates.locale };
+})()"""
+
+WEBRTC = """(async () => {
+  // true: no way out was found. false: one was. null: it did not say in time, which is not a "no".
+  if (!window.RTCPeerConnection) return true;
+  const peer = new RTCPeerConnection();
   try {
-    const peer = new RTCPeerConnection();
+    const found = new Promise((done) => {
+      peer.onicecandidate = ({ candidate }) => {
+        if (!candidate) done(true); else if (candidate.candidate) done(false);
+      };
+      setTimeout(() => done(null), 5000);
+    });
     peer.createDataChannel('check');
-    peer.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) candidates.push(1); };
-    await peer.setLocalDescription(await peer.createOffer());
-    await new Promise((done) => setTimeout(done, 1200));
-    peer.close();
-  } catch { candidates.push(0); }
+    await Promise.race([peer.createOffer().then((offer) => peer.setLocalDescription(offer)), found]);
+    return await found;
+  } catch { return null; } finally { peer.close(); }
+})()"""
+
+PICTURE = """(() => {
   const canvas = document.createElement('canvas');
   canvas.width = 260; canvas.height = 60;
   const pen = canvas.getContext('2d');
@@ -49,20 +64,21 @@ LOOK = """(async () => {
   pen.fillStyle = '#f60'; pen.fillRect(100, 5, 80, 30);
   pen.fillStyle = '#069'; pen.fillText('ThingPrism 环境 \\u{1F30D}', 4, 14);
   pen.fillStyle = 'rgba(102, 200, 0, 0.7)'; pen.fillText('ThingPrism 环境 \\u{1F30D}', 6, 18);
+  return canvas.toDataURL();
+})()"""
+
+GRAPHICS = """(() => {
   const gl = document.createElement('canvas').getContext('webgl');
-  const names = gl && gl.getExtension('WEBGL_debug_renderer_info');
-  const traits = gl ? [
+  if (!gl) return null;
+  const names = gl.getExtension('WEBGL_debug_renderer_info');
+  const traits = [
     ...['VERSION', 'SHADING_LANGUAGE_VERSION', 'MAX_TEXTURE_SIZE', 'MAX_RENDERBUFFER_SIZE',
         'MAX_VERTEX_ATTRIBS', 'MAX_VARYING_VECTORS', 'MAX_FRAGMENT_UNIFORM_VECTORS',
         'ALIASED_LINE_WIDTH_RANGE', 'ALIASED_POINT_SIZE_RANGE'].map((n) => String(gl.getParameter(gl[n]))),
     ...(gl.getSupportedExtensions() || []).slice().sort(),
-  ] : [];
-  const dates = Intl.DateTimeFormat().resolvedOptions();
-  return {
-    timezone: dates.timeZone, locale: navigator.language, dates: dates.locale, candidates: candidates.length,
-    renderer: names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : null,
-    webgl: gl ? traits.join('|') : null, canvas: canvas.toDataURL(),
-  };
+  ];
+  return { renderer: names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : null,
+           traits: traits.join('|') };
 })()"""
 TEXT = "document.readyState === 'complete' ? (document.querySelector('pre') || document.body).innerText : ''"
 
@@ -106,20 +122,36 @@ def check(spec: Check, machine: Machine, folder: Path) -> Seen:
 def _look(running: PipedBrowser, spec: Check) -> Seen:
     product = str(running.call("Browser.getVersion").get("product") or "")
     page = running.page()
-    said = running.evaluate(page, LOOK)
+    region = running.evaluate(page, REGION)
+    webrtc = _part(running, page, WEBRTC)
+    exit_ip = _exit(running, page, spec.exit_url) if spec.exit_url else None
+    # Drawing waits for the graphics card. Without one it can hold up the whole page, and no script in the
+    # page could end that. So it comes last, on our own page again, and is given up from out here.
+    if spec.exit_url:
+        with contextlib.suppress(PipeClosed):
+            running.call("Page.navigate", page, url=spec.url)
+    picture, graphics = _part(running, page, PICTURE), _part(running, page, GRAPHICS) or {}
     return Seen(
-        exit_ip=_exit(running, page, spec.exit_url) if spec.exit_url else None,
-        timezone=said["timezone"],
-        locale=said["locale"],
-        dates=said["dates"],
-        webrtc=said["candidates"] == 0,
+        exit_ip=exit_ip,
+        timezone=region["timezone"],
+        locale=region["locale"],
+        dates=region["dates"],
+        webrtc=webrtc,
         system=describe_os(),
         browser=_name(product),
-        webgl_renderer=(said["renderer"] or "")[:200] or None,
-        webgl_hash=_short(said["webgl"]),
-        canvas_hash=_short(said["canvas"]),
+        webgl_renderer=(graphics.get("renderer") or "")[:200] or None,
+        webgl_hash=_short(graphics.get("traits")),
+        canvas_hash=_short(picture),
         at=utcnow(),
     )
+
+
+def _part(running: PipedBrowser, page: str, script: str) -> Any:
+    """One thing a site could read. What does not come in time is unknown, and the rest counts."""
+    try:
+        return running.evaluate(page, script, PART_SECONDS)
+    except PipeClosed:
+        return None
 
 
 def _exit(running: PipedBrowser, page: str, url: str) -> str | None:

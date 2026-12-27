@@ -14,7 +14,7 @@ import pytest
 
 from thingprism.integrations.environment import EnvironmentSettings
 from thingprism.integrations.providers.base import Machine, ToolFailed
-from thingprism.runner.environments import Check, Environments, PageSpec, browsers
+from thingprism.runner.environments import Check, Environments, PageSpec, browsers, checking
 from thingprism.runner.environments.checking import check
 from thingprism.runner.environments.windows import page_key, waits_on_this_computer
 from thingprism.runner.host import Host
@@ -260,6 +260,20 @@ def test_forgetting_deletes_what_the_pages_stored(desk: Desk) -> None:
     desk.environments.forget(spec.identity_id)
     assert opened.ended.is_set() and not folder.exists()
     assert desk.profiles.find("window", page_key(spec.identity_id)) is None
+
+
+@pytest.mark.parametrize("silent", ["RTCPeerConnection", "toDataURL", "webgl"])
+def test_a_part_that_never_answers_is_unknown_and_the_rest_counts(
+    desk: Desk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, silent: str
+) -> None:
+    monkeypatch.setattr(checking, "PART_SECONDS", 0.5)
+    desk.tools.set(browser_says_nothing_of=[silent])
+    seen = check(
+        Check(identity_id=uuid.uuid4(), provider="p", timezone="Asia/Tokyo"), desk.machine(), tmp_path
+    )
+    known = {"RTCPeerConnection": seen.webrtc, "toDataURL": seen.canvas_hash, "webgl": seen.webgl_hash}
+    assert [name for name, value in known.items() if value is None] == [silent]
+    assert seen.timezone == "Asia/Tokyo" and seen.browser == "Chrome 159"
 
 
 def test_no_test_reaches_a_browser_of_this_computer(tmp_path: Path) -> None:

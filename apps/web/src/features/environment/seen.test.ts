@@ -50,6 +50,11 @@ describe('what a website sees', () => {
     expect(of(seenLines(environment({ applies }), null, true, NOW), 'timezone')?.value).toBe('跟随这台电脑')
   })
 
+  it('says what a check could not read', () => {
+    const lines = seenLines(environment({ check: check({ webrtc: null, canvas_hash: null, webgl_hash: null, webgl_renderer: null }) }), null, true, NOW)
+    expect(['webrtc', 'canvas', 'webgl'].map((key) => of(lines, key))).toMatchObject(Array(3).fill({ value: '未知', good: null }))
+  })
+
   it('does not call an unknown exit another one', () => {
     expect(of(seenLines(environment({ check: check({ exit_ip: null }) }), null, true, NOW), 'exit')).toMatchObject({ good: null })
   })

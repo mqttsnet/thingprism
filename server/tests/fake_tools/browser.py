@@ -56,6 +56,19 @@ def load(url: str, hops: int = 3) -> tuple[int, str]:
     return answer.status, body
 
 
+PARTS = {  # by a word of the question
+    "readyState": None,
+    "resolvedOptions": {
+        "timezone": os.environ.get("TZ", "UTC"),
+        "locale": switch("accept-lang") or "de-DE",
+        "dates": switch("lang") or "de-DE",
+    },
+    "RTCPeerConnection": switch("webrtc-ip-handling-policy") is not None,
+    "toDataURL": "picture",
+    "webgl": {"renderer": "A renderer", "traits": "traits"},
+}
+
+
 def with_pipe() -> None:
     text, rest = "", b""
     while data := os.read(3, 1 << 16):
@@ -76,17 +89,10 @@ def with_pipe() -> None:
                 except OSError:
                     result = {"errorText": "net::ERR_NAME_NOT_RESOLVED"}
             elif method == "Runtime.evaluate":
-                seen = {
-                    "timezone": os.environ.get("TZ", "UTC"),
-                    "locale": switch("accept-lang") or "de-DE",
-                    "dates": switch("lang") or "de-DE",
-                    "candidates": 0 if switch("webrtc-ip-handling-policy") else 1,
-                    "renderer": "A renderer",
-                    "webgl": "traits",
-                    "canvas": "picture",
-                }
-                asks_for_text = "readyState" in asked["params"]["expression"]
-                result = {"result": {"value": text if asks_for_text else seen}}
+                part = next(name for name in PARTS if name in asked["params"]["expression"])
+                if part in settings().get("browser_says_nothing_of", ()):
+                    continue
+                result = {"result": {"value": text if part == "readyState" else PARTS[part]}}
             os.write(4, json.dumps({"id": asked["id"], "result": result}).encode() + b"\0")
             if method == "Browser.close":
                 return
