@@ -84,6 +84,12 @@ def test_a_window_from_opening_to_the_end(world: World, told: list[live.Told]) -
     assert world.computer.project.name not in words and "example.com" not in words
 
 
+def read(world: World) -> None:  # noqa: F811
+    """One round of reading, now. With the clock set forward the computer would count as gone."""
+    world.keeper._done.clear()
+    world.keeper.tick(utcnow())
+
+
 def test_a_finished_answer_is_told_with_its_tokens(world: World, told: list[live.Told]) -> None:  # noqa: F811
     account = world.account("claude", "a@example.com")
     made = world.create("claude", account)
@@ -92,13 +98,13 @@ def test_a_finished_answer_is_told_with_its_tokens(world: World, told: list[live
     file = next(folder.glob(f"*/{row['conversation_id']}.jsonl"))
     write_answer(file, "msg_new", utcnow(), 40)
     write_answer(file, "msg_old", utcnow() - timedelta(days=2), 7)
-    world.keeper.tick(utcnow() + timedelta(minutes=5))
+    read(world)
     wait_until(lambda: of(told, "activity.answer"))
     (answer,) = of(told, "activity.answer")
     assert (str(answer.source_id), str(answer.account_id), answer.answers) == (made["id"], account, 1)
     assert answer.tokens.output == 40, "what is two days old is counted, and not shown as happening now"
     # The same file again: nothing has happened.
-    world.keeper.tick(utcnow() + timedelta(minutes=10))
+    read(world)
     time.sleep(1.5)
     assert len(of(told, "activity.answer")) == 1
 
