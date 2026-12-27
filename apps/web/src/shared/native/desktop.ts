@@ -41,6 +41,21 @@ export function onTray(handlers: { opened: () => void; chosen: (row: string) => 
   return () => globalThis.removeEventListener('thingprism:tray', listener)
 }
 
+/**
+ * Hears that a link from outside opens one of our pages. Without anybody listening the shell loads the page,
+ * and what is open in the window is gone. Returns the function that stops it.
+ */
+export function onOpenPage(open: (path: string) => void): () => void {
+  const listener = (event: Event) => {
+    const path = (event as CustomEvent<{ path?: unknown } | null>).detail?.path
+    if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return
+    event.preventDefault()
+    open(path)
+  }
+  globalThis.addEventListener('thingprism:open', listener)
+  return () => globalThis.removeEventListener('thingprism:open', listener)
+}
+
 /** Brings the app's window up, also from the tray. */
 export const showWindow = () => invokeDesktop('window_show')
 

@@ -8,6 +8,7 @@
 //! - `window`, `downloads`: the main window, its links and what is saved from it
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
 //! - `line`: what only this app may ask the server
+//! - `links`: `thingprism://…`
 //! - `tray`, `autostart`: staying alive without a window, starting with the system
 //! - `identity`: is it really the owner who sits here
 //! - `folder`: the system's folder dialog
@@ -25,6 +26,7 @@ mod folder;
 mod grants;
 mod identity;
 mod line;
+mod links;
 mod notices;
 mod server;
 mod settings;
@@ -47,12 +49,15 @@ fn main() {
                 update::from_command_line(app.clone());
             }
         }))
+        .plugin(links::plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(autostart::plugin())
         .manage(server::Server::default())
         .manage(settings::Kept::default())
         .manage(downloads::Downloads::default())
+        .manage(links::Waiting::default())
+        .manage(window::Page::default())
         .manage(tray::Shown::default())
         .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![

@@ -20,8 +20,9 @@ open = "5"
 # "unstable": a window without a page of ours in it, for an official page of its own (src/views).
 tauri = { version = "2.13.0", features = ["tray-icon", "unstable"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 tauri-plugin-updater = "2.14.1"
 tokio = { version = "1", features = ["sync", "time"] }
 # The secret between this app and the server it starts.

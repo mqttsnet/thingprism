@@ -4,6 +4,7 @@
 //! to the Downloads folder. A web view on its own drops both.
 
 use std::error::Error;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
@@ -30,6 +31,34 @@ pub fn show(app: &AppHandle) {
 #[tauri::command]
 pub fn window_show(app: AppHandle) {
     show(&app);
+}
+
+/// Whether the web UI is in the window, and no longer the splash.
+#[derive(Default)]
+pub struct Page(AtomicBool);
+
+pub fn page_is_there(app: &AppHandle) {
+    app.state::<Page>().0.store(true, Ordering::SeqCst);
+}
+
+pub fn has_page(app: &AppHandle) -> bool {
+    app.state::<Page>().0.load(Ordering::SeqCst)
+}
+
+/// Opens a page of the web UI by its path. The page does it by itself when it can, so that nothing that is
+/// open or typed in gets lost; before somebody has signed in, it is loaded.
+pub fn open_page(app: &AppHandle, path: &str) {
+    let (Some(window), true) = (main(app), path.starts_with('/') && !path.starts_with("//")) else {
+        return;
+    };
+    let path = serde_json::Value::from(path);
+    let script = format!(
+        "if (window.dispatchEvent(new CustomEvent('thingprism:open', {{ detail: {{ path: {path} }}, cancelable: true }}))) \
+         window.location.assign({path})"
+    );
+    if let Err(error) = window.eval(script) {
+        eprintln!("cannot open {path}: {error}");
+    }
 }
 
 /// Hides the main window without ending what it does: its page stays alive and keeps the tray right.

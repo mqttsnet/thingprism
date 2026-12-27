@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use crate::{autostart, grants, server, settings, tray, update, views, window};
+use crate::{autostart, grants, links, server, settings, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
@@ -27,6 +27,7 @@ pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     }
     autostart::refresh(app);
     let window = window::create(app, place.port, !hidden)?;
+    links::setup(app);
     let (port, data_dir, log_path) = (place.port, place.data_dir.clone(), place.log_path.clone());
     std::thread::spawn(move || open_when_ready(window, port, &data_dir, &log_path, &exited));
     Ok(())
@@ -51,7 +52,10 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
     // Replace the splash in the history rather than navigating past it. Otherwise Back, which
     // WebKit also binds to the Backspace key outside text fields, returns to a splash that never
     // moves on again.
-    let url = serde_json::to_string(entry_url(port, data_dir).as_str()).unwrap_or_default();
+    // From here on a link goes to the page itself; one that came earlier is where it starts.
+    window::page_is_there(&app);
+    let first = links::take_waiting(&app).unwrap_or_else(|| "/".to_owned());
+    let url = serde_json::to_string(entry_url(port, data_dir, &first).as_str()).unwrap_or_default();
     if let Err(error) = window.eval(format!("window.location.replace({url})")) {
         eprintln!("cannot open the web UI: {error}");
     }
@@ -64,12 +68,12 @@ fn open_when_ready(window: WebviewWindow, port: u16, data_dir: &Path, log_path: 
 }
 
 /// On first run, open setup with the one-time token so the owner never has to look for the file.
-fn entry_url(port: u16, data_dir: &Path) -> Url {
+fn entry_url(port: u16, data_dir: &Path, first: &str) -> Url {
     let token = std::fs::read_to_string(data_dir.join("setup-token"))
         .map(|token| token.trim().to_string())
         .unwrap_or_default();
     let url = if token.is_empty() {
-        format!("http://127.0.0.1:{port}/")
+        format!("http://127.0.0.1:{port}{first}")
     } else {
         format!("http://127.0.0.1:{port}/setup#setup_token={token}")
     };
