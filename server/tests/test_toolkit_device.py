@@ -507,11 +507,6 @@ NATIVE: dict[str, tuple[str, str]] = {
         '[mcp_servers.two]\nurl = "https://x.example/mcp"\nenabled = false\n'
         '[mcp_servers.two.headers]\nK = "v"\n',
     ),
-    "cursor": (
-        ".cursor/mcp.json",
-        '{"mcpServers": {"one": {"command": "npx", "args": ["a"]},'
-        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
-    ),
     "copilot": (
         ".copilot/mcp-config.json",
         '{"mcpServers": {"one": {"type": "local", "command": "npx", "args": ["a"], "tools": ["*"]},'

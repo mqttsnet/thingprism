@@ -835,6 +835,10 @@
     "params": [],
     "text": "网关只能用 API Key 的号池"
   },
+  "grok_desktop_unproven": {
+    "params": [],
+    "text": "官方没有说明 Grok Build 桌面版（原 Cursor）怎么按账号分开，还没有测过"
+  },
   "hint/account_elsewhere": {
     "params": [],
     "text": "在这台电脑上登录这个账号，或者换一个账号"
@@ -1018,6 +1022,10 @@
   "hint/gateway_port_busy": {
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
+  },
+  "hint/grok_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
   },
   "hint/join_code_gone": {
     "params": [],

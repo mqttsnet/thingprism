@@ -190,6 +190,8 @@ export const REASONS_EN: Record<string, string> = {
   gateway_too_often: 'Too many requests. Try again in a while',
   gateway_unanswered: 'A request of {app} got no answer',
   gateway_wrong_pool: 'The gateway can only use a pool of API keys',
+  grok_desktop_unproven:
+    'How to keep accounts apart in the Grok Build app (formerly Cursor) is not documented and has not been tried yet',
   'hint/account_elsewhere': 'Sign in to this account on this computer, or use another one',
   'hint/account_in_use': 'Close its window and try again',
   'hint/account_limit': 'Ask the administrator to raise the limit of this workspace',
@@ -233,6 +235,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/gateway_model_unknown': 'See which names there are under Models in the gateway, or give it an alias',
   'hint/gateway_no_accounts': 'Add an API key under Accounts',
   'hint/gateway_port_busy': 'Quit the program that uses the port and turn the gateway on again',
+  'hint/grok_desktop_unproven': 'Open it in a terminal for now',
   'hint/join_code_gone': 'Make a new one on the server. It is good for ten minutes',
   'hint/join_link_unreadable': 'Copy the whole link once more',
   'hint/join_server_unreachable': 'Check that both are in the same network, or that the server can be reached from outside',
