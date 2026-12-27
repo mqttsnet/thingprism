@@ -23,6 +23,10 @@ pub fn available() -> bool {
     true
 }
 
+/// Whether it was measured here that nothing of a page gets past its proxy. Until then a page with a proxy is
+/// not opened in our window: WebKitGTK is not told anything about WebRTC yet, which would go beside the proxy.
+pub const HOLDS_THE_PROXY: bool = false;
+
 pub fn data(app: &AppHandle, about: &Told) -> Result<Option<WebContext>, String> {
     let folder = data_folder(app, &about.data_key)?;
     std::fs::create_dir_all(&folder).map_err(told)?;

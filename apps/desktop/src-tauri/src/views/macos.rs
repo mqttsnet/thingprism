@@ -33,6 +33,9 @@ pub fn available() -> bool {
     objc2::available!(macos = 14.0)
 }
 
+/// Measured on macOS 27.3: with what `prepare` does, no packet and no request goes beside the proxy.
+pub const HOLDS_THE_PROXY: bool = true;
+
 /// The part of a window behind its title bar: bounds are counted from below it.
 pub fn top(window: &tauri::Window) -> f64 {
     let Ok(native) = window.ns_window() else { return 0.0 };

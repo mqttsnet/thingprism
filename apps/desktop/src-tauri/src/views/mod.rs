@@ -286,6 +286,11 @@ fn clean(id: &str) -> Result<&str, String> {
     fine.then_some(id).ok_or_else(|| "not a page".to_owned())
 }
 
+/// The server chooses another way for such an account already; this holds whatever it says.
+const fn may_open(has_proxy: bool, holds_the_proxy: bool) -> bool {
+    !has_proxy || holds_the_proxy
+}
+
 /// True: a new view was made. `ready` then hears when it was told to load its page, or why it was not.
 fn open(app: &AppHandle, about: &Told, bounds: Bounds, ready: Sender<Result<(), String>>) -> Result<bool, String> {
     let known = VIEWS.with_borrow_mut(|views| match views.get_mut(&about.id) {
@@ -300,6 +305,9 @@ fn open(app: &AppHandle, about: &Told, bounds: Bounds, ready: Sender<Result<(), 
     });
     if known {
         return Ok(false);
+    }
+    if !may_open(about.relay.is_some(), platform::HOLDS_THE_PROXY) {
+        return Err("not with a proxy on this system: it was not measured whether everything goes through it".into());
     }
     let window = app.get_window(MAIN).ok_or("the main window is gone")?;
     let mut data = platform::data(app, about)?;
@@ -682,6 +690,13 @@ mod tests {
         assert_eq!(profile_bytes("000102030405060708090a0b0c0d0eff").unwrap()[15], 255);
         assert!(profile_bytes("../../../../../../../../etc/pass").is_err());
         assert!(profile_bytes("短").is_err());
+    }
+
+    #[test]
+    fn a_page_with_a_proxy_opens_only_where_it_was_measured() {
+        assert!(!may_open(true, false));
+        assert!(may_open(true, true) && may_open(false, false) && may_open(false, true));
+        assert_eq!(platform::HOLDS_THE_PROXY, cfg!(target_os = "macos"));
     }
 
     /// The first rule. Tauri puts its objects and a message channel into every page it makes, and the web
