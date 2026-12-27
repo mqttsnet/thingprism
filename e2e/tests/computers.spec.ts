@@ -32,7 +32,7 @@ test("one's own computer: connected with the link from the page, windows run the
 
   await test.step('an account signed in there opens its window there, not on the server', async () => {
     const devices = await owner.api.get<{ id: string; name: string }[]>(`${ws}/devices`)
-    await signInToCodex(owner, desk.tools, 'desk@example.com', 'pro', '我的电脑', devices.find((d) => d.name === 'desk')!.id)
+    await signInToCodex(owner, { id: devices.find((d) => d.name === 'desk')!.id, tools: desk.tools }, 'desk@example.com', 'pro', '我的电脑')
     const windows = (of: typeof tools) => of.calls('codex').filter((c) => c.mode === 'interactive').length
     const [here, there] = [windows(tools), windows(desk.tools)]
     await open(page, owner, 'work')

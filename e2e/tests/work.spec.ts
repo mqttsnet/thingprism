@@ -1,10 +1,10 @@
 import { signInToCodex } from './official-tools'
 import { dialog, expect, open, test } from './support'
 
-test('a window: created, started with its account, switched and stopped', async ({ page, owner, tools }) => {
+test('a window: created, started with its account, switched and stopped', async ({ page, owner, computer: { id, tools } }) => {
   test.setTimeout(120_000)
-  await signInToCodex(owner, tools, 'work@example.com', 'pro', '公司')
-  await signInToCodex(owner, tools, 'home@example.com', 'plus', '个人')
+  await signInToCodex(owner, { id, tools }, 'work@example.com', 'pro', '公司')
+  await signInToCodex(owner, { id, tools }, 'home@example.com', 'plus', '个人')
   const earlier = tools.calls('codex').length
   const started = () => tools.calls('codex').slice(earlier).filter((c) => c.mode === 'interactive' && c.cwd === '/data')
   await open(page, owner, 'work')

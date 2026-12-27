@@ -8,7 +8,8 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
   page,
   owner,
   standIns,
-  tools,
+  computer,
+  desk,
   newUser,
   browser,
 }, info) => {
@@ -20,7 +21,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     name: '洛杉矶一号',
     address: newProxyUser(standIns.proxy, EXITS.losAngeles).address,
   })
-  const tool = await signInToCodex(owner, tools, 'moving@example.com', 'pro', '公司')
+  const tool = await signInToCodex(owner, computer, 'moving@example.com', 'pro', '公司')
   await owner.api.call('PATCH', `${ws}/accounts/${tool}`, { proxy_id: proxy })
   await addKeyAccount(owner, '备用', newKey(standIns.ai, { models: ['gpt-e2e'] }))
 
@@ -61,6 +62,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
   const theirs = await there.newPage()
   await test.step('over there: the wrong password opens nothing, the right one brings all of it', async () => {
     const other = await signInQuietly(theirs, await newUser('另一台电脑'))
+    await desk.connect(other)
     await open(theirs, other, 'accounts')
     await theirs.getByRole('button', { name: '导入', exact: true }).first().click()
     await dialog(theirs).getByRole('button', { name: /文件/ }).click()
@@ -89,7 +91,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await page.getByRole('button', { name: '去确认' }).click()
     await expect(page.getByRole('dialog', { name: '通知' })).toHaveCount(0) // it leaves with a movement
     await dialog(page).getByRole('button', { name: '那边能用了' }).click()
-    await expect(dialog(page)).toContainText('这台电脑上的登录已经删掉')
+    await expect(dialog(page)).toContainText('电脑上的登录已经删掉')
     await dialog(page).getByRole('button', { name: '完成' }).click()
     await expect.poll(async () => (await owner.api.get<unknown[]>(`${ws}/transfer/moves`)).length).toBe(0)
   })
