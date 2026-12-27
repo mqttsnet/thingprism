@@ -48,9 +48,9 @@
 |---|---|---|---|
 | 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 提问和聊天，和在官网上一样 | 把 AI 接给你的其他应用 |
 | 怎么用 | 打开厂商自己的桌面版或命令行 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
-| 支持 | Codex、Claude Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
+| 支持 | Codex、Claude Code、Kimi Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
-登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
+登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息（你可以把自己的登录搬到自己的另一台电脑），也不记录你聊了什么。
 
 **用桌面版还是 Docker？** 官方工具和官方网站要在有屏幕的电脑上用，管理自己的账号请装[桌面版](#桌面应用macoswindowslinux)。Docker 版是服务器：网关、API Key 和团队，以及[连接上来的电脑](#连接自己的电脑)，镜像里不带任何官方工具。
 

@@ -48,9 +48,9 @@ Accounts are used in three ways:
 |---|---|---|---|
 | What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
 | How | Starts the vendor's own desktop app or command line | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
-| With | Codex, Claude Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
+| With | Codex, Claude Code, Kimi Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
-Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
+Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers, though you can move one of your own to another of your computers, and does not record what you talk about.
 
 **Desktop app or Docker?** The official tools and websites need a computer with a screen, so for your own accounts install the [desktop app](#desktop-app-macos-windows-linux). The Docker image is the server: the gateway, API keys and the team, and the computers [connected to it](#connect-your-own-computer). It contains none of the official tools.
 

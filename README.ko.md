@@ -48,9 +48,9 @@
 |---|---|---|---|
 | 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 제공사 사이트에서처럼 묻고 대화하기 | 다른 앱에서 AI 사용하기 |
 | 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
-| 지원 | Codex, Claude Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
+| 지원 | Codex, Claude Code, Kimi Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
 
-로그인은 항상 공식 프로그램과 공식 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며 대화 내용도 기록하지 않습니다.
+로그인은 항상 공식 프로그램과 공식 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며(내 로그인을 내 다른 컴퓨터로 옮길 수는 있습니다) 대화 내용도 기록하지 않습니다.
 
 **데스크톱 앱과 Docker 중 무엇을 쓸까요?** 공식 도구와 공식 사이트에는 화면이 있는 컴퓨터가 필요합니다. 내 계정을 관리하려면 [데스크톱 앱](#데스크톱-앱macos-windows-linux)을 설치하세요. Docker 이미지는 서버입니다. 게이트웨이, API 키, 팀, 그리고 [연결된 컴퓨터](#내-컴퓨터-연결)를 맡으며 공식 도구는 들어 있지 않습니다.
 

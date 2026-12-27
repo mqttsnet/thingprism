@@ -48,9 +48,9 @@
 |---|---|---|---|
 | 用途 | コンピューター上の作業を AI に任せる：コード、文書、ファイル | 提供元のサイトと同じように質問や会話をする | ほかのアプリで AI を使う |
 | 方法 | 提供元のデスクトップアプリまたはコマンドラインを起動 | 提供元の公式サイトを、アカウントごとに分けた領域で開く | 一つのアドレスと一つのキー。OpenAI と Anthropic のプロトコルに対応 |
-| 対応 | Codex、Claude Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
+| 対応 | Codex、Claude Code、Kimi Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
 
-サインインは常に公式のプログラムと公式サイトで行います。ThingPrism はサインイン情報をコンピューター間でコピーせず、会話の内容も記録しません。
+サインインは常に公式のプログラムと公式サイトで行います。ThingPrism はサインイン情報をコンピューター間でコピーせず（自分のサインインを自分の別のコンピューターへ移すことはできます）、会話の内容も記録しません。
 
 **デスクトップ版か Docker か。** 公式ツールと公式サイトには画面のあるコンピューターが必要です。自分のアカウントを管理する場合は[デスクトップ版](#デスクトップアプリmacoswindowslinux)をインストールしてください。Docker イメージはサーバーです。ゲートウェイ、API キー、チームと、[接続したコンピューター](#自分のコンピューターを接続する)を受け持ち、公式ツールは含みません。
 
