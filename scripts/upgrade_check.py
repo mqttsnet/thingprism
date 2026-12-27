@@ -265,6 +265,7 @@ def verify() -> None:
 
     me = Browser().sign_in(state["owner"])
     print("ok: the old password still works")
+    _verify_notice(me, state, backups)
     [workspace] = me.call("GET", "/api/workspaces")
     kept = {k: workspace[k] for k in ("id", "name")}
     check(kept == state["workspace"] and workspace["role"] == "owner", "the workspace and its owner are there")
@@ -280,6 +281,21 @@ def verify() -> None:
     check(me.call("GET", f"{ws}/usage?days=30")["requests"] == 0, "usage can be read")
     done = {e["action"] for e in me.call("GET", f"{ws}/audit")["items"]}
     check("pool.created" in done, "what was done is on record")
+
+
+def _verify_notice(me: Browser, state: dict[str, Any], backups: list[str]) -> None:
+    """Whoever is updated by itself finds another product. The administrator is told once what it is and
+    where the old content went."""
+    path = "/api/backups/earlier-version"
+    if not me.offered(path):
+        return
+    notice = me.call("GET", path)
+    if state["schema"] >= CLEARED_BY:
+        check(notice is None, "nothing was removed, so there is nothing to tell")
+        return
+    check(notice is not None and Path(notice["backup"]).name == backups[-1], "the administrator is told where the backup is")
+    me.call("POST", f"{path}/told")
+    check(me.call("GET", path) is None, "and told once")
 
 
 def _verify_people(me: Browser, ws: str, state: dict[str, Any]) -> None:
