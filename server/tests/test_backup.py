@@ -233,17 +233,16 @@ def test_an_installation_with_data_is_only_replaced_when_asked(
     target = _settings(tmp_path / "restored", new_database())
     backup.restore(target, made.path)
 
-    if not target.is_sqlite:
-        with pytest.raises(backup.BackupError, match="新建一个数据库"):
-            backup.restore(target, made.path, replace=True)
-        return
     with pytest.raises(backup.BackupError, match="--replace"):
         backup.restore(target, made.path)
 
     again = backup.restore(target, made.path, replace=True)
 
     assert again.moved_aside is not None
-    assert (again.moved_aside / "thingprism.db").is_file()
+    if target.is_sqlite:
+        assert (again.moved_aside / "thingprism.db").is_file()
+    else:
+        assert backup.inspect_archive(again.moved_aside).rows["users"] == 1
     _assert_restored(target, settings)
 
 

@@ -189,7 +189,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先にデータベースを `/data/backups/` へバックアップします。PostgreSQL の場合は、アップグレード前に `pg_dump` または `thingprism backup`（下記）でバックアップしてください。マイグレーションはすべて完了するか、何も変更しないかのどちらかです。途中で失敗したり電源が切れたりしてもデータベースは元のままで、理由と対処がログに出ます。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、公開したすべてのイメージからのアップグレードを SQLite と PostgreSQL で検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先にデータベースを `/data/backups/` へバックアップします。0.0.x からの PostgreSQL も同様です。PostgreSQL の以降のアップグレードでは、事前に `pg_dump` または `thingprism backup`（下記）でバックアップしてください。マイグレーションはすべて完了するか、何も変更しないかのどちらかです。途中で失敗したり電源が切れたりしてもデータベースは元のままで、理由と対処がログに出ます。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、公開したすべてのイメージからのアップグレードを SQLite と PostgreSQL で検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
 
 **バックアップと復元**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` で、サーバーを止めずにデータベースと自動生成されたサービスキーを 1 つのファイルに書き出します（SQLite と PostgreSQL のどちらでも使え、互いに復元できます）。データのないインストールに復元するには、`docker compose stop thingprism` のあと `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz` を実行し、`docker compose up -d` で起動します。サブスクリプションのログインは含まれません。各コンピューターにしかないため、別の PC に移したら一度ログインし直してください。このファイルで保存済みのキーやパスワードを開けるため、大切に保管してください。詳しくは[リリースと保守](docs/release-maintenance.md)の「备份与恢复」を参照してください。
 

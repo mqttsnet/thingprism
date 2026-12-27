@@ -6,7 +6,7 @@ A backup is one ``.tar.gz``. Its members come in this order:
                             columns, and which secret key sealed the stored credentials
     secret-key              the secret key, when it was generated into the data folder
     database/<table>.jsonl  every row of the table, one JSON array per line
-    contents.json           how many rows the archive holds
+    contents.json           how many rows the archive holds, and a digest over all of them
 
 The rows are written in a neutral form (UUIDs and times as text, JSON as stored), not as a SQLite or
 PostgreSQL file, so a backup of either restores into either. They are read from one snapshot: a copy
@@ -18,6 +18,11 @@ moved aside. It creates the schema as it was at the backup's revision, loads the
 to this build's head as any upgrade does. Nothing takes the place of the existing data before every
 row has been read and checked; an archive cut short changes nothing.
 
+``before_upgrade`` writes one of a PostgreSQL database that is older than this build, with the tables as
+they are in it, because an upgrade from 0.0.x removes the content of that product (migration 0025). SQLite
+is copied as a file there (``core.migrate``). ``restore`` with ``no_upgrade`` puts such a backup back for
+the version it came from.
+
 What is not in it: the accounts' own directories on each computer, where the official programs keep
 their sign-ins. A sign-in has one home; a copy of it, renewed in two places, would sign both out.
 Subscription accounts are signed in again after moving to another computer.
@@ -28,7 +33,9 @@ folder itself.
 
 import contextlib
 import enum
+import functools
 import gzip
+import hashlib
 import io
 import json
 import logging
@@ -39,7 +46,7 @@ import tarfile
 import tempfile
 import uuid
 import zlib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -86,6 +93,8 @@ FORMAT = 2
 """1: ThingPrism before 0.1, with media files and browser profiles."""
 KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
+CLEARED_BY = "0025"
+"""The migration that removes what belonged to the content platform of 0.0.x."""
 SESSIONS = "auth_sessions"
 """Who was signed in when the backup was taken."""
 KEY_MEMBER = "secret-key"
@@ -214,22 +223,107 @@ def create(
             with _snapshot(engine, settings.data_dir) as connection:
                 _write(stream, connection, settings, report, key)
             return report
-        target = _output_path(settings, output, revision)
-        partial = target.with_name(f".{target.name}.partial")
-        try:
-            fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "wb") as file, _snapshot(engine, settings.data_dir) as connection:
-                _write(file, connection, settings, report, key)
-                file.flush()
-                os.fsync(file.fileno())
-            partial.replace(target)
-        finally:
-            partial.unlink(missing_ok=True)
-        report.path = target
-        report.size = target.stat().st_size
+        _write_file(_output_path(settings, output, revision), engine, settings, report, key)
         return report
     finally:
         engine.dispose()
+
+
+def upgrade(settings: Settings, engine: Engine) -> str | None:
+    """Upgrade the schema of this installation, after a backup where there is something to lose. Returns the
+    path of the backup. Raises what ``core.migrate.upgrade`` raises."""
+    return migrate.upgrade(
+        engine,
+        settings.data_dir / "backups",
+        build=settings.build,
+        dump=functools.partial(before_upgrade, settings),
+    )
+
+
+def before_upgrade(settings: Settings, engine: Engine, revision: str) -> Path | None:
+    """A copy of a database that ``CLEARED_BY`` is about to change, for ``core.migrate.upgrade``. ``None``
+    when that is behind it, or when nobody has used it yet. The newest one is kept when nothing has changed
+    since, so a server that is started again and again does not fill the disk."""
+    if revision >= CLEARED_BY:
+        return None
+    with engine.connect() as connection:
+        if not _in_use(connection):
+            return None
+    folder = settings.data_dir / "backups"
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for stale in folder.glob(f".*-{revision}.tar.gz.partial"):  # left by a process killed while writing
+        stale.unlink(missing_ok=True)
+    earlier = sorted(folder.glob(f"[0-9]*Z-{revision}.tar.gz"))
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    target = _dump_as_it_is(settings, engine, revision, folder / f"{stamp}-{revision}.tar.gz")
+    if earlier and earlier[-1] != target:
+        with contextlib.suppress(BackupError):
+            if inspect_archive(earlier[-1]).digest == inspect_archive(target).digest:
+                target.unlink()
+                return earlier[-1]
+    return target
+
+
+def _dump_as_it_is(settings: Settings, engine: Engine, revision: str, target: Path) -> Path:
+    """A backup of a database at any revision this build knows, whose models it may no longer have."""
+    key_in_data = settings.secret_key is None and settings.secret_key_file is None
+    report = BackupReport(path=None, revision=revision, secret_key=key_in_data)
+    names = _tables_at(revision)
+    _write_file(target, engine, settings, report, settings.load_secret_key(), only=names)
+    if report.unknown_tables:
+        log.warning("Not in the backup, not known to this schema: %s", ", ".join(report.unknown_tables))
+    return target
+
+
+def _tables_at(revision: str) -> set[str]:
+    """ThingPrism's own tables at this revision; whatever else is in the database is not ours."""
+    engine = create_db_engine("sqlite://")
+    steps = logging.getLogger("alembic.runtime.migration")
+    before = steps.disabled
+    steps.disabled = (
+        True  # they are of an empty database in memory, and would read like those of the real one
+    )
+    try:
+        with engine.connect() as connection:
+            migrate.create_schema(connection, revision)
+            return set(inspect(connection).get_table_names()) - {"alembic_version", migrate.HISTORY}
+    finally:
+        steps.disabled = before
+        engine.dispose()
+
+
+def _write_file(
+    target: Path,
+    engine: Engine,
+    settings: Settings,
+    report: BackupReport,
+    key: bytes,
+    *,
+    only: Collection[str] | None = None,
+) -> None:
+    """Complete or not at all. ``only``: see ``_write``."""
+    partial = target.with_name(f".{target.name}.partial")
+    try:
+        fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as file, _snapshot(engine, settings.data_dir) as connection:
+            _write(file, connection, settings, report, key, only=only)
+            file.flush()
+            os.fsync(file.fileno())
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    report.path = target
+    report.size = target.stat().st_size
+
+
+def _in_use(connection: Connection) -> bool:
+    """Whether there is any user or workspace."""
+    names = set(inspect(connection).get_table_names())
+    return any(
+        connection.execute(select(literal(1)).select_from(sql_table(name)).limit(1)).first()
+        for name in ("users", "workspaces")
+        if name in names
+    )
 
 
 def _revision_to_back_up(engine: Engine, url: str) -> str:
@@ -292,9 +386,16 @@ def _write(
     settings: Settings,
     report: BackupReport,
     key: bytes,
+    *,
+    only: Collection[str] | None = None,
 ) -> None:
-    tables = Base.metadata.sorted_tables
-    specs = [_spec(table) for table in tables]
+    """``only``: the names of the tables to take, as they are in the database. By default those of this
+    build's models."""
+    tables: Sequence[Table] = Base.metadata.sorted_tables
+    links: dict[str, list[str]] = {}
+    if only is not None:
+        tables, links = _in_database(connection, only)
+    specs = [_spec(table, links.get(table.name, [])) for table in tables]
     manifest = {
         "kind": KIND,
         "format": FORMAT,
@@ -310,9 +411,10 @@ def _write(
         "tables": specs,
         "secret_key": {"id": SecretBox(key).key_id.hex(), "included": report.secret_key},
     }
-    known = {table.name for table in tables} | {"alembic_version", migrate.HISTORY}
+    known = {table.name for table in tables} | set(only or ()) | {"alembic_version", migrate.HISTORY}
     report.unknown_tables = sorted(set(inspect(connection).get_table_names()) - known)
     rows: dict[str, int] = {}
+    digest = hashlib.sha256()
     with tarfile.open(fileobj=out, mode="w|gz", compresslevel=6) as tar:
         _add_bytes(tar, MANIFEST, _json_bytes(manifest))
         if report.secret_key:
@@ -320,15 +422,42 @@ def _write(
         with tempfile.TemporaryDirectory(prefix=".backup-", dir=settings.data_dir) as work:
             for table, spec in zip(tables, specs, strict=True):
                 dump = Path(work) / f"{table.name}.jsonl"
-                rows[table.name] = _dump_table(connection, table, spec, dump)
+                rows[table.name] = _dump_table(connection, table, spec, dump, digest.update)
                 _add_file(tar, f"database/{table.name}.jsonl", dump)
                 dump.unlink()
         report.tables = len(tables)
         report.rows = sum(rows.values())
-        _add_bytes(tar, CONTENTS, _json_bytes({"rows": rows}))
+        _add_bytes(tar, CONTENTS, _json_bytes({"rows": rows, "digest": digest.hexdigest()}))
 
 
-def _spec(table: Table) -> dict[str, Any]:
+def _in_database(connection: Connection, names: Collection[str]) -> tuple[list[Table], dict[str, list[str]]]:
+    """These tables as they are in the database, each after those it needs, and the columns that point to
+    a later one all the same: two tables may point at each other. Such a column can be empty at first."""
+    found = MetaData()
+    found.reflect(connection, only=lambda name, _metadata: name in names)
+    waiting = {name: found.tables[name] for name in sorted(found.tables)}
+    ordered: list[Table] = []
+    links: dict[str, list[str]] = {}
+
+    def points_to(table: Table, *, needed: bool) -> set[str]:
+        return {
+            fk.column.table.name
+            for fk in table.foreign_keys
+            if fk.column.table is not table and not (needed and fk.parent.nullable)
+        } & waiting.keys()
+
+    while waiting:
+        free = [t for t in waiting.values() if not points_to(t, needed=False)]
+        table = (free or [t for t in waiting.values() if not points_to(t, needed=True)])[0]
+        if later := points_to(table, needed=False):
+            links[table.name] = sorted(
+                {fk.parent.name for fk in table.foreign_keys if fk.column.table.name in later}
+            )
+        ordered.append(waiting.pop(table.name))
+    return ordered, links
+
+
+def _spec(table: Table, links: Sequence[str] = ()) -> dict[str, Any]:
     columns = [[column.name, _kind(column)] for column in table.columns]
     self_references = sorted(
         {fk.parent.name for fk in table.foreign_keys if fk.column.table is table and fk.parent.nullable}
@@ -338,20 +467,27 @@ def _spec(table: Table) -> dict[str, Any]:
         "columns": columns,
         "primary_key": [column.name for column in table.primary_key.columns],
         "self_references": self_references,
+        # Point to tables that come later: set when all are there.
+        "links": list(links),
     }
 
 
-def _dump_table(connection: Connection, table: Table, spec: dict[str, Any], path: Path) -> int:
+def _dump_table(
+    connection: Connection, table: Table, spec: dict[str, Any], path: Path, hears: Callable[[bytes], None]
+) -> int:
+    """``hears``: every byte that is written, for a digest."""
     kinds = [kind for _, kind in spec["columns"]]
     query = select(*(_read_expression(table.c[name], kind) for name, kind in spec["columns"])).order_by(
         *table.primary_key.columns
     )
     count = 0
-    with path.open("w", encoding="utf-8") as out:
+    hears(f"{table.name}\n".encode())
+    with path.open("wb") as out:
         for row in connection.execute(query, execution_options={"yield_per": BATCH}):
             values = [_encode(kind, value) for kind, value in zip(kinds, row, strict=True)]
-            out.write(json.dumps(values, ensure_ascii=False, separators=(",", ":")))
-            out.write("\n")
+            line = json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+            out.write(line)
+            hears(line)
             count += 1
     return count
 
@@ -388,6 +524,8 @@ class Contents:
     revision: str
     created_at: datetime
     rows: dict[str, int]
+    digest: str | None = None
+    """The same for the same rows, whenever it was written."""
 
 
 def inspect_archive(path: Path) -> Contents:
@@ -404,13 +542,15 @@ def inspect_archive(path: Path) -> Contents:
                     stream = tar.extractfile(member)
                     rows[match.group(1)] = sum(1 for _ in stream) if stream is not None else 0
                 elif member.name == CONTENTS:
-                    if json.loads(_read_member(tar, member)).get("rows") != rows:
+                    contents = json.loads(_read_member(tar, member))
+                    if contents.get("rows") != rows:
                         break
                     return Contents(
                         version=str(manifest["version"]),
                         revision=str(manifest["revision"]),
                         created_at=datetime.fromisoformat(manifest["created_at"]),
                         rows=rows,
+                        digest=contents.get("digest"),
                     )
     except (OSError, tarfile.TarError, EOFError, zlib.error, KeyError, TypeError, ValueError) as exc:
         raise BackupError(f"读取备份文件失败（{exc}）。文件可能不完整或已损坏。") from exc
@@ -468,7 +608,10 @@ class RestoreReport:
     key: KeyOutcome | None = None
     """What happened to the secret key."""
     moved_aside: Path | None = None
+    """Where the data is that was there before: a folder, on PostgreSQL a backup."""
     migrated_to: str | None = None
+    belongs_to: str | None = None
+    """The build that made this schema, ``"0.0.9, commit 1a2b3c4"``: the one that can go on with it."""
 
 
 Progress = Callable[[str], None]
@@ -481,16 +624,18 @@ def restore(
     *,
     replace: bool = False,
     ignore_secret_key: bool = False,
+    no_upgrade: bool = False,
     stamp: str | None = None,
     progress: Progress | None = None,
 ) -> RestoreReport:
     """Restore ``source`` (an archive file or a stream) into this installation. ``stamp`` names the folder
     the present data is moved to; by default it is the time. Everybody signs in again: else sessions
-    that were ended after the backup was taken would be alive again."""
+    that were ended after the backup was taken would be alive again. ``no_upgrade``: the database stays at
+    the revision of the backup, for the version of ThingPrism it came from."""
     settings.ensure_data_dir()
     try:
         with datalock.exclusive(settings.data_dir):
-            work = _Restore(settings, replace, ignore_secret_key, stamp, progress)
+            work = _Restore(settings, replace, ignore_secret_key, stamp, progress, no_upgrade)
             if isinstance(source, Path):
                 if not source.is_file():
                     raise BackupError(f"找不到备份文件 {source}。")
@@ -503,6 +648,16 @@ def restore(
         ) from None
 
 
+def _set_links(connection: Connection, table: Table, pk: str, targets: list[dict[str, Any]]) -> None:
+    """``targets``: ``{"_pk": …, "_<column>": …}`` for each row that points somewhere."""
+    columns = [name.removeprefix("_") for name in targets[0] if name != "_pk"]
+    update = (
+        table.update().where(table.c[pk] == bindparam("_pk")).values({c: bindparam(f"_{c}") for c in columns})
+    )
+    for start in range(0, len(targets), BATCH):
+        connection.execute(update, targets[start : start + BATCH])
+
+
 class _Restore:
     def __init__(
         self,
@@ -511,6 +666,7 @@ class _Restore:
         ignore_secret_key: bool,
         stamp: str | None = None,
         progress: Progress | None = None,
+        no_upgrade: bool = False,
     ) -> None:
         self.settings = settings
         self.data_dir = settings.data_dir
@@ -518,6 +674,7 @@ class _Restore:
         self.sqlite = make_url(self.url).get_backend_name() == "sqlite"
         self.replace = replace
         self.ignore_secret_key = ignore_secret_key
+        self.no_upgrade = no_upgrade
         self.stamp = stamp or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.progress: Progress = progress or (lambda _line: None)
         self.key: bytes | None = None
@@ -527,10 +684,10 @@ class _Restore:
 
     def run(self, file: BinaryIO) -> RestoreReport:
         database_has_data = self._has_data()
-        if database_has_data and not self.sqlite:
+        if database_has_data and not self.replace and not self.sqlite:
             raise BackupError(
-                "目标数据库里已经有数据。PostgreSQL 上只能恢复到没有数据的数据库：新建一个数据库，"
-                "把 THINGPRISM_DATABASE_URL 指向它再恢复。要换掉现有数据，先用 thingprism backup 备份它。"
+                f"目标数据库里已经有数据。加 --replace 会先把它备份到 {self._aside_file()}，再恢复。"
+                "也可以新建一个数据库，把 THINGPRISM_DATABASE_URL 指向它。"
             )
         if database_has_data and not self.replace:
             aside = self.data_dir / "backups" / f"before-restore-{self.stamp}"
@@ -572,6 +729,9 @@ class _Restore:
             revision=manifest["revision"],
             version=manifest["version"],
             created_at=manifest["created_at"],
+            belongs_to=max(manifest["history"], key=lambda row: row["revision"], default={}).get(
+                "recorded_by"
+            ),
         )
         member = next(members, None)
         if manifest["secret_key"]["included"]:
@@ -594,10 +754,7 @@ class _Restore:
                     return False
                 if not {"users", "workspaces"} <= names:
                     return True
-                return any(
-                    connection.execute(select(literal(1)).select_from(sql_table(name)).limit(1)).first()
-                    for name in ("users", "workspaces")
-                )
+                return _in_use(connection)
         finally:
             engine.dispose()
 
@@ -722,17 +879,37 @@ class _Restore:
             work.replace(target)
 
         try:
-            if not self.sqlite and not has_data:
-                # A fresh installation (schema, no users): its tables are recreated as the backup's.
-                existing = MetaData()
-                existing.reflect(connection)
-                existing.drop_all(connection)
+            if not self.sqlite:
+                self._clear(engine, connection, has_data)
             yield connection, finish
         finally:
             connection.close()
             engine.dispose()
             if work is not None:
                 _remove_sqlite(work)
+
+    def _clear(self, engine: Engine, connection: Connection, has_data: bool) -> None:
+        """PostgreSQL: the tables go in the transaction that brings those of the backup, so they are still
+        there when anything goes wrong. What holds data is backed up first."""
+        ours: set[str] | None = None  # a fresh installation: whatever is there
+        if has_data:
+            current = migrate.current_revision(engine)
+            if current is None:
+                raise BackupError("目标数据库里的不是 ThingPrism 的数据，不会动它。请换一个数据库。")
+            aside = self._aside_file()
+            self.progress(str(aside))
+            try:
+                aside.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                self.report.moved_aside = _dump_as_it_is(self.settings, engine, current, aside)
+            except OSError as exc:
+                raise BackupError(f"现有的数据备份不了（{exc}），所以没有恢复，什么都没有改动。") from exc
+            ours = _tables_at(current) | {"alembic_version", migrate.HISTORY}
+        existing = MetaData()
+        existing.reflect(connection, only=None if ours is None else lambda name, _metadata: name in ours)
+        existing.drop_all(connection)
+
+    def _aside_file(self) -> Path:
+        return self.data_dir / "backups" / f"before-restore-{self.stamp}.tar.gz"
 
     def _schema(
         self, connection: Connection, manifest: dict[str, Any], specs: dict[str, dict[str, Any]]
@@ -768,6 +945,7 @@ class _Restore:
         tables: dict[str, Table],
     ) -> dict[str, Any]:
         rows: dict[str, int] = {}
+        links: list[tuple[Table, str, list[dict[str, Any]]]] = []
         while member is not None:
             name = member.name
             if not member.isfile():
@@ -775,6 +953,8 @@ class _Restore:
             if name == CONTENTS:
                 contents = json.loads(_read_member(tar, member))
                 contents["_restored"] = rows
+                for table, pk, targets in links:
+                    _set_links(connection, table, pk, targets)
                 if next(members, None) is not None:
                     raise BackupError("备份文件在 contents.json 之后还有内容：备份文件被改过。")
                 return contents
@@ -782,9 +962,11 @@ class _Restore:
                 table_name = match.group(1)
                 if table_name not in specs or table_name in rows:
                     raise BackupError(f"备份里有不该有的内容：{name}")
-                rows[table_name] = self._load_table(
+                rows[table_name], targets = self._load_table(
                     tar, member, connection, specs[table_name], tables[table_name]
                 )
+                if targets:
+                    links.append((tables[table_name], specs[table_name]["primary_key"][0], targets))
             else:
                 raise BackupError(f"备份里有不认识的内容：{name}")
             member = next(members, None)
@@ -799,13 +981,15 @@ class _Restore:
         connection: Connection,
         spec: dict[str, Any],
         table: Table,
-    ) -> int:
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """How many rows, and where those point that need a table which is not there yet."""
         names = [name for name, _ in spec["columns"]]
         kinds = [kind for _, kind in spec["columns"]]
         later: list[dict[str, Any]] = []
-        later_columns = spec["self_references"]
+        links: list[dict[str, Any]] = []
+        own, to_others = spec["self_references"], spec.get("links", [])
         pk = spec["primary_key"]
-        if later_columns and len(pk) != 1:
+        if (own or to_others) and len(pk) != 1:
             raise BackupError(f"表 {table.name} 引用自己却没有单列主键，备份格式不支持。")
         stream = tar.extractfile(member)
         if stream is None:
@@ -818,10 +1002,11 @@ class _Restore:
             if len(values) != len(names):
                 raise BackupError(f"{member.name} 第 {count + 1} 行的列数不对：备份文件已损坏。")
             row = {name: _decode(kind, value) for name, kind, value in zip(names, kinds, values, strict=True)}
-            if later_columns and any(row[c] is not None for c in later_columns):
-                # A row may point at a later row of its own table: the links are set once all are in.
-                later.append({"_pk": row[pk[0]], **{f"_{c}": row[c] for c in later_columns}})
-                row.update(dict.fromkeys(later_columns))
+            # A row may point at a later row of its own table: the links are set once all are in.
+            for columns, targets in ((own, later), (to_others, links)):
+                if any(row[c] is not None for c in columns):
+                    targets.append({"_pk": row[pk[0]], **{f"_{c}": row[c] for c in columns}})
+                    row.update(dict.fromkeys(columns))
             batch.append(row)
             count += 1
             if len(batch) >= BATCH:
@@ -831,16 +1016,10 @@ class _Restore:
         if batch:
             connection.execute(table.insert(), batch)
         if later:
-            update = (
-                table.update()
-                .where(table.c[pk[0]] == bindparam("_pk"))
-                .values({c: bindparam(f"_{c}") for c in later_columns})
-            )
-            for start in range(0, len(later), BATCH):
-                connection.execute(update, later[start : start + BATCH])
+            _set_links(connection, table, pk[0], later)
         self.report.rows += count
         log.debug("Restored %s: %d rows", table.name, count)
-        return count
+        return count, links
 
     def _verify(self, contents: dict[str, Any], specs: dict[str, dict[str, Any]]) -> None:
         restored = contents["_restored"]
@@ -866,7 +1045,7 @@ class _Restore:
 
     def _upgrade(self, engine: Engine) -> str | None:
         head = migrate.head_revision(self.url)
-        if self.report.revision == head:
+        if self.report.revision == head or self.no_upgrade:
             return None
         self.progress(f"schema {self.report.revision} -> {head}")
         migrate.upgrade(engine, None, build=self.settings.build)

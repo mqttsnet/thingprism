@@ -189,7 +189,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. PostgreSQL을 쓴다면 업그레이드 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. 0.0.x에서 올라오는 PostgreSQL도 마찬가지입니다. PostgreSQL의 이후 업그레이드는 그 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 **백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스와 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 구독 계정의 로그인은 들어 있지 않습니다. 각 컴퓨터에만 있으므로 다른 컴퓨터로 옮기면 한 번 다시 로그인하세요. 이 파일로 저장된 키와 비밀번호를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
 

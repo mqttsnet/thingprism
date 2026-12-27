@@ -182,7 +182,7 @@ OpenAI 和 Claude 的账号留在各人自己的电脑上，不在容器里：
 
 ### 从 0.0.x 升级
 
-0.0.x 是另一个产品（内容创作与发布）。升级后，用户、工作区、成员、邀请和邮件服务器设置都在；作品、素材、平台账号、发布记录和模型配置会清除，清除前自动备份数据库（PostgreSQL 请先自己备份）。想继续使用原来的产品，请固定镜像 `mqttsnet/thingprism:0.0.9`；已经升级的，可以用备份回到 0.0.9，步骤见[更新与维护](docs/release-maintenance.md)。
+0.0.x 是另一个产品（内容创作与发布）。升级后，用户、工作区、成员、邀请和邮件服务器设置都在；作品、素材、平台账号、发布记录和模型配置会清除，清除前自动备份数据库。想继续使用原来的产品，请固定镜像 `mqttsnet/thingprism:0.0.9`；已经升级的，可以用备份回到 0.0.9，步骤见[更新与维护](docs/release-maintenance.md)。
 
 ### 升级
 
@@ -191,7 +191,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 或 `thingprism backup`（见下）备份。迁移要么全部完成，要么什么都没改：中途失败或断电时数据库和原来一样，日志会说明原因和处理办法。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会从所有发布过的镜像升级一遍，SQLite 和 PostgreSQL 都演练。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`，从 0.0.x 升级的 PostgreSQL 也一样；PostgreSQL 以后的升级，请自己先用 `pg_dump` 或 `thingprism backup`（见下）备份。迁移要么全部完成，要么什么都没改：中途失败或断电时数据库和原来一样，日志会说明原因和处理办法。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会从所有发布过的镜像升级一遍，SQLite 和 PostgreSQL 都演练。详见[更新与维护](docs/release-maintenance.md)。
 
 **备份与恢复**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` 在服务运行时把数据库和自动生成的服务密钥写进一个文件（SQLite 和 PostgreSQL 都适用，两者之间也能互相恢复）。恢复到一个没有数据的安装：先 `docker compose stop thingprism`，再 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`，然后 `docker compose up -d`。订阅账号的登录不在里面：它们只存在于各台电脑上，换电脑后重新登录一次。这个文件能解开保存的密钥和密码，请妥善保管。详见[更新与维护](docs/release-maintenance.md)的「备份与恢复」。
 
