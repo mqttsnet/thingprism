@@ -91,7 +91,9 @@ def test_todays_is_made_once_and_only_a_good_one_drives_out_the_old(
     now = utcnow()
     for days in (1, 13, 15, 30):
         (daily / f"thingprism-{now - timedelta(days=days):%Y%m%dT%H%M%SZ}-0025.tar.gz").write_bytes(b"old")
-    (clean / "20260101T000000Z-0024.sqlite3").write_bytes(b"by an upgrade")
+    by_upgrades = ("20260101T000000Z-0024.sqlite3", "20260102T000000Z-0024.tar.gz")
+    for name in by_upgrades:
+        (clean / name).write_bytes(b"by an upgrade")
     engine = app.state.engine
 
     monkeypatch.setattr(
@@ -106,7 +108,8 @@ def test_todays_is_made_once_and_only_a_good_one_drives_out_the_old(
     ages = [now - i.at for i, _ in service._files(settings) if i.kind == "daily"]
     kept = sorted(round(age / timedelta(days=1)) for age in ages)
     assert kept == [0, 1, 13]
-    assert (clean / "20260101T000000Z-0024.sqlite3").exists(), "not counted among the fourteen"
+    left = {i.name for i, _ in service._files(settings) if i.kind == "before_upgrade"}
+    assert left == set(by_upgrades), "not counted among the fourteen"
 
 
 def test_when_todays_is_due(app: FastAPI, owner: Any, settings: Settings, clean: Path) -> None:

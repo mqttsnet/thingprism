@@ -50,7 +50,7 @@ export const REASONS_EN: Record<string, string> = {
   backup_gone: 'This backup is not there any more',
   backup_no_room: 'Not enough disk space: a backup needs about {needed} MB, and {free} MB are free',
   backup_not_ours: 'This is not a backup of ThingPrism',
-  backup_not_readable: 'This is a database file an upgrade left behind. Restore it by hand as the upgrade guide says',
+  backup_not_readable: 'An upgrade kept this file by itself. Restore it by hand, as the upgrade notes say',
   backup_running: 'A backup is being made. Wait a moment',
   backup_unreadable: 'This backup cannot be used: {why}',
   backup_used: 'The others are running low, so a backup is used',

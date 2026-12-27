@@ -5,6 +5,7 @@
         thingprism-<time>-<schema>.tar.gz            made by hand, here or on the command line
         uploaded/<time>.tar.gz, .tpb                 brought from elsewhere
         <time>-<schema>.sqlite3                      made by an upgrade, in SQLite's own format
+        <time>-<schema>.tar.gz                       made by an upgrade on PostgreSQL
         before-restore-<time>/                       the data a restore has moved aside
 
 A new one is read from its beginning to its end before it counts, and only then older ones go.
@@ -49,7 +50,7 @@ AGAIN = timedelta(hours=1)
 KEEP_UPLOADS = timedelta(days=2)
 _NAME = re.compile(r"thingprism-(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.tar\.gz")
 _UPLOAD = re.compile(r"(\d{8}T\d{6}Z)\.(tar\.gz|tpb)")
-_BY_UPGRADE = re.compile(r"(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.sqlite3")
+_BY_UPGRADE = re.compile(r"(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.(sqlite3|tar\.gz)")
 _one_at_a_time = threading.Lock()
 
 

@@ -202,7 +202,7 @@
   },
   "backup_not_readable": {
     "params": [],
-    "text": "这是升级时自动留下的数据库文件，要按升级说明手动恢复"
+    "text": "这是升级时自动留下的文件，要按升级说明手动恢复"
   },
   "backup_running": {
     "params": [],
