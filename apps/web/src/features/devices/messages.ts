@@ -8,6 +8,7 @@ export default defineMessages({
       emptyHint: '连接你自己的电脑，就能在上面登录账号、打开工作窗口',
       connect: {
         title: '连接电脑',
+        first: '要在你自己的电脑上使用，先连接一台电脑',
         hint: '账号登录和工作窗口都在你自己的电脑上，由官方工具完成',
         step: {
           install: '在那台电脑上安装 ThingPrism 桌面版',
@@ -72,7 +73,10 @@ export default defineMessages({
       scanning: '正在扫描「{name}」',
       right: { view: '看额度和状态', run: '启动和停止窗口', manage: '添加、移除账号' },
       shared: '团队里的人也能用',
-      sharedHint: '打开后，再选他们可以做什么',
+      sharedHint: '让他们用自己的账号，在这台电脑上开窗口',
+      sharedMeans: '团队成员能在这台电脑上运行程序，能读写你能读写的文件。只对信得过的人打开。',
+      shareTitle: '让团队里的人用「{name}」？',
+      shareYes: '打开',
       installed: '装了什么',
       notFound: '没有找到',
       disconnect: '断开',
@@ -86,6 +90,7 @@ export default defineMessages({
       emptyHint: 'Connect your own computer to sign in to accounts and open windows on it',
       connect: {
         title: 'Connect a computer',
+        first: 'These run on a computer of your own. Connect one first',
         hint: 'Accounts are signed in and windows run on your own computer, with the official tools',
         step: {
           install: 'Install the ThingPrism desktop app on that computer',
@@ -156,7 +161,10 @@ export default defineMessages({
       scanning: 'Looking for tools on “{name}”',
       right: { view: 'See quotas and states', run: 'Start and stop windows', manage: 'Add and remove accounts' },
       shared: 'The team can use it too',
-      sharedHint: 'Then choose what they may do',
+      sharedHint: 'Let them open windows on it, with their own accounts',
+      sharedMeans: 'Members of the team can run programs on this computer, and read and change every file you can. Turn this on only for people you trust.',
+      shareTitle: 'Let the team use “{name}”?',
+      shareYes: 'Turn on',
       installed: 'Installed tools',
       notFound: 'not found',
       disconnect: 'Disconnect',

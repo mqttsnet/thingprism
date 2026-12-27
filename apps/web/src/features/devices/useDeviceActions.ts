@@ -1,6 +1,6 @@
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
-import { askText } from '@/shared/ui/dialogs'
+import { askText, confirm } from '@/shared/ui/dialogs'
 import { toastDone, toastUndo } from '@/shared/ui/toast'
 
 import { useDeviceApi, type Device, type DeviceAllow } from './api'
@@ -21,7 +21,12 @@ export function useDeviceActions() {
 
   const allow = (device: Device, right: keyof DeviceAllow, on: boolean) =>
     attempt(api.update(device.id, { allow: { ...device.allow, [right]: on } }), t('common.failed'))
-  const share = (device: Device, on: boolean) => attempt(api.update(device.id, { access: on ? 'workspace' : 'owner' }), t('common.failed'))
+
+  /** Whoever may start a tool on a computer can do there what its owner can, so that is said before. */
+  async function share(device: Device, on: boolean) {
+    const question = { title: t('devices.shareTitle', { name: device.name }), description: t('devices.sharedMeans'), action: t('devices.shareYes') }
+    if (!on || (await confirm(question))) await attempt(api.update(device.id, { access: on ? 'workspace' : 'owner' }), t('common.failed'))
+  }
 
   function disconnect(device: Device) {
     const restore = api.hide(device.id)

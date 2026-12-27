@@ -59,8 +59,9 @@ function disconnect() {
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
       <DeviceWindows :device="device" :editable="canEdit" />
 
-      <DrawerSection v-if="mine" :title="t('nav.team')">
-        <SettingRow :title="t('devices.shared')" :description="t('devices.sharedHint')" dense>
+      <!-- The computer the server runs on holds what belongs to everybody; it is never lent. -->
+      <DrawerSection v-if="mine && device.kind !== 'embedded'" :title="t('nav.team')">
+        <SettingRow :title="t('devices.shared')" :description="t(device.access === 'workspace' ? 'devices.sharedMeans' : 'devices.sharedHint')" dense>
           <UiSwitch :model-value="device.access === 'workspace'" :label="t('devices.shared')" @update:model-value="(on) => device && actions.share(device, on)" />
         </SettingRow>
         <template v-if="device.access === 'workspace'">

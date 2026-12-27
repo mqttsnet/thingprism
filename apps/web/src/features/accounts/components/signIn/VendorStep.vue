@@ -2,14 +2,12 @@
 import { computed, ref } from 'vue'
 
 import { useCustomToolFlow } from '@/features/customTools/flow'
-import { useConnectFlow } from '@/features/devices/connectFlow'
+import NeedsComputer from '@/features/devices/components/NeedsComputer.vue'
 import { useComputers } from '@/features/devices/useComputers'
 import { t } from '@/shared/i18n/text'
-import Banner from '@/shared/ui/Banner.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import Tile from '@/shared/ui/Tile.vue'
-import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useAccountRights } from '../../useAccountRights'
 import { calledSo, useVendors, vendorName, type Use, type VendorInfo } from '../../vendors'
@@ -21,7 +19,6 @@ const emit = defineEmits<{ vendor: [vendor: VendorInfo]; key: [] }>()
 const { vendors } = useVendors()
 /** Said before anything is chosen: on a server, tools and sign-ins need a computer of one's own. */
 const { ready, lacks } = useComputers('manage')
-const connect = useConnectFlow()
 const custom = useCustomToolFlow()
 
 const usesOf = (vendor: VendorInfo) => [
@@ -46,10 +43,7 @@ const keys = computed(() => manages.value && !wanted.value && vendors.value.some
 </script>
 
 <template>
-  <Banner v-if="lacks === 'computer'" icon="pc" class="first" data-testid="needs-computer">
-    {{ t('signIn.connectFirst') }}
-    <template #action><UiButton size="s" @click="connect.start">{{ t('devices.connect.title') }}</UiButton></template>
-  </Banner>
+  <NeedsComputer v-if="lacks === 'computer'" class="first" />
   <SearchField v-model="words" class="find" :label="t('signIn.find')" :placeholder="t('signIn.find')" />
   <EmptyState v-if="!groups.length && !added.length" icon="search" :title="t('signIn.notFound', { words: words.trim() })" :description="adds ? t('signIn.notFoundHint') : undefined" />
   <section v-for="group in groups" :key="group.region">

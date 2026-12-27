@@ -4,8 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useAccounts } from '@/features/accounts/api'
 import { leftText } from '@/features/accounts/quota'
 import { useVendors } from '@/features/accounts/vendors'
-import { useDevices } from '@/features/devices/api'
-import { readyDevices } from '@/features/devices/rights'
+import { useConnectFlow } from '@/features/devices/connectFlow'
+import { useComputers } from '@/features/devices/useComputers'
 import { usePools } from '@/features/pools/api'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
@@ -35,7 +35,8 @@ const api = useInstanceApi()
 const windows = useInstances()
 const accounts = useAccounts()
 const pools = usePools()
-const devices = useDevices()
+const connect = useConnectFlow()
+const { ready: computers, lacks } = useComputers('run')
 const { providers, providerById, providerName, providerIcon } = useVendors()
 
 const open = computed({ get: () => form.request !== null, set: (is) => is || form.close() })
@@ -54,7 +55,6 @@ const bindings = computed(() =>
     label: choice.kind === 'pool' ? t('windows.poolNamed', { name: choice.pool.name }) : `${choice.account.name} · ${leftText({ quota: choice.login.quota })}`,
   })),
 )
-const computers = computed(() => readyDevices(devices.data.value ?? [], 'run'))
 const computer = computed(() => computers.value.find((d) => d.id === fields.value.deviceId) ?? computers.value[0])
 const modes = computed(() => openModes(provider.value, computer.value))
 const problem = computed(() => (tried.value ? problemOf(fields.value) : null))
@@ -161,7 +161,9 @@ async function save() {
 
     <template #footer>
       <p v-if="problem === 'binding'" class="tp-sub tp-warn problem">{{ t('windows.noAccount') }}</p>
-      <UiButton kind="primary" wide :loading="busy" @click="save">{{ t(editing ? 'common.save' : 'windows.createAction') }}</UiButton>
+      <p v-if="!editing && lacks === 'computer'" class="tp-sub tp-warn problem">{{ t('devices.connect.first') }}</p>
+      <UiButton v-if="!editing && lacks === 'computer'" kind="primary" wide icon="pc" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
+      <UiButton v-else kind="primary" wide :loading="busy" @click="save">{{ t(editing ? 'common.save' : 'windows.createAction') }}</UiButton>
     </template>
   </Sheet>
 </template>

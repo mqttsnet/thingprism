@@ -4,7 +4,8 @@ import { useAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { useDeviceApi, useDevices } from '@/features/devices/api'
-import { readyDevices } from '@/features/devices/rights'
+import { useConnectFlow } from '@/features/devices/connectFlow'
+import { useComputers } from '@/features/devices/useComputers'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
@@ -22,6 +23,8 @@ export function useWindowActions() {
   const api = useInstanceApi()
   const devices = useDeviceApi()
   const computers = useDevices()
+  const usable = useComputers('run')
+  const connect = useConnectFlow()
   const accounts = useAccounts()
   const router = useRouter()
   const workspaceId = useWorkspaceId()
@@ -76,7 +79,8 @@ export function useWindowActions() {
 
   /** A window without a folder, with one account: to try something quickly. */
   async function openTemporary(provider: Provider, accountId: string) {
-    const computer = readyDevices(computers.data.value ?? [], 'run')[0]
+    if (usable.lacks.value === 'computer') return connect.start()
+    const computer = usable.ready.value[0]
     const mode = openModes(provider, computer)[0]?.mode ?? 'cli'
     const body = createBody(
       { ...fieldsFor({ kind: 'new', provider: provider.id, binding: { kind: 'account', id: accountId } }), openMode: mode, temporary: true },

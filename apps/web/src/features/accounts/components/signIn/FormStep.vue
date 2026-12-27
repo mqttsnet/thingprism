@@ -123,7 +123,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
     mono
     reveal
   />
-  <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'signIn.connectFirst' : 'signIn.noComputer') }}</p>
+  <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'devices.connect.first' : 'signIn.noComputer') }}</p>
 </template>
 
 <style scoped>
