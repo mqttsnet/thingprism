@@ -187,6 +187,11 @@ export class FlowEngine {
     return Array.from({ length: count }, (_, i) => ({ kind: 'answer', source, target, color, at, from: now + i * DOT_EVERY_MS, size: 1.3 + (i % 3) * 0.35 }))
   }
 
+  /** Only what repeats by itself moves: nothing has just happened. */
+  get calm(): boolean {
+    return !this.swings.size && this.lights.every((l) => l.kind === 'request' && !l.back && this.repeats(l.source))
+  }
+
   /** When something has to happen next without an event, or null: nothing runs, nothing is drawn. */
   nextWake(now: number): number | null {
     if (this.still) return null

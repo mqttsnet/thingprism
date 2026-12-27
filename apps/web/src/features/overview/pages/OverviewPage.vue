@@ -128,6 +128,9 @@ function act(row: Row) {
             <UiButton icon="plus" @click="windowForm.create()">{{ t('windows.create') }}</UiButton>
           </div>
         </template>
+        <template #moreSources>
+          <p v-if="now.sources.length > sources.length" class="more left"><RouterLink :to="page('instances')" class="tp-sub">{{ t('overview.moreSources', { count: now.sources.length - sources.length }) }}</RouterLink></p>
+        </template>
         <template #more>
           <li v-if="hidden > 0" class="more"><RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink></li>
         </template>
@@ -191,6 +194,10 @@ function act(row: Row) {
   margin-left: 31px;
 }
 
+.more.left {
+  margin-left: 42px;
+}
+
 .more a {
   text-decoration: none;
 }
@@ -201,11 +208,11 @@ function act(row: Row) {
 
 @container page (max-width: 68rem) {
   .page {
-    --flow-columns: 170px minmax(0, 1fr) minmax(280px, 46%);
+    --flow-columns: 176px minmax(0, 1fr) minmax(262px, 45%);
   }
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .heads {
     grid-template-columns: 1fr auto;
   }

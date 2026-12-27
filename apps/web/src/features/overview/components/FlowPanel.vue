@@ -159,6 +159,7 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
         :to="linkOf(source)"
       />
       <slot v-if="!sources.length" name="nothing" />
+      <slot name="moreSources" />
     </div>
     <div class="middle" aria-hidden="true">
       <canvas ref="canvas" />
@@ -211,7 +212,7 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
 canvas {
   position: absolute;
   inset: 0;
-  width: 100%;
+  width: calc(100% + 12px);
   height: 100%;
 }
 
@@ -264,7 +265,7 @@ canvas {
   transform: translateY(4px);
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .flow {
     display: block;
     min-height: 0;

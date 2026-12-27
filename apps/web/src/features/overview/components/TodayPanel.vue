@@ -82,7 +82,7 @@ h2 {
   font-weight: 500;
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .today {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
