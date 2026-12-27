@@ -4,8 +4,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
+from thingprism.core.schemas import Reason
 from thingprism.modules.identity.schemas import NewUser, RegistrationMode, UserOut
 from thingprism.modules.notifications.schemas import MailDelivery
+from thingprism.modules.sharing.schemas import ShareRef
 
 
 class Role(enum.StrEnum):
@@ -114,6 +116,17 @@ class MemberOut(BaseModel):
     joined_at: datetime
 
 
+class LeftToDo(BaseModel):
+    """Something only an admin can do, outside of ThingPrism, after a member has gone."""
+
+    what: Reason
+    url: str | None = None
+
+
+class MemberRemoved(BaseModel):
+    left_to_do: list[LeftToDo]
+
+
 class MemberUpdate(BaseModel):
     role: Role
 
@@ -123,6 +136,8 @@ class InvitationCreate(BaseModel):
     email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     note: str = Field(default="", max_length=80)
     days: int = Field(default=7, ge=1, le=30)
+    shares: list[ShareRef] = Field(default_factory=list, max_length=50)
+    """What they can use as soon as they have joined. What is gone by then is left out."""
     send_email: bool = False
     """Mail the link to ``email`` (needs mail set up in 设置 → 邮件服务)."""
 

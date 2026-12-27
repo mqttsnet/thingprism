@@ -117,7 +117,7 @@ def export_accounts(ctx: Manager, session: DB) -> Response:
 
 @router.get("/accounts/{account_id}", operation_id="getAccount")
 def get_account(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountOut:
-    return service.account_out(session, service.get(session, ctx.workspace_id, account_id))
+    return service.account_out(session, ctx, service.get(session, ctx, account_id))
 
 
 @router.patch("/accounts/{account_id}", operation_id="updateAccount")
@@ -143,9 +143,9 @@ def delete_login(account_id: uuid.UUID, ctx: Manager, session: DB) -> None:
 def refresh_account(account_id: uuid.UUID, ctx: User, session: DB, box: Box, request: Request) -> AccountOut:
     """Read the quota again, or try the API key again. A computer answers in its own time: the new
     numbers are there when ``quota.observed_at`` has changed."""
-    row = service.get(session, ctx.workspace_id, account_id)
+    row = service.get(session, ctx, account_id)
     batch.refresh(session, ctx, row, box, outbound=request.app.state.outbound)
-    return service.account_out(session, row)
+    return service.account_out(session, ctx, row)
 
 
 @router.post("/accounts/{account_id}/default", operation_id="setDefaultAccount")

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from thingprism.core.db import get_session
 
@@ -52,6 +52,14 @@ def test_module_boundaries() -> None:
     assert _violations() == []
 
 
+def _routes(app: FastAPI) -> list[RouteContext]:
+    """Every route with its whole path. ``app.routes`` holds only the routers, since FastAPI keeps them
+    nested; a rule that loops over nothing would agree with everything, hence the floor."""
+    found = [c for c in iter_route_contexts(app.routes) if isinstance(c.original_route, APIRoute)]
+    assert len(found) > 200
+    return found
+
+
 def test_sessions_commit_before_the_response_is_sent(app: FastAPI) -> None:
     """Every route uses ``core.db.DB``: a session with the default scope would commit only after
     the response has gone out, so the client could read stale data or miss a failed commit."""
@@ -63,9 +71,8 @@ def test_sessions_commit_before_the_response_is_sent(app: FastAPI) -> None:
                 late.append(f"{route} ({dependant.name or 'endpoint'})")
             walk(route, sub)
 
-    for route in app.routes:
-        if isinstance(route, APIRoute):
-            walk(f"{sorted(route.methods or ())} {route.path}", route.dependant)
+    for route in _routes(app):
+        walk(f"{sorted(route.methods or ())} {route.path}", route.dependant)
     assert late == []
 
 
@@ -86,8 +93,8 @@ def test_workspace_routes_declare_their_feature(app: FastAPI) -> None:
     """A workspace-scoped router declares ``dependencies=[Depends(requires_feature(Feature.X))]``,
     so a workspace that was not given the feature cannot reach its data through any page."""
     ungated: list[str] = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith("/api/workspaces/{workspace_id}"):
+    for route in _routes(app):
+        if not (route.path or "").startswith("/api/workspaces/{workspace_id}"):
             continue
         gated = any(
             getattr(sub.call, "__qualname__", "") == "requires_feature.<locals>.dependency"

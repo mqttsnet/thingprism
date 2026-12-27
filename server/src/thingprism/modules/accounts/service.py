@@ -41,6 +41,7 @@ from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
@@ -125,6 +126,7 @@ register_reasons(
             " Only this computer and the local network may use http",
         ),
         "base_url_needs_key": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址",
+        "account_not_shared": "这个账号没有共享给你",
     }
 )
 register_hints(
@@ -172,23 +174,36 @@ def vendor_of(provider_id: str) -> str:
 # ---------------------------------------------------------------- reading
 
 
-def get(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Account:
-    """One login. Drafts too: a sign-in that has not finished needs its account."""
+Asker = WorkspaceContext | uuid.UUID
+"""Who asks: a member, who is told nothing about logins that belong to somebody else, or the server
+itself for a whole workspace. Whatever ends up in an answer to a person is asked for with their context."""
+
+
+def _workspace(asker: Asker) -> uuid.UUID:
+    return asker if isinstance(asker, uuid.UUID) else asker.workspace_id
+
+
+def _may_see(asker: Asker, row: Account) -> bool:
+    return isinstance(asker, uuid.UUID) or row.owner_id in (None, asker.user.id)
+
+
+def get(session: Session, asker: Asker, account_id: uuid.UUID) -> Account:
+    """One login. Drafts too: a sign-in that has not finished needs its account. One that belongs to
+    somebody else is not there."""
     row = session.get(Account, account_id)
-    if row is None or row.workspace_id != workspace_id:
+    if row is None or row.workspace_id != _workspace(asker) or not _may_see(asker, row):
         raise AccountNotFound("账号不存在")
     return row
 
 
-def logins(session: Session, row: Account) -> list[Account]:
-    """All logins of the same account, the first one first."""
-    return list(
-        session.scalars(
-            select(Account)
-            .where(Account.workspace_id == row.workspace_id, Account.identity_id == row.identity_id)
-            .order_by(Account.created_at, Account.id)
-        )
+def logins(session: Session, row: Account, asker: Asker | None = None) -> list[Account]:
+    """All logins of the same account, the first one first; with ``asker``, those they may know of."""
+    rows = session.scalars(
+        select(Account)
+        .where(Account.workspace_id == row.workspace_id, Account.identity_id == row.identity_id)
+        .order_by(Account.created_at, Account.id)
     )
+    return [r for r in rows if asker is None or _may_see(asker, r)]
 
 
 def statuses(session: Session, workspace_id: uuid.UUID) -> dict[str, dict[str, int]]:
@@ -200,25 +215,25 @@ def statuses(session: Session, workspace_id: uuid.UUID) -> dict[str, dict[str, i
     return counts
 
 
-def _all(session: Session, workspace_id: uuid.UUID) -> list[Account]:
-    return list(
-        session.scalars(
-            select(Account)
-            .where(Account.workspace_id == workspace_id, Account.draft.is_(False))
-            .order_by(Account.created_at, Account.id)
-        )
+def _all(session: Session, asker: Asker) -> list[Account]:
+    rows = session.scalars(
+        select(Account)
+        .where(Account.workspace_id == _workspace(asker), Account.draft.is_(False))
+        .order_by(Account.created_at, Account.id)
     )
+    return [r for r in rows if _may_see(asker, r)]
 
 
 def every_login(session: Session, ctx: WorkspaceContext) -> list[Account]:
-    """All logins this member may learn of."""
-    return _all(session, ctx.workspace_id)
+    """All logins this member may learn of: their own and the workspace's API keys. These are also the ones
+    they may take along to another computer."""
+    return _all(session, ctx)
 
 
-def rows_of(session: Session, workspace_id: uuid.UUID, ids: Collection[uuid.UUID]) -> list[Account]:
+def rows_of(session: Session, asker: Asker, ids: Collection[uuid.UUID]) -> list[Account]:
     """The logins with these IDs that are in the workspace and signed in at least once."""
     wanted = set(ids)
-    return [r for r in _all(session, workspace_id) if r.id in wanted]
+    return [r for r in _all(session, asker) if r.id in wanted]
 
 
 def api_accounts(session: Session, workspace_id: uuid.UUID) -> list[Account]:
@@ -236,18 +251,47 @@ def _personal_only(provider_id: str) -> bool:
 
 
 def list_accounts(session: Session, ctx: WorkspaceContext, *, use: Use | None = None) -> list[AccountOut]:
-    out = _outs(session, ctx.workspace_id, _all(session, ctx.workspace_id))
+    out = _outs(session, ctx.workspace_id, _all(session, ctx))
     return [a for a in out if use is None or any(login.use == use for login in a.logins)]
 
 
-def account_out(session: Session, row: Account) -> AccountOut:
-    """The whole account a login belongs to."""
-    return _outs(session, row.workspace_id, [r for r in logins(session, row) if not r.draft or r is row])[0]
+def account_out(session: Session, ctx: WorkspaceContext, row: Account) -> AccountOut:
+    """The whole account a login belongs to, as far as this member may see it."""
+    shown = [r for r in logins(session, row, ctx) if not r.draft or r is row]
+    return _outs(session, row.workspace_id, shown)[0]
 
 
-def names(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, tuple[str, str]]:
+def names(session: Session, asker: Asker) -> dict[uuid.UUID, tuple[str, str]]:
     """Login -> (name, provider), for pages that only name accounts."""
-    return {r.id: (r.name, r.provider) for r in _all(session, workspace_id)}
+    return {r.id: (r.name, r.provider) for r in _all(session, asker)}
+
+
+def remaining(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int | None]:
+    """Login -> percent left of its tightest limit; ``None``: not known."""
+    ids = [r.id for r in _all(session, workspace_id)]
+    known = quota.known(session, ids)
+    return {i: known[i].tightest() if i in known else None for i in ids}
+
+
+def of_workspace(session: Session, workspace_id: uuid.UUID) -> list[Account]:
+    """The logins that belong to nobody in particular: the API keys everybody works with."""
+    return [r for r in _all(session, workspace_id) if r.owner_id is None]
+
+
+def private_counts(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Member -> how many accounts of their own they use here. A team may know that there are some, and
+    nothing else about them."""
+    rows = session.execute(
+        select(Account.owner_id, func.count(func.distinct(Account.identity_id)))
+        .where(Account.workspace_id == workspace_id, Account.owner_id.is_not(None), Account.draft.is_(False))
+        .group_by(Account.owner_id)
+    )
+    return {owner_id: count for owner_id, count in rows if owner_id is not None}
+
+
+def hidden_from(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
+    """Logins of other members, for lists that are not made of accounts but mention them."""
+    return {r.id for r in _all(session, ctx.workspace_id) if not _may_see(ctx, r)}
 
 
 def account_counts(session: Session, workspace_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
@@ -352,13 +396,16 @@ def usable(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> 
 
 
 def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | None:
-    """Why this member may not use the account; ``None``: they may. An account signed in on somebody's
-    own computer is theirs, unless it is in a pool that was granted to the member. Members who are not
-    admins need the pool's grant for every account in a pool."""
-    if row.id in pools().shared_with(session, ctx):
-        return None
+    """Why this member may not use the account; ``None``: they may. A person's login is theirs alone:
+    vendors sell a subscription to one person, and sharing it is what gets accounts closed. The
+    workspace's API keys are for admins, and for members through a pool that was shared with them."""
+    if row.owner_id is not None:
+        return None if row.owner_id == ctx.user.id else reason("account_private")
     if row.device_id is not None and row.device_id not in devices.usable_by(session, ctx):
         return reason("account_private")
+    admin = ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    if row.kind == ProviderKind.API and not admin and row.id not in pools().shared_with(session, ctx):
+        return reason("account_not_shared")
     return None
 
 
@@ -480,6 +527,7 @@ def _tell_low(session: Session, row: Account, limit: int) -> None:
         ref_id=row.id,
         level="warning",
         quiet_for=LOW_AGAIN,
+        owner_id=row.owner_id,
     )
 
 
@@ -544,6 +592,8 @@ def add(
             proxies.get(session, ctx.workspace_id, proxy_id)
     row = Account(
         workspace_id=ctx.workspace_id,
+        # An API key is the workspace's, a sign-in is the person's.
+        owner_id=None if found.descriptor.kind == ProviderKind.API else ctx.user.id,
         provider=found.id,
         kind=found.descriptor.kind.value,
         login_method=method.value,
@@ -618,9 +668,9 @@ def update(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, data: AccountUpdate, box: SecretBox
 ) -> AccountOut:
     """Change what was given. Fields of the whole account go to all of its logins."""
-    row = get(session, ctx.workspace_id, account_id)
+    row = get(session, ctx, account_id)
     given = data.model_fields_set
-    group = logins(session, row)
+    group = logins(session, row, ctx)
     before = {f: getattr(row, f) for f in ("proxy_id", "timezone", "locale")}
     if "proxy_id" in given and data.proxy_id is not None:
         proxies.get(session, ctx.workspace_id, data.proxy_id)
@@ -655,7 +705,7 @@ def update(
     changed = sorted(given - {"api_key", "paused"} | ({"api_key"} if data.api_key else set()))
     if changed:
         _audit(session, ctx, "account.updated", row, {"fields": changed})
-    return account_out(session, row)
+    return account_out(session, ctx, row)
 
 
 def _set_all(group: Iterable[Account], field: str, value: Any) -> None:
@@ -700,7 +750,7 @@ def _default(session: Session, row: Account) -> Account | None:
 
 
 def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
-    row = get(session, ctx.workspace_id, account_id)
+    row = get(session, ctx, account_id)
     if use_of(row) != Use.WORK:
         raise Conflict("只有工作用的账号可以设为默认", code="default_not_possible")
     current = _default(session, row)
@@ -710,7 +760,7 @@ def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
         row.is_default = True
         session.flush()
         _audit(session, ctx, "account.default_changed", row)
-    return account_out(session, row)
+    return account_out(session, ctx, row)
 
 
 # ---------------------------------------------------------------- removing
@@ -718,8 +768,8 @@ def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
 
 def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove the whole account. The sign-in on its computer is deleted there too."""
-    row = get(session, ctx.workspace_id, account_id)
-    group = logins(session, row)
+    row = get(session, ctx, account_id)
+    group = logins(session, row, ctx)
     _audit(session, ctx, "account.deleted", row, {"providers": [r.provider for r in group]})
     for login in group:
         remove(session, login)
@@ -727,7 +777,7 @@ def delete(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> No
 
 def delete_login(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None:
     """Remove one login of an account; the last one takes the account with it."""
-    row = get(session, ctx.workspace_id, account_id)
+    row = get(session, ctx, account_id)
     _audit(session, ctx, "account.deleted", row, {"providers": [row.provider]})
     remove(session, row)
 
@@ -780,7 +830,25 @@ def _audit(
         account_id=row.id,
         proxy_id=row.proxy_id,
         details={"provider": row.provider, **(details or {})},
+        private_to=row.owner_id,
     )
+
+
+@workspace.on_member_removed
+def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Their logins go from the workspace. On a computer of their own nothing is touched, the accounts are
+    theirs; on one of the workspace's the sign-in is deleted, or it would stay behind for others to find."""
+    rows = session.scalars(
+        select(Account).where(Account.workspace_id == workspace_id, Account.owner_id == user_id)
+    ).all()
+    mine = select(devices.Device.id).where(
+        devices.Device.workspace_id == workspace_id, devices.Device.owner_id == user_id
+    )
+    own = set(session.scalars(mine))
+    for row in rows:
+        if row.device_id in own:
+            row.device_id = None  # nothing is sent there
+        remove(session, row)
 
 
 # ---------------------------------------------------------------- settings

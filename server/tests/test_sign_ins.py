@@ -22,7 +22,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
 from thingprism.runner.protocol import CommandResult
 
-from .conftest import add_member, login_as
+from .conftest import OWNER, add_member, login_as
 from .hub import BAD_KEY, GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
 
 PROXY_PASSWORD = "canary-proxy-password"
@@ -443,21 +443,24 @@ def test_a_member_signs_in_again_but_puts_nothing_in_its_place(hub: Hub) -> None
     hub.serve_keys()
     hub.computer()
     key = start(hub, provider=KEY_PROVIDER, method="api_key", api_key=GOOD_KEY)["account_id"]
-    tool = start(hub)["account_id"]
-    with hub.session() as session:
-        session.get_one(Account, uuid.UUID(tool)).draft = False
     before = hub.row(key).secret_sealed
     add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    people = {m["email"]: m["user_id"] for m in hub.call("GET", "/members")}
+    own = str(hub.account("自己的", owner_id=uuid.UUID(people["member@example.com"])))
+    theirs = str(hub.account("所有者的", owner_id=uuid.UUID(people[OWNER["email"]])))
     login_as(hub.client, "member@example.com")
 
     other = f"{GOOD_KEY}-of-somebody-else"
     for body in (
         {"provider": KEY_PROVIDER, "method": "api_key", "api_key": other, "account_id": key},
-        {"provider": KEY_PROVIDER, "method": "api_key", "api_key": other, "account_id": tool},
+        {"provider": KEY_PROVIDER, "method": "api_key", "api_key": other, "account_id": own},
         {"provider": TOOL, "method": "browser"},
     ):
         assert hub.refused("POST", "/sign-ins", json=body)["code"] == "permission_denied"
+    again = {"provider": TOOL, "method": "browser"}
+    assert (
+        hub.refused("POST", "/sign-ins", json={**again, "account_id": theirs})["code"] == "account_not_found"
+    )
 
     assert hub.row(key).secret_sealed == before
-    again = {"provider": TOOL, "method": "browser", "account_id": tool}
-    assert hub.call("POST", "/sign-ins", status=201, json=again)["state"] == "starting"
+    assert hub.call("POST", "/sign-ins", status=201, json={**again, "account_id": own})["state"] == "starting"

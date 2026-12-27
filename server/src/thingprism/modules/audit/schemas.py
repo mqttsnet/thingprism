@@ -11,6 +11,7 @@ class AuditGroup(enum.StrEnum):
     """Filters on the audit page; an action's group is the part before the dot."""
 
     MEMBER = "member"
+    TEAM = "team"
     ACCOUNT = "account"
     POOL = "pool"
     INSTANCE = "instance"
@@ -35,6 +36,11 @@ ACTION_LABELS: dict[str, str] = {
     "member.joined": "加入工作区",
     "member.role_changed": "修改角色",
     "member.removed": "移出成员",
+    "member.left": "离开工作区",
+    "team.shared": "共享给成员",
+    "team.unshared": "收回共享",
+    "team.limit_changed": "修改成员用量上限",
+    "team.seats_changed": "修改席位",
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",

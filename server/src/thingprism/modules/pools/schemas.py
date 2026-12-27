@@ -110,16 +110,6 @@ class PoolEventOut(BaseModel):
     trace_id: str | None
 
 
-class PoolGrantIn(BaseModel):
-    user_id: uuid.UUID
-    monthly_tokens: int | None = Field(default=None, ge=0)
-    """``None``: no limit."""
-
-
-class PoolGrantOut(PoolGrantIn):
-    pool_id: uuid.UUID
-
-
 @dataclass(frozen=True, slots=True)
 class ActiveUse:
     """A window that runs with an account of a pool right now."""

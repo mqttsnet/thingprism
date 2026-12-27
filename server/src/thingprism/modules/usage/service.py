@@ -19,17 +19,23 @@ from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import ColumnElement, Select, delete, func, select
+from sqlalchemy import ColumnElement, Select, case, delete, func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from thingprism.core import live, live_rows
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.schemas import TokenCount
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.devices import service as devices
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from .limits import limits, save_settings, set_limit, settings_of, tell, used
+from .limits import reached as limit_reached
 from .models import UsageRecord
-from .schemas import MemberUsage, UsageBefore, UsageOut, UsagePoint, UsageReport, UsageRow
+from .schemas import UsageBefore, UsageOut, UsagePoint, UsageReport, UsageRow
+from .team import Spent, spent, together
 
 QUARTER = 900
 KEEP = timedelta(days=400)
@@ -92,6 +98,7 @@ def _fill(row: UsageRecord, report: UsageReport) -> None:
     row.conversation_id = report.conversation_id[:200]
     row.at = report.at
     row.slot = int(report.at.timestamp()) // QUARTER
+    row.duration_ms = report.duration_ms
     row.known = tokens is not None
     count = tokens or TokenCount()
     row.input, row.cache_read, row.cache_write = count.input, count.cache_read, count.cache_write
@@ -172,7 +179,37 @@ _SUMS = (
 )
 
 
-BREAKDOWNS = (UsageRecord.account_id, UsageRecord.project, UsageRecord.model, UsageRecord.device_id)
+BREAKDOWNS = (UsageRecord.account_id, UsageRecord.model, UsageRecord.device_id)
+
+
+@dataclass(frozen=True, slots=True)
+class Hidden:
+    """What a member is not to know of: accounts and computers that belong to somebody else."""
+
+    accounts: frozenset[uuid.UUID] = frozenset()
+    devices: frozenset[uuid.UUID] = frozenset()
+    projects_but_of: uuid.UUID | None = None
+    """Only this member's folders are named; what others did counts without one. ``None``: name all."""
+
+    def conditions(self) -> list[ColumnElement[bool]]:
+        columns = (UsageRecord.account_id, self.accounts), (UsageRecord.device_id, self.devices)
+        return [or_(column.is_(None), column.not_in(ids)) for column, ids in columns if ids]
+
+    def project(self) -> ColumnElement[str]:
+        if self.projects_but_of is None:
+            return UsageRecord.project.label("project")
+        own = or_(UsageRecord.user_id.is_(None), UsageRecord.user_id == self.projects_but_of)
+        return case((own, UsageRecord.project), else_="").label("project")
+
+
+def hidden_from(session: Session, ctx: WorkspaceContext) -> Hidden:
+    """What this member is not to find in any sum or breakdown."""
+    alone = len(workspace.member_ids(session, ctx.workspace_id)) == 1
+    return Hidden(
+        accounts=frozenset(accounts.hidden_from(session, ctx)),
+        devices=frozenset(d.id for d in devices.listing(session, ctx) if not d.mine),
+        projects_but_of=None if alone else ctx.user.id,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,31 +227,34 @@ class Since:
     requests: int
 
 
-def since(session: Session, ctx: WorkspaceContext, start: datetime) -> Since:
+def since(session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidden) -> Since:
     """Everything from ``start`` until now, in two numbers."""
     tokens, requests = session.execute(
-        select(func.coalesce(func.sum(UsageRecord.total), 0), func.count()).where(*_from(ctx, start))
+        select(func.coalesce(func.sum(UsageRecord.total), 0), func.count()).where(*_from(ctx, start, hidden))
     ).one()
     return Since(tokens=int(tokens), requests=requests)
 
 
-def by_window(session: Session, ctx: WorkspaceContext, start: datetime) -> dict[uuid.UUID, int]:
+def by_window(
+    session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidden
+) -> dict[uuid.UUID, int]:
     """Window -> its tokens since ``start``."""
     rows = session.execute(
         select(UsageRecord.instance_id, func.sum(UsageRecord.total))
-        .where(*_from(ctx, start), UsageRecord.instance_id.is_not(None))
+        .where(*_from(ctx, start, hidden), UsageRecord.instance_id.is_not(None))
         .group_by(UsageRecord.instance_id)
     )
     return {window: int(tokens) for window, tokens in rows if window is not None}
 
 
-def _from(ctx: WorkspaceContext, start: datetime) -> list[ColumnElement[bool]]:
+def _from(ctx: WorkspaceContext, start: datetime, hidden: Hidden) -> list[ColumnElement[bool]]:
     return [
         UsageRecord.workspace_id == ctx.workspace_id,
         UsageRecord.superseded.is_(False),
         # The slot is what the index knows; the moment is what was asked for.
         UsageRecord.slot >= int(start.timestamp()) // QUARTER,
         UsageRecord.at >= start,
+        *hidden.conditions(),
     ]
 
 
@@ -238,6 +278,7 @@ def report(
     days: int,
     tz: ZoneInfo,
     names: Names,
+    hidden: Hidden = Hidden(),
     account_id: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> UsageOut:
@@ -246,7 +287,11 @@ def report(
     bars = _bars(days, now.astimezone(tz).date(), tz)
     first = int(bars[0][0].timestamp()) // QUARTER
 
-    counted = [UsageRecord.workspace_id == workspace_id, UsageRecord.superseded.is_(False)]
+    counted = [
+        UsageRecord.workspace_id == workspace_id,
+        UsageRecord.superseded.is_(False),
+        *hidden.conditions(),
+    ]
     if account_id is not None:
         counted.append(UsageRecord.account_id == account_id)
 
@@ -264,7 +309,7 @@ def report(
         series.add(row)
         hours.add(row)
 
-    found = session.execute(query(*BREAKDOWNS, UsageRecord.provider)).all()
+    found = session.execute(query(*BREAKDOWNS, hidden.project(), UsageRecord.provider)).all()
 
     def rows(column: InstrumentedAttribute[Any], name: Any) -> list[UsageRow]:
         return _rows(found, column.key, name)
@@ -388,35 +433,22 @@ def _hours(now: datetime, tz: ZoneInfo) -> list[tuple[datetime, str]]:
     return [(h, f"{h:%H:%M}") for h in hours if h.astimezone(UTC) <= now]
 
 
-def tokens_this_month(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[uuid.UUID, int]:
-    """Each member's tokens in this calendar month (UTC)."""
-    start = datetime(now.year, now.month, 1, tzinfo=UTC)
-    rows = session.execute(
-        select(UsageRecord.user_id, func.sum(UsageRecord.total))
-        .where(
-            UsageRecord.workspace_id == workspace_id,
-            UsageRecord.slot >= int(start.timestamp()) // QUARTER,
-            UsageRecord.superseded.is_(False),
-            UsageRecord.user_id.is_not(None),
-        )
-        .group_by(UsageRecord.user_id)
-    )
-    return {user_id: int(total or 0) for user_id, total in rows if user_id is not None}
-
-
-def by_member(session: Session, workspace_id: uuid.UUID) -> list[MemberUsage]:
-    used = tokens_this_month(session, workspace_id, utcnow())
-    return [MemberUsage(user_id=u, tokens=n) for u, n in sorted(used.items(), key=lambda i: -i[1])]
-
-
-def export(session: Session, workspace_id: uuid.UUID, *, days: int, tz: ZoneInfo, names: Names) -> str:
+def export(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    days: int,
+    tz: ZoneInfo,
+    names: Names,
+    hidden: Hidden = Hidden(),
+) -> str:
     """A CSV: one line per day, account, project and model, days in the reader's zone."""
     start = _bars(max(days, 2), utcnow().astimezone(tz).date(), tz)[0][0]
     columns = (
         UsageRecord.slot,
         UsageRecord.account_id,
         UsageRecord.provider,
-        UsageRecord.project,
+        hidden.project(),
         UsageRecord.model,
     )
     found = session.execute(
@@ -425,6 +457,7 @@ def export(session: Session, workspace_id: uuid.UUID, *, days: int, tz: ZoneInfo
             UsageRecord.workspace_id == workspace_id,
             UsageRecord.slot >= int(start.timestamp()) // QUARTER,
             UsageRecord.superseded.is_(False),
+            *hidden.conditions(),
         )
         .group_by(*columns)
     )
@@ -442,11 +475,11 @@ def export(session: Session, workspace_id: uuid.UUID, *, days: int, tz: ZoneInfo
         t = s.tokens()
         reasoning = "" if t.reasoning is None else t.reasoning
         counts = (t.input, t.cache_read, t.cache_write, t.output, reasoning, t.total)
-        writer.writerow((*map(_cell, key), s.requests, s.unknown, *counts))
+        writer.writerow((*map(cell, key), s.requests, s.unknown, *counts))
     return "\ufeff" + out.getvalue()
 
 
-def _cell(text: str) -> str:
+def cell(text: str) -> str:
     return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
 
 
@@ -485,3 +518,30 @@ class _Pace:
 
 
 live_rows.follow_with(UsageRecord, _Pace())
+
+
+__all__ = [
+    "Hidden",
+    "Names",
+    "Since",
+    "Spent",
+    "by_window",
+    "cell",
+    "export",
+    "forget_old",
+    "hidden_from",
+    "limit_reached",
+    "limits",
+    "midnight",
+    "record",
+    "report",
+    "save_settings",
+    "set_limit",
+    "settings_of",
+    "since",
+    "spent",
+    "tell",
+    "together",
+    "used",
+    "zone",
+]

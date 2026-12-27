@@ -19,7 +19,6 @@ from thingprism.modules.pools import ports, service
 from thingprism.modules.pools.policy import MIN_STAY
 from thingprism.modules.pools.schemas import ActiveUse
 
-from .conftest import add_member, login_as
 from .hub import KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
 
 
@@ -409,54 +408,6 @@ def test_an_account_that_was_left_comes_back_when_it_has_recovered(hub: Hub, win
 
 
 # ---------------------------------------------------------------- who may use it
-
-
-def test_members_use_only_the_pools_granted_to_them(hub: Hub) -> None:
-    from thingprism.core.errors import Forbidden
-    from thingprism.modules.usage import service as usage
-    from thingprism.modules.workspace import service as workspace
-
-    first = make(hub, [hub.account("甲")])
-    make(hub, [hub.account("乙")], name="别的")
-    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
-    people = {m["email"]: m["user_id"] for m in hub.call("GET", "/members")}
-    user = people["member@example.com"]
-    grant = [{"user_id": user, "monthly_tokens": 1000}]
-    assert hub.call("PUT", f"/pools/{first['id']}/grants", json=grant) == [
-        {**grant[0], "pool_id": first["id"]}
-    ]
-    stranger = [{"user_id": str(uuid.uuid4())}]
-    assert hub.refused("PUT", f"/pools/{first['id']}/grants", json=stranger)["code"] == "pool_grant_stranger"
-
-    def require(pool_id: str) -> str | None:
-        with hub.session() as session:
-            ctx = workspace.member_context(session, hub.ws, uuid.UUID(user))
-            assert ctx is not None
-            try:
-                service.require_use(session, ctx, uuid.UUID(pool_id))
-            except Forbidden as exc:
-                return exc.code
-        return None
-
-    assert require(first["id"]) is None
-    with hub.session() as session:
-        from thingprism.core.schemas import TokenCount
-        from thingprism.modules.usage.schemas import UsageReport
-
-        spent = UsageReport(
-            source="gateway",
-            provider=TOOL,
-            external_id="r1",
-            user_id=uuid.UUID(user),
-            at=utcnow(),
-            tokens=TokenCount.of(input=900, output=100),
-        )
-        usage.record(session, hub.ws, [spent])
-    assert require(first["id"]) == "pool_limit_reached"
-
-    login_as(hub.client, "member@example.com")
-    assert [p["name"] for p in hub.call("GET", "/pools")] == ["主力池"]
-    assert hub.refused("PATCH", f"/pools/{first['id']}", json={"name": "x"})["code"] == "permission_denied"
 
 
 def test_switching_by_hand_is_written_down_too(hub: Hub, windows: FakeWindows) -> None:

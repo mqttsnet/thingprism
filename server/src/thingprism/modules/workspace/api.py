@@ -28,6 +28,7 @@ from .schemas import (
     InvitationInfo,
     InvitationOut,
     MemberOut,
+    MemberRemoved,
     MemberUpdate,
     PermissionOut,
     Role,
@@ -174,9 +175,16 @@ def update_member(user_id: uuid.UUID, body: MemberUpdate, ctx: Admin, session: D
     return service.update_member_role(session, ctx, user_id, body.role)
 
 
-@router.delete("/workspaces/{workspace_id}/members/{user_id}", status_code=204, operation_id="removeMember")
-def remove_member(user_id: uuid.UUID, ctx: Admin, session: DB) -> None:
-    service.remove_member(session, ctx, user_id)
+@router.delete("/workspaces/{workspace_id}/members/{user_id}", operation_id="removeMember")
+def remove_member(user_id: uuid.UUID, ctx: Admin, session: DB) -> MemberRemoved:
+    """Takes back keys, shares and sign-ins at once; cannot be undone. Their own accounts, computers and
+    files are not touched. The answer lists what an admin still has to do at the vendors."""
+    return MemberRemoved(left_to_do=service.remove_member(session, ctx, user_id))
+
+
+@router.post("/workspaces/{workspace_id}/leave", status_code=204, operation_id="leaveWorkspace")
+def leave_workspace(ctx: Viewer, session: DB) -> None:
+    service.leave(session, ctx)
 
 
 @router.get("/workspaces/{workspace_id}/invitations", operation_id="listInvitations")

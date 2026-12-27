@@ -197,17 +197,6 @@ def test_the_export_is_a_table_of_days(hub: Hub) -> None:
     assert rows[0]["unknown_requests"] == "1"
 
 
-def test_members_have_their_own_sum_of_the_month(hub: Hub) -> None:
-    person = uuid.uuid4()
-    start = datetime(NOON.year, NOON.month, 1, tzinfo=UTC)
-    take(
-        hub,
-        report("a", user_id=person, at=start),
-        report("b", user_id=person, at=start - timedelta(minutes=1)),
-    )
-    assert hub.call("GET", "/usage/members") == [{"user_id": str(person), "tokens": 100}]
-
-
 def test_a_month_of_200_000_records_is_added_up_quickly(hub: Hub) -> None:
     accounts = [hub.account(f"账号 {n}") for n in range(8)]
     start = NOON - timedelta(days=29)

@@ -5,7 +5,7 @@ every query in other modules filters by ``ctx.workspace_id`` (rule R6).
 """
 
 import uuid
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
@@ -27,6 +27,7 @@ from thingprism.modules.identity.schemas import (
     RegistrationSettings,
     UserOut,
 )
+from thingprism.modules.sharing.schemas import ShareRef
 
 from . import permissions
 from .models import Invitation, Membership, Workspace, WorkspaceDefaults
@@ -42,6 +43,7 @@ from .schemas import (
     InvitationCreated,
     InvitationInfo,
     InvitationOut,
+    LeftToDo,
     MemberOut,
     Role,
     SetupIn,
@@ -389,25 +391,59 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     return out
 
 
-def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
-    """Remove someone from the workspace."""
+JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uuid.UUID | None], None]
+RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
+_joined: list[JoinedHandler] = []
+_removed: list[RemovedHandler] = []
+
+
+def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
+    """``handler(session, workspace_id, user_id, shares, inviter_id)`` when somebody accepts an invitation:
+    ``shares`` is what the invitation promised them."""
+    _joined.append(handler)
+    return handler
+
+
+def on_member_removed(handler: RemovedHandler) -> RemovedHandler:
+    """``handler(session, workspace_id, user_id)`` when somebody is removed or leaves, in that transaction:
+    every module takes back what it gave them. It returns what only an admin can still do, somewhere else.
+    When one fails, the member stays: half a removal would be believed to be a whole one. The modules that
+    build on others are asked first."""
+    _removed.insert(0, handler)
+    return handler
+
+
+def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> list[LeftToDo]:
+    """Remove someone from the workspace. Returns what is left for an admin to do."""
     member = _membership(session, ctx, user_id)
     if not _can_manage(ctx, member.role):
         raise Forbidden("只有所有者可以移出管理员和所有者", code="role_not_allowed")
+    return _take_out(session, ctx, member, "member.removed")
+
+
+def leave(session: Session, ctx: WorkspaceContext) -> None:
+    """A member goes by themselves. Everything they were given is taken back in the same way."""
+    _take_out(session, ctx, _membership(session, ctx, ctx.user.id), "member.left")
+
+
+def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, action: str) -> list[LeftToDo]:
+    user_id = member.user_id
     if member.role == Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者", code="last_owner")
     names = identity.display_names(session, [user_id])
+    left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
     session.flush()
     audit.record(
         session,
         ctx,
-        "member.removed",
+        action,
         target_type="member",
         target_id=user_id,
         target_label=names.get(user_id, ""),
         details={"role": member.role.value},
     )
+    return left
 
 
 # ---------------------------------------------------------------- invitations
@@ -448,6 +484,7 @@ def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationC
         token_digest=token_digest(token),
         email=identity.normalize_email(data.email) if data.email else None,
         note=data.note.strip(),
+        shares=[s.model_dump(mode="json") for s in data.shares],
         created_by=ctx.user.id,
         expires_at=utcnow() + timedelta(days=data.days),
     )
@@ -562,6 +599,9 @@ def accept_invitation(
     invitation.accepted_at = utcnow()
     invitation.accepted_by = user.id
     session.flush()
+    promised = [ShareRef.model_validate(s) for s in invitation.shares]
+    for handler in _joined:
+        handler(session, invitation.workspace_id, user.id, promised, invitation.created_by)
     joined = context(session, invitation.workspace_id, user, invitation.role)
     audit.record(
         session,

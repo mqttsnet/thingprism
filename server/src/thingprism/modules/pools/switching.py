@@ -24,7 +24,8 @@ from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy
-from .deciding import get, member_rows, members_of, rules_of
+from .access import visible
+from .deciding import member_rows, members_of, rules_of
 from .models import Pool, PoolEvent, PoolSuggestion
 from .policy import Change, Stuck
 from .ports import windows
@@ -145,6 +146,7 @@ def _suggest(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Cha
         link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=pool.id,
         level="warning",
+        owner_id=pool.owner_id,
     )
 
 
@@ -168,6 +170,7 @@ def _tell(session: Session, pool: Pool, account_id: uuid.UUID, why: Reason) -> N
         ref_id=account_id,
         level="warning",
         quiet_for=TELL_AGAIN,
+        owner_id=pool.owner_id,
     )
 
 
@@ -183,6 +186,7 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
         ref_id=pool.id,
         level="error",
         quiet_for=TELL_AGAIN,
+        owner_id=pool.owner_id,
     )
     if told:
         event(
@@ -201,7 +205,7 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
 
 
 def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: bool) -> None:
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     row = session.get(PoolSuggestion, pool.id)
     if row is None or row.declined_at is not None:
         raise NotFound("这个建议已经过去了", code="pool_suggestion_gone")
@@ -293,6 +297,7 @@ def record_switch(
             detail=reason,
             link=f"/w/{workspace_id}/pools?id={pool.id}",
             ref_id=pool.id,
+            owner_id=pool.owner_id,
         )
 
 

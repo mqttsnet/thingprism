@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.core.trace import LogArea, LogLevel
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission
 
@@ -30,7 +31,8 @@ LOOK_EVERY = 1.0
 
 def _hidden(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
     """Computers of other members, which this one may not look into."""
-    return {d.id for d in devices.listing(session, ctx)} - devices.usable_by(session, ctx)
+    others = {d.id for d in devices.listing(session, ctx)} - devices.usable_by(session, ctx)
+    return others | accounts.hidden_from(session, ctx)
 
 
 @router.get("/logs", operation_id="listLogs")

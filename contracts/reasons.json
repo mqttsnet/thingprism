@@ -61,6 +61,10 @@
     "params": [],
     "text": "账号不存在"
   },
+  "account_not_shared": {
+    "params": [],
+    "text": "这个账号没有共享给你"
+  },
   "account_paused": {
     "params": [],
     "text": "已停用"
@@ -384,6 +388,10 @@
     ],
     "text": "这台电脑上现有的登录已经是「{name}」"
   },
+  "existing_of_somebody_else": {
+    "params": [],
+    "text": "这台电脑上现有的登录是别人在用"
+  },
   "exit_unknown": {
     "params": [],
     "text": "代理能用，但没有查到出口在哪里"
@@ -705,6 +713,10 @@
     "params": [],
     "text": "在技能 · MCP 页面里测试它"
   },
+  "hint/member_limit_reached": {
+    "params": [],
+    "text": "请管理员提高你的上限，或者等到下个月"
+  },
   "hint/needs_login": {
     "params": [],
     "text": "重新登录这个账号"
@@ -744,14 +756,6 @@
   "hint/pool_empty": {
     "params": [],
     "text": "先往号池里加账号"
-  },
-  "hint/pool_limit_reached": {
-    "params": [],
-    "text": "下个月会重新计算，或者请管理员提高上限"
-  },
-  "hint/pool_not_granted": {
-    "params": [],
-    "text": "请管理员把这个号池授权给你"
   },
   "hint/port_busy": {
     "params": [],
@@ -1186,6 +1190,10 @@
     "params": [],
     "text": "这个工作区最多 … 位成员，已经满了。请联系工作区管理员"
   },
+  "member_limit_reached": {
+    "params": [],
+    "text": "这个月的用量到上限了，下个月 1 日恢复"
+  },
   "member_not_found": {
     "params": [],
     "text": "成员不存在"
@@ -1260,11 +1268,34 @@
     ],
     "text": "最早 {at} 恢复"
   },
+  "note_limit_near": {
+    "params": [
+      "percent"
+    ],
+    "text": "你这个月用了 {percent}% 的用量"
+  },
+  "note_limit_reached": {
+    "params": [],
+    "text": "你这个月的用量用完了"
+  },
   "note_member_joined": {
     "params": [
       "name"
     ],
     "text": "{name} 通过邀请加入了工作区"
+  },
+  "note_member_near": {
+    "params": [
+      "name",
+      "percent"
+    ],
+    "text": "{name} 这个月用了 {percent}% 的用量"
+  },
+  "note_member_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "{name} 这个月的用量用完了"
   },
   "note_pool_stuck": {
     "params": [
@@ -1517,14 +1548,6 @@
     "params": [],
     "text": "这次换号不能再换回去"
   },
-  "pool_grant_stranger": {
-    "params": [],
-    "text": "只能授权给这个工作区的成员"
-  },
-  "pool_limit_reached": {
-    "params": [],
-    "text": "你这个月的用量已经到上限"
-  },
   "pool_member_twice": {
     "params": [],
     "text": "同一个账号写了两次"
@@ -1541,10 +1564,6 @@
     "params": [],
     "text": "号池不存在"
   },
-  "pool_not_granted": {
-    "params": [],
-    "text": "这个号池没有授权给你"
-  },
   "pool_other_provider": {
     "params": [],
     "text": "这个号池放的是另一种工具的账号"
@@ -1552,10 +1571,6 @@
   "pool_other_tool": {
     "params": [],
     "text": "这个号池里不是这个工具的账号"
-  },
-  "pool_personal_account": {
-    "params": [],
-    "text": "这一家只允许本人使用，不能放进授权给别人的号池"
   },
   "pool_provider_unsupported": {
     "params": [],
@@ -1754,6 +1769,42 @@
     "params": [],
     "text": "同一个对话接着用"
   },
+  "seat_left_at_vendor": {
+    "params": [
+      "name",
+      "vendor"
+    ],
+    "text": "到 {vendor} 的管理后台移除「{name}」里的这个席位，我们不能代你操作"
+  },
+  "seat_needs_subscription": {
+    "params": [],
+    "text": "API Key 不分席位，放进号池再共享就行"
+  },
+  "seat_not_yours": {
+    "params": [],
+    "text": "这个席位没有给你"
+  },
+  "seat_other_vendor": {
+    "params": [],
+    "text": "这个席位是另一家的"
+  },
+  "seat_plan_gone": {
+    "params": [],
+    "text": "这个席位不存在"
+  },
+  "seats_in_use": {
+    "params": [
+      "count"
+    ],
+    "text": "已经给出去 {count} 个，先收回再减少"
+  },
+  "seats_taken": {
+    "params": [
+      "name",
+      "places"
+    ],
+    "text": "「{name}」的 {places} 个席位都给出去了"
+  },
   "session_not_found": {
     "params": [],
     "text": "这台设备已经退出登录"
@@ -1765,6 +1816,18 @@
   "share_differs": {
     "params": [],
     "text": "这个账号的另一个窗口正开着，共用设置不一样，请先关掉它"
+  },
+  "share_personal": {
+    "params": [],
+    "text": "个人的订阅账号只能自己用，不能共享；放 API Key 的号池可以"
+  },
+  "share_target_gone": {
+    "params": [],
+    "text": "要共享的东西不存在"
+  },
+  "share_viewer": {
+    "params": [],
+    "text": "只读成员不能使用账号，先把角色改成「成员」"
   },
   "sign_in.run": {
     "params": [],

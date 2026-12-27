@@ -173,6 +173,7 @@ def set_status(session: Session, row: Account, value: AccountStatus, why: Reason
         target_label=row.name,
         account_id=row.id,
         details={"reason": why.text},
+        private_to=row.owner_id,
     )
     notifications.notify_admins(
         session,
@@ -183,6 +184,7 @@ def set_status(session: Session, row: Account, value: AccountStatus, why: Reason
         link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
         ref_id=row.id,
         level="warning",
+        owner_id=row.owner_id,
     )
 
 

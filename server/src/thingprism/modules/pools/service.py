@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
@@ -22,11 +22,12 @@ from thingprism.core.trace import register_hints
 from thingprism.integrations.providers.base import ProviderKind, Use
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy, switching
-from .access import admin, granted, list_grants, personal, require_use, set_grants, shared
-from .deciding import PoolNotFound, forget_old_bindings, get, member_rows, members_of, pick, rules_of
+from .access import admin, given, open_to, require_use, visible
+from .deciding import forget_old_bindings, get, member_rows, members_of, pick, rules_of
 from .models import Pool, PoolEvent, PoolMemberRow, PoolSuggestion
 from .policy import Choice
 from .ports import Windows, connect_users, windows
@@ -48,12 +49,12 @@ __all__ = [
     "Windows",
     "connect_users",
     "forget_old_bindings",
-    "list_grants",
+    "get",
+    "open_to",
     "pick",
     "record_switch",
     "require_use",
     "review",
-    "set_grants",
 ]
 
 EVENTS_SHOWN = 200
@@ -65,8 +66,6 @@ register_hints(
         "pool_empty": ("先往号池里加账号", "open_pool"),
         "pinned_unavailable": ("取消固定，或者处理好这个账号", "open_pool"),
         "pinned_missing": ("取消固定，或者重新选一个", "open_pool"),
-        "pool_not_granted": ("请管理员把这个号池授权给你", None),
-        "pool_limit_reached": ("下个月会重新计算，或者请管理员提高上限", None),
     }
 )
 
@@ -75,22 +74,22 @@ register_hints(
 
 
 def list_pools(session: Session, ctx: WorkspaceContext) -> list[PoolOut]:
-    """The pools this member may use; admins see all."""
-    query = select(Pool).where(Pool.workspace_id == ctx.workspace_id).order_by(Pool.created_at, Pool.id)
-    if not admin(ctx):
-        query = query.where(Pool.id.in_(granted(session, ctx)))
-    return _outs(session, ctx.workspace_id, list(session.scalars(query)))
+    """This member's own pools, and those of the workspace they may use."""
+    rows = session.scalars(
+        select(Pool)
+        .where(
+            Pool.workspace_id == ctx.workspace_id, or_(Pool.owner_id.is_(None), Pool.owner_id == ctx.user.id)
+        )
+        .order_by(Pool.created_at, Pool.id)
+    ).all()
+    mine = None if admin(ctx) else given(session, ctx)
+    return _outs(
+        session, ctx.workspace_id, [p for p in rows if mine is None or p.owner_id is not None or p.id in mine]
+    )
 
 
 def pool_out(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> PoolOut:
-    return _outs(session, ctx.workspace_id, [_visible(session, ctx, pool_id)])[0]
-
-
-def _visible(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> Pool:
-    pool = get(session, ctx.workspace_id, pool_id)
-    if not admin(ctx) and pool.id not in granted(session, ctx):
-        raise PoolNotFound("号池不存在")
-    return pool
+    return _outs(session, ctx.workspace_id, [visible(session, ctx, pool_id)])[0]
 
 
 def _outs(session: Session, workspace_id: uuid.UUID, pools: Sequence[Pool]) -> list[PoolOut]:
@@ -166,7 +165,7 @@ def _suggestion_out(row: PoolSuggestion) -> PoolSuggestionOut:
 
 
 def events(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> list[PoolEventOut]:
-    pool = _visible(session, ctx, pool_id)
+    pool = visible(session, ctx, pool_id)
     rows = session.scalars(
         select(PoolEvent)
         .where(PoolEvent.pool_id == pool.id)
@@ -201,6 +200,7 @@ def create(session: Session, ctx: WorkspaceContext, data: PoolCreate) -> PoolOut
             raise Conflict("只有工作用的账号可以放进号池", code="pool_provider_unsupported")
     pool = Pool(
         workspace_id=ctx.workspace_id,
+        owner_id=ctx.user.id if data.use == "launch" else None,
         name=data.name.strip(),
         use=data.use,
         provider=data.provider if data.use == "launch" else None,
@@ -215,7 +215,7 @@ def create(session: Session, ctx: WorkspaceContext, data: PoolCreate) -> PoolOut
 
 
 def update(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, data: PoolSettings) -> PoolOut:
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     changed = _apply(pool, data)
     pool.updated_at = utcnow()
     session.flush()
@@ -233,7 +233,7 @@ def _apply(pool: Pool, data: PoolSettings) -> list[str]:
 
 def delete(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> None:
     """Dissolve a pool. Its accounts stay; windows that used it keep the account they run with."""
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     _audit(session, ctx, "pool.deleted", pool)
     session.delete(pool)
     session.flush()
@@ -243,7 +243,7 @@ def set_members(
     session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, data: Sequence[PoolMemberIn]
 ) -> PoolOut:
     """The pool's accounts in their new order. An account that was in another pool moves here."""
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     wanted = {m.account_id for m in data}
     if len(wanted) != len(data):
         raise AppError("同一个账号写了两次", code="pool_member_twice")
@@ -260,7 +260,7 @@ def set_members(
 
 
 def _put(session: Session, ctx: WorkspaceContext, pool: Pool, account_id: uuid.UUID) -> PoolMemberRow:
-    account = accounts.get(session, ctx.workspace_id, account_id)
+    account = accounts.get(session, ctx, account_id)
     rows = member_rows(session, [pool.id])[pool.id]
     _check_fits(session, ctx, pool, account, [r.account_id for r in rows if r.account_id != account_id])
     row = session.get(PoolMemberRow, account_id)
@@ -300,8 +300,6 @@ def _check_fits(
     _check_kind(pool, account.provider)
     if (why := accounts.may_use(session, ctx, account)) is not None:
         raise Forbidden.because(why)
-    if personal(account.provider) and shared(session, pool.id):
-        raise Conflict("这一家只允许本人使用，不能放进授权给别人的号池", code="pool_personal_account")
     if account.identity_key is None:
         return
     for other in accounts.rows_of(session, pool.workspace_id, others):
@@ -322,7 +320,7 @@ def _take_out(session: Session, pool: Pool, row: PoolMemberRow) -> None:
 
 def pin(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, account_id: uuid.UUID | None) -> PoolOut:
     """Always use this account; no rule moves away from it. ``None``: choose freely again."""
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     members = {r.account_id for r in member_rows(session, [pool.id])[pool.id]}
     if account_id is not None and account_id not in members:
         raise Conflict("这个账号不在号池里", code="pool_not_a_member")
@@ -341,7 +339,7 @@ def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: 
 
 def revert(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, event_id: uuid.UUID) -> PoolOut:
     """Go back to the account a switch left, and stay with it."""
-    pool = get(session, ctx.workspace_id, pool_id)
+    pool = visible(session, ctx, pool_id)
     return pin(session, ctx, pool.id, switching.go_back(session, ctx, pool, event_id))
 
 
@@ -363,6 +361,7 @@ def _audit(
         target_label=pool.name,
         account_id=account_id,
         details=details or {},
+        private_to=pool.owner_id,
     )
 
 
@@ -386,7 +385,7 @@ class _Pools:
     def join(
         self, session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, account_id: uuid.UUID
     ) -> None:
-        pool = get(session, ctx.workspace_id, pool_id)
+        pool = visible(session, ctx, pool_id)
         _put(session, ctx, pool, account_id)
         _audit(session, ctx, "pool.members_changed", pool, account_id=account_id)
 
@@ -400,8 +399,17 @@ class _Pools:
     def shared_with(self, session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
         query = select(PoolMemberRow.account_id).where(PoolMemberRow.workspace_id == ctx.workspace_id)
         if not admin(ctx):
-            query = query.where(PoolMemberRow.pool_id.in_(granted(session, ctx)))
+            query = query.where(PoolMemberRow.pool_id.in_(given(session, ctx)))
         return set(session.scalars(query))
+
+
+@workspace.on_member_removed
+def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    for pool in session.scalars(
+        select(Pool).where(Pool.workspace_id == workspace_id, Pool.owner_id == user_id)
+    ):
+        session.delete(pool)
+    session.flush()
 
 
 accounts.connect_pools(_Pools())

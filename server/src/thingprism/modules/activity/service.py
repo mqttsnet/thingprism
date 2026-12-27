@@ -26,8 +26,9 @@ def provide(sources: SourcesOf) -> SourcesOf:
 
 def activity(session: Session, ctx: WorkspaceContext, tz: str, now: datetime | None = None) -> ActivityOut:
     now = now or utcnow()
-    minute = usage.since(session, ctx, now - timedelta(minutes=1))
-    today = usage.since(session, ctx, usage.midnight(now, tz))
+    hidden = usage.hidden_from(session, ctx)
+    minute = usage.since(session, ctx, now - timedelta(minutes=1), hidden)
+    today = usage.since(session, ctx, usage.midnight(now, tz), hidden)
     return ActivityOut(
         sources=[one for sources in _sources for one in sources(session, ctx)],
         minute_tokens=minute.tokens,
@@ -37,4 +38,4 @@ def activity(session: Session, ctx: WorkspaceContext, tz: str, now: datetime | N
 
 def minute_tokens(session: Session, ctx: WorkspaceContext) -> dict[uuid.UUID, int]:
     """Window -> its tokens of the last minute."""
-    return usage.by_window(session, ctx, utcnow() - timedelta(minutes=1))
+    return usage.by_window(session, ctx, utcnow() - timedelta(minutes=1), usage.hidden_from(session, ctx))

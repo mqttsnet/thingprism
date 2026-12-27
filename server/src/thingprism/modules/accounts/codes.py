@@ -17,14 +17,14 @@ from .schemas import AccountOut, OtpCode
 def save(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, secret: str, box: SecretBox
 ) -> AccountOut:
-    row = service.get(session, ctx.workspace_id, account_id)
-    service.keep_otp(box, service.logins(session, row), secret)
+    row = service.get(session, ctx, account_id)
+    service.keep_otp(box, service.logins(session, row, ctx), secret)
     return _written(session, ctx, row, "account.otp_saved")
 
 
 def remove(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
-    row = service.get(session, ctx.workspace_id, account_id)
-    for login in service.logins(session, row):
+    row = service.get(session, ctx, account_id)
+    for login in service.logins(session, row, ctx):
         login.otp_sealed = None
     return _written(session, ctx, row, "account.otp_removed")
 
@@ -40,13 +40,13 @@ def _written(session: Session, ctx: WorkspaceContext, row: Account, action: str)
         account_id=row.id,
     )
     session.flush()
-    return service.account_out(session, row)
+    return service.account_out(session, ctx, row)
 
 
 def read(
     session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, box: SecretBox, now: float
 ) -> OtpCode:
-    row = service.get(session, ctx.workspace_id, account_id)
+    row = service.get(session, ctx, account_id)
     saved = service.otp_secret(box, row)
     if saved is None:
         raise NotFound("这个账号没有保存两步验证密钥", code="otp_missing")

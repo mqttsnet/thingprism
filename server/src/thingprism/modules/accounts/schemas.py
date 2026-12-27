@@ -224,6 +224,8 @@ class SignInCreate(BaseModel):
     """For a new account. Left out: the workspace's default proxy. ``null``: none, a direct connection."""
     device_id: uuid.UUID | None = None
     """``None``: this server's own computer."""
+    seat_id: uuid.UUID | None = None
+    """A seat of the team that was given to this member (``GET /team/mine``). It needs no other right."""
     account_id: uuid.UUID | None = None
     """Sign this account in again; with another provider of the same vendor: add that login to it."""
     api_key: str | None = Field(default=None, max_length=1000)
