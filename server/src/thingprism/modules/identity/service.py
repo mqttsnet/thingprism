@@ -12,7 +12,7 @@ from fastapi import Depends, Request, Response
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from thingprism.core import totp
+from thingprism.core import signed_in, totp
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
@@ -324,9 +324,16 @@ def end_session(session: Session, token: str) -> None:
     record = session.scalar(select(AuthSession).where(AuthSession.token_digest == token_digest(token)))
     if record is not None:
         session.delete(record)
+        signed_in.ended(session, [record.id])
 
 
 def user_for_token(session: Session, token: str) -> UserOut | None:
+    found = sign_in_for_token(session, token)
+    return found[0] if found is not None else None
+
+
+def sign_in_for_token(session: Session, token: str) -> tuple[UserOut, uuid.UUID] | None:
+    """Who is signed in with ``token``, and the ID of the session."""
     row = session.execute(
         select(User, AuthSession)
         .join(AuthSession, AuthSession.user_id == User.id)
@@ -340,7 +347,7 @@ def user_for_token(session: Session, token: str) -> UserOut | None:
         return None
     if auth.last_seen_at is None or auth.last_seen_at < now - SEEN_EVERY:
         auth.last_seen_at = now
-    return UserOut.model_validate(user)
+    return UserOut.model_validate(user), auth.id
 
 
 def set_session_cookies(response: Response, token: str, *, days: int, secure: bool) -> None:
@@ -367,10 +374,13 @@ def optional_user(request: Request, session: DB) -> UserOut | None:
 
 def current_user(request: Request, session: DB) -> UserOut:
     """FastAPI dependency: the logged-in user, or 401."""
+    checked = signed_in.now()
     token = request.cookies.get(SESSION_COOKIE)
-    user = user_for_token(session, token) if token else None
-    if user is None:
+    found = sign_in_for_token(session, token) if token else None
+    if found is None:
         raise Unauthorized("请先登录")
+    user, sign_in = found
+    signed_in.remember(request, sign_in, checked)
     return user
 
 
@@ -914,7 +924,7 @@ def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: User
         changes["status"] = data.status.value
         user.status = data.status
         if data.status == UserStatus.DISABLED:
-            session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+            _end_sessions(session, user.id, keep_token=None)
     if data.display_name is not None and data.display_name.strip() != user.display_name:
         changes["display_name"] = data.display_name.strip()
         user.display_name = data.display_name.strip()
@@ -963,7 +973,7 @@ def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password:
     user = _user(session, user_id)
     _check_manage(actor, user)
     user.password_hash = hash_password(password)
-    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _end_sessions(session, user.id, keep_token=None)
     _admin_event(session, "admin.password_reset", actor, user)
     session.flush()
 
@@ -975,7 +985,7 @@ def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
     if user.id == actor.id:
         raise Forbidden("不能在这里重置自己的两步验证，请到「账号安全」页操作", code="cannot_reset_own_mfa")
     _remove_mfa(session, user)
-    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _end_sessions(session, user.id, keep_token=None)
     _admin_event(session, "admin.mfa_reset", actor, user)
     session.flush()
 
@@ -987,7 +997,7 @@ def reset_mfa_by_email(session: Session, email: str) -> bool:
     if user is None:
         return False
     _remove_mfa(session, user)
-    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _end_sessions(session, user.id, keep_token=None)
     _cli_event(session, "admin.mfa_reset", user)
     session.flush()
     return True
@@ -1010,7 +1020,7 @@ def reset_password(session: Session, email: str, password: str) -> UserOut:
     activated = user.status != UserStatus.ACTIVE
     user.password_hash = hash_password(password)
     user.status = UserStatus.ACTIVE
-    session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    _end_sessions(session, user.id, keep_token=None)
     _cli_event(session, "admin.password_reset", user, status="active" if activated else None)
     session.flush()
     return UserOut.model_validate(user)
@@ -1288,6 +1298,7 @@ def revoke_session(session: Session, user: UserOut, session_id: uuid.UUID) -> No
         raise NotFound("这台设备已经退出登录", code="session_not_found")
     details = {"session": str(row.id), "user_agent": row.user_agent, "ip": row.ip}
     session.delete(row)
+    signed_in.ended(session, [row.id])
     _own_event(session, "auth.session_revoked", user, details=details)
     session.flush()
 
@@ -1302,10 +1313,13 @@ def sign_out_others(session: Session, user: UserOut, current_token: str | None) 
 
 
 def _end_sessions(session: Session, user_id: uuid.UUID, *, keep_token: str | None) -> int:
-    query = delete(AuthSession).where(AuthSession.user_id == user_id)
+    query = select(AuthSession.id).where(AuthSession.user_id == user_id)
     if keep_token:
         query = query.where(AuthSession.token_digest != token_digest(keep_token))
-    return session.execute(query).rowcount  # type: ignore[attr-defined]
+    ids = list(session.scalars(query))
+    session.execute(delete(AuthSession).where(AuthSession.id.in_(ids)))
+    signed_in.ended(session, ids)
+    return len(ids)
 
 
 def _mark_current_session(session: Session, token: str | None) -> None:

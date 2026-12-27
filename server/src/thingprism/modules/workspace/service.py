@@ -14,6 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from thingprism.core import signed_in
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.live_rows import follow
@@ -205,10 +206,13 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
         workspace_id: uuid.UUID,
         user: identity.CurrentUser,
         session: DB,
+        request: Request,
     ) -> WorkspaceContext:
+        checked = signed_in.now()
         workspace, role = _membership_of(session, workspace_id, user)
         if ROLE_RANK[role] < ROLE_RANK[minimum]:
             raise PermissionDenied("你在这个工作区的角色不能做这件事")
+        signed_in.remember(request, (workspace_id, user.id), checked)
         return WorkspaceContext(
             workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
         )
@@ -376,6 +380,7 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     session.flush()
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role:
+        signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
         audit.record(
             session,
             ctx,
@@ -430,6 +435,7 @@ def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, actio
     names = identity.display_names(session, [user_id])
     left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
+    signed_in.ended(session, [(ctx.workspace_id, user_id)])
     session.flush()
     audit.record(
         session,
