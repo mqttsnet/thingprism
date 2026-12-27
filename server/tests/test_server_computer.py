@@ -5,6 +5,7 @@ every workspace has a row for that same computer, so neither a role in a workspa
 open it. The rule is tested as a rule: every kind of command, every route of the server that can lead to a
 computer, and the ways without a person."""
 
+import json
 import re
 import uuid
 from collections.abc import Iterator
@@ -18,6 +19,7 @@ from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Forbidden
+from thingprism.core.schemas import TokenCount
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device, DeviceCommand
@@ -25,6 +27,8 @@ from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.instances.schemas import InstanceCreate
 from thingprism.modules.toolkit import asking
+from thingprism.modules.usage import service as usage
+from thingprism.modules.usage.schemas import UsageReport
 from thingprism.modules.workspace.models import Membership
 from thingprism.runner.protocol import Command, Kind
 
@@ -290,6 +294,80 @@ def test_only_its_person_chooses_what_a_computer_runs(everybody: Everybody) -> N
         for method, url, body in tried:
             assert hub.refused(method, url, json=body, client=client)["code"] == "device_owner_only"
     assert laptop.commands() == []
+
+
+@pytest.fixture
+def laptop(everybody: Everybody) -> Computer:
+    """The member's own, opened to the team as far as it goes, with a sign-in that was there before."""
+    made = everybody.hub.computer("laptop", owner_id=everybody.ids["member"], embedded=False)
+    there = {"provider": TOOL, "email": "private@example.com", "plan": "Max", "identity_hint": "x"}
+    made.set(access="workspace", sign_ins=[there])
+    return made
+
+
+def test_a_sign_in_that_was_there_belongs_to_the_person_of_the_computer(
+    everybody: Everybody, laptop: Computer
+) -> None:
+    """It is their private subscription. Nobody makes an account of it for the workspace, and nobody is told
+    whose it is."""
+    hub = everybody.hub
+    body = {"provider": TOOL, "method": "existing", "device_id": str(laptop.id)}
+    for client in (hub.client, everybody.clients["owner"], everybody.clients["admin"]):
+        assert hub.refused("POST", "/sign-ins", json=body, client=client)["code"] == "device_owner_only"
+        assert hub.call("GET", "/sign-ins/existing", client=client) == []
+    assert laptop.commands() == []
+    mine = hub.call("GET", "/sign-ins/existing", client=everybody.clients["member"])
+    assert [s["email"] for s in mine] == ["private@example.com"]
+
+
+def test_opened_for_using_is_not_opened_for_accounts(everybody: Everybody) -> None:
+    hub, member = everybody.hub, everybody.clients["member"]
+    made = hub.computer("laptop", owner_id=everybody.ids["member"], embedded=False)
+    page = f"/devices/{made.id}"
+    shown = hub.call("PATCH", page, json={"access": "workspace"}, client=member)
+    assert shown["allow"] == {"view": True, "run": True, "manage": False}
+    body = {"provider": TOOL, "method": "browser", "device_id": str(made.id)}
+    admin = everybody.clients["admin"]
+    assert hub.refused("POST", "/sign-ins", json=body, client=admin)["code"] == "device_not_allowed"
+
+    yes = {"allow": {"view": True, "run": True, "manage": True}}
+    assert hub.call("PATCH", page, json=yes, client=member)["allow"]["manage"] is True
+    assert hub.call("PATCH", page, json={"access": "workspace"}, client=member)["allow"]["manage"] is True
+    assert hub.call("POST", "/sign-ins", status=201, json=body, client=admin)["state"] == "starting"
+
+
+def test_folders_of_ones_own_work_are_named_to_nobody_else(everybody: Everybody, laptop: Computer) -> None:
+    """The tools' own history also holds what somebody did without ThingPrism; it names no person."""
+    hub = everybody.hub
+    report = UsageReport(
+        source="tool",
+        provider=TOOL,
+        external_id="a",
+        at=utcnow(),
+        tokens=TokenCount.of(input=7),
+        project="~/divorce-papers",
+        device_id=laptop.id,
+    )
+    hub.with_session(lambda s: usage.record(s, hub.ws, [report]))
+    server = report.model_copy(
+        update={"external_id": "b", "project": "~/of-the-server", "device_id": everybody.computer.id}
+    )
+    hub.with_session(lambda s: usage.record(s, hub.ws, [server]))
+
+    def told(client: TestClient) -> str:
+        export = hub.call("GET", "/usage/export", client=client).text
+        return json.dumps(hub.call("GET", "/usage?days=1", client=client)) + export
+
+    for role in ("owner", "admin"):
+        assert "divorce" not in told(everybody.clients[role]) and "of-the-server" not in told(
+            everybody.clients[role]
+        )
+    assert "divorce" in told(everybody.clients["member"]) and "of-the-server" not in told(
+        everybody.clients["member"]
+    )
+    assert "of-the-server" in told(hub.client), "whoever runs the server"
+    total = hub.call("GET", "/usage?days=1", client=everybody.clients["admin"])["total"]["total"]
+    assert total == 14, "it counts all the same"
 
 
 def test_a_role_in_the_workspace_is_not_asked(everybody: Everybody) -> None:

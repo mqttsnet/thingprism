@@ -448,6 +448,9 @@ def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: 
     if data.name is not None:
         row.name = data.name.strip()
     if data.access is not None:
+        if data.access == "workspace" and row.access != "workspace" and data.allow is None:
+            # Opened is opened for using it. Accounts on it are another matter, and another yes.
+            row.allow_manage = False
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage

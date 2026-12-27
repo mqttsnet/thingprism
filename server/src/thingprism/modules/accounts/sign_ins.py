@@ -227,7 +227,10 @@ def _only_one_uses_the_original(
     device_id: uuid.UUID | None,
     row: Account | None,
 ) -> None:
-    """``existing`` uses the tool's own directory, which holds one sign-in."""
+    """``existing`` uses the tool's own directory, which holds one sign-in: that of the person whose computer
+    it is, so nobody else makes an account of it, however far the computer is opened to them."""
+    if device_id is not None:
+        devices.require_own(session, ctx, device_id)
     other = session.scalar(
         select(Account).where(
             Account.workspace_id == ctx.workspace_id,
@@ -628,14 +631,15 @@ def sweep(session: Session, now: datetime) -> None:
 
 
 def existing(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> list[ExistingSignInOut]:
-    """Sign-ins that are already on the member's computers, and the accounts that use them."""
+    """Sign-ins that are already on this member's own computers, and the accounts that use them. Whoever may
+    only use a computer is not told who its person is at the vendors."""
     used = select(Account).where(
         Account.workspace_id == ctx.workspace_id,
         Account.login_method == LoginMethod.EXISTING.value,
         Account.draft.is_(False),
     )
     known = {(r.provider, r.device_id): r.identity_id for r in session.scalars(used)}
-    mine = devices.usable_by(session, ctx)
+    mine = devices.owned_by(session, ctx)
     return [
         ExistingSignInOut(
             device_id=s.device_id,
