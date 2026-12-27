@@ -4,7 +4,7 @@
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::{texts, tray, views, window};
+use crate::{lock, texts, tray, views, window};
 
 const SETTINGS: &str = "menu:settings";
 const ABOUT: &str = "menu:about";
@@ -71,6 +71,10 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
 /// Whether it was one of ours.
 pub fn chosen(app: &AppHandle, id: &str) -> bool {
+    if lock::is_locked(app) && !matches!(id, QUIT | CLOSE) {
+        window::show(app);
+        return true;
+    }
     match id {
         SETTINGS => bring(app, "/settings/general"),
         ABOUT => bring(app, "/settings/about"),

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
 use crate::line::{Line, Trouble};
-use crate::{autostart, grants, links, server, settings, texts, tray, update, views, window};
+use crate::{autostart, grants, links, lock, server, settings, texts, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
@@ -31,6 +31,7 @@ pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
         window::leave_dock(app);
     }
     autostart::refresh(app);
+    lock::watch(app);
     let window = window::create(app, place.port, !hidden)?;
     links::setup(app);
     let (port, data_dir, log_path) = (place.port, place.data_dir.clone(), place.log_path.clone());

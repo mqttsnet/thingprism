@@ -36,7 +36,7 @@ use wry::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, 
 
 use crate::downloads::Downloads;
 use crate::line::{Line, Refusal, Trouble};
-use crate::window;
+use crate::{lock, window};
 use guard::Way;
 
 const MAIN: &str = "main";
@@ -222,6 +222,9 @@ pub async fn web_view_bounds(app: AppHandle, id: String, bounds: Bounds) -> Resu
 /// Shows one page and hides the others that are in the main window.
 #[tauri::command]
 pub async fn web_view_show(app: AppHandle, id: String) -> Result<(), String> {
+    if lock::is_locked(&app) {
+        return Err("the app is locked".to_owned());
+    }
     on_main(&app, move |_| {
         VIEWS.with_borrow_mut(|views| {
             for (other, view) in views {

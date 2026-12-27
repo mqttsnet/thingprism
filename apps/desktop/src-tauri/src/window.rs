@@ -15,8 +15,10 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use crate::downloads::Downloads;
 use crate::{settings, startup, texts, tray, views};
 
+pub const MAIN: &str = "main";
+
 pub fn main(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window("main")
+    app.get_webview_window(MAIN)
 }
 
 const KEPT: StateFlags = StateFlags::SIZE

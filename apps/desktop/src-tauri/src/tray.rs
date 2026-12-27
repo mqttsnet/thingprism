@@ -15,7 +15,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, CloseRequestApi, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::{settings, texts, window};
+use crate::{lock, settings, texts, window};
 
 const TRAY: &str = "main";
 const OPEN: &str = "shell:open";
@@ -125,7 +125,13 @@ fn menu(app: &AppHandle, content: &Content) -> tauri::Result<Menu<Wry>> {
     let mut menu = MenuBuilder::new(app)
         .item(&MenuItemBuilder::with_id(OPEN, texts.open).build(app)?)
         .separator();
-    for group in rows(content) {
+    // Whose accounts are here is nobody's business while the app is locked.
+    let groups = if lock::is_locked(app) {
+        Vec::new()
+    } else {
+        rows(content)
+    };
+    for group in groups {
         for (id, label) in group {
             let item = match id {
                 Some(id) => MenuItemBuilder::with_id(id, label).build(app)?,
@@ -240,12 +246,23 @@ pub fn tray_fill(app: AppHandle, content: Content) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         crate::menu::set(&app);
     }
-    if let Some(tray) = app.tray_by_id(TRAY) {
-        let menu = menu(&app, &content).map_err(|error| error.to_string())?;
-        tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
-    }
     *app.state::<Shown>().0.lock().unwrap() = content;
-    Ok(())
+    fill(&app).map_err(|error| error.to_string())
+}
+
+/// The menu says something else since the app was locked or opened.
+pub fn again(app: &AppHandle) {
+    if let Err(error) = fill(app) {
+        eprintln!("the tray's menu could not be made: {error}");
+    }
+}
+
+fn fill(app: &AppHandle) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY) else {
+        return Ok(());
+    };
+    let content = app.state::<Shown>().0.lock().unwrap().clone();
+    tray.set_menu(Some(menu(app, &content)?))
 }
 
 /// An error where there is no tray (some Linux desktops): the page then leaves the setting out.

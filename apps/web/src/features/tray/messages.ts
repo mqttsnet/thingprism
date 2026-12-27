@@ -2,6 +2,13 @@ import { defineMessages } from '@/shared/i18n'
 
 export default defineMessages({
   'zh-CN': {
+    lock: {
+      title: '已锁定',
+      hint: '离开了一会儿，确认是你本人再继续',
+      open: '解锁',
+      reason: '解锁 ThingPrism',
+      failed: '系统没有响应，请再试一次',
+    },
     tray: {
       open: '开着的窗口',
       start: '用号池开一个窗口',
@@ -16,6 +23,13 @@ export default defineMessages({
     },
   },
   en: {
+    lock: {
+      title: 'Locked',
+      hint: 'You were away for a while. Confirm that it is you to go on',
+      open: 'Unlock',
+      reason: 'unlock ThingPrism',
+      failed: 'The system did not answer. Please try again',
+    },
     tray: {
       open: 'Open windows',
       start: 'Open a window with a pool',

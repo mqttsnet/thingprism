@@ -6,6 +6,7 @@
 //! - `server`: the bundled server, started and stopped with the app
 //! - `startup`: from the start of the program to the first page
 //! - `window`, `downloads`: the main window, its links and what is saved from it
+//! - `lock`: covers what is shown when nobody is there
 //! - `menu`: the menu at the top of the screen (macOS)
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
 //! - `line`: what only this app may ask the server
@@ -28,6 +29,7 @@ mod grants;
 mod identity;
 mod line;
 mod links;
+mod lock;
 #[cfg(target_os = "macos")]
 mod menu;
 mod notices;
@@ -63,6 +65,7 @@ fn main() {
         .manage(links::Waiting::default())
         .manage(window::Page::default())
         .manage(tray::Shown::default())
+        .manage(lock::Hidden::default())
         .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             update::update_state,
@@ -79,6 +82,9 @@ fn main() {
             window::window_show,
             window::window_look,
             startup::window_let_in,
+            lock::lock_get,
+            lock::lock_set,
+            lock::lock_open,
             autostart::autostart_get,
             autostart::autostart_set,
             tray::tray_get,
