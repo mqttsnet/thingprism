@@ -10,7 +10,8 @@
 # The stack's network has no way to the internet. The Playwright container joins it as `e2e-runner`
 # and serves everything outside of ThingPrism there (e2e/stand-ins/): an AI service, a proxy, GitHub
 # and a mail server. Stand-ins for the official programs (server/tests/fake_tools) are mounted into
-# ThingPrism's container; the tests steer them through a folder both containers share. Personal mode
+# ThingPrism's container; the tests steer them through a folder both containers share. A second
+# container of the image is somebody's own computer, which the tests connect to the server. Personal mode
 # lets ThingPrism generate its secret key into the data volume; team mode passes THINGPRISM_SECRET_KEY.
 #
 # Usage: e2e/run.sh [image] [modes...]     e.g. e2e/run.sh thingprism:local personal team
@@ -40,7 +41,8 @@ export THINGPRISM_MAIL_FROM="ThingPrism <noreply@e2e.test>"
 # Shared with the stand-ins of the official programs; ThingPrism's user in the container is another one.
 E2E_SHARED="$(mktemp -d)"
 export E2E_SHARED
-chmod 777 "$E2E_SHARED"
+mkdir "$E2E_SHARED/computer"
+chmod 777 "$E2E_SHARED" "$E2E_SHARED/computer"
 
 compose_file() { [ "$1" = personal ] && echo "$ROOT/deploy/compose/compose.yaml" || echo "$ROOT/deploy/compose/compose.team.yaml"; }
 database() { [ "$1" = personal ] && echo sqlite || echo postgresql; }

@@ -61,3 +61,20 @@ test('a proxy that is down waits for me only when an account uses it', async ({ 
   await owner.api.post(`${ws}/proxies/check`, { ids: [id] })
   await expect(page.getByTestId('todo-count')).toHaveCount(0, { timeout: 20_000 })
 })
+
+test('a card on the screen does not cover the bell', async ({ page, owner, standIns }) => {
+  // The other tests put a card away before it is in their way; this one is about the card.
+  await page.removeLocatorHandler(page.getByRole('alertdialog'))
+  const key = newKey(standIns.ai, { models: ['gpt-e2e'] })
+  const account = await addKeyAccount(owner, '会失效的', key)
+  await open(page, owner, 'accounts')
+  await expect(page.getByTestId('account-row')).toContainText('正常')
+  standIns.ai.revoke(key)
+  await owner.api.post(`/workspaces/${owner.workspace}/accounts/${account.id}/refresh`)
+  const card = page.getByRole('alertdialog').filter({ hasText: '会失效的' })
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('notification-bell').click()
+  await expect(card).toHaveCount(0)
+  await page.getByTestId('todo-item').getByRole('button').click()
+  await expect(page.getByRole('dialog', { name: '重新登录「会失效的」' })).toBeVisible()
+})
