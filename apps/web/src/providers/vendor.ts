@@ -26,6 +26,8 @@ export interface Vendor {
   signInHints?: Partial<Record<LoginMethod, string>>
   /** What to paste back after signing in through a copied link, when it is not the address. */
   paste?: { question: string; placeholder: string }
+  /** The official page that says how its program is installed. */
+  installGuide?: string
   /** Its own words for a quota window. */
   quotaLabels?: Partial<Record<QuotaKind, { short: string; long: string }>>
   /** How its program is pointed at our gateway, when it takes more than an address and a key. */

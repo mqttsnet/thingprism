@@ -2,6 +2,7 @@ import { defineVendor } from '../vendor'
 
 export default defineVendor({
   id: 'codex',
+  installGuide: 'https://developers.openai.com/codex/cli',
   signInHints: { device_code: 'codex.deviceCode' },
   gateway: {
     name: 'Codex',

@@ -61,7 +61,7 @@ const action = computed(() => {
   >
     <template #sign>
       <span v-if="proxy" :title="t('overview.exit', { place: placeText(exit) || proxy.name })"><Flag :country="exit?.country" /></span>
-      <i v-else class="direct" :title="t('accounts.direct')" />
+      <i v-else class="direct" :title="t(account.proxy_id ? 'accounts.proxyNotShared' : 'accounts.direct')" />
     </template>
     <template #icon><Icon :name="vendorIcon(account.vendor_id)" :size="16" /></template>
     <span :class="{ 'tp-warn': warn }">{{ detail }}</span>

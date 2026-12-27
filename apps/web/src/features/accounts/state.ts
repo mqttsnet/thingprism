@@ -9,7 +9,7 @@ import { mainWindows, tightest } from './quota'
 
 /** How an account is doing, worked out from everything known about it, in one place for all pages. */
 export interface AccountState {
-  code: 'ok' | 'paused' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
+  code: 'ok' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
   tone: Tone
   /** Minutes until it can be used again. */
   minutes?: number
@@ -32,6 +32,8 @@ export const EXPIRY_WARN_DAYS = 3
 
 export function accountState(account: Account, { proxies, lowPercent, now }: StateContext): AccountState {
   if (account.status === 'paused') return { code: 'paused', tone: 'off' }
+  // Its sign-in was taken to another computer on purpose: nothing here waits for anybody.
+  if (account.status_reason?.code === 'signed_in_elsewhere') return { code: 'moved', tone: 'off' }
   if (account.status === 'needs_login') return { code: 'needs_login', tone: 'warn' }
   const proxy = account.proxy_id ? proxies.get(account.proxy_id) : undefined
   if (proxy?.state === 'down') return { code: 'proxy_down', tone: 'warn' }
@@ -46,7 +48,7 @@ export function accountState(account: Account, { proxies, lowPercent, now }: Sta
 }
 
 export function stateText(state: AccountState, account?: Pick<Account, 'status_reason'>): string {
-  if (state.code === 'unknown' && account?.status_reason) return reasonText(account.status_reason)
+  if ((state.code === 'unknown' || state.code === 'moved') && account?.status_reason) return reasonText(account.status_reason)
   return t(`accountState.${state.code}`, { count: state.minutes ?? 0 })
 }
 
@@ -59,8 +61,9 @@ const PRESSING: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 
 
 /** Whether somebody should look at it: the number on the rail and the filter 需处理. */
 export function needsAttention(account: Account, context: StateContext): boolean {
-  if (account.status === 'paused') return false
-  return PRESSING.includes(accountState(account, context).code) || expiresSoon(account, context.now)
+  const { code } = accountState(account, context)
+  if (code === 'paused' || code === 'moved') return false
+  return PRESSING.includes(code) || expiresSoon(account, context.now)
 }
 
 /** Whether work could start with it right now. */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useDevices } from '@/features/devices/api'
 import { readyDevices } from '@/features/devices/rights'
@@ -10,14 +10,20 @@ import { t } from '@/shared/i18n/text'
 import RadioList from '@/shared/ui/RadioList.vue'
 import SelectField from '@/shared/ui/SelectField.vue'
 import TextField from '@/shared/ui/TextField.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account, LoginMethod } from '../../api'
-import { methodOf, type SignInForm } from '../../signInForm'
+import { methodOf, METHOD_ICONS, otherMethods, type SignInForm } from '../../signInForm'
 import type { Provider, VendorInfo } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
+import EnvironmentLine from './EnvironmentLine.vue'
 import UseChoice from './UseChoice.vue'
+import WhereChoice from './WhereChoice.vue'
 
-/** How to sign in, and for a new account what it is called, what it is for and where it belongs. */
+/**
+ * What a new account is called, its way out and what it is for; and for every sign-in where it happens.
+ * What few people need is folded away.
+ */
 const props = defineProps<{
   /** What is signed in to now. */
   provider: Provider
@@ -33,45 +39,38 @@ const form = defineModel<SignInForm>({ required: true })
 const keyVendor = defineModel<string>('keyVendor', { default: '' })
 const color = defineModel<string>('color', { required: true })
 
-const METHOD_ICONS: Record<LoginMethod, string> = {
-  browser: 'globe',
-  link: 'copy',
-  device_code: 'cards',
-  api_key: 'key',
-  existing: 'laptop',
-  app: 'open',
-  window: 'open',
-}
-
 const pools = usePools()
 const proxies = useProxies()
 const devices = useDevices()
 
 const isKey = computed(() => props.provider.kind === 'api')
-const method = computed({ get: () => methodOf(form.value, props.provider), set: (value) => (form.value.method = value) })
-const methods = computed(() =>
-  props.provider.login_methods
-    // A seat is a person's sign-in, never a key.
-    .filter((value) => !props.seat || value !== 'api_key')
-    .map((value) => ({
+const method = computed({ get: () => methodOf(form.value, props.provider), set: (value: LoginMethod) => (form.value.method = value) })
+const byBrowser = computed(() => props.provider.login_methods.includes('browser'))
+const others = computed(() =>
+  otherMethods(props.provider, props.seat).map((value) => ({
     value,
     label: t(`signIn.method.${value}.label`),
     hint: t(`signIn.method.${value}.hint`),
     icon: METHOD_ICONS[value],
   })),
 )
+const opened = ref(false)
+const showOthers = computed(() => others.value.length > (byBrowser.value ? 0 : 1) && (!byBrowser.value || opened.value))
 const hint = computed(() => vendorExtras(props.provider.id).signInHints?.[method.value])
 
+/** A gateway takes a key from a pool; pools of tools are filled on their own page. */
 const poolOptions = computed(() => [
   { value: '', label: t('signIn.noPool') },
-  ...(pools.data.value ?? [])
-    .filter((p) => (isKey.value ? p.use === 'gateway' : p.provider === props.provider.id))
-    .map((p) => ({ value: p.id, label: p.name })),
+  ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
 ])
 const proxyOptions = computed(() => [
   { value: '', label: t('accounts.direct') },
   ...(proxies.data.value ?? []).filter((p) => p.state !== 'down').map((p) => ({ value: p.id, label: p.name })),
 ])
+const proxy = computed(() => {
+  const id = props.account ? props.account.proxy_id : form.value.proxyId
+  return id ? proxies.byId.value.get(id) : undefined
+})
 /** Asked only when there is a choice; the server takes this computer otherwise. */
 const computers = computed(() => (isKey.value ? [] : readyDevices(devices.data.value ?? [], 'manage')))
 const noComputer = computed(() => !isKey.value && devices.isSuccess.value && computers.value.length === 0)
@@ -80,12 +79,29 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
 
 <template>
   <SelectField v-if="keyVendors" v-model="keyVendor" :label="t('signIn.keyVendor')" :options="keyVendors" />
-  <TextField v-if="!account" v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')">
-    <ColorButton v-model="color" look="dot" />
-  </TextField>
+  <template v-if="!account">
+    <div class="pair">
+      <TextField v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')">
+        <ColorButton v-model="color" look="dot" />
+      </TextField>
+      <SelectField v-model="form.proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
+    </div>
+    <EnvironmentLine v-if="!isKey" :proxy="proxy" />
+    <SelectField v-if="isKey" v-model="form.poolId" :label="t('signIn.pool')" :options="poolOptions" />
+  </template>
   <UseChoice v-if="!account && !seat && !isKey && vendor?.work && vendor.chat" v-model="form.uses" :vendor="vendor" />
+  <SelectField
+    v-if="computers.length > 1"
+    v-model="device"
+    :label="t('signIn.computer')"
+    :options="computers.map((d) => ({ value: d.id, label: d.name }))"
+  />
 
-  <RadioList v-if="methods.length > 1" v-model="method" :options="methods" :label="t('signIn.how')" />
+  <WhereChoice v-if="byBrowser" v-model="form" :provider="provider" :proxy-name="proxy?.name ?? ''" />
+  <UiButton v-if="byBrowser && others.length" kind="link" :icon="opened ? 'down' : 'next'" :aria-expanded="opened" class="more" @click="opened = !opened">
+    {{ t('signIn.others') }}
+  </UiButton>
+  <RadioList v-if="showOthers" v-model="method" :options="others" :label="t('signIn.how')" :hide-label="byBrowser" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
 
   <TextField
@@ -104,17 +120,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
     type="password"
     autocomplete="off"
     mono
-  />
-
-  <div v-if="!account" class="pair">
-    <SelectField v-if="provider.use !== 'chat' && !seat" v-model="form.poolId" :label="t('signIn.pool')" :options="poolOptions" />
-    <SelectField v-model="form.proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
-  </div>
-  <SelectField
-    v-if="computers.length > 1"
-    v-model="device"
-    :label="t('signIn.computer')"
-    :options="computers.map((d) => ({ value: d.id, label: d.name }))"
+    reveal
   />
   <p v-if="noComputer" class="tp-sub tp-warn hint">{{ t('signIn.noComputer') }}</p>
 </template>
@@ -124,9 +130,13 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
   margin-top: 10px;
 }
 
+.more {
+  margin-top: 14px;
+}
+
 .pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 0 12px;
 }
 </style>

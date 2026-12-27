@@ -83,6 +83,10 @@ describe('accountState', () => {
     expect(usable(account(), context)).toBe(true)
     expect(usable(account({ status: 'paused' }), context)).toBe(false)
     expect(needsAttention(account({ status: 'paused', expires_on: '2026-12-28' }), context)).toBe(false)
+    // Taken to another computer on purpose.
+    const moved = account({ status: 'needs_login', status_reason: { code: 'signed_in_elsewhere', text: '搬走了', params: {} } })
+    expect(needsAttention(moved, context)).toBe(false)
+    expect(stateText(accountState(moved, context), moved)).toBe('搬走了')
     expect(needsAttention(account({ expires_on: '2026-12-29' }), context)).toBe(true)
     expect(needsAttention(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context)).toBe(false)
   })

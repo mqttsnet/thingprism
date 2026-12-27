@@ -8,6 +8,7 @@ import IconButton from '@/shared/ui/IconButton.vue'
 
 import type { Account } from '../api'
 import { useWindowActions } from '@/features/instances/useWindowActions'
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 
 import { useAccountActions } from '../useAccountActions'
 import { useAccountUses } from '../useAccountUses'
@@ -16,11 +17,12 @@ import { useOtp } from '../useOtp'
 /** The buttons at the end of a row: one per login, and everything else in a menu. */
 const props = defineProps<{ account: Account }>()
 
-const { canEdit } = useWorkspace()
+const { canEdit, allowed } = useWorkspace()
 const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
 const otp = useOtp()
 const windows = useWindowActions()
+const transfer = useTransferFlow()
 
 const uses = computed(() => usesOf(props.account))
 
@@ -46,6 +48,7 @@ const menu = computed<MenuAction[]>(() => {
       label: t(account.status === 'paused' ? 'accounts.action.resume' : 'accounts.action.pause'),
       run: () => void actions.togglePaused(account),
     },
+    ...(allowed('accounts.export') ? [{ key: 'export', icon: 'up2', label: t('accounts.action.export'), run: () => transfer.openExport([account.id]) }] : []),
     { key: 'remove', icon: 'trash', label: t('accounts.action.remove'), run: () => actions.remove([account]) },
   ]
 })

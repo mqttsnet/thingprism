@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 
-import { traceLog } from '@/shared/api/attempt'
+import { useDevices } from '@/features/devices/api'
+import { readyDevices } from '@/features/devices/rights'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
@@ -10,13 +11,18 @@ import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useSignInFlow } from '../../signInFlow'
+import { whereOf } from '../../signInForm'
 import { useSignInSteps } from '../../useSignInSteps'
 import { vendorName } from '../../vendors'
 import OtpBox from '../OtpBox.vue'
 import CodeStep from './CodeStep.vue'
+import FailedStep from './FailedStep.vue'
 import FormStep from './FormStep.vue'
 import LinkStep from './LinkStep.vue'
 import VendorStep from './VendorStep.vue'
+
+/** The site of a chat inside this sheet; it comes with the chat page, and only when it is needed. */
+const SignInWindow = defineAsyncComponent(() => import('@/features/chat/components/SignInWindow.vue'))
 
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
@@ -26,20 +32,24 @@ const open = computed({ get: () => flow.request !== null, set: (is) => is || flo
 const signIn = computed(() => run.current.value)
 const icon = computed(() => vendor.value?.icon ?? 'users')
 const vendorText = computed(() => (vendor.value ? vendorName(vendor.value) : ''))
+const devices = useDevices()
+const deviceId = computed(() => form.value.deviceId || readyDevices(devices.data.value ?? [], 'manage')[0]?.id || null)
+/** Signing in on a website happens in its own window, which is part of this sheet. */
+const onSite = computed(() => step.value === 'wait' && signIn.value?.method === 'window')
 
 /** Steps with a large sign in the middle have their title there. */
 const head = computed<{ title?: string; description?: string }>(() => {
   if (step.value === 'vendor') return { title: t('signIn.addTitle'), description: t('signIn.addHint') }
   if (step.value === 'link') return { title: t('signIn.link.title'), description: t('signIn.link.hint') }
   if (step.value !== 'form') return {}
-  if (account.value && renewing.value) return { title: t('signIn.again', { name: account.value.name }) }
+  if (account.value && renewing.value) return { title: t('signIn.again', { name: account.value.name }), description: t('signIn.sameEnvironment') }
   if (account.value) {
     const names = { name: account.value.name, tool: provider.value?.name ?? '' }
     return { title: t('signIn.first', names), description: t('signIn.firstHint') }
   }
   if (seatId.value) return { title: t('signIn.seatTitle', { name: form.value.name }), description: t('signIn.seatHint') }
   if (use.value === 'gateway') return { title: t('signIn.keyTitle'), description: t('signIn.keyDescription') }
-  return { title: t('signIn.addVendor', { vendor: vendorText.value }) }
+  return { title: t('signIn.addVendor', { vendor: vendorText.value }), description: t('signIn.ownEnvironment') }
 })
 
 const running = computed(() => ['wait', 'link', 'code'].includes(step.value))
@@ -47,13 +57,20 @@ const waitText = computed(() => {
   const state = signIn.value?.state
   if (state === 'starting' || state === 'checking') return t(`signIn.wait.${state}`)
   const by = signIn.value?.method ?? 'browser'
+  if (by === 'browser' && form.value.place === 'builtin') return t('signIn.wait.window')
   return t(`signIn.wait.${by === 'link' || by === 'device_code' ? 'browser' : by}`)
+})
+/** What it waits for: another sign-in that is still going on, or somebody. */
+const waitHint = computed(() => reasonText(signIn.value?.message) || (signIn.value?.state === 'waiting_browser' ? t('signIn.wait.hint') : undefined))
+const action = computed(() => {
+  const where = provider.value && whereOf(form.value, provider.value)
+  return t(where ? `signIn.where.${where}.action` : `signIn.method.${method.value}.action`)
 })
 const result = computed(() => [account.value?.name, vendorText.value].filter(Boolean).join(' · '))
 </script>
 
 <template>
-  <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="step === 'vendor' ? 600 : 440">
+  <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="onSite ? 860 : step === 'vendor' ? 600 : step === 'form' ? 540 : 440">
     <VendorStep v-if="step === 'vendor'" @vendor="go.chooseVendor" @key="go.chooseKey" />
     <FormStep
       v-else-if="step === 'form' && provider"
@@ -69,24 +86,17 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
     <template v-else-if="signIn">
       <LinkStep v-if="step === 'link'" :sign-in="signIn" :busy="run.busy.value || signIn.state === 'checking'" @paste="run.paste" />
       <CodeStep v-else-if="step === 'code'" :sign-in="signIn" :icon="icon" />
+      <SignInWindow v-else-if="onSite" :account-id="signIn.account_id" :provider="signIn.provider" />
       <Halo
         v-else-if="step === 'wait'"
         :icon="icon"
         state="running"
         :title="waitText"
-        :description="signIn.state === 'waiting_browser' ? t('signIn.wait.hint') : undefined"
+        :description="waitHint"
       >
         <UiButton v-if="signIn.url" kind="link" icon="open" @click="openExternal(signIn.url)">{{ t('signIn.wait.openHere') }}</UiButton>
       </Halo>
-      <Halo
-        v-else-if="step === 'failed'"
-        icon="warn"
-        state="bad"
-        :title="t('signIn.failed')"
-        :description="reasonText(signIn.message) || t('signIn.expired')"
-      >
-        <UiButton v-if="traceLog(signIn.trace_id)" kind="link" @click="traceLog(signIn.trace_id)?.()">{{ t('common.viewLog') }}</UiButton>
-      </Halo>
+      <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" />
       <Halo v-else icon="check" state="good" :title="t(renewing ? 'signIn.restored' : 'signIn.done')" :description="result">
         <p v-if="signIn.message" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
       </Halo>
@@ -102,7 +112,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
 
     <template v-if="step === 'form' || step === 'failed' || step === 'done'" #footer>
       <UiButton v-if="step === 'form'" kind="primary" wide :loading="run.busy.value" :disabled="!ready" @click="go.start">
-        {{ t(`signIn.method.${method}.action`) }}
+        {{ action }}
       </UiButton>
       <UiButton v-else-if="step === 'failed'" kind="primary" wide @click="run.stop()">{{ t('signIn.tryAgain') }}</UiButton>
       <UiButton v-else-if="provider" kind="primary" wide @click="go.next">{{ t('signIn.next', { tool: provider.name }) }}</UiButton>

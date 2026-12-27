@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useWorkspace } from '@/app/useWorkspace'
+import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -10,6 +12,8 @@ import { useAccountActions } from '../useAccountActions'
 const props = defineProps<{ accounts: readonly Account[] }>()
 const emit = defineEmits<{ clear: [] }>()
 const actions = useAccountActions()
+const transfer = useTransferFlow()
+const { allowed } = useWorkspace()
 
 const BUTTONS = [
   { icon: 'pool', label: 'accounts.action.pool', run: actions.setPool },
@@ -35,6 +39,9 @@ function remove() {
     <b>{{ t('accounts.selected', { count: accounts.length }) }}</b>
     <button v-for="button in BUTTONS" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
       <Icon :name="button.icon" :size="16" /><span>{{ t(button.label) }}</span>
+    </button>
+    <button v-if="allowed('accounts.export')" type="button" :title="t('accounts.action.export')" @click="transfer.openExport(accounts.map((a) => a.id), () => emit('clear'))">
+      <Icon name="up2" :size="16" /><span>{{ t('accounts.action.export') }}</span>
     </button>
     <button type="button" :title="t('accounts.action.remove')" @click="remove">
       <Icon name="trash" :size="16" /><span>{{ t('accounts.action.remove') }}</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { emptyForm, firstUses, methodOf, missing, signInBody, signInOrder, toggleUse } from './signInForm'
+import { emptyForm, firstUses, methodOf, missing, otherMethods, signInBody, signInOrder, toggleUse, whereOf } from './signInForm'
 import type { Provider } from './vendors'
 
 const provider = (fields: Partial<Provider>): Provider =>
@@ -48,6 +48,23 @@ describe('the request to sign in', () => {
     expect(body).toMatchObject({ account_id: 'a1', name: '' })
     expect(body).not.toHaveProperty('proxy_id')
     expect(body).not.toHaveProperty('color')
+  })
+
+  it('happens in a window of its own until something else is chosen', () => {
+    expect(whereOf(form, tool)).toBe('builtin')
+    expect(signInBody(form, tool)).toMatchObject({ method: 'browser', place: 'builtin', browser: null })
+    const own = { ...form, place: 'system_browser' as const, browser: 'safari' as const }
+    expect(signInBody(own, tool)).toMatchObject({ place: 'system_browser', browser: 'safari' })
+    expect(signInBody({ ...own, method: 'api_key', apiKey: 'x' }, tool)).toMatchObject({ place: null, browser: null })
+    expect(whereOf({ ...form, method: 'link' }, provider({ login_methods: ['browser', 'link'] }))).toBe('link')
+    expect(whereOf({ ...form, method: 'api_key' }, tool)).toBeNull()
+  })
+
+  it('keeps the ways without a card apart, and offers no key for a seat', () => {
+    const all = provider({ login_methods: ['browser', 'link', 'device_code', 'api_key'] })
+    expect(otherMethods(all)).toEqual(['device_code', 'api_key'])
+    expect(otherMethods(all, true)).toEqual(['device_code'])
+    expect(otherMethods(site)).toEqual(['window'])
   })
 
   it('says whose seat it is', () => {

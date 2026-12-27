@@ -1,6 +1,21 @@
 import type { Account, LoginMethod, SignInCreate } from './api'
 import type { Provider, Use, VendorInfo } from './vendors'
 
+export const BROWSERS = ['default', 'chrome', 'safari', 'edge'] as const
+
+/** 在哪里登录: the three cards people choose from first. */
+export type Where = 'builtin' | 'system_browser' | 'link'
+export const WHERE_ICONS: Record<Where, string> = { builtin: 'window', system_browser: 'globe', link: 'copy' }
+export const METHOD_ICONS: Record<LoginMethod, string> = {
+  browser: 'globe',
+  link: 'copy',
+  device_code: 'cards',
+  api_key: 'key',
+  existing: 'laptop',
+  app: 'open',
+  window: 'window',
+}
+
 /** What somebody fills in to sign in: for a new account, or for one more login of an existing one. */
 export interface SignInForm {
   uses: Record<'work' | 'chat', boolean>
@@ -8,6 +23,9 @@ export interface SignInForm {
   /** `1`…`8` or `h0`…`h359`; empty takes the one that is suggested. */
   color: string
   method: LoginMethod | ''
+  /** For the method `browser`: a window of the account's own, or the computer's browser. */
+  place: 'builtin' | 'system_browser'
+  browser: (typeof BROWSERS)[number]
   poolId: string
   proxyId: string
   deviceId: string
@@ -38,6 +56,8 @@ export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>): SignInFor
   name: '',
   color: '',
   method: '',
+  place: 'builtin',
+  browser: 'default',
   poolId: '',
   proxyId: '',
   deviceId: '',
@@ -47,7 +67,20 @@ export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>): SignInFor
 
 /** The way to sign in that is chosen, or the vendor's first one. */
 export function methodOf(form: SignInForm, provider: Provider): LoginMethod {
-  return form.method && provider.login_methods.includes(form.method) ? form.method : provider.login_methods[0]!
+  if (form.method && provider.login_methods.includes(form.method)) return form.method
+  return provider.login_methods.includes('browser') ? 'browser' : provider.login_methods[0]!
+}
+
+/** The card that is chosen; null when it is one of the other ways. */
+export function whereOf(form: SignInForm, provider: Provider): Where | null {
+  const method = methodOf(form, provider)
+  return method === 'browser' ? form.place : method === 'link' ? 'link' : null
+}
+
+/** The ways that have no card. A seat is a person's sign-in, never a key. */
+export function otherMethods(provider: Provider, seat = false): LoginMethod[] {
+  const cards: LoginMethod[] = provider.login_methods.includes('browser') ? ['browser', 'link'] : []
+  return provider.login_methods.filter((m) => !cards.includes(m) && !(seat && m === 'api_key'))
 }
 
 /** What is still missing before it can start; null when nothing is. */
@@ -62,6 +95,8 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
   return {
     provider: provider.id,
     method,
+    place: method === 'browser' ? form.place : null,
+    browser: method === 'browser' && form.place === 'system_browser' ? form.browser : null,
     device_id: provider.kind === 'api' ? null : form.deviceId || null,
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
     base_url: form.baseUrl.trim() || null,
