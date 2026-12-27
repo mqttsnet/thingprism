@@ -559,6 +559,7 @@ export const REASONS_EN: Record<string, string> = {
   token_invalid: 'The token is invalid, expired or revoked',
   token_not_found: 'This token does not exist',
   token_required: 'A personal access token is needed',
+  too_many_requests: 'Too many attempts. Try again in a few minutes',
   tool_answer: 'The answer of {tool} could not be read. See the log',
   tool_ended: '{tool} ended unexpectedly. Its output is in the log',
   tool_ended_early: 'The program ended right after it opened (exit code {exit_code}). The reason is in its window',
