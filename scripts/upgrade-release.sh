@@ -4,8 +4,8 @@
 #   1. The image behind <repository>:latest. The candidate must ship each of its migrations
 #      unchanged (compared by SHA-256 inside both images), then upgrade from it on SQLite
 #      (personal) and PostgreSQL (team).
-#   2. Every image in scripts/upgrade-from.txt, on SQLite. One the registry no longer has is
-#      skipped with a warning; network errors are retried, then fail.
+#   2. Every image in scripts/upgrade-from.txt, on both databases as well. One the registry no longer
+#      has is skipped with a warning; network errors are retried, then fail.
 #
 # Usage: scripts/upgrade-release.sh <candidate-image> [repository]
 set -euo pipefail
@@ -50,8 +50,7 @@ if [ -n "$changed" ]; then
   exit 1
 fi
 echo "ok: the candidate ships every migration of latest unchanged"
-"$DIR/upgrade.sh" "$previous" "$CANDIDATE" personal </dev/null
-"$DIR/upgrade.sh" "$previous" "$CANDIDATE" team </dev/null
+for mode in personal team; do "$DIR/upgrade.sh" "$previous" "$CANDIDATE" "$mode" </dev/null; done
 
 while read -r digest note <&3; do
   [ "$digest" = "$latest" ] && continue
@@ -66,6 +65,6 @@ while read -r digest note <&3; do
     exit 1
   fi
   echo "== ${note}"
-  "$DIR/upgrade.sh" "$image" "$CANDIDATE" personal </dev/null
+  for mode in personal team; do "$DIR/upgrade.sh" "$image" "$CANDIDATE" "$mode" </dev/null; done
 done 3< <(grep -Ev '^[[:space:]]*(#|$)' "$DIR/upgrade-from.txt")
 echo "upgrade rehearsals passed for ${CANDIDATE}"

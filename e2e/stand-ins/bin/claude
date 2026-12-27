@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in for the official program (server/tests/fake_tools), in the container of the browser tests.
+FAKE_TOOLS=/opt/stand-ins/shared
+export FAKE_TOOLS
+exec /opt/venv/bin/python /opt/stand-ins/tools/claude.py "$@"

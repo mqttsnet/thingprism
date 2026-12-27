@@ -1,25 +1,28 @@
-# Added by e2e/run.sh on top of compose.yaml / compose.team.yaml: stand-in platform sites
-# (tools/mock-platforms/) on the stack's network, and ThingPrism pointed at them.
+# Added by e2e/run.sh on top of compose.yaml / compose.team.yaml. Nothing in this stack can reach the
+# internet: whatever ThingPrism asks for is answered by the stand-ins of the test container
+# (`e2e-runner`, e2e/stand-ins/) or not at all.
 
 services:
   thingprism:
+    # The browser opens it from inside the network; the ports of an internal network are not published.
+    ports: !reset []
     environment:
-      THINGPRISM_PLATFORM_ORIGINS: >-
-        {"douyin": "http://mock-platforms:9100/douyin", "kuaishou": "http://mock-platforms:9100/kuaishou",
-        "xiaohongshu": "http://mock-platforms:9100/xiaohongshu", "xianyu": "http://mock-platforms:9100/xianyu"}
-      # Overseas platforms' official APIs: every API host of each platform maps to the stand-in.
-      THINGPRISM_OFFICIAL_ORIGINS: >-
-        {"instagram": "http://mock-platforms:9100/official/instagram", "facebook": "http://mock-platforms:9100/official/facebook",
-        "threads": "http://mock-platforms:9100/official/threads", "x": "http://mock-platforms:9100/official/x",
-        "linkedin": "http://mock-platforms:9100/official/linkedin", "tiktok": "http://mock-platforms:9100/official/tiktok",
-        "youtube": "http://mock-platforms:9100/official/youtube", "pinterest": "http://mock-platforms:9100/official/pinterest",
-        "bluesky": "http://mock-platforms:9100/official/bluesky"}
-      THINGPRISM_PROXY_CHECK_URL: http://mock-platforms:9100/ipinfo
+      THINGPRISM_PROXY_CHECK_URL: http://e2e-runner:18080/exit
+      THINGPRISM_UPDATE_URL: http://e2e-runner:18080/releases
+      # The stand-ins are in the stack's own network, which team mode does not let members reach.
+      THINGPRISM_ALLOW_PRIVATE_ADDRESSES: "true"
       # Notification mail goes out a second after the event instead of two minutes.
       THINGPRISM_NOTIFY_DELAY_SECONDS: "1"
-
-  mock-platforms:
-    image: ${THINGPRISM_IMAGE:-thingprism:local}
-    entrypoint: ["python", "/mock/server.py", "--port", "9100", "--smtp-port", "2525", "--socks-port", "1080"]
+      # There is no screen: `xterm` below is a terminal that shows nothing.
+      DISPLAY: ":0"
     volumes:
-      - ../../tools/mock-platforms:/mock:ro
+      # Stand-ins for the official programs. The tests steer them through the shared folder.
+      - ../../server/tests/fake_tools:/opt/stand-ins/tools:ro
+      - ../../e2e/stand-ins/bin/codex:/usr/local/bin/codex:ro
+      - ../../e2e/stand-ins/bin/claude:/usr/local/bin/claude:ro
+      - ../../e2e/stand-ins/bin/xterm:/usr/local/bin/xterm:ro
+      - ${E2E_SHARED:?a folder everybody may write to}:/opt/stand-ins/shared
+
+networks:
+  default:
+    internal: true

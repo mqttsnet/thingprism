@@ -1,0 +1,4 @@
+#!/bin/sh
+# A terminal without a screen: runs the script it is given, its last argument.
+for script; do :; done
+exec /bin/sh "$script" </dev/null >/dev/null 2>&1
