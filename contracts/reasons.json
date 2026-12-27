@@ -1821,6 +1821,10 @@
     "params": [],
     "text": "还没有登录"
   },
+  "no_screen": {
+    "params": [],
+    "text": "这个窗口开在自己的终端里，只能在那台电脑上看"
+  },
   "no_terminal": {
     "params": [],
     "text": "这台电脑上没有找到能用的终端"
@@ -2440,6 +2444,10 @@
   "same_conversation": {
     "params": [],
     "text": "同一个对话接着用"
+  },
+  "screen_not_reached": {
+    "params": [],
+    "text": "没有连上这个窗口的画面，请再试一次"
   },
   "seat_left_at_vendor": {
     "params": [

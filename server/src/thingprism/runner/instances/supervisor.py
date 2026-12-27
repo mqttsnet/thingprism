@@ -36,6 +36,7 @@ from thingprism.integrations.providers.base import (
 
 from ..protocol import LaunchSpec, RunState, SwitchSpec, ToolSpec
 from ..reasons import reason
+from ..screens import known as screens
 from ..terminals import Run
 from . import opening, relays
 from . import process as processes
@@ -398,6 +399,7 @@ class Supervisor:
             working_dir=spec.working_dir,
             process=process,
             relay=ready.relay,
+            screen=screens.find(self.run_folder, spec.run_id) is not None,
             started_at=since,
             resumed=spec.resume,
             conversation_id=spec.resume,

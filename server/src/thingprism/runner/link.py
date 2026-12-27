@@ -1,5 +1,6 @@
 """How a runner reaches the server: ``ServerLink``. ``HttpLink`` is the remote runner's."""
 
+import asyncio
 import base64
 import json
 import secrets
@@ -14,6 +15,8 @@ from thingprism.core.schemas import Reason
 
 from . import joining
 from .protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
+from .screens.join import join as join_screen
+from .screens.known import ScreenId
 
 DEVICE, REQUEST, TURN = "x-thingprism-device", "x-thingprism-request", "x-thingprism-turn"
 TURN_PATH, TURN_OVER = "/turn", "turn_over"
@@ -43,6 +46,10 @@ class ServerLink(Protocol):
     def answer(self, data: CommandResult) -> None: ...
 
     def happened(self, data: Happened) -> None: ...
+
+    def join(self, number: uuid.UUID, screen: ScreenId, *, watch: bool) -> None:
+        """Connect a screen to whoever wants to see it. Returns when that is over."""
+        ...
 
 
 class LinkError(Exception):
@@ -85,6 +92,7 @@ class HttpLink:
     ) -> None:
         self._key = channel.key_from(token, "runner") if device_id is not None else None
         who = {DEVICE: str(device_id)} if device_id is not None else {"Authorization": f"Bearer {token}"}
+        self._server, self._who = server, who
         self._client = _client(server, transport, headers={**who, "Content-Type": "application/json"})
         self._turn = ""
         self._lock = threading.Lock()
@@ -138,6 +146,9 @@ class HttpLink:
 
     def happened(self, data: Happened) -> None:
         self._post("/happened", data.model_dump_json())
+
+    def join(self, number: uuid.UUID, screen: ScreenId, *, watch: bool) -> None:
+        asyncio.run(join_screen(self._server, self._who, self._key, number, screen, watch=watch))
 
     def close(self) -> None:
         self._client.close()

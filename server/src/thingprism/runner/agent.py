@@ -19,7 +19,8 @@ from thingprism.core.schemas import Reason
 from .host import Host
 from .link import LinkError, ServerLink
 from .outbox import Outbox
-from .protocol import Ask, Command, CommandResult, Hello, RunState, Welcome
+from .protocol import Ask, Command, CommandResult, Hello, Kind, RunState, Welcome
+from .reasons import reason
 from .this_computer import describe_os
 
 log = logging.getLogger("thingprism.runner")
@@ -155,9 +156,23 @@ class Agent:
                 told.append(True)
             self.outbox.answer(CommandResult(id=command.id, final=final, ok=ok, result=result, reason=reason))
 
-        self.host.handle(command, reply)
+        if command.kind is Kind.SCREEN_OPEN:
+            self._show(command, reply)
+        else:
+            self.host.handle(command, reply)
         if not told:
             reply({}, ok=False)
+
+    def _show(self, command: Command, reply: Callable[..., None]) -> None:
+        """The answer goes out first: the connection lasts for as long as somebody looks."""
+        screen = self.host.screen(uuid.UUID(str(command.payload["run_id"])))
+        if screen is None:
+            why = reason("no_screen")
+            reply({"ok": False}, ok=False, reason=why)
+            return
+        reply({"ok": True})
+        number = uuid.UUID(str(command.payload["number"]))
+        self.link.join(number, screen, watch=bool(command.payload.get("watch", True)))
 
     def _send(self, stop: threading.Event) -> None:
         wait = 0.5

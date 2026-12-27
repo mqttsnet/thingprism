@@ -13,6 +13,7 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.runner.instances import scripts, shellpath, tools
 from thingprism.runner.instances.env import compose
 from thingprism.runner.instances.preparing import split_args
+from thingprism.runner.screens import terminal as in_a_terminal
 from thingprism.runner.terminals import ALL, available, choose
 
 HARD = [
@@ -255,11 +256,16 @@ def test_every_terminal_gets_the_script_as_one_piece(tmp_path: Path) -> None:
                 assert shlex.split(part)[1].rstrip('"') == str(script), terminal.id
 
 
-def test_the_first_terminal_there_is_used_and_a_removed_one_is_replaced(tmp_path: Path) -> None:
+def test_the_first_terminal_there_is_used_and_a_removed_one_is_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     computer = machine(find_command=lambda n: Path("/usr/bin") / n if n in ("konsole", "xterm") else None)
-    assert [t.id for t in available(computer)] == ["konsole", "xterm"]
+    assert [t.id for t in available(computer)] == ["konsole", "xterm", "thingprism"]
     assert choose(computer, "xterm").id == "xterm" and choose(computer, "kitty").id == "konsole"
+    # Without any there is still our own; only where that does not work is there none at all.
+    assert choose(machine(), None).id == "thingprism"
+    assert [t.id for t in available(machine("macos", app_dirs=(tmp_path,)))] == ["terminal", "thingprism"]
+    monkeypatch.setattr(in_a_terminal, "available", lambda: False)
     with pytest.raises(ToolFailed) as caught:
         choose(machine(), None)
     assert caught.value.reason.code == "no_terminal"
-    assert [t.id for t in available(machine("macos", app_dirs=(tmp_path,)))] == ["terminal"]

@@ -28,6 +28,7 @@ register_reasons(
             "To keep its files, open its menu and choose “Save to a folder”",
         ),
         "window_private": "这个窗口用的是别人自己的账号，只有本人能操作",
+        "screen_not_reached": "没有连上这个窗口的画面，请再试一次",
         "switch_by_hand": "你手动换的",
         "switch_same_account": "现在用的就是这个账号",
     }

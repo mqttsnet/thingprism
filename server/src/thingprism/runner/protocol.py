@@ -53,6 +53,8 @@ class Kind(enum.StrEnum):
     TOOLKIT_SCAN = "toolkit_scan"
     TOOLKIT_APPLY = "toolkit_apply"
     PROXY_CHECK = "proxy_check"
+    SCREEN_OPEN = "screen_open"
+    """Somebody wants to see a window: connect its screen to the server under the given number."""
     CUSTOM_CHECK = "custom_check"
     """Look for the program of a tool the user wants to add."""
     PAGE_OPEN = "page_open"
@@ -138,6 +140,7 @@ class RunState(BaseModel):
     ended_at: datetime | None = None
     exit_code: int | None = None
     working_dir: str | None = None
+    screen: bool = False
     conversation_id: str | None = None
     activity: Activity = Activity.UNKNOWN
     verified: bool = False

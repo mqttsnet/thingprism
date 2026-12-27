@@ -76,6 +76,7 @@ def out(
         terminal=row.terminal,
         share=row.share,
         state=state,
+        screen=row.screen and not theirs and state in ("running", "waiting"),
         state_since=row.state_since,
         state_reason=None if theirs else why,
         fix=fix_for(why.code) if why is not None and not theirs else None,

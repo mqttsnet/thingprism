@@ -15,7 +15,8 @@ from pathlib import Path
 from thingprism.integrations.providers.base import Machine, ToolFailed
 
 from ..reasons import reason
-from ..terminals import Run, choose, open_script
+from ..screens import known as screens
+from ..terminals import OURS, Run, choose, open_script
 from . import process as processes
 from . import scripts
 from .process import ProcessId
@@ -66,10 +67,15 @@ def in_terminal(
         working_dir=window.working_dir,
     )
     try:
-        open_script(chosen, files.script, machine, run)
+        if chosen.id == OURS.id:
+            screens.start(chosen.command(files.script, machine), window.working_dir, folder, window.run_id)
+        else:
+            open_script(chosen, files.script, machine, run)
         return _wait(files, SETTLE_SECONDS if settle is None else settle)
     except BaseException:
         files.remove()
+        if chosen.id == OURS.id:
+            screens.stop(folder, window.run_id)
         raise
 
 
@@ -127,6 +133,7 @@ def cleanup(folder: Path, run_id: str, machine: Machine) -> str | None:
     files = scripts.Files.of(folder, run_id, machine.system)
     code = scripts.read_exit(files)
     files.remove()
+    screens.stop(folder, run_id)
     return code
 
 

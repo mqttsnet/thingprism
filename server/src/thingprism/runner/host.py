@@ -41,6 +41,8 @@ from .instances.supervisor import Supervisor
 from .moving import Moves
 from .protocol import Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
 from .reasons import reason
+from .screens import known as screens
+from .screens.known import ScreenId
 from .signing import AlreadyTold, Reply, SignIns
 from .terminals import available
 from .terminals.focus import bring_to_front
@@ -373,6 +375,10 @@ class Host:
         from thingprism.integrations.proxies import device
 
         reply(device.check(command.payload))
+
+    def screen(self, run_id: uuid.UUID) -> ScreenId | None:
+        """The screen of a window that runs in a terminal of ours."""
+        return screens.find(self.profiles.run, run_id)
 
     # ------------------------------------------------------------ what happens by itself
 

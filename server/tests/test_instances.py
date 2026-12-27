@@ -125,7 +125,7 @@ def test_the_computer_and_its_tools_are_listed(world: World) -> None:
     (device,) = world.devices()
     assert device["is_this"] and device["online"] and device["route"] == "self" and device["mine"]
     assert {(t["provider"], t["mode"]) for t in device["tools"]} == {("codex", "cli"), ("claude", "cli")}
-    assert [t["id"] for t in device["terminals"]] == ["xterm"]
+    assert [t["id"] for t in device["terminals"]] == ["xterm", "thingprism"]
 
 
 @pytest.mark.parametrize("tool", ["codex", "claude"])

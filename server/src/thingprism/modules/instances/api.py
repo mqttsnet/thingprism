@@ -1,16 +1,22 @@
 """``/instances`` and ``/conversations``: windows of official tools, and what was talked about earlier."""
 
+import contextlib
 import uuid
+from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
+from fastapi.responses import StreamingResponse
 
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES
+from thingprism.core.errors import ERROR_RESPONSES, AppError
+from thingprism.core.signed_in import while_signed_in
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
+from thingprism.runner.screens.wire import Size
 
 from . import service
+from .looking import Looking
 from .schemas import (
     ConversationOut,
     InstanceCreate,
@@ -21,6 +27,7 @@ from .schemas import (
     StoppedAll,
     SwitchIn,
 )
+from .screen_schemas import ScreenEvent, ScreenInput, ScreenSize
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}",
@@ -128,3 +135,61 @@ def resume_conversation(
     """Go on with it. The answer is the window it opens in, or is open in already."""
     instance_id = service.history.resume(session, ctx, conversation_id, data or ResumeIn())
     return service.windows.read(session, ctx, instance_id)
+
+
+# ------------------------------------------------------------------ the window seen from elsewhere
+
+
+def _looking(request: Request) -> Looking:
+    """One for the app: typing goes over the line somebody looks through."""
+    if not hasattr(request.app.state, "looking"):
+        request.app.state.looking = Looking(request.app.state.session_factory)
+    return request.app.state.looking
+
+
+Views = Annotated[Looking, Depends(_looking)]
+
+
+@router.get(
+    "/instances/{instance_id}/screen",
+    operation_id="watchInstanceScreen",
+    response_class=StreamingResponse,
+    responses={200: {"model": ScreenEvent, "description": "``ScreenEvent`` as server-sent events"}},
+)
+async def watch_instance_screen(
+    ctx: User, instance_id: uuid.UUID, views: Views, request: Request
+) -> StreamingResponse:
+    """The terminal of a window: what is there to see, then what is new. It passes through, and is kept
+    nowhere. A connection that breaks is opened again and starts with a clean terminal."""
+    events = views.watch(ctx, instance_id)
+    first = await anext(events)  # what goes wrong is an answer with a reason, not a stream that ends
+
+    async def lines() -> AsyncIterator[str]:
+        yield f"retry: 1000\ndata: {first.model_dump_json(exclude_none=True)}\n\n"
+        with contextlib.suppress(AppError):
+            async for event in events:
+                yield f"data: {event.model_dump_json(exclude_none=True)}\n\n"
+
+    return StreamingResponse(
+        while_signed_in(request, lines()),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post(
+    "/instances/{instance_id}/screen/input",
+    operation_id="typeIntoInstance",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def type_into_instance(ctx: User, instance_id: uuid.UUID, data: ScreenInput, views: Views) -> None:
+    await views.type(ctx, instance_id, data)
+
+
+@router.post(
+    "/instances/{instance_id}/screen/size",
+    operation_id="resizeInstanceScreen",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def resize_instance_screen(ctx: User, instance_id: uuid.UUID, data: ScreenSize, views: Views) -> None:
+    await views.resize(ctx, instance_id, Size(cols=data.cols, rows=data.rows))

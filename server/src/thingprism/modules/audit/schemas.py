@@ -69,6 +69,7 @@ ACTION_LABELS: dict[str, str] = {
     "instance.stopped": "停止窗口",
     "instance.switched": "窗口换号",
     "instance.kept": "保留临时文件夹",
+    "instance.typed": "在窗口里输入",
     "device.paired": "添加电脑",
     "device.updated": "修改电脑",
     "device.removed": "断开电脑",

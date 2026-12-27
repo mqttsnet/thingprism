@@ -22,8 +22,10 @@ from thingprism.runner.agent import Agent, Watch
 from thingprism.runner.host import Host
 from thingprism.runner.instances.profiles import Profiles
 from thingprism.runner.protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
+from thingprism.runner.screens.known import ScreenId
 
 from . import service
+from .lines import lines
 from .models import Device
 
 log = logging.getLogger("thingprism.devices")
@@ -58,6 +60,9 @@ class DirectLink:
     def happened(self, data: Happened) -> None:
         with self._factory.begin() as session:
             service.happened(session, self._device_id, data)
+
+    def join(self, number: uuid.UUID, screen: ScreenId, *, watch: bool) -> None:
+        """Never asked for: what runs here is looked at directly (``lines.here``)."""
 
 
 def runner_folder(settings: Settings) -> Path:
@@ -95,6 +100,7 @@ class EmbeddedRunners:
         self._factory = factory
         self.host = host or Host(Profiles(runner_folder(settings)))
         self._watch = Watch(self.host)
+        lines.serve(self.host.screen)
         self._stop = threading.Event()
         self._agents: dict[uuid.UUID, threading.Thread] = {}
         self._thread = threading.Thread(target=self._run, name="this-computer", daemon=True)

@@ -50,6 +50,9 @@ from thingprism.runner.protocol import (
 from . import clocks, leaving
 from .known_tools import custom_tools
 from .known_tools import learn_custom_tools as learn_custom_tools
+from .lines import Line as Line
+from .lines import NoLine as NoLine
+from .lines import lines as lines
 from .models import Device, DeviceCommand, DeviceCustomTool
 from .reasons import reason
 from .schemas import (

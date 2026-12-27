@@ -14,6 +14,7 @@ register_reasons(
         "tool_unknown": "这个版本的 ThingPrism 不认识这个工具，请先更新",
         "mode_not_supported": "{tool} 不能用这种方式打开",
         "no_terminal": "这台电脑上没有找到能用的终端",
+        "no_screen": "这个窗口开在自己的终端里，只能在那台电脑上看",
         "terminal_not_opened": "终端没有打开，请换一个终端再试",
         "terminal_not_allowed": "系统不允许 ThingPrism 控制这个终端",
         "window_not_shown": "一直没有出现窗口，请看看终端或系统有没有在等你确认",

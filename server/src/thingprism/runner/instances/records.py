@@ -35,6 +35,8 @@ class Record(BaseModel):
     working_dir: str
     process: ProcessId
     relay: RelayId | None = None
+    screen: bool = False
+    """It runs in a terminal of ours and can be seen and used from elsewhere (``runner.screens``)."""
     started_at: datetime
     resumed: str | None = None
     conversation_id: str | None = None
@@ -57,6 +59,7 @@ class Record(BaseModel):
                 "process_started_at": self.process.started,
                 "started_at": self.started_at,
                 "working_dir": self.working_dir,
+                "screen": self.screen,
                 "conversation_id": self.conversation_id,
                 "activity": self.activity,
                 "verified": self.verified,

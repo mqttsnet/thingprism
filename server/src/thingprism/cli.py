@@ -72,6 +72,13 @@ def main(argv: list[str] | None = None) -> None:
 
     relay = commands.add_parser("relay", help="run the local proxy relays a runner started (internal)")
     relay.add_argument("--config", type=Path, required=True)
+    screen = commands.add_parser("screen", help="hold the terminal of one window (internal)")
+    screen.add_argument("--config", type=Path, required=True)
+    attach = commands.add_parser("attach", help="show a window that runs in ThingPrism in this terminal")
+    attach.add_argument("window", help="its name, or the beginning of its number")
+    attach.add_argument(
+        "--folder", type=Path, help="where the runner keeps its things (default: ~/.thingprism)"
+    )
 
     commands.add_parser("migrate", help="apply database migrations")
 
@@ -152,6 +159,14 @@ def _run(args: argparse.Namespace) -> None:
         from thingprism.integrations.proxies import relay_process
 
         sys.exit(relay_process.main(["--config", str(args.config)]))
+    elif args.command == "screen":
+        from thingprism.runner.screens import process as screen_process
+
+        screen_process.main(["--config", str(args.config)])
+    elif args.command == "attach":
+        from thingprism.runner.screens import attach as attaching
+
+        sys.exit(attaching.run((args.folder or Path.home() / ".thingprism") / "run", args.window))
     elif args.command == "migrate":
         settings = Settings()
         settings.ensure_data_dir()
