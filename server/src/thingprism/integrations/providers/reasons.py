@@ -11,6 +11,10 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "conversation_there": "那台电脑上已经有这个对话了",
+        "conversation_not_opened": "对话传过去后打不开，原来的还在，请再试一次",
+        "conversation_not_written": "对话没有写到那台电脑上，可能是空间不够；原来的还在",
+        "working_dir_too_long": "这个文件夹的路径太长，请换一个短一点的",
         "custom_command_unclear": "看不懂这条命令，请检查引号，只写程序和参数",
         "custom_not_absolute": "请写程序的名字，或者从头写完整的路径",
         "custom_bad_variable": "变量名只能有字母、数字和下划线，不能用数字开头",

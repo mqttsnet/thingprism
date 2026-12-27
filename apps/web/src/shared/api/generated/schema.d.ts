@@ -1749,6 +1749,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/conversations/{conversation_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Conversation
+         * @description Go on with it on another computer. The conversation goes there, sealed so that the server cannot read
+         *     it; the code does not. The answer is the window that opens there.
+         */
+        post: operations["moveConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/conversations/{conversation_id}/resume": {
         parameters: {
             query?: never;
@@ -6131,7 +6152,7 @@ export interface components {
          * @description What a runner can be asked to do.
          * @enum {string}
          */
-        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "sign_in_pack" | "sign_in_drop" | "sign_in_back" | "sign_in_key" | "sign_in_unpack" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "screen_open" | "custom_check" | "page_open" | "page_act" | "page_check" | "page_forget";
+        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "sign_in_pack" | "sign_in_drop" | "sign_in_back" | "sign_in_key" | "sign_in_unpack" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "conversation_expect" | "conversation_pack" | "conversation_place" | "conversation_away" | "screen_open" | "custom_check" | "page_open" | "page_act" | "page_check" | "page_forget";
         /** LastRestore */
         LastRestore: {
             /**
@@ -6463,6 +6484,18 @@ export interface components {
             enabled_at: string | null;
             /** Recovery Codes Left */
             recovery_codes_left: number;
+        };
+        /** MoveIn */
+        MoveIn: {
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Working Dir */
+            working_dir: string;
         };
         /** MoveItemOut */
         MoveItemOut: {
@@ -20411,6 +20444,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    moveConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceOut"];
                 };
             };
             /** @description Bad Request */

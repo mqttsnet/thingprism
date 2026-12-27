@@ -107,6 +107,12 @@ class Profiles:
                     found[owner["key"]] = path
         return found
 
+    def of_provider(self, kind: Kind, provider: str) -> list[Path]:
+        owners = {path: self._owner(path) for path in self.all(kind).values()}
+        return [
+            path for path, owner in owners.items() if owner is not None and owner.get("provider") == provider
+        ]
+
     def remove(self, kind: Kind, key: str) -> bool:
         """Delete a directory and nothing beyond it. False: there was none."""
         path = self.find(kind, key)

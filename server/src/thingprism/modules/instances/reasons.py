@@ -28,6 +28,8 @@ register_reasons(
             "To keep its files, open its menu and choose “Save to a folder”",
         ),
         "window_private": "这个窗口用的是别人自己的账号，只有本人能操作",
+        "conversation_is_there": "这个对话就在这台电脑上",
+        "no_account_there": "「{name}」上还没有登录 {tool} 的账号，请先在那里登录",
         "screen_not_reached": "没有连上这个窗口的画面，请再试一次",
         "switch_by_hand": "你手动换的",
         "switch_same_account": "现在用的就是这个账号",

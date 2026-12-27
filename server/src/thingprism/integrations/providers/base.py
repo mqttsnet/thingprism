@@ -437,6 +437,23 @@ class Doing:
     activity: Activity = Activity.UNKNOWN
 
 
+class Carried(Protocol):
+    """How a conversation is taken to another computer: which files are its own, and where they go."""
+
+    def find(self, home: Path, conversation: str) -> dict[str, Path]:
+        """Its files by names that mean the same on every computer. Empty: it is not here."""
+        ...
+
+    def place(self, home: Path, conversation: str, files: Mapping[str, bytes], working_dir: Path) -> None:
+        """Write them where the tool finds them from ``working_dir``. Raises ``ToolFailed`` rather than
+        replacing anything. Names and contents come from another computer."""
+        ...
+
+    def put_away(self, home: Path, conversation: str) -> None:
+        """The tool shall not find it here any more. It can be brought back by renaming it."""
+        ...
+
+
 class Conversations(Protocol):
     @property
     def tells(self) -> frozenset[Activity]:
@@ -610,6 +627,8 @@ class Provider:
     movable: Movable | None = None
     launch: Launch | None = None
     conversations: Conversations | None = None
+    carried: Carried | None = None
+    """None: its conversations stay on the computer they were led on."""
     quota: Quota | None = None
     usage: Usage | None = None
     toolkit: ToolFiles | None = None
@@ -651,6 +670,7 @@ class Provider:
             "move": self.movable is not None,
             "models": self.gateway is not None,
             "proxy": self.keeps_to_proxy,
+            "move_conversation": self.carried is not None,
             "waiting": self.conversations is not None and Activity.WAITING in self.conversations.tells,
             "finished": self.conversations is not None
             and {Activity.BUSY, Activity.IDLE} <= self.conversations.tells,

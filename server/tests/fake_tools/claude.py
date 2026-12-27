@@ -122,12 +122,12 @@ def interactive(args: list[str]) -> None:
     if sys.stdout.isatty():
         print("fake claude is here", flush=True)
     resumed = args[args.index("--resume") + 1] if "--resume" in args else None
-    slug = "".join(c if c.isalnum() else "-" for c in os.getcwd())
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in os.getcwd())
     folder = config() / "projects" / slug
     folder.mkdir(parents=True, exist_ok=True)
     number = resumed or str(uuid.uuid4())
     path = folder / f"{number}.jsonl"
-    if resumed and not list((config() / "projects").glob(f"*/{resumed}.jsonl")):
+    if resumed and not path.exists():  # only from the folder it belongs to
         print(f"No conversation found with session ID: {resumed}", file=sys.stderr)
         sys.exit(1)
     if not resumed:

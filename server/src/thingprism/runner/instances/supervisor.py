@@ -246,6 +246,10 @@ class Supervisor:
         """Whether a window works with this directory, or may."""
         return any(self._maybe_open(r) for r in self.records.all() if r.home == str(home))
 
+    def has_open(self, conversation: str) -> bool:
+        """Whether a window goes on with this conversation, or may."""
+        return any(self._maybe_open(r) for r in self.records.all() if r.conversation_id == conversation)
+
     def works_in(self, folder: Path) -> bool:
         """Whether a window is open in this folder or below it, or may be."""
         return any(

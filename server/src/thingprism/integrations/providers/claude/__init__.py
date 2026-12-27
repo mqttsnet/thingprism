@@ -5,6 +5,7 @@ from .conversations import ClaudeConversations
 from .desktop import DESKTOP
 from .isolation import ClaudeIsolation
 from .launch import ClaudeLaunch
+from .moving import ClaudeMoving
 from .quota import ClaudeQuota
 from .sign_in import ClaudeSignIn
 from .toolkit import TOOLKIT
@@ -26,6 +27,7 @@ PROVIDER = Provider(
     sign_in=ClaudeSignIn(),
     launch=ClaudeLaunch(),
     conversations=ClaudeConversations(),
+    carried=ClaudeMoving(),
     quota=ClaudeQuota(),
     usage=ClaudeUsage(),
     hosts=("claude.ai", "api.anthropic.com", "platform.claude.com"),

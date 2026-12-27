@@ -355,17 +355,54 @@
     "params": [],
     "text": "这台电脑上的 ThingPrism 比服务器旧，请先更新它"
   },
+  "conversation.move": {
+    "params": [
+      "name",
+      "to"
+    ],
+    "text": "把对话「{name}」移到「{to}」"
+  },
   "conversation_gone": {
     "params": [],
+    "text": "这台电脑上找不到这个对话"
+  },
+  "conversation_is_there": {
+    "params": [],
+    "text": "这个对话就在这台电脑上"
+  },
+  "conversation_not_found": {
+    "params": [],
     "text": "这个对话不存在"
+  },
+  "conversation_not_opened": {
+    "params": [],
+    "text": "对话传过去后打不开，原来的还在，请再试一次"
   },
   "conversation_not_shared": {
     "params": [],
     "text": "这两个账号没有共用历史，接不上之前的对话"
   },
+  "conversation_not_written": {
+    "params": [],
+    "text": "对话没有写到那台电脑上，可能是空间不够；原来的还在"
+  },
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"
+  },
+  "conversation_stays": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的对话还不能换电脑"
+  },
+  "conversation_there": {
+    "params": [],
+    "text": "那台电脑上已经有这个对话了"
+  },
+  "conversation_too_large": {
+    "params": [],
+    "text": "这个对话太大了，传不过去"
   },
   "conversation_unknown": {
     "params": [],
@@ -1880,6 +1917,13 @@
     "params": [],
     "text": "还没有登录"
   },
+  "no_account_there": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "「{name}」上还没有登录 {tool} 的账号，请先在那里登录"
+  },
   "no_screen": {
     "params": [],
     "text": "这个窗口开在自己的终端里，只能在那台电脑上看"
@@ -2777,6 +2821,10 @@
     "params": [],
     "text": "请电脑收起登录并加密"
   },
+  "step/away": {
+    "params": [],
+    "text": "原来的电脑上收起这个对话"
+  },
   "step/check": {
     "params": [],
     "text": "看看这个窗口是不是已经开着"
@@ -2792,6 +2840,10 @@
   "step/device": {
     "params": [],
     "text": "交给这台电脑上的官方程序"
+  },
+  "step/expect": {
+    "params": [],
+    "text": "看看那台电脑能不能接着做"
   },
   "step/identity": {
     "params": [],
@@ -2821,9 +2873,21 @@
     "params": [],
     "text": "用密码打开文件"
   },
+  "step/open_there": {
+    "params": [],
+    "text": "在那台电脑上打开"
+  },
+  "step/pack": {
+    "params": [],
+    "text": "把对话加密打包"
+  },
   "step/page": {
     "params": [],
     "text": "等你在官方网页上登录"
+  },
+  "step/place": {
+    "params": [],
+    "text": "传到那台电脑"
   },
   "step/prepare": {
     "params": [],
@@ -3510,6 +3574,10 @@
   "working_dir_missing": {
     "params": [],
     "text": "工作目录不在了或打不开，请换个文件夹"
+  },
+  "working_dir_too_long": {
+    "params": [],
+    "text": "这个文件夹的路径太长，请换一个短一点的"
   },
   "workspace_not_found": {
     "params": [],

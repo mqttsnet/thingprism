@@ -15,6 +15,7 @@ from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.providers.base import Conversation as Found
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -65,7 +66,7 @@ def _listed(session: Session, device: Device, _ref: str | None, result: dict[str
     }
     for item in items:
         found = Found.model_validate(item)
-        provider = str(item.get("provider", ""))[:32]
+        provider = str(item.get("provider", ""))[:40]
         row = known.get((provider, found.id))
         if row is None:
             row = Conversation(
@@ -93,9 +94,7 @@ def _last_run(session: Session, device_id: uuid.UUID, conversation: str) -> Inst
     ).first()
 
 
-def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, data: ResumeIn) -> uuid.UUID:
-    """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
-    window for its folder. Returns the window."""
+def get(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID) -> Conversation:
     row = session.get(Conversation, conversation_id)
     visible = (
         row is not None
@@ -103,27 +102,38 @@ def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, 
         and row.account_id not in accounts.hidden_from(session, ctx)
     )
     if row is None or row.workspace_id != ctx.workspace_id or not visible:
-        raise NotFound("这个对话不存在", code="conversation_gone")
-    open_one = session.scalars(
+        raise NotFound("这个对话不存在", code="conversation_not_found")
+    return row
+
+
+def open_window(session: Session, row: Conversation) -> Instance | None:
+    return session.scalars(
         select(Instance).where(
             Instance.device_id == row.device_id,
             Instance.conversation_id == row.external_id,
             Instance.state.in_(actions.OPEN),
         )
     ).first()
+
+
+def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, data: ResumeIn) -> uuid.UUID:
+    """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
+    window for its folder. Returns the window."""
+    row = get(session, ctx, conversation_id)
+    open_one = open_window(session, row)
     if open_one is not None:
         actions.focus(session, ctx, open_one.id)
         return open_one.id
     window = session.get(Instance, row.instance_id) if row.instance_id is not None else None
     if window is None or window.state not in windows.AT_REST:
-        window = _new_window(session, ctx, row, data)
+        window = new_window(session, ctx, row, data)
     account_id = data.account_id
     actions.start(session, ctx, window.id, resume=row.external_id, account_id=account_id)
     return window.id
 
 
-def _new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data: ResumeIn) -> Instance:
-    account_id = data.account_id or row.account_id or _usual_account(session, ctx, row)
+def new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data: ResumeIn) -> Instance:
+    account_id = data.account_id or row.account_id or usual_account(session, ctx, row.provider, row.device_id)
     if account_id is None:
         raise Conflict.because(reason("window_no_account"))
     provider = registry.get(row.provider)
@@ -142,16 +152,18 @@ def _new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data
     )
 
 
-def _usual_account(session: Session, ctx: WorkspaceContext, row: Conversation) -> uuid.UUID | None:
-    from thingprism.modules.accounts.service import Account
-
+def usual_account(
+    session: Session, ctx: WorkspaceContext, provider: str, device_id: uuid.UUID
+) -> uuid.UUID | None:
+    """An account of this tool that is signed in on this computer."""
     return session.scalars(
         select(Account.id)
         .where(
             Account.workspace_id == ctx.workspace_id,
-            Account.provider == row.provider,
-            Account.device_id == row.device_id,
+            Account.provider == provider,
+            Account.device_id == device_id,
             Account.draft.is_(False),
+            or_(Account.owner_id.is_(None), Account.owner_id == ctx.user.id),
         )
         .order_by(Account.is_default.desc(), Account.last_used_at.desc().nulls_last())
         .limit(1)

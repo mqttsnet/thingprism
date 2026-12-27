@@ -11,8 +11,8 @@ do something on it, and every action goes through it. The computer checks once m
 
 import base64
 import logging
+import queue
 import threading
-import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
@@ -78,16 +78,17 @@ MUST_HAPPEN = (
     Kind.PAGE_FORGET,
     Kind.SIGN_IN_DROP,
     Kind.SIGN_IN_BACK,
+    Kind.CONVERSATION_AWAY,
 )
 """Whenever the computer is next switched on. What is asked for is gone from here already."""
-AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK, Kind.SIGN_IN_KEY)
-"""Somebody waits for the answer, see ``ask``."""
 ASK_SECONDS = 25.0
 WAITS: dict[str, timedelta] = {
     **dict.fromkeys(MUST_HAPPEN, LONG),
     Kind.PAGE_OPEN: LONG,  # answers again when the page is closed
     Kind.SWITCH: timedelta(minutes=20),  # waits for the step the tool is in
     Kind.SIGN_IN: timedelta(minutes=15),
+    Kind.CONVERSATION_PACK: timedelta(minutes=5),
+    Kind.CONVERSATION_PLACE: timedelta(minutes=5),
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first
 }
 """How long a command may take, from asking to the last answer."""
@@ -492,51 +493,59 @@ def custom_providers(session: Session, ctx: WorkspaceContext) -> list[Provider]:
 
 
 def ask(
-    session: Session, device_id: uuid.UUID, kind: Kind, payload: dict[str, Any], ref: str | None = None
+    session: Session,
+    device_id: uuid.UUID,
+    kind: Kind,
+    payload: dict[str, Any],
+    ref: str | None = None,
+    *,
+    seconds: float = ASK_SECONDS,
 ) -> dict[str, Any]:
-    """Ask a computer and wait for its answer: a dialog is open and shows it at once. Only for kinds in
-    ``AWAITED``, and only for what takes a moment. What has to be written down goes into an ``on_result``
-    function all the same, since the answer may come after nobody waits any longer."""
+    """Ask a computer and wait for its answer: a dialog is open and shows it at once. The answer is handed
+    over in memory and written nowhere. What has to be written down goes into an ``on_result`` function all
+    the same, since the answer may come after nobody waits any longer; it has run when this returns."""
     require_online(session, device_id)
     command_id = send(session, device_id, kind, payload, ref)
-    session.commit()  # the computer sees the command only now
-    deadline = time.monotonic() + ASK_SECONDS
-    while time.monotonic() < deadline:
-        time.sleep(0.1)
-        command = session.get(DeviceCommand, command_id, populate_existing=True)
-        if command is None:
-            break
-        if command.finished_at is not None and command.answers:
-            result = command.answers[-1]
-            session.commit()
-            if result.get("reason"):
-                raise AppError.because(Reason.model_validate(result["reason"]))
-            return result
-        session.commit()  # SQLite: do not hold on to an old view of the data
-    row = session.get(Device, device_id)
-    raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?"))
+    answer = _waiting[command_id] = queue.SimpleQueue()
+    try:
+        session.commit()  # the computer sees the command only now
+        result = answer.get(timeout=seconds)
+    except queue.Empty:
+        row = session.get(Device, device_id)
+        raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?")) from None
+    finally:
+        del _waiting[command_id]
+    if result.get("reason"):
+        raise AppError.because(Reason.model_validate(result["reason"]))
+    return result
 
 
-_TO_RING = "thingprism.devices.ring"
+_waiting: dict[uuid.UUID, "queue.SimpleQueue[dict[str, Any]]"] = {}
+"""Who waits in ``ask``. In this process, which is the only one."""
+_THEN = "thingprism.devices.then"
 
 
 def ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
-    session.info.setdefault(_TO_RING, set()).add(device_id)
+    _after_commit(session, lambda: bell.ring(device_id))
+
+
+def _after_commit(session: Session, do: Callable[[], None]) -> None:
+    session.info.setdefault(_THEN, []).append(do)
 
 
 @db_events.listens_for(Session, "after_commit")
 def _committed(session: Session) -> None:
-    """The end of a savepoint is told in the same way. Then nobody else sees the command yet: a computer
+    """The end of a savepoint is told in the same way. Then nobody else sees the change yet: a computer
     that is woken finds nothing, and sleeps until its next look."""
     if session.get_nested_transaction() is None:
-        for device_id in session.info.pop(_TO_RING, ()):
-            bell.ring(device_id)
+        for do in session.info.pop(_THEN, ()):
+            do()
 
 
 @db_events.listens_for(Session, "after_transaction_end")
 def _ended(session: Session, transaction: SessionTransaction) -> None:
     if transaction.parent is None:
-        session.info.pop(_TO_RING, None)
+        session.info.pop(_THEN, None)
 
 
 def _seal(command: Command, command_id: uuid.UUID) -> str:
@@ -606,8 +615,8 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
     if device is None:
         return
     content = result.result or _failed_shape(row.kind, result.reason)
-    if row.kind in AWAITED:
-        row.answers = [content]
+    if (waiting := _waiting.get(row.id)) is not None:
+        _after_commit(session, lambda: waiting.put(content))
     for handler in _results.get(row.kind, ()):
         try:
             with session.begin_nested():
