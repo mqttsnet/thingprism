@@ -11,6 +11,7 @@ import { reportError } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
 
+import { hiddenLinks } from '../links'
 import { mayPaste } from '../paste'
 import { forReader } from '../reader'
 import { answerNothing } from '../silent'
@@ -27,6 +28,8 @@ const emit = defineEmits<{ state: [state: ScreenState, why?: ApiError]; leave: [
 
 const look = useLook()
 const box = ref<HTMLElement | null>(null)
+/** The real address of the link under the pointer, when its text may say something else. */
+const leadsTo = ref<string | null>(null)
 const api = screenApi(props.workspaceId, props.windowId)
 const typing = typingInto(api.type, (error) => reportError(error, t('terminal.notTyped')))
 
@@ -131,7 +134,7 @@ async function load(ground: HTMLElement) {
     cursorBlink: !look.still,
     scrollback: 2000,
     screenReaderMode: forReader.value,
-    linkHandler: { activate: (_event, address) => openExternal(address) },
+    linkHandler: hiddenLinks(() => terminal, (address) => (leadsTo.value = address)),
   })
   fit = new FitAddon()
   terminal.loadAddon(fit)
@@ -194,11 +197,15 @@ defineExpose({
 
 <template>
   <!-- Keys belong to the program: Escape must not close the sheet, nor Tab leave the terminal. -->
-  <div class="ground" @paste.capture="onPaste" @keydown.stop><div ref="box" class="box" data-testid="terminal" /></div>
+  <div class="ground" @paste.capture="onPaste" @keydown.stop>
+    <div ref="box" class="box" data-testid="terminal" />
+    <p v-if="leadsTo" class="address" data-testid="terminal-address">{{ leadsTo }}</p>
+  </div>
 </template>
 
 <style scoped>
 .ground {
+  position: relative;
   overflow: auto;
   min-height: 0;
   padding: 10px 12px;
@@ -210,6 +217,22 @@ defineExpose({
   height: 100%;
   min-height: 0;
   font-family: var(--tp-mono);
+}
+
+.address {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-raised-shadow);
+  font-family: var(--tp-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 20;
 }
 
 .box :deep(.xterm .xterm-viewport) {

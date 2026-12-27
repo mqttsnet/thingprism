@@ -118,6 +118,7 @@ useFocusTrap(panel, active)
 
 .head {
   padding: 22px 52px 0 24px;
+  overflow-wrap: anywhere;
 }
 
 h2 {
