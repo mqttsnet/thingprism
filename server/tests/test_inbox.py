@@ -73,6 +73,34 @@ def test_notifications_reach_the_admins_without_mail(
         assert session.scalars(select(NotificationEvent)).all() == []
 
 
+def test_what_belongs_to_one_person_is_told_to_nobody_else(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    add_member(app, workspace_id, "member@example.com", "member")
+    member = uuid.UUID(member_id(client, workspace_id, "member@example.com"))
+    owner = uuid.UUID(member_id(client, workspace_id, OWNER["email"]))
+    account = uuid.uuid4()
+
+    def tell_about(category: Category, **who: Any) -> int:
+        with app.state.session_factory.begin() as session:
+            return service.notify_admins(
+                session,
+                uuid.UUID(workspace_id),
+                category,
+                title=note("「个人」要重新登录"),
+                ref_id=account,
+                quiet_for=timedelta(hours=1),
+                **who,
+            )
+
+    assert tell_about(Category.SIGN_IN_NEEDED, owner_id=member) == 1
+    assert inbox(client, workspace_id)["items"] == []  # an admin, but it is not theirs
+    assert tell_about(Category.SIGN_IN_NEEDED, owner_id=member) == 0
+    # Who was told already does not keep the news from the others.
+    assert tell_about(Category.SIGN_IN_NEEDED) == 1
+    assert tell_about(Category.MEMBER_LIMIT, but_not=owner) == 0
+
+
 def test_reading_and_deleting(app: FastAPI, client: TestClient, workspace_id: str) -> None:
     for n in range(3):
         tell(app, workspace_id, [OWNER["email"]], f"报告 {n}")

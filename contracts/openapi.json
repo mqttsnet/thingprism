@@ -1700,12 +1700,17 @@
       },
       "Category": {
         "enum": [
+          "waiting",
+          "finished",
           "quota_low",
+          "quota_back",
           "account_switched",
           "all_used_up",
           "sign_in_needed",
           "proxy_problem",
+          "computer_lost",
           "temporary_window",
+          "member_limit",
           "member_joined",
           "membership",
           "announcement",
@@ -6212,7 +6217,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 10,
+                "maxItems": 15,
                 "type": "array"
               },
               {
@@ -6227,7 +6232,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 10,
+                "maxItems": 15,
                 "type": "array"
               },
               {

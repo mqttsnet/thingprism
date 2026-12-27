@@ -4,12 +4,17 @@ import type { Category, NotificationLevel } from './api'
 
 /** What a notification is about, as an icon. */
 export const CATEGORY_ICONS: Record<Category, string> = {
+  waiting: 'run',
+  finished: 'check',
   quota_low: 'chart',
+  quota_back: 'clock',
   account_switched: 'swap',
   all_used_up: 'clock',
   sign_in_needed: 'key',
   proxy_problem: 'globe',
+  computer_lost: 'pc',
   temporary_window: 'folder',
+  member_limit: 'chart',
   member_joined: 'users',
   membership: 'team',
   announcement: 'file',

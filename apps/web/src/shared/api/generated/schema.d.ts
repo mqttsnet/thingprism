@@ -3644,7 +3644,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "quota_low" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "temporary_window" | "member_joined" | "membership" | "announcement" | "system_update";
+        Category: "waiting" | "finished" | "quota_low" | "quota_back" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "computer_lost" | "temporary_window" | "member_limit" | "member_joined" | "membership" | "announcement" | "system_update";
         /** CategoryPreference */
         CategoryPreference: {
             /** Channels */

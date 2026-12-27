@@ -13,12 +13,22 @@ LINK_PATTERN = r"^(|/|/[^/\s]\S*|https?://\S+)$"
 
 
 class Category(enum.StrEnum):
+    WAITING = "waiting"
+    """A window waits for its user to approve something."""
+    FINISHED = "finished"
+    """A window has done what it was asked, after more than a minute."""
     QUOTA_LOW = "quota_low"
+    QUOTA_BACK = "quota_back"
+    """An account that was used up can be used again."""
     ACCOUNT_SWITCHED = "account_switched"
     ALL_USED_UP = "all_used_up"
     SIGN_IN_NEEDED = "sign_in_needed"
     PROXY_PROBLEM = "proxy_problem"
+    COMPUTER_LOST = "computer_lost"
+    """A computer cannot be reached any more while windows were open on it."""
     TEMPORARY_WINDOW = "temporary_window"
+    MEMBER_LIMIT = "member_limit"
+    """A member has used most of the tokens they may use in a month."""
     MEMBER_JOINED = "member_joined"
     MEMBERSHIP = "membership"
     ANNOUNCEMENT = "announcement"
@@ -38,12 +48,17 @@ RoleName = Literal["owner", "admin", "member", "viewer"]
 """``workspace.schemas.Role`` by value: that module imports this one, so it cannot be imported here."""
 
 CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
+    Category.WAITING: ("等你批准", "AI 停下来等你点头"),
+    Category.FINISHED: ("做完了", "运行超过 1 分钟才提醒"),
     Category.QUOTA_LOW: ("额度快用完了", "某个账号低于号池设的门槛"),
+    Category.QUOTA_BACK: ("额度恢复了", "之前用完的账号又能用了"),
     Category.ACCOUNT_SWITCHED: ("换了账号", "号池自动换号，或者等你决定要不要换"),
     Category.ALL_USED_UP: ("号池全部用完了", "附上最早什么时候恢复"),
     Category.SIGN_IN_NEEDED: ("账号需要重新登录", "官方登录失效，或者 API Key 不能用了"),
     Category.PROXY_PROBLEM: ("代理有问题", "代理连不上，或者出口换了国家"),
+    Category.COMPUTER_LOST: ("电脑掉线", "上面还有窗口在运行时"),
     Category.TEMPORARY_WINDOW: ("临时窗口快到期了", "里面的文件一天后会删除，想留下就存到文件夹"),
+    Category.MEMBER_LIMIT: ("用量快到上限了", "这个月的 Tokens 快用完了，发给本人和管理员"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
     Category.MEMBERSHIP: ("你的角色变化", "管理员修改了你在这个工作区的角色"),
     Category.ANNOUNCEMENT: ("新公告", "管理员发布了给你看的公告"),
@@ -53,15 +68,20 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
 CHANNELS: dict[Category, frozenset[NotificationChannel]] = {
     c: frozenset({NotificationChannel.PUSH, NotificationChannel.EMAIL}) for c in Category
 } | {
-    # A mail for every automatic switch, or for a notice already on every page, is only noise.
+    # A mail for every automatic switch, or for a notice already on every page, is only noise; and what
+    # a window waits for is over before a digest goes out.
     Category.ACCOUNT_SWITCHED: frozenset({NotificationChannel.PUSH}),
+    Category.WAITING: frozenset({NotificationChannel.PUSH}),
+    Category.FINISHED: frozenset({NotificationChannel.PUSH}),
+    Category.QUOTA_BACK: frozenset({NotificationChannel.PUSH}),
     Category.ANNOUNCEMENT: frozenset({NotificationChannel.PUSH}),
     # Not about one workspace, so no workspace's mail server sends it.
     Category.SYSTEM_UPDATE: frozenset({NotificationChannel.PUSH}),
 }
 
-FOR_EVERYONE = frozenset({Category.MEMBERSHIP, Category.ANNOUNCEMENT, Category.TEMPORARY_WINDOW})
-"""Categories every member can get; the rest go to admins and owners, who look after the accounts."""
+FOR_ADMINS = frozenset({Category.PROXY_PROBLEM, Category.MEMBER_JOINED})
+"""Categories only admins and owners get. Everything else can concern every member: they have accounts,
+pools and windows of their own."""
 
 FOR_SUPERADMINS = frozenset({Category.SYSTEM_UPDATE})
 """About the whole server: super admins only, whatever their role in the workspace."""

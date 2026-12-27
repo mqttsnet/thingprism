@@ -49,7 +49,7 @@ from .models import (
 from .schemas import (
     CATEGORY_LABELS,
     CHANNELS,
-    FOR_EVERYONE,
+    FOR_ADMINS,
     FOR_SUPERADMINS,
     AnnouncementAdminOut,
     AnnouncementIn,
@@ -372,7 +372,7 @@ def get_preferences(session: Session, ctx: WorkspaceContext) -> NotificationPref
             email=NotificationChannel.EMAIL in CHANNELS[c] and c.value not in email,
         )
         for c, (label, description) in CATEGORY_LABELS.items()
-        if (superadmin if c in FOR_SUPERADMINS else admin or c in FOR_EVERYONE)
+        if (superadmin if c in FOR_SUPERADMINS else admin or c not in FOR_ADMINS)
     ]
     return NotificationPreferences(
         email=ctx.user.email, mail_enabled=mail_enabled(session, ctx.workspace_id), categories=categories
@@ -558,27 +558,29 @@ def notify_admins(
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
     quiet_for: timedelta | None = None,
+    owner_id: uuid.UUID | None = None,
+    but_not: uuid.UUID | None = None,
 ) -> int:
-    """``notify`` for the admins and owners, who look after accounts, pools and proxies. With
-    ``quiet_for``, nothing is sent when the same thing (category and ``ref_id``) was told that
-    recently, so a state that is checked every few minutes is reported once."""
+    """``notify`` for whoever looks after the matter: the admins and owners, or only ``owner_id`` when it
+    belongs to one person (their own account or pool). ``but_not`` is left out. With ``quiet_for``,
+    somebody who was told the same thing (category and ``ref_id``) that recently is not told again, so a
+    state that is checked every few minutes is reported once."""
+    people = ({owner_id} if owner_id is not None else _admins(session, workspace_id)) - {but_not}
     if quiet_for is not None and ref_id is not None:
-        told = session.scalar(
-            select(func.count())
-            .select_from(Notification)
-            .where(
-                Notification.workspace_id == workspace_id,
-                Notification.ref_id == ref_id,
-                Notification.category == category.value,
-                Notification.created_at > utcnow() - quiet_for,
+        people -= set(
+            session.scalars(
+                select(Notification.user_id).where(
+                    Notification.workspace_id == workspace_id,
+                    Notification.ref_id == ref_id,
+                    Notification.category == category.value,
+                    Notification.created_at > utcnow() - quiet_for,
+                )
             )
         )
-        if told:
-            return 0
     return notify(
         session,
         workspace_id,
-        _admins(session, workspace_id),
+        people,
         category,
         title=title,
         detail=detail,

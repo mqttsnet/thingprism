@@ -196,11 +196,16 @@ def test_muted_categories_and_switched_off_mail_send_nothing(
         f"/api/workspaces/{workspace_id}/notifications/preferences", json={"muted": ["proxy_problem"]}
     ).json()
     assert {c["key"]: c["email"] for c in prefs["categories"]} == {
+        "waiting": False,  # over before a digest goes out; never by mail, like the next two
+        "finished": False,
+        "quota_back": False,
         "quota_low": True,
         "account_switched": False,  # never by mail
         "all_used_up": True,
         "sign_in_needed": True,
         "proxy_problem": False,
+        "computer_lost": True,
+        "member_limit": True,
         "member_joined": True,
         "membership": True,
         "temporary_window": True,
@@ -225,11 +230,9 @@ def test_members_choose_only_from_what_concerns_them(
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
 
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
-    assert [c["key"] for c in prefs["categories"]] == [
-        "temporary_window",
-        "membership",
-        "announcement",
-    ]
+    # They have accounts, pools and windows of their own; proxies and invitations are for admins.
+    offered = {c["key"] for c in prefs["categories"]}
+    assert offered == set(Category) - {"proxy_problem", "member_joined", "system_update"}
 
 
 def test_failed_mail_is_retried_then_given_up(
