@@ -426,3 +426,15 @@ def test_new_accounts_get_the_default_proxy_unless_told_otherwise(hub: Hub) -> N
     text = "https://relay.example.com/v1 sk-relay-0123456789abcdef"
     [imported] = hub.call("POST", "/accounts/import", json={"text": text})["created"]
     assert imported["proxy_id"] == default
+
+
+def test_whether_a_provider_is_in_use(hub: Hub) -> None:
+    asked = service._DeviceAccounts()
+
+    def used(provider: str) -> bool:
+        return hub.with_session(lambda s: asked.uses_provider(s, hub.ws, provider))
+
+    hub.account(draft=True)
+    assert used(TOOL) is False, "a sign-in that has not worked yet does not count"
+    hub.account()
+    assert (used(TOOL), used(OTHER_TOOL)) == (True, False)

@@ -823,6 +823,13 @@ class _DeviceAccounts:
         )
         return {device_id: count for device_id, count in rows if device_id is not None}
 
+    def uses_provider(self, session: Session, workspace_id: uuid.UUID, provider: str) -> bool:
+        """Whether there is an account of it: a tool somebody added must not go from under one."""
+        found = select(Account.id).where(
+            Account.workspace_id == workspace_id, Account.provider == provider, Account.draft.is_(False)
+        )
+        return session.scalar(found.limit(1)) is not None
+
 
 proxies.connect_users(_ProxyUsers())
 devices.connect_accounts(_DeviceAccounts())
