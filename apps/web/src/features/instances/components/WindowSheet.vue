@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { useAccounts } from '@/features/accounts/api'
 import { leftText } from '@/features/accounts/quota'
 import { useVendors } from '@/features/accounts/vendors'
@@ -21,7 +22,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useInstanceApi, useInstances, type Instance } from '../api'
 import { bindingChoices, bindingKey, usableTools } from '../bindings'
-import { createBody, fieldsFor, openModes, problemOf, updateBody, type WindowFields } from '../windowFields'
+import { createBody, fieldsFor, openModes, problemOf, updateBody, usualTerminal, type WindowFields } from '../windowFields'
 import { useWindowForm } from '../windowForm'
 import { useFolderAccount } from '../useFolderAccount'
 import FolderField from './FolderField.vue'
@@ -31,6 +32,7 @@ import SpaceField from './SpaceField.vue'
 
 /** A new window, or the settings of one. Mounted once in the frame (../shell.ts). */
 const form = useWindowForm()
+const preferences = usePreferences()
 const api = useInstanceApi()
 const windows = useInstances()
 const accounts = useAccounts()
@@ -66,6 +68,7 @@ watch(
     if (!request) return
     editing.value = request.kind === 'edit' ? request.instance : null
     fields.value = fieldsFor(request)
+    if (request.kind === 'new') fields.value.terminal = usualTerminal(computer.value, preferences.terminal)
     tried.value = false
     fields.value.provider ||= tools.value[0]?.id ?? ''
   },

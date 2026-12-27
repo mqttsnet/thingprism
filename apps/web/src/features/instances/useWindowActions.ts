@@ -1,5 +1,6 @@
 import { useRouter } from 'vue-router'
 
+import { usePreferences } from '@/app/preferences'
 import { useAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
@@ -15,7 +16,7 @@ import { toastDone, toastUndo } from '@/shared/ui/toast'
 
 import { useInstanceApi, type Conversation, type Instance } from './api'
 import type { Fix } from './state'
-import { createBody, fieldsFor, openModes } from './windowFields'
+import { createBody, fieldsFor, openModes, usualTerminal } from './windowFields'
 import { bindingOf, useWindowForm } from './windowForm'
 
 /** What can be done with a window; what went wrong comes with the one step that solves it. */
@@ -24,6 +25,7 @@ export function useWindowActions() {
   const devices = useDeviceApi()
   const computers = useDevices()
   const usable = useComputers('run')
+  const preferences = usePreferences()
   const connect = useConnectFlow()
   const accounts = useAccounts()
   const router = useRouter()
@@ -83,7 +85,7 @@ export function useWindowActions() {
     const computer = usable.ready.value[0]
     const mode = openModes(provider, computer)[0]?.mode ?? 'cli'
     const body = createBody(
-      { ...fieldsFor({ kind: 'new', provider: provider.id, binding: { kind: 'account', id: accountId } }), openMode: mode, temporary: true },
+      { ...fieldsFor({ kind: 'new', provider: provider.id, binding: { kind: 'account', id: accountId } }), openMode: mode, temporary: true, terminal: usualTerminal(computer, preferences.terminal) },
       t('windows.temporary.name'),
     )
     const made = await attempt(api.create(body), t('common.failed'))

@@ -27,6 +27,8 @@ export const usePreferences = defineStore('preferences', () => ({
   hideEmails: stored<boolean>('hide-emails', true),
   accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
+  /** The terminal new windows open in; empty: the system's own. */
+  terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
   confirmIdentity: stored<boolean>('confirm-identity', true),
 }))

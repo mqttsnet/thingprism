@@ -22,6 +22,7 @@ import { useDevices } from '../api'
 import { may } from '../rights'
 import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
+import DeviceAccounts from './DeviceAccounts.vue'
 
 /** One computer: what the team may do on it, and which tools it has. */
 const id = defineModel<string | null>('id', { required: true })
@@ -58,6 +59,7 @@ function disconnect() {
     <template v-if="device">
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
       <DeviceWindows :device="device" :editable="canEdit" />
+      <DeviceAccounts :device-id="device.id" />
 
       <!-- The computer the server runs on holds what belongs to everybody; it is never lent. -->
       <DrawerSection v-if="mine && device.kind !== 'embedded'" :title="t('nav.team')">
