@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import Icon from '@/shared/ui/Icon.vue'
@@ -20,7 +21,7 @@ const actions = useDeviceActions()
 /** Of somebody else's computer that is not shared, only its name is known. */
 const about = (d: Device, now: Date) =>
   [
-    d.online ? d.os : d.last_seen_at ? t('devices.offlineSince', { when: sinceText(d.last_seen_at, now) }) : t('devices.offline'),
+    d.problem ? reasonText(d.problem) : d.online ? d.os : d.last_seen_at ? t('devices.offlineSince', { when: sinceText(d.last_seen_at, now) }) : t('devices.offline'),
     d.accounts ? t('accounts.accountsCount', { count: d.accounts }) : '',
   ]
     .filter(Boolean)
@@ -36,7 +37,7 @@ const about = (d: Device, now: Date) =>
             <Tile :icon="deviceIcon(device)" />
             <span class="words">
               <b class="tp-strong tp-ellipsis">{{ device.name }}</b>
-              <span class="tp-sub about"><StatusDot :tone="device.online ? 'ok' : 'off'" />{{ about(device, now) }}</span>
+              <span class="tp-sub about"><StatusDot :tone="device.problem ? 'warn' : device.online ? 'ok' : 'off'" />{{ about(device, now) }}</span>
             </span>
           </button>
         </td>

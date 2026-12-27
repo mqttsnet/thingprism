@@ -9,7 +9,12 @@ export function may(device: Pick<Device, 'mine' | 'allow' | 'granted'>, right: k
   return device.granted ? device.granted[right] : true
 }
 
+/** Computers of one's own where official tools can be. A server in its container is none. */
+export function ownComputers(devices: readonly Device[]): Device[] {
+  return devices.filter((d) => d.mine && !d.container)
+}
+
 /** Computers that are on and may be used for something, this one first. */
 export function readyDevices(devices: readonly Device[], right: keyof DeviceAllow): Device[] {
-  return devices.filter((d) => d.online && may(d, right)).sort((a, b) => Number(b.is_this) - Number(a.is_this))
+  return devices.filter((d) => d.online && !d.container && !d.problem && may(d, right)).sort((a, b) => Number(b.is_this) - Number(a.is_this))
 }

@@ -13,8 +13,7 @@ export function routeText(device: Pick<Device, 'route' | 'routes'>): string {
   return [t(`devices.route.${device.route}`), latency == null ? '' : t('time.milliseconds', { value: latency })].filter(Boolean).join(' · ')
 }
 
-export function deviceIcon({ is_this, os }: Pick<Device, 'is_this' | 'os'>): string {
-  if (is_this) return 'laptop'
-  // A Linux computer is most often the server in the corner, or a container on it.
-  return /linux|ubuntu|debian|docker/i.test(os) ? 'server' : 'pc'
+export function deviceIcon({ is_this, container }: Pick<Device, 'is_this' | 'container'>): string {
+  if (container) return 'server'
+  return is_this ? 'laptop' : 'pc'
 }

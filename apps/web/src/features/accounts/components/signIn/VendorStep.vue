@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useDevices } from '@/features/devices/api'
+import { useConnectFlow } from '@/features/devices/connectFlow'
+import { ownComputers, readyDevices } from '@/features/devices/rights'
 import { t } from '@/shared/i18n/text'
+import Banner from '@/shared/ui/Banner.vue'
 import Tile from '@/shared/ui/Tile.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useVendors, vendorName, type VendorInfo } from '../../vendors'
 
@@ -10,6 +15,13 @@ import { useVendors, vendorName, type VendorInfo } from '../../vendors'
 const emit = defineEmits<{ vendor: [vendor: VendorInfo]; key: [] }>()
 
 const { vendors } = useVendors()
+const devices = useDevices()
+const connect = useConnectFlow()
+/** Said before anything is chosen: on a server, tools and sign-ins need a computer of one's own. */
+const needsComputer = computed(() => {
+  const all = devices.data.value
+  return !!all && !ownComputers(all).length && !readyDevices(all, 'manage').length
+})
 
 const usesOf = (vendor: VendorInfo) => [
   ...(vendor.work ? [t('signIn.useWork')] : []),
@@ -24,6 +36,10 @@ const keys = computed(() => vendors.value.some((v) => v.gateway))
 </script>
 
 <template>
+  <Banner v-if="needsComputer" icon="pc" class="first" data-testid="needs-computer">
+    {{ t('signIn.connectFirst') }}
+    <template #action><UiButton size="s" @click="connect.start">{{ t('devices.connect.title') }}</UiButton></template>
+  </Banner>
   <section v-for="group in groups" :key="group.region">
     <h3 class="tp-heading">{{ t(`signIn.region.${group.region}`) }}</h3>
     <div class="grid">
@@ -47,6 +63,10 @@ const keys = computed(() => vendors.value.some((v) => v.gateway))
 </template>
 
 <style scoped>
+.first {
+  margin-top: 14px;
+}
+
 h3 {
   margin: 14px 0 2px;
 }

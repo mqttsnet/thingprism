@@ -114,6 +114,14 @@ describe('route guard', () => {
     expect(await guard(to('home', '/w/w1'))).toBe(true)
   })
 
+  it('finds the workspace for a page of the settings the desktop app opens', async () => {
+    const link = { ...to('root', '/settings/devices'), fullPath: '/settings/devices?join=x' }
+    sessionWith({ user, workspaces: [workspace('w1')] })
+    expect(await guard(link)).toBe('/w/w1/settings/devices?join=x')
+    sessionWith({})
+    expect(await guard(link)).toEqual({ name: 'login', query: { redirect: '/settings/devices?join=x' } })
+  })
+
   it('sends a link into a feature the workspace has not been given back to its first page', async () => {
     sessionWith({ user, workspaces: [workspace('w1', ['accounts'])] })
     const into = (feature: string) => ({ ...to('x', '/w/w1/x', { feature }), params: { workspaceId: 'w1' } })

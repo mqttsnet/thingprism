@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useVendors } from '@/features/accounts/vendors'
+import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import Drawer from '@/shared/ui/Drawer.vue'
@@ -36,6 +37,8 @@ const RIGHTS = ['view', 'run', 'manage'] as const
 /** Only its owner decides about it. A paired computer decides itself; that is only shown here. */
 const mine = computed(() => canEdit.value && (device.value?.mine ?? false))
 const manageable = computed(() => canEdit.value && !!device.value && may(device.value, 'manage'))
+/** Another version, or a clock that is wrong. */
+const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
 const where = (path: string | null | undefined) => path || t('devices.notFound')
 
 function disconnect() {
@@ -52,6 +55,7 @@ function disconnect() {
     </template>
     <template v-if="mine && device" #actions><IconButton icon="edit" :label="t('common.rename')" @click="actions.rename(device)" /></template>
     <template v-if="device">
+      <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
       <DrawerSection v-if="!device.is_this && device.routes.length" :title="t('devices.howToReach')">
         <RouteList :device="device" />
         <p class="tp-sub note">{{ t('devices.switches') }}</p>
@@ -63,15 +67,15 @@ function disconnect() {
         </SettingRow>
         <p class="tp-sub note">{{ t('devices.decidedThere') }}</p>
       </DrawerSection>
-      <DrawerSection v-if="mine && !device.is_this" :title="t(device.kind === 'peer' ? 'devices.mayHere' : 'devices.mayOn')">
-        <SettingRow v-for="right in RIGHTS" :key="right" :title="t(`devices.right.${right}`)" dense>
-          <UiSwitch :model-value="device.allow[right]" :label="t(`devices.right.${right}`)" @update:model-value="(on) => device && actions.allow(device, right, on)" />
-        </SettingRow>
-      </DrawerSection>
       <DrawerSection v-if="mine" :title="t('nav.team')">
         <SettingRow :title="t('devices.shared')" :description="t('devices.sharedHint')" dense>
           <UiSwitch :model-value="device.access === 'workspace'" :label="t('devices.shared')" @update:model-value="(on) => device && actions.share(device, on)" />
         </SettingRow>
+        <template v-if="device.access === 'workspace'">
+          <SettingRow v-for="right in RIGHTS" :key="right" :title="t(`devices.right.${right}`)" dense>
+            <UiSwitch :model-value="device.allow[right]" :label="t(`devices.right.${right}`)" @update:model-value="(on) => device && actions.allow(device, right, on)" />
+          </SettingRow>
+        </template>
       </DrawerSection>
 
       <DrawerSection v-if="device.tools.length" :title="t('devices.installed')">

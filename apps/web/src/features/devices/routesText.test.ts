@@ -16,8 +16,8 @@ describe('how a computer is reached', () => {
   })
 
   it('has an icon for what kind of computer it is', () => {
-    expect(deviceIcon({ is_this: true, os: 'Ubuntu 24.04' })).toBe('laptop')
-    expect(deviceIcon({ is_this: false, os: 'Ubuntu 24.04' })).toBe('server')
-    expect(deviceIcon({ is_this: false, os: 'Windows 11' })).toBe('pc')
+    expect(deviceIcon({ is_this: true, container: false })).toBe('laptop')
+    expect(deviceIcon({ is_this: true, container: true })).toBe('server')
+    expect(deviceIcon({ is_this: false, container: false })).toBe('pc')
   })
 })
