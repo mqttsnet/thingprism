@@ -398,6 +398,24 @@ def test_what_a_computer_keeps_and_what_it_leaves(hub: Hub, server: str, tmp_pat
     assert not file.exists(), "the token is gone"
 
 
+def test_a_computer_that_was_sent_away_can_come_back(hub: Hub, server: str, tmp_path: Path) -> None:
+    here = Connections(tmp_path)
+    first = here.join(begin(hub, server)["real"].page)
+    home = Profiles(here.folder(first.id)).get("account", str(uuid.uuid4()), "codex")
+    here.tell(first.id, _state_after(None))
+    assert refused(lambda: here.look(begin(hub, server)["real"].page)) == "join_already"
+
+    hub.call("DELETE", f"/devices/{first.device_id}", status=204)
+    with pytest.raises(LinkError) as caught:
+        open_link(first).hello(Hello(**HELLO))
+    here.tell(first.id, _state_after(caught.value))
+    again = here.join(begin(hub, server)["real"].page)
+    assert again.id == first.id and home.exists() and here.accounts(again.id) == 1
+    assert again.token != first.token and here.state(again.id).state == "connecting"
+    assert open_link(again).hello(Hello(**HELLO)).device_id == again.device_id
+    assert here.all() == [again]
+
+
 def test_leaving_with_everything(hub: Hub, server: str, tmp_path: Path) -> None:
     here = Connections(tmp_path)
     connection = here.join(begin(hub, server)["real"].page)

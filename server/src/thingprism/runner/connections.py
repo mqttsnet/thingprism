@@ -124,18 +124,32 @@ class Connections:
         found = joining.read_link(text)
         joining.check_way(found.server, self._addresses)
         about = link.look(found, __version__)
-        for known in self.all():
-            same = known.server == found.server and known.workspace_id == about.workspace_id
-            if same and self.state(known.id).state != "ended":
-                raise joining.JoinRefused(reason("join_already", name=about.workspace))
+        before = self._before(found, about)
+        if before is not None and not self._over(before.id):
+            raise joining.JoinRefused(reason("join_already", name=about.workspace))
         return found, about
 
+    def _before(self, found: joining.JoinLink, about: joining.About) -> Connection | None:
+        """The connection with this very workspace, from now or from before."""
+        for known in self.all():
+            if known.server == found.server and known.workspace_id == about.workspace_id:
+                return known
+        return None
+
+    def _over(self, id: str) -> bool:
+        """The server does not want this computer any more, as far as can be told (``link.STRANGER``)."""
+        state = self.state(id)
+        return state.state == "ended" or (state.reason is not None and state.reason.code == link.STRANGER)
+
     def join(self, text: str, name: str = "") -> Connection:
+        """A server that had disconnected this computer gets its old folder: the sign-ins that stayed there
+        are what somebody comes back for."""
         found, about = self.look(text)
+        before = self._before(found, about)
         name = name or platform.node().removesuffix(".local") or "computer"
         joined = link.join(found, version=__version__, name=name, os=describe_os())
         made = Connection(
-            id=secrets.token_hex(3),
+            id=before.id if before is not None else secrets.token_hex(3),
             server=found.server,
             device_id=joined.device_id,
             token=joined.token,
@@ -146,6 +160,7 @@ class Connections:
         )
         Profiles(self.folder(made.id)).prepare()
         write_json(self.folder(made.id) / FILE, made.model_dump(mode="json"), mode=0o600)
+        (self.folder(made.id) / STATE).unlink(missing_ok=True)
         return made
 
     # -------------------------------------------------------------- leaving
