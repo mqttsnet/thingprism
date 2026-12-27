@@ -126,8 +126,8 @@ async function tryOne() {
 
 <style scoped>
 .page {
-  max-width: 660px;
-  padding: 8px 6px 24px 4px;
+  max-width: 760px;
+  padding: 8px 6px 24px 0;
 }
 
 h2 {

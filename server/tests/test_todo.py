@@ -136,6 +136,23 @@ def test_accounts_to_sign_in_again_and_about_to_end(hub: Hub) -> None:
     assert {i["action"] for i in found[1:]} == {"look"}
 
 
+def test_a_proxy_about_to_end(hub: Hub) -> None:
+    today = utcnow().date()
+    for name, days in (("还早", 9), ("过了", -1), ("快了", 2)):
+        hub.account(name, proxy_id=proxy(hub, name, state="ok", expires_on=today + timedelta(days=days)))
+    proxy(hub, "没人用", state="ok", expires_on=today)
+    hub.account("丁", proxy_id=proxy(hub, "坏了", state="down", expires_on=today))
+
+    found = hub.call("GET", "/todo")
+    # One that is down is said once: that it ends as well changes nothing about what to do.
+    assert [i["title"]["text"] for i in found] == [
+        "代理「坏了」连不上了",
+        "「过了」已经到期",
+        "「快了」2 天后到期",
+    ]
+    assert found[1]["kind"] == "expiring" and found[1]["refs"]["proxy_id"] and found[1]["action"] == "look"
+
+
 def test_what_is_settled_is_read_and_told_again_next_time(hub: Hub) -> None:
     account = hub.account("个人")
 

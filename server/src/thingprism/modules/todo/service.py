@@ -8,7 +8,7 @@ change it.
 """
 
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
@@ -27,7 +27,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .schemas import TodoOut, TodoRefs
 
 EXPIRES_WITHIN = 3
-"""Days before the end of a subscription."""
+"""Days before the end of a subscription or a proxy."""
 
 register_reasons(
     {
@@ -107,11 +107,18 @@ def _switches(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[T
     ]
 
 
-def _proxies(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+def _proxies(session: Session, ctx: WorkspaceContext, now: datetime) -> list[TodoOut]:
     """Only those somebody uses: another one that is down keeps nobody from anything."""
-    found = []
+    found: list[TodoOut] = []
+    ending: list[tuple[int, TodoOut]] = []
     for proxy in proxies.list_proxies(session, ctx):
-        if proxy.accounts == 0 or proxy.state not in ("down", "changed"):
+        if proxy.accounts == 0:
+            continue
+        days = _days_left(proxy.expires_on, now)
+        if proxy.state not in ("down", "changed"):
+            if days is not None:
+                entry = _expires(f"proxy_expiring:{proxy.id}", proxy.name, days, TodoRefs(proxy_id=proxy.id))
+                ending.append((days, entry))
             continue
         if proxy.state == "down":
             title = reason("note_proxy_down", name=proxy.name)
@@ -134,7 +141,7 @@ def _proxies(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
                 action="change_proxy",
             )
         )
-    return found
+    return found + [entry for _, entry in sorted(ending, key=lambda one: one[0])]
 
 
 def _accounts(session: Session, ctx: WorkspaceContext, now: datetime) -> list[TodoOut]:
@@ -167,25 +174,24 @@ def _says_more(why: Reason | None) -> bool:
 def _expiring(rows: Sequence[AccountOut], now: datetime) -> list[TodoOut]:
     found = []
     for account in rows:
-        if account.expires_on is None or account.status == AccountStatus.PAUSED:
+        days = _days_left(account.expires_on, now)
+        if days is None or account.status == AccountStatus.PAUSED:
             continue
-        days = (account.expires_on - now.date()).days
-        if days > EXPIRES_WITHIN:
-            continue
-        found.append(
-            (
-                days,
-                TodoOut(
-                    id=f"expiring:{account.id}",
-                    kind="expiring",
-                    title=_ends(account.name, days),
-                    refs=TodoRefs(account_id=account.id),
-                    provider=account.provider,
-                    action="look",
-                ),
-            )
-        )
-    return [item for _, item in sorted(found, key=lambda entry: entry[0])]
+        refs = TodoRefs(account_id=account.id)
+        found.append((days, _expires(f"expiring:{account.id}", account.name, days, refs, account.provider)))
+    return [entry for _, entry in sorted(found, key=lambda one: one[0])]
+
+
+def _days_left(ends: date | None, now: datetime) -> int | None:
+    """``None`` while it is no matter yet; below zero when it is over."""
+    days = (ends - now.date()).days if ends is not None else None
+    return days if days is not None and days <= EXPIRES_WITHIN else None
+
+
+def _expires(id: str, name: str, days: int, refs: TodoRefs, provider: str | None = None) -> TodoOut:
+    return TodoOut(
+        id=id, kind="expiring", title=_ends(name, days), refs=refs, provider=provider, action="look"
+    )
 
 
 def _ends(name: str, days: int) -> Reason:

@@ -35,13 +35,16 @@ describe('what is to be done', () => {
   })
 
   it('leads to the thing it is about', () => {
-    const places = (['waiting', 'switch', 'proxy', 'sign_in', 'expiring'] as const).map((kind) => placeOf(item({ kind })))
+    const refs = { account_id: 'a', pool_id: null, instance_id: null, proxy_id: null, device_id: null }
+    const places = (['waiting', 'switch', 'proxy'] as const).map((kind) => placeOf(item({ kind })))
+    places.push(placeOf(item({ kind: 'sign_in', refs })), placeOf(item({ kind: 'expiring', refs })), placeOf(item({ kind: 'expiring' })))
     expect(places).toEqual([
       { name: 'instances', id: 'w' },
       { name: 'pools', id: 'p' },
       { name: 'proxies', id: 'x' },
       { name: 'accounts', id: 'a' },
       { name: 'accounts', id: 'a' },
+      { name: 'proxies', id: 'x' },
     ])
   })
 })

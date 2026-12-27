@@ -180,8 +180,8 @@ async function test() {
 
 <style scoped>
 .mail {
-  max-width: 640px;
-  padding: 8px 6px 24px 4px;
+  max-width: 760px;
+  padding: 8px 6px 24px 0;
 }
 
 form {

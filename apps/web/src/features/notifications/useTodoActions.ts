@@ -20,10 +20,8 @@ export function placeOf(item: Todo): { name: string; id?: string } {
       return { name: 'instances', id: windowId ?? undefined }
     case 'switch':
       return { name: 'pools', id: poolId ?? undefined }
-    case 'proxy':
-      return { name: 'proxies', id: proxyId ?? undefined }
     default:
-      return { name: 'accounts', id: accountId ?? undefined }
+      return proxyId ? { name: 'proxies', id: proxyId } : { name: 'accounts', id: accountId ?? undefined }
   }
 }
 

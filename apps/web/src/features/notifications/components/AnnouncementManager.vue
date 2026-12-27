@@ -125,7 +125,7 @@ onMounted(() => {
 <style scoped>
 .manager {
   max-width: 760px;
-  padding: 8px 6px 24px 4px;
+  padding: 8px 6px 24px 0;
 }
 
 .head {
