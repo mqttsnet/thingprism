@@ -179,6 +179,10 @@
     "params": [],
     "text": "启动参数里的引号没有成对"
   },
+  "backup_before_the_hub": {
+    "params": [],
+    "text": "这是 0.0.x 的数据，在这里恢复会清掉其中的作品，请按升级说明用命令恢复"
+  },
   "backup_failed": {
     "params": [
       "why"
@@ -2588,7 +2592,7 @@
   },
   "restore_needs_command": {
     "params": [],
-    "text": "用的是 PostgreSQL，要在服务器上用命令恢复到一个空的数据库"
+    "text": "用的是 PostgreSQL，要在服务器上用命令恢复，命令在下面每个备份的菜单里"
   },
   "role_not_allowed": {
     "params": [],

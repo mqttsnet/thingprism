@@ -38,6 +38,9 @@ class BackupsOut(BaseModel):
     can_restore: bool
     """The page can do it. Otherwise ``restore_problem`` says how it is done."""
     restore_problem: Reason | None
+    restore_by_command: list[str]
+    """What to type on the server where the page cannot restore, with ``{file}`` for the backup. Empty where
+    the page does it."""
     last_restore: LastRestore | None
 
 

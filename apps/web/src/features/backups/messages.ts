@@ -38,6 +38,12 @@ export default defineMessages({
         warning: '备份能解开保存的所有 API Key 和密码，下载的文件会用这个密码加密。不要发给别人',
         run: '下载',
       },
+      command: {
+        title: '用命令恢复',
+        name: '命令',
+        hint: '在服务器上、compose 文件所在的文件夹里运行。现在的数据会先备份，不会丢。恢复后所有人要重新登录',
+        hintPlain: '先停下服务，在服务器上运行，再启动。现在的数据会先备份，不会丢。恢复后所有人要重新登录',
+      },
       restoreSheet: {
         title: '用备份恢复',
         reading: '正在检查备份',
@@ -95,6 +101,12 @@ export default defineMessages({
         passwordHint: 'At least {least} characters. You need it to restore; without it nobody can open the file',
         warning: 'A backup opens every saved API key and password, so the downloaded file is encrypted with this password. Do not send it to others',
         run: 'Download',
+      },
+      command: {
+        title: 'Restore with the command',
+        name: 'Commands',
+        hintPlain: 'Stop the service, run this on the server, then start it again. What is there now is backed up first and not lost. Everybody signs in again afterwards',
+        hint: 'Run them on the server, in the folder of the compose file. What is there now is backed up first and not lost. Everybody signs in again afterwards',
       },
       restoreSheet: {
         title: 'Restore a backup',

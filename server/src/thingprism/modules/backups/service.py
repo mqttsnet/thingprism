@@ -107,8 +107,21 @@ def show(session: Session, settings: Settings) -> BackupsOut:
         problem=state.problem,
         can_restore=problem is None,
         restore_problem=problem,
+        restore_by_command=_by_command(settings),
         last_restore=LastRestore.model_validate(last) if last else None,
     )
+
+
+def _by_command(settings: Settings) -> list[str]:
+    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. The page cannot
+    do it on PostgreSQL: the server would have to take its own tables away while it runs."""
+    if settings.is_sqlite:
+        return []
+    restore = "thingprism restore --replace {file}"
+    if settings.deployment != "docker":
+        return [restore]
+    compose = "docker compose -f compose.team.yaml"
+    return [f"{compose} stop thingprism", f"{compose} run --rm thingprism {restore}", f"{compose} up -d"]
 
 
 def _why_not_here(settings: Settings) -> Reason | None:
@@ -256,6 +269,9 @@ def look_into(settings: Settings, name: str) -> BackupContents:
         found = backup.inspect_archive(path)
     except backup.BackupError as exc:
         raise AppError.because(reason("backup_unreadable", why=str(exc)[:200])) from None
+    if found.revision < backup.CLEARED_BY:
+        # Restored here it would be upgraded at once, which removes what somebody wants back.
+        raise Conflict.because(reason("backup_before_the_hub"))
     rows = found.rows
     return BackupContents(
         name=item.name,

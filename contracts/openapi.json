@@ -2336,6 +2336,13 @@
               }
             ]
           },
+          "restore_by_command": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Restore By Command",
+            "type": "array"
+          },
           "restore_problem": {
             "anyOf": [
               {
@@ -2356,6 +2363,7 @@
           "problem",
           "can_restore",
           "restore_problem",
+          "restore_by_command",
           "last_restore"
         ],
         "title": "BackupsOut",

@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Iterator
 from copy import copy
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -225,6 +226,30 @@ def test_asking_for_a_restore_ends_the_server(
     assert not ended and not restarting.asked()
     assert client.post(path, json=body).status_code == 202
     assert ended == [True] and restarting.asked()
+
+
+def test_on_postgresql_the_page_says_the_command(settings: Settings) -> None:
+    def installed(deployment: Any, url: str | None = "postgresql+psycopg://a@b/c") -> Settings:
+        return Settings(data_dir=settings.data_dir, database_url=url, deployment=deployment)
+
+    stop, restore, start = service._by_command(installed("docker"))
+    assert stop.endswith("stop thingprism") and start.endswith("up -d")
+    assert restore.endswith("run --rm thingprism thingprism restore --replace {file}")
+    assert service._by_command(installed("source")) == ["thingprism restore --replace {file}"]
+    assert service._by_command(installed("docker", url=None)) == [], "the page does it"
+
+
+def test_what_an_upgrade_would_clear_is_not_restored_here(
+    client: TestClient, workspace_id: str, clean: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A backup of 0.0.x: this version would remove its works in the same moment."""
+    name = made(client)
+    found = backup.inspect_archive(clean / name)
+    monkeypatch.setattr(backup, "inspect_archive", lambda _path: replace(found, revision="0023"))
+    restarting.on_restart(lambda: pytest.fail("it must not restart"))
+    for path, body in (("look", None), ("restore", {"my_password": OWNER["password"]})):
+        answer = client.post(f"/api/backups/{name}/{path}", json=body)
+        assert (answer.status_code, answer.json()["error"]["code"]) == (409, "backup_before_the_hub")
 
 
 # ---------------------------------------------------------------- at the next start

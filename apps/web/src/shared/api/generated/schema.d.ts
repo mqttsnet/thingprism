@@ -4987,6 +4987,8 @@ export interface components {
             keep_days: number;
             last_restore: components["schemas"]["LastRestore"] | null;
             problem: components["schemas"]["Reason"] | null;
+            /** Restore By Command */
+            restore_by_command: string[];
             restore_problem: components["schemas"]["Reason"] | null;
         };
         /**
