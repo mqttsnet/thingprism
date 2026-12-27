@@ -9,6 +9,7 @@ from thingprism.modules.audit import models as audit_models
 from thingprism.modules.devices import models as devices_models
 from thingprism.modules.environments import models as environments_models
 from thingprism.modules.folders import models as folders_models
+from thingprism.modules.forwarding import models as forwarding_models
 from thingprism.modules.gateway import models as gateway_models
 from thingprism.modules.identity import models as identity_models
 from thingprism.modules.instances import models as instances_models
@@ -30,6 +31,7 @@ __all__ = [
     "devices_models",
     "environments_models",
     "folders_models",
+    "forwarding_models",
     "gateway_models",
     "identity_models",
     "instances_models",

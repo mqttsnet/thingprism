@@ -37,6 +37,8 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.folders import api as folders_api
+from thingprism.modules.forwarding import api as forwarding_api
+from thingprism.modules.forwarding.worker import Forwarder
 from thingprism.modules.gateway import api as gateway_api
 from thingprism.modules.gateway.listener import GatewayListener
 from thingprism.modules.gateway.serving import Gateway
@@ -100,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # The log comes first and goes last: it hears about all the others.
             app.state.log_keeper,
             mailer,
+            Forwarder(session_factory, box, lambda: app.state.outbound),
             UpdateChecker(session_factory, app.state.update_context),
             app.state.proxy_monitor,
             AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
@@ -162,6 +165,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
     app.state.system_mailer = _system_mailer(settings)
+    # Per user: messages to a place notifications are forwarded to, sent to try it.
+    app.state.forward_limit = RateLimit(20, 3600)
     # Per client address: sign-ups and emailed codes (each code request also counts per address).
     app.state.signup_limits = {"register": RateLimit(10, 3600), "code": RateLimit(20, 3600)}
     _log_sign_in_providers(settings, app.state.oauth_clients)
@@ -198,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(diagnostics_api.router)
     app.include_router(notifications_api.router)
     app.include_router(notifications_api.admin)
+    app.include_router(forwarding_api.router)
     app.include_router(todo_api.router)
     app.include_router(mcp_api.router)
     app.include_router(mcp_api.protocol)

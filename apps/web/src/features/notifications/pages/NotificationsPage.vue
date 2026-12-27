@@ -17,6 +17,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { savePreferences, usePreferences, type Category, type CategoryPreference, type NotificationPreferences, type PreferencesUpdate } from '../api'
+import ForwardList from '../components/ForwardList.vue'
 import KindRows from '../components/KindRows.vue'
 import SystemPermission from '../components/SystemPermission.vue'
 import { useDeviceNotifications } from '../device'
@@ -110,6 +111,9 @@ async function tryOne() {
             @update:model-value="(value) => save({ everywhere: value === 'all' })"
           />
         </SettingRow>
+
+        <h2 class="tp-heading">{{ t('notifications.forward.heading') }}</h2>
+        <ForwardList :workspace-id="workspaceId" :kinds="kinds.map((kind) => kind.key)" />
 
         <template v-if="others.length">
           <h2 class="tp-heading">{{ t('notifications.settings.others') }}</h2>

@@ -444,6 +444,74 @@
     "params": [],
     "text": "被拒绝访问，先停用一会儿"
   },
+  "forward_bad_address": {
+    "params": [],
+    "text": "这个地址不完整，请从对方那里重新复制"
+  },
+  "forward_gone": {
+    "params": [],
+    "text": "对方不认识这个地址，机器人可能已经删除"
+  },
+  "forward_key_word": {
+    "params": [],
+    "text": "对方要求消息里有指定的关键词，请在机器人里把「ThingPrism」加为关键词"
+  },
+  "forward_not_secure": {
+    "params": [],
+    "text": "公网上的地址要以 https 开头"
+  },
+  "forward_refused": {
+    "params": [
+      "status"
+    ],
+    "text": "对方没有收下这条通知（{status}）"
+  },
+  "forward_several": {
+    "params": [
+      "count"
+    ],
+    "text": "有 {count} 条通知在等你看"
+  },
+  "forward_target_not_found": {
+    "params": [],
+    "text": "没有找到这个转发地址"
+  },
+  "forward_test": {
+    "params": [],
+    "text": "转发已经接通，以后的通知会发到这里"
+  },
+  "forward_too_many": {
+    "params": [
+      "limit"
+    ],
+    "text": "最多可以添加 {limit} 个转发地址"
+  },
+  "forward_too_often": {
+    "params": [],
+    "text": "发得太频繁，对方暂时不收"
+  },
+  "forward_unreachable": {
+    "params": [],
+    "text": "连不上这个地址"
+  },
+  "forward_unreadable": {
+    "params": [],
+    "text": "保存的地址打不开（服务密钥可能换过），请重新添加"
+  },
+  "forward_wrong_place": {
+    "params": [
+      "service"
+    ],
+    "text": "这不是{service}的地址"
+  },
+  "forward_wrong_secret": {
+    "params": [],
+    "text": "签名密钥不对"
+  },
+  "forward_wrong_sender": {
+    "params": [],
+    "text": "对方只接受指定的 IP，请把这台服务器加进去"
+  },
   "gateway_account_answered": {
     "params": [
       "account"
@@ -700,6 +768,18 @@
   "hint/forbidden": {
     "params": [],
     "text": "检查这个账号和代理，过一会儿会再试"
+  },
+  "hint/forward_gone": {
+    "params": [],
+    "text": "在对方那里重新复制地址，再添加一次"
+  },
+  "hint/forward_unreachable": {
+    "params": [],
+    "text": "看看网络，或者对方的服务是否在运行"
+  },
+  "hint/forward_wrong_secret": {
+    "params": [],
+    "text": "重新填写签名密钥"
   },
   "hint/gateway_all_tried": {
     "params": [],
@@ -2146,6 +2226,12 @@
   "switched_by_hand": {
     "params": [],
     "text": "手动换的"
+  },
+  "system.forward_failed": {
+    "params": [
+      "place"
+    ],
+    "text": "通知没有转发到 {place}"
   },
   "tag_missing": {
     "params": [],
