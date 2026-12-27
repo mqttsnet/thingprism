@@ -35,16 +35,18 @@ export function useWebViewApi() {
 
   return {
     /** Opens the page of a login, or brings the open one to the front. */
-    open: async (accountId: string) =>
+    open: async (accountId: string, native = false) =>
       keep(
         await unwrap(
-          api.POST('/api/workspaces/{workspace_id}/web-views', { params: inWorkspace(workspaceId.value), body: { account_id: accountId, native: false } }),
+          api.POST('/api/workspaces/{workspace_id}/web-views', { params: inWorkspace(workspaceId.value), body: { account_id: accountId, native } }),
         ),
       ),
     close: async (viewId: string) => {
       await unwrap(api.DELETE('/api/workspaces/{workspace_id}/web-views/{view_id}', at(viewId)))
       void client.invalidateQueries({ queryKey: [KEY] })
     },
+    zoom: async (viewId: string, percent: number) =>
+      keep(await unwrap(api.PUT('/api/workspaces/{workspace_id}/web-views/{view_id}/zoom', { ...at(viewId), body: { percent } }))),
     /** 「登录好了」 */
     confirmSignIn: async (viewId: string) => {
       const view = keep(await unwrap(api.POST('/api/workspaces/{workspace_id}/web-views/{view_id}/signed-in', at(viewId))))

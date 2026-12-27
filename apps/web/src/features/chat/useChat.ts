@@ -6,6 +6,7 @@ import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 
 import { useWebViewApi, useWebViews, type WebView } from './api'
+import { embedded } from './embedded'
 
 /** Which account was looked at last, and how the list stands; kept on this computer. */
 export const useChatChoice = defineStore('chat-choice', () => {
@@ -41,7 +42,13 @@ export function useChatPages() {
     views,
     busy,
     viewOf: (accountId: string): WebView | undefined => views.byAccount.value.get(accountId),
-    open: (accountId: string) => run(() => pages.open(accountId), 'chat.notOpened'),
+    open: (accountId: string) => run(async () => pages.open(accountId, (await embedded.support()).native), 'chat.notOpened'),
+    /** Inside the desktop app: at once in the page, and remembered for the next time. */
+    zoom: (view: WebView, percent: number) =>
+      run(async () => {
+        await embedded.zoom(view.id, percent)
+        return pages.zoom(view.id, percent)
+      }, 'chat.notZoomed'),
     close: (view: WebView) => run(() => pages.close(view.id), 'chat.notClosed'),
     confirmSignIn: (view: WebView) => run(() => pages.confirmSignIn(view.id), 'chat.notConfirmed'),
   }

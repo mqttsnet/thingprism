@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
@@ -9,12 +9,15 @@ import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
 import { covered } from '@/shared/ui/overlays'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import ChatBar from '../components/ChatBar.vue'
 import ChatList from '../components/ChatList.vue'
+import EmbeddedStage from '../components/EmbeddedStage.vue'
 import WindowStage from '../components/WindowStage.vue'
+import { embedded, nextZoom } from '../embedded'
 import { chatGroups, findRow, inOrder, shortcutIndex, type ChatRow } from '../list'
 import { useChatChoice, useChatPages } from '../useChat'
 
@@ -36,6 +39,27 @@ const provider = computed(() => current.value && providerById.value.get(current.
 const icon = computed(() => groups.value.find((g) => g.rows.some((r) => r === current.value))?.vendor.icon)
 const needsLogin = computed(() => current.value?.login.status === 'needs_login')
 const open = computed(() => new Set((pages.views.data.value ?? []).filter((v) => v.state === 'open' || v.state === 'cut').map((v) => v.account_id)))
+
+/** Pages inside the app that are in a window of their own right now, by the id of their view. */
+const detached = ref<ReadonlySet<string>>(new Set())
+const inApp = computed(() => (view.value?.engine === 'embedded' && view.value.state !== 'closed' ? view.value : undefined))
+const isDetached = computed({
+  get: () => inApp.value !== undefined && detached.value.has(inApp.value.id),
+  set: (is) => {
+    const id = inApp.value?.id
+    if (id) detached.value = new Set(is ? [...detached.value, id] : [...detached.value].filter((each) => each !== id))
+  },
+})
+async function detach() {
+  if (!inApp.value || !current.value) return
+  await embedded.detach(inApp.value.id, `${current.value.account.name} · ${inApp.value.title}`)
+  isDetached.value = true
+}
+// The server closes the one that was shown longest ago, or whose account is gone; its view goes then.
+watch(
+  () => pages.views.data.value,
+  (list) => list && void embedded.keepOnly(new Set(list.filter((v) => v.engine === 'embedded' && v.state !== 'closed').map((v) => v.id))),
+)
 
 /** Choosing an account means wanting its page: it opens, or comes to the front. */
 function choose(row: ChatRow) {
@@ -84,8 +108,18 @@ onBeforeUnmount(() => {
         @fold="choice.fold"
       />
       <section v-if="current" class="page">
-        <ChatBar :row="current" :provider="provider" />
+        <ChatBar :row="current" :provider="provider">
+          <template v-if="inApp">
+            <IconButton icon="refresh" :label="t('chat.reload')" @click="embedded.reload(inApp.id)" />
+            <UiButton kind="link" class="zoom" :aria-label="t('chat.zoom', { percent: inApp.zoom })" @click="pages.zoom(inApp, nextZoom(inApp.zoom))">
+              {{ inApp.zoom }}%
+            </UiButton>
+            <IconButton v-if="!isDetached" icon="open" :label="t('chat.detach')" @click="detach" />
+          </template>
+        </ChatBar>
+        <EmbeddedStage v-if="inApp" :key="inApp.id" v-model:detached="isDetached" :view="inApp" :icon="icon" />
         <WindowStage
+          v-else
           :key="current.login.account_id"
           :account="current.account"
           :provider="provider"
@@ -121,6 +155,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.zoom {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 860px) {

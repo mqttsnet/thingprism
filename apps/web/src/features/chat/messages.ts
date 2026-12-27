@@ -33,6 +33,11 @@ export default defineMessages({
       notOpened: '没能打开这个页面',
       notClosed: '没能关掉这个窗口',
       notConfirmed: '没能记下登录状态',
+      notZoomed: '没能改变大小',
+      reload: '重新加载',
+      zoom: '缩放，现在是 {percent}%',
+      detach: '放到单独的窗口',
+      bringBack: '放回这里',
     },
   },
   en: {
@@ -68,6 +73,11 @@ export default defineMessages({
       notOpened: 'This page could not be opened',
       notClosed: 'This window could not be closed',
       notConfirmed: 'The sign-in could not be noted down',
+      notZoomed: 'The size could not be changed',
+      reload: 'Reload',
+      zoom: 'Zoom, now {percent}%',
+      detach: 'Move to a window of its own',
+      bringBack: 'Bring it back here',
     },
   },
 })
