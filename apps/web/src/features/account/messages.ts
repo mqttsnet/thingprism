@@ -20,7 +20,7 @@ export default defineMessages({
         firstHint: '以后搬走或导出账号、下载或恢复备份、从浏览器登录时要用它，打开这个应用不用',
         email: '邮箱，用来登录',
         firstDone: '密码已设置',
-        needed: '先设一个密码',
+        needed: '先设一个 ThingPrism 的密码',
         neededHint: '用来确认是你本人：搬走或导出账号、下载或恢复备份、从浏览器登录时会问它，打开这个应用不会问',
       },
       appStart: {
@@ -109,7 +109,7 @@ export default defineMessages({
         firstHint: 'You need it to move or export accounts, to download or restore a backup and to sign in from a browser, not to open this app',
         email: 'E-mail address to sign in with',
         firstDone: 'Password set',
-        needed: 'Set a password first',
+        needed: 'Set a password for ThingPrism first',
         neededHint: 'It shows that it is you: asked for when accounts are moved or exported, a backup is downloaded or restored, or you sign in from a browser. Opening this app does not ask for it',
       },
       appStart: {

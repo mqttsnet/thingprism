@@ -10,8 +10,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import uvicorn
 
 from thingprism import cli
+from thingprism.core.config import Settings
 
 
 def _free_port() -> int:
@@ -99,6 +101,25 @@ else:
     raise SystemExit("a time-zone database is still reachable")
 import thingprism.app
 """
+
+
+def test_the_app_knows_where_it_really_listens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The desktop app names the port on the command line. The server read its settings again and took 8736
+    for its own: the gateway gave other programs an address where nobody was."""
+    seen: list[tuple[str, int]] = []
+
+    def run(server: uvicorn.Server) -> None:
+        settings = Settings()  # as ``create_app`` does
+        seen.append((settings.host, settings.port))
+        server.started = True
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    monkeypatch.setenv("THINGPRISM_DATA_DIR", str(tmp_path))
+    for name, before in (("THINGPRISM_HOST", "0.0.0.0"), ("THINGPRISM_PORT", "8736")):  # noqa: S104
+        monkeypatch.setenv(name, before)
+    cli.main(["all", "--host", "127.0.0.1", "--port", "18736"])
+    cli.main(["all"])
+    assert seen == [("127.0.0.1", 18736)] * 2
 
 
 def test_the_server_starts_without_a_time_zone_database() -> None:

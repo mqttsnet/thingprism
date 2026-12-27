@@ -33,6 +33,7 @@ mod lock;
 #[cfg(target_os = "macos")]
 mod menu;
 mod notices;
+mod port;
 mod server;
 mod settings;
 mod startup;
