@@ -1,11 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
+import { useSession } from '@/app/auth/session'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { rememberById } from '@/shared/lib/remember'
 
-export type Device = Schemas['DeviceOut']
+import { belongsTo } from './rights'
+
+/** A computer, with whether it belongs to the person who is signed in (./rights.ts). */
+export type Device = Schemas['DeviceOut'] & { own: boolean }
 export type DeviceAllow = Schemas['DeviceAllow']
 type OpenMode = Schemas['ToolPath']['mode']
 
@@ -20,12 +24,14 @@ export function useDevices() {
   })
   const byId = computed(() => devicesById(query.data.value))
   /** The computer the app runs on, when it runs on one. */
-  const own = computed(() => query.data.value?.find((d) => d.is_this))
-  return { ...query, byId, own }
+  const here = computed(() => query.data.value?.find((d) => d.is_this))
+  return { ...query, byId, here }
 }
 
-export function fetchDevices(workspaceId: string) {
-  return unwrap(api.GET('/api/workspaces/{workspace_id}/devices', { params: inWorkspace(workspaceId) }))
+export async function fetchDevices(workspaceId: string): Promise<Device[]> {
+  const who = useSession().user
+  const devices = await unwrap(api.GET('/api/workspaces/{workspace_id}/devices', { params: inWorkspace(workspaceId) }))
+  return devices.map((device) => ({ ...device, own: belongsTo(device, who) }))
 }
 
 export function useDeviceApi() {

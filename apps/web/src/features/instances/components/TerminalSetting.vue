@@ -9,8 +9,8 @@ import SelectField from '@/shared/ui/SelectField.vue'
 
 /** 设置 → 通用: which terminal new windows open in, where this computer has several. */
 const preferences = usePreferences()
-const { own } = useDevices()
-const terminals = computed(() => own.value?.terminals ?? [])
+const { here } = useDevices()
+const terminals = computed(() => here.value?.terminals ?? [])
 const options = computed(() => [{ value: '', label: t('windows.systemTerminal') }, ...terminals.value.map((x) => ({ value: x.id, label: x.name }))])
 /** One that is no longer installed counts as none. */
 const chosen = computed({

@@ -69,7 +69,9 @@ describe('the request to sign in', () => {
   it('keeps the ways without a card apart, and offers no key for a seat', () => {
     const all = provider({ login_methods: ['browser', 'link', 'device_code', 'api_key'] })
     expect(otherMethods(all)).toEqual(['device_code', 'api_key'])
-    expect(otherMethods(all, true)).toEqual(['device_code'])
+    expect(otherMethods(all, { seat: true })).toEqual(['device_code'])
+    const existing = provider({ login_methods: ['browser', 'existing'] })
+    expect([otherMethods(existing), otherMethods(existing, { own: false })]).toEqual([['existing'], []])
     expect(otherMethods(site)).toEqual(['window'])
   })
 

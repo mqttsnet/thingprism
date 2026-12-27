@@ -38,7 +38,7 @@ const open = computed({ get: () => flow.request !== null, set: (is) => is || flo
 const editing = computed(() => (flow.request?.kind === 'edit' ? flow.request : null))
 /** A program that will run there: only for computers of one's own. */
 const { ready } = useComputers('manage')
-const computers = computed(() => ready.value.filter((d) => d.mine))
+const computers = computed(() => ready.value.filter((d) => d.own))
 const deviceId = computed(() => editing.value?.deviceId ?? (chosen.value || computers.value[0]?.id))
 
 const tools = useCustomTools(() => editing.value?.deviceId)

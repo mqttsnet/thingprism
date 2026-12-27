@@ -44,9 +44,19 @@ const { ready, lacks } = useComputers('manage')
 
 const isKey = computed(() => props.provider.kind === 'api')
 const method = computed({ get: () => methodOf(form.value, props.provider), set: (value: LoginMethod) => (form.value.method = value) })
+/** Asked only when there is a choice; the server takes this computer otherwise. */
+const computers = computed(() => (isKey.value ? [] : ready.value))
+const chosenComputer = computed(() => computers.value.find((d) => d.id === form.value.deviceId) ?? computers.value[0])
+const device = computed({
+  get: () => chosenComputer.value?.id ?? '',
+  set: (id) => {
+    form.value.deviceId = id
+    if (form.value.method === 'existing' && !chosenComputer.value?.own) form.value.method = ''
+  },
+})
 const byBrowser = computed(() => props.provider.login_methods.includes('browser'))
 const others = computed(() =>
-  otherMethods(props.provider, props.seat).map((value) => ({
+  otherMethods(props.provider, { seat: props.seat, own: chosenComputer.value?.own ?? true }).map((value) => ({
     value,
     label: t(`signIn.method.${value}.label`),
     hint: t(`signIn.method.${value}.hint`),
@@ -72,9 +82,6 @@ const proxy = computed(() => {
 })
 /** The tool of this account that would not keep to the proxy. */
 const deaf = computed(() => [props.provider, form.value.uses.work ? props.vendor?.work : undefined].find(ignoresProxy))
-/** Asked only when there is a choice; the server takes this computer otherwise. */
-const computers = computed(() => (isKey.value ? [] : ready.value))
-const device = computed({ get: () => form.value.deviceId || (computers.value[0]?.id ?? ''), set: (id) => (form.value.deviceId = id) })
 </script>
 
 <template>

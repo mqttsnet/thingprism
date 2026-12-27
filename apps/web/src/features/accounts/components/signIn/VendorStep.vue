@@ -37,7 +37,7 @@ const { manages } = useAccountRights()
 const forWork = computed(() => wanted.value !== 'chat')
 const added = computed(() => (forWork.value ? found.value.filter((v) => v.added) : []))
 /** A command is run on the computer it is added to, so only on one of one's own. */
-const adds = computed(() => forWork.value && ready.value.some((d) => d.mine))
+const adds = computed(() => forWork.value && ready.value.some((d) => d.own))
 /** Keys are the workspace's, so only who looks after its accounts adds them. */
 const keys = computed(() => manages.value && !wanted.value && vendors.value.some((v) => v.gateway))
 </script>

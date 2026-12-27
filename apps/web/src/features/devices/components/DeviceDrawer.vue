@@ -37,7 +37,7 @@ const device = useLast(() => current.value)
 
 const RIGHTS = ['view', 'run', 'manage'] as const
 /** Only its owner decides about it. */
-const mine = computed(() => canEdit.value && (device.value?.mine ?? false))
+const mine = computed(() => canEdit.value && (device.value?.own ?? false))
 const manageable = computed(() => canEdit.value && !!device.value && may(device.value, 'manage'))
 /** Another version, or a clock that is wrong. */
 const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
