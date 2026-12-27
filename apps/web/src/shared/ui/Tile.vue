@@ -18,21 +18,21 @@ const ICON_SIZE = { s: 16, m: 19, l: 23 }
   display: grid;
   flex: none;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: var(--tp-tile);
+  height: var(--tp-tile);
+  border-radius: var(--tp-radius-m);
   background: var(--tp-inset, var(--tp-soft));
 }
 
 .s {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--tp-radius-m);
 }
 
 .l {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
+  border-radius: var(--tp-radius-card);
 }
 </style>

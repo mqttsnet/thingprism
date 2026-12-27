@@ -67,7 +67,7 @@ footer {
 
 .new {
   padding: 0 7px;
-  border-radius: 6px;
+  border-radius: var(--tp-radius-s);
   background: var(--tp-primary);
   color: var(--tp-on-primary);
   font-size: 11px;

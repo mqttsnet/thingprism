@@ -31,7 +31,7 @@ async function copy() {
   min-height: 46px;
   margin-top: 8px;
   padding: 0 6px 0 14px;
-  border-radius: 12px;
+  border-radius: var(--tp-radius);
   background: var(--tp-soft);
 }
 

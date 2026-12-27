@@ -1,0 +1,151 @@
+import { useProxies } from '@/features/proxies/api'
+import { usePools } from '@/features/pools/api'
+import { attempt } from '@/shared/api/attempt'
+import { reasonText } from '@/shared/i18n/reasons'
+import { t } from '@/shared/i18n/text'
+import { askText, choose, splitWords, type Option } from '@/shared/ui/dialogs'
+import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
+
+import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
+import { useVendors } from './vendors'
+
+/**
+ * What can be done with accounts, one or many at a time. The row menu, the batch bar and the drawer
+ * call these, so each action asks, answers and undoes the same way everywhere.
+ */
+export function useAccountActions() {
+  const api = useAccountApi()
+  const pools = usePools()
+  const proxies = useProxies()
+  const { providerName } = useVendors()
+
+  const change = (account: Account, body: AccountUpdate) => attempt(api.update(account.id, body), t('common.failed'))
+
+  /** Accounts the server left out are said with the reason; the rest went through. */
+  async function changeMany(list: readonly Account[], action: AccountBatch['action'], value: string | null = null) {
+    const answer = await attempt(api.batch({ ids: list.map((a) => a.id), action, value }), t('common.failed'))
+    const skipped = answer?.value.skipped ?? []
+    if (skipped.length) toastError(t('accounts.skipped', { count: skipped.length, reason: reasonText(skipped[0]!.reason) }))
+    return answer && answer.value.done.length > 0 ? answer : undefined
+  }
+
+  /** One name, or how many: the line under the title of a question. */
+  const about = (list: readonly Account[]) =>
+    list.length === 1 ? list[0]!.name : t('accounts.accountsCount', { count: list.length })
+
+  /** Pools for these accounts: those of their tool, or of the gateway when all are API keys. */
+  function poolOptions(list: readonly Account[]): Option[] {
+    const provider = list[0]?.provider
+    const gateway = list.every((a) => a.kind === 'api')
+    const sameTool = list.every((a) => a.provider === provider)
+    const fitting = (pools.data.value ?? []).filter((p) => (gateway ? p.use === 'gateway' : sameTool && p.provider === provider))
+    return [
+      ...fitting.map((p) => ({
+        value: p.id,
+        label: p.name,
+        icon: 'pool',
+        hint: t('accounts.accountsCount', { count: p.members.length }),
+        chosen: list.length === 1 && list[0]!.pool_id === p.id,
+      })),
+      { value: '', label: t('accounts.noPool'), icon: 'x' },
+    ]
+  }
+
+  async function setPool(list: readonly Account[]): Promise<boolean> {
+    const options = poolOptions(list)
+    const description = options.length > 1 ? about(list) : t('accounts.onePoolKind')
+    const pool = await choose({ title: t('accounts.pickPool'), description, options })
+    if (pool === null) return false
+    const done = await changeMany(list, 'set_pool', pool || null)
+    if (done) toastDone(t('accounts.poolChanged'))
+    return !!done
+  }
+
+  async function setProxy(list: readonly Account[]): Promise<boolean> {
+    const current = list.length === 1 ? list[0]!.proxy_id : undefined
+    const options: Option[] = [
+      { value: '', label: t('accounts.direct'), icon: 'globe', chosen: current === null },
+      ...(proxies.data.value ?? []).map((p) => ({
+        value: p.id,
+        label: p.name,
+        icon: 'globe',
+        country: (p.pending_exit ?? p.exit)?.country ?? undefined,
+        hint: p.state === 'ok' && p.latency_ms !== null ? t('time.milliseconds', { value: p.latency_ms }) : t(`accounts.proxyState.${p.state}`),
+        chosen: current === p.id,
+      })),
+    ]
+    const proxyId = await choose({ title: t('accounts.pickProxy'), description: about(list), options })
+    if (proxyId === null) return false
+    const done = await changeMany(list, 'set_proxy', proxyId || null)
+    if (!done) return false
+    const proxy = proxies.byId.value.get(proxyId)?.name ?? t('accounts.direct')
+    toastDone(
+      list.length === 1
+        ? t('accounts.proxyChanged', { name: list[0]!.name, proxy })
+        : t('accounts.proxiesChanged', { count: list.length }),
+    )
+    return true
+  }
+
+  async function setTags(account: Account) {
+    const text = await askText({
+      title: t('accounts.tagsTitle'),
+      description: t('accounts.commaHint'),
+      value: account.tags.join(', '),
+      placeholder: t('accounts.tagsExample'),
+    })
+    if (text !== null) await change(account, { tags: splitWords(text) })
+  }
+
+  async function addTag(list: readonly Account[]): Promise<boolean> {
+    const tag = await askText({ title: t('accounts.addTag'), description: about(list), placeholder: t('accounts.tagsExample') })
+    return tag ? !!(await changeMany(list, 'add_tag', tag)) : false
+  }
+
+  async function setNote(account: Account) {
+    const note = await askText({
+      title: t('accounts.noteTitle'),
+      description: account.name,
+      value: account.note,
+      placeholder: t('accounts.noteHint'),
+      long: true,
+    })
+    if (note !== null) await change(account, { note })
+  }
+
+  async function makeDefault(account: Account) {
+    if (await attempt(api.makeDefault(account.id), t('common.failed'))) {
+      toastDone(t('accounts.madeDefault', { tool: providerName(account.provider), name: account.name }))
+    }
+  }
+
+  async function togglePaused(account: Account) {
+    const pause = account.status !== 'paused'
+    if (await change(account, { paused: pause })) {
+      toastDone(t(pause ? 'accounts.pausedOne' : 'accounts.resumedOne', { name: account.name }))
+    }
+  }
+
+  async function pause(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'pause')
+    if (done) toastDone(t('accounts.pausedMany', { count: list.length }))
+    return !!done
+  }
+
+  async function refresh(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'refresh')
+    if (done) toastDone(t('accounts.refreshed'))
+    return !!done
+  }
+
+  /** Off the page at once; really removed when it can no longer be taken back. */
+  function remove(list: readonly Account[]) {
+    const restore = api.hide(list.map((a) => a.id))
+    toastUndo(t('accounts.removed', { count: list.length }), {
+      commit: () => void changeMany(list, 'delete'),
+      undo: restore,
+    })
+  }
+
+  return { change, setPool, setProxy, setTags, addTag, setNote, makeDefault, togglePaused, pause, refresh, remove }
+}

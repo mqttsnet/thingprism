@@ -29,8 +29,9 @@ export interface Palette {
   text: string
   textMuted: string
   textFaint: string
-  /** Knob of a switch. */
+  /** Knob of a switch, and the number on the amber badge: the same in light and dark. */
   knob: string
+  badgeText: string
   /** The window around the panel: wallpaper and the glass on it. */
   wallpaper: string
   frame: string
@@ -65,12 +66,10 @@ export const PRISM = {
 /** From risky to clean, left to right on the scale of an address's quality. */
 export const QUALITY_SCALE = ['#E2574C', '#F0A63A', '#8CC152', '#1FA97A'] as const
 
-export const lightPalette: Palette = {
-  primary: '#FB9678',
-  primaryHover: '#FCA58B',
-  primaryPressed: '#F08A6B',
-  onPrimary: '#11142D',
-  secondary: '#03C9D7',
+/** Everything that does not change with the accent and the tone. */
+type Ground = Omit<Palette, 'primary' | 'primaryHover' | 'primaryPressed' | 'onPrimary' | 'secondary' | 'wallpaper' | 'page'>
+
+const lightPalette: Ground = {
   success: '#12A37C',
   warning: '#B96B00',
   warningFill: '#F0A63A',
@@ -85,10 +84,8 @@ export const lightPalette: Palette = {
   textMuted: '#6F7685',
   textFaint: '#A3A9B6',
   knob: '#FFFFFF',
-  wallpaper:
-    'radial-gradient(60% 70% at 12% 8%, #FFE9E1 0, transparent 70%), radial-gradient(55% 60% at 92% 88%, #D5F3F6 0, transparent 70%), #E9ECF1',
+  badgeText: '#2B1B00',
   frame: 'rgba(255, 255, 255, 0.58)',
-  page: '#E9ECF1',
   raisedShadow: '0 1px 4px rgba(17, 20, 45, 0.1)',
   popShadow: '0 18px 50px -14px rgba(17, 20, 45, 0.32), 0 0 0 1px rgba(17, 20, 45, 0.06)',
   drawerShadow: '-24px 0 50px -30px rgba(17, 20, 45, 0.45)',
@@ -100,7 +97,7 @@ export const lightPalette: Palette = {
   onMedia: '#FFFFFF',
 }
 
-export const darkPalette: Palette = {
+const darkPalette: Ground = {
   ...lightPalette,
   success: '#3CCBA0',
   warning: '#F2B84B',
@@ -114,10 +111,7 @@ export const darkPalette: Palette = {
   text: '#EFF1F7',
   textMuted: '#9AA1B4',
   textFaint: '#646C80',
-  wallpaper:
-    'radial-gradient(60% 70% at 12% 8%, #2A1D22 0, transparent 70%), radial-gradient(55% 60% at 92% 88%, #0E2A31 0, transparent 70%), #0B0D14',
   frame: 'rgba(32, 36, 50, 0.55)',
-  page: '#0B0D14',
   raisedShadow: '0 1px 4px rgba(0, 0, 0, 0.35)',
   popShadow: '0 18px 50px -14px #000000, 0 0 0 1px rgba(255, 255, 255, 0.09)',
   drawerShadow: '-24px 0 50px -30px #000000',
@@ -127,11 +121,101 @@ export const darkPalette: Palette = {
   sheen: '0.28',
 }
 
-/** Text and lines for people who ask the system for more contrast. */
-export function withMoreContrast(p: Palette, dark: boolean): Palette {
-  return dark
-    ? { ...p, textMuted: '#C6CBD8', textFaint: '#9AA1B4', border: '#5A6177' }
-    : { ...p, textMuted: '#4A5060', textFaint: '#6B7282', border: '#B9BECA' }
+/**
+ * Accents people can choose: the filled button with the text on it, and the colour of where you are.
+ * State colours, quota bars, the hues of pools and the prism stay as they are.
+ */
+interface AccentColors {
+  primary: string
+  onPrimary: string
+  secondary: string
+}
+
+const plain = (primary: string, onPrimary: string, secondary: string) => ({
+  light: { primary, onPrimary, secondary },
+  dark: { primary, onPrimary, secondary },
+})
+
+export const ACCENTS = {
+  coral: plain('#FB9678', '#11142D', '#03C9D7'),
+  amber: plain('#F0B440', '#11142D', '#F0B440'),
+  green: plain('#0F8461', '#FFFFFF', '#1FA97A'),
+  cyan: plain('#03BFD0', '#11142D', '#03BFD0'),
+  blue: plain('#2F6BE0', '#FFFFFF', '#5B8DF0'),
+  violet: plain('#7553E8', '#FFFFFF', '#9B7DF0'),
+  rose: plain('#C93A7C', '#FFFFFF', '#E879A8'),
+  ink: {
+    light: { primary: '#11142D', onPrimary: '#FFFFFF', secondary: '#4A5060' },
+    dark: { primary: '#EFF1F7', onPrimary: '#11142D', secondary: '#9AA1B4' },
+  },
+} satisfies Record<string, { light: AccentColors; dark: AccentColors }>
+
+export type Accent = keyof typeof ACCENTS
+
+/** The wallpaper around the panel: two lights in the corners, and what they shine on. */
+interface Wallpaper {
+  lights: readonly [string, string] | null
+  base: string
+}
+
+export const TONES = {
+  prism: { light: { lights: ['#FFE9E1', '#D5F3F6'], base: '#E9ECF1' }, dark: { lights: ['#2A1D22', '#0E2A31'], base: '#0B0D14' } },
+  warm: { light: { lights: ['#FFE4D3', '#FFF1D6'], base: '#F3EEE9' }, dark: { lights: ['#2C1E18', '#2A2413'], base: '#110D0B' } },
+  cool: { light: { lights: ['#DCE8FF', '#DDF4F6'], base: '#E6EBF3' }, dark: { lights: ['#16203A', '#0E2A31'], base: '#090D16' } },
+  dusk: { light: { lights: ['#EFE3FF', '#FFE3EE'], base: '#ECEAF3' }, dark: { lights: ['#231A38', '#2C1826'], base: '#0E0B15' } },
+  plain: { light: { lights: null, base: '#ECEEF1' }, dark: { lights: null, base: '#0D0F15' } },
+} satisfies Record<string, { light: Wallpaper; dark: Wallpaper }>
+
+export type Tone = keyof typeof TONES
+
+export function wallpaperOf(tone: Tone, dark: boolean): string {
+  const { lights, base }: Wallpaper = TONES[tone][dark ? 'dark' : 'light']
+  if (!lights) return base
+  const [upper, lower] = lights
+  return `radial-gradient(60% 70% at 12% 8%, ${upper} 0, transparent 70%), radial-gradient(55% 60% at 92% 88%, ${lower} 0, transparent 70%), ${base}`
+}
+
+/** What a window is made of in each theme, for the small pictures of 设置 → 外观. */
+export function themeSwatches(theme: 'light' | 'dark'): { page: string; surface: string; line: string } {
+  const { surface, softStrong } = theme === 'dark' ? darkPalette : lightPalette
+  return { page: TONES.prism[theme].base, surface, line: theme === 'dark' ? softStrong : shade(softStrong, -0.05) }
+}
+
+/** `color` moved towards white (a positive amount) or black. */
+export function shade(color: string, amount: number): string {
+  const to = amount > 0 ? 255 : 0
+  const channels = [1, 3, 5].map((at) => {
+    const value = parseInt(color.slice(at, at + 2), 16)
+    return Math.round(value + (to - value) * Math.abs(amount))
+      .toString(16)
+      .padStart(2, '0')
+  })
+  return `#${channels.join('').toUpperCase()}`
+}
+
+export interface PaletteChoice {
+  dark: boolean
+  accent: Accent
+  tone: Tone
+  /** The system was asked for more contrast. */
+  moreContrast: boolean
+}
+
+export function paletteOf({ dark, accent, tone, moreContrast }: PaletteChoice): Palette {
+  const theme = dark ? 'dark' : 'light'
+  const colors: AccentColors = ACCENTS[accent][theme]
+  const strong = dark
+    ? { textMuted: '#C6CBD8', textFaint: '#9AA1B4', border: '#5A6177' }
+    : { textMuted: '#4A5060', textFaint: '#6B7282', border: '#B9BECA' }
+  return {
+    ...(dark ? darkPalette : lightPalette),
+    ...colors,
+    primaryHover: shade(colors.primary, 0.12),
+    primaryPressed: shade(colors.primary, -0.08),
+    wallpaper: wallpaperOf(tone, dark),
+    page: TONES[tone][theme].base,
+    ...(moreContrast ? strong : {}),
+  }
 }
 
 /** The system's own type: it ships optical sizes and tracking, and needs no download. */
@@ -150,7 +234,9 @@ export const FONT_FAMILY = [
 export const MONO_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
 /** Naive UI is used for date pickers, long selects and the administration tables. */
-export function themeOverrides(p: Palette): GlobalThemeOverrides {
+export function themeOverrides(p: Palette, { scale = 1, corner = 1 } = {}): GlobalThemeOverrides {
+  const px = (value: number) => `${Math.round(value * scale * 10) / 10}px`
+  const round = (value: number) => `${Math.round(value * corner * scale * 10) / 10}px`
   const field = {
     border: '1px solid transparent',
     borderHover: '1px solid transparent',
@@ -183,19 +269,21 @@ export function themeOverrides(p: Palette): GlobalThemeOverrides {
       textColor1: p.text,
       textColor2: p.text,
       textColor3: p.textMuted,
-      borderRadius: '11px',
-      borderRadiusSmall: '7px',
-      heightMedium: '38px',
-      heightLarge: '42px',
+      borderRadius: round(11),
+      borderRadiusSmall: round(7),
+      fontSize: px(14),
+      fontSizeMedium: px(14),
+      heightMedium: px(38),
+      heightLarge: px(42),
       boxShadow1: p.raisedShadow,
       boxShadow2: p.popShadow,
       boxShadow3: p.popShadow,
     },
     Card: {
-      borderRadius: '16px',
+      borderRadius: round(16),
       borderColor: p.border,
       paddingMedium: '18px 20px 20px',
-      titleFontSizeMedium: '15px',
+      titleFontSizeMedium: px(15),
       titleFontWeight: '600',
     },
     Button: {
@@ -217,9 +305,9 @@ export function themeOverrides(p: Palette): GlobalThemeOverrides {
     Switch: { railColorActive: p.secondary, railColor: p.softStrong },
     Checkbox: { colorChecked: p.text, borderChecked: `1px solid ${p.text}`, checkMarkColor: p.surface },
     Form: { labelFontWeight: '500' },
-    Tag: { borderRadius: '7px' },
-    Dropdown: { optionHeightMedium: '36px', borderRadius: '14px' },
-    Dialog: { borderRadius: '20px' },
+    Tag: { borderRadius: round(7) },
+    Dropdown: { optionHeightMedium: px(36), borderRadius: round(14) },
+    Dialog: { borderRadius: round(20) },
   }
 }
 
@@ -245,6 +333,7 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-text-muted': p.textMuted,
     '--tp-text-faint': p.textFaint,
     '--tp-knob': p.knob,
+    '--tp-badge-text': p.badgeText,
     '--tp-wallpaper': p.wallpaper,
     '--tp-frame': p.frame,
     '--tp-page': p.page,

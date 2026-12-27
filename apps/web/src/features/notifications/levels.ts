@@ -9,6 +9,7 @@ export const CATEGORY_ICONS: Record<Category, string> = {
   all_used_up: 'clock',
   sign_in_needed: 'key',
   proxy_problem: 'globe',
+  temporary_window: 'folder',
   member_joined: 'users',
   membership: 'team',
   announcement: 'file',

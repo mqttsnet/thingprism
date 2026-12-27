@@ -24,9 +24,9 @@ function stored<T extends string | boolean>(key: string, initial: T): Ref<T> {
 
 export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
-  hideEmails: stored('hide-emails', true),
+  hideEmails: stored<boolean>('hide-emails', true),
   accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'pool'),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
-  confirmIdentity: stored('confirm-identity', true),
+  confirmIdentity: stored<boolean>('confirm-identity', true),
 }))

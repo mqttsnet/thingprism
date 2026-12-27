@@ -11,6 +11,7 @@ import { t } from '@/shared/i18n/text'
 import { useSession } from './auth/session'
 import { featureRoutes, openRoutes, settingsRoutes } from './features'
 import { navPages, pageLabel, settingsGroups, type NavEntry, type SettingsEntry } from './navigation'
+import { useUpdateNotice } from './updates/useUpdates'
 import { enabled, type Feature } from './workspaceFeatures'
 
 declare module 'vue-router' {
@@ -56,7 +57,7 @@ const routes: RouteRecordRaw[] = [
         path: 'settings',
         name: 'settings',
         component: () => import('./SettingsLayout.vue'),
-        meta: { nav: { place: 'lower', label: 'nav.settings', icon: 'sliders', order: 90 } },
+        meta: { nav: { place: 'lower', label: 'nav.settings', icon: 'sliders', order: 200, notice: useUpdateNotice } },
         redirect: firstSettingsPage,
         children: settingsRoutes,
       },

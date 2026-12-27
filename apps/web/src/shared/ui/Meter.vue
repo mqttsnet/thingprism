@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { t } from '../i18n/text'
+import { rem } from '../lib/rem'
 
 /**
  * How much is left, 0 to 100. `null` is unknown: an empty hatched track that says so, never a full or
@@ -26,7 +27,7 @@ const width = computed(() => `${Math.min(100, Math.max(0, props.value ?? 0))}%`)
     aria-valuemax="100"
     :aria-valuenow="known ? value! : undefined"
     :aria-valuetext="known ? `${value}%` : t('common.unknown')"
-    :style="{ '--height': `${height}px`, '--color': color }"
+    :style="{ '--height': rem(height), '--color': color }"
   >
     <i :style="{ width }" />
   </span>
@@ -37,12 +38,12 @@ const width = computed(() => `${Math.min(100, Math.max(0, props.value ?? 0))}%`)
   display: block;
   overflow: hidden;
   height: var(--height);
-  border-radius: 8px;
+  border-radius: var(--tp-radius-s);
   background: var(--tp-track);
 }
 
 .edge {
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--tp-radius-s) var(--tp-radius-s) 0;
 }
 
 .unknown {

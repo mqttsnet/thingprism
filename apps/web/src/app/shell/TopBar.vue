@@ -7,7 +7,6 @@ import IconButton from '@/shared/ui/IconButton.vue'
 
 import { useSession } from '../auth/session'
 import { shellHeader } from '../shell'
-import UpdateEntry from '../updates/UpdateEntry.vue'
 
 /** The strip above the page: which workspace, search, what features add (the bell), and you. */
 defineProps<{ workspaceId: string }>()
@@ -31,7 +30,6 @@ function switchWorkspace(event: Event) {
       <option v-for="workspace in session.workspaces" :key="workspace.id" :value="workspace.id">{{ workspace.name }}</option>
     </select>
     <span class="tp-spacer" />
-    <UpdateEntry />
     <IconButton icon="search" :label="t('shell.search', { keys })" @click="emit('search')" />
     <component :is="part.component" v-for="part in shellHeader" :key="part.id" :workspace-id="workspaceId" />
     <button type="button" class="avatar" :aria-label="t('me.title')" :title="t('me.title')" @click="emit('account')">{{ initial }}</button>
@@ -54,7 +52,7 @@ function switchWorkspace(event: Event) {
   margin-left: 86px;
   padding: 0 6px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--tp-radius-m);
   background: transparent;
   color: var(--tp-text-muted);
   font-size: 13px;

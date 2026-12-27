@@ -54,7 +54,7 @@ function answer(notice: Notice, action: NoticeAction) {
   display: flex;
   gap: 12px;
   padding: 14px;
-  border-radius: 18px;
+  border-radius: var(--tp-radius-l);
   background: var(--tp-surface);
   box-shadow: var(--tp-pop-shadow);
   pointer-events: auto;

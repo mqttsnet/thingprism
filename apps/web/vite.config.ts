@@ -4,6 +4,8 @@ import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
+import { remPlugin } from './rem.ts'
+
 const apiTarget = process.env.THINGPRISM_API_URL ?? 'http://127.0.0.1:8736'
 // The version this bundle is built as (package.json follows /VERSION). Pages compare it with the
 // X-ThingPrism-Version header of API responses to notice that the server was updated.
@@ -20,6 +22,7 @@ export default defineConfig({
     __INTLIFY_DROP_MESSAGE_COMPILER__: false,
     __INTLIFY_PROD_DEVTOOLS__: false,
   },
+  css: { postcss: { plugins: [remPlugin()] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

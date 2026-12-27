@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { t } from '@/shared/i18n/text'
+import { reasonText } from '@/shared/i18n/reasons'
+import { sinceText } from '@/shared/lib/time'
+import Meter from '@/shared/ui/Meter.vue'
+
+import type { Account } from '../../api'
+import { extraText, resetText, windowLabel } from '../../quota'
+import { meterColor, tableWindows, type StateContext } from '../../state'
+
+/** What is left, in large numbers: the first thing people open an account for. */
+const props = defineProps<{ account: Account; context: StateContext }>()
+const windows = computed(() => tableWindows(props.account))
+const extra = computed(() => extraText(props.account))
+</script>
+
+<template>
+  <div v-if="account.status === 'needs_login'" class="expired">
+    <b class="tp-strong">{{ t('accounts.drawer.expiredTitle') }}</b>
+    <p class="tp-sub">{{ t('accounts.drawer.expiredHint') }}</p>
+  </div>
+  <template v-else>
+    <div v-if="windows.length" class="windows" :class="{ single: windows.length === 1 }">
+      <div v-for="window in windows" :key="window.kind">
+        <span class="tp-sub">{{ windowLabel(account.provider, window, 'long') }}</span>
+        <p class="number">
+          <template v-if="window.amount">{{ window.amount }}</template>
+          <template v-else-if="window.remaining != null">{{ window.remaining }}<small>%</small></template>
+          <template v-else>{{ t('common.unknown') }}</template>
+        </p>
+        <Meter
+          :value="window.remaining"
+          :label="windowLabel(account.provider, window, 'long')"
+          :color="meterColor(account, window.remaining ?? null, context.lowPercent)"
+        />
+        <span class="tp-sub">{{ resetText(window, context.now) }}</span>
+      </div>
+    </div>
+    <p v-else class="tp-sub none">{{ t('quota.unknown') }}</p>
+    <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
+      <span v-if="extra">{{ extra }}</span>
+      <span v-if="account.quota?.error" class="tp-warn">{{ reasonText(account.quota.error) }}</span>
+      <span v-if="account.quota?.stale && account.quota.observed_at">
+        {{ t('accounts.drawer.readAt', { when: sinceText(account.quota.observed_at, context.now) }) }}
+      </span>
+    </p>
+  </template>
+</template>
+
+<style scoped>
+.expired {
+  margin-bottom: 22px;
+  padding: 16px;
+  border-radius: var(--tp-radius-card);
+  background: var(--tp-soft);
+}
+
+.windows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+
+.single {
+  grid-template-columns: 1fr;
+}
+
+.number {
+  margin-bottom: 8px;
+  font-size: 32px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+small {
+  margin-left: 2px;
+  color: var(--tp-text-muted);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.windows .tp-sub:last-child {
+  display: block;
+  margin-top: 6px;
+}
+
+.none {
+  margin-bottom: 18px;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: -10px 0 20px;
+}
+</style>

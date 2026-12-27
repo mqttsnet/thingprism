@@ -69,9 +69,7 @@ b {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    opacity: 1;
-  }
+:root[data-motion='less'] .spin {
+  opacity: 1;
 }
 </style>

@@ -39,7 +39,7 @@ withDefaults(
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--tp-radius-m);
   color: var(--tp-text-muted);
   transition:
     transform var(--tp-spring-time) var(--tp-spring),

@@ -5,23 +5,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { t } from '@/shared/i18n/text'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 
-import { useSession } from './auth/session'
 import { navPages } from './navigation'
 import PhoneShell from './phone/PhoneShell.vue'
 import { usePhone } from './phone/platform'
-import { shellBackground, shellBanners } from './shell'
+import { shellBackground, shellBanners, shellFooter } from './shell'
 import MySheet from './shell/MySheet.vue'
 import NavRail from './shell/NavRail.vue'
 import SearchSheet from './shell/SearchSheet.vue'
 import TopBar from './shell/TopBar.vue'
-import UpdateDialog from './updates/UpdateDialog.vue'
 import { useWorkspace } from './useWorkspace'
 
 /**
  * The frame around every page: wallpaper and glass, the rail, the top bar, and the white panel the
  * page is written on. Phones get a frame of their own with the same parts (./phone/PhoneShell.vue).
  */
-const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const phone = usePhone()
@@ -30,7 +27,6 @@ const { workspaceId, workspace, role, features } = useWorkspace()
 const pages = computed(() => navPages(router.getRoutes(), role.value, features.value))
 /** Settings pages and details belong to an entry of the rail that is not their own. */
 const current = computed(() => String(route.meta.settings ? 'settings' : (route.meta.navParent ?? route.name)))
-const isSuperAdmin = computed(() => session.user?.platform_role === 'superadmin')
 
 const searching = ref(false)
 const accountOpen = ref(false)
@@ -60,9 +56,11 @@ watch(() => route.fullPath, () => (searching.value = false))
         <EmptyState v-else :title="t('shell.noWorkspace')" :description="t('shell.noWorkspaceHint')" />
       </main>
     </div>
+    <template v-if="workspace">
+      <component :is="part.component" v-for="part in shellFooter" :key="part.id" :workspace-id="workspaceId" class="footer" />
+    </template>
   </div>
 
-  <UpdateDialog v-if="isSuperAdmin" />
   <MySheet v-model:open="accountOpen" />
   <template v-if="workspace">
     <SearchSheet v-model:open="searching" :workspace-id="workspaceId" :pages="pages" :features="features" />
@@ -82,7 +80,7 @@ watch(() => route.fullPath, () => (searching.value = false))
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: var(--tp-rail) minmax(0, 1fr);
   gap: 10px;
   min-height: 0;
 }
@@ -94,8 +92,15 @@ watch(() => route.fullPath, () => (searching.value = false))
   overflow: hidden;
   min-width: 0;
   padding: 22px 28px 20px;
+  /* Tables and filters fit themselves to the panel, not to the window (`@container page`, in rem). */
+  container: page / inline-size;
   border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
+}
+
+/* A strip takes the place of the margin below the panel. */
+.footer {
+  margin: 4px 0 -8px;
 }
 
 .view {
@@ -107,10 +112,6 @@ watch(() => route.fullPath, () => (searching.value = false))
 }
 
 @media (max-width: 860px) {
-  .body {
-    grid-template-columns: 70px minmax(0, 1fr);
-  }
-
   .pane {
     padding: 16px;
   }

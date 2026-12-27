@@ -32,7 +32,7 @@ defineProps<{ title: string; description?: string; icon?: string; good?: boolean
   width: 72px;
   height: 72px;
   margin-bottom: 8px;
-  border-radius: 22px;
+  border-radius: var(--tp-radius-sheet);
   background: var(--tp-soft);
 }
 

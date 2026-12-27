@@ -22,7 +22,7 @@ const model = defineModel<boolean>({ required: true })
   flex: none;
   width: 42px;
   height: 25px;
-  border-radius: 20px;
+  border-radius: 999px;
   background: var(--tp-soft-strong);
   transition: background-color 0.15s;
 }
@@ -34,7 +34,7 @@ const model = defineModel<boolean>({ required: true })
   left: 3px;
   width: 19px;
   height: 19px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--tp-knob);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   transition:

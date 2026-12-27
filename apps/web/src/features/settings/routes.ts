@@ -1,11 +1,19 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+import { useUpdateNotice } from '@/app/updates/useUpdates'
+
 const routes: RouteRecordRaw[] = [
   {
     path: 'general',
     name: 'settings-general',
     component: () => import('./pages/GeneralPage.vue'),
     meta: { settings: { group: 'app', label: 'settings.general', icon: 'sliders', order: 10 } },
+  },
+  {
+    path: 'appearance',
+    name: 'settings-appearance',
+    component: () => import('./pages/AppearancePage.vue'),
+    meta: { settings: { group: 'app', label: 'look.title', icon: 'palette', order: 15, ownHeading: true } },
   },
   {
     path: 'privacy',
@@ -17,7 +25,7 @@ const routes: RouteRecordRaw[] = [
     path: 'about',
     name: 'settings-about',
     component: () => import('./pages/AboutPage.vue'),
-    meta: { settings: { group: 'about', label: 'settings.about', icon: 'prism', order: 10 } },
+    meta: { settings: { group: 'about', label: 'settings.about', icon: 'prism', order: 10, notice: useUpdateNotice } },
   },
 ]
 

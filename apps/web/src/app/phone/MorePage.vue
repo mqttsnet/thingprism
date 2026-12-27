@@ -10,7 +10,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useSession } from '../auth/session'
 import { navPages, settingsGroups } from '../navigation'
-import { useUpdateDialog, useUpdates } from '../updates/useUpdates'
+import NoticeDot from '../shell/NoticeDot.vue'
 import { useWorkspace } from '../useWorkspace'
 import { IN_APP, switchServerUrl } from './platform'
 import { morePages } from './tabs'
@@ -19,8 +19,6 @@ import { morePages } from './tabs'
 const router = useRouter()
 const session = useSession()
 const { workspaceId, role, features } = useWorkspace()
-const updates = useUpdates()
-const updateDialog = useUpdateDialog()
 
 const groups = computed(() => [
   { key: 'pages', label: '', pages: morePages(navPages(router.getRoutes(), role.value, features.value)) },
@@ -31,7 +29,6 @@ const chosenWorkspace = computed({
   get: () => workspaceId.value,
   set: (id) => void router.push({ name: 'home', params: { workspaceId: id } }),
 })
-const newVersion = computed(() => (updates.available.value ? updates.status.value?.latest?.version : undefined))
 
 function switchServer() {
   const url = switchServerUrl()
@@ -41,7 +38,6 @@ function switchServer() {
 
 <template>
   <PageHead :title="t('nav.more')" />
-  <UiButton v-if="newVersion" icon="up2" wide data-testid="phone-update-entry" @click="updateDialog.show()">{{ t('shell.newVersion', { version: newVersion }) }}</UiButton>
   <SelectField v-if="workspaces.length > 1" v-model="chosenWorkspace" :label="t('shell.workspace')" :options="workspaces" />
   <section v-for="group in groups" :key="group.key">
     <h2 v-if="group.label" class="tp-heading">{{ t(group.label) }}</h2>
@@ -49,6 +45,7 @@ function switchServer() {
       <RouterLink v-for="page in group.pages" :key="page.key" :to="{ name: page.key, params: { workspaceId } }">
         <Icon :name="page.icon" />
         <span>{{ t(page.label) }}</span>
+        <NoticeDot :page="page" />
         <Icon name="next" :size="16" class="next" />
       </RouterLink>
     </nav>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useAppearance } from '@/app/appearance'
 import { useLanguage } from '@/app/language'
 import { generalSettings } from '@/app/shell'
 import { useWorkspace } from '@/app/useWorkspace'
@@ -13,8 +12,7 @@ import SettingRow from '@/shared/ui/SettingRow.vue'
 
 import DesktopSettings from '../components/DesktopSettings.vue'
 
-/** How the app looks and speaks, and what features add (./shell.ts of each). */
-const appearance = useAppearance()
+/** The language, what the desktop app does with the computer, and what features add (./shell.ts of each). */
 const languages = useLanguage()
 const { workspaceId } = useWorkspace()
 
@@ -26,18 +24,6 @@ const language = computed({
 
 <template>
   <div class="rows">
-    <SettingRow icon="palette" :title="t('settings.appearance')">
-      <Segmented
-        :model-value="appearance.mode"
-        :label="t('settings.appearance')"
-        :options="[
-          { value: 'light', label: t('settings.light'), icon: 'sun' },
-          { value: 'dark', label: t('settings.dark'), icon: 'moon' },
-          { value: 'auto', label: t('settings.system'), icon: 'auto' },
-        ]"
-        @update:model-value="(mode) => mode && appearance.set(mode)"
-      />
-    </SettingRow>
     <SettingRow icon="globe" :title="t('settings.language')">
       <Segmented
         v-model="language"

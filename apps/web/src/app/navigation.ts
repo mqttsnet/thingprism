@@ -48,6 +48,8 @@ export interface NavEntry {
   minRole?: Role
   /** Number on the icon: things on that page waiting for the user. Called while the rail is set up. */
   badge?: (workspaceId: Readonly<Ref<string>>) => Readonly<Ref<number>>
+  /** A dot on the icon: something new there that does not wait for an answer. */
+  notice?: () => Readonly<Ref<boolean>>
 }
 
 /**
@@ -75,6 +77,8 @@ export interface SettingsEntry {
   platformRole?: Exclude<PlatformRole, 'user'>
   /** The page brings its own heading (with buttons beside it); others get their label as one. */
   ownHeading?: boolean
+  /** A dot beside the name, as in the rail. */
+  notice?: () => Readonly<Ref<boolean>>
 }
 
 export interface NavPage extends NavEntry {

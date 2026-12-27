@@ -22,7 +22,7 @@ defineProps<{ icon?: string }>()
   gap: 12px;
   min-height: 54px;
   padding: 8px 10px 8px 14px;
-  border-radius: 13px;
+  border-radius: var(--tp-radius-card);
   background: var(--tp-soft);
 }
 
@@ -33,5 +33,9 @@ p {
 
 p :deep(b) {
   font-weight: 600;
+}
+
+p :deep(b + .tp-sub) {
+  margin-left: 6px;
 }
 </style>

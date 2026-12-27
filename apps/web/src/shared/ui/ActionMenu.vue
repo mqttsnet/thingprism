@@ -24,8 +24,8 @@ const props = withDefaults(defineProps<{ actions: readonly MenuAction[]; label?:
 })
 const name = computed(() => props.label ?? t('common.more'))
 
-const WIDTH = 196
-const ITEM_HEIGHT = 36
+const EDGE = 10
+const GAP = 4
 
 const open = ref(false)
 const { mounted, shown } = usePresence(toRef(() => open.value))
@@ -36,16 +36,24 @@ const button = computed(() => trigger.value?.$el as HTMLElement | undefined)
 
 function toggle() {
   if (open.value) return close()
+  open.value = true
+  void nextTick(() => {
+    place()
+    items()[0]?.focus({ preventScroll: true })
+  })
+}
+
+/** Under the button and flush with its right edge; above it where there is no room below. */
+function place() {
   const at = button.value!.getBoundingClientRect()
-  const height = props.actions.length * ITEM_HEIGHT + 12
-  const up = at.bottom + height + 12 > innerHeight
+  // Its laid-out size: the opening animation does not change it.
+  const { offsetWidth: width, offsetHeight: height } = menu.value!
+  const up = at.bottom + height + GAP + EDGE > innerHeight
   position.value = {
-    left: Math.max(10, at.right - WIDTH),
-    top: up ? Math.max(10, at.top - height - 4) : at.bottom + 4,
+    left: Math.max(EDGE, at.right - width),
+    top: up ? Math.max(EDGE, at.top - height - GAP) : at.bottom + GAP,
     up,
   }
-  open.value = true
-  void nextTick(() => items()[0]?.focus({ preventScroll: true }))
 }
 
 function close() {
@@ -83,7 +91,7 @@ useOverlay(open, close)
         :class="{ shown, up: position.up }"
         role="menu"
         :aria-label="name"
-        :style="{ left: `${position.left}px`, top: `${position.top}px`, width: `${WIDTH}px` }"
+        :style="{ left: `${position.left}px`, top: `${position.top}px` }"
         @keydown="onKey"
       >
         <button v-for="action in actions" :key="action.key" type="button" role="menuitem" tabindex="-1" @click="choose(action)">
@@ -104,6 +112,8 @@ useOverlay(open, close)
 
 .menu {
   position: absolute;
+  min-width: 190px;
+  max-width: calc(100vw - 20px);
   padding: 6px;
   border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
@@ -132,7 +142,7 @@ button {
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: var(--tp-radius-m);
   font-size: 13.5px;
   white-space: nowrap;
 }
@@ -151,9 +161,7 @@ button:active {
   background: var(--tp-soft-strong);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .menu {
-    transform: none;
-  }
+:root[data-motion='less'] .menu {
+  transform: none;
 }
 </style>

@@ -98,7 +98,7 @@ const menu = (member: Member): MenuAction[] => [
 <style scoped>
 .role {
   padding: 1px 8px;
-  border-radius: 7px;
+  border-radius: var(--tp-radius-s);
   background: var(--tp-soft-strong);
   font-size: 11.5px;
   font-weight: 600;

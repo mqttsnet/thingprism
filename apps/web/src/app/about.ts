@@ -10,6 +10,7 @@ export const LINKS = {
   issues: 'https://github.com/mqttsnet/thingprism/issues',
   releases: 'https://github.com/mqttsnet/thingprism/releases',
   license: 'https://github.com/mqttsnet/thingprism/blob/main/LICENSE',
+  notices: 'https://github.com/mqttsnet/thingprism/blob/main/THIRD_PARTY_NOTICES.md',
   dockerHub: 'https://hub.docker.com/r/mqttsnet/thingprism',
   community: 'https://mqttsnet.com',
   thinglinks: 'https://github.com/mqttsnet/thinglinks',

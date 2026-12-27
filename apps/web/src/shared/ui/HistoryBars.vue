@@ -67,6 +67,6 @@ i:last-child {
 .large i {
   flex: 1;
   width: auto;
-  border-radius: 3px;
+  border-radius: var(--tp-radius-xs);
 }
 </style>

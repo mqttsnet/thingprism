@@ -2,6 +2,7 @@
 import { computed, ref, toRef, useId } from 'vue'
 
 import { t } from '../i18n/text'
+import { rem } from '../lib/rem'
 import IconButton from './IconButton.vue'
 import { useOverlay } from './overlays'
 import { useFocusTrap } from './useFocusTrap'
@@ -57,7 +58,7 @@ useFocusTrap(panel, active)
         tabindex="-1"
         :aria-labelledby="title ? titleId : undefined"
         :aria-label="title ? undefined : label"
-        :style="{ '--width': `${width}px` }"
+        :style="{ '--width': rem(width) }"
       >
         <IconButton v-if="!top && !locked" class="close" icon="x" :label="t('common.close')" @click="close" />
         <header v-if="title || $slots.header" class="head">
@@ -170,7 +171,7 @@ h2 {
     width: 100%;
     max-height: 100%;
     padding-bottom: env(safe-area-inset-bottom);
-    border-radius: 18px 18px 0 0;
+    border-radius: var(--tp-radius-l) var(--tp-radius-l) 0 0;
     transform: translateY(100%);
   }
 
@@ -187,9 +188,7 @@ h2 {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .veil .sheet {
-    transform: none !important;
-  }
+:root[data-motion='less'] .veil .sheet {
+  transform: none !important;
 }
 </style>

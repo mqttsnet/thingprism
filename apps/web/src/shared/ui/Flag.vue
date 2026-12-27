@@ -22,7 +22,7 @@ const name = computed(() => countryName(props.country))
   object-fit: cover;
   width: 20px;
   height: 15px;
-  border-radius: 3px;
+  border-radius: var(--tp-radius-xs);
   box-shadow: 0 0 0 1px var(--tp-border);
   vertical-align: -2px;
 }
@@ -30,13 +30,13 @@ const name = computed(() => countryName(props.country))
 .xs {
   width: 15px;
   height: 11px;
-  border-radius: 2px;
+  border-radius: var(--tp-radius-xs);
 }
 
 .l {
   width: 28px;
   height: 21px;
-  border-radius: 4px;
+  border-radius: var(--tp-radius-xs);
 }
 
 .code {

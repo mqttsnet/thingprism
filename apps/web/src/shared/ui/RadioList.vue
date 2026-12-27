@@ -75,7 +75,7 @@ button {
   min-height: 48px;
   padding: 6px 14px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--tp-radius);
   background: var(--tp-soft);
   transition:
     transform var(--tp-spring-time) var(--tp-spring),
@@ -110,7 +110,7 @@ b {
 em {
   margin-left: 4px;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: var(--tp-radius-s);
   background: var(--tp-soft-strong);
   color: var(--tp-text-muted);
   font-size: 11.5px;

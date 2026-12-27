@@ -20,6 +20,7 @@ export default defineMessages({
       more: '更多',
       back: '返回',
       waiting: '{count} 个需要处理',
+      isNew: '有新内容',
       pages: '页面',
       administration: '管理',
       login: '登录',
@@ -36,7 +37,6 @@ export default defineMessages({
       switchWorkspace: '切换工作区',
       noWorkspace: '工作区不存在，或者你不在里面',
       noWorkspaceHint: '请从左上角切换到你所在的工作区',
-      newVersion: '有新版本 {version}',
       switchServer: '换一台服务器',
     },
     me: {
@@ -74,6 +74,7 @@ export default defineMessages({
       more: 'More',
       back: 'Back',
       waiting: '{count} needs attention | {count} need attention',
+      isNew: 'Something new',
       pages: 'Pages',
       administration: 'Administration',
       login: 'Sign in',
@@ -90,7 +91,6 @@ export default defineMessages({
       switchWorkspace: 'Switch workspace',
       noWorkspace: 'This workspace does not exist, or you are not in it',
       noWorkspaceHint: 'Switch to one of your workspaces at the upper left',
-      newVersion: 'Version {version} available',
       switchServer: 'Use another server',
     },
     me: {

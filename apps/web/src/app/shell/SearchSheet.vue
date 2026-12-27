@@ -122,7 +122,7 @@ li {
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border-radius: 11px;
+  border-radius: var(--tp-radius);
   cursor: pointer;
 }
 

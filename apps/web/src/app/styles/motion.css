@@ -1,23 +1,20 @@
 /*
- * What people asked their system for. Reduced motion keeps fades and colours and drops everything that
- * moves; reduced transparency makes glass solid; more contrast draws the edges of surfaces.
+ * What people asked their system or this app for (app/look sets both attributes). Less motion keeps
+ * fades and colours and drops everything that moves; no glass makes it solid; more contrast draws the
+ * edges of surfaces.
  */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition-property: opacity, background-color, color, visibility !important;
-    transition-duration: 0.14s !important;
-    scroll-behavior: auto !important;
-  }
+[data-motion='less'] *,
+[data-motion='less'] *::before,
+[data-motion='less'] *::after {
+  animation: none !important;
+  transition-property: opacity, background-color, color, visibility !important;
+  transition-duration: 0.14s !important;
+  scroll-behavior: auto !important;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .tp-glass {
-    background: var(--tp-soft-strong) !important;
-    backdrop-filter: none !important;
-  }
+[data-glass='off'] .tp-glass {
+  background: var(--tp-page) !important;
+  backdrop-filter: none !important;
 }
 
 @media (prefers-contrast: more) {

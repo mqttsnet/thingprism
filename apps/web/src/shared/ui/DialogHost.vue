@@ -43,7 +43,7 @@ function submit() {
 <template>
   <Sheet v-model:open="open" :title="question?.title" :description="question?.description" :width="question?.kind === 'confirm' ? 380 : 440">
     <form v-if="question?.kind === 'text'" id="tp-question" @submit.prevent="submit">
-      <TextField v-model="text" :label="question.title" hide-label :placeholder="question.placeholder" :rows="question.long ? 4 : undefined" :error="problem" autofocus />
+      <TextField v-model="text" :label="question.title" hide-label :placeholder="question.placeholder" :rows="question.long ? 4 : undefined" :type="question.type" :error="problem" autofocus />
     </form>
     <OptionList v-else-if="question?.kind === 'choice'" :options="question.options" :label="question.title" @choose="last?.answer($event)" />
     <template v-if="question && question.kind !== 'choice'" #footer>

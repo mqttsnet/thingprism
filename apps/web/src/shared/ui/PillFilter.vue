@@ -11,7 +11,12 @@ export interface PillOption<V> {
   count?: number
 }
 
-defineProps<{ options: readonly PillOption<T>[]; label: string }>()
+defineProps<{
+  options: readonly PillOption<T>[]
+  label: string
+  /** Icons and counts only, except the chosen one: for many options. */
+  compact?: boolean
+}>()
 const model = defineModel<T>({ required: true })
 </script>
 
@@ -27,7 +32,7 @@ const model = defineModel<T>({ required: true })
     >
       <Icon v-if="option.icon" :name="option.icon" :size="16" />
       <Flag v-if="option.country" :country="option.country" />
-      <span :class="{ label: option.icon }">{{ option.label }}</span>
+      <span :class="{ label: option.icon, 'tp-visually-hidden': compact && option.icon && option.value !== model }">{{ option.label }}</span>
       <span v-if="option.count !== undefined" class="count">{{ option.count }}</span>
     </button>
   </div>
@@ -76,7 +81,13 @@ button[aria-pressed='true'] {
 }
 
 /* The logo says it when there is little room. */
-@media (max-width: 1240px) {
+@container page (max-width: 70rem) {
+  .label {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
   .label {
     display: none;
   }

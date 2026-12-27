@@ -1,38 +1,34 @@
 <script setup lang="ts">
-import { darkTheme, dateZhCN, NConfigProvider, NDialogProvider, NMessageProvider, zhCN } from 'naive-ui'
+import { darkTheme, dateEnUS, dateZhCN, enUS, NConfigProvider, NDialogProvider, NMessageProvider, zhCN } from 'naive-ui'
 import { computed, watchEffect } from 'vue'
 
+import { locale } from '@/shared/i18n/text'
 import DialogHost from '@/shared/ui/DialogHost.vue'
 import NoticeHost from '@/shared/ui/NoticeHost.vue'
 import ToastHost from '@/shared/ui/ToastHost.vue'
 
-import { useAppearance } from './appearance'
 import DownloadNotice from './downloads/DownloadNotice.vue'
-import { cssVariables, darkPalette, lightPalette, themeOverrides, withMoreContrast } from './theme'
+import { useLook } from './look'
+import { CORNER_SCALE } from './look/options'
+import { themeOverrides } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
 
-const appearance = useAppearance()
+const look = useLook()
 
-const palette = computed(() => {
-  const plain = appearance.dark ? darkPalette : lightPalette
-  return appearance.moreContrast ? withMoreContrast(plain, appearance.dark) : plain
-})
-const overrides = computed(() => themeOverrides(palette.value))
+/** Naive UI writes its own sizes into the page, so it is told how large and how round. */
+const overrides = computed(() =>
+  themeOverrides(look.palette, { scale: look.look.size / 100, corner: CORNER_SCALE[look.look.corners] }),
+)
 
-watchEffect(() => {
-  const root = document.documentElement
-  root.dataset.theme = appearance.dark ? 'dark' : 'light'
-  root.style.colorScheme = appearance.dark ? 'dark' : 'light'
-  for (const [name, value] of Object.entries(cssVariables(palette.value))) root.style.setProperty(name, value)
-})
+watchEffect(() => look.apply(document.documentElement))
 </script>
 
 <template>
   <NConfigProvider
-    :theme="appearance.dark ? darkTheme : null"
+    :theme="look.dark ? darkTheme : null"
     :theme-overrides="overrides"
-    :locale="zhCN"
-    :date-locale="dateZhCN"
+    :locale="locale === 'en' ? enUS : zhCN"
+    :date-locale="locale === 'en' ? dateEnUS : dateZhCN"
     abstract
   >
     <NMessageProvider>

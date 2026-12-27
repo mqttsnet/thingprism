@@ -1730,6 +1730,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/instances/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Folder Account
+         * @description ``null``: nothing is remembered, or it cannot be used now.
+         */
+        get: operations["getFolderAccount"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget Folder Account
+         * @description 不再记住
+         */
+        delete: operations["forgetFolderAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/instances/stop-all": {
         parameters: {
             query?: never;
@@ -3194,8 +3218,6 @@ export interface components {
             plan: string | null;
             /** Pool Id */
             pool_id: string | null;
-            /** Projects */
-            projects: string[];
             /** Provider */
             provider: string;
             /** Proxy Id */
@@ -3257,8 +3279,6 @@ export interface components {
             paused?: boolean | null;
             /** Plan */
             plan?: string | null;
-            /** Projects */
-            projects?: string[] | null;
             /** Proxy Id */
             proxy_id?: string | null;
             share?: components["schemas"]["Share"] | null;
@@ -3617,7 +3637,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "quota_low" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "member_joined" | "membership" | "announcement" | "system_update";
+        Category: "quota_low" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "temporary_window" | "member_joined" | "membership" | "announcement" | "system_update";
         /** CategoryPreference */
         CategoryPreference: {
             /** Channels */
@@ -3857,6 +3877,16 @@ export interface components {
          * @enum {string}
          */
         Feature: "accounts" | "gateway";
+        /**
+         * FolderAccountOut
+         * @description Exactly one of the two.
+         */
+        FolderAccountOut: {
+            /** Account Id */
+            account_id: string | null;
+            /** Pool Id */
+            pool_id: string | null;
+        };
         /**
          * GatewayAddresses
          * @description Where applications reach it. ``/v1`` and ``/mcp`` come after it.
@@ -4908,8 +4938,6 @@ export interface components {
             name: string;
             /** On Low */
             on_low?: ("auto" | "ask" | "tell") | null;
-            /** Projects */
-            projects?: string[] | null;
             /** Provider */
             provider?: string | null;
             /** Sticky */
@@ -5055,8 +5083,6 @@ export interface components {
             on_low: "auto" | "ask" | "tell";
             /** Pinned Account Id */
             pinned_account_id: string | null;
-            /** Projects */
-            projects: string[];
             /** Provider */
             provider: string | null;
             /** Remaining */
@@ -5093,8 +5119,6 @@ export interface components {
             name?: string | null;
             /** On Low */
             on_low?: ("auto" | "ask" | "tell") | null;
-            /** Projects */
-            projects?: string[] | null;
             /** Sticky */
             sticky?: boolean | null;
             /** Strategy */
@@ -6445,6 +6469,8 @@ export interface components {
             platform: string;
             /** Release Page */
             release_page: string;
+            /** Remote Computers */
+            remote_computers: number;
             /** Skipped */
             skipped: boolean;
             /** Skipped Version */
@@ -17819,6 +17845,218 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InstanceOut"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getFolderAccount: {
+        parameters: {
+            query: {
+                device_id: string;
+                path: string;
+                provider: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderAccountOut"] | null;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    forgetFolderAccount: {
+        parameters: {
+            query: {
+                device_id: string;
+                path: string;
+                provider: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {

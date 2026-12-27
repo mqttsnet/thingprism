@@ -8,6 +8,7 @@ import PageHead from '@/shared/ui/PageHead.vue'
 
 import { useSession } from './auth/session'
 import { settingsGroups } from './navigation'
+import NoticeDot from './shell/NoticeDot.vue'
 import { useWorkspace } from './useWorkspace'
 
 /**
@@ -38,6 +39,7 @@ const heading = computed(() => {
         <RouterLink v-for="page in group.pages" :key="page.key" :to="{ name: page.key, params: { workspaceId } }">
           <Icon :name="page.icon" :size="16" />
           {{ t(page.label) }}
+          <NoticeDot :page="page" />
         </RouterLink>
       </template>
     </nav>
@@ -76,11 +78,11 @@ h1 {
 .menu a {
   display: grid;
   flex: none;
-  grid-template-columns: 20px 1fr;
+  grid-template-columns: 20px 1fr auto;
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 11px;
+  border-radius: var(--tp-radius);
   text-decoration: none;
 }
 

@@ -120,14 +120,12 @@ h2 {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .drawer {
-    transform: none;
-    opacity: 0;
-  }
+:root[data-motion='less'] .drawer {
+  transform: none;
+  opacity: 0;
+}
 
-  .shown {
-    opacity: 1;
-  }
+:root[data-motion='less'] .shown {
+  opacity: 1;
 }
 </style>

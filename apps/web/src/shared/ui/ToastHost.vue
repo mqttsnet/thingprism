@@ -40,7 +40,7 @@ function act(toast: Toast) {
   width: max-content;
   max-width: calc(100vw - 32px);
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: var(--tp-radius);
   background: var(--tp-text);
   color: var(--tp-surface);
   box-shadow: var(--tp-pop-shadow);

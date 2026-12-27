@@ -509,7 +509,7 @@ function more(user: AdminUser, key: string) {
 .space {
   padding: 1px 8px;
   border: 1px solid var(--tp-border);
-  border-radius: 999px;
+  border-radius: var(--tp-radius-sheet);
   background: none;
   color: inherit;
   font: inherit;

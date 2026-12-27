@@ -5,15 +5,20 @@ import { toastError } from '../ui/toast'
 /** Opens the log of a failed action; set once by the shell, so this folder needs no router. */
 let openTrace: ((traceId: string) => void) | undefined
 
-export function onOpenTrace(open: (traceId: string) => void): void {
+export function onOpenTrace(open: ((traceId: string) => void) | undefined): void {
   openTrace = open
+}
+
+/** The way to the log of an action, or undefined where there is no log to open. */
+export function traceLog(traceId: string | null | undefined): (() => void) | undefined {
+  const open = openTrace
+  return traceId && open ? () => open(traceId) : undefined
 }
 
 /** Say what went wrong, with the way to its log when the server kept one. */
 export function reportError(error: unknown, fallback: string): void {
-  const traceId = error instanceof ApiError ? error.traceId : undefined
-  const open = openTrace
-  toastError(errorText(error, fallback), traceId && open ? { label: t('common.viewLog'), run: () => open(traceId) } : undefined)
+  const run = traceLog(error instanceof ApiError ? error.traceId : undefined)
+  toastError(errorText(error, fallback), run && { label: t('common.viewLog'), run })
 }
 
 /**

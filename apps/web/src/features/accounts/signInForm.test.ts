@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+
+import { emptyForm, firstUses, methodOf, missing, signInBody, signInOrder, toggleUse } from './signInForm'
+import type { Provider } from './vendors'
+
+const provider = (fields: Partial<Provider>): Provider =>
+  ({ id: 'tool', kind: 'tool', use: 'work', login_methods: ['browser', 'api_key'], open_modes: ['cli'], unproven: {}, needs_base_url: false, ...fields }) as Provider
+
+const tool = provider({})
+const site = provider({ id: 'site', kind: 'web', use: 'chat', login_methods: ['window'], open_modes: [] })
+const unproven = provider({ open_modes: ['desktop'], unproven: { desktop: { code: 'x', text: 'x', params: {} } } })
+
+describe('what a new account is for', () => {
+  it('is work where that is sure, else chat', () => {
+    expect(firstUses({ work: tool, chat: site })).toEqual({ work: true, chat: false })
+    expect(firstUses({ work: unproven, chat: site })).toEqual({ work: false, chat: true })
+    expect(firstUses({ work: unproven })).toEqual({ work: true, chat: false })
+    expect(firstUses({ chat: site })).toEqual({ work: false, chat: true })
+  })
+
+  it('is always something', () => {
+    expect(toggleUse({ work: true, chat: false }, 'work')).toBeNull()
+    expect(toggleUse({ work: true, chat: false }, 'chat')).toEqual({ work: true, chat: true })
+  })
+
+  it('takes one sign-in for each use, work first', () => {
+    expect(signInOrder({ work: true, chat: true })).toEqual(['work', 'chat'])
+    expect(signInOrder({ work: false, chat: true })).toEqual(['chat'])
+  })
+})
+
+describe('the request to sign in', () => {
+  const form = { ...emptyForm({ work: tool, chat: site }), name: ' 工作 ', poolId: 'p1', proxyId: 'x1' }
+
+  it('uses the first way to sign in until another is chosen', () => {
+    expect(methodOf(form, tool)).toBe('browser')
+    expect(methodOf({ ...form, method: 'api_key' }, tool)).toBe('api_key')
+    expect(methodOf({ ...form, method: 'device_code' }, tool)).toBe('browser')
+  })
+
+  it('puts a login for work into the pool, one for chat into none', () => {
+    expect(signInBody(form, tool)).toMatchObject({ provider: 'tool', name: '工作', pool_id: 'p1', proxy_id: 'x1' })
+    expect(signInBody(form, site)).toMatchObject({ provider: 'site', method: 'window', pool_id: null })
+  })
+
+  it('adds a login to an account without touching what the account has', () => {
+    const body = signInBody(form, site, { id: 'a1' })
+    expect(body).toMatchObject({ account_id: 'a1', name: '' })
+    expect(body).not.toHaveProperty('proxy_id')
+  })
+
+  it('sends a key only where one is asked for, and says what is missing', () => {
+    const keyed = { ...form, method: 'api_key' as const, apiKey: ' sk-1 ' }
+    expect(signInBody(keyed, tool).api_key).toBe('sk-1')
+    expect(signInBody({ ...keyed, method: '' }, tool).api_key).toBeNull()
+    expect(missing({ ...form, method: 'api_key' }, tool)).toBe('key')
+    expect(missing(form, provider({ needs_base_url: true }))).toBe('address')
+    expect(missing(form, tool)).toBeNull()
+  })
+})

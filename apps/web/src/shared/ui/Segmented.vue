@@ -86,7 +86,7 @@ function onKey(event: KeyboardEvent) {
   bottom: 3px;
   left: 3px;
   width: calc((100% - 6px) / var(--count));
-  border-radius: 9px;
+  border-radius: var(--tp-radius-m);
   background: var(--tp-surface);
   box-shadow: var(--tp-raised-shadow);
   transform: translateX(calc(100% * var(--index)));
@@ -107,7 +107,7 @@ button {
   min-width: 42px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: var(--tp-radius-m);
   color: var(--tp-text-muted);
   white-space: nowrap;
   transition: color 0.16s;

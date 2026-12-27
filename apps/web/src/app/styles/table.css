@@ -20,7 +20,7 @@
 }
 
 .tp-table td {
-  padding: 10px;
+  padding: var(--tp-row-gap) 10px;
   border-bottom: 1px solid var(--tp-border);
   vertical-align: middle;
 }
@@ -76,14 +76,21 @@
   accent-color: var(--tp-secondary);
 }
 
-/* The least important columns go first when it gets narrow. */
-@media (max-width: 1080px) {
+/* The least important columns go first when the panel gets narrow (rem: with larger text, sooner). */
+@container page (max-width: 66rem) {
   .tp-table .col-low {
     display: none;
   }
 }
 
-@media (max-width: 860px) {
+@container page (max-width: 52rem) {
+  .tp-table .col-mid {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .tp-table .col-low,
   .tp-table .col-mid {
     display: none;
   }

@@ -4,12 +4,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/shared/i18n/text'
 
 import BrandLogo from '../BrandLogo.vue'
+import { useLook } from '../look'
 import type { NavPage } from '../navigation'
 import RailItem from './RailItem.vue'
 
 /** The rail at the left. A white plate slides behind the page you are on. */
 const props = defineProps<{ pages: readonly NavPage[]; workspaceId: string; current: string }>()
 
+const look = useLook()
 const main = computed(() => props.pages.filter((p) => p.place === 'main'))
 const lower = computed(() => props.pages.filter((p) => p.place === 'lower'))
 
@@ -36,7 +38,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <nav ref="rail" class="rail" :aria-label="t('nav.main')">
+  <nav ref="rail" class="rail" :class="look.look.rail" :aria-label="t('nav.main')">
     <i
       v-if="plate"
       class="plate"
@@ -44,7 +46,7 @@ onBeforeUnmount(() => observer?.disconnect())
       aria-hidden="true"
       :style="{ height: `${plate.height}px`, transform: `translateY(${plate.top}px)` }"
     />
-    <BrandLogo mark-only :height="36" class="logo" />
+    <BrandLogo mark-only :height="look.look.rail === 'slim' ? 32 : 36" class="logo" />
     <RailItem v-for="page in main" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
     <span class="tp-spacer" />
     <RailItem v-for="page in lower" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
@@ -56,26 +58,36 @@ onBeforeUnmount(() => observer?.disconnect())
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 2px;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: 4px;
   scrollbar-width: none;
 }
 
 .logo {
   flex: none;
+  align-self: center;
   margin: 4px 0 12px;
+}
+
+.wide .logo {
+  align-self: flex-start;
+  margin-left: 8px;
 }
 
 .plate {
   position: absolute;
   top: 0;
+  right: 4px;
   left: 4px;
-  width: 68px;
-  border-radius: 13px;
+  border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
   box-shadow: var(--tp-raised-shadow);
+}
+
+[data-theme='dark'] .plate {
+  background: var(--tp-soft-strong);
 }
 
 .settled {

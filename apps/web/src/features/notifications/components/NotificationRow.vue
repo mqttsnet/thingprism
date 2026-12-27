@@ -27,7 +27,7 @@ defineProps<{ icon: string; title: string; detail?: string; when: string; unread
   gap: 10px;
   width: 100%;
   padding: 9px 8px;
-  border-radius: 11px;
+  border-radius: var(--tp-radius);
 }
 
 .row:hover {
