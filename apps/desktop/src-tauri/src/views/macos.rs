@@ -9,11 +9,11 @@
 //! shows a site the real address, and requests to this computer and its network go there directly. The
 //! first is switched off for pages with a proxy, the second is blocked for all of them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, CString};
 
 use objc2::rc::Retained;
-use objc2::runtime::NSObject;
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{msg_send, sel};
 use objc2_foundation::{ns_string, NSArray, NSError, NSObjectNSKeyValueCoding, NSString};
 use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKPreferences, WKWebView};
@@ -23,7 +23,7 @@ use wry::{
     WebViewExtMacOS,
 };
 
-use super::{profile_bytes, told, Relay, Told};
+use super::{own_network, profile_bytes, told, Relay, Told};
 
 /// WKWebView follows the computer; there is no setting per view. The interface says so.
 pub const LOCALE: bool = false;
@@ -103,37 +103,6 @@ fn without_webrtc(preferences: &WKPreferences) -> Result<(), String> {
     Ok(())
 }
 
-/// Hosts of this computer and its network, as WebKit's block lists understand them: neither `|` nor `{2}`.
-/// Numbers are written out by then, whatever way the page wrote them.
-const OWN_NETWORK: &[&str] = &[
-    r"localhost[:/]",
-    r"[^/:@]*\.localhost[:/]",
-    r"[^/:@]*\.local[:/]",
-    r"[^/:.@]+[:/]", // a name without a dot is one of the local network
-    r"0\.0\.0\.0[:/]",
-    r"127\.[0-9.]+[:/]",
-    r"10\.[0-9]+\.[0-9]+\.[0-9]+[:/]",
-    r"172\.1[6-9]\.[0-9]+\.[0-9]+[:/]",
-    r"172\.2[0-9]\.[0-9]+\.[0-9]+[:/]",
-    r"172\.3[01]\.[0-9]+\.[0-9]+[:/]",
-    r"192\.168\.[0-9]+\.[0-9]+[:/]",
-    r"169\.254\.[0-9]+\.[0-9]+[:/]",
-    r"\[", // any IPv6 address written as a number: no site needs one
-];
-
-fn block_list() -> String {
-    let rules: Vec<_> = OWN_NETWORK
-        .iter()
-        .map(|host| {
-            serde_json::json!({
-                "trigger": { "url-filter": format!("^[a-z]+://([^/@]*@)?{host}") },
-                "action": { "type": "block" },
-            })
-        })
-        .collect();
-    serde_json::Value::from(rules).to_string()
-}
-
 thread_local! {
     static BLOCKED: RefCell<Option<Retained<WKContentRuleList>>> = const { RefCell::new(None) };
 }
@@ -168,10 +137,32 @@ fn with_own_network_blocked(then: impl FnOnce(Result<Retained<WKContentRuleList>
         let store = WKContentRuleListStore::defaultStore(mtm).expect("WebKit has a store for block lists");
         store.compileContentRuleListForIdentifier_encodedContentRuleList_completionHandler(
             Some(ns_string!("thingprism-own-network")),
-            Some(&NSString::from_str(&block_list())),
+            Some(&NSString::from_str(&own_network::block_list())),
             Some(&done),
         );
     }
+}
+
+/// The answer to a script, as JSON, from a view that may still be empty. WebKit is asked directly: the web view
+/// library keeps scripts back until something was loaded, and then loses the answer. Only text is answered.
+pub fn ask(web: &WebView, script: &str, then: impl FnOnce(String) + Send + 'static) -> Result<(), String> {
+    let then = Cell::new(Some(then));
+    let answered = block2::RcBlock::new(move |value: *mut AnyObject, _error: *mut NSError| {
+        // SAFETY: WebKit gives an object or none, alive for this call.
+        let text = unsafe { value.as_ref() }.and_then(|value| value.downcast_ref::<NSString>());
+        let said = text.map_or_else(String::new, |text| {
+            serde_json::Value::from(text.to_string()).to_string()
+        });
+        if let Some(then) = then.take() {
+            then(said);
+        }
+    });
+    // SAFETY: on the main thread, with a block that takes what WebKit gives it.
+    unsafe {
+        web.webview()
+            .evaluateJavaScript_completionHandler(&NSString::from_str(script), Some(&answered));
+    }
+    Ok(())
 }
 
 /// The web view library does not pass on that a page has closed itself.

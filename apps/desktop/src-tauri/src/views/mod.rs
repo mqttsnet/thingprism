@@ -12,6 +12,8 @@
 //! Web views belong to the main thread; everything here that touches one runs there.
 
 mod guard;
+#[cfg(not(windows))]
+mod own_network;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(all(unix, not(target_os = "macos")), path = "linux.rs")]
@@ -332,19 +334,55 @@ fn open(app: &AppHandle, about: &Told, bounds: Bounds, ready: Sender<Result<(), 
     // Nothing has been loaded so far: the page must not send a byte before its way out is set. It may be
     // ready at once or later, and somebody may have closed it by then.
     let (id, url, zoom) = (about.id.clone(), about.url.clone(), about.zoom);
+    let has_proxy = about.relay.is_some();
     platform::prepare(&native, about, move |held| {
-        let loading = held.and_then(|()| {
-            with_view(&id, |view| {
+        let site = id.clone();
+        let load = move || {
+            with_view(&site, |view| {
                 view.web.load_url(&url).map_err(told)?;
                 if zoom != 100 {
                     let _ = view.web.zoom(f64::from(zoom.clamp(50, 200)) / 100.0);
                 }
                 Ok(())
             })
-        });
-        let _ = ready.send(loading);
+        };
+        match held {
+            Ok(()) if has_proxy => without_webrtc(&id, ready, load),
+            Ok(()) => drop(ready.send(load())),
+            Err(error) => drop(ready.send(Err(error))),
+        }
     });
     Ok(true)
+}
+
+/// Loads a page with a proxy only when the view has no WebRTC, which would go beside it. It was switched off;
+/// this asks the view itself, while it is empty and nobody else's script is in it, because the switch may be
+/// missing or without effect in another version of the library.
+fn without_webrtc(
+    id: &str,
+    ready: Sender<Result<(), String>>,
+    load: impl FnOnce() -> Result<(), String> + Send + 'static,
+) {
+    let waiting = ready.clone();
+    let asked = with_view(id, |view| {
+        platform::ask(&view.web, "typeof RTCPeerConnection", move |said| {
+            let _ = waiting.send(if has_no_webrtc(&said) {
+                load()
+            } else {
+                Err(format!(
+                    "WebRTC could not be switched off ({said}): it would go beside the proxy"
+                ))
+            });
+        })
+    });
+    if let Err(error) = asked {
+        let _ = ready.send(Err(error));
+    }
+}
+
+/// The answer is JSON. Anything but a clear "no" counts as a yes.
+fn has_no_webrtc(said: &str) -> bool {
+    said.trim() == "\"undefined\""
 }
 
 /// What every page does, whatever the system. `reports`: the web UI is told about it, and the flag is set
@@ -696,7 +734,15 @@ mod tests {
     fn a_page_with_a_proxy_opens_only_where_it_was_measured() {
         assert!(!may_open(true, false));
         assert!(may_open(true, true) && may_open(false, false) && may_open(false, true));
-        assert_eq!(platform::HOLDS_THE_PROXY, cfg!(target_os = "macos"));
+        assert_eq!(platform::HOLDS_THE_PROXY, !cfg!(windows));
+    }
+
+    #[test]
+    fn only_a_clear_answer_counts_as_no_webrtc() {
+        assert!(has_no_webrtc("\"undefined\""));
+        for other in ["\"function\"", "\"object\"", "", "null", "undefined", "{}"] {
+            assert!(!has_no_webrtc(other), "{other}");
+        }
     }
 
     /// The first rule. Tauri puts its objects and a message channel into every page it makes, and the web

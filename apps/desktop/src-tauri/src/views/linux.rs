@@ -4,15 +4,19 @@
 //! X11 and Wayland alike. WebKitGTK is given the relay as a custom proxy; it asks for the password
 //! through a signal when the relay wants one.
 
-use gtk::glib::translate::{ToGlibPtr, ToGlibPtrMut};
+use std::ffi::c_void;
+
+use gtk::glib::translate::{from_glib_full, ToGlibPtr, ToGlibPtrMut};
+use javascriptcore::ValueExt;
 use tauri::AppHandle;
-use webkit2gtk::{AuthenticationRequestExt, Credential, CredentialPersistence, WebViewExt};
+use webkit2gtk::ffi;
+use webkit2gtk::{AuthenticationRequestExt, Credential, CredentialPersistence, SettingsExt, WebViewExt};
 use wry::{
     NewWindowOpener, ProxyConfig, ProxyEndpoint, WebContext, WebView, WebViewBuilder, WebViewBuilderExtUnix,
     WebViewExtUnix,
 };
 
-use super::{data_folder, told, Relay, Told};
+use super::{data_folder, own_network, told, Relay, Told};
 use gtk::prelude::*;
 
 /// WebKitGTK follows the system; its own settings for both are not reachable from here.
@@ -23,9 +27,9 @@ pub fn available() -> bool {
     true
 }
 
-/// Whether it was measured here that nothing of a page gets past its proxy. Until then a page with a proxy is
-/// not opened in our window: WebKitGTK is not told anything about WebRTC yet, which would go beside the proxy.
-pub const HOLDS_THE_PROXY: bool = false;
+/// Measured with WebKitGTK 2.50.6 of Debian 12: with what `prepare` does, no packet and no request goes beside
+/// the proxy. That build has no WebRTC at all, and another one may; so every page is asked (`without_webrtc`).
+pub const HOLDS_THE_PROXY: bool = true;
 
 pub fn data(app: &AppHandle, about: &Told) -> Result<Option<WebContext>, String> {
     let folder = data_folder(app, &about.data_key)?;
@@ -54,10 +58,70 @@ pub fn top(_window: &tauri::Window) -> f64 {
 
 /// `then` is called on this thread when nothing can get past the proxy any more, or with why it could.
 pub fn prepare(web: &webkit2gtk::WebView, about: &Told, then: impl FnOnce(Result<(), String>) + 'static) {
-    then(set_up(web, about));
+    if let Err(error) = set_up(web, about) {
+        then(Err(error));
+        return;
+    }
+    let Some(manager) = web.user_content_manager() else {
+        then(Err("this page cannot be kept out of the local network".to_owned()));
+        return;
+    };
+    block_own_network(manager, Box::new(then));
+}
+
+type Then = Box<dyn FnOnce(Result<(), String>)>;
+
+/// The bindings leave these functions of WebKit out, so they are called as they are.
+fn block_own_network(manager: webkit2gtk::UserContentManager, then: Then) {
+    unsafe extern "C" fn saved(
+        store: *mut gtk::glib::gobject_ffi::GObject,
+        result: *mut gtk::gio::ffi::GAsyncResult,
+        waiting: *mut c_void,
+    ) {
+        // SAFETY: `waiting` is the box from below, given back exactly once, on the thread it came from.
+        let (manager, then) = *unsafe { Box::from_raw(waiting.cast::<(webkit2gtk::UserContentManager, Then)>()) };
+        let mut error = std::ptr::null_mut();
+        // SAFETY: both come from WebKit for this call; the filter and the error are ours afterwards.
+        let held = unsafe {
+            let store: *mut ffi::WebKitUserContentFilterStore = store.cast();
+            let filter = ffi::webkit_user_content_filter_store_save_finish(store, result, &mut error);
+            if filter.is_null() {
+                let error: gtk::glib::Error = from_glib_full(error);
+                Err(format!("the local network cannot be closed off: {error}"))
+            } else {
+                ffi::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter);
+                ffi::webkit_user_content_filter_unref(filter);
+                Ok(())
+            }
+        };
+        then(held);
+    }
+
+    let folder = std::env::temp_dir().join(format!("thingprism-filters-{}", std::process::id()));
+    let folder = folder.to_string_lossy().into_owned();
+    let rules = gtk::glib::Bytes::from_owned(own_network::block_list().into_bytes());
+    let waiting = Box::into_raw(Box::new((manager, then)));
+    // SAFETY: WebKit copies the strings and keeps the store until it has called `saved`.
+    unsafe {
+        let store = ffi::webkit_user_content_filter_store_new(folder.to_glib_none().0);
+        ffi::webkit_user_content_filter_store_save(
+            store,
+            "own-network".to_glib_none().0,
+            rules.to_glib_none().0,
+            std::ptr::null_mut(),
+            Some(saved),
+            waiting.cast(),
+        );
+        gtk::glib::gobject_ffi::g_object_unref(store.cast());
+    }
 }
 
 fn set_up(web: &webkit2gtk::WebView, about: &Told) -> Result<(), String> {
+    if about.relay.is_some() {
+        // It would send UDP beside the proxy.
+        let settings = WebViewExt::settings(web).ok_or("this page has no settings")?;
+        settings.set_enable_webrtc(false);
+    }
     if let Some(Relay {
         port,
         username: Some(user),
@@ -74,7 +138,7 @@ fn set_up(web: &webkit2gtk::WebView, about: &Told) -> Result<(), String> {
             // SAFETY: both objects live through the call, and WebKit copies the credential. The bindings
             // leave this function out.
             unsafe {
-                webkit2gtk::ffi::webkit_authentication_request_authenticate(
+                ffi::webkit_authentication_request_authenticate(
                     request.to_glib_none().0,
                     credential.to_glib_none_mut().0,
                 );
@@ -82,6 +146,22 @@ fn set_up(web: &webkit2gtk::WebView, about: &Told) -> Result<(), String> {
             true
         });
     }
+    Ok(())
+}
+
+/// The answer to a script, as JSON, from a view that may still be empty. WebKit is asked directly: the web view
+/// library keeps scripts back until something was loaded, and then loses the answer. (The newer call for it
+/// needs WebKitGTK 2.40.)
+#[allow(deprecated)]
+pub fn ask(web: &WebView, script: &str, then: impl FnOnce(String) + Send + 'static) -> Result<(), String> {
+    web.webview()
+        .run_javascript(script, gtk::gio::Cancellable::NONE, move |result| {
+            let said = result
+                .ok()
+                .and_then(|result| result.js_value())
+                .and_then(|value| value.to_json(0));
+            then(said.map(|said| said.to_string()).unwrap_or_default());
+        });
     Ok(())
 }
 

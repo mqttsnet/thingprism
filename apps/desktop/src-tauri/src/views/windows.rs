@@ -41,9 +41,11 @@ pub fn data(app: &AppHandle, about: &Told) -> Result<Option<WebContext>, String>
 pub fn configure<'a>(builder: WebViewBuilder<'a>, about: &Told) -> Result<WebViewBuilder<'a>, String> {
     let mut arguments = DEFAULTS.to_owned();
     if let Some(relay) = &about.relay {
+        // The name matters: `--force-webrtc-ip-handling-policy` is accepted and does nothing (measured with
+        // Chrome 159 on macOS: 3 packets beside the proxy, none with this one).
         arguments.push_str(&format!(
             " --proxy-server=http://{}:{} --proxy-bypass-list=<-loopback> \
-             --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+             --webrtc-ip-handling-policy=disable_non_proxied_udp",
             relay.host, relay.port
         ));
     }
@@ -123,6 +125,17 @@ fn set_up(view: &ICoreWebView2, about: &Told) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The answer to a script, as JSON, from a view that may still be empty.
+pub fn ask(web: &WebView, script: &str, then: impl FnOnce(String) + Send + 'static) -> Result<(), String> {
+    let then = std::sync::Mutex::new(Some(then));
+    web.evaluate_script_with_callback(script, move |said| {
+        if let Some(then) = then.lock().unwrap().take() {
+            then(said);
+        }
+    })
+    .map_err(told)
 }
 
 /// WebView2 tells when a page closes itself.
