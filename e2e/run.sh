@@ -67,7 +67,7 @@ install() {
   docker run --rm ${E2E_DOCKER_ARGS:-} "${MOUNTS[@]}" -v thingprism-e2e-pnpm-store:/root/.local/share/pnpm/store \
     -e CI=1 -e npm_config_store_dir=/root/.local/share/pnpm/store -w /workspace "$PLAYWRIGHT_IMAGE" \
     bash -c "npm install -g --silent --no-fund pnpm@\$(node -p \"require('./package.json').packageManager.split('@')[1]\") \
-      && pnpm install --frozen-lockfile --filter @thingprism/e2e >/dev/null"
+      && { pnpm install --frozen-lockfile --filter @thingprism/e2e >/tmp/install || { cat /tmp/install >&2; exit 1; }; }"
 }
 
 run_tests() {
