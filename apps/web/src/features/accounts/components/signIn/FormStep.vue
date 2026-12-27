@@ -14,6 +14,7 @@ import TextField from '@/shared/ui/TextField.vue'
 import type { Account, LoginMethod } from '../../api'
 import { methodOf, type SignInForm } from '../../signInForm'
 import type { Provider, VendorInfo } from '../../vendors'
+import ColorButton from '../ColorButton.vue'
 import UseChoice from './UseChoice.vue'
 
 /** How to sign in, and for a new account what it is called, what it is for and where it belongs. */
@@ -28,6 +29,7 @@ const props = defineProps<{
 }>()
 const form = defineModel<SignInForm>({ required: true })
 const keyVendor = defineModel<string>('keyVendor', { default: '' })
+const color = defineModel<string>('color', { required: true })
 
 const METHOD_ICONS: Record<LoginMethod, string> = {
   browser: 'globe',
@@ -73,7 +75,9 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
 
 <template>
   <SelectField v-if="keyVendors" v-model="keyVendor" :label="t('signIn.keyVendor')" :options="keyVendors" />
-  <TextField v-if="!account" v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')" />
+  <TextField v-if="!account" v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')">
+    <ColorButton v-model="color" look="dot" />
+  </TextField>
   <UseChoice v-if="!account && !isKey && vendor?.work && vendor.chat" v-model="form.uses" :vendor="vendor" />
 
   <RadioList v-if="methods.length > 1" v-model="method" :options="methods" :label="t('signIn.how')" />

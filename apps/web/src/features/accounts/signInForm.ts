@@ -5,6 +5,8 @@ import type { Provider, Use, VendorInfo } from './vendors'
 export interface SignInForm {
   uses: Record<'work' | 'chat', boolean>
   name: string
+  /** `1`…`8` or `h0`…`h359`; empty takes the one that is suggested. */
+  color: string
   method: LoginMethod | ''
   poolId: string
   proxyId: string
@@ -34,6 +36,7 @@ export const signInOrder = (uses: SignInForm['uses']): Use[] => (['work', 'chat'
 export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>): SignInForm => ({
   uses: vendor ? firstUses(vendor) : { work: false, chat: false },
   name: '',
+  color: '',
   method: '',
   poolId: '',
   proxyId: '',
@@ -67,6 +70,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
         { account_id: account.id, name: '' }
       : {
           name: form.name.trim(),
+          color: form.color || null,
           proxy_id: form.proxyId || null,
           // Pools are for work and the gateway; a login on a website has none.
           pool_id: provider.use === 'chat' ? null : form.poolId || null,

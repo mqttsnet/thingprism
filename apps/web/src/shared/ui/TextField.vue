@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref, useId } from 'vue'
 
-/** A line (or, with `rows`, a box) of text with its label above and what is wrong with it below. */
+/**
+ * A line (or, with `rows`, a box) of text with its label above and what is wrong with it below. The
+ * slot is for one small button inside the line, at its end.
+ */
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   label: string
@@ -41,21 +44,23 @@ defineExpose({ focus: () => input.value?.focus() })
       :data-autofocus="autofocus || undefined"
       spellcheck="false"
     />
-    <input
-      v-else
-      :id="id"
-      ref="input"
-      v-model="model"
-      v-bind="$attrs"
-      :class="{ mono, bad: error }"
-      :type="type ?? 'text'"
-      :placeholder="placeholder"
-      :autocomplete="autocomplete ?? 'off'"
-      :aria-invalid="!!error || undefined"
-      :aria-describedby="error || hint ? `${id}-note` : undefined"
-      :data-autofocus="autofocus || undefined"
-      spellcheck="false"
-    />
+    <div v-else class="line">
+      <input
+        :id="id"
+        ref="input"
+        v-model="model"
+        v-bind="$attrs"
+        :class="{ mono, bad: error, short: $slots.default }"
+        :type="type ?? 'text'"
+        :placeholder="placeholder"
+        :autocomplete="autocomplete ?? 'off'"
+        :aria-invalid="!!error || undefined"
+        :aria-describedby="error || hint ? `${id}-note` : undefined"
+        :data-autofocus="autofocus || undefined"
+        spellcheck="false"
+      />
+      <span v-if="$slots.default" class="inside"><slot /></span>
+    </div>
     <p v-if="error || hint" :id="`${id}-note`" class="tp-sub" :class="{ 'tp-warn': error }" :role="error ? 'alert' : undefined">
       {{ error || hint }}
     </p>
@@ -86,6 +91,21 @@ textarea {
 input {
   height: 42px;
   padding: 0 13px;
+}
+
+
+.line {
+  position: relative;
+}
+
+.short {
+  padding-right: 48px;
+}
+
+.inside {
+  position: absolute;
+  top: 5px;
+  right: 5px;
 }
 
 textarea {

@@ -20,7 +20,7 @@ import VendorStep from './VendorStep.vue'
 
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
-const { step, vendor, provider, account, use, form, keyVendor, keyVendors, renewing, ready, choice, run, method, ...go } = useSignInSteps()
+const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, ready, choice, run, method, ...go } = useSignInSteps()
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
 const signIn = computed(() => run.current.value)
@@ -58,6 +58,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       v-else-if="step === 'form' && provider"
       v-model="form"
       v-model:key-vendor="keyVendor"
+      v-model:color="color"
       :provider="provider"
       :vendor="vendor"
       :account="account"

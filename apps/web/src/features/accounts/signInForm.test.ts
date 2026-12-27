@@ -30,7 +30,7 @@ describe('what a new account is for', () => {
 })
 
 describe('the request to sign in', () => {
-  const form = { ...emptyForm({ work: tool, chat: site }), name: ' 工作 ', poolId: 'p1', proxyId: 'x1' }
+  const form = { ...emptyForm({ work: tool, chat: site }), name: ' 工作 ', color: 'h120', poolId: 'p1', proxyId: 'x1' }
 
   it('uses the first way to sign in until another is chosen', () => {
     expect(methodOf(form, tool)).toBe('browser')
@@ -39,7 +39,7 @@ describe('the request to sign in', () => {
   })
 
   it('puts a login for work into the pool, one for chat into none', () => {
-    expect(signInBody(form, tool)).toMatchObject({ provider: 'tool', name: '工作', pool_id: 'p1', proxy_id: 'x1' })
+    expect(signInBody(form, tool)).toMatchObject({ provider: 'tool', name: '工作', color: 'h120', pool_id: 'p1', proxy_id: 'x1' })
     expect(signInBody(form, site)).toMatchObject({ provider: 'site', method: 'window', pool_id: null })
   })
 
@@ -47,6 +47,7 @@ describe('the request to sign in', () => {
     const body = signInBody(form, site, { id: 'a1' })
     expect(body).toMatchObject({ account_id: 'a1', name: '' })
     expect(body).not.toHaveProperty('proxy_id')
+    expect(body).not.toHaveProperty('color')
   })
 
   it('sends a key only where one is asked for, and says what is missing', () => {

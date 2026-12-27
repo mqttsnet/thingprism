@@ -13,13 +13,17 @@ const open = defineModel<boolean>('open', { required: true })
 
 const { mounted, shown } = usePresence(toRef(() => open.value))
 const panel = ref<HTMLElement | null>(null)
+/** Opened from a dialog or a drawer: it lies above that one. */
+const nested = ref(false)
 const place = ref<Placement>({ side: 'right', inset: 12, up: false, offset: 46, origin: 0 })
 
 watch(
   open,
   (is) => {
     const at = is ? props.anchor?.getBoundingClientRect() : undefined
-    if (at) place.value = placeAt(at, { width: innerWidth, height: innerHeight })
+    if (!at) return
+    place.value = placeAt(at, { width: innerWidth, height: innerHeight })
+    nested.value = !!props.anchor?.closest('[role="dialog"]')
   },
   { immediate: true },
 )
@@ -46,7 +50,7 @@ useFocusTrap(panel, computed(() => open.value && mounted.value))
 
 <template>
   <Teleport to="body">
-    <div v-if="mounted" class="backdrop" :inert="!open" @pointerdown.self.prevent="close">
+    <div v-if="mounted" class="backdrop" :class="{ nested }" :inert="!open" @pointerdown.self.prevent="close">
       <section
         ref="panel"
         class="popover tp-pop"
@@ -67,6 +71,10 @@ useFocusTrap(panel, computed(() => open.value && mounted.value))
   position: fixed;
   inset: 0;
   z-index: var(--tp-z-popover);
+}
+
+.nested {
+  z-index: var(--tp-z-menu);
 }
 
 .popover {

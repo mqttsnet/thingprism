@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import { useAccounts, type Account } from './api'
+import { nextColor } from './colors'
 import { useSignInFlow } from './signInFlow'
 import { emptyForm, methodOf, missing, signInBody, signInOrder, type SignInForm } from './signInForm'
 import { useSignInRun } from './useSignInRun'
@@ -107,8 +108,17 @@ export function useSignInSteps() {
   const ready = computed(() => !!provider.value && !missing(form.value, provider.value))
   const choice = computed(() => (provider.value?.login_methods.length ?? 0) > 1)
 
+  /** The colour as the form shows it: the one that was chosen, or the next free one. */
+  const color = computed({
+    get: () => form.value.color || nextColor(accounts.data.value ?? []),
+    set: (value) => (form.value.color = value),
+  })
+
   function start() {
-    if (provider.value && ready.value) void run.start(signInBody(form.value, provider.value, account.value))
+    if (!provider.value || !ready.value) return
+    // The one that was seen, even if the list has changed meanwhile.
+    form.value.color = color.value
+    void run.start(signInBody(form.value, provider.value, account.value))
   }
 
   /** The second of two logins: at once where there is one way to do it, else with its own form. */
@@ -125,6 +135,7 @@ export function useSignInSteps() {
     account,
     use,
     form,
+    color,
     keyVendor,
     keyVendors,
     renewing,
