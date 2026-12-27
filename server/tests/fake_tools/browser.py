@@ -71,7 +71,10 @@ def with_pipe() -> None:
             elif method == "Target.attachToTarget":
                 result = {"sessionId": "s"}
             elif method == "Page.navigate":
-                text = load(asked["params"]["url"])[1]
+                try:
+                    text = load(asked["params"]["url"])[1]
+                except OSError:
+                    result = {"errorText": "net::ERR_NAME_NOT_RESOLVED"}
             elif method == "Runtime.evaluate":
                 seen = {
                     "timezone": os.environ.get("TZ", "UTC"),

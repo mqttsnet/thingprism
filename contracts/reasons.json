@@ -3189,6 +3189,10 @@
     ],
     "text": "打开「{name}」的{site}"
   },
+  "web.shell": {
+    "params": [],
+    "text": "软件里的页面没有打开"
+  },
   "window_already_open": {
     "params": [],
     "text": "这个窗口已经开着"

@@ -304,6 +304,14 @@ def test_a_leak_and_a_silent_service_are_told(desk: Desk, tmp_path: Path) -> Non
     assert seen.webrtc is False and seen.exit_ip is None
 
 
+def test_without_the_address_service_everything_else_still_counts(desk: Desk, tmp_path: Path) -> None:
+    spec = Check(
+        identity_id=uuid.uuid4(), provider="p", timezone="Asia/Tokyo", exit_url="http://127.0.0.1:9/json"
+    )
+    seen = check(spec, desk.machine(), tmp_path)
+    assert seen.exit_ip is None and seen.timezone == "Asia/Tokyo" and seen.browser == "Chrome 159"
+
+
 # ---------------------------------------------------------------- helpers
 
 

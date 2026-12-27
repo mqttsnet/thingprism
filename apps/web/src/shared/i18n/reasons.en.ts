@@ -721,6 +721,7 @@ export const REASONS_EN: Record<string, string> = {
   waiting: 'Ready',
   waiting_backup: 'Backup',
   'web.open': 'Open {site} for “{name}”',
+  'web.shell': 'A page inside the app did not open',
   window_already_open: 'This window is open already',
   window_busy: 'This window is still busy with the last action. Wait a moment',
   window_closed: 'The window was closed',

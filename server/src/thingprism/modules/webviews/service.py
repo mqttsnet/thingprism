@@ -335,7 +335,7 @@ def shell_state(session: Session, view_id: uuid.UUID, data: ShellState) -> None:
     _end(row)
     if data.state == "failed":
         row.reason = why = reason("page_not_opened")
-        event("web.shell", why.text, reason=why, area="web", level="error", state="failed",
+        event("web.shell", "软件里的页面没有打开", reason=why, area="web", level="error", state="failed",
               workspace_id=row.workspace_id, refs={"account_id": row.account_id},
               detail={"shell": data.detail})  # fmt: skip
 
