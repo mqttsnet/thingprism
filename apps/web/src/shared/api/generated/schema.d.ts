@@ -1202,6 +1202,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Environment */
+        get: operations["getEnvironment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Environment
+         * @description Counts from the next page that is opened. What is open stays as it is.
+         */
+        patch: operations["updateEnvironment"];
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/environment/accept-exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Exit
+         * @description The new address of the proxy is fine: pages may open again.
+         */
+        post: operations["acceptEnvironmentExit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/environment/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Environment
+         * @description Look at it with a page of our own. The answer comes a little later (live event ``environments``).
+         */
+        post: operations["checkEnvironment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}/login": {
         parameters: {
             query?: never;
@@ -4149,6 +4210,47 @@ export interface components {
             source_id: string;
             tokens: components["schemas"]["TokenCount"] | null;
         };
+        /**
+         * Applies
+         * @description Which settings reach the page. For the others the computer's own count, and the interface says so.
+         */
+        Applies: {
+            /**
+             * Geolocation
+             * @default false
+             */
+            geolocation: boolean;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            /**
+             * Locale
+             * @default false
+             */
+            locale: boolean;
+            /**
+             * Signed In
+             * @default false
+             */
+            signed_in: boolean;
+            /**
+             * Timezone
+             * @default false
+             */
+            timezone: boolean;
+            /**
+             * Webrtc
+             * @default false
+             */
+            webrtc: boolean;
+            /**
+             * Window
+             * @default false
+             */
+            window: boolean;
+        };
         /** Ask */
         Ask: {
             /**
@@ -4492,6 +4594,122 @@ export interface components {
             allow?: components["schemas"]["DeviceAllow"] | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * EnvironmentCheck
+         * @description The last look at the environment on this computer. The numbers of an earlier one stay when a new
+         *     one fails, with their time in ``seen.at``.
+         */
+        EnvironmentCheck: {
+            /** Checked At */
+            checked_at: string | null;
+            /** Differs */
+            differs: ("exit_ip" | "timezone" | "locale" | "dates" | "webrtc")[];
+            reason: components["schemas"]["Reason"] | null;
+            seen: components["schemas"]["Seen"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
+        };
+        /** EnvironmentCheckIn */
+        EnvironmentCheckIn: {
+            /** Device Id */
+            device_id?: string | null;
+        };
+        /** EnvironmentOut */
+        EnvironmentOut: {
+            applies: components["schemas"]["Applies"];
+            /** Block Local */
+            block_local: boolean;
+            blocked: components["schemas"]["Reason"] | null;
+            check: components["schemas"]["EnvironmentCheck"] | null;
+            /** Device Id */
+            device_id: string | null;
+            /**
+             * Engine
+             * @enum {string}
+             */
+            engine: "auto" | "embedded" | "browser";
+            /**
+             * Geolocation
+             * @enum {string}
+             */
+            geolocation: "deny" | "ask";
+            /** Locale */
+            locale: string | null;
+            /**
+             * On Ip Change
+             * @enum {string}
+             */
+            on_ip_change: "tell" | "stop";
+            /** Opened At */
+            opened_at: string | null;
+            /** Stop On Country Change */
+            stop_on_country_change: boolean;
+            /** Stop When Proxy Down */
+            stop_when_proxy_down: boolean;
+            /** Timezone */
+            timezone: string | null;
+            /** Used Engine */
+            used_engine: ("embedded" | "browser") | null;
+            /** Used Locale */
+            used_locale: string | null;
+            /** Used Timezone */
+            used_timezone: string | null;
+            /** Webrtc Proxy Only */
+            webrtc_proxy_only: boolean;
+            window: components["schemas"]["WindowSettings"];
+        };
+        /**
+         * EnvironmentUpdate
+         * @description What is given changes; the rest stays.
+         */
+        EnvironmentUpdate: {
+            /**
+             * Block Local
+             * @default true
+             */
+            block_local: boolean;
+            /**
+             * Engine
+             * @default auto
+             * @enum {string}
+             */
+            engine: "auto" | "embedded" | "browser";
+            /**
+             * Geolocation
+             * @default deny
+             * @enum {string}
+             */
+            geolocation: "deny" | "ask";
+            /** Locale */
+            locale?: string | null;
+            /**
+             * On Ip Change
+             * @default tell
+             * @enum {string}
+             */
+            on_ip_change: "tell" | "stop";
+            /**
+             * Stop On Country Change
+             * @default true
+             */
+            stop_on_country_change: boolean;
+            /**
+             * Stop When Proxy Down
+             * @default true
+             */
+            stop_when_proxy_down: boolean;
+            /** Timezone */
+            timezone?: string | null;
+            /**
+             * Webrtc Proxy Only
+             * @default true
+             */
+            webrtc_proxy_only: boolean;
+            window?: components["schemas"]["WindowSettings"];
         };
         /** ErrorBody */
         ErrorBody: {
@@ -6711,6 +6929,37 @@ export interface components {
          */
         SecurityGroup: "auth" | "admin" | "system";
         /**
+         * Seen
+         * @description What a web site would see. Numbers of the hardware are read to be compared, never to be set.
+         */
+        Seen: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Browser */
+            browser?: string | null;
+            /** Canvas Hash */
+            canvas_hash?: string | null;
+            /** Dates */
+            dates?: string | null;
+            /** Exit Ip */
+            exit_ip?: string | null;
+            /** Locale */
+            locale?: string | null;
+            /** System */
+            system?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Webgl Hash */
+            webgl_hash?: string | null;
+            /** Webgl Renderer */
+            webgl_renderer?: string | null;
+            /** Webrtc */
+            webrtc?: boolean | null;
+        };
+        /**
          * SessionOut
          * @description A device the current user is signed in on.
          */
@@ -6846,6 +7095,8 @@ export interface components {
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+            /** Browser */
+            browser?: ("default" | "chrome" | "safari" | "edge") | null;
             /** Color */
             color?: string | null;
             /** Device Id */
@@ -6856,6 +7107,8 @@ export interface components {
              * @default
              */
             name: string;
+            /** Place */
+            place?: ("builtin" | "system_browser") | null;
             /** Pool Id */
             pool_id?: string | null;
             /** Provider */
@@ -8042,6 +8295,28 @@ export interface components {
              * Format: uuid
              */
             workspace_id: string;
+        };
+        /**
+         * WindowSettings
+         * @description ``auto``: the browser remembers where the window was. ``fixed``: the same size every time.
+         */
+        WindowSettings: {
+            /**
+             * Height
+             * @default 860
+             */
+            height: number;
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "auto" | "fixed";
+            /**
+             * Width
+             * @default 1280
+             */
+            width: number;
         };
         /** Work */
         Work: {
@@ -15641,6 +15916,432 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getEnvironment: {
+        parameters: {
+            query?: {
+                device_id?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    acceptEnvironmentExit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentOut"];
                 };
             };
             /** @description Bad Request */

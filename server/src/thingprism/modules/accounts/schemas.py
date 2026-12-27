@@ -230,6 +230,12 @@ class SignInCreate(BaseModel):
     """Sign this account in again; with another provider of the same vendor: add that login to it."""
     api_key: str | None = Field(default=None, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
+    place: Literal["builtin", "system_browser"] | None = None
+    """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
+    its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network
+    and whoever is signed in there."""
+    browser: Literal["default", "chrome", "safari", "edge"] | None = None
+    """Which one, for ``system_browser``."""
 
 
 class SignInPaste(BaseModel):

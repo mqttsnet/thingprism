@@ -38,10 +38,12 @@ from thingprism.integrations.providers.common import custom_tool
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environments
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.environments.sign_in import SignInPlace
 
 from . import service
 from .models import Account, SignIn
@@ -281,7 +283,18 @@ def _send(session: Session, sign_in: SignIn, row: Account, data: SignInCreate, b
         "sign_in_id": str(sign_in.id),
         "method": sign_in.method,
     }
+    if data.method == LoginMethod.BROWSER:
+        payload["place"] = _place(session, row, data, box).model_dump(mode="json")
     devices.send(session, row.device_id, "sign_in", payload, str(sign_in.id))
+
+
+def _place(session: Session, row: Account, data: SignInCreate, box: SecretBox) -> SignInPlace:
+    """Where the official page opens. The account's own window needs a way out that may be used now."""
+    if data.place != "builtin" or row.device_id is None:
+        return SignInPlace(browser=data.browser or "default")
+    owner = environments.Owner(row.workspace_id, row.identity_id, row.provider, row.proxy_id)
+    device = devices.require_online(session, row.device_id)
+    return SignInPlace(page=environments.page_spec(session, box, owner, device))
 
 
 # ---------------------------------------------------------------- API keys

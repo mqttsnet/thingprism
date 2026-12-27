@@ -159,6 +159,12 @@
     "params": [],
     "text": "这台电脑上没有找到 Chrome 或 Edge"
   },
+  "browser_named_missing": {
+    "params": [
+      "browser"
+    ],
+    "text": "这台电脑上没有找到 {browser}"
+  },
   "browser_not_started": {
     "params": [],
     "text": "浏览器没有打开，请再试一次"
@@ -428,6 +434,10 @@
     ],
     "text": "{date} 改过时区或语言"
   },
+  "environment.check": {
+    "params": [],
+    "text": "检查环境"
+  },
   "environment_ended": {
     "params": [],
     "text": "ThingPrism 停止了，这个窗口也一起关了"
@@ -435,6 +445,21 @@
   "environment_invalid": {
     "params": [],
     "text": "环境的设置不正确"
+  },
+  "environment_ip_changed": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "出口从 {before} 换成了 {after}，确认之后再打开"
+  },
+  "environment_no_device": {
+    "params": [],
+    "text": "先选一台电脑：网页在那台电脑上打开"
+  },
+  "environment_no_engine": {
+    "params": [],
+    "text": "这台电脑上不能按这个账号的设置打开网页"
   },
   "environment_not_open": {
     "params": [],
@@ -715,6 +740,10 @@
     "params": [],
     "text": "安装 Chrome 或 Edge 之后再试"
   },
+  "hint/browser_named_missing": {
+    "params": [],
+    "text": "换一个浏览器，或者用内置窗口登录"
+  },
   "hint/browser_not_started": {
     "params": [],
     "text": "再试一次；还不行就导出日志"
@@ -794,6 +823,14 @@
   "hint/device_silent": {
     "params": [],
     "text": "看看那台电脑是不是睡着了，然后再试"
+  },
+  "hint/environment_ip_changed": {
+    "params": [],
+    "text": "看看是不是你换的代理，没问题就点继续"
+  },
+  "hint/environment_no_engine": {
+    "params": [],
+    "text": "在这个账号的环境里换一种窗口"
   },
   "hint/forbidden": {
     "params": [],

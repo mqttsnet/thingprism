@@ -41,8 +41,18 @@ def find(machine: Machine) -> Browser | None:
     if machine.system == "linux":
         found = (machine.find_command(name) for name in LINUX)
         return next((Browser(path) for path in found if path is not None), None)
-    names, folders = MACOS, list(machine.app_dirs)
     if machine.system == "windows":
-        roots = ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
-        names, folders = WINDOWS, [Path(machine.environ[r]) for r in roots if machine.environ.get(r)]
-    return next((Browser(f / name) for name in names for f in folders if (f / name).exists()), None)
+        return next((Browser(path) for name in WINDOWS if (path := _on_windows(machine, name))), None)
+    apps = (folder / name for name in MACOS for folder in machine.app_dirs)
+    return next((Browser(path) for path in apps if path.exists()), None)
+
+
+def installed(machine: Machine, program: str) -> Path | None:
+    """One browser on Windows by the name of its program, such as ``msedge.exe``."""
+    names = (name for name in WINDOWS if name.endswith(f"/{program}"))
+    return next((path for name in names if (path := _on_windows(machine, name))), None)
+
+
+def _on_windows(machine: Machine, name: str) -> Path | None:
+    roots = (machine.environ.get(root) for root in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
+    return next((path for root in roots if root and (path := Path(root) / name).exists()), None)

@@ -55,13 +55,14 @@ log = logging.getLogger("thingprism.devices")
 ONLINE_WITHIN = timedelta(seconds=75)
 """A runner asks for work at least every half minute."""
 SHORT, LONG = timedelta(minutes=3), timedelta(days=60)
-MUST_HAPPEN = (Kind.FORGET_ACCOUNT, Kind.FORGET_WINDOW, Kind.FORGET_FOLDER)
+MUST_HAPPEN = (Kind.FORGET_ACCOUNT, Kind.FORGET_WINDOW, Kind.FORGET_FOLDER, Kind.PAGE_FORGET)
 """Whenever the computer is next switched on. What is asked for is gone from here already."""
 AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK)
 """Somebody waits for the answer, see ``ask``."""
 ASK_SECONDS = 25.0
 WAITS: dict[str, timedelta] = {
     **dict.fromkeys(MUST_HAPPEN, LONG),
+    Kind.PAGE_OPEN: LONG,  # answers again when the page is closed
     Kind.SWITCH: timedelta(minutes=20),  # waits for the step the tool is in
     Kind.SIGN_IN: timedelta(minutes=15),
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first

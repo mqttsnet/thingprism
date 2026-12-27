@@ -36,6 +36,7 @@ from thingprism.modules.devices import runner_api
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.diagnostics import api as diagnostics_api
+from thingprism.modules.environments import api as environments_api
 from thingprism.modules.folders import api as folders_api
 from thingprism.modules.forwarding import api as forwarding_api
 from thingprism.modules.forwarding.worker import Forwarder
@@ -188,6 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)
     app.include_router(transfer_api.router)
+    app.include_router(environments_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
     app.include_router(activity_api.router)

@@ -79,8 +79,8 @@ class Host:
         self.machine = machine or ThisMachine()
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
         self.preparer = self.supervisor.preparer
-        self.sign_ins = SignIns(self.supervisor, open_url)
         self.environments = environments or Environments(profiles, self.machine)
+        self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
