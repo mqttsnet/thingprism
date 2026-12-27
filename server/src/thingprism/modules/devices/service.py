@@ -9,6 +9,7 @@ A person's own computer is theirs: ``require_use`` is the one place that decides
 do something on it, and every action goes through it. The computer checks once more by itself.
 """
 
+import base64
 import logging
 import threading
 import time
@@ -34,8 +35,19 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
-from thingprism.runner.protocol import Ask, Command, CommandResult, Happened, Hello, Kind, RunState, Work
+from thingprism.runner.protocol import (
+    PROTOCOL,
+    Ask,
+    Command,
+    CommandResult,
+    Happened,
+    Hello,
+    Kind,
+    RunState,
+    Work,
+)
 
+from . import clocks
 from .known_tools import custom_tools
 from .known_tools import learn_custom_tools as learn_custom_tools
 from .models import Device, DeviceCommand, DeviceCustomTool
@@ -98,12 +110,14 @@ _results: dict[str, list[ResultHandler]] = defaultdict(list)
 _runs: list[RunHandler] = []
 _greetings: list[RunHandler] = []
 _box: SecretBox | None = None
+_container = False
 
 
-def configure(*, box: SecretBox) -> None:
-    """Called once at start: payloads may hold passwords and are sealed while they wait."""
-    global _box
-    _box = box
+def configure(*, box: SecretBox, container: bool = False) -> None:
+    """Called once at start: payloads may hold passwords and are sealed while they wait. ``container``:
+    this server runs in one, where official tools cannot be."""
+    global _box, _container
+    _box, _container = box, container
 
 
 def connect_accounts(accounts: Accounts) -> None:
@@ -231,7 +245,8 @@ def require_online(session: Session, device_id: uuid.UUID) -> Device:
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
     if not is_online(row, utcnow()):
-        raise Conflict.because(reason("device_offline", name=row.name))
+        why = other_version(row.protocol, row.name) or reason("device_offline", name=row.name)
+        raise Conflict.because(why)
     return row
 
 
@@ -274,6 +289,9 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         os=row.os if mine else "",
         version=row.version if mine else "",
         is_this=this,
+        container=this and _container and not row.tools,
+        problem=other_version(row.protocol, row.name) if mine else None,
+        clock=clocks.note(row.clock_ahead) if mine else None,
         online=is_online(row, now),
         last_seen_at=row.last_seen_at if mine else None,
         owner_id=row.owner_id,
@@ -287,6 +305,38 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         allow=DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage),
         granted=_granted(row) if row.kind == "peer" and mine else None,
     )
+
+
+def other_version(protocol: int | None, name: str = "") -> Reason | None:
+    """Why a computer with this version cannot work for us; ``None``: it can."""
+    if protocol is None or protocol == PROTOCOL:
+        return None
+    older = protocol < PROTOCOL
+    if name:
+        return reason("device_older" if older else "device_newer", name=name)
+    return reason("computer_older" if older else "server_older")
+
+
+def channel_context(device_id: uuid.UUID) -> str:
+    return f"device-channel:{device_id}"
+
+
+def channel_key(session: Session, device_id: uuid.UUID) -> bytes | None:
+    """What messages of this computer are sealed with when they come without HTTPS."""
+    sealed = session.scalar(select(Device.peer_secret_sealed).where(Device.id == device_id))
+    if not sealed or _box is None:
+        return None
+    try:
+        return base64.b64decode(_box.open(sealed, context=channel_context(device_id)))
+    except SecretUnreadable:
+        return None
+
+
+def turned_away(session: Session, device_id: uuid.UUID, hello: Hello) -> Reason:
+    """It called, and speaks another version. The page of the computers says so until it is updated."""
+    row = session.get_one(Device, device_id)
+    row.protocol, row.version = hello.protocol, hello.version
+    return other_version(hello.protocol) or reason("computer_older")
 
 
 def _granted(row: Device) -> DeviceAllow:
@@ -524,7 +574,8 @@ def answer(session: Session, device_id: uuid.UUID, result: CommandResult) -> Non
     if result.final:
         row.state, row.finished_at = "done" if result.ok else "failed", utcnow()
         row.payload_sealed = ""  # it may have held a password; it is not needed any more
-    _tell(session, row, result)
+    ahead = session.scalar(select(Device.clock_ahead).where(Device.id == device_id)) or 0
+    _tell(session, row, clocks.answer_in_our_time(result, ahead))
 
 
 def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
@@ -593,6 +644,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
         raise NotFound("这台电脑不存在", code="device_gone")
     restarted = row.session_id is not None and row.session_id != hello.session_id
     row.session_id, row.version, row.os = hello.session_id, hello.version, hello.os
+    row.protocol, row.clock_ahead = hello.protocol, clocks.ahead(hello.clock, utcnow())
     row.addresses = [dict(a) for a in hello.addresses]
     row.last_seen_at = utcnow()
     if restarted:
@@ -621,6 +673,7 @@ def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
     row = session.get(Device, device_id)
     if row is None:
         return
+    news = clocks.news_in_our_time(news, row.clock_ahead)
     if news.runs:
         for handler in _runs:
             try:

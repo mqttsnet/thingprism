@@ -2,7 +2,8 @@
 
 import logging
 import os
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from email.utils import parseaddr
@@ -31,10 +32,12 @@ from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.activity import api as activity_api
 from thingprism.modules.admin import api as admin_api
 from thingprism.modules.audit import api as audit_api
+from thingprism.modules.computer import api as computer_api
 from thingprism.modules.devices import api as devices_api
-from thingprism.modules.devices import runner_api
+from thingprism.modules.devices import pairing_api, runner_api
 from thingprism.modules.devices import service as devices
-from thingprism.modules.devices.embedded import EmbeddedRunners
+from thingprism.modules.devices.embedded import EmbeddedRunners, runner_folder
+from thingprism.modules.devices.sealed_requests import SealedRequests
 from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.environments import api as environments_api
 from thingprism.modules.folders import api as folders_api
@@ -76,6 +79,8 @@ from thingprism.modules.webviews import service as webviews
 from thingprism.modules.webviews import shell_api as webviews_shell
 from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
+from thingprism.runner.connections import Connections
+from thingprism.runner.workers import Workers
 
 log = logging.getLogger("thingprism")
 
@@ -126,6 +131,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
         if settings.embedded_runner:
             workers.append(EmbeddedRunners(session_factory, settings=settings))
+        if app.state.workers is not None:
+            workers.append(app.state.workers)
         with session_factory.begin() as session:
             webviews.after_a_start(session)
         for worker in workers:
@@ -152,12 +159,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.setup_token = _setup_token(settings, session_factory)
     app.state.secret_box = SecretBox(settings.load_secret_key())
-    devices.configure(box=app.state.secret_box)
+    devices.configure(box=app.state.secret_box, container=settings.deployment == "docker")
     instances.configure(box=app.state.secret_box)
     addresses = AddressRule(own_network=settings.allow_private_addresses)
     toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir, addresses=addresses)
     with session_factory() as session:
         devices.learn_custom_tools(session)
+    # The other servers this computer works for. A server in a container is nobody's computer.
+    here = settings.embedded_runner and settings.deployment != "docker"
+    app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
+    app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
@@ -187,6 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)
+    app.add_middleware(SealedRequests, key_of=_channel_keys(session_factory))
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(health.VersionHeaderMiddleware)
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
@@ -207,6 +219,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(activity_api.router)
     app.include_router(team_api.router)
     app.include_router(proxies_api.router)
+    app.include_router(pairing_api.router)  # before the one that reads what follows /devices/ as an id
+    app.include_router(pairing_api.computers)
+    app.include_router(computer_api.router)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)
     app.include_router(folders_api.router)  # before /instances/{instance_id}
@@ -232,6 +247,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)
     return app
+
+
+def _channel_keys(session_factory: sessionmaker[Session]) -> Callable[[uuid.UUID], bytes | None]:
+    def key_of(device_id: uuid.UUID) -> bytes | None:
+        with session_factory() as session:
+            return devices.channel_key(session, device_id)
+
+    return key_of
 
 
 def _setup_token(settings: Settings, session_factory: sessionmaker[Session]) -> str | None:

@@ -172,6 +172,8 @@ class Hello(BaseModel):
     os: str = Field(max_length=80)
     session_id: uuid.UUID
     """New with every start of the runner."""
+    clock: datetime | None = None
+    """What time it is there. Nothing here depends on it being right, see ``modules/devices/clocks.py``."""
     addresses: list[dict[str, str]] = Field(default_factory=list, max_length=32)
     runs: list[RunState] = Field(default_factory=list)
     """Windows found again after a restart."""

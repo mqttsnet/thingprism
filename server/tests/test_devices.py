@@ -262,7 +262,7 @@ def test_a_computer_that_never_answers(app: FastAPI, mac: Runner, heard: list[di
 
 
 def test_another_version_is_told_to_update(mac: Runner) -> None:
-    assert code(mac.hello(protocol=PROTOCOL + 1)) == "protocol_mismatch"
+    assert code(mac.hello(protocol=PROTOCOL + 1)) == "server_older"
 
 
 def test_a_computer_cannot_answer_for_another(

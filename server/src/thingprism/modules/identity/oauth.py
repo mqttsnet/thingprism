@@ -18,6 +18,7 @@ from fastapi import Request
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.security import new_token
+from thingprism.core.site import address_of
 from thingprism.integrations.oauth import OAuthClient, OAuthProvider, new_verifier
 
 COOKIE = "tp_oauth"
@@ -96,8 +97,7 @@ def clients_from_settings(settings: Settings) -> dict[OAuthProvider, OAuthClient
 
 
 def callback_url(settings: Settings, request: Request, provider: OAuthProvider) -> str:
-    base = settings.public_url or str(request.base_url).rstrip("/")
-    return f"{base}/api/auth/oauth/{provider.value}/callback"
+    return f"{address_of(settings, request)}/api/auth/oauth/{provider.value}/callback"
 
 
 def safe_next(path: object, fallback: str = "/") -> str:

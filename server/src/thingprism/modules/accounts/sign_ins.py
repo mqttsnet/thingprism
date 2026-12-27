@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
@@ -589,17 +589,28 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
 def _finish(row: SignIn, state: SignInState, message: Reason | None) -> None:
     row.state, row.message, row.ended_at = state.value, message, utcnow()
     row.url = row.user_code = None  # of no use to anyone any more
-    failed = state == SignInState.FAILED
-    event(
-        "sign_in.end",
-        "登录成功" if state == SignInState.DONE else "登录结束",
-        reason=message,
-        level="error" if failed else "info",
-        state="failed" if failed else "ok",
-        workspace_id=row.workspace_id,
-        trace_id=row.trace_id,
-        refs={"account_id": row.account_id, "device_id": row.device_id},
-    )
+    session = object_session(row)
+    account = session.get(Account, row.account_id) if session is not None else None
+    name = account.name if account is not None else ""
+    more: dict[str, Any] = {
+        "reason": message,
+        "workspace_id": row.workspace_id,
+        "trace_id": row.trace_id,
+        "refs": {"account_id": row.account_id, "device_id": row.device_id},
+    }
+    if state == SignInState.DONE:
+        event("sign_in.done", f"「{name}」登录成功", params={"name": name}, state="ok", **more)
+    elif state == SignInState.CANCELLED:
+        event("sign_in.given_up", f"「{name}」的登录取消了", params={"name": name}, state="ok", **more)
+    else:
+        event(
+            "sign_in.failed",
+            f"「{name}」没有登录成功",
+            params={"name": name},
+            level="error",
+            state="failed",
+            **more,
+        )
 
 
 def sweep(session: Session, now: datetime) -> None:

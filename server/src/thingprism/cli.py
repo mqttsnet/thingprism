@@ -1,8 +1,8 @@
 """Command line: ``thingprism api | all | runner | migrate | users | backup | restore | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
-process also runs a runner for this machine. ``runner`` is a runner on another computer that connects
-to a server with a token.
+process also runs a runner for this machine. ``runner --join <link>`` connects a computer to a server
+somewhere else, ``runner`` alone works for all it was connected to.
 ``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
 sign-in turned off) from the server's own shell, e.g.
 ``docker exec -it thingprism thingprism users reset-password me@example.com``. ``backup`` writes
@@ -16,10 +16,12 @@ import faulthandler
 import json
 import logging
 import os
+import signal
 import sys
 import threading
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import uvicorn
 
@@ -27,6 +29,9 @@ from thingprism import __version__
 from thingprism.core import datalock, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
+
+if TYPE_CHECKING:
+    from thingprism.runner.connections import Connection, Connections
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -57,6 +62,13 @@ def main(argv: list[str] | None = None) -> None:
         help="runner token (or THINGPRISM_RUNNER_TOKEN)",
     )
     runner.add_argument("--dir", type=Path, default=None, help="where accounts and windows are kept")
+    runner.add_argument("--join", metavar="LINK", help="connect this computer to the server of the link")
+    runner.add_argument("--yes", action="store_true", help="with --join: do not ask")
+    runner.add_argument("--list", action="store_true", help="the servers this computer works for")
+    runner.add_argument("--leave", metavar="ID", help="work for this server no more")
+    runner.add_argument("--forget", action="store_true", help="with --leave: also delete its sign-ins")
+    runner.add_argument("--connection", metavar="ID", help="work for one of them (internal)")
+    runner.add_argument("--exit-on-stdin-close", action="store_true", help="(internal)")
 
     relay = commands.add_parser("relay", help="run the local proxy relays a runner started (internal)")
     relay.add_argument("--config", type=Path, required=True)
@@ -207,13 +219,78 @@ def _serve(args: argparse.Namespace) -> None:
 
 
 def _runner(args: argparse.Namespace) -> None:
-    from thingprism.runner.remote import run
+    from thingprism.runner import remote
+    from thingprism.runner.joining import JoinRefused
 
-    if not args.server or not args.token:
-        raise SystemExit(
-            "runner needs --server and --token (or THINGPRISM_RUNNER_SERVER / THINGPRISM_RUNNER_TOKEN)"
-        )
-    sys.exit(run(args.server, args.token, args.dir))
+    if args.server and args.token:
+        sys.exit(remote.run(args.server, args.token, args.dir))
+    try:
+        sys.exit(_connected(args))
+    except JoinRefused as exc:
+        raise SystemExit(exc.reason.text) from None
+
+
+def _connected(args: argparse.Namespace) -> int:
+    """This computer and the servers it was connected to with a link."""
+    from thingprism.runner import remote
+    from thingprism.runner.connections import Connections
+    from thingprism.runner.workers import Workers
+
+    connections = Connections(args.dir or Path.home() / ".thingprism")
+    stop = threading.Event()
+    if args.exit_on_stdin_close:
+        threading.Thread(target=_when_stdin_closes, args=(stop,), name="lifeline", daemon=True).start()
+    wanted = args.connection or args.leave
+    chosen = connections.get(wanted) if wanted else None
+    if wanted and chosen is None:
+        raise SystemExit("没有这个连接，用 --list 看看有哪些")
+    if args.connection and chosen is not None:
+        return remote.run_connection(connections, chosen, stop)
+    if args.leave and chosen is not None:
+        left = connections.leave(chosen, forget=args.forget)
+        print(f"已经断开 {chosen.server}（{chosen.workspace}）。")
+        if left.kept:
+            print(f"{left.accounts} 个账号的登录还在这台电脑上：{left.folder}")
+        if not left.server_told:
+            print("没有联系上服务器，请在它的「电脑」里也断开这台。")
+        return 0
+    if args.list:
+        for one in connections.all():
+            print(f"{one.id}  {connections.state(one.id).state:12}  {one.server}  {one.workspace}")
+        return 0
+    if args.join:
+        chosen = _join(connections, args.join, ask=not args.yes)
+        return remote.run_connection(connections, chosen, stop) if chosen is not None else 1
+    if not connections.all():
+        raise SystemExit("还没有连接服务器：在服务器的「电脑 → 连接电脑」里复制那一行命令")
+    for name in ("SIGTERM", "SIGINT"):
+        signal.signal(getattr(signal, name), lambda *_: stop.set())
+    workers = Workers(connections)
+    workers.start()
+    stop.wait()
+    workers.stop()
+    return 0
+
+
+def _join(connections: "Connections", link: str, *, ask: bool) -> "Connection | None":
+    found, about = connections.look(link)
+    print(f"服务器：{found.server}\n工作区：{about.workspace}\n这台电脑会属于：{about.person}\n")
+    print("它可以在这台电脑上启动和停止官方工具、登录账号，并看到装了哪些工具、工具里登录着哪个邮箱。")
+    print("登录信息只留在这台电脑上。以后可以用 --leave 断开。")
+    if ask and input("连接吗？[y/N] ").strip().lower() not in ("y", "yes", "是"):
+        return None
+    made = connections.join(link)
+    print("已经连接。让这个窗口开着，或者以后运行 thingprism runner。")
+    return made
+
+
+def _when_stdin_closes(stop: threading.Event) -> None:
+    """The app that started us holds it open for as long as it lives."""
+    if sys.stdin is not None:
+        with contextlib.suppress(OSError, ValueError):
+            while sys.stdin.buffer.read(4096):
+                pass
+    stop.set()
 
 
 def _users(args: argparse.Namespace) -> None:

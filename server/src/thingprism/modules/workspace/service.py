@@ -73,7 +73,7 @@ def context(session: Session, workspace_id: uuid.UUID, user: UserOut, role: Role
     """Act in a workspace as ``user`` with ``role`` (background work that already checked both)."""
     workspace = session.get(Workspace, workspace_id)
     if workspace is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return WorkspaceContext(workspace_id=workspace_id, user=user, role=role, features=features_of(workspace))
 
 
@@ -183,7 +183,7 @@ def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
 def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return _workspace_out(workspace, ctx.role)
 
 
@@ -195,7 +195,7 @@ def _membership_of(session: Session, workspace_id: uuid.UUID, user: UserOut) -> 
     ).first()
     # Non-members get 404 so workspace IDs cannot be probed.
     if row is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return row[0], row[1]
 
 
@@ -285,7 +285,7 @@ def requires_feature(feature: Feature) -> Callable[..., None]:
         try:
             workspace_id = uuid.UUID(str(raw))
         except ValueError:
-            raise NotFound("工作区不存在") from None
+            raise NotFound("工作区不存在", code="workspace_not_found") from None
         workspace, role = _membership_of(session, workspace_id, user)
         require_feature(
             WorkspaceContext(

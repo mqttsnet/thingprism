@@ -26,7 +26,10 @@ BELL_SECONDS = 0.2
 router = APIRouter(prefix="/api/runner", tags=["runner"], responses=ERROR_RESPONSES)
 
 
-def current_device(session: DB, authorization: Annotated[str, Header()] = "") -> uuid.UUID:
+def current_device(session: DB, request: Request, authorization: Annotated[str, Header()] = "") -> uuid.UUID:
+    sealed: uuid.UUID | None = getattr(request.state, "sealed_device", None)
+    if sealed is not None:  # its messages have proven who it is (sealed_requests.py)
+        return sealed
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() == "bearer" and token.strip():
         digest = token_digest(token.strip())
@@ -42,11 +45,9 @@ DeviceID = Annotated[uuid.UUID, Depends(current_device)]
 @router.post("/hello", operation_id="runnerHello")
 def hello(device_id: DeviceID, session: DB, data: Hello) -> Welcome:
     if data.protocol != PROTOCOL:
-        raise AppError(
-            f"两边的 ThingPrism 版本不一样（{data.protocol} 和 {PROTOCOL}），请都更新到最新",
-            code="protocol_mismatch",
-            params={"theirs": data.protocol, "ours": PROTOCOL},
-        )
+        why = service.turned_away(session, device_id, data)
+        session.commit()  # the request fails and rolls back; the page has to say why the computer is gone
+        raise AppError.because(why)
     row = service.greet(session, device_id, data)
     return Welcome(device_id=row.id, workspace_id=row.workspace_id, name=row.name)
 

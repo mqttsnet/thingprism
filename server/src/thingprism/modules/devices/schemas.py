@@ -47,6 +47,12 @@ class DeviceOut(BaseModel):
     version: str
     is_this: bool
     """The computer this server runs on."""
+    container: bool = False
+    """The server in its container: official tools cannot be there, so it is no computer to work on."""
+    problem: Reason | None = None
+    """Why it cannot work although it is there: another version."""
+    clock: Reason | None = None
+    """Its clock is wrong. Times are corrected; what the vendors say about its sign-ins may not be."""
     online: bool
     last_seen_at: datetime | None
     owner_id: uuid.UUID | None
@@ -81,25 +87,22 @@ class ToolPath(BaseModel):
     mode: Literal["desktop", "cli"] = "cli"
 
 
-class PairingAddress(BaseModel):
-    kind: RouteKind
-    address: str | None = None
-    reason: Reason | None = None
-
-
 class PairingOut(BaseModel):
+    """Shown once. ``link`` holds everything; the rest are other ways to hand it over."""
+
+    id: uuid.UUID
     code: str
-    """Six digits, to type."""
     link: str
-    """For copying: holds the addresses and a long secret instead of the digits."""
-    addresses: list[PairingAddress]
+    app_link: str
+    """Opens the desktop app."""
+    command: str
+    """For a computer without the desktop app."""
     expires_at: datetime
 
 
-class PairIn(BaseModel):
-    code_or_link: str = Field(min_length=1, max_length=2048)
-    address: str | None = Field(default=None, max_length=253)
-    """Where the other computer is, when only the digits are known and it was not found by itself."""
+class PairingState(BaseModel):
+    state: Literal["waiting", "used", "over"]
+    device_id: uuid.UUID | None = None
 
 
 class ExistingSignIn(BaseModel):

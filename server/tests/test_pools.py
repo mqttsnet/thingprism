@@ -425,3 +425,18 @@ def test_switching_by_hand_is_written_down_too(hub: Hub, windows: FakeWindows) -
         False,
     )
     assert hub.call("GET", "/notifications?category=account_switched")["items"] == []
+
+
+def test_a_pool_says_who_answers_for_a_model_the_first_one_rests_for(hub: Hub) -> None:
+    first, second = (hub.account(name, provider=KEY_PROVIDER) for name in ("一", "二"))
+    body = {"name": "API", "use": "gateway", "strategy": "order", "account_ids": [str(first), str(second)]}
+    pool = hub.call("POST", "/pools", status=201, json=body)
+    assert (pool["next_account_id"], pool["for_models"]) == (str(first), [])
+
+    hub.with_session(lambda s: accounts.failed(s, first, "big", "rate_limited", utcnow()))
+    now = hub.call("GET", f"/pools/{pool['id']}")
+    assert now["next_account_id"] == str(first), "for every other model"
+    assert [(m["model"], m["account_id"]) for m in now["for_models"]] == [("big", str(second))]
+
+    hub.with_session(lambda s: accounts.failed(s, second, "big", "rate_limited", utcnow()))
+    assert hub.call("GET", f"/pools/{pool['id']}")["for_models"][0]["account_id"] is None

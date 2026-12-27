@@ -13,6 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from thingprism.core.db import utcnow
 from thingprism.core.schemas import Reason
 
 from .host import Host
@@ -79,7 +80,9 @@ class Agent:
         version: str,
         outbox: Outbox | None = None,
         addresses: Callable[[], list[dict[str, str]]] = list,
+        told: Callable[[LinkError | None], None] = lambda _problem: None,
     ) -> None:
+        """``told``: how the connection is, after every try; ``None`` when it works."""
         self.link = link
         self.host = host
         self.name = name
@@ -87,6 +90,7 @@ class Agent:
         self.outbox = outbox or Outbox()
         self.session_id = uuid.uuid4()
         self._addresses = addresses
+        self._told = told
         self._lock = threading.Lock()
         self._working: set[uuid.UUID] = set()
         self._done: deque[uuid.UUID] = deque(maxlen=REMEMBER)
@@ -102,6 +106,7 @@ class Agent:
                 if self.welcome is None or time.monotonic() - greeted > HELLO_EVERY_SECONDS:
                     self.welcome = self.link.hello(self._hello())
                     greeted = time.monotonic()
+                    self._told(None)
                 with self._lock:
                     working = sorted(self._working)
                 work = self.link.ask(Ask(wait_seconds=ASK_SECONDS, working=working))
@@ -111,6 +116,7 @@ class Agent:
             except LinkError as exc:
                 log.log(logging.ERROR if exc.lasting else logging.INFO, "%s: %s", self.name, exc)
                 self.welcome = None
+                self._told(exc)
                 stop.wait(300.0 if exc.lasting else wait)
                 wait = min(wait * 2, 30.0)
             except Exception:
@@ -124,6 +130,7 @@ class Agent:
             name=self.name[:80],
             os=describe_os(),
             session_id=self.session_id,
+            clock=utcnow(),
             addresses=self._addresses(),
             runs=self.host.runs(),
         )

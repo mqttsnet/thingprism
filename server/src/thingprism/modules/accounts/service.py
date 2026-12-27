@@ -105,6 +105,7 @@ __all__ = [
     "otp_secret",
     "read_soon",
     "record_quota",
+    "resting_models",
     "secret",
     "set_status",
     "sign_in_with_key",

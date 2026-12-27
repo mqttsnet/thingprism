@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.db import utcnow
+from thingprism.modules.devices import pairing
 from thingprism.modules.pools import service as pools
 from thingprism.modules.transfer import service as transfer
 from thingprism.modules.usage import service as usage
@@ -22,6 +23,7 @@ JOBS: tuple[tuple[timedelta, Job], ...] = (
     (timedelta(minutes=1), usage.tell),
     (timedelta(hours=1), pools.forget_old_bindings),
     (timedelta(hours=1), usage.forget_old),
+    (timedelta(hours=1), pairing.sweep),
     (timedelta(minutes=10), transfer.tidy_moves),
 )
 """How often, and what."""

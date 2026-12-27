@@ -76,7 +76,7 @@ def test_an_account_appears_when_its_sign_in_has_worked(hub: Hub) -> None:
     late = report(hub, begun, "failed", reason={"code": "sign_in_timeout", "text": "x"})
     assert late["state"] == "done"
     trace = hub.call("GET", f"/logs/traces/{begun['trace_id']}")
-    assert (trace[-1]["code"], trace[-1]["state"]) == ("sign_in.end", "ok")
+    assert (trace[-1]["code"], trace[-1]["state"]) == ("sign_in.done", "ok")
     assert "account.created" in [e["action"] for e in hub.call("GET", "/audit")["items"]]
 
 
@@ -283,7 +283,7 @@ def test_a_key_that_does_not_work_is_not_kept(hub: Hub) -> None:
     trace = hub.call("GET", f"/logs/traces/{refused['trace_id']}")
     assert [(e["code"], e["step"], e["state"]) for e in trace[-2:]] == [
         ("sign_in.start", "key", "failed"),
-        ("sign_in.end", None, "failed"),
+        ("sign_in.failed", None, "failed"),
     ]
     assert trace[-1]["reason"]["code"] == "upstream_unauthorized" and trace[-1]["level"] == "error"
     assert BAD_KEY not in json.dumps(trace, ensure_ascii=False)

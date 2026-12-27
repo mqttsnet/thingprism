@@ -312,6 +312,14 @@
     "params": [],
     "text": "这台电脑上出了意外错误，请看日志"
   },
+  "computer_is_server": {
+    "params": [],
+    "text": "这是一台服务器，不能再连接到别的服务器"
+  },
+  "computer_older": {
+    "params": [],
+    "text": "这台电脑上的 ThingPrism 比服务器旧，请先更新它"
+  },
   "conversation_gone": {
     "params": [],
     "text": "这个对话不存在"
@@ -376,6 +384,18 @@
     "params": [],
     "text": "只有工作用的账号可以设为默认"
   },
+  "device_clock_ahead": {
+    "params": [
+      "minutes"
+    ],
+    "text": "它的时间快了 {minutes} 分钟，请在那台电脑上打开自动对时"
+  },
+  "device_clock_behind": {
+    "params": [
+      "minutes"
+    ],
+    "text": "它的时间慢了 {minutes} 分钟，请在那台电脑上打开自动对时"
+  },
   "device_code_off": {
     "params": [],
     "text": "要先在 ChatGPT 的安全设置里打开「设备码登录」"
@@ -396,7 +416,7 @@
     "params": [
       "name"
     ],
-    "text": "「{name}」上的 ThingPrism 版本不一样，请更新到同一个版本"
+    "text": "「{name}」上的 ThingPrism 比服务器新，请更新服务器"
   },
   "device_no_route": {
     "params": [],
@@ -413,6 +433,12 @@
       "name"
     ],
     "text": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism"
+  },
+  "device_older": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上的 ThingPrism 是旧版本，请更新它"
   },
   "device_private": {
     "params": [
@@ -858,7 +884,7 @@
   },
   "hint/device_newer": {
     "params": [],
-    "text": "两边都更新到最新版本"
+    "text": "在服务器上更新 ThingPrism"
   },
   "hint/device_not_allowed": {
     "params": [],
@@ -867,6 +893,10 @@
   "hint/device_offline": {
     "params": [],
     "text": "在那台电脑上打开 ThingPrism，然后再试"
+  },
+  "hint/device_older": {
+    "params": [],
+    "text": "在那台电脑上更新 ThingPrism"
   },
   "hint/device_private": {
     "params": [],
@@ -927,6 +957,18 @@
   "hint/gateway_port_busy": {
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
+  },
+  "hint/join_code_gone": {
+    "params": [],
+    "text": "在服务器上重新生成一个，十分钟内有效"
+  },
+  "hint/join_link_unreadable": {
+    "params": [],
+    "text": "重新复制一次整段链接"
+  },
+  "hint/join_server_unreachable": {
+    "params": [],
+    "text": "确认两边在同一个网络，或者服务器的地址对外可用"
   },
   "hint/keep_close_first": {
     "params": [],
@@ -1332,6 +1374,52 @@
     "params": [],
     "text": "轮到它了"
   },
+  "join_already": {
+    "params": [
+      "name"
+    ],
+    "text": "这台电脑已经连接着「{name}」"
+  },
+  "join_code_gone": {
+    "params": [],
+    "text": "这个连接码过期了、用过了或者不对，请在服务器上重新生成一个"
+  },
+  "join_ended": {
+    "params": [],
+    "text": "服务器已经断开这台电脑"
+  },
+  "join_link_unreadable": {
+    "params": [],
+    "text": "这不是连接电脑的链接，请从服务器的「电脑 → 连接电脑」里整段复制"
+  },
+  "join_needs_https": {
+    "params": [
+      "host"
+    ],
+    "text": "{host} 不在你自己的网络里，又没有用 HTTPS，路上的人能看到内容。请给服务器配上 HTTPS"
+  },
+  "join_no_server": {
+    "params": [
+      "host"
+    ],
+    "text": "{host} 上没有能连接的 ThingPrism，它可能还是旧版本"
+  },
+  "join_server_unreachable": {
+    "params": [
+      "host"
+    ],
+    "text": "连不上 {host}，请看看这台电脑能不能打开那个地址"
+  },
+  "join_stranger": {
+    "params": [],
+    "text": "那个地址上回答的不是这台服务器，或者它已经断开了这台电脑"
+  },
+  "join_windows_open": {
+    "params": [
+      "count"
+    ],
+    "text": "它打开的 {count} 个窗口还开着，先关掉"
+  },
   "keep_bad_path": {
     "params": [],
     "text": "这个位置不能用，请填完整的文件夹路径"
@@ -1712,10 +1800,6 @@
   "none_available": {
     "params": [],
     "text": "没有能用的账号"
-  },
-  "not_found": {
-    "params": [],
-    "text": "工作区不存在"
   },
   "not_in_pool": {
     "params": [],
@@ -2135,13 +2219,6 @@
     "params": [],
     "text": "登录要用的端口被别的程序占用，关掉其他登录窗口再试"
   },
-  "protocol_mismatch": {
-    "params": [
-      "ours",
-      "theirs"
-    ],
-    "text": "两边的 ThingPrism 版本不一样（{theirs} 和 {ours}），请都更新到最新"
-  },
   "provider_missing": {
     "params": [],
     "text": "这个版本里没有它的支持"
@@ -2358,6 +2435,22 @@
     ],
     "text": "「{name}」的 {places} 个席位都给出去了"
   },
+  "server_not_connected": {
+    "params": [],
+    "text": "没有这个连接"
+  },
+  "server_older": {
+    "params": [],
+    "text": "服务器上的 ThingPrism 比这台电脑旧，请先更新服务器"
+  },
+  "server_silent": {
+    "params": [],
+    "text": "暂时连不上，会一直重试"
+  },
+  "server_wrong": {
+    "params": [],
+    "text": "服务器出错了，会一直重试"
+  },
   "session_not_found": {
     "params": [],
     "text": "这台设备已经退出登录"
@@ -2385,6 +2478,24 @@
   "shell_only": {
     "params": [],
     "text": "这个地址只给桌面程序用"
+  },
+  "sign_in.done": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录成功"
+  },
+  "sign_in.failed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」没有登录成功"
+  },
+  "sign_in.given_up": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录取消了"
   },
   "sign_in.run": {
     "params": [
