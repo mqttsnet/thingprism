@@ -1,9 +1,7 @@
-import type { GlobalThemeOverrides } from 'naive-ui'
-
 /**
  * Design tokens, the only place colours are defined. Coral is the action colour (one filled button a
- * page), cyan marks where you are and what is on, colour in a list means state. Naive UI gets the
- * tokens as theme overrides, everything else reads them as `--tp-*` CSS variables (`cssVariables`).
+ * page), cyan marks where you are and what is on, colour in a list means state. Components read them as
+ * `--tp-*` CSS variables (`cssVariables`).
  * Sizes and motion, which do not change with the theme, are in ./styles/tokens.css.
  */
 export interface Palette {
@@ -244,84 +242,6 @@ export const FONT_FAMILY = [
 ].join(', ')
 
 export const MONO_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-
-/** Naive UI is used for date pickers, long selects and the administration tables. */
-export function themeOverrides(p: Palette, { scale = 1, corner = 1 } = {}): GlobalThemeOverrides {
-  const px = (value: number) => `${Math.round(value * scale * 10) / 10}px`
-  const round = (value: number) => `${Math.round(value * corner * scale * 10) / 10}px`
-  const field = {
-    border: '1px solid transparent',
-    borderHover: '1px solid transparent',
-    borderFocus: `1px solid ${p.secondary}`,
-    boxShadowFocus: 'none',
-  }
-  return {
-    common: {
-      fontFamily: FONT_FAMILY,
-      fontFamilyMono: MONO_FAMILY,
-      fontWeightStrong: '600',
-      primaryColor: p.primary,
-      primaryColorHover: p.primaryHover,
-      primaryColorPressed: p.primaryPressed,
-      primaryColorSuppl: p.primaryHover,
-      successColor: p.success,
-      warningColor: p.warningFill,
-      errorColor: p.error,
-      infoColor: p.info,
-      bodyColor: 'transparent',
-      cardColor: p.surface,
-      modalColor: p.surface,
-      popoverColor: p.surface,
-      tableColor: p.surface,
-      tableHeaderColor: p.surface,
-      tableColorHover: p.soft,
-      inputColor: p.soft,
-      borderColor: p.border,
-      dividerColor: p.border,
-      textColor1: p.text,
-      textColor2: p.text,
-      textColor3: p.textMuted,
-      borderRadius: round(11),
-      borderRadiusSmall: round(7),
-      fontSize: px(14),
-      fontSizeMedium: px(14),
-      heightMedium: px(38),
-      heightLarge: px(42),
-      boxShadow1: p.raisedShadow,
-      boxShadow2: p.popShadow,
-      boxShadow3: p.popShadow,
-    },
-    Card: {
-      borderRadius: round(16),
-      borderColor: p.border,
-      paddingMedium: '18px 20px 20px',
-      titleFontSizeMedium: px(15),
-      titleFontWeight: '600',
-    },
-    Button: {
-      fontWeight: '500',
-      textColorPrimary: p.onPrimary,
-      textColorHoverPrimary: p.onPrimary,
-      textColorPressedPrimary: p.onPrimary,
-      textColorFocusPrimary: p.onPrimary,
-      textColorDisabledPrimary: p.onPrimary,
-    },
-    Input: { ...field, colorFocus: p.surface },
-    InternalSelection: {
-      ...field,
-      borderActive: `1px solid ${p.secondary}`,
-      boxShadowActive: 'none',
-      color: p.soft,
-      colorActive: p.soft,
-    },
-    Switch: { railColorActive: p.secondary, railColor: p.softStrong },
-    Checkbox: { colorChecked: p.text, borderChecked: `1px solid ${p.text}`, checkMarkColor: p.surface },
-    Form: { labelFontWeight: '500' },
-    Tag: { borderRadius: round(7) },
-    Dropdown: { optionHeightMedium: px(36), borderRadius: round(14) },
-    Dialog: { borderRadius: round(20) },
-  }
-}
 
 /** The same tokens as CSS custom properties. */
 export function cssVariables(p: Palette): Record<string, string> {
