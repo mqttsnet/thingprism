@@ -4,29 +4,17 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-mqttsnet%2Fthingprism-181717?style=flat-square&logo=github)](https://github.com/mqttsnet/thingprism) ![Docker Pulls](https://img.shields.io/docker/pulls/mqttsnet/thingprism?style=flat-square&logo=docker&logoColor=white) ![Image Size](https://img.shields.io/docker/image-size/mqttsnet/thingprism/latest?style=flat-square&logo=docker&logoColor=white) ![Platforms](https://img.shields.io/badge/platform-linux%2Famd64%20%7C%20linux%2Farm64-2496ED?style=flat-square&logo=linux&logoColor=white) [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](https://github.com/mqttsnet/thingprism/blob/main/LICENSE)
 
-Self-hosted content operations workbench for individuals and small teams who publish text-and-image content on several platforms. Write a **work** once, derive a **variant** for each platform, and publish it through **platform accounts** that each have their own browser environment and proxy. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
+One place for all your AI accounts: see every quota, let account pools pick the right one, give each account its own proxy and space, open several windows at once, and offer one gateway to your other apps. OpenAI, Claude, Google, Grok, Muse, Doubao, Cursor and compatible APIs.
 
-Instagram, Facebook Pages, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published by the server through their official APIs: an admin registers each platform's developer app once, and members authorize their accounts on the platform's own page.
+Signing in is always done by the official programs and sites. ThingPrism does not copy sign-ins between computers and does not record conversations.
 
-An AI agent does routine work with the same tools, from the morning check to scheduling a post, and always asks before it publishes. A built-in MCP server lets Claude Code, Claude Desktop, Cursor and other clients use those tools with a personal access token.
+一个地方管好所有 AI 账号：额度一眼看清、号池自动选号、每个账号独立代理和空间、同时开多个窗口，再用一个网关接给其他应用。[中文说明见下方](#中文说明)。
 
-**Supported platforms 支持的平台**
-
-![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
-
-**Overseas platforms 海外平台** (official APIs 官方接口)
-
-![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
-
-可自托管的内容运营工作台：作品与修订、平台稿、账号独立环境、安全发布、海外平台官方接口、AI 任务与 MCP。[中文说明见下方](#中文说明)。
-
-> **0.0.1 is a preview.** Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. The overseas platforms are tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> 0.1 replaces the content publishing platform of 0.0.x and does not migrate its content. 0.1 取代 0.0.x 的内容发布平台，不迁移原来的内容。
 
 - Source code and documentation: <https://github.com/mqttsnet/thingprism>
 - Issues: <https://github.com/mqttsnet/thingprism/issues>
 - License: Apache-2.0
-
-![The ThingPrism workbench](https://raw.githubusercontent.com/mqttsnet/thingprism/main/docs/images/screenshots/workbench.png)
 
 ## Tags
 
@@ -115,13 +103,9 @@ Use ThingPrism only with accounts you own or are authorized to operate, and foll
 
 ## 中文说明
 
-ThingPrism 是可自托管的内容运营工作台，面向在多个平台发布图文的个人和小团队：一份**作品**撰写和修订，为每个平台派生**平台稿**，由**平台账号**发出；每个账号有自己的浏览器环境和代理，登录和验证始终由人完成，同一份内容不会被重复提交。
+ThingPrism 是可自托管的 AI 账号中枢：在一个地方看清所有 AI 账号的额度，让号池自动选号，给每个账号配独立的代理和空间，同时开多个窗口，再用一个网关接给其他应用。支持 OpenAI、Claude、Google、Grok、Muse、豆包、Cursor 和兼容的 API。
 
-**海外平台**：Instagram、Facebook 主页、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 由服务端通过官方接口发布。管理员在「设置 → 海外平台」接入一次各平台的开发者应用并填写对外访问地址（建议 https），成员在平台自己的页面上授权账号（Bluesky 用应用密码），不需要浏览器、执行节点和代理。
-
-**AI 任务与 MCP**：一句话交代一件事，AI 用同一套功能去做（巡检、写稿、生成平台稿、检查登录、排期发布），发布前一定先问你；可以定时运行。内置 MCP 服务，Claude Code、Claude Desktop、Cursor 等客户端用个人访问令牌连接，权限不超过本人角色。
-
-> **0.0.1 是预览版。** 小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。海外平台的官方接口只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+登录始终由官方程序和官方网站完成，不在电脑之间复制登录信息，也不记录对话内容。
 
 **标签**：`0.0.1`、`0.0`（最新的 0.0.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`，内置 Chromium。0.0.x 期间标签会随修复重新构建，需要固定版本请使用 digest。
 

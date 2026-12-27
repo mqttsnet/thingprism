@@ -9,7 +9,7 @@
 
 # ThingPrism
 
-**セルフホスト型 AI 運用自動化プラットフォーム：AI タスクと MCP · アカウント分離 · コンテンツ制作と配信 · ユーザー・ワークスペース・権限**
+**すべての AI アカウントを一か所で管理：残り枠の一覧、アカウントプール、アカウントごとのプロキシ、複数ウィンドウの同時利用、ほかのアプリ向けのゲートウェイ**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 日本語 | [한국어](README.ko.md)
 
@@ -34,64 +34,49 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.9 はプレビュー版です。M0〜M5 は 1.0 リリースを除いて完了しています。小紅書（RED）・抖音（Douyin）・快手（Kuaishou）・閑魚（Xianyu）への投稿は模擬プラットフォームのページで検証済みですが、実際のプラットフォームアカウントではまだ検証していません。Instagram・Facebook・Threads・X・LinkedIn・TikTok・YouTube・Pinterest・Bluesky は公式 API で投稿し、模擬 API でのみ検証しています（実際のプラットフォームでは未検証）。バックアップを取り、本番データにはまだ使用しないでください。
+> ThingPrism は AI アカウントのハブに生まれ変わります。0.1 は `dev` ブランチで開発中で、0.0.x のコンテンツ配信プラットフォームを置き換えます。0.1 は以前のコンテンツを読み込まず、移行もしません。このページは 0.1 の説明です。
 
 ## 概要
 
-ThingPrism は、チームが各プラットフォームで繰り返し行う運用作業を AI タスクと自動化に任せ、人は許可・確認・引き継ぎを担う、セルフホスト型のプラットフォームです。ユーザーと登録、ワークスペース（チームごとにデータを分離）、ロールと権限、独立した環境を持つプラットフォームアカウント、AI タスクと MCP はすべてのモジュールの共通基盤で、各ワークスペースで使えるモジュールはプラットフォーム管理者が決めます。最初のモジュールはコンテンツ制作と配信で、複数のプラットフォームで画像付きの記事を発信する個人やチームを対象にしています。
+プリズムは一筋の光を多くの色に分けます。ThingPrism は多くの AI アカウントへの一つの入口です。OpenAI、Claude、Google、Grok、Muse、Doubao、Cursor と、互換 API に対応します。
 
-**対応プラットフォーム**（各プラットフォームの Web 版から投稿）：
+アカウントの追加は一度だけ。残りの利用枠を確認し、プールに適切なアカウントを選ばせ、アカウントごとに専用のプロキシと領域を割り当て、切り替え後も同じ会話を続けられます。データは自分のコンピューターに残り、チームでは一台のサーバーを共有できます。
 
-![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+アカウントの使い方は二つです。
 
-**海外プラットフォーム**（各プラットフォームの公式 API から投稿、ブラウザー不要）：
+| | 作業 | チャット |
+|---|---|---|
+| 用途 | コンピューター上の作業を AI に任せる：コード、文書、ファイル | 会話する |
+| 方法 | 提供元のデスクトップアプリまたはコマンドラインを起動 | 提供元のサイトを ThingPrism の中で開く |
+| 対応 | Codex、Claude Code、Antigravity、Grok CLI、Muse Code、Cursor、OpenCode | ChatGPT、Claude、Gemini、Grok、Muse、Doubao |
 
-![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
-
-コンテンツはひとつひとつが**作品**です。作品を執筆・修正すると、保存した版はすべて残ります。ひとつの原稿から、プラットフォームごとに**プラットフォーム別原稿**を派生させ、そのプラットフォームの項目と制限でチェックします。プラットフォーム別原稿は**プラットフォームアカウント**から投稿します。Web 版から投稿するプラットフォームでは、各アカウントが専用のブラウザ環境とプロキシを持ち、**実行ノード**（サーバー自身または別の PC）で動作します。海外プラットフォームのアカウントは一度認可すれば、サーバーが公式 API で投稿します。ログインと認証は常に人が行い、同じ内容が二重に投稿されることはありません。
-
-執筆にはプラットフォームのアカウントも AI モデルもインターネット接続も必要ありません。ThingPrism は、個人なら SQLite、チームなら PostgreSQL と組み合わせた単一の Docker コンテナとして、または macOS・Windows・Linux のデスクトップアプリとして動作します。
-
-## スクリーンショット
-
-Docker イメージと架空のデータで撮影しています（`make screenshots`）。
-
-<p align="center"><img src="docs/images/screenshots/workbench.png" alt="ワークベンチ" width="100%"><br><sub>ワークベンチ：対応が必要なこと、主要な数字、次の投稿</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="エディター" width="100%"><br><sub>マスター原稿の執筆</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="プラットフォーム原稿" width="100%"><br><sub>小紅書向け原稿：投稿前チェックとスマホプレビュー</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="アカウント" width="100%"><br><sub>プラットフォームアカウント</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="カレンダー" width="100%"><br><sub>投稿カレンダー</sub></td>
-  </tr>
-</table>
+サインインは常に公式のプログラムとサイトで行います。ThingPrism はサインイン情報をコンピューター間でコピーせず、会話の内容も記録しません。
 
 ## システム構成
 
 ```mermaid
 flowchart LR
-  subgraph クライアント
+  subgraph C["クライアント"]
     WEB["Web UI<br/>Vue 3"]
-    DESK["デスクトップアプリ<br/>Tauri 2"]
+    DESK["デスクトップアプリ<br/>macOS · Windows · Linux"]
   end
+  APPS(["ほかのアプリ"])
   subgraph Server["ThingPrism サーバー · Python"]
-    API["api<br/>FastAPI"]
-    WORKER["worker<br/>ジョブとスケジュール"]
-    RUNNER["runner<br/>ブラウザ環境"]
+    API["api<br/>アカウント、プール、プロキシ"]
+    WORKER["worker<br/>利用枠とジョブ"]
+    RUNNER["runner<br/>公式ツールを起動"]
+    GW["ゲートウェイ<br/>OpenAI / Anthropic プロトコル"]
   end
   DB[("SQLite / PostgreSQL")]
-  BLOB[("ファイルストレージ")]
   WEB --> API
   DESK --> API
   API --> DB
-  API --> BLOB
   WORKER --> DB
-  RUNNER -- リース --> API
-  RUNNER -- アカウント専用プロキシ --> PLATFORMS(["コンテンツプラットフォーム"])
-  WORKER -- 公式 API --> OVERSEAS(["海外プラットフォーム"])
+  RUNNER --> API
+  RUNNER --> TOOLS(["公式ツールとサイト"])
+  TOOLS -- アカウントごとのプロキシ --> AI(["AI 提供元"])
+  APPS --> GW
+  GW -- API キー --> AI
 ```
 
 すべてのロールをひとつのイメージで実行します。既定の `thingprism all` は、API と Web UI の提供、予約の処理、組み込みの実行ノードをひとつのプロセスで動かし、個人モード・チームモード・デスクトップアプリのいずれもこれで起動します。`thingprism runner` は別の PC で実行ノードを動かします。実行ノードはサーバーへ外向きに接続するため、NAT の内側にも置けます。詳しくは[アーキテクチャ](docs/architecture.md)（中国語）を参照してください。
@@ -100,23 +85,18 @@ flowchart LR
 
 | 機能 | 説明 |
 |------|------|
-| **作品と版管理** | 画像付きリッチテキストエディタ。編集中の下書きは複数ウィンドウでの競合を検出し、保存した版は変更されず、履歴から復元できます |
-| **素材とエクスポート** | コンテンツアドレス方式の画像ライブラリ。参照中の素材は削除されません。オフライン HTML・Markdown・プレーンテキストへの書き出し |
-| **AI 支援** | OpenAI 互換の任意のモデルで、構成案や初稿の作成、選択範囲の書き換え。出力はまず提案となり、承認するまで原稿は変わりません |
-| **AI タスク** | やりたいことを一文で伝えると、AI が ThingPrism の機能で進めます：確認、執筆、プラットフォーム版の作成、ログイン確認、投稿の予約。各ステップが見え、投稿は必ず承認を待ち、原稿の変更は提案として届きます。毎日・毎週の定期実行とテンプレートがあります |
-| **MCP サーバー** | Claude Code、Claude Desktop、Cursor などの MCP クライアントが個人アクセストークンで同じツールを使えます。権限は読み取り・変更・投稿から選べ、本人のロールを超えず、いつでも取り消せます |
-| **海外プラットフォーム** | Instagram、Facebook ページ、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky に公式 API で投稿します。管理者が各プラットフォームの開発者アプリを一度登録し、メンバーはプラットフォームのページでアカウントを認可します（Bluesky はアプリパスワード）。投稿はサーバーが直接行い、ブラウザー・実行ノード・プロキシは不要です。トークンは暗号化して保存し、自動で更新します |
-| **資料** | Web ページ、メモ、文書（PDF・DOCX・Markdown）を作品とともに保存し、AI のコンテキストとして利用。SearXNG または Brave によるウェブ検索も可能 |
-| **プラットフォーム別原稿** | 原稿からプラットフォームごとの原稿を派生し、項目・文字数制限の表示とカバー画像の切り抜きに対応。原稿が更新されると差分を提示し、手動の修正を上書きしません |
-| **アカウントと環境** | アカウントごとに独立したブラウザプロファイルとプロキシ。同じアカウントの操作は同時にひとつだけ。リモート画面でログインや引き継ぎができ、Cookie は見えません。予約投稿の前にログイン状態を自動チェックし、アカウント詳細にはタイムラインがあります |
-| **アカウントの一括管理** | プラットフォーム・状態・タグ・担当者で絞り込み。複数アカウントの一括変更、一時停止、ログインチェック。表からの貼り付けや CSV ファイルでアカウントを一括追加し、一覧を表計算用に書き出し。プロキシを一括で貼り付けて出口 IP を確認 |
-| **実行ノード** | 組み込みの実行ノードに加え、ワンタイムトークンで他の PC を追加できます。各ノードは自分のアカウントのブラウザプロファイルを保持します |
-| **安全な投稿** | 投稿スナップショットの固定と冪等なリクエスト、予約カレンダー。結果が不明なジョブは自動で再試行せず、人の確認を待ちます |
-| **チーム** | ワークスペースと 5 つのロール（オーナー、管理者、運用、編集、閲覧）。招待リンク、アカウント単位の権限付与、操作ログ |
-| **メール** | 管理者が任意の SMTP メールボックスを設定（QQ メール、163、Tencent Exmail、Alibaba Cloud、Gmail、Outlook のプリセットあり）。招待をメールで送り、投稿の失敗や未確認、ログインが必要なアカウント、オフラインの実行ノード、新しいメンバーを短いまとめメールで知らせます。受け取る内容は各自で選べます |
-| **振り返り** | 作品・アカウントごとの結果、失敗理由と対処のアドバイス。未接続のプラットフォーム指標は推定せず「未接続」と表示 |
-| **保守** | 匿名化した診断パッケージ、バックアップと復元（`thingprism backup` / `restore`）、マイグレーション前の SQLite 自動バックアップ、アップグレードのリハーサル、旧アプリからの読み取り専用インポート |
-| **デプロイ** | linux/amd64・linux/arm64 の Docker イメージ（SQLite または PostgreSQL）と、macOS・Windows・Linux 向けデスクトップアプリ |
+| **アカウント** | 提供元ごとに整理し、利用枠、リセット時刻、プラン、タグ、状態を一覧で表示。提供元が対応する方法でサインイン：ブラウザー、リンクのコピー、デバイスコード、API キー、このコンピューターの既存のサインイン |
+| **プール** | 自分の複数のアカウントをまとめて使用。四つの選択方法、枠が尽きる前の切り替え、エラー後の待機、選択理由の表示 |
+| **作業** | 同じツールを複数のウィンドウで開き、それぞれ別のアカウントを使用。新規、既存のコピー、元の環境から選択。切り替え後も同じ会話を継続 |
+| **チャット** | すべてのアカウントを一つのリストに表示し、クリックで切り替え。サインイン、プロキシ、言語、タイムゾーンは個別 |
+| **プロキシ** | アカウントごとに一つの出口。国、遅延の履歴、IP の品質を表示。接続できない場合や国が変わった場合はアカウントを一時停止し、直接接続には切り替えません |
+| **専用の領域** | アカウントごとに専用のディレクトリと設定。タイムゾーンと言語はプロキシに合わせ、変更も可能 |
+| **ゲートウェイ** | ほかのアプリ向けの一つのアドレスとキー。OpenAI と Anthropic のプロトコルに対応し、代替順とアプリごとのトークン上限を設定。使用するのは API キーで、サブスクリプションのサインインではありません |
+| **スキルと MCP** | Codex、Claude Code などで共通の一覧。どのツールで使うかを項目ごとに選択 |
+| **使用量** | アカウント、プロジェクト、モデル別のトークン数。入力、キャッシュ、出力、推論を分けて集計 |
+| **ログ** | 一つの操作を一件で記録：各手順、失敗した箇所、理由、解決ボタン。キー、パスワード、会話は記録しません |
+| **コンピューターとチーム** | LAN、Tailscale、自分のサーバー経由でほかのコンピューターのアカウントを利用。メンバー、役割、共有プール |
+| **言語** | 英語と簡体字中国語 |
 
 ## 技術スタック
 
@@ -227,7 +207,6 @@ pnpm --filter @thingprism/desktop build
 
 ```bash
 make dev       # API のホットリロード + Vite（http://127.0.0.1:5173、セットアップトークン：thingprism-dev）
-make dev-mock  # 同上。アカウントのログインと投稿は模擬プラットフォームのページに接続
 make check     # フォーマット、lint、型、ユニットテスト、OpenAPI 契約、バージョン整合性
 make test-pg   # PostgreSQL でバックエンドテストを実行
 make image && make smoke && make upgrade-release && make e2e   # イメージのスモークテスト、公開済みイメージからのアップグレード、SQLite と PostgreSQL でのブラウザテスト
@@ -246,7 +225,7 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 設定、データベース、ID、エラー、セキュリティ、マイグレーション
 │       ├── modules/        # ドメインごとのパッケージ：api、service、models、schemas
-│       ├── runner/         # 実行ノード：ブラウザ環境、ログイン、投稿
+│       ├── runner/         # 実行ノード：アカウント領域、サインイン、公式ツールの起動
 │       ├── integrations/   # ブラウザ、プラットフォーム連携、プロキシ、モデル、Web 読み取りと検索
 │       └── migrations/     # Alembic（前進のみ）
 ├── contracts/              # サーバーから生成した OpenAPI ドキュメント
@@ -270,24 +249,16 @@ thingprism/
 
 ## ロードマップ
 
-| マイルストーン | 範囲 | 状態 |
-|----------------|------|------|
-| M0 プロジェクト基盤 | モノレポ、CI、マイグレーション、OpenAPI 型、最初の管理者、ワークスペース、Docker とデスクトップのビルド | 完了 |
-| M1 執筆 | 作品ライブラリ、エディタ、下書きと版、素材、エクスポート | 完了 |
-| M2 AI と資料 | モデル設定、構成案と初稿、書き換え、提案、資料 | 完了 |
-| M3 プラットフォーム別原稿 | プラットフォーム仕様、別原稿、カバー画像の切り抜き、プラットフォーム別プレビューと書き出し | 完了 |
-| M4 アカウントと投稿 | メンバー、アカウント、環境、プロキシ、実行ノード、画面の引き継ぎ、スナップショット、ジョブ、予約投稿 | 完了（模擬プラットフォーム） |
-| M5 振り返りと 1.0 | 統計、受領情報、旧データのインポート、診断情報の書き出し、1.0 リリース | 1.0 リリース以外は完了 |
-| アカウント運用 | 一括変更、プロキシの一括インポート、ログインチェック、アカウントのタイムライン、一括追加と CSV 書き出し | 完了（0.0.1） |
-| AI タスクと MCP | ツールを呼び出す AI タスク（承認、追加の指示、定期実行、テンプレート）、個人アクセストークン付きの MCP サーバー | 完了（0.0.1） |
-| 海外プラットフォーム | 9 つのプラットフォームを公式 API で：開発者アプリ、OAuth とアプリパスワードによる認可、トークン更新、サーバーからの投稿 | 完了（模擬 API） |
-| 次の段階 | 実際のプラットフォームアカウントでの投稿検証、1.0 リリース | 計画中 |
+| バージョン | 範囲 | 状態 |
+|------------|------|------|
+| 0.1 | アカウント、プール、プロキシ、作業、チャット、ゲートウェイ、スキルと MCP、使用量、ログ。macOS・Windows・Linux のデスクトップ版と Docker | 開発中 |
+| 以降 | 自分のコンピューターを操作するスマートフォンアプリ、対応する提供元の追加 | 予定 |
 
 ## 利用とライセンス
 
 ThingPrism は [Apache License 2.0](LICENSE) で公開されています。ライセンスの条件に従い、商用を含めて利用・改変・再配布できます。
 
-ThingPrism は、ご自身が所有するアカウント、または運用を許可されたアカウントでのみ使用し、各プラットフォームの利用規約を守ってください。ThingPrism にはフィンガープリントの偽装、検出回避、CAPTCHA の突破、プラットフォームのスクレイピングといった機能は含まれず、これらを追加する貢献も受け付けません。ログインと認証は常に人が行います。
+自分が所有する、または使用を許可されたアカウントだけで利用し、各提供元の規約を守ってください。ThingPrism にはフィンガープリントの偽装、検知回避、CAPTCHA の突破、スクレイピングの機能はなく、サブスクリプションの転売や共有も行いません。これらを追加するコントリビューションは受け付けません。製品名とロゴは各所有者に帰属し、ThingPrism はそれらと提携関係にありません。
 
 ## Star 推移
 

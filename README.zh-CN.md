@@ -9,7 +9,7 @@
 
 # ThingPrism
 
-**可自托管的 AI 运营自动化平台：AI 任务与 MCP · 账号隔离 · 内容创作与分发 · 用户、工作区与权限**
+**一个地方管好所有 AI 账号：额度一眼看清、号池自动选号、每个账号独立代理、同时开多个窗口，再用一个网关接给其他应用**
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -34,64 +34,49 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.9 是预览版。M0 至 M5 已完成，只差 1.0 发版。小红书、抖音、快手、闲鱼的发布在模拟平台页面上验证过，还没有用真实平台账号验证。Instagram、Facebook、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布，只在模拟接口上验证过，还没有对接真实平台验证。请做好备份，暂不要用于生产数据。
+> ThingPrism 正在转型为 AI 账号中枢。0.1 版在 `dev` 分支开发，取代 0.0.x 的内容发布平台：0.1 不读取、不迁移原来的内容。本页介绍的是 0.1。
 
 ## 平台简介
 
-ThingPrism 是一个可自托管的 AI 运营自动化平台：把团队在各个平台上反复要做的运营工作交给 AI 任务和自动化，人负责授权、确认和兜底。用户与注册、工作区（每个团队的数据相互隔离）、角色与权限、带独立环境的平台账号、AI 任务和 MCP 是所有业务共用的底座，平台管理员决定每个工作区开通哪些模块。第一个业务模块是内容创作与分发，面向在多个平台发布图文内容的个人创作者和团队。
+棱镜把一束光分成许多颜色。ThingPrism 是许多 AI 账号的同一个入口：OpenAI、Claude、Google、Grok、Muse、豆包、Cursor，以及任何兼容的 API。
 
-**支持的平台**，通过各平台的网页端发布：
+每个账号只加一次。在这里看清每份额度还剩多少，让号池挑出合适的账号，给每个账号配自己的代理和独立空间，换号之后接着原来的对话继续。数据都留在你自己的电脑上，团队也可以共用一台服务器。
 
-![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+一个账号有两种用法：
 
-**海外平台**，通过各平台的官方接口发布（不需要浏览器）：
+| | 工作 | 对话 |
+|---|---|---|
+| 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 直接聊 |
+| 怎么用 | 打开厂商自己的桌面版或命令行 | 在软件里打开厂商自己的网站 |
+| 支持 | Codex、Claude Code、反重力（Antigravity）、Grok CLI、Muse Code、Cursor、OpenCode | ChatGPT、Claude、Gemini、Grok、Muse、豆包 |
 
-![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
-
-每一份内容是一个**作品**。你在这里撰写和修订它，每次保存的修订都会保留。从同一份母稿为每个平台派生一份**平台稿**，按该平台的字段和限制检查。平台稿由**平台账号**发出：网页端发布的平台，每个账号有自己的浏览器环境和代理，运行在某个**执行节点**上，可以是服务本身，也可以是另一台电脑；海外平台的账号授权一次后，由服务端通过官方接口发布。登录和验证始终由人完成，同一份内容不会被重复提交。
-
-创作阶段不需要平台账号、AI 模型或外网。ThingPrism 可以作为单个 Docker 容器配合 SQLite 供个人使用，配合 PostgreSQL 供团队使用，也可以作为桌面应用运行在 macOS、Windows 和 Linux 上。
-
-## 界面预览
-
-用 Docker 镜像和虚构的数据截取（`make screenshots`）。
-
-<p align="center"><img src="docs/images/screenshots/workbench.png" alt="工作台" width="100%"><br><sub>工作台：需要你处理的事、关键数字和接下来的发布</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="编辑器" width="100%"><br><sub>写母稿</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="平台稿" width="100%"><br><sub>小红书平台稿：发布前检查和手机预览</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="平台账号" width="100%"><br><sub>平台账号</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="排期日历" width="100%"><br><sub>排期日历</sub></td>
-  </tr>
-</table>
+登录始终由官方程序和官方网站完成。ThingPrism 不在电脑之间复制登录信息，也不记录你聊了什么。
 
 ## 系统架构
 
 ```mermaid
 flowchart LR
-  subgraph 客户端
+  subgraph C["客户端"]
     WEB["Web 界面<br/>Vue 3"]
-    DESK["桌面应用<br/>Tauri 2"]
+    DESK["桌面应用<br/>macOS · Windows · Linux"]
   end
+  APPS(["你的其他应用"])
   subgraph Server["ThingPrism 服务 · Python"]
-    API["api<br/>FastAPI"]
-    WORKER["worker<br/>任务与排期"]
-    RUNNER["runner<br/>浏览器环境"]
+    API["api<br/>账号、号池、代理"]
+    WORKER["worker<br/>额度与任务"]
+    RUNNER["runner<br/>启动官方工具"]
+    GW["网关<br/>OpenAI 与 Anthropic 协议"]
   end
   DB[("SQLite / PostgreSQL")]
-  BLOB[("文件存储")]
   WEB --> API
   DESK --> API
   API --> DB
-  API --> BLOB
   WORKER --> DB
-  RUNNER -- 租约 --> API
-  RUNNER -- 账号绑定的代理 --> PLATFORMS(["内容平台"])
-  WORKER -- 官方接口 --> OVERSEAS(["海外平台"])
+  RUNNER --> API
+  RUNNER --> TOOLS(["官方工具和网站"])
+  TOOLS -- 账号绑定的代理 --> AI(["AI 厂商"])
+  APPS --> GW
+  GW -- API Key --> AI
 ```
 
 所有角色使用同一个镜像。默认的 `thingprism all` 在一个进程里提供 API 和 Web 界面、执行排期，并运行内置的「本机」执行节点；个人模式、团队模式和桌面应用都用它启动。`thingprism runner` 在另一台电脑上运行执行节点，它主动连接服务端，可以位于 NAT 之后。详见[架构](docs/architecture.md)。
@@ -100,23 +85,18 @@ flowchart LR
 
 | 特性 | 说明 |
 |------|------|
-| **作品与修订** | 图文编辑器；可编辑的草稿，多窗口同时编辑时能识别冲突；保存后的修订不可变，可以从历史恢复 |
-| **素材与导出** | 按内容寻址存储的图片素材库，被引用的素材不会被删除；导出离线 HTML、Markdown 和纯文本 |
-| **AI 辅助** | 接入任意 OpenAI 兼容模型：生成大纲和初稿、改写选中段落。模型输出先成为建议，确认后才改动文稿 |
-| **AI 任务** | 一句话交代一件事，AI 用 ThingPrism 自己的功能去做：查看、写稿、生成平台稿、检查登录、排期发布，每一步都看得到。发布前一定先问你，改文稿只给建议。可以每天或每周定时运行，常用的事有模板 |
-| **MCP 服务** | Claude Code、Claude Desktop、Cursor 等 MCP 客户端用个人访问令牌使用同一套工具；令牌分只读、可修改、可发布，不超过本人角色，随时可以撤销 |
-| **海外平台** | Instagram、Facebook 主页、Threads、X、LinkedIn、TikTok、YouTube、Pinterest、Bluesky 通过官方接口发布：管理员接入一次各平台的开发者应用，成员在平台自己的页面上授权账号（Bluesky 用应用密码），由服务端直接发布，不需要浏览器、执行节点和代理。授权加密保存、自动续期 |
-| **资料** | 网页、笔记和文档（PDF、DOCX、Markdown）随作品保存，可作为 AI 的上下文；可选通过 SearXNG 或 Brave 联网搜索 |
-| **平台稿** | 从母稿为每个平台派生一份平台稿，按平台显示字段和字数限制，裁切封面。母稿更新时提示对照，不覆盖人工修改 |
-| **账号与环境** | 每个账号一个独立的浏览器环境和代理，同一账号同一时间只做一件事。通过远程画面登录或接管，看不到 Cookie。排期发布前自动检查登录，账号详情里有完整的时间线 |
-| **批量管理账号** | 按平台、状态、标签和负责人筛选；批量修改、暂停或检查登录；从表格粘贴或选择 CSV 文件批量添加账号，把清单导出到表格；批量粘贴代理并检测出口 IP |
-| **执行节点** | 内置「本机」节点，其他电脑凭一次性 Token 接入；每个节点保管自己账号的浏览器资料 |
-| **安全发布** | 冻结发布快照，请求幂等；排期日历。结果未知的任务转人工核对，不自动重试 |
-| **团队** | 工作区与五种角色（所有者、管理员、运营、编辑、只读）；邀请链接、按账号授权和操作记录 |
-| **邮件** | 管理员接入任意 SMTP 邮箱（内置 QQ 邮箱、163、腾讯企业邮、阿里云邮件推送、Gmail、Outlook 预设）；邀请成员可以直接发邮件；发布失败或结果待确认、账号需要登录或验证、执行节点离线、有人加入，合成一封简短的通知邮件。每个人自己选收哪些 |
-| **复盘** | 按作品和账号统计结果，失败原因附处理建议；没有接入的平台数据显示为未接入，不做估算 |
-| **维护** | 脱敏诊断包、备份与恢复（`thingprism backup` / `restore`）、SQLite 迁移前自动备份、升级演练、只读导入旧版数据 |
-| **部署** | linux/amd64 和 linux/arm64 的 Docker 镜像（SQLite 或 PostgreSQL），以及 macOS、Windows、Linux 桌面应用 |
+| **账号** | 按厂商归类，额度、重置时间、套餐、标签和状态都在一个列表里。厂商支持什么登录方式就提供什么：浏览器、复制链接、设备码、API Key，或者直接用这台电脑上已有的登录 |
+| **号池** | 把你自己的几个账号放在一起。四种选号方式，额度快用完前提前换，出错后自动冷却，每次选了谁、为什么都看得到 |
+| **工作** | 同一个工具同时开几个窗口，各用各的账号。可以全新开始、复制现有的，或者用原来的那份。换号后接着同一段对话继续 |
+| **对话** | 所有账号在一个列表里，点一下就切换，各有各的登录、代理、语言和时区 |
+| **代理** | 每个账号固定一个出口，显示国家、延迟记录和 IP 质量。代理连不上或换了国家，用它的账号会先暂停，绝不改成直连 |
+| **独立空间** | 每个账号有自己的目录和设置。时区和语言跟着代理走，也可以自己改 |
+| **网关** | 给其他应用一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议，能设备用顺序和每个应用的 token 上限。它用的是 API Key，不是订阅账号的登录 |
+| **技能与 MCP** | Codex、Claude Code 等工具共用一份清单：在别处装的这里也能看到，每一项给谁用由你决定 |
+| **用量** | 按账号、项目和模型统计 token，输入、缓存、输出和思考分开计 |
+| **日志** | 一次操作一条记录：每一步、哪里失败、为什么，旁边就是解决按钮。密钥、密码和对话内容从不写入 |
+| **电脑与团队** | 通过局域网、Tailscale 或自己的服务器，查看和使用其他电脑上的账号；成员、角色和共享号池 |
+| **语言** | 简体中文和英文 |
 
 ## 技术栈
 
@@ -157,7 +137,7 @@ docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 
 docker exec thingprism cat /data/setup-token
 ```
 
-打开 <http://127.0.0.1:8736>，用初始化令牌创建第一个管理员。数据库、素材、浏览器资料和服务密钥都保存在 `thingprism-data` 卷中。
+打开 <http://127.0.0.1:8736>，用初始化令牌创建第一个管理员。数据库、账号空间和服务密钥都保存在 `thingprism-data` 卷中。
 
 使用 Compose（在本仓库目录下）：
 
@@ -179,7 +159,7 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 设置 `THINGPRISM_IMAGE=thingprism:local` 可以运行自己构建的镜像。服务默认只监听 `127.0.0.1:8736`。需要让其他机器访问时，请在前面部署 HTTPS 反向代理，并设置 `THINGPRISM_BIND=0.0.0.0` 和 `THINGPRISM_COOKIE_SECURE=true`。
 
-模型和搜索服务的 API Key 用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
+API Key 和代理密码用服务密钥加密保存。没有设置 `THINGPRISM_SECRET_KEY`（至少 16 个字符）或 `THINGPRISM_SECRET_KEY_FILE` 时，ThingPrism 在 `/data/secret-key` 生成一个，请随数据卷一起备份。服务密钥变了，管理员需要重新填写 API Key。
 
 可选：用 Google 或 GitHub 登录。在 Google Cloud 控制台创建「Web 应用」类型的 OAuth 客户端，或在 GitHub 创建 OAuth App，回调地址填 `https://<你的域名>/api/auth/oauth/google/callback`（GitHub 为 `…/github/callback`）。然后设置 `THINGPRISM_PUBLIC_URL=https://<你的域名>`，以及 `THINGPRISM_GOOGLE_CLIENT_ID` 和 `THINGPRISM_GOOGLE_CLIENT_SECRET`，或 `THINGPRISM_GITHUB_CLIENT_ID` 和 `THINGPRISM_GITHUB_CLIENT_SECRET`（GitHub Enterprise Server 另设 `THINGPRISM_GITHUB_URL`）。第三方账号不会自动创建用户：它的已验证邮箱与某个用户相同时，第一次登录自动绑定；其他情况下先用密码登录，再到「设置 → 登录方式」中绑定。
 
@@ -236,7 +216,6 @@ pnpm --filter @thingprism/desktop build
 
 ```bash
 make dev       # API 热重载 + Vite，访问 http://127.0.0.1:5173（初始化令牌：thingprism-dev）
-make dev-mock  # 同上，账号登录和发布对接模拟平台页面
 make check     # 格式、lint、类型、单元测试、OpenAPI 契约、版本一致性
 make test-pg   # 后端测试跑在 PostgreSQL 上
 make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测试、从已发布镜像升级的演练，然后在 SQLite 和 PostgreSQL 上跑浏览器测试
@@ -256,7 +235,7 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 配置、数据库、ID、错误、安全、迁移
 │       ├── modules/        # 每个领域一个包：api、service、models、schemas
-│       ├── runner/         # 执行节点：浏览器环境、登录、发布
+│       ├── runner/         # 执行节点：账号空间、登录、启动官方工具
 │       ├── integrations/   # 浏览器、平台适配、代理、模型、网页读取与搜索
 │       └── migrations/     # Alembic，只前进不回滚
 ├── contracts/              # 由服务端生成的 OpenAPI 文档
@@ -280,24 +259,16 @@ thingprism/
 
 ## 路线图
 
-| 里程碑 | 范围 | 状态 |
-|--------|------|------|
-| M0 工程骨架 | monorepo、CI、迁移、OpenAPI 类型、首个管理员、工作区、Docker 与桌面端构建 | 已完成 |
-| M1 创作闭环 | 作品库、编辑器、草稿与修订、素材、导出 | 已完成 |
-| M2 AI 与资料 | 模型配置、大纲与初稿、改写、建议、资料 | 已完成 |
-| M3 平台稿 | 平台能力、平台稿、封面裁切、按平台预览与导出 | 已完成 |
-| M4 账号与发布 | 成员、账号、环境、代理、执行节点、远程接管、快照、任务、排期 | 已完成（模拟平台） |
-| M5 复盘与 1.0 | 统计、回执、旧数据导入、诊断导出、1.0 发布 | 除 1.0 发版外已完成 |
-| 账号运营 | 批量修改、批量导入代理、登录检查、账号时间线、批量添加与导出 CSV | 已完成（0.0.1） |
-| AI 任务与 MCP | 调用工具的 AI 任务（确认、追加要求、定时、模板）；带个人访问令牌的 MCP 服务 | 已完成（0.0.1） |
-| 海外平台 | 九个平台走官方接口：开发者应用、OAuth 与应用密码授权、自动续期、服务端发布 | 已完成（模拟接口） |
-| 下一步 | 用真实平台账号验证发布；发布 1.0 | 计划中 |
+| 版本 | 范围 | 状态 |
+|------|------|------|
+| 0.1 | 账号、号池、代理、工作、对话、网关、技能与 MCP、用量、日志；macOS、Windows、Linux 桌面版和 Docker | 开发中 |
+| 之后 | 用手机操作自己的电脑；更多厂商 | 计划中 |
 
 ## 使用与授权
 
 ThingPrism 以 [Apache License 2.0](LICENSE) 发布。在遵守该许可证的前提下，可以使用、修改和分发，包括商业用途。
 
-请只在自己拥有或已获授权的账号上使用 ThingPrism，并遵守各平台的服务条款。ThingPrism 不包含指纹伪装、反检测、验证码破解和平台采集功能，也不接受此类贡献。登录和验证始终由人完成。
+请只使用自己拥有或已获授权的账号，并遵守各厂商的服务条款。ThingPrism 不包含指纹伪装、反检测、验证码破解和采集功能，不转售、不共享订阅，也不接受此类贡献。各产品的名称和标志归其所有者，ThingPrism 与它们没有隶属关系。
 
 ## Star 趋势
 
