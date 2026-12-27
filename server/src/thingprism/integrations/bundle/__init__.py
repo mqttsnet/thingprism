@@ -183,13 +183,13 @@ def unseal(private: bytes, sealed: bytes) -> bytes:
         raise BundleError(reason("bundle_damaged")) from None
 
 
-def create(password: str, cost: Cost | None = None) -> Keys:
-    """The keys of a new file."""
+def create(password: str, cost: Cost | None = None, *, magic: bytes = _MAGIC) -> Keys:
+    """The keys of a new file. ``magic``: the eight bytes another kind of file begins with (``stream``)."""
     if not PASSWORD_LEAST <= len(password) <= PASSWORD_MOST:
         raise BundleError(reason("bundle_password_length", least=PASSWORD_LEAST, most=PASSWORD_MOST))
     cost = cost or Cost()
     numbers = _COST.pack(cost.memory_kib, cost.passes, cost.lanes)
-    return _keys(password, _MAGIC + bytes([VERSION]) + numbers + os.urandom(_SALT), cost)
+    return _keys(password, magic + bytes([VERSION]) + numbers + os.urandom(_SALT), cost)
 
 
 def lock(keys: Keys, content: bytes, parts: int = 0) -> bytes:
@@ -225,7 +225,7 @@ def read(data: bytes, password: str) -> Bundle:
     """Open a file that comes from anywhere."""
     if len(data) > MAX_FILE:
         raise _too_large()
-    keys = _open(data, password)
+    keys = open_head(data, password)
     sections: list[bytes] = []
     at = _HEADER
     while at < len(data):
@@ -248,8 +248,13 @@ def read(data: bytes, password: str) -> Bundle:
     return Bundle(content[_COUNT.size :], sections[1:])
 
 
-def _open(data: bytes, password: str) -> Keys:
-    if data[: len(_MAGIC)] != _MAGIC:
+def head_size() -> int:
+    return _HEADER
+
+
+def open_head(data: bytes, password: str, *, magic: bytes = _MAGIC) -> Keys:
+    """The keys of a file that begins with ``data``, or what is wrong with it or with the password."""
+    if data[: len(_MAGIC)] != magic:
         raise BundleError(reason("bundle_not_ours"))
     if len(data) > len(_MAGIC) and data[len(_MAGIC)] > VERSION:
         raise BundleError(reason("bundle_newer"))

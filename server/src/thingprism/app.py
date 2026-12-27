@@ -33,6 +33,8 @@ from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.activity import api as activity_api
 from thingprism.modules.admin import api as admin_api
 from thingprism.modules.audit import api as audit_api
+from thingprism.modules.backups import api as backups_api
+from thingprism.modules.backups.worker import DailyBackup
 from thingprism.modules.computer import api as computer_api
 from thingprism.modules.devices import api as devices_api
 from thingprism.modules.devices import pairing_api, runner_api
@@ -125,6 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
             InstanceKeeper(session_factory, box=box),
             Housekeeper(session_factory),
+            DailyBackup(session_factory, settings, engine),
             app.state.gateway_models,
             app.state.gateway_listener,
             SkillUpdates(
@@ -247,6 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_api.protocol)
     app.include_router(mcp_api.door)
     app.include_router(updates_api.router)
+    app.include_router(backups_api.router)
 
     if settings.web_dist and (settings.web_dist / "index.html").is_file():
         _mount_spa(app, settings.web_dist)

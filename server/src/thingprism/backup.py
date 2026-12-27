@@ -60,6 +60,7 @@ from sqlalchemy import (
     Uuid,
     bindparam,
     cast,
+    delete,
     func,
     inspect,
     literal,
@@ -85,6 +86,8 @@ FORMAT = 2
 """1: ThingPrism before 0.1, with media files and browser profiles."""
 KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
+SESSIONS = "auth_sessions"
+"""Who was signed in when the backup was taken."""
 KEY_MEMBER = "secret-key"
 CONTENTS = "contents.json"
 
@@ -374,6 +377,73 @@ def _add_file(tar: tarfile.TarFile, name: str, path: Path) -> None:
         tar.addfile(info, file)
 
 
+# --- Looking into one ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Contents:
+    """What an archive holds, read from its beginning to its end."""
+
+    version: str
+    revision: str
+    created_at: datetime
+    rows: dict[str, int]
+
+
+def inspect_archive(path: Path) -> Contents:
+    """Read a whole archive without restoring it. Raises ``BackupError`` when it is no backup, was cut
+    short or cannot be read, so whoever gets an answer can rely on the file."""
+    rows: dict[str, int] = {}
+    try:
+        with tarfile.open(path, mode="r|gz") as tar:
+            manifest: dict[str, Any] | None = None
+            for member in tar:
+                if manifest is None:
+                    manifest = _read_manifest(tar, member)
+                elif match := _TABLE_MEMBER.fullmatch(member.name):
+                    stream = tar.extractfile(member)
+                    rows[match.group(1)] = sum(1 for _ in stream) if stream is not None else 0
+                elif member.name == CONTENTS:
+                    if json.loads(_read_member(tar, member)).get("rows") != rows:
+                        break
+                    return Contents(
+                        version=str(manifest["version"]),
+                        revision=str(manifest["revision"]),
+                        created_at=datetime.fromisoformat(manifest["created_at"]),
+                        rows=rows,
+                    )
+    except (OSError, tarfile.TarError, EOFError, zlib.error, KeyError, TypeError, ValueError) as exc:
+        raise BackupError(f"读取备份文件失败（{exc}）。文件可能不完整或已损坏。") from exc
+    raise BackupError("备份文件不完整或已损坏。")
+
+
+def check_restorable(settings: Settings, path: Path) -> None:
+    """Raises ``BackupError`` when a restore of this archive would be refused: another version, another
+    secret key. Reads only its beginning and changes nothing."""
+    task = _Restore(settings, replace=True, ignore_secret_key=False)
+    with tarfile.open(path, mode="r|gz") as tar:
+        task.read_beginning(tar)
+
+
+def _read_manifest(tar: tarfile.TarFile, member: tarfile.TarInfo) -> dict[str, Any]:
+    manifest = json.loads(_read_member(tar, member)) if member.name == MANIFEST else None
+    if not isinstance(manifest, dict) or manifest.get("kind") != KIND:
+        raise BackupError("这不是 ThingPrism 的备份文件。")
+    return manifest
+
+
+def database_size(engine: Engine) -> int:
+    """Bytes the database takes now, to see beforehand whether a copy has room."""
+    if engine.dialect.name != "sqlite":
+        with engine.connect() as connection:
+            return int(
+                connection.execute(select(func.pg_database_size(func.current_database()))).scalar_one()
+            )
+    path = Path(engine.url.database or "")
+    files = (Path(f"{path}{suffix}") for suffix in ("", "-wal"))
+    return sum(f.stat().st_size for f in files if f.is_file())
+
+
 # --- Restoring -----------------------------------------------------------------------------------
 
 
@@ -401,23 +471,33 @@ class RestoreReport:
     migrated_to: str | None = None
 
 
+Progress = Callable[[str], None]
+"""Hears one line about every table and every step that may take long."""
+
+
 def restore(
     settings: Settings,
     source: Path | BinaryIO,
     *,
     replace: bool = False,
     ignore_secret_key: bool = False,
+    end_sessions: bool = False,
+    stamp: str | None = None,
+    progress: Progress | None = None,
 ) -> RestoreReport:
-    """Restore ``source`` (an archive file or a stream) into this installation."""
+    """Restore ``source`` (an archive file or a stream) into this installation. ``stamp`` names the folder
+    the present data is moved to; by default it is the time. ``end_sessions``: everybody signs in again; else
+    sessions that were ended after the backup was taken would be alive again."""
     settings.ensure_data_dir()
     try:
         with datalock.exclusive(settings.data_dir):
+            work = _Restore(settings, replace, ignore_secret_key, end_sessions, stamp, progress)
             if isinstance(source, Path):
                 if not source.is_file():
                     raise BackupError(f"找不到备份文件 {source}。")
                 with source.open("rb") as file:
-                    return _Restore(settings, replace, ignore_secret_key).run(file)
-            return _Restore(settings, replace, ignore_secret_key).run(source)
+                    return work.run(file)
+            return work.run(source)
     except datalock.DataInUse:
         raise BackupError(
             f"ThingPrism 正在使用数据目录 {settings.data_dir}。先停止服务（桌面版先退出应用），再恢复。"
@@ -425,14 +505,24 @@ def restore(
 
 
 class _Restore:
-    def __init__(self, settings: Settings, replace: bool, ignore_secret_key: bool) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        replace: bool,
+        ignore_secret_key: bool,
+        end_sessions: bool = False,
+        stamp: str | None = None,
+        progress: Progress | None = None,
+    ) -> None:
         self.settings = settings
         self.data_dir = settings.data_dir
         self.url = settings.resolved_database_url
         self.sqlite = make_url(self.url).get_backend_name() == "sqlite"
         self.replace = replace
         self.ignore_secret_key = ignore_secret_key
-        self.stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        self.end_sessions = end_sessions
+        self.stamp = stamp or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        self.progress: Progress = progress or (lambda _line: None)
         self.key: bytes | None = None
         self.report: RestoreReport
 
@@ -453,20 +543,7 @@ class _Restore:
             )
         try:
             with tarfile.open(fileobj=file, mode="r|gz") as tar:
-                members = (m for m in tar if not m.isdir())
-                manifest = self._manifest(tar, next(members, None))
-                self.report = RestoreReport(
-                    revision=manifest["revision"],
-                    version=manifest["version"],
-                    created_at=manifest["created_at"],
-                )
-                member = next(members, None)
-                if manifest["secret_key"]["included"]:
-                    if member is None or member.name != KEY_MEMBER:
-                        raise BackupError("备份里应有服务密钥，却没有找到：备份文件不完整或被改过。")
-                    self.key = _read_member(tar, member).strip()
-                    member = next(members, None)
-                self._check_key(manifest["secret_key"]["id"])
+                manifest, member, members = self.read_beginning(tar)
                 with self._database(database_has_data) as (connection, finish):
                     specs = {spec["name"]: spec for spec in manifest["tables"]}
                     tables = self._schema(connection, manifest, specs)
@@ -479,12 +556,34 @@ class _Restore:
                         ) from exc
                     self._verify(contents, specs)
                     self._fix_sequences(connection, specs, tables)
+                    if self.end_sessions and SESSIONS in tables:
+                        connection.execute(delete(tables[SESSIONS]))
                     finish(database_has_data)
         except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:
             raise BackupError(
                 f"读取备份文件失败（{exc}）。文件可能不完整（没有下载或复制完）或已损坏。没有改动现有数据。"
             ) from exc
         return self.report
+
+    def read_beginning(
+        self, tar: tarfile.TarFile
+    ) -> tuple[dict[str, Any], tarfile.TarInfo | None, Iterator[tarfile.TarInfo]]:
+        """The manifest and the key, both checked against this installation; the first table; the rest."""
+        members = (m for m in tar if not m.isdir())
+        manifest = self._manifest(tar, next(members, None))
+        self.report = RestoreReport(
+            revision=manifest["revision"],
+            version=manifest["version"],
+            created_at=manifest["created_at"],
+        )
+        member = next(members, None)
+        if manifest["secret_key"]["included"]:
+            if member is None or member.name != KEY_MEMBER:
+                raise BackupError("备份里应有服务密钥，却没有找到：备份文件不完整或被改过。")
+            self.key = _read_member(tar, member).strip()
+            member = next(members, None)
+        self._check_key(manifest["secret_key"]["id"])
+        return manifest, member, members
 
     def _has_data(self) -> bool:
         """Whether the database holds data: any user or workspace, or tables that are not ThingPrism's."""
@@ -716,6 +815,7 @@ class _Restore:
             raise BackupError(f"读不出 {member.name}。")
         count = 0
         batch: list[dict[str, Any]] = []
+        self.progress(table.name)
         for line in stream:  # bytes; a tar stream cannot back a TextIOWrapper (it does not seek)
             values = json.loads(line)
             if len(values) != len(names):
@@ -730,6 +830,7 @@ class _Restore:
             if len(batch) >= BATCH:
                 connection.execute(table.insert(), batch)
                 batch = []
+                self.progress(f"{table.name}: {count}")
         if batch:
             connection.execute(table.insert(), batch)
         if later:
@@ -770,6 +871,7 @@ class _Restore:
         head = migrate.head_revision(self.url)
         if self.report.revision == head:
             return None
+        self.progress(f"schema {self.report.revision} -> {head}")
         migrate.upgrade(engine, None, build=self.settings.build)
         return head
 

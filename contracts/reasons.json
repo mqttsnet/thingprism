@@ -179,6 +179,41 @@
     "params": [],
     "text": "启动参数里的引号没有成对"
   },
+  "backup_failed": {
+    "params": [
+      "why"
+    ],
+    "text": "备份没有做成：{why}"
+  },
+  "backup_gone": {
+    "params": [],
+    "text": "这个备份不在了"
+  },
+  "backup_no_room": {
+    "params": [
+      "free",
+      "needed"
+    ],
+    "text": "磁盘空间不够：备份大约要 {needed} MB，只剩 {free} MB"
+  },
+  "backup_not_ours": {
+    "params": [],
+    "text": "这不是 ThingPrism 的备份文件"
+  },
+  "backup_not_readable": {
+    "params": [],
+    "text": "这是升级时自动留下的数据库文件，要按升级说明手动恢复"
+  },
+  "backup_running": {
+    "params": [],
+    "text": "正在备份，请稍等"
+  },
+  "backup_unreadable": {
+    "params": [
+      "why"
+    ],
+    "text": "这个备份用不了：{why}"
+  },
   "backup_used": {
     "params": [],
     "text": "主力都不够了，用备用的"
@@ -839,6 +874,10 @@
   "hint/args_unreadable": {
     "params": [],
     "text": "在窗口设置里改一下启动参数"
+  },
+  "hint/backup_no_room": {
+    "params": [],
+    "text": "清理一些空间，再备份一次"
   },
   "hint/browser_missing": {
     "params": [],
@@ -2448,6 +2487,14 @@
   "resets_first": {
     "params": [],
     "text": "本周额度最先重置"
+  },
+  "restore_cannot_restart": {
+    "params": [],
+    "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
+  },
+  "restore_needs_command": {
+    "params": [],
+    "text": "用的是 PostgreSQL，要在服务器上用命令恢复到一个空的数据库"
   },
   "role_not_allowed": {
     "params": [],

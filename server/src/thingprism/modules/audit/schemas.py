@@ -181,6 +181,11 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "admin.workspace_plan_changed": "修改工作区功能与上限",
     "admin.workspace_defaults_changed": "修改新工作区默认设置",
     "system.setup": "首次初始化",
+    "system.backup_settings": "修改自动备份",
+    "system.backup_made": "备份",
+    "system.backup_downloaded": "下载备份",
+    "system.backup_restored": "用备份恢复",
+    "system.backup_deleted": "删除备份",
 }
 
 SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed"})

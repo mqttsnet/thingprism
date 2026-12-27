@@ -6,6 +6,7 @@ Add a line here when a module gains a ``models.py``.
 from thingprism.core.db import Base
 from thingprism.modules.accounts import models as accounts_models
 from thingprism.modules.audit import models as audit_models
+from thingprism.modules.backups import models as backups_models
 from thingprism.modules.devices import models as devices_models
 from thingprism.modules.environments import models as environments_models
 from thingprism.modules.folders import models as folders_models
@@ -30,6 +31,7 @@ __all__ = [
     "Base",
     "accounts_models",
     "audit_models",
+    "backups_models",
     "devices_models",
     "environments_models",
     "folders_models",

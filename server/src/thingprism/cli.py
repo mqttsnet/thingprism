@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 
 import uvicorn
 
-from thingprism import __version__
+from thingprism import __version__, restarting
 from thingprism.core import datalock, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
@@ -199,6 +199,7 @@ LIFELINE_REPORT = "shutdown-timeout.txt"
 
 def _serve(args: argparse.Namespace) -> None:
     settings = Settings()
+    restarting.restore_if_wanted(settings)
     host = args.host or settings.host
     port = args.port or settings.port
     # Held until the process ends: ``thingprism restore`` refuses to run under a live server.
@@ -225,12 +226,15 @@ def _serve(args: argparse.Namespace) -> None:
         timeout_graceful_shutdown=5,
     )
     server = uvicorn.Server(config)
+    restarting.on_restart(lambda: setattr(server, "should_exit", True))
     if args.exit_on_stdin_close:
         _stop_when_stdin_closes(server, settings.data_dir / LIFELINE_REPORT)
     with contextlib.suppress(KeyboardInterrupt):
         server.run()
     if not server.started:
         sys.exit(STARTUP_FAILURE)
+    if restarting.asked():
+        sys.exit(restarting.RESTART)
 
 
 def _runner(args: argparse.Namespace) -> None:
