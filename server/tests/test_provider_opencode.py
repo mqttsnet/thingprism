@@ -87,7 +87,7 @@ def test_an_account_is_there_before_anybody_has_signed_in(hub: Hub) -> None:
 
 def test_it_promises_no_more_than_it_can() -> None:
     shown = PROVIDER.describe()
-    assert set(shown.supports) == {"switch", "skills", "mcp", "rules"}
+    assert set(shown.supports) == {"proxy", "switch", "skills", "mcp", "rules"}
     assert (
         shown.open_modes == ["cli"] and shown.unproven[OpenMode.DESKTOP].code == "opencode_desktop_unproven"
     )

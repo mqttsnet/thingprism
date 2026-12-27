@@ -51,7 +51,10 @@ def test_it_is_out_at_once_and_gets_nothing_that_was_waiting(hub: Hub, server: s
         hub.call("DELETE", f"/devices/{joined.device_id}", status=204)
     waiting.join(10)
     assert not waiting.is_alive() and time.monotonic() - begun < 10, "its open request ends with the reason"
-    assert told[0].code == "invalid_runner_token" and told[0].lasting
+    # A computer whose owner disconnected it is forgotten at that moment. A request that comes a little later
+    # cannot be answered under its key any more; for the computer both mean the same.
+    known = {"invalid_runner_token", STRANGER} if how == "disconnected by its owner" else {"invalid_runner_token"}
+    assert told[0].code in known and told[0].lasting
     # Whoever comes back with what it had is nobody the server knows.
     again = HttpLink(server, joined.token, device_id=joined.device_id)
     with pytest.raises(LinkError) as caught:

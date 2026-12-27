@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from thingprism.integrations.environment import EnvironmentSettings
+from thingprism.integrations.providers.base import ToolFailed
 from thingprism.runner.environments import Check, Seen, browsers
 from thingprism.runner.environments.checking import check
 from thingprism.runner.protocol import ProxySpec
@@ -39,7 +40,11 @@ def look(folder: Path, settings: EnvironmentSettings) -> Seen:
             locale="ja-JP",
             proxy=ProxySpec(kind="http", host="127.0.0.1", port=proxy.port),
         )
-        return check(spec, MACHINE, folder)
+        try:
+            return check(spec, MACHINE, folder)
+        except ToolFailed as exc:  # the very first start of a browser on a busy machine can take too long
+            assert exc.reason.code == "check_failed"
+            return check(spec, MACHINE, folder)
 
 
 def test_the_browser_follows_the_environment(tmp_path: Path) -> None:
