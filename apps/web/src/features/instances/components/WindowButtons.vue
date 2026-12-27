@@ -21,6 +21,7 @@ const open = computed(() => isOpen(props.window))
 const log = computed(() => (props.window.state === 'failed' ? traceLog(props.window.trace_id) : undefined))
 const menu = computed<MenuAction[]>(() => [
   { key: 'edit', icon: 'sliders', label: t('windows.action.edit'), run: () => form.edit(props.window) },
+  ...(props.window.temporary ? [{ key: 'keep', icon: 'folder', label: t('windows.temporary.keep'), run: () => void actions.keep(props.window) }] : []),
   { key: 'copy', icon: 'copy', label: t('windows.action.duplicate'), run: () => void actions.duplicate(props.window) },
   { key: 'remove', icon: 'trash', label: t('windows.action.remove'), run: () => actions.remove(props.window) },
 ])

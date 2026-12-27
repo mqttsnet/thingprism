@@ -62,7 +62,7 @@ const SOON_DAYS = 7
         </td>
         <td class="col-low">
           <span class="users">
-            <Tile v-for="a in actions.usersOf(proxy).slice(0, SHOWN)" :key="a.id" :icon="vendorIcon(a.vendor_id)" size="s" :title="a.name" />
+            <Tile v-for="a in actions.usersOf(proxy).slice(0, SHOWN)" :key="a.id" :icon="vendorIcon(a.vendor_id)" size="s" role="img" :aria-label="a.name" :title="a.name" />
             <span v-if="proxy.accounts > SHOWN" class="tp-sub">+{{ proxy.accounts - SHOWN }}</span>
             <span v-else-if="proxy.accounts === 0" class="tp-sub">{{ t('proxies.idle') }}</span>
           </span>

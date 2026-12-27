@@ -1,4 +1,5 @@
 import type { Provider } from '@/features/accounts/vendors'
+import type { Device } from '@/features/devices/api'
 
 import type { Instance, InstanceCreate, InstanceUpdate } from './api'
 import { bindingBody, bindingFrom, bindingKey } from './bindings'
@@ -10,6 +11,10 @@ export interface WindowFields {
   provider: string
   name: string
   workingDir: string
+  /** No folder of one's own: one that goes a week after the window was last open. */
+  temporary: boolean
+  /** Open this folder with this account from now on. */
+  remember: boolean
   binding: string
   openMode: OpenMode
   space: Space
@@ -25,6 +30,8 @@ const NEW: WindowFields = {
   provider: '',
   name: '',
   workingDir: '',
+  temporary: false,
+  remember: true,
   binding: '',
   openMode: 'cli',
   space: 'new',
@@ -44,6 +51,8 @@ export function fieldsFor(request: WindowRequest): WindowFields {
     provider: w.provider,
     name: w.name,
     workingDir: w.working_dir,
+    temporary: w.temporary,
+    remember: false,
     binding: bindingKey(bindingOf(w)),
     openMode: w.open_mode,
     space: w.space,
@@ -56,9 +65,14 @@ export function fieldsFor(request: WindowRequest): WindowFields {
   }
 }
 
-/** Ways to open a tool, the ones known to work first; one that is not is shown, but not offered. */
-export function openModes(provider: Provider | undefined): { mode: OpenMode; usable: boolean }[] {
-  const modes = (provider?.open_modes ?? []).map((mode) => ({ mode, usable: !provider?.unproven?.[mode] }))
+/**
+ * Ways to open a tool: the ones the computer has first, then the others known to work. One that is not
+ * is shown, but not offered.
+ */
+export function openModes(provider: Provider | undefined, computer?: Pick<Device, 'tools'>): { mode: OpenMode; usable: boolean }[] {
+  const has = (mode: OpenMode) => computer?.tools.some((x) => x.provider === provider?.id && x.mode === mode) ?? false
+  const all = [...(provider?.open_modes ?? [])].sort((a, b) => Number(has(b)) - Number(has(a)))
+  const modes = all.map((mode) => ({ mode, usable: !provider?.unproven?.[mode] }))
   return [...modes.filter((m) => m.usable), ...modes.filter((m) => !m.usable)]
 }
 
@@ -70,12 +84,11 @@ export function nameFrom(path: string): string {
 export type Problem = 'folder' | 'binding'
 
 export function problemOf(fields: WindowFields): Problem | null {
-  if (!fields.workingDir.trim()) return 'folder'
+  if (!fields.temporary && !fields.workingDir.trim()) return 'folder'
   return fields.binding ? null : 'binding'
 }
 
 const shared = (f: WindowFields) => ({
-  working_dir: f.workingDir.trim(),
   open_mode: f.openMode,
   proxy_id: f.proxyId || null,
   terminal: f.openMode === 'cli' ? f.terminal || null : null,
@@ -86,19 +99,26 @@ const shared = (f: WindowFields) => ({
 export function createBody(f: WindowFields, fallbackName: string): InstanceCreate {
   return {
     ...shared(f),
+    working_dir: f.temporary ? '' : f.workingDir.trim(),
     ...bindingBody(bindingFrom(f.binding)),
-    name: f.name.trim() || nameFrom(f.workingDir) || fallbackName,
+    name: f.name.trim() || (f.temporary ? '' : nameFrom(f.workingDir)) || fallbackName,
     provider: f.provider,
     device_id: f.deviceId || null,
     space: f.space,
     copy_from: f.space === 'copy' ? f.copyFrom || null : null,
-    remember: false,
-    temporary: false,
+    remember: f.remember && !f.temporary,
+    temporary: f.temporary,
     start: true,
   }
 }
 
 export function updateBody(f: WindowFields, window: Instance): InstanceUpdate {
   const same = f.binding === bindingKey(bindingOf(window))
-  return { ...shared(f), name: f.name.trim() || window.name, ...(same ? {} : bindingBody(bindingFrom(f.binding))) }
+  return {
+    ...shared(f),
+    // A temporary folder is moved, not renamed (「存到文件夹」).
+    ...(f.temporary ? {} : { working_dir: f.workingDir.trim() }),
+    name: f.name.trim() || window.name,
+    ...(same ? {} : bindingBody(bindingFrom(f.binding))),
+  }
 }

@@ -12,7 +12,7 @@ const props = defineProps<{
   placeholder?: string
   hint?: string
   error?: string | null
-  type?: 'text' | 'email' | 'password' | 'url' | 'date'
+  type?: 'text' | 'email' | 'password' | 'url' | 'date' | 'datetime-local' | 'number'
   rows?: number
   mono?: boolean
   autofocus?: boolean

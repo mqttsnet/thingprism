@@ -36,6 +36,14 @@ describe('the settings of a window', () => {
     expect(problemOf({ ...fields, workingDir: '~/x', binding: 'pool:p1' })).toBeNull()
   })
 
+  it('can do without a folder, which is then not remembered', () => {
+    const fields = { ...fieldsFor({ kind: 'new', provider: 'codex' }), binding: 'pool:p1', temporary: true, workingDir: '~/left-over' }
+    expect(problemOf(fields)).toBeNull()
+    expect(createBody(fields, '临时窗口')).toMatchObject({ temporary: true, remember: false, working_dir: '', name: '临时窗口' })
+    expect(createBody({ ...fields, temporary: false }, '')).toMatchObject({ temporary: false, remember: true, working_dir: '~/left-over' })
+    expect(updateBody(fields, window)).not.toHaveProperty('working_dir')
+  })
+
   it('take the name of the folder when nobody gave one', () => {
     expect(nameFrom('~/code/shop-api/')).toBe('shop-api')
     expect(nameFrom('D:\\work\\brand-site')).toBe('brand-site')
@@ -66,5 +74,13 @@ describe('ways to open a tool', () => {
       { mode: 'desktop', usable: false },
     ])
     expect(openModes(undefined)).toEqual([])
+  })
+
+  it('begins with the one the computer has', () => {
+    const provider = { id: 'codex', open_modes: ['desktop', 'cli'], unproven: {} } as unknown as Provider
+    const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null })
+    expect(openModes(provider, { tools: [tool('cli')] })[0]?.mode).toBe('cli')
+    expect(openModes(provider, { tools: [tool('cli'), tool('desktop')] })[0]?.mode).toBe('desktop')
+    expect(openModes(provider, { tools: [] })[0]?.mode).toBe('desktop')
   })
 })

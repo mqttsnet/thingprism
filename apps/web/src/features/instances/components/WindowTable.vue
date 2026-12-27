@@ -2,6 +2,7 @@
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
 import { t } from '@/shared/i18n/text'
+import { untilText } from '@/shared/lib/time'
 import Tile from '@/shared/ui/Tile.vue'
 
 import type { Instance } from '../api'
@@ -43,7 +44,12 @@ const devices = useDevices()
           </span>
         </td>
         <td><BindingButton :window="window" :editable="editable && window.mine" /></td>
-        <td class="col-mid"><code class="tp-sub">{{ window.working_dir }}</code></td>
+        <td class="col-mid">
+          <span v-if="window.temporary" class="tp-sub" :title="window.working_dir">
+            {{ window.temporary_until ? t('windows.temporary.until', { when: untilText(window.temporary_until, now) }) : t('windows.temporary.name') }}
+          </span>
+          <code v-else class="tp-sub">{{ window.working_dir }}</code>
+        </td>
         <td class="col-low tp-sub">{{ window.device_id ? devices.byId.value.get(window.device_id)?.name : '' }}</td>
         <td><WindowState :window="window" :now="now" /></td>
         <td class="cell-actions"><WindowButtons v-if="editable && window.mine" :window="window" /></td>
