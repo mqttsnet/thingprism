@@ -5,8 +5,8 @@ from the projects below. Libraries installed as dependencies keep their own lice
 them; this file lists only what was copied or adapted into this repository. One of them reaches a part of
 the system that people may want to know about: the desktop app asks for Touch ID or the password on macOS
 through [objc2-local-authentication](https://github.com/madsmtm/objc2) (Zlib, Apache-2.0 or MIT). The terminal
-in the page is drawn by [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), which is part of the built web
-app.
+in the page is drawn by [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), and codes for a camera by
+[uqr](https://github.com/unjs/uqr) (MIT), which are part of the built web app.
 
 | Project | Used for | Licence |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ cross-spawn: Copyright (c) 2018-2026 Made With MOXY Lda <hello@moxy.studio>
 Lobe Icons: Copyright (c) 2023 LobeHub  
 flag-icons: Copyright (c) 2013 Panayiotis Lipiridis  
 Tabler Icons: Copyright (c) 2020-2026 Paweł Kuna  
+uqr: Copyright (c) Project Nayuki, Copyright (c) 2023 Anthony Fu
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction, including
