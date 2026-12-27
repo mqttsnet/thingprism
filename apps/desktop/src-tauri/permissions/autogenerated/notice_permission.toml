@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notice-permission"
+description = "Enables the notice_permission command without any pre-configured scope."
+commands.allow = ["notice_permission"]
+
+[[permission]]
+identifier = "deny-notice-permission"
+description = "Denies the notice_permission command without any pre-configured scope."
+commands.deny = ["notice_permission"]

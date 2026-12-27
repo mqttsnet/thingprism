@@ -1,5 +1,5 @@
 //! What every system does with notifications in its own way. Nothing here knows of Tauri or of the
-//! page, so each side can be tried alone (`examples/notices.rs`).
+//! page, so each side can be tried alone.
 
 use std::sync::Arc;
 

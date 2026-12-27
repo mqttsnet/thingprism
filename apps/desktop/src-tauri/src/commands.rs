@@ -2,7 +2,21 @@
 /// `build.rs` includes this file and makes a permission of each (`allow-update-state` for `update_state`);
 /// `grants.rs` gives them to the main window and to nothing else. A new command stands here, in its part's
 /// row, and in `generate_handler!` in main.rs.
-pub const COMMANDS: &[(&str, &[&str])] = &[(
-    "updates",
-    &["update_state", "update_check", "update_download", "update_install"],
-)];
+pub const COMMANDS: &[(&str, &[&str])] = &[
+    (
+        "updates",
+        &["update_state", "update_check", "update_download", "update_install"],
+    ),
+    (
+        "notices",
+        &[
+            "notice_permission",
+            "notice_request",
+            "notice_show",
+            "notice_close",
+            "notice_clicked",
+            "notice_settings",
+            "idle_seconds",
+        ],
+    ),
+];

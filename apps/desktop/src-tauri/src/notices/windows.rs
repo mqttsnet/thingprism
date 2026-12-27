@@ -13,10 +13,7 @@ use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-use windows::UI::Notifications::{
-    NotificationSetting, ToastNotification,
-    ToastNotificationManager, ToastNotifier,
-};
+use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier};
 
 use super::{Click, Notice, OnClick, Permission};
 
@@ -56,7 +53,8 @@ impl System {
     }
 
     pub fn show(&self, notice: &Notice) -> Result<(), String> {
-        self.send(notice).map_err(|error| format!("{:#010x} {}", error.code().0, error.message()))
+        self.send(notice)
+            .map_err(|error| format!("{:#010x} {}", error.code().0, error.message()))
     }
 
     fn send(&self, notice: &Notice) -> windows::core::Result<()> {
@@ -70,10 +68,12 @@ impl System {
             link: notice.link.clone(),
         };
         let on_click = self.on_click.clone();
-        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-            on_click(click.clone());
-            Ok(())
-        }))?;
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
+            move |_, _| {
+                on_click(click.clone());
+                Ok(())
+            },
+        ))?;
         self.notifier()?.Show(&toast)?;
         self.shown().insert(notice.id.clone(), toast);
         Ok(())

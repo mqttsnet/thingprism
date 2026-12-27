@@ -7,12 +7,14 @@
 //! - `startup`: from the start of the program to the first page
 //! - `window`: the main window, its links and its downloads
 //! - `update`: updates of the app itself
+//! - `notices`: the system's own notifications, and how long nobody has touched the computer
 //! - `commands`, `grants`: what the web UI may call, and nothing else
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
 mod grants;
+mod notices;
 mod server;
 mod startup;
 mod update;
@@ -30,7 +32,6 @@ fn main() {
                 update::from_command_line(app.clone());
             }
         }))
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(server::Server::default())
         .manage(update::Updates::default())
@@ -39,6 +40,13 @@ fn main() {
             update::update_check,
             update::update_download,
             update::update_install,
+            notices::notice_permission,
+            notices::notice_request,
+            notices::notice_show,
+            notices::notice_close,
+            notices::notice_clicked,
+            notices::notice_settings,
+            notices::idle_seconds,
         ])
         .setup(|app| {
             startup::begin(app.handle())?;
@@ -48,9 +56,11 @@ fn main() {
         .expect("failed to start ThingPrism");
 
     // What has to be there before the system's first event is set up here.
+    notices::setup(app.handle());
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
+            notices::end(app);
             server::end(app);
         }
     });

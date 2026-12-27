@@ -10,15 +10,7 @@ use tauri::{AppHandle, Manager};
 use crate::commands::COMMANDS;
 
 /// Permissions of Tauri and its plugins, by what they are for.
-const BUILT_IN: &[(&str, &[&str])] = &[(
-    "notifications",
-    &[
-        "notification:allow-notify",
-        "notification:allow-is-permission-granted",
-        "notification:allow-request-permission",
-        "core:window:allow-set-badge-count",
-    ],
-)];
+const BUILT_IN: &[(&str, &[&str])] = &[("badge", &["core:window:allow-set-badge-count"])];
 
 /// Each part is a capability of its own, so one that cannot be added does not take the others with it: the
 /// page then leaves that part out.

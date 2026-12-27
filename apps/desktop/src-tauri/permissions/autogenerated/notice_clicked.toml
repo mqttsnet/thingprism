@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notice-clicked"
+description = "Enables the notice_clicked command without any pre-configured scope."
+commands.allow = ["notice_clicked"]
+
+[[permission]]
+identifier = "deny-notice-clicked"
+description = "Denies the notice_clicked command without any pre-configured scope."
+commands.deny = ["notice_clicked"]

@@ -87,7 +87,16 @@ impl System {
         let number: u32 = service
             .call(
                 "Notify",
-                &(&self.name, replaces, &self.icon, &notice.title, body, &actions[..], hints, -1_i32),
+                &(
+                    &self.name,
+                    replaces,
+                    &self.icon,
+                    &notice.title,
+                    body,
+                    &actions[..],
+                    hints,
+                    -1_i32,
+                ),
             )
             .map_err(|error| error.to_string())?;
         let mut shown = lock(&self.shown);

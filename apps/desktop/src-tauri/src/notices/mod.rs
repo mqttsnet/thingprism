@@ -13,6 +13,8 @@ use tauri::{AppHandle, Manager, State};
 
 use system::{Click, Notice, OnClick, Permission, System};
 
+use crate::window;
+
 /// Longer texts are cut: a page that sent megabytes would only make the system slow.
 const TITLE_MOST: usize = 200;
 const BODY_MOST: usize = 500;
@@ -27,7 +29,7 @@ struct Inner {
 }
 
 /// Called before the app runs: macOS tells of the click that started it only to who listens by then.
-pub fn start(app: &AppHandle) {
+pub fn setup(app: &AppHandle) {
     let waiting: Arc<Mutex<Option<Click>>> = Arc::default();
     let on_click: OnClick = {
         let (app, waiting) = (app.clone(), waiting.clone());
@@ -41,12 +43,8 @@ pub fn start(app: &AppHandle) {
 
 fn clicked(app: &AppHandle, waiting: &Mutex<Option<Click>>, click: Click) {
     *waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(click);
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+    window::show(app);
+    let Some(window) = window::main(app) else { return };
     if let Err(error) = window.eval("window.dispatchEvent(new Event('thingprism:notice'))") {
         eprintln!("cannot tell the page about a click on a notification: {error}");
     }
@@ -61,7 +59,9 @@ pub fn end(app: &AppHandle) {
 
 /// Runs what may wait for the system, or for the user, away from the window's own thread.
 async fn away<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work).await.map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -96,7 +96,12 @@ pub async fn notice_close(notices: State<'_, Notices>, ids: Vec<String>) -> Resu
 /// The click nobody has followed yet. It is given out once.
 #[tauri::command]
 pub fn notice_clicked(notices: State<'_, Notices>) -> Option<Click> {
-    notices.0.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take()
+    notices
+        .0
+        .waiting
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take()
 }
 
 /// Opens the settings of the system where the user can allow notifications.
