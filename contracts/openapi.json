@@ -610,6 +610,28 @@
         "title": "AccountOut",
         "type": "object"
       },
+      "AccountQuota": {
+        "additionalProperties": false,
+        "description": "What is left of an account was read again, or could not be read.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "account.quota",
+            "default": "account.quota",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "title": "AccountQuota",
+        "type": "object"
+      },
       "AccountSettingsIO": {
         "properties": {
           "low_quota_percent": {
@@ -916,6 +938,147 @@
         ],
         "title": "Activity",
         "type": "string"
+      },
+      "ActivityOut": {
+        "properties": {
+          "minute_tokens": {
+            "title": "Minute Tokens",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "today": {
+            "$ref": "#/components/schemas/ActivityToday"
+          }
+        },
+        "required": [
+          "sources",
+          "minute_tokens",
+          "today"
+        ],
+        "title": "ActivityOut",
+        "type": "object"
+      },
+      "ActivitySource": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "window",
+              "app",
+              "chat"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "minute_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Minute Tokens",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pool_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "busy",
+              "waiting",
+              "idle",
+              "opening",
+              "switching",
+              "cut",
+              "open",
+              "gone"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "tool",
+          "account_id",
+          "pool_id",
+          "state"
+        ],
+        "title": "ActivitySource",
+        "type": "object"
+      },
+      "ActivityToday": {
+        "properties": {
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tokens",
+          "requests"
+        ],
+        "title": "ActivityToday",
+        "type": "object"
       },
       "AdminUser": {
         "properties": {
@@ -1521,6 +1684,80 @@
           "read"
         ],
         "title": "AnnouncementOut",
+        "type": "object"
+      },
+      "AnswerEvent": {
+        "additionalProperties": false,
+        "description": "An answer has ended, or several that ended close together.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "answers": {
+            "default": 1,
+            "title": "Answers",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "activity.answer",
+            "default": "activity.answer",
+            "title": "Kind",
+            "type": "string"
+          },
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenCount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source_id",
+          "account_id",
+          "tokens",
+          "at"
+        ],
+        "title": "AnswerEvent",
         "type": "object"
       },
       "Ask": {
@@ -2472,6 +2709,52 @@
         ],
         "title": "Feature",
         "type": "string"
+      },
+      "FirstOutputEvent": {
+        "additionalProperties": false,
+        "description": "The first piece of the answer has arrived.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "activity.first_output",
+            "default": "activity.first_output",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "account_id",
+          "at"
+        ],
+        "title": "FirstOutputEvent",
+        "type": "object"
       },
       "FolderAccountOut": {
         "description": "Exactly one of the two.",
@@ -4256,12 +4539,40 @@
       "LiveEvent": {
         "discriminator": {
           "mapping": {
+            "account.quota": "#/components/schemas/AccountQuota",
+            "activity.answer": "#/components/schemas/AnswerEvent",
+            "activity.first_output": "#/components/schemas/FirstOutputEvent",
+            "activity.request": "#/components/schemas/RequestEvent",
+            "activity.rerouted": "#/components/schemas/ReroutedEvent",
+            "activity.source": "#/components/schemas/SourceEvent",
+            "activity.switched": "#/components/schemas/SwitchedEvent",
             "list.changed": "#/components/schemas/Changed",
             "live.again": "#/components/schemas/Again"
           },
           "propertyName": "kind"
         },
         "oneOf": [
+          {
+            "$ref": "#/components/schemas/AccountQuota"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FirstOutputEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RequestEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ReroutedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SourceEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SwitchedEvent"
+          },
           {
             "$ref": "#/components/schemas/Changed"
           },
@@ -7845,6 +8156,108 @@
         "title": "RegistrationStatus",
         "type": "object"
       },
+      "RequestEvent": {
+        "additionalProperties": false,
+        "description": "A request has left for an account.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "activity.request",
+            "default": "activity.request",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "account_id",
+          "at"
+        ],
+        "title": "RequestEvent",
+        "type": "object"
+      },
+      "ReroutedEvent": {
+        "additionalProperties": false,
+        "description": "An account could not take the request, so the next one does.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "from_account_id": {
+            "format": "uuid",
+            "title": "From Account Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "activity.rerouted",
+            "default": "activity.rerouted",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "to_account_id": {
+            "format": "uuid",
+            "title": "To Account Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "from_account_id",
+          "to_account_id",
+          "reason",
+          "at"
+        ],
+        "title": "ReroutedEvent",
+        "type": "object"
+      },
       "ResumeIn": {
         "properties": {
           "account_id": {
@@ -8638,6 +9051,26 @@
         "title": "Skipped",
         "type": "object"
       },
+      "SourceEvent": {
+        "additionalProperties": false,
+        "description": "A source is new, different or gone.",
+        "properties": {
+          "kind": {
+            "const": "activity.source",
+            "default": "activity.source",
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ActivitySource"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "SourceEvent",
+        "type": "object"
+      },
       "StoppedAll": {
         "properties": {
           "stopping": {
@@ -8697,6 +9130,57 @@
           }
         },
         "title": "SwitchIn",
+        "type": "object"
+      },
+      "SwitchedEvent": {
+        "additionalProperties": false,
+        "description": "A window goes on with another account.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "from_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Account Id"
+          },
+          "kind": {
+            "const": "activity.switched",
+            "default": "activity.switched",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "to_account_id": {
+            "format": "uuid",
+            "title": "To Account Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "from_account_id",
+          "to_account_id",
+          "reason",
+          "at"
+        ],
+        "title": "SwitchedEvent",
         "type": "object"
       },
       "SystemOut": {
@@ -20781,6 +21265,141 @@
         "summary": "Refresh Account",
         "tags": [
           "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/activity": {
+      "get": {
+        "description": "What is going on now. After that, ``activity.*`` events say what changes; ``live.again`` means that\nthis has to be asked once more.",
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "maxLength": 64,
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Activity",
+        "tags": [
+          "activity"
         ]
       }
     },

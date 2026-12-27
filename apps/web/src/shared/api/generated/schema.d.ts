@@ -1281,6 +1281,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Activity
+         * @description What is going on now. After that, ``activity.*`` events say what changes; ``live.again`` means that
+         *     this has to be asked once more.
+         */
+        get: operations["getActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/announcements": {
         parameters: {
             query?: never;
@@ -3260,6 +3281,22 @@ export interface components {
             /** Vendor Id */
             vendor_id: string;
         };
+        /**
+         * AccountQuota
+         * @description What is left of an account was read again, or could not be read.
+         */
+        AccountQuota: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "account.quota";
+        };
         /** AccountSettingsIO */
         AccountSettingsIO: {
             /**
@@ -3357,6 +3394,53 @@ export interface components {
          * @enum {string}
          */
         Activity: "busy" | "idle" | "waiting" | "unknown";
+        /** ActivityOut */
+        ActivityOut: {
+            /** Minute Tokens */
+            minute_tokens: number;
+            /** Sources */
+            sources: components["schemas"]["ActivitySource"][];
+            today: components["schemas"]["ActivityToday"];
+        };
+        /** ActivitySource */
+        ActivitySource: {
+            /** Account Id */
+            account_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "window" | "app" | "chat";
+            /**
+             * Minute Tokens
+             * @default 0
+             */
+            minute_tokens: number;
+            /** Name */
+            name: string;
+            /** Pool Id */
+            pool_id: string | null;
+            reason?: components["schemas"]["Reason"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "busy" | "waiting" | "idle" | "opening" | "switching" | "cut" | "open" | "gone";
+            /** Tool */
+            tool: string | null;
+        };
+        /** ActivityToday */
+        ActivityToday: {
+            /** Requests */
+            requests: number;
+            /** Tokens */
+            tokens: number;
+        };
         /** AdminUser */
         AdminUser: {
             /**
@@ -3604,6 +3688,42 @@ export interface components {
             starts_at: string;
             /** Title */
             title: string;
+        };
+        /**
+         * AnswerEvent
+         * @description An answer has ended, or several that ended close together.
+         */
+        AnswerEvent: {
+            /** Account Id */
+            account_id: string | null;
+            /**
+             * Answers
+             * @default 1
+             */
+            answers: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.answer";
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            tokens: components["schemas"]["TokenCount"] | null;
         };
         /** Ask */
         Ask: {
@@ -3932,6 +4052,34 @@ export interface components {
          * @enum {string}
          */
         Feature: "accounts" | "gateway";
+        /**
+         * FirstOutputEvent
+         * @description The first piece of the answer has arrived.
+         */
+        FirstOutputEvent: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.first_output";
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+        };
         /**
          * FolderAccountOut
          * @description Exactly one of the two.
@@ -4497,7 +4645,7 @@ export interface components {
          */
         Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "toolkit_scan" | "toolkit_apply" | "proxy_check";
         /** LiveEvent */
-        LiveEvent: components["schemas"]["Changed"] | components["schemas"]["Again"];
+        LiveEvent: components["schemas"]["AccountQuota"] | components["schemas"]["AnswerEvent"] | components["schemas"]["FirstOutputEvent"] | components["schemas"]["RequestEvent"] | components["schemas"]["ReroutedEvent"] | components["schemas"]["SourceEvent"] | components["schemas"]["SwitchedEvent"] | components["schemas"]["Changed"] | components["schemas"]["Again"];
         /**
          * LocalProxyOut
          * @description A proxy program that runs on this computer.
@@ -5647,6 +5795,68 @@ export interface components {
             invite: boolean | null;
             mode: components["schemas"]["RegistrationMode"];
         };
+        /**
+         * RequestEvent
+         * @description A request has left for an account.
+         */
+        RequestEvent: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.request";
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+        };
+        /**
+         * ReroutedEvent
+         * @description An account could not take the request, so the next one does.
+         */
+        ReroutedEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * From Account Id
+             * Format: uuid
+             */
+            from_account_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.rerouted";
+            reason: components["schemas"]["Reason"];
+            /** Request Id */
+            request_id?: string | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * To Account Id
+             * Format: uuid
+             */
+            to_account_id: string;
+        };
         /** ResumeIn */
         ResumeIn: {
             /** Account Id */
@@ -5946,6 +6156,18 @@ export interface components {
             id: string;
             reason: components["schemas"]["Reason"];
         };
+        /**
+         * SourceEvent
+         * @description A source is new, different or gone.
+         */
+        SourceEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.source";
+            source: components["schemas"]["ActivitySource"];
+        };
         /** StoppedAll */
         StoppedAll: {
             /** Stopping */
@@ -5967,6 +6189,35 @@ export interface components {
             keep_conversation: boolean;
             /** Pool Id */
             pool_id?: string | null;
+        };
+        /**
+         * SwitchedEvent
+         * @description A window goes on with another account.
+         */
+        SwitchedEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** From Account Id */
+            from_account_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "activity.switched";
+            reason: components["schemas"]["Reason"];
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * To Account Id
+             * Format: uuid
+             */
+            to_account_id: string;
         };
         /**
          * SystemOut
@@ -14804,6 +15055,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getActivity: {
+        parameters: {
+            query?: {
+                tz?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityOut"];
                 };
             };
             /** @description Bad Request */
