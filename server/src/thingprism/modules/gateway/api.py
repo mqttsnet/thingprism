@@ -19,7 +19,8 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
 from . import apps, catalog, records, service
-from .apps import Caller, Refused, key_of
+from .apps import key_of
+from .callers import Caller, Refused
 from .listener import GatewayListener
 from .origin import came_from
 from .schemas import (

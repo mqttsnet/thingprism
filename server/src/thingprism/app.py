@@ -58,10 +58,12 @@ from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.pools import api as pools_api
 from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
+from thingprism.modules.team import api as team_api
 from thingprism.modules.todo import api as todo_api
 from thingprism.modules.toolkit import api as toolkit_api
 from thingprism.modules.toolkit import service as toolkit
 from thingprism.modules.toolkit.worker import SkillUpdates
+from thingprism.modules.transfer import api as transfer_api
 from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
@@ -178,9 +180,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_api.router)
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)
+    app.include_router(transfer_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
     app.include_router(activity_api.router)
+    app.include_router(team_api.router)
     app.include_router(proxies_api.router)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)

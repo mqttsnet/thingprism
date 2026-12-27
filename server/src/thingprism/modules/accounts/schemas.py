@@ -102,7 +102,7 @@ class AccountOut(BaseModel):
     created_at: datetime
 
 
-def _clean(values: list[str], limit: int) -> list[str]:
+def clean(values: list[str], limit: int) -> list[str]:
     seen = dict.fromkeys(v.strip() for v in values if v.strip())
     return list(seen)[:limit]
 
@@ -155,7 +155,7 @@ class AccountUpdate(BaseModel):
     @field_validator("tags")
     @classmethod
     def _no_blanks(cls, value: list[str] | None) -> list[str] | None:
-        return None if value is None else _clean(value, MAX_TAGS)
+        return None if value is None else clean(value, MAX_TAGS)
 
     @field_validator("timezone")
     @classmethod
@@ -224,6 +224,8 @@ class SignInCreate(BaseModel):
     """For a new account. Left out: the workspace's default proxy. ``null``: none, a direct connection."""
     device_id: uuid.UUID | None = None
     """``None``: this server's own computer."""
+    seat_id: uuid.UUID | None = None
+    """A seat of the team that was given to this member (``GET /team/mine``). It needs no other right."""
     account_id: uuid.UUID | None = None
     """Sign this account in again; with another provider of the same vendor: add that login to it."""
     api_key: str | None = Field(default=None, max_length=1000)

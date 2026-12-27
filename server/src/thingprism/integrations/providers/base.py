@@ -56,7 +56,7 @@ class LoginMethod(enum.StrEnum):
     EXISTING = "existing"
     """The sign-in that is already on this computer, used where it is."""
     APP = "app"
-    """In the desktop app's own window."""
+    """In the tool's own window, after it has opened."""
     WINDOW = "window"
     """On the official page, in this account's own web view."""
 
@@ -426,6 +426,11 @@ class Doing:
 
 
 class Conversations(Protocol):
+    @property
+    def tells(self) -> frozenset[Activity]:
+        """What ``current`` can say of this tool. The interface promises no more than that."""
+        ...
+
     def recent(self, call: ToolCall, limit: int) -> list[Conversation]:
         """Newest first. Raises ``ToolFailed`` when the tool cannot tell."""
         ...
@@ -530,6 +535,9 @@ class Provider:
     cli: CliProgram | None = None
     desktop: DesktopProgram | None = None
     isolation: Isolation | None = None
+    tells_identity: bool = True
+    """Whether ``isolation.identity`` can say who is signed in. If not, nothing is compared before a start,
+    and the window does not claim to be verified."""
     sign_in: SignIn | None = None
     launch: Launch | None = None
     conversations: Conversations | None = None
@@ -571,6 +579,9 @@ class Provider:
             "sign_in_per_space": OpenMode.DESKTOP in self.open_modes
             and bool(self.desktop and self.desktop.sign_in_in_window_data),
             "models": self.gateway is not None,
+            "waiting": self.conversations is not None and Activity.WAITING in self.conversations.tells,
+            "finished": self.conversations is not None
+            and {Activity.BUSY, Activity.IDLE} <= self.conversations.tells,
         }
         return tuple(name for name, value in can.items() if value) + tuple(
             getattr(self.toolkit, "supports", ())

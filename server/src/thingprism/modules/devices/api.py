@@ -10,8 +10,8 @@ from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import service, tools
-from .schemas import DeviceOut, DeviceUpdate, ToolPath
+from . import custom, service, tools
+from .schemas import CustomToolIn, CustomToolOut, DeviceOut, DeviceUpdate, ToolPath
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}/devices",
@@ -54,3 +54,30 @@ def tool_candidates(
 @router.put("/{device_id}/tools/{provider}", operation_id="setToolPath")
 def set_tool_path(ctx: User, session: DB, device_id: uuid.UUID, provider: str, data: ToolPath) -> DeviceOut:
     return tools.choose(session, ctx, device_id, provider, data)
+
+
+@router.get("/{device_id}/custom-tools", operation_id="listCustomTools")
+def list_custom_tools(ctx: Reader, session: DB, device_id: uuid.UUID) -> list[CustomToolOut]:
+    return custom.listing(session, ctx, device_id)
+
+
+@router.post("/{device_id}/custom-tools", operation_id="addCustomTool", status_code=status.HTTP_201_CREATED)
+def add_custom_tool(ctx: User, session: DB, device_id: uuid.UUID, data: CustomToolIn) -> CustomToolOut:
+    """The computer looks for the program first. Only the person whose computer it is may do this."""
+    return custom.save(session, ctx, device_id, data, None)
+
+
+@router.put("/{device_id}/custom-tools/{tool_id}", operation_id="changeCustomTool")
+def change_custom_tool(
+    ctx: User, session: DB, device_id: uuid.UUID, tool_id: uuid.UUID, data: CustomToolIn
+) -> CustomToolOut:
+    return custom.save(session, ctx, device_id, data, tool_id)
+
+
+@router.delete(
+    "/{device_id}/custom-tools/{tool_id}",
+    operation_id="removeCustomTool",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_custom_tool(ctx: User, session: DB, device_id: uuid.UUID, tool_id: uuid.UUID) -> None:
+    custom.remove(session, ctx, device_id, tool_id)

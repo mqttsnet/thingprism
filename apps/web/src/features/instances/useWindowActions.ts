@@ -2,22 +2,26 @@ import { useRouter } from 'vue-router'
 
 import { useAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
-import { useVendors } from '@/features/accounts/vendors'
-import { useDeviceApi } from '@/features/devices/api'
+import { useVendors, type Provider } from '@/features/accounts/vendors'
+import { useDeviceApi, useDevices } from '@/features/devices/api'
+import { readyDevices } from '@/features/devices/rights'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
+import { inDesktopApp, pickFolder } from '@/shared/native/desktop'
 import { askText, choose } from '@/shared/ui/dialogs'
 import { toastDone, toastUndo } from '@/shared/ui/toast'
 
 import { useInstanceApi, type Conversation, type Instance } from './api'
 import type { Fix } from './state'
+import { createBody, fieldsFor, openModes } from './windowFields'
 import { bindingOf, useWindowForm } from './windowForm'
 
 /** What can be done with a window; what went wrong comes with the one step that solves it. */
 export function useWindowActions() {
   const api = useInstanceApi()
   const devices = useDeviceApi()
+  const computers = useDevices()
   const accounts = useAccounts()
   const router = useRouter()
   const workspaceId = useWorkspaceId()
@@ -53,6 +57,33 @@ export function useWindowActions() {
       commit: () => void attempt(api.remove(window.id), t('common.failed')),
       undo: restore,
     })
+  }
+
+  /** Where the files of a temporary window shall stay. The system's dialog where there is one. */
+  async function keep(window: Instance) {
+    const here = !!window.device_id && computers.byId.value.get(window.device_id)?.is_this
+    const picked = here && inDesktopApp() ? await pickFolder(t('windows.temporary.keepTitle')).catch(() => null) : ''
+    if (picked === null) return
+    const path = await askText({
+      title: t('windows.temporary.keepTitle'),
+      description: t('windows.temporary.keepHint'),
+      value: picked ? `${picked}/${window.name}` : '',
+      placeholder: t('windows.folderExample'),
+    })
+    const kept = path && (await attempt(api.keep(window.id, path), t('common.failed')))
+    if (kept) toastDone(t('windows.temporary.kept', { folder: kept.value.working_dir }))
+  }
+
+  /** A window without a folder, with one account: to try something quickly. */
+  async function openTemporary(provider: Provider, accountId: string) {
+    const computer = readyDevices(computers.data.value ?? [], 'run')[0]
+    const mode = openModes(provider, computer)[0]?.mode ?? 'cli'
+    const body = createBody(
+      { ...fieldsFor({ kind: 'new', provider: provider.id, binding: { kind: 'account', id: accountId } }), openMode: mode, temporary: true },
+      t('windows.temporary.name'),
+    )
+    const made = await attempt(api.create(body), t('common.failed'))
+    if (made) toastDone(t('windows.starting', params(made.value)))
   }
 
   async function resume(conversation: Conversation) {
@@ -104,5 +135,5 @@ export function useWindowActions() {
   }
   const fix = (window: Instance) => window.fix && FIXES[window.fix](window)
 
-  return { start, stop, stopAll, focus, duplicate, remove, resume, fix, locate: choosePath }
+  return { keep, openTemporary, start, stop, stopAll, focus, duplicate, remove, resume, fix, locate: choosePath }
 }

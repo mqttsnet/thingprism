@@ -2,20 +2,50 @@
 
 import uuid
 from collections.abc import Collection, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from thingprism.core.schemas import Reason
 from thingprism.modules.devices.service import Device, is_online
 
-from .models import Instance
+from .models import Instance, InstanceRun
 from .reasons import fix_for, reason
 from .schemas import InstanceOut, InstanceState
 
 SETTLED = ("stopped", "failed")
+KEPT_FOR = timedelta(days=7)
+"""The folder of a temporary window stays for so long after the window was last open."""
+TOLD_BEFORE = timedelta(days=1)
+
+
+def until(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, datetime]:
+    """When the folders of these windows go. Not listed: the ones that are open, and all others."""
+    closed = {row.id: row for row in rows if row.temporary and row.state in SETTLED}
+    if not closed:
+        return {}
+    ended = session.execute(
+        select(InstanceRun.instance_id, func.max(InstanceRun.ended_at))
+        .where(InstanceRun.instance_id.in_(closed))
+        .group_by(InstanceRun.instance_id)
+    )
+    last = {instance_id: at for instance_id, at in ended if at is not None}
+    found: dict[uuid.UUID, datetime] = {}
+    for row in closed.values():
+        goes = last.get(row.id, row.created_at) + KEPT_FOR
+        if row.temporary_told_at is not None:
+            goes = max(goes, row.temporary_told_at + TOLD_BEFORE)
+        found[row.id] = goes
+    return found
 
 
 def out(
-    row: Instance, devices: Mapping[uuid.UUID, Device], usable: Collection[uuid.UUID], now: datetime
+    row: Instance,
+    devices: Mapping[uuid.UUID, Device],
+    usable: Collection[uuid.UUID],
+    now: datetime,
+    until: datetime | None = None,
 ) -> InstanceOut:
     device = devices.get(row.device_id) if row.device_id is not None else None
     state: InstanceState = row.state  # type: ignore[assignment]
@@ -29,6 +59,8 @@ def out(
         provider=row.provider,
         device_id=row.device_id,
         working_dir=row.working_dir,
+        temporary=row.temporary,
+        temporary_until=until,
         open_mode=row.open_mode,  # type: ignore[arg-type]
         space=row.space,  # type: ignore[arg-type]
         copy_from=row.copy_from,
@@ -40,6 +72,7 @@ def out(
         terminal=row.terminal,
         share=row.share,
         state=state,
+        state_since=row.state_since,
         state_reason=why,
         fix=fix_for(why.code) if why is not None else None,
         verified=row.verified,

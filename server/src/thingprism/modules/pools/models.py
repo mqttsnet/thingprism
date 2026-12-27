@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, Index, String
+from sqlalchemy import JSON, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -17,6 +17,9 @@ class Pool(Timestamped, Base):
     workspace_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    """A launch pool belongs to the person whose logins are in it, and only they see it. ``None``: the
+    workspace's, as every gateway pool is."""
     name: Mapped[str] = mapped_column(String(80))
     provider: Mapped[str | None] = mapped_column(String(40))
     """A launch pool holds accounts of one provider; a gateway pool mixes API keys and names none."""
@@ -56,21 +59,6 @@ class PoolMemberRow(Base):
     left_at: Mapped[datetime | None]
     """Set when a switch left this account because it ran low: it is not gone back to before it has
     recovered."""
-
-
-class PoolGrant(Timestamped, Base):
-    """A member who may use a pool. Owners and admins may use every pool and have no rows."""
-
-    __tablename__ = "pool_grants"
-
-    pool_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pools.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
-    )
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    monthly_tokens: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class PoolSuggestion(Timestamped, Base):

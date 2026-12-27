@@ -39,9 +39,25 @@ def test_old_conversations_and_old_usage_go(hub: Hub, monkeypatch: pytest.Monkey
     def broken(_session: Any, _now: Any) -> None:
         raise RuntimeError("no")
 
-    monkeypatch.setattr(housekeeping, "JOBS", (broken, *housekeeping.JOBS))
+    monkeypatch.setattr(housekeeping, "JOBS", ((timedelta(hours=1), broken), *housekeeping.JOBS))
     housekeeping.Housekeeper(hub.app.state.session_factory).tick(now)
 
     with hub.session() as session:
         assert session.scalars(select(ConversationBinding.digest)).all() == ["a"]
         assert sorted(session.scalars(select(UsageRecord.external_id))) == ["a", "b", "c"]
+
+
+def test_each_job_has_its_own_pace(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    done: list[str] = []
+
+    def often(_session: Any, _now: Any) -> None:
+        done.append("often")
+
+    def seldom(_session: Any, _now: Any) -> None:
+        done.append("seldom")
+
+    monkeypatch.setattr(housekeeping, "JOBS", ((timedelta(minutes=1), often), (timedelta(hours=1), seldom)))
+    keeper, now = housekeeping.Housekeeper(hub.app.state.session_factory), utcnow()
+    for minute in (0, 0.5, 1, 2, 61):
+        keeper.tick(now + timedelta(minutes=minute))
+    assert (done.count("often"), done.count("seldom")) == (4, 2)

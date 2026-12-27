@@ -62,6 +62,9 @@ export function useInstanceApi() {
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/instances/{instance_id}', { ...at(id), body }))),
     start: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/instances/{instance_id}/start', at(id)))),
     stop: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/instances/{instance_id}/stop', at(id)))),
+    /** Move a temporary folder to one that stays. */
+    keep: (id: string, path: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/instances/{instance_id}/keep', { ...at(id), body: { path } }))),
     focus: (id: string) => unwrap(api.POST('/api/workspaces/{workspace_id}/instances/{instance_id}/focus', at(id))),
     duplicate: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/instances/{instance_id}/duplicate', at(id)))),

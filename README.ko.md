@@ -34,23 +34,23 @@
 ---
 
 > [!NOTE]
-> ThingPrism은 AI 계정 허브로 바뀝니다. 0.1은 `dev` 브랜치에서 개발 중이며 0.0.x의 콘텐츠 발행 플랫폼을 대체합니다. 0.1은 이전 콘텐츠를 읽거나 옮기지 않습니다. 이 페이지는 0.1을 설명합니다.
+> 0.1부터 ThingPrism은 AI 계정 허브입니다. 0.0.x의 콘텐츠 발행 플랫폼을 대체합니다. 업그레이드하면 사용자와 워크스페이스는 남고 이전 콘텐츠는 삭제됩니다. [0.0.x에서 업그레이드](#00x에서-업그레이드)를 참고하세요.
 
 ## 소개
 
-프리즘은 한 줄기 빛을 여러 색으로 나눕니다. ThingPrism은 여러 AI 계정으로 들어가는 하나의 입구입니다. OpenAI, Claude, Google, Grok, Muse, Doubao, Cursor와 호환 API를 지원합니다.
+프리즘은 한 줄기 빛을 여러 색으로 나눕니다. ThingPrism은 여러 AI 계정으로 들어가는 하나의 입구입니다. OpenAI와 Claude 구독 계정, 여러 제공사와 호환 API의 API 키를 지원합니다.
 
 계정은 한 번만 추가합니다. 남은 한도를 확인하고, 풀이 알맞은 계정을 고르게 하고, 계정마다 전용 프록시와 공간을 두고, 계정을 바꾼 뒤에도 같은 대화를 이어 갑니다. 데이터는 내 컴퓨터에 남으며, 팀은 서버 한 대를 함께 쓸 수 있습니다.
 
 계정을 쓰는 방법은 두 가지입니다.
 
-| | 작업 | 대화 |
+| | 작업 | 게이트웨이 |
 |---|---|---|
-| 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 대화하기 |
-| 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 제공사의 사이트를 ThingPrism 안에서 열기 |
-| 지원 | Codex, Claude Code, Antigravity, Grok CLI, Muse Code, Cursor, OpenCode | ChatGPT, Claude, Gemini, Grok, Muse, Doubao |
+| 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 다른 앱에서 AI 사용하기 |
+| 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
+| 지원 | Codex, Claude Code | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
 
-로그인은 항상 공식 프로그램과 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며 대화 내용도 기록하지 않습니다.
+로그인은 항상 공식 프로그램에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며 대화 내용도 기록하지 않습니다.
 
 ## 아키텍처
 
@@ -73,13 +73,13 @@ flowchart LR
   API --> DB
   WORKER --> DB
   RUNNER --> API
-  RUNNER --> TOOLS(["공식 도구와 사이트"])
+  RUNNER --> TOOLS(["공식 도구"])
   TOOLS -- 계정별 프록시 --> AI(["AI 제공사"])
   APPS --> GW
   GW -- API 키 --> AI
 ```
 
-모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
+모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공과 공식 도구 실행을 하나의 프로세스에서 처리하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
 
 ## 주요 기능
 
@@ -88,14 +88,13 @@ flowchart LR
 | **계정** | 제공사별로 정리하고 한도, 초기화 시각, 요금제, 태그, 상태를 한 목록에 표시. 제공사가 지원하는 방식으로 로그인: 브라우저, 링크 복사, 기기 코드, API 키, 이 컴퓨터의 기존 로그인 |
 | **풀** | 내 계정 여러 개를 묶어 사용. 네 가지 선택 방식, 한도가 바닥나기 전 전환, 오류 후 대기, 선택 이유 표시 |
 | **작업** | 같은 도구를 여러 창으로 열고 창마다 다른 계정 사용. 새로 시작, 기존 설정 복사, 원래 환경 중 선택. 계정을 바꿔도 같은 대화를 계속 |
-| **대화** | 모든 계정을 한 목록에서 클릭으로 전환. 로그인, 프록시, 언어, 시간대는 계정마다 따로 |
 | **프록시** | 계정마다 출구 하나. 국가, 지연 기록, IP 품질 표시. 연결되지 않거나 국가가 바뀌면 계정을 일시 중지하며 직접 연결로 바꾸지 않습니다 |
 | **전용 공간** | 계정마다 전용 디렉터리와 설정. 시간대와 언어는 프록시를 따르며 변경 가능 |
 | **게이트웨이** | 다른 앱을 위한 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원, 대체 순서와 앱별 토큰 한도. 구독 로그인이 아니라 API 키를 사용합니다 |
 | **스킬과 MCP** | Codex, Claude Code 등이 함께 쓰는 목록. 항목마다 어떤 도구에서 쓸지 선택 |
 | **사용량** | 계정, 프로젝트, 모델별 토큰. 입력, 캐시, 출력, 추론을 따로 집계 |
 | **로그** | 작업 하나에 기록 하나: 각 단계, 실패한 곳, 이유, 해결 버튼. 키, 비밀번호, 대화는 기록하지 않습니다 |
-| **컴퓨터와 팀** | 로컬 네트워크, Tailscale, 내 서버를 통해 다른 컴퓨터의 계정 사용. 구성원, 역할, 공유 풀 |
+| **팀** | 서버 한 대를 여러 명이 함께 사용: 소유자, 관리자, 멤버, 읽기 전용 역할, 초대, 공유 풀 |
 | **언어** | 영어와 중국어 간체 |
 
 ## 기술 스택
@@ -159,21 +158,15 @@ docker compose -f deploy/compose/compose.team.yaml up -d
 
 직접 빌드한 이미지를 쓰려면 `THINGPRISM_IMAGE=thingprism:local`을 설정하세요. 서비스는 기본적으로 `127.0.0.1:8736`에서만 수신합니다. 다른 컴퓨터에서 접속하려면 앞단에 HTTPS 리버스 프록시를 두고 `THINGPRISM_BIND=0.0.0.0`과 `THINGPRISM_COOKIE_SECURE=true`를 설정하세요.
 
-모델과 검색 서비스의 API Key는 서비스 키로 암호화해 저장합니다. `THINGPRISM_SECRET_KEY`(16자 이상)나 `THINGPRISM_SECRET_KEY_FILE`을 설정하지 않으면 `/data/secret-key`에 생성되므로 데이터 볼륨과 함께 백업하세요. 키가 바뀌면 관리자가 API Key를 다시 입력해야 합니다.
+API Key와 프록시 비밀번호는 서비스 키로 암호화해 저장합니다. `THINGPRISM_SECRET_KEY`(16자 이상)나 `THINGPRISM_SECRET_KEY_FILE`을 설정하지 않으면 `/data/secret-key`에 생성되므로 데이터 볼륨과 함께 백업하세요. 키가 바뀌면 관리자가 API Key를 다시 입력해야 합니다.
 
-선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 「设置 → 登录方式」에서 연결하세요.
+선택 사항: Google 또는 GitHub로 로그인할 수 있습니다. Google Cloud 콘솔에서 유형이 "웹 애플리케이션"인 OAuth 클라이언트를, 또는 GitHub에서 OAuth App을 만들고 콜백 URL로 `https://<호스트>/api/auth/oauth/google/callback`(GitHub는 `…/github/callback`)을 등록하세요. 그런 다음 `THINGPRISM_PUBLIC_URL=https://<호스트>`와 함께 `THINGPRISM_GOOGLE_CLIENT_ID`, `THINGPRISM_GOOGLE_CLIENT_SECRET` 또는 `THINGPRISM_GITHUB_CLIENT_ID`, `THINGPRISM_GITHUB_CLIENT_SECRET`을 설정합니다(GitHub Enterprise Server는 `THINGPRISM_GITHUB_URL`도 설정). 이 계정으로 사용자가 자동 생성되지는 않습니다. 인증된 이메일이 기존 사용자와 같으면 첫 로그인 때 연결되고, 그 밖의 경우에는 비밀번호로 로그인한 뒤 오른쪽 위 「我的账户 → 第三方登录」(다른 로그인 방법)에서 연결하세요.
 
-선택 사항: 가입을 열 수 있습니다. 첫 관리자가 슈퍼 관리자입니다. 최초 설정 때, 그리고 이후 「设置 → 平台管理 → 注册与登录」에서 누가 가입할 수 있는지 고릅니다: 열지 않음(계정은 관리자가 만들고 멤버는 워크스페이스가 초대), 가입 링크가 있는 사람만, 또는 누구나(관리자 승인을 요구할 수 있음). 플랫폼 관리자는 「注册链接」에서 인원과 유효 기간을 제한한 가입 링크를 만들고, 「用户」에서 사용자를 승인·비활성화하거나 비밀번호를 재설정하며, 「工作区与功能」에서 워크스페이스마다 쓸 모듈과 멤버·플랫폼 계정 수 상한을 정합니다. 관리자에게는 워크스페이스의 소유자와 규모만 보이고 내용은 보이지 않습니다. 이메일 인증 코드로 주소를 확인하려면 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 메일 발송을 설정합니다. 이 메일 설정은 가입 코드, 승인 알림, 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 邮件服务」에서 설정한 메일 서버로 보냅니다. 유일한 슈퍼 관리자가 로그인할 수 없게 되면 `docker compose exec thingprism thingprism users reset-password <이메일> --stdin` 또는 `users set-role <이메일> superadmin`을 실행하세요.
+선택 사항: 가입을 열 수 있습니다. 첫 관리자가 슈퍼 관리자입니다. 최초 설정 때, 그리고 이후 「设置 → 注册与登录」에서 누가 가입할 수 있는지 고릅니다: 열지 않음(계정은 관리자가 만들고 멤버는 워크스페이스가 초대), 가입 링크가 있는 사람만, 또는 누구나(관리자 승인을 요구할 수 있음). 플랫폼 관리자는 「注册链接」에서 인원과 유효 기간을 제한한 가입 링크를 만들고, 「用户」에서 사용자를 승인·비활성화하거나 비밀번호를 재설정하며, 「工作区」에서 워크스페이스마다 쓸 기능과 멤버·계정 수 상한을 정합니다. 관리자에게는 워크스페이스의 소유자와 규모만 보이고 내용은 보이지 않습니다. 이메일 인증 코드로 주소를 확인하려면 `THINGPRISM_SMTP_HOST`, `THINGPRISM_SMTP_PORT`(기본 587), `THINGPRISM_SMTP_SECURITY`(기본 `starttls`, 또는 `ssl`, `none`), `THINGPRISM_SMTP_USERNAME`, `THINGPRISM_SMTP_PASSWORD`, `THINGPRISM_MAIL_FROM`으로 메일 발송을 설정합니다. 이 메일 설정은 가입 코드, 승인 알림, 테스트 메일에만 쓰입니다. 초대와 알림은 각 워크스페이스가 「设置 → 发信邮箱」에서 설정한 메일 서버로 보냅니다. 유일한 슈퍼 관리자가 로그인할 수 없게 되면 `docker compose exec thingprism thingprism users reset-password <이메일> --stdin` 또는 `users set-role <이메일> superadmin`을 실행하세요.
 
-### 다른 컴퓨터에서 실행 노드 실행
+### 0.0.x에서 업그레이드
 
-계정은 기본적으로 서버의 내장 실행 노드를 사용합니다. 일부 계정의 브라우저를 다른 컴퓨터에 두려면 '执行节点'(실행 노드) 페이지에서 노드를 추가하세요. 일회용 토큰과 실행 명령이 표시됩니다:
-
-```bash
-docker run -d --name thingprism-runner --restart unless-stopped -v thingprism-runner:/data mqttsnet/thingprism:latest thingprism runner --server https://thingprism.example.com --token tpr_...
-```
-
-실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 실행 노드는 서버와 함께 업그레이드하세요. 양쪽은 같은 프로토콜 버전만 받아들입니다.
+0.0.x는 다른 제품(콘텐츠 작성과 게시)이었습니다. 업그레이드한 뒤에도 사용자, 워크스페이스, 멤버, 초대, 메일 서버 설정은 남습니다. 작품, 소재, 플랫폼 계정, 게시 기록, 모델 설정은 데이터베이스를 자동으로 백업한 뒤 삭제됩니다(PostgreSQL은 먼저 직접 백업하세요). 이전 제품을 계속 쓰려면 이미지를 `mqttsnet/thingprism:0.0.9`로 고정하세요. 이미 업그레이드했다면 그 백업으로 0.0.9로 돌아갈 수 있습니다. 방법은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 ### 업그레이드
 
@@ -182,9 +175,9 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. 소재 파일과 브라우저 환경까지 백업하려면, 또는 PostgreSQL을 쓴다면 업그레이드 전에 `thingprism backup`을 실행하세요(아래 참고). `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 직전 릴리스(SQLite와 PostgreSQL)와 그 이전에 공개한 모든 이미지에서의 업그레이드를 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. PostgreSQL을 쓴다면 업그레이드 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
-**백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스, 소재 파일, 이 컴퓨터의 브라우저 환경, 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 이 파일로 저장된 비밀번호와 로그인 상태를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
+**백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스와 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 구독 계정의 로그인은 들어 있지 않습니다. 각 컴퓨터에만 있으므로 다른 컴퓨터로 옮기면 한 번 다시 로그인하세요. 이 파일로 저장된 키와 비밀번호를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
 
 ### 데스크톱 앱(macOS, Windows, Linux)
 
@@ -225,24 +218,23 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 설정, 데이터베이스, ID, 오류, 보안, 마이그레이션
 │       ├── modules/        # 도메인별 패키지: api, service, models, schemas
-│       ├── runner/         # 실행 노드: 계정 공간, 로그인, 공식 도구 실행
-│       ├── integrations/   # 브라우저, 플랫폼 연동, 프록시, 모델, 웹 읽기와 검색
+│       ├── runner/         # 컴퓨터에서 하는 일: 계정 공간, 로그인, 공식 도구 실행
+│       ├── integrations/   # AI 제공사(회사마다 폴더 하나), 프록시, 모델 프로토콜, 도구 설정, 메일
 │       └── migrations/     # Alembic(전진 전용)
 ├── contracts/              # 서버에서 생성한 OpenAPI 문서
 ├── e2e/                    # Docker 이미지 대상 Playwright 브라우저 테스트
-├── tools/mock-platforms/   # 개발과 테스트용 모의 플랫폼 페이지
 ├── deploy/
 │   ├── docker/             # 실행 이미지
 │   └── compose/            # 개인, 팀, 개발용 구성
 ├── docs/                   # 아키텍처 및 릴리스 문서(중국어)
-└── scripts/                # 버전 동기화, 스모크 테스트, 업그레이드 리허설, 브랜드 에셋
+└── scripts/                # 버전 동기화, 스모크 테스트, 업그레이드 리허설, 릴리스
 ```
 
 ## 문서
 
 | 문서 | 내용 |
 |------|------|
-| [아키텍처](docs/architecture.md) | 실행 형태, 프로세스, 실행 노드 프로토콜, 기술 스택, 로컬 검증 |
+| [아키텍처](docs/architecture.md) | 실행 형태, 모듈, 계정과 프록시의 경계, 보안, 기술 스택, 로컬 검증 |
 | [릴리스와 유지보수](docs/release-maintenance.md) | 이미지와 데스크톱 릴리스, 업그레이드, 백업, 복구 |
 
 문서는 중국어로 작성되어 있습니다. 기여 규칙은 [AGENTS.md](AGENTS.md)와 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
@@ -251,8 +243,8 @@ thingprism/
 
 | 버전 | 범위 | 상태 |
 |------|------|------|
-| 0.1 | 계정, 풀, 프록시, 작업, 대화, 게이트웨이, 스킬과 MCP, 사용량, 로그. macOS, Windows, Linux 데스크톱 앱과 Docker | 개발 중 |
-| 이후 | 내 컴퓨터를 조작하는 휴대폰 앱, 더 많은 제공사 | 예정 |
+| 0.1 | 계정, 풀, 프록시, 작업, 게이트웨이, 스킬과 MCP, 사용량, 로그. macOS, Windows, Linux 데스크톱 앱과 Docker | 현재 버전 |
+| 이후 | 제공사 사이트에서의 대화, 다른 컴퓨터의 계정 사용, 더 많은 제공사, 휴대폰으로 컴퓨터 조작 | 개발 중 |
 
 ## 사용과 라이선스
 

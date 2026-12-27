@@ -16,6 +16,7 @@ from thingprism.modules.mcp import models as mcp_models
 from thingprism.modules.notifications import models as notifications_models
 from thingprism.modules.pools import models as pools_models
 from thingprism.modules.proxies import models as proxies_models
+from thingprism.modules.sharing import models as sharing_models
 from thingprism.modules.toolkit import models as toolkit_models
 from thingprism.modules.updates import models as updates_models
 from thingprism.modules.usage import models as usage_models
@@ -35,6 +36,7 @@ __all__ = [
     "notifications_models",
     "pools_models",
     "proxies_models",
+    "sharing_models",
     "toolkit_models",
     "updates_models",
     "usage_models",

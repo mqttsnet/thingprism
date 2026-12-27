@@ -36,6 +36,9 @@ curl -fsS "http://127.0.0.1:${PORT}/w/anything" | grep -q '<div id="app">'
 curl -fsS "http://127.0.0.1:${PORT}/api/setup" | grep -q '"required":true'
 [ "$(docker exec "$NAME" id -u)" = "10001" ]
 docker exec "$NAME" test -s /data/setup-token
+# Nobody gets anywhere without a key: the gateway's addresses are there and refuse.
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/v1/models")" = 401 ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${PORT}/mcp" -H 'content-type: application/json' -d '{}')" = 401 ]
 docker exec "$NAME" test -f /data/thingprism.db
 
 docker rm -f "$NAME" >/dev/null

@@ -77,6 +77,26 @@ class Device(Timestamped, Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class DeviceCustomTool(Timestamped, Base):
+    """A tool its owner added by a command. See ``custom.py``."""
+
+    __tablename__ = "device_custom_tools"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    """Part of the provider id, ``custom:<id>``."""
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    command: Mapped[str] = mapped_column(String(1000))
+    home_variable: Mapped[str | None] = mapped_column(String(80))
+    path: Mapped[str] = mapped_column(String(1024), default="")
+    """Where the computer found the program."""
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class DevicePairing(Timestamped, Base):
     """A code shown on this computer for another one to connect with. Works once, for a short time."""
 

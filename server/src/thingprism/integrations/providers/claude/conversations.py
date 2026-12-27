@@ -27,6 +27,8 @@ ACTIVITIES = {
 
 
 class ClaudeConversations:
+    tells = frozenset({Activity.BUSY, Activity.IDLE, Activity.WAITING})
+
     def recent(self, call: ToolCall, limit: int) -> list[Conversation]:
         projects = call.homes.used / "projects"
         found: list[Conversation] = []

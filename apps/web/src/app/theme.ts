@@ -63,6 +63,15 @@ export const PRISM = {
   light: '#FFFFFF',
 } as const
 
+/** Lines and light on the overview's canvas, which cannot read CSS variables cheaply. */
+export const FLOW = {
+  /** A line that belongs to nobody. */
+  line: { light: '#8A92A8', dark: '#C9D0E4' },
+  refused: '#F0A63A',
+  light: '#FFFFFF',
+  ink: '#11142D',
+} as const
+
 /** From risky to clean, left to right on the scale of an address's quality. */
 export const QUALITY_SCALE = ['#E2574C', '#F0A63A', '#8CC152', '#1FA97A'] as const
 

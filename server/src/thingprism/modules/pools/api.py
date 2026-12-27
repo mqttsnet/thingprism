@@ -13,8 +13,6 @@ from .schemas import (
     PinIn,
     PoolCreate,
     PoolEventOut,
-    PoolGrantIn,
-    PoolGrantOut,
     PoolMemberIn,
     PoolOut,
     PoolSettings,
@@ -86,16 +84,3 @@ def list_pool_events(pool_id: uuid.UUID, ctx: Reader, session: DB) -> list[PoolE
 def revert_pool_event(pool_id: uuid.UUID, event_id: uuid.UUID, ctx: Manager, session: DB) -> PoolOut:
     """Go back to the account the switch left. It is pinned, so that it stays."""
     return service.revert(session, ctx, pool_id, event_id)
-
-
-@router.get("/pool-grants", operation_id="listPoolGrants")
-def list_pool_grants(ctx: Manager, session: DB) -> list[PoolGrantOut]:
-    """Who may use which pool. Owners and admins may use all and are not listed."""
-    return service.list_grants(session, ctx)
-
-
-@router.put("/pools/{pool_id}/grants", operation_id="setPoolGrants")
-def set_pool_grants(
-    pool_id: uuid.UUID, data: list[PoolGrantIn], ctx: Manager, session: DB
-) -> list[PoolGrantOut]:
-    return service.set_grants(session, ctx, pool_id, data)

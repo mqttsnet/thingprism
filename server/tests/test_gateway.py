@@ -509,6 +509,57 @@ def test_a_service_without_a_list_may_know_any_model(desk: Desk) -> None:
     assert host == "relay.example" and json.loads(request.content)["model"] == "house-model"
 
 
+def _custom(desk: Desk, *hosts: str) -> list[uuid.UUID]:
+    return [desk.account("custom", base_url=f"https://{host}/v1") for host in hosts]
+
+
+def test_an_account_without_a_list_steps_in(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One service lists its models, the other has no list. When the first one cannot answer, the other
+    may, and must not sit idle."""
+    monkeypatch.setitem(MODELS, "one.example", ["house-model"])
+    first, second = _custom(desk, "one.example", "two.example")
+    desk.read_lists()
+    key = desk.app()["key"]
+    assert desk.ask(key, model="house-model").status_code == 200 and desk.vendors.hosts == ["one.example"]
+    desk.vendors.script("one.example", Script(body={"error": {"message": "Rate limit"}}, status=429))
+    answer = desk.ask(key, model="house-model")
+    assert answer.status_code == 200 and desk.vendors.hosts[1:] == ["one.example", "two.example"]
+    assert [step["account_id"] for step in desk.requests()[0]["route"]] == [str(first), str(second)]
+
+
+def test_the_first_reason_is_told_when_the_others_do_not_know_the_model(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(MODELS, "one.example", ["house-model"])
+    _custom(desk, "one.example", "two.example", "three.example")
+    desk.read_lists()
+    unknown = {"error": {"message": "The model does not exist", "code": "model_not_found"}}
+    limit = Script(body={"error": {"message": "Rate limit"}}, status=429, headers={"retry-after": "60"})
+    desk.vendors.script("one.example", limit)
+    for host in ("two.example", "three.example"):
+        desk.vendors.script(host, Script(body=unknown, status=404))
+    answer = desk.ask(desk.app()["key"], model="house-model")
+    assert desk.vendors.hosts == ["one.example", "two.example", "three.example"]
+    assert answer.status_code == 429 and answer.json()["error"]["code"] == "upstream_rate_limited"
+    # With nobody else to ask, "no such model" is the answer.
+    desk.vendors.script("two.example", Script(body=unknown, status=404))
+    desk.vendors.script("three.example", Script(body=unknown, status=404))
+    assert desk.ask(desk.app()["key"], model="another-model").status_code == 404
+
+
+def test_a_conversation_does_not_go_to_an_unrelated_vendor(desk: Desk) -> None:
+    """A key of another vendor was just added and its list is not read yet: it could only refuse."""
+    desk.account("openai")
+    desk.read_lists()
+    desk.account("deepseek")
+    desk.vendors.script(OPENAI, Script(body={"error": {"message": "Rate limit"}}, status=429))
+    answer = desk.ask(desk.app()["key"])
+    assert answer.status_code == 429 and desk.vendors.hosts == [OPENAI]
+    # A second key of the same vendor is another matter: the first one rests now, and this one answers.
+    desk.account("openai")
+    assert desk.ask(desk.app()["key"]).status_code == 200
+
+
 def test_a_list_that_cannot_be_read_leaves_the_last_one(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
     account = desk.account("openai")
     desk.read_lists()

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, String
+from sqlalchemy import JSON, Enum, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped
@@ -66,6 +66,8 @@ class Invitation(Timestamped, Base):
     token_digest: Mapped[str] = mapped_column(String(64), unique=True)
     email: Mapped[str | None] = mapped_column(String(254))
     note: Mapped[str] = mapped_column(String(80), default="")
+    shares: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    """What they are given when they join (``sharing.schemas.ShareRef``)."""
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     expires_at: Mapped[datetime]
     accepted_at: Mapped[datetime | None]

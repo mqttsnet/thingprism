@@ -18,9 +18,11 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountStatus
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
+from thingprism.modules.folders import service as folders
 from thingprism.modules.pools import service as pools
 from thingprism.runner.protocol import Kind, RunState
 
+from . import counting, watching
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import Switching
@@ -61,15 +63,23 @@ def _tell(row: Instance, name: str, text: str, why: Reason | None = None) -> Non
     )
 
 
-def _opened(row: Instance, run: InstanceRun, now: RunState) -> None:
+def _opened(session: Session, row: Instance, run: InstanceRun, now: RunState) -> None:
     run.pid, run.process_started_at = now.pid, now.process_started_at
     run.started_at = now.started_at
     run.conversation_id = now.conversation_id or run.conversation_id
-    row.run_id, row.state = run.id, "running"
+    row.run_id, row.state, row.activity = run.id, "running", now.activity.value
     row.state_reason = now.reason.model_dump() if now.reason else None
     row.active_account_id, row.verified = run.account_id, now.verified
     row.conversation_id = now.conversation_id
     row.started_at = row.last_used_at = now.started_at
+    row.working_dir, row.temporary_told_at = now.working_dir or row.working_dir, None
+    if row.remember and row.device_id is not None:
+        row.remember = False
+        if not row.temporary:
+            folders.remember_opened(
+                session, row.device_id, row.working_dir, row.provider,
+                account_id=row.account_id, pool_id=row.pool_id,
+            )  # fmt: skip
 
 
 @devices.on_result(Kind.LAUNCH)
@@ -87,7 +97,7 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
         if row.run_id != run.id or row.state not in ("launching", "failed"):
             return
         run.ended_at = run.end_code = None
-        _opened(row, run, RunState.model_validate(result["run"]))
+        _opened(session, row, run, RunState.model_validate(result["run"]))
         _tell(row, "instance.start", f"「{row.name}」打开了")
         return
     why = _why(result) or reason("computer_error")
@@ -127,16 +137,17 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
             started_by=run.started_by,
         )
         session.add(again)
-        _opened(row, again, now)
+        _opened(session, row, again, now)
         undone = reason("switch_undone")
         row.state_reason = undone.model_dump()
         _tell(row, "instance.switch", "", undone)
         _signed_out(session, run.account_id, why)
         return
-    _opened(row, run, now)
+    _opened(session, row, run, now)
     if plan.rebind:
         row.pool_id = plan.pool_id
         row.account_id = None if plan.pool_id is not None else plan.account_id
+    watching.switched(session, row, from_account, plan.reason)
     _tell(row, "instance.switch", f"「{row.name}」换好了账号")
     if row.pool_id is not None:
         pools.record_switch(
@@ -254,7 +265,9 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     if now.state == "unknown":
         row.state, row.state_reason = "unknown", told
         return
-    row.state = "waiting" if now.activity == "waiting" else "running"
+    if row.activity == "busy" and now.activity != "busy":
+        counting.read_now(session, row)  # an answer is finished, and its tokens are in the tool's file
+    row.state, row.activity = "waiting" if now.activity == "waiting" else "running", now.activity.value
     row.conversation_id = now.conversation_id or row.conversation_id
     row.last_used_at = utcnow()
     row.verified = now.verified

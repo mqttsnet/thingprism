@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAccounts } from '@/features/accounts/api'
 import { traceLog } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -13,6 +14,10 @@ import RouteSteps from './RouteSteps.vue'
 /** 请求记录: when, who, which model, whose key answered. Never what was said. */
 defineProps<{ now: Date }>()
 const requests = useGatewayRequests()
+const accounts = useAccounts()
+
+/** Two keys of one vendor look the same; their names tell them apart. */
+const stepsOf = (r: GatewayRequest) => r.route.map((step) => ({ ...step, name: accounts.byId.value.get(step.account_id ?? '')?.name }))
 
 const FAILED_FROM = 400
 const failed = (r: GatewayRequest) => r.status >= FAILED_FROM
@@ -42,7 +47,7 @@ const why = (r: GatewayRequest) => reasonText(r.note) || (failed(r) ? t('gateway
               {{ r.model }}
               <div v-if="why(r)" class="tp-sub" :class="{ 'tp-warn': failed(r) }">{{ why(r) }}</div>
             </td>
-            <td><RouteSteps :steps="r.route" /></td>
+            <td><RouteSteps :steps="stepsOf(r)" /></td>
             <td class="col-low tp-sub tp-number">{{ r.tokens ? formatTokens(r.tokens.total) : t('common.unknown') }}</td>
             <td class="col-low tp-sub tp-number cell-nowrap">{{ elapsedText(r.duration_ms) }}</td>
           </tr>

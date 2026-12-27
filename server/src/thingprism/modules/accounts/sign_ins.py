@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
-from thingprism.core.errors import AppError, BadGateway, Conflict, NotFound
+from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
@@ -38,6 +38,7 @@ from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -85,8 +86,11 @@ def start(
         raise AppError("请填写服务地址", code="base_url_missing")
     if data.pool_id is not None:
         pools().check(session, ctx.workspace_id, data.pool_id, found.id)
-    old = service.get(session, ctx.workspace_id, data.account_id) if data.account_id else None
-    _check_right(session, ctx, found, data.method, old)
+    old = service.get(session, ctx, data.account_id) if data.account_id else None
+    if data.seat_id is not None:
+        old = _seat(session, ctx, found, data.seat_id) or old
+    else:
+        _check_right(session, ctx, found, data.method, old)
     name = found.descriptor.name
     with trace(
         "sign_in.start", f"登录 {name}", params={"name": name}, workspace_id=ctx.workspace_id, lasting=True
@@ -101,6 +105,7 @@ def start(
             provider=found.id,
             method=data.method.value,
             pool_id=data.pool_id,
+            seat_plan_id=data.seat_id,
             state=SignInState.STARTING.value,
             trace_id=t.id,
             started_by=ctx.user.id,
@@ -128,9 +133,20 @@ def _check_right(
 ) -> None:
     """Whoever may use accounts may sign one in again. Everything else changes what the workspace has: a
     new account, another login of one, another API key in place of the one that is there."""
-    again = old is not None and any(r.provider == found.id for r in service.logins(session, old))
+    again = old is not None and any(r.provider == found.id for r in service.logins(session, old, ctx))
     if not again or method == LoginMethod.API_KEY:
         service.require_manage(ctx)
+
+
+def _seat(session: Session, ctx: WorkspaceContext, found: Provider, plan_id: uuid.UUID) -> Account | None:
+    """The login this member already has with their seat. Raises unless the seat is theirs."""
+    seat = sharing.seat_of(session, ctx.workspace_id, ctx.user.id, plan_id)
+    if seat is None:
+        raise Forbidden("这个席位没有给你", code="seat_not_yours")
+    plan = sharing.seat_plan(session, ctx.workspace_id, plan_id)
+    if service.vendor_of(plan.provider) != found.descriptor.vendor_id:
+        raise Conflict("这个席位是另一家的", code="seat_other_vendor")
+    return service.get(session, ctx, seat.account_id) if seat.account_id is not None else None
 
 
 def _account(
@@ -140,11 +156,14 @@ def _account(
     device_id = None
     if found.descriptor.kind != ProviderKind.API and data.method != LoginMethod.WINDOW:
         device_id = _device(session, ctx, data.device_id or (old.device_id if old else None))
-    row = None
+    row, belongs_to = None, old
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
             raise Conflict("这个账号是另一家的，不能加这种登录", code="sign_in_other_vendor")
-        row = next((r for r in service.logins(session, old) if r.provider == found.id), None)
+        row = next((r for r in service.logins(session, old, ctx) if r.provider == found.id), None)
+        if row is None and any(r.provider == found.id for r in service.logins(session, old)):
+            # Somebody else has such a login of it, which this member knows nothing of. Theirs stands alone.
+            belongs_to = None
     if data.method == LoginMethod.EXISTING:
         _only_one_uses_the_original(session, ctx, found, device_id, row)
     if row is None:
@@ -158,7 +177,7 @@ def _account(
             proxy_id=service.chosen_proxy(session, ctx.workspace_id, data),
             device_id=device_id,
             draft=True,
-            belongs_to=old,
+            belongs_to=belongs_to,
         )
     if row.device_id is not None and row.device_id != device_id:
         service.note_environment([row], "env_device_changed")
@@ -195,6 +214,8 @@ def _only_one_uses_the_original(
             Account.draft.is_(False),
         )
     )
+    if other is not None and other.owner_id not in (None, ctx.user.id):
+        raise Conflict("这台电脑上现有的登录是别人在用", code="existing_of_somebody_else")
     if other is not None and other is not row:
         raise Conflict(
             f"这台电脑上现有的登录已经是「{other.name}」", code="existing_in_use", params={"name": other.name}
@@ -298,14 +319,14 @@ def add_key(
         box,
         outbound=outbound,
     )
-    row = service.get(session, ctx.workspace_id, out.account_id)
+    row = service.get(session, ctx, out.account_id)
     if out.state != SignInState.DONE:
         service.remove(session, row)
         error = BadGateway.because(out.message or reason("needs_login"))
         error.trace_id = out.trace_id
         raise error
     row.tags, row.note = list(data.tags), data.note
-    return service.account_out(session, row)
+    return service.account_out(session, ctx, row)
 
 
 def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Outbound) -> None:
@@ -326,7 +347,7 @@ def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Out
 
 def get(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID) -> SignIn:
     row = session.get(SignIn, sign_in_id)
-    if row is None or row.workspace_id != ctx.workspace_id:
+    if row is None or row.workspace_id != ctx.workspace_id or row.started_by not in (None, ctx.user.id):
         raise NotFound("这次登录不存在", code="sign_in_gone")
     return row
 
@@ -465,9 +486,16 @@ def _done(
         row.identity_hint = identity.hint or row.identity_hint
         row.email = identity.email or row.email
         row.plan = identity.plan or row.plan
+    if row.kind != ProviderKind.API and row.owner_id is None:
+        row.owner_id = sign_in.started_by  # from before accounts had owners
     service.set_status(session, row, AccountStatus.OK)
     if first:
         message = service.joined(session, ctx, row, pool_id=sign_in.pool_id)
+    if sign_in.seat_plan_id is not None and sign_in.started_by is not None:
+        # Taken back meanwhile: then there is no seat any more, and the login goes with the next look.
+        seat = sharing.seat_of(session, row.workspace_id, sign_in.started_by, sign_in.seat_plan_id)
+        if seat is not None:
+            seat.account_id = seat.account_id or row.id
     audit.record(
         session,
         ctx,
@@ -479,6 +507,7 @@ def _done(
         account_id=row.id,
         proxy_id=row.proxy_id,
         details={"provider": row.provider, "method": sign_in.method},
+        private_to=row.owner_id,
     )
     _finish(sign_in, SignInState.DONE, message)
 
@@ -492,6 +521,7 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
             Account.workspace_id == row.workspace_id,
             Account.provider == row.provider,
             Account.identity_key == identity.key,
+            Account.owner_id.is_not_distinct_from(row.owner_id),
             Account.device_id == row.device_id,
             Account.id != row.id,
             Account.draft.is_(False),

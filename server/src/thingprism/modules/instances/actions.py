@@ -23,7 +23,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind, SwitchSpec
 
-from . import starting, windows
+from . import starting, watching, windows
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import InstanceUpdate, SwitchIn, Switching
@@ -60,12 +60,19 @@ def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str
     changed = session.scalars(
         update(Instance)
         .where(Instance.id == row.id, Instance.revision == seen, Instance.state.in_(allowed))
-        .values(revision=seen + 1, state=state, state_reason=None, trace_id=current_trace_id())
+        .values(
+            revision=seen + 1,
+            state=state,
+            state_since=utcnow(),
+            state_reason=None,
+            trace_id=current_trace_id(),
+        )
         .returning(Instance.id)
     ).all()
     if not changed:
         raise Conflict.because(reason("window_busy"))
     session.refresh(row)
+    watching.tell(session, row)
 
 
 def _act(session: Session, row: Instance, name: str, text: str, do: Callable[[Trace], None]) -> None:

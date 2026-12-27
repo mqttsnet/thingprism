@@ -9,6 +9,7 @@ import IconButton from '@/shared/ui/IconButton.vue'
 
 import { pageLabel, type NavPage } from '../navigation'
 import { shellBanners, shellHeader } from '../shell'
+import LiveSign from '../shell/LiveSign.vue'
 import { useWorkspace } from '../useWorkspace'
 import { isTabRoot, MORE_ROUTE, phoneTabs, tabOf } from './tabs'
 
@@ -68,6 +69,7 @@ watch(() => route.fullPath, () => requestAnimationFrame(onScroll))
     </header>
 
     <main class="page">
+      <LiveSign />
       <template v-if="workspace">
         <component :is="part.component" v-for="part in shellBanners" :key="part.id" :workspace-id="workspaceId" />
         <div :key="current" class="view"><RouterView /></div>

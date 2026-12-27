@@ -24,6 +24,8 @@ class UsageReport(BaseModel):
     project: str = ""
     conversation_id: str = ""
     at: datetime
+    duration_ms: int | None = Field(default=None, ge=0)
+    """How long the answer was being made: from ``at`` on for the gateway, until ``at`` for a tool."""
     tokens: TokenCount | None = None
     """``None``: the provider reported none. Never an estimate."""
     raw: dict[str, Any] | None = None
@@ -77,3 +79,9 @@ class MemberUsage(BaseModel):
     user_id: uuid.UUID
     tokens: int
     """This calendar month (UTC), input and output, cache included."""
+
+
+class UsageSettingsIO(BaseModel):
+    member_tokens: int | None = Field(default=None, ge=1)
+    """What each member may use in a month, unless they have a limit of their own. ``None``: no limit."""
+    at_limit: Literal["stop", "tell"] = "stop"

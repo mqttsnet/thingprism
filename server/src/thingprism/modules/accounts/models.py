@@ -26,6 +26,10 @@ class Account(Timestamped, Base):
     identity_id: Mapped[uuid.UUID] = mapped_column(index=True)
     """The first login's own ID. ``name``, ``tags``, ``note``, the proxy, the region and the one-time
     code belong to the whole account and are the same in all of its rows (``service.shared``)."""
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    """Whose login it is: a subscription belongs to the person who signed it in, and nobody else sees or
+    uses it, whatever their role. ``None``: the workspace's, as every API key is. It goes with its owner;
+    without one it would suddenly belong to everybody."""
     draft: Mapped[bool] = mapped_column(default=False)
     """Made for a sign-in that has not succeeded yet: in no list, and removed when it is given up."""
     provider: Mapped[str] = mapped_column(String(40))
@@ -172,6 +176,8 @@ class SignIn(Timestamped, Base):
     method: Mapped[str] = mapped_column(String(16))
     pool_id: Mapped[uuid.UUID | None]
     """The pool the account joins once it is signed in."""
+    seat_plan_id: Mapped[uuid.UUID | None]
+    """The seat of the team this is for."""
     state: Mapped[str] = mapped_column(String(16), default="starting", index=True)
     url: Mapped[str | None] = mapped_column(String(4096))
     user_code: Mapped[str | None] = mapped_column(String(40))

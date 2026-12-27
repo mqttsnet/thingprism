@@ -41,7 +41,8 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[InstanceOut]:
         select(Instance).where(Instance.workspace_id == ctx.workspace_id).order_by(Instance.created_at)
     )
     visible = [row for row in rows if row.device_id is None or row.device_id in usable]
-    return [showing.out(row, known, usable, now) for row in visible]
+    goes = showing.until(session, visible)
+    return [showing.out(row, known, usable, now, goes.get(row.id)) for row in visible]
 
 
 def get(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
@@ -63,7 +64,8 @@ def mine(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Ins
 
 def read(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> InstanceOut:
     row = get(session, ctx, instance_id)
-    return showing.out(row, _devices(session, ctx.workspace_id), devices.usable_by(session, ctx), utcnow())
+    known, usable = _devices(session, ctx.workspace_id), devices.usable_by(session, ctx)
+    return showing.out(row, known, usable, utcnow(), showing.until(session, [row]).get(row.id))
 
 
 def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Instance:
@@ -139,6 +141,8 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
     else:
         given.pop("account_id", None)
         given.pop("pool_id", None)
+    if row.temporary and data.working_dir is not None:
+        raise Conflict.because(reason("window_is_temporary"))
     if data.open_mode is not None:
         provider = registry.get(row.provider)
         if provider is None or data.open_mode not in provider.open_modes:
@@ -165,10 +169,11 @@ def duplicate(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -
             **{
                 name: getattr(row, name)
                 for name in (
-                    "provider", "device_id", "account_id", "pool_id", "working_dir", "open_mode",
+                    "provider", "device_id", "account_id", "pool_id", "temporary", "open_mode",
                     "copy_from", "proxy_id", "args", "terminal", "share",
                 )
             },
+            "working_dir": "" if row.temporary else row.working_dir,
         }
     )  # fmt: skip
     return create(session, ctx, data)
@@ -180,6 +185,8 @@ def delete(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> N
         raise Conflict.because(reason("window_is_open"))
     if row.device_id is not None:
         devices.send(session, row.device_id, Kind.FORGET_WINDOW, {"instance_id": str(row.id)}, None)
+        if row.temporary:
+            devices.send(session, row.device_id, Kind.FORGET_FOLDER, {"instance_id": str(row.id)}, None)
     record(session, ctx, "instance.deleted", row)
     session.delete(row)
     session.flush()

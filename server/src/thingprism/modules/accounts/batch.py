@@ -44,7 +44,7 @@ def run(
     for account_id in dict.fromkeys(data.ids):
         try:
             with session.begin_nested():
-                _apply(session, ctx, service.get(session, ctx.workspace_id, account_id), data, box, outbound)
+                _apply(session, ctx, service.get(session, ctx, account_id), data, box, outbound)
         except AppError as exc:
             skipped.append(Skipped(id=account_id, reason=as_reason(exc)))
         else:
@@ -146,7 +146,9 @@ def import_text(session: Session, ctx: WorkspaceContext, text: str, box: SecretB
     session.flush()
     if created:
         audit.record(session, ctx, "account.imported", target_type="account", details={"count": len(created)})
-    return AccountImportResult(created=[service.account_out(session, a) for a in created], skipped=skipped)
+    return AccountImportResult(
+        created=[service.account_out(session, ctx, a) for a in created], skipped=skipped
+    )
 
 
 def export(session: Session, ctx: WorkspaceContext) -> str:

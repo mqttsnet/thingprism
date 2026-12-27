@@ -8,12 +8,15 @@ import NoticeHost from '@/shared/ui/NoticeHost.vue'
 import ToastHost from '@/shared/ui/ToastHost.vue'
 
 import DownloadNotice from './downloads/DownloadNotice.vue'
+import { useLanguage } from './language'
 import { useLook } from './look'
 import { CORNER_SCALE } from './look/options'
 import { themeOverrides } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
 
 const look = useLook()
+// The language chosen on any device is applied as soon as somebody is signed in, on every page.
+useLanguage()
 
 /** Naive UI writes its own sizes into the page, so it is told how large and how round. */
 const overrides = computed(() =>

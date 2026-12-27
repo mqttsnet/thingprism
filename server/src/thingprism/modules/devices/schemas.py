@@ -119,3 +119,26 @@ class CommandInfo(BaseModel):
     state: Literal["queued", "sent", "done", "failed", "expired"]
     result: dict[str, Any] | None = None
     reason: Reason | None = None
+
+
+class CustomToolIn(BaseModel):
+    """Any program that runs in a terminal. Do not put a key into the command: everybody who may use the
+    computer sees it."""
+
+    name: str = Field(min_length=1, max_length=40)
+    command: str = Field(min_length=1, max_length=1000)
+    """A program name or a whole path, and fixed arguments. It is not a shell line."""
+    home_variable: str | None = Field(default=None, max_length=80)
+    """The environment variable that tells the tool where to keep its things. With it every account has
+    a directory of its own; without it there can be one account."""
+
+
+class CustomToolOut(BaseModel):
+    id: uuid.UUID
+    provider: str
+    device_id: uuid.UUID
+    name: str
+    command: str
+    home_variable: str | None
+    path: str
+    """Where the program was found."""

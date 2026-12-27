@@ -8,80 +8,80 @@ import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { usable } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
 import { useVendors } from '@/features/accounts/vendors'
-import { useInstances } from '@/features/instances/api'
-import { isLive } from '@/features/instances/state'
 import { useLaunch } from '@/features/instances/useLaunch'
+import { useWindowForm } from '@/features/instances/windowForm'
 import { usePools } from '@/features/pools/api'
 import { useUsage, type Days } from '@/features/usage/api'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
-import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
-import StatLink from '@/shared/ui/StatLink.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { accountBands, poolBands, type Band } from '../bands'
-import AttentionList from '../components/AttentionList.vue'
-import SpectrumPanel from '../components/SpectrumPanel.vue'
+import { minuteOf, nowOf, shownSources, todayOf } from '../activity'
+import FlowPanel from '../components/FlowPanel.vue'
+import KeyNumbers from '../components/KeyNumbers.vue'
+import TodayPanel from '../components/TodayPanel.vue'
+import { accountRows, poolRows, type Row } from '../rows'
+import { comparison } from '../statistics'
+import { useActivity } from '../useActivity'
+import { useMinute } from '../useMinute'
 
-/** What all accounts have left, and what waits for the user. */
+/** 总览: the numbers of today, who uses which account at this moment, and how the day has been. */
+const MOST_SOURCES = 6
+const NOTHING = nowOf({ sources: [], minute_tokens: 0, today: { tokens: 0, requests: 0 } }, 0)
+
 const router = useRouter()
 const workspaceId = useWorkspaceId()
 const preferences = usePreferences()
 const accounts = useAccounts()
 const pools = usePools()
-const instances = useInstances()
 const usage = useUsage(ref<Days>(1))
-const { context, now, proxies } = useAccountContext()
+const { context, now: clock, proxies } = useAccountContext()
 const { providerById } = useVendors()
 const api = useAccountApi()
 const signIn = useSignInFlow()
+const windowForm = useWindowForm()
 const { launchAccount, launchPool } = useLaunch()
 
+const panel = ref<InstanceType<typeof FlowPanel> | null>(null)
+const activity = useActivity((event) => panel.value?.hear(event))
+const { at, samples } = useMinute(activity.now)
+const now = computed(() => activity.now.value ?? NOTHING)
+const today = computed(() => todayOf(now.value))
+/** Heard of since the usage was asked for, which the hour that runs does not have yet. */
+const extra = computed(() => now.value.answers.filter((a) => a.at > usage.dataUpdatedAt.value).reduce((sum, a) => sum + a.tokens, 0))
+
 const list = computed(() => accounts.data.value ?? [])
-const bands = computed(() =>
-  preferences.overviewBy === 'pool' ? poolBands(pools.data.value ?? [], list.value, context.value) : accountBands(list.value, context.value),
+const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
+const sources = computed(() => shownSources(now.value.sources, MOST_SOURCES))
+const rows = computed<Row[]>(() =>
+  preferences.overviewBy === 'pool'
+    ? poolRows(list.value, accounts.byId.value, pools.data.value ?? [], sources.value, context.value)
+    : accountRows(list.value, pools.data.value ?? [], sources.value, context.value),
 )
-const page = (name: string) => ({ name, params: { workspaceId: workspaceId.value } })
-/** A number leads somewhere only if this workspace has that page. */
-const link = (name: string) => (router.hasRoute(name) ? page(name) : undefined)
-const stats = computed(() => [
-  { label: t('overview.accounts'), value: list.value.length, to: link('accounts') },
-  { label: t('overview.available'), value: list.value.filter((a) => usable(a, context.value)).length, to: link('accounts') },
-  { label: t('overview.running'), value: instances.data.value?.filter(isLive).length, to: link('instances') },
-  { label: t('overview.tokensToday'), value: usage.data.value && formatTokens(usage.data.value.total.total), to: link('usage') },
-])
+const hidden = computed(() => (preferences.overviewBy === 'account' ? on.value.length - rows.value.length : 0))
+const page = (name: string, query?: Record<string, string>) => ({ name, params: { workspaceId: workspaceId.value }, query })
 
 const refreshing = ref(false)
-const pulse = ref(0)
-
 async function refresh() {
   refreshing.value = true
-  pulse.value += 1
   await attempt(api.batch({ ids: list.value.map((a) => a.id), action: 'refresh' }), t('common.failed'))
   refreshing.value = false
 }
 
-function open(band: Band) {
-  if (band.kind === 'pool') void router.push({ ...page('pools'), query: { id: band.pool.id } })
-  else void router.push({ ...page('accounts'), query: { id: band.account.id } })
-}
-
-function act(band: Band) {
-  if (band.kind === 'pool') return launchPool(band.pool)
-  const { account, state } = band
+function act(row: Row) {
+  if (row.kind === 'pool') return launchPool(row.pool)
+  const { account, state } = row
   if (state.code === 'needs_login') {
     return signIn.open({ kind: 'login', account, use: providerById.value.get(account.provider)?.use ?? 'work' })
   }
-  if (state.code === 'proxy_down' || state.code === 'exit_changed') {
-    return router.push({ ...page('proxies'), query: { id: account.proxy_id! } })
-  }
+  if (row.stuck) return router.push(page('proxies', { id: account.proxy_id! }))
   return launchAccount(account)
 }
 </script>
@@ -89,7 +89,7 @@ function act(band: Band) {
 <template>
   <PageHead :title="t('overview.title')">
     <span v-if="list.length" class="tp-sub">
-      {{ refreshing ? t('overview.refreshing') : t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), now) }) }}
+      {{ refreshing ? t('overview.refreshing') : t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), clock) }) }}
     </span>
     <IconButton v-if="list.length" icon="refresh" :label="t('overview.refreshAll')" :loading="refreshing" @click="refresh" />
   </PageHead>
@@ -98,42 +98,129 @@ function act(band: Band) {
       <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
     </EmptyState>
     <div v-else class="tp-scroll page">
-      <div class="stats">
-        <StatLink v-for="stat in stats" :key="stat.label" :value="stat.value" :label="stat.label" :to="stat.to" />
-        <span class="tp-spacer" />
+      <KeyNumbers
+        :tokens="today.tokens"
+        :requests="today.requests"
+        :compared="comparison(today.tokens, usage.data.value?.before ?? null)"
+        :minute="minuteOf(now, at)"
+        :samples="samples"
+        :usable="on.filter((a) => usable(a, context)).length"
+        :accounts="on.length"
+      />
+      <div class="heads tp-sub">
+        <span>{{ t('overview.using') }}</span>
+        <span class="legend" aria-hidden="true"><i class="request" />{{ t('overview.request') }}<i class="answer" />{{ t('overview.answer') }}</span>
         <Segmented
           v-model="preferences.overviewBy"
+          class="by"
           :label="t('overview.by')"
           :options="[
-            { value: 'pool', label: t('overview.byPool') },
             { value: 'account', label: t('overview.byAccount') },
+            { value: 'pool', label: t('overview.byPool') },
           ]"
         />
       </div>
-      <SpectrumPanel :key="preferences.overviewBy" :bands="bands" :pulse="pulse" @open="open" @act="act" />
-      <AttentionList :accounts="list" :proxies="proxies.data.value ?? []" :now="now" />
+      <FlowPanel ref="panel" :now="now" :at="at" :sources="sources" :rows="rows" :proxies="proxies.byId.value" :context="context" @act="act">
+        <template #nothing>
+          <div class="nothing">
+            <p class="tp-sub">{{ t(activity.isError.value ? 'overview.unknownNow' : 'overview.nobody') }}</p>
+            <UiButton icon="plus" @click="windowForm.create()">{{ t('windows.create') }}</UiButton>
+          </div>
+        </template>
+        <template #more>
+          <li v-if="hidden > 0" class="more"><RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink></li>
+        </template>
+      </FlowPanel>
+      <TodayPanel :usage="usage.data.value" :extra="extra" :accounts="on" :now="clock" />
     </div>
   </AsyncState>
 </template>
 
 <style scoped>
 .page {
+  --flow-columns: 200px minmax(0, 1fr) minmax(330px, 43%);
+
   display: flex;
   flex-direction: column;
 }
 
-.stats {
-  display: flex;
+.heads {
+  display: grid;
   flex: none;
-  flex-wrap: wrap;
+  grid-template-columns: var(--flow-columns);
   align-items: center;
-  gap: 8px 34px;
-  margin: 14px 0 4px;
+  margin-top: 12px;
+}
+
+.by {
+  justify-self: end;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.legend i {
+  height: 3px;
+}
+
+.request {
+  width: 22px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--tp-text-muted));
+}
+
+.answer {
+  width: 20px;
+  margin-left: 12px;
+  background: radial-gradient(circle, var(--tp-text-muted) 1.4px, transparent 1.7px) 0 50% / 6px 3px;
+}
+
+.nothing {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.more {
+  height: 26px;
+  margin-left: 31px;
+}
+
+.more a {
+  text-decoration: none;
+}
+
+.more a:hover {
+  color: var(--tp-text);
+}
+
+@container page (max-width: 68rem) {
+  .page {
+    --flow-columns: 170px minmax(0, 1fr) minmax(280px, 46%);
+  }
+}
+
+@container page (max-width: 54rem) {
+  .heads {
+    grid-template-columns: 1fr auto;
+  }
+
+  .legend {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
-  .stats {
-    gap: 12px 24px;
+  .heads {
+    grid-template-columns: 1fr auto;
+  }
+
+  .legend {
+    display: none;
   }
 }
 </style>

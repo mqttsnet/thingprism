@@ -22,6 +22,8 @@ class UsageRecord(Base):
         Index("uq_usage_records_key", "workspace_id", "source", "provider", "external_id", unique=True),
         Index("ix_usage_records_workspace_id_response_id", "workspace_id", "response_id"),
         Index("ix_usage_records_workspace_id_slot", "workspace_id", "slot"),
+        # A member's month is added up before every request of theirs.
+        Index("ix_usage_records_workspace_id_user_id_slot", "workspace_id", "user_id", "slot"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -47,6 +49,9 @@ class UsageRecord(Base):
     slot: Mapped[int]
     """The quarter of an hour ``at`` falls in, counted from 1970. Every time zone's day starts at a
     quarter, so days can be put together in whatever zone the reader is in."""
+    duration_ms: Mapped[int | None] = mapped_column(BigInteger)
+    """How long the answer was being made: from ``at`` on for the gateway, until ``at`` for a tool, which
+    notes an answer when it is there. ``None``: nobody knows."""
     known: Mapped[bool] = mapped_column(default=True)
     """False when the provider reported no usage: the request counts, its tokens stay unknown."""
     input: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -58,3 +63,33 @@ class UsageRecord(Base):
     raw: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     """The provider's own usage object, so that a wrong rule can be corrected by counting again."""
     recorded_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class UsageSettings(Base):
+    """What a workspace gives each of its members. No row: as much as they want."""
+
+    __tablename__ = "usage_settings"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    member_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    """Tokens per member and month; ``None``: no limit."""
+    at_limit: Mapped[str] = mapped_column(String(8), default="stop")
+    """``stop`` until the next month, or only ``tell``."""
+
+
+class MemberLimit(Base):
+    """A member's own limit, and what they were told about it this month."""
+
+    __tablename__ = "member_limits"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    own: Mapped[bool] = mapped_column(default=False)
+    """False: the workspace's limit applies, and the row only remembers what was told."""
+    tokens: Mapped[int | None] = mapped_column(BigInteger)
+    told_month: Mapped[str | None] = mapped_column(String(7))
+    told_percent: Mapped[int] = mapped_column(default=0)

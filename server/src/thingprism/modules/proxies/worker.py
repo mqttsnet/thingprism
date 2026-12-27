@@ -119,6 +119,10 @@ class ProxyMonitor:
             with self._lock:
                 self._running.pop(task.proxy_id, None)
 
+    def look(self, endpoint: ProxyEndpoint) -> CheckResult:
+        """Where a proxy that is not saved yet comes out. Waits for the answer."""
+        return self._ask(endpoint, look_up_exit=True)
+
     def _ask(self, endpoint: ProxyEndpoint, *, look_up_exit: bool) -> CheckResult:
         hosts = list(checks.targets().values())
         endpoint = replace(endpoint, addresses=self._addresses)

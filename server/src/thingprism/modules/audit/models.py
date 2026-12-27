@@ -33,6 +33,8 @@ class AuditEvent(Base):
     """What the member acted through when it was not a page: ``mcp:<token>``
     (``thingprism.core.invocation``)."""
     via_label: Mapped[str | None] = mapped_column(String(120))
+    private_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    """About something only this person may know of, such as their own account: shown to nobody else."""
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

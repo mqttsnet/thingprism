@@ -4,7 +4,6 @@ import ipaddress
 import secrets
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -12,20 +11,24 @@ from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from thingprism.core import live
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
-from thingprism.core.schemas import Reason
 from thingprism.core.security import token_digest
 from thingprism.integrations.proxies import is_local
+from thingprism.modules.activity.schemas import ActivitySource, SourceEvent
 from thingprism.modules.audit import service as audit
 from thingprism.modules.pools import service as pools
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from .callers import Caller, Refused
 from .models import GatewayApp, GatewaySettings
 from .reasons import reason
+from .running import REQUESTS
 from .schemas import GatewayAppCreated, GatewayAppIn, GatewayAppOut, GatewayAppUpdate, GatewayScope
+from .telling import READ, TELLING
 
 PREFIX = "tpg_"
 RESTORE_WITHIN = timedelta(minutes=10)
@@ -33,29 +36,6 @@ RESTORE_WITHIN = timedelta(minutes=10)
 
 class AppNotFound(NotFound):
     code = "gateway_app_not_found"
-
-
-@dataclass(frozen=True, slots=True)
-class Caller:
-    """An application that has shown its key. Holds no key and no database row."""
-
-    app_id: uuid.UUID
-    workspace_id: uuid.UUID
-    name: str
-    pool_id: uuid.UUID | None
-    models: tuple[str, ...] | None
-    mcp: bool
-    user_id: uuid.UUID | None
-
-
-class Refused(Exception):
-    """The application may not in; ``status`` is for the HTTP answer."""
-
-    def __init__(self, why: Reason, status: int, retry_after: int | None = None) -> None:
-        super().__init__(why.code)
-        self.reason = why
-        self.status = status
-        self.retry_after = retry_after
 
 
 # ------------------------------------------------------------------ letting one in
@@ -84,6 +64,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         app_id=row.id,
         workspace_id=row.workspace_id,
         name=row.name,
+        icon=row.icon,
         pool_id=row.pool_id,
         models=tuple(row.models) if row.models is not None else None,
         mcp=row.mcp,
@@ -129,10 +110,13 @@ def _docker_host() -> str | None:
     return None
 
 
-def check_limit(session: Session, caller: Caller, now: datetime) -> None:
-    """Raises ``Refused`` when this month's tokens are used up."""
+def check_still_welcome(session: Session, caller: Caller, now: datetime) -> None:
+    """Raises ``Refused`` when the application was disconnected since it came in, or when this month's
+    tokens are used up."""
     row = session.get(GatewayApp, caller.app_id)
-    if row is None or row.monthly_token_limit is None:
+    if row is None or row.revoked_at is not None:
+        raise Refused(reason("gateway_key_wrong"), 401)
+    if row.monthly_token_limit is None:
         return
     if used_this_month(row, now) >= row.monthly_token_limit:
         raise Refused(reason("gateway_limit_reached", limit=row.monthly_token_limit), 429)
@@ -254,6 +238,18 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
         row.revoked_at = utcnow()
         _audit(session, ctx, "gateway.app_deleted", row)
         session.flush()
+        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_stopped"))
+        TELLING.forget(row.id)
+        gone = ActivitySource(
+            id=row.id,
+            kind="app",
+            name=row.name,
+            tool=row.icon or None,
+            account_id=None,
+            pool_id=row.pool_id,
+            state="gone",
+        )
+        live.tell(session, row.workspace_id, SourceEvent(source=gone), permission=READ)
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

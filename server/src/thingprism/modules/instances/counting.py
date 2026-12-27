@@ -14,9 +14,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from thingprism.core import live
+from thingprism.core.db import utcnow
+from thingprism.core.schemas import TokenCount
 from thingprism.integrations.providers.base import LoginMethod, UsageRecord
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts.service import Account
+from thingprism.modules.activity.schemas import AnswerEvent
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.usage import service as usage
@@ -25,6 +29,8 @@ from thingprism.runner.protocol import Kind
 
 from .models import Instance, InstanceRun
 
+JUST_NOW = timedelta(minutes=3)
+"""Longer than the pause between two rounds."""
 SLACK = timedelta(minutes=2)
 """Files are written a little after an answer, and clocks are not exact."""
 
@@ -47,6 +53,16 @@ def ask(session: Session, device: Device) -> None:
             _ask(session, device.id, provider.id, account_id, None)
 
 
+def read_now(session: Session, row: Instance) -> None:
+    """Read on for one window, without waiting for the next round."""
+    provider = registry.get(row.provider)
+    if provider is None or provider.usage is None or row.device_id is None or row.active_account_id is None:
+        return
+    account = session.get(Account, row.active_account_id)
+    alone = account is not None and not account.share_history
+    _ask(session, row.device_id, row.provider, row.active_account_id if alone else None, None)
+
+
 def _ask(
     session: Session, device_id: uuid.UUID, provider: str, account_id: uuid.UUID | None, ack: str | None
 ) -> None:
@@ -66,10 +82,37 @@ def _read(session: Session, device: Device, ref: str | None, result: dict[str, A
         runs = _runs(session, device.id, {r.conversation_id for r in records if r.conversation_id})
         outside = own or _original_account(session, device, provider)
         reports = [_report(device, provider, r, runs, outside) for r in records]
-        usage.record(session, device.workspace_id, reports)
+        if usage.record(session, device.workspace_id, reports) == len(reports):
+            _tell_answers(session, device, reports)
     # Only an answer moves the computer on. With nothing new it is not asked again before the next round.
     if records or result.get("more"):
         _ask(session, device.id, provider, own, batch)
+
+
+def _tell_answers(session: Session, device: Device, reports: list[UsageReport]) -> None:
+    """Open pages see what has just been finished, one event for each window and account. What was only
+    found now, such as a file from last week, is counted and not shown as if it happened."""
+    lately = utcnow() - JUST_NOW
+    by_window: dict[tuple[uuid.UUID, uuid.UUID | None], list[UsageReport]] = {}
+    for report in reports:
+        if report.instance_id is not None and report.at >= lately:
+            by_window.setdefault((report.instance_id, report.account_id), []).append(report)
+    for (instance_id, account_id), some in by_window.items():
+        counts = [report.tokens for report in some if report.tokens is not None]
+        total = TokenCount.of(
+            input=sum(c.input for c in counts),
+            cache_read=sum(c.cache_read for c in counts),
+            cache_write=sum(c.cache_write for c in counts),
+            output=sum(c.output for c in counts),
+        )
+        told = AnswerEvent(
+            source_id=instance_id,
+            account_id=account_id,
+            tokens=total if counts else None,
+            answers=len(some),
+            at=max(report.at for report in some),
+        )
+        live.tell(session, device.workspace_id, told, permission="usage.read", device_id=device.id)
 
 
 Run = tuple[InstanceRun, Instance]

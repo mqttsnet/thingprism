@@ -1,20 +1,30 @@
 """The gateway as other modules and its own API see it: who may connect, where, and with which key."""
 
+from datetime import timedelta
 from ipaddress import ip_address
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
+from thingprism.core.db import utcnow
+from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
+from thingprism.modules.activity import service as activity
+from thingprism.modules.activity.schemas import ActivitySource
 from thingprism.modules.audit import service as audit
+from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .apps import PREFIX, Caller, Refused, authenticate, check_place, key_of, scope_of
+from .apps import PREFIX, authenticate, check_place, key_of, scope_of
+from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
-from .models import GatewaySettings
+from .models import GatewayApp, GatewayModel, GatewaySettings
 from .origin import came_from
 from .reasons import reason
+from .running import REQUESTS
 from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
+from .telling import TELLING
 
 __all__ = [
     "PREFIX",
@@ -27,6 +37,44 @@ __all__ = [
     "read_settings",
     "save_settings",
 ]
+
+
+RECENT = timedelta(minutes=10)
+"""An application that has not asked for that long is not at work, and stands in the way."""
+
+follow(GatewayApp, "gateway", permission="gateway.read", quiet={"used_tokens", "used_month", "last_used_at"})
+follow(GatewayModel, "gateway", permission="gateway.read")
+follow(GatewaySettings, "gateway", permission="gateway.read", id=lambda _: None)
+
+
+@activity.provide
+def _at_work(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
+    """The applications that are working, or were a moment ago."""
+    if Feature.GATEWAY not in ctx.features:
+        return []
+    asking = {now.app_id: now.account_id for now in REQUESTS.now(ctx.workspace_id)}
+    rows = session.scalars(
+        select(GatewayApp)
+        .where(
+            GatewayApp.workspace_id == ctx.workspace_id,
+            GatewayApp.revoked_at.is_(None),
+            or_(GatewayApp.id.in_(asking), GatewayApp.last_used_at > utcnow() - RECENT),
+        )
+        .order_by(GatewayApp.created_at, GatewayApp.id)
+    )
+    return [
+        ActivitySource(
+            id=row.id,
+            kind="app",
+            name=row.name,
+            tool=row.icon or None,
+            account_id=asking.get(row.id),
+            pool_id=row.pool_id,
+            state="busy" if row.id in asking else "idle",
+            minute_tokens=TELLING.minute_tokens(row.id),
+        )
+        for row in rows
+    ]
 
 
 def read_settings(

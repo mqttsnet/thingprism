@@ -20,7 +20,7 @@ from thingprism.modules.usage.schemas import UsageReport
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import apps
-from .apps import Caller
+from .callers import Caller
 from .models import GatewayRequest
 from .reasons import reason
 from .schemas import GatewayRequestOut, GatewayRouteStep
@@ -55,11 +55,15 @@ class Story:
     status: int = 200
     note: Reason | None = None
     outcome: Outcome | None = None
+    shown: bool = False
+    """Whether open pages see its steps (``telling``)."""
+    ended: bool = False
 
 
 def write(session: Session, story: Story) -> None:
     """Keep the request, count its tokens, and tell the log when something went wrong on the way."""
     now = utcnow()
+    duration_ms = round((now - story.at).total_seconds() * 1000)
     outcome = story.outcome
     tokens = outcome.tokens if outcome is not None else None
     answered = next((step for step in story.steps if step.left_because is None), None)
@@ -85,7 +89,7 @@ def write(session: Session, story: Story) -> None:
             tokens=tokens.model_dump() if tokens is not None else None,
             streamed=story.streamed,
             first_output_ms=outcome.first_output_ms if outcome is not None else None,
-            duration_ms=round((now - story.at).total_seconds() * 1000),
+            duration_ms=duration_ms,
             trace_id=trace_id,
         )
     )

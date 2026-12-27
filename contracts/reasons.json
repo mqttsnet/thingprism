@@ -3,11 +3,33 @@
     "params": [],
     "text": "账号操作：…"
   },
+  "account.export": {
+    "params": [],
+    "text": "导出账号"
+  },
+  "account.import": {
+    "params": [],
+    "text": "导入账号"
+  },
+  "account.import_check": {
+    "params": [],
+    "text": "导入前检查环境"
+  },
+  "account.import_preview": {
+    "params": [],
+    "text": "打开导出的文件"
+  },
   "account.login_lost": {
     "params": [
       "name"
     ],
     "text": "「{name}」的登录失效了"
+  },
+  "account.moved": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录搬走了"
   },
   "account.resting": {
     "params": [
@@ -38,6 +60,10 @@
   "account_not_found": {
     "params": [],
     "text": "账号不存在"
+  },
+  "account_not_shared": {
+    "params": [],
+    "text": "这个账号没有共享给你"
   },
   "account_paused": {
     "params": [],
@@ -125,6 +151,39 @@
     "params": [],
     "text": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址"
   },
+  "bundle_damaged": {
+    "params": [],
+    "text": "这个文件不完整，或者被改动过，打不开"
+  },
+  "bundle_newer": {
+    "params": [],
+    "text": "这个文件是更新版本的 ThingPrism 导出的，请先更新这里的 ThingPrism"
+  },
+  "bundle_not_ours": {
+    "params": [],
+    "text": "这不是 ThingPrism 导出的文件"
+  },
+  "bundle_password_length": {
+    "params": [
+      "least",
+      "most"
+    ],
+    "text": "密码要 {least} 到 {most} 位"
+  },
+  "bundle_password_wrong": {
+    "params": [],
+    "text": "密码不对，请再试一次"
+  },
+  "bundle_too_costly": {
+    "params": [],
+    "text": "打开这个文件要占用太多内存，没有打开"
+  },
+  "bundle_too_large": {
+    "params": [
+      "limit"
+    ],
+    "text": "内容太多，一个文件最多 {limit} MB"
+  },
   "cannot_change_self": {
     "params": [],
     "text": "不能在这里修改自己的状态、角色或密码"
@@ -190,6 +249,42 @@
   "copy_other_tool": {
     "params": [],
     "text": "只能复制同一台电脑上同一个工具的窗口"
+  },
+  "custom_bad_variable": {
+    "params": [],
+    "text": "变量名只能有字母、数字和下划线，不能用数字开头"
+  },
+  "custom_command_unclear": {
+    "params": [],
+    "text": "看不懂这条命令，请检查引号，只写程序和参数"
+  },
+  "custom_gone": {
+    "params": [],
+    "text": "这个工具不存在"
+  },
+  "custom_in_use": {
+    "params": [
+      "name"
+    ],
+    "text": "还有账号在用「{name}」，先删除这些账号"
+  },
+  "custom_not_absolute": {
+    "params": [],
+    "text": "请写程序的名字，或者从头写完整的路径"
+  },
+  "custom_owner_only": {
+    "params": [],
+    "text": "只有这台电脑的主人能添加或修改自定义工具"
+  },
+  "custom_too_many": {
+    "params": [
+      "limit"
+    ],
+    "text": "一台电脑最多 {limit} 个自定义工具"
+  },
+  "custom_variable_taken": {
+    "params": [],
+    "text": "这个变量有别的用途，不能用来放账号数据，请看这个工具的说明书"
   },
   "default_not_possible": {
     "params": [],
@@ -292,6 +387,10 @@
       "name"
     ],
     "text": "这台电脑上现有的登录已经是「{name}」"
+  },
+  "existing_of_somebody_else": {
+    "params": [],
+    "text": "这台电脑上现有的登录是别人在用"
   },
   "exit_unknown": {
     "params": [],
@@ -424,6 +523,10 @@
     ],
     "text": "已经有叫「{name}」的模型"
   },
+  "gateway_stopped": {
+    "params": [],
+    "text": "这个应用已经断开，回答没有写完"
+  },
   "gateway_too_often": {
     "params": [],
     "text": "请求太频繁，请过一会儿再试"
@@ -477,6 +580,22 @@
   "hint/args_unreadable": {
     "params": [],
     "text": "在窗口设置里改一下启动参数"
+  },
+  "hint/bundle_damaged": {
+    "params": [],
+    "text": "重新传一次这个文件；还不行就在原来的电脑上再导出一次"
+  },
+  "hint/bundle_newer": {
+    "params": [],
+    "text": "更新以后再导入"
+  },
+  "hint/bundle_not_ours": {
+    "params": [],
+    "text": "选择以 .tpx 结尾的那个文件"
+  },
+  "hint/bundle_too_large": {
+    "params": [],
+    "text": "分几次导出，每次少选几个账号"
   },
   "hint/claude_desktop_unproven": {
     "params": [],
@@ -558,6 +677,18 @@
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
   },
+  "hint/keep_close_first": {
+    "params": [],
+    "text": "关掉窗口，再存一次"
+  },
+  "hint/keep_exists": {
+    "params": [],
+    "text": "换一个名字再存"
+  },
+  "hint/keep_failed": {
+    "params": [],
+    "text": "换一个位置再存"
+  },
   "hint/key_rejected": {
     "params": [],
     "text": "换一个 API Key"
@@ -581,6 +712,10 @@
   "hint/mcp_server_failed": {
     "params": [],
     "text": "在技能 · MCP 页面里测试它"
+  },
+  "hint/member_limit_reached": {
+    "params": [],
+    "text": "请管理员提高你的上限，或者等到下个月"
   },
   "hint/needs_login": {
     "params": [],
@@ -621,14 +756,6 @@
   "hint/pool_empty": {
     "params": [],
     "text": "先往号池里加账号"
-  },
-  "hint/pool_limit_reached": {
-    "params": [],
-    "text": "下个月会重新计算，或者请管理员提高上限"
-  },
-  "hint/pool_not_granted": {
-    "params": [],
-    "text": "请管理员把这个号池授权给你"
   },
   "hint/port_busy": {
     "params": [],
@@ -718,6 +845,10 @@
     "params": [],
     "text": "看看新账号为什么没有打开，再试一次"
   },
+  "hint/temporary_open": {
+    "params": [],
+    "text": "关掉窗口再试一次"
+  },
   "hint/terminal_not_allowed": {
     "params": [],
     "text": "在「系统设置 → 隐私与安全性 → 自动化」里打开，或者换一个终端"
@@ -785,6 +916,18 @@
   "hint/toolkit_tool_missing": {
     "params": [],
     "text": "先安装并打开一次这个工具"
+  },
+  "hint/transfer_not_yours": {
+    "params": [],
+    "text": "先取消勾选它，或者请对方自己导出"
+  },
+  "hint/transfer_proxy_local": {
+    "params": [],
+    "text": "换一个这里已经有的代理"
+  },
+  "hint/transfer_secret_unreadable": {
+    "params": [],
+    "text": "在这个账号里重新填写，再导出一次"
   },
   "hint/unexpected_error": {
     "params": [],
@@ -858,6 +1001,12 @@
     "params": [],
     "text": "正在用"
   },
+  "instance.temporary_gone": {
+    "params": [
+      "name"
+    ],
+    "text": "临时窗口「{name}」到期，已经删除"
+  },
   "instance_gone": {
     "params": [],
     "text": "这个窗口不存在"
@@ -897,6 +1046,26 @@
   "its_turn": {
     "params": [],
     "text": "轮到它了"
+  },
+  "keep_bad_path": {
+    "params": [],
+    "text": "这个位置不能用，请填完整的文件夹路径"
+  },
+  "keep_close_first": {
+    "params": [],
+    "text": "要存到这里，得先关掉正在用它的窗口"
+  },
+  "keep_exists": {
+    "params": [],
+    "text": "那里已经有同名的文件夹或文件，请换个名字"
+  },
+  "keep_failed": {
+    "params": [],
+    "text": "没有存过去，可能是空间不够或没有权限；临时文件夹还在"
+  },
+  "keep_no_parent": {
+    "params": [],
+    "text": "上一级文件夹不存在，请先建好它"
   },
   "key_rejected": {
     "params": [],
@@ -1021,6 +1190,10 @@
     "params": [],
     "text": "这个工作区最多 … 位成员，已经满了。请联系工作区管理员"
   },
+  "member_limit_reached": {
+    "params": [],
+    "text": "这个月的用量到上限了，下个月 1 日恢复"
+  },
   "member_not_found": {
     "params": [],
     "text": "成员不存在"
@@ -1095,11 +1268,34 @@
     ],
     "text": "最早 {at} 恢复"
   },
+  "note_limit_near": {
+    "params": [
+      "percent"
+    ],
+    "text": "你这个月用了 {percent}% 的用量"
+  },
+  "note_limit_reached": {
+    "params": [],
+    "text": "你这个月的用量用完了"
+  },
   "note_member_joined": {
     "params": [
       "name"
     ],
     "text": "{name} 通过邀请加入了工作区"
+  },
+  "note_member_near": {
+    "params": [
+      "name",
+      "percent"
+    ],
+    "text": "{name} 这个月用了 {percent}% 的用量"
+  },
+  "note_member_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "{name} 这个月的用量用完了"
   },
   "note_pool_stuck": {
     "params": [
@@ -1196,6 +1392,16 @@
       "pool"
     ],
     "text": "号池「{pool}」换到了「{after}」"
+  },
+  "note_temporary_goes": {
+    "params": [
+      "name"
+    ],
+    "text": "临时窗口「{name}」明天会删除"
+  },
+  "note_temporary_keep": {
+    "params": [],
+    "text": "想留下里面的文件，打开它的菜单，选「存到文件夹」"
   },
   "note_update": {
     "params": [
@@ -1342,14 +1548,6 @@
     "params": [],
     "text": "这次换号不能再换回去"
   },
-  "pool_grant_stranger": {
-    "params": [],
-    "text": "只能授权给这个工作区的成员"
-  },
-  "pool_limit_reached": {
-    "params": [],
-    "text": "你这个月的用量已经到上限"
-  },
   "pool_member_twice": {
     "params": [],
     "text": "同一个账号写了两次"
@@ -1366,10 +1564,6 @@
     "params": [],
     "text": "号池不存在"
   },
-  "pool_not_granted": {
-    "params": [],
-    "text": "这个号池没有授权给你"
-  },
   "pool_other_provider": {
     "params": [],
     "text": "这个号池放的是另一种工具的账号"
@@ -1377,10 +1571,6 @@
   "pool_other_tool": {
     "params": [],
     "text": "这个号池里不是这个工具的账号"
-  },
-  "pool_personal_account": {
-    "params": [],
-    "text": "这一家只允许本人使用，不能放进授权给别人的号池"
   },
   "pool_provider_unsupported": {
     "params": [],
@@ -1579,6 +1769,42 @@
     "params": [],
     "text": "同一个对话接着用"
   },
+  "seat_left_at_vendor": {
+    "params": [
+      "name",
+      "vendor"
+    ],
+    "text": "到 {vendor} 的管理后台移除「{name}」里的这个席位，我们不能代你操作"
+  },
+  "seat_needs_subscription": {
+    "params": [],
+    "text": "API Key 不分席位，放进号池再共享就行"
+  },
+  "seat_not_yours": {
+    "params": [],
+    "text": "这个席位没有给你"
+  },
+  "seat_other_vendor": {
+    "params": [],
+    "text": "这个席位是另一家的"
+  },
+  "seat_plan_gone": {
+    "params": [],
+    "text": "这个席位不存在"
+  },
+  "seats_in_use": {
+    "params": [
+      "count"
+    ],
+    "text": "已经给出去 {count} 个，先收回再减少"
+  },
+  "seats_taken": {
+    "params": [
+      "name",
+      "places"
+    ],
+    "text": "「{name}」的 {places} 个席位都给出去了"
+  },
   "session_not_found": {
     "params": [],
     "text": "这台设备已经退出登录"
@@ -1590,6 +1816,18 @@
   "share_differs": {
     "params": [],
     "text": "这个账号的另一个窗口正开着，共用设置不一样，请先关掉它"
+  },
+  "share_personal": {
+    "params": [],
+    "text": "个人的订阅账号只能自己用，不能共享；放 API Key 的号池可以"
+  },
+  "share_target_gone": {
+    "params": [],
+    "text": "要共享的东西不存在"
+  },
+  "share_viewer": {
+    "params": [],
+    "text": "只读成员不能使用账号，先把角色改成「成员」"
   },
   "sign_in.run": {
     "params": [],
@@ -1712,6 +1950,10 @@
     "params": [],
     "text": "看看这个窗口是不是已经开着"
   },
+  "step/collect": {
+    "params": [],
+    "text": "收集账号、代理和号池"
+  },
   "step/copy": {
     "params": [],
     "text": "复制设置，不带登录信息"
@@ -1732,6 +1974,10 @@
     "params": [],
     "text": "打开窗口，等程序出现"
   },
+  "step/lock": {
+    "params": [],
+    "text": "用密码加密"
+  },
   "step/new_account": {
     "params": [],
     "text": "确认新账号能用"
@@ -1739,6 +1985,10 @@
   "step/official": {
     "params": [],
     "text": "运行官方登录程序"
+  },
+  "step/open": {
+    "params": [],
+    "text": "用密码打开文件"
   },
   "step/page": {
     "params": [],
@@ -1751,6 +2001,10 @@
   "step/queue": {
     "params": [],
     "text": "另一个登录正在进行，排队等它结束"
+  },
+  "step/restore": {
+    "params": [],
+    "text": "添加代理、账号和号池"
   },
   "step/send": {
     "params": [],
@@ -1821,6 +2075,18 @@
   "target_unreachable": {
     "params": [],
     "text": "代理能连上，但经过它连不上外网"
+  },
+  "temporary_empty": {
+    "params": [],
+    "text": "这个临时窗口还没有打开过，没有东西可以存"
+  },
+  "temporary_gone": {
+    "params": [],
+    "text": "这个临时文件夹已经不在了"
+  },
+  "temporary_open": {
+    "params": [],
+    "text": "还有窗口在用这个临时文件夹，先关掉它"
   },
   "terminal_not_allowed": {
     "params": [],
@@ -2107,6 +2373,30 @@
     "params": [],
     "text": "验证器暂时无法使用（服务密钥已更换），请用恢复码登录后重新绑定"
   },
+  "transfer_here_already": {
+    "params": [],
+    "text": "这里已经有了"
+  },
+  "transfer_not_yours": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」登录在别人的电脑上，只有本人能导出"
+  },
+  "transfer_nothing_chosen": {
+    "params": [],
+    "text": "先选至少一个要导入的账号"
+  },
+  "transfer_proxy_local": {
+    "params": [],
+    "text": "它用的是原来那台电脑上的代理软件，这里要有同样的代理才能用"
+  },
+  "transfer_secret_unreadable": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」保存的密钥打不开（服务密钥可能换过），请重新填写后再导出"
+  },
   "unauthorized": {
     "params": [],
     "text": "请先登录"
@@ -2237,6 +2527,10 @@
     "params": [],
     "text": "这个窗口还开着，请先关掉"
   },
+  "window_is_temporary": {
+    "params": [],
+    "text": "临时窗口不能直接换文件夹，先把它存到别处"
+  },
   "window_no_account": {
     "params": [],
     "text": "这个窗口还没有绑定账号"
@@ -2264,6 +2558,10 @@
   "window_not_shown": {
     "params": [],
     "text": "一直没有出现窗口，请看看终端或系统有没有在等你确认"
+  },
+  "window_not_temporary": {
+    "params": [],
+    "text": "这个窗口不是临时窗口，文件夹本来就是你的"
   },
   "window_unknown": {
     "params": [],

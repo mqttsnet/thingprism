@@ -11,6 +11,7 @@ class AuditGroup(enum.StrEnum):
     """Filters on the audit page; an action's group is the part before the dot."""
 
     MEMBER = "member"
+    TEAM = "team"
     ACCOUNT = "account"
     POOL = "pool"
     INSTANCE = "instance"
@@ -35,11 +36,17 @@ ACTION_LABELS: dict[str, str] = {
     "member.joined": "加入工作区",
     "member.role_changed": "修改角色",
     "member.removed": "移出成员",
+    "member.left": "离开工作区",
+    "team.shared": "共享给成员",
+    "team.unshared": "收回共享",
+    "team.limit_changed": "修改成员用量上限",
+    "team.seats_changed": "修改席位",
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",
     "account.imported": "导入账号",
     "account.exported": "导出账号",
+    "account.moved": "登录搬到另一台电脑",
     "account.signed_in": "登录账号",
     "account.login_lost": "登录失效",
     "account.paused": "停用账号",
@@ -61,9 +68,12 @@ ACTION_LABELS: dict[str, str] = {
     "instance.started": "启动窗口",
     "instance.stopped": "停止窗口",
     "instance.switched": "窗口换号",
+    "instance.kept": "保留临时文件夹",
     "device.paired": "添加电脑",
     "device.updated": "修改电脑",
     "device.removed": "断开电脑",
+    "device.tool_saved": "保存自定义工具",
+    "device.tool_removed": "删除自定义工具",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
     "proxy.deleted": "删除代理",

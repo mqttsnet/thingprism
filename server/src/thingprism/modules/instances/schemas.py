@@ -31,6 +31,9 @@ class InstanceOut(BaseModel):
     provider: str
     device_id: uuid.UUID | None
     working_dir: str
+    temporary: bool
+    temporary_until: datetime | None
+    """When its folder goes. None while it is open, and for every other window."""
     open_mode: OpenMode
     space: Space
     copy_from: uuid.UUID | None
@@ -45,6 +48,7 @@ class InstanceOut(BaseModel):
     state: InstanceState
     """``waiting``: the tool waits for the user to approve something. ``unknown``: its computer cannot
     be reached; nothing is ended or deleted because of that."""
+    state_since: datetime | None
     state_reason: Reason | None
     fix: Fix | None
     """What the button beside the reason does."""
@@ -68,12 +72,16 @@ class _Settings(BaseModel):
 
 class InstanceCreate(_Settings):
     name: str = Field(min_length=1, max_length=80)
-    provider: str = Field(max_length=32)
+    provider: str = Field(max_length=40)
     device_id: uuid.UUID | None = None
     """None: the computer the account is signed in on, else the server's own."""
     account_id: uuid.UUID | None = None
     pool_id: uuid.UUID | None = None
-    working_dir: str = Field(min_length=1, max_length=1024)
+    working_dir: str = Field(default="", max_length=1024)
+    temporary: bool = False
+    """Instead of a folder: one is made on the computer, for a while."""
+    remember: bool = False
+    """From now on this folder is opened with this account or pool, once it has opened."""
     open_mode: OpenMode = OpenMode.CLI
     space: Space = "new"
     copy_from: uuid.UUID | None = None
@@ -89,6 +97,12 @@ class InstanceCreate(_Settings):
     def _one_binding(self) -> Self:
         if (self.account_id is None) == (self.pool_id is None):
             raise ValueError("choose an account or a pool")
+        return self
+
+    @model_validator(mode="after")
+    def _one_place(self) -> Self:
+        if self.temporary == bool(self.working_dir):
+            raise ValueError("choose a folder or a temporary window")
         return self
 
 
@@ -116,6 +130,11 @@ class SwitchIn(BaseModel):
         if (self.account_id is None) == (self.pool_id is None):
             raise ValueError("choose an account or a pool")
         return self
+
+
+class KeepIn(BaseModel):
+    path: str = Field(min_length=1, max_length=1024)
+    """Where the folder goes. Nothing may be there yet."""
 
 
 class StoppedAll(BaseModel):

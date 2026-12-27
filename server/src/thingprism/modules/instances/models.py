@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import event as db_events
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -19,11 +20,17 @@ class Instance(Timestamped, Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(80))
-    provider: Mapped[str] = mapped_column(String(32))
+    provider: Mapped[str] = mapped_column(String(40))
     device_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("devices.id", ondelete="SET NULL"), index=True
     )
     working_dir: Mapped[str] = mapped_column(String(1024))
+    """Empty for a temporary window until its computer has made the folder."""
+    temporary: Mapped[bool] = mapped_column(default=False)
+    temporary_told_at: Mapped[datetime | None]
+    """When its user was told that the folder goes soon. Without that it does not go."""
+    remember: Mapped[bool] = mapped_column(default=False)
+    """Its folder is to remember the account, once the window has opened there."""
     open_mode: Mapped[str] = mapped_column(String(8))
     space: Mapped[str] = mapped_column(String(8), default="new")
     """``new``, ``copy`` (of ``copy_from``, or of the original one) or ``original``."""
@@ -43,6 +50,10 @@ class Instance(Timestamped, Base):
     share: Mapped[bool] = mapped_column(default=True)
 
     state: Mapped[str] = mapped_column(String(16), default="stopped")
+    state_since: Mapped[datetime | None] = mapped_column(default=utcnow)
+    """When it came into this state."""
+    activity: Mapped[str] = mapped_column(String(8), default="unknown")
+    """What the tool in it does right now: ``busy``, ``waiting`` (for the user), ``idle`` or ``unknown``."""
     state_reason: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     fix: Mapped[str | None] = mapped_column(String(24))
     verified: Mapped[bool] = mapped_column(default=False)
@@ -62,6 +73,12 @@ class Instance(Timestamped, Base):
     last_used_at: Mapped[datetime | None]
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+@db_events.listens_for(Instance.state, "set")
+def _state_set(row: Instance, value: str, before: Any, _event: Any) -> None:
+    if value != before:
+        row.state_since = utcnow()
 
 
 class InstanceRun(Base):
@@ -97,7 +114,7 @@ class Conversation(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
-    provider: Mapped[str] = mapped_column(String(32))
+    provider: Mapped[str] = mapped_column(String(40))
     external_id: Mapped[str] = mapped_column(String(128))
     title: Mapped[str] = mapped_column(String(200), default="")
     project: Mapped[str] = mapped_column(String(1024), default="")

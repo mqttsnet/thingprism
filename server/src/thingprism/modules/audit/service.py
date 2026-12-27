@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.invocation import current_via
@@ -60,6 +60,7 @@ def record(
     account_id: uuid.UUID | None = None,
     proxy_id: uuid.UUID | None = None,
     details: dict[str, Any] | None = None,
+    private_to: uuid.UUID | None = None,
 ) -> None:
     """Append an event. ``ctx`` is the member who acted; without it ``actor`` names who acted (a
     device, a background check, or a member whose request finished later, with ``actor_id``) and
@@ -82,6 +83,7 @@ def record(
         account_id=account_id,
         proxy_id=proxy_id,
         details=details or {},
+        private_to=private_to,
         via=via.value if via else None,
         via_label=via.label[:120] if via else None,
     )
@@ -113,7 +115,10 @@ def list_events(
     limit: int = 50,
     offset: int = 0,
 ) -> AuditPage:
-    query = select(AuditEvent).where(AuditEvent.workspace_id == ctx.workspace_id)
+    query = select(AuditEvent).where(
+        AuditEvent.workspace_id == ctx.workspace_id,
+        or_(AuditEvent.private_to.is_(None), AuditEvent.private_to == ctx.user.id),
+    )
     if group is not None:
         query = query.where(AuditEvent.action.startswith(f"{group.value}."))
     if account_id is not None:

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import DB
+from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
@@ -29,7 +29,7 @@ Zone = Annotated[str, Query(max_length=64)]
 
 def _names(session: Session, ctx: WorkspaceContext) -> service.Names:
     return service.Names(
-        accounts=accounts.names(session, ctx.workspace_id),
+        accounts=accounts.names(session, ctx),
         devices={d.id: d.name for d in devices.listing(session, ctx)},
     )
 
@@ -45,6 +45,7 @@ def get_usage(
         days=int(days),
         tz=service.zone(tz),
         names=_names(session, ctx),
+        hidden=service.hidden_from(session, ctx),
         account_id=account_id,
     )
 
@@ -59,7 +60,12 @@ def get_usage(
 )
 def export_usage(ctx: Reader, session: DB, days: Days = "30", tz: Zone = "UTC") -> Response:
     text = service.export(
-        session, ctx.workspace_id, days=int(days), tz=service.zone(tz), names=_names(session, ctx)
+        session,
+        ctx.workspace_id,
+        days=int(days),
+        tz=service.zone(tz),
+        names=_names(session, ctx),
+        hidden=service.hidden_from(session, ctx),
     )
     return Response(
         text,
@@ -71,7 +77,8 @@ def export_usage(ctx: Reader, session: DB, days: Days = "30", tz: Zone = "UTC") 
     )
 
 
-@router.get("/usage/members", operation_id="listMemberUsage")
+@router.get("/usage/members", operation_id="listMemberUsage", deprecated=True)
 def list_member_usage(ctx: Admin, session: DB) -> list[MemberUsage]:
-    """What each member used this month, for the limits of their pools."""
-    return service.by_member(session, ctx.workspace_id)
+    """``GET /team/members`` says the same and more; this goes when no page asks for it any more."""
+    used = service.used(session, ctx.workspace_id, utcnow())
+    return [MemberUsage(user_id=u, tokens=n) for u, n in sorted(used.items(), key=lambda i: -i[1])]

@@ -23,7 +23,9 @@ import { useInstanceApi, useInstances, type Instance } from '../api'
 import { bindingChoices, bindingKey, usableTools } from '../bindings'
 import { createBody, fieldsFor, openModes, problemOf, updateBody, type WindowFields } from '../windowFields'
 import { useWindowForm } from '../windowForm'
+import { useFolderAccount } from '../useFolderAccount'
 import FolderField from './FolderField.vue'
+import FolderMemory from './FolderMemory.vue'
 import MoreFields from './MoreFields.vue'
 import SpaceField from './SpaceField.vue'
 
@@ -34,7 +36,7 @@ const windows = useInstances()
 const accounts = useAccounts()
 const pools = usePools()
 const devices = useDevices()
-const { providers, providerById, providerName } = useVendors()
+const { providers, providerById, providerName, providerIcon } = useVendors()
 
 const open = computed({ get: () => form.request !== null, set: (is) => is || form.close() })
 const editing = ref<Instance | null>(null)
@@ -44,7 +46,6 @@ const busy = ref(false)
 
 const tools = computed(() => usableTools(providers.value, pools.data.value ?? [], accounts.data.value ?? [], fields.value.provider))
 const provider = computed(() => providerById.value.get(fields.value.provider))
-const modes = computed(() => openModes(provider.value))
 const unproven = computed(() => provider.value?.unproven?.[fields.value.openMode])
 const others = computed(() => (windows.data.value ?? []).filter((w) => w.provider === fields.value.provider && w.id !== editing.value?.id))
 const bindings = computed(() =>
@@ -55,6 +56,7 @@ const bindings = computed(() =>
 )
 const computers = computed(() => readyDevices(devices.data.value ?? [], 'run'))
 const computer = computed(() => computers.value.find((d) => d.id === fields.value.deviceId) ?? computers.value[0])
+const modes = computed(() => openModes(provider.value, computer.value))
 const problem = computed(() => (tried.value ? problemOf(fields.value) : null))
 const mode = computed({ get: () => fields.value.openMode, set: (value) => value && (fields.value.openMode = value) })
 
@@ -68,9 +70,31 @@ watch(
     fields.value.provider ||= tools.value[0]?.id ?? ''
   },
 )
+
+/** The folder of a new window may have an account of its own. */
+const memory = useFolderAccount(
+  computed(() => {
+    const { workingDir, temporary, provider: tool } = fields.value
+    const deviceId = computer.value?.id
+    return open.value && !editing.value && !temporary && workingDir.trim() && tool && deviceId ? { deviceId, path: workingDir.trim(), provider: tool } : null
+  }),
+)
+const usual = computed(() => bindings.value.find((b) => b.value === memory.remembered.value))
+watch(usual, (known) => {
+  if (!known) return
+  fields.value.binding = known.value
+  // Another account this once does not change what the folder is used to.
+  fields.value.remember = false
+})
+async function forget() {
+  await attempt(memory.forget(), t('common.failed'))
+  fields.value.remember = false
+}
+
 // Another tool has other accounts and other ways to open it.
-watch([() => fields.value.provider, bindings, modes], () => {
+watch([() => fields.value.provider, bindings, modes], ([tool], [before]) => {
   if (!open.value) return
+  if (tool !== before && !editing.value) fields.value.openMode = modes.value[0]?.mode ?? 'cli'
   if (!bindings.value.some((b) => b.value === fields.value.binding)) fields.value.binding = bindings.value[0]?.value ?? ''
   if (!modes.value.some((m) => m.mode === fields.value.openMode && m.usable)) fields.value.openMode = modes.value[0]?.mode ?? 'cli'
 })
@@ -80,7 +104,8 @@ async function save() {
   if (problemOf(fields.value)) return
   busy.value = true
   const window = editing.value
-  const work = window ? api.update(window.id, updateBody(fields.value, window)) : api.create(createBody(fields.value, t('windows.newName')))
+  const fallback = t(fields.value.temporary ? 'windows.temporary.name' : 'windows.newName')
+  const work = window ? api.update(window.id, updateBody(fields.value, window)) : api.create(createBody(fields.value, fallback))
   const saved = await attempt(work, t('common.failed'))
   busy.value = false
   if (!saved) return
@@ -94,14 +119,28 @@ async function save() {
     <PillFilter
       v-if="!editing"
       v-model="fields.provider"
-      :options="tools.map((p) => ({ value: p.id, label: p.name, icon: p.icon }))"
+      :options="tools.map((p) => ({ value: p.id, label: p.name, icon: providerIcon(p.id) }))"
       :label="t('windows.tool')"
       compact
       class="tools"
     />
     <TextField v-model="fields.name" :label="t('common.name')" :placeholder="t('windows.nameExample')" />
-    <FolderField v-model="fields.workingDir" :pickable="computer?.is_this ?? false" :error="problem === 'folder' ? t('windows.folderMissing') : null" />
+    <FolderField
+      v-if="!(editing && fields.temporary)"
+      v-model="fields.workingDir"
+      v-model:temporary="fields.temporary"
+      :can-be-temporary="!editing"
+      :pickable="computer?.is_this ?? false" :error="problem === 'folder' ? t('windows.folderMissing') : null"
+    />
     <SelectField v-model="fields.binding" :label="t('windows.which')" :options="bindings" :empty="t('windows.noAccount')" />
+    <FolderMemory
+      v-if="!editing && !fields.temporary && fields.workingDir.trim() && fields.binding"
+      v-model="fields.remember"
+      :usual="usual?.label ?? ''"
+      :same="usual?.value === fields.binding"
+      @forget="forget"
+      @back="fields.binding = usual!.value"
+    />
     <SpaceField
       v-if="!editing"
       v-model:space="fields.space"

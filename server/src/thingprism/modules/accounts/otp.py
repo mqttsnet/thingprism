@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from hmac import new as hmac_new
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from thingprism.core.errors import AppError
 
@@ -37,6 +37,10 @@ class Otp:
 
     def dump(self) -> str:
         return json.dumps(asdict(self))
+
+    def address(self) -> str:
+        """As in a QR code: what ``parse`` reads, on any other computer."""
+        return "otpauth://totp/?" + urlencode(asdict(self))
 
     @classmethod
     def load(cls, text: str) -> "Otp":

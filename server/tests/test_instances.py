@@ -6,7 +6,7 @@ import signal
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.devices.models import Device
 from thingprism.modules.instances.keeper import InstanceKeeper
+from thingprism.modules.notifications.models import Notification
 from thingprism.modules.pools.models import Pool
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.usage.models import UsageRecord
@@ -29,6 +30,7 @@ from thingprism.modules.workspace.models import Workspace
 from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
+from .conftest import add_member, login_as
 from .fake_tools import SECRET
 
 
@@ -372,3 +374,177 @@ def test_what_does_not_fit_is_refused(world: World, body: dict[str, str], code: 
     whole = {"name": "x", "provider": "codex", "account_id": account, "working_dir": "/x"} | body
     response = world.client.post(f"{world.url}/instances", json=whole)
     assert response.json()["error"]["code"] == code
+
+
+# ------------------------------------------------------------------ temporary windows
+
+
+def temporary(world: World, account: str, **more: Any) -> dict[str, Any]:
+    body = {"name": "临时窗口", "provider": "codex", "account_id": account, "temporary": True, **more}
+    response = world.client.post(f"{world.url}/instances", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def told(world: World) -> list[Notification]:
+    with world.app.state.session_factory() as session:
+        return list(session.scalars(select(Notification).where(Notification.category == "temporary_window")))
+
+
+def test_a_temporary_window_works_in_a_folder_of_its_own(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = temporary(world, account)
+    row = world.until(made["id"], lambda r: running(r) and r["working_dir"])
+    folder = Path(row["working_dir"])
+    assert folder.is_dir() and folder.is_relative_to(world.computer.profiles.root / "t")
+    assert row["temporary"] and row["temporary_until"] is None, "it does not go while it is open"
+    assert world.computer.tools.started[-1]["cwd"] == str(folder)
+    (folder / "notes.md").write_text("x")
+    world.post(made["id"], "stop")
+    row = world.until(made["id"], lambda r: r["state"] == "stopped")
+    left = datetime.fromisoformat(row["temporary_until"]) - utcnow()
+    assert timedelta(days=6, hours=23) < left <= timedelta(days=7)
+    world.post(made["id"], "start")
+    world.until(made["id"], running)
+    assert (folder / "notes.md").exists(), "the same folder again"
+
+
+def test_its_folder_can_be_kept_while_it_is_open(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = temporary(world, account)
+    row = world.until(made["id"], lambda r: running(r) and r["working_dir"])
+    (Path(row["working_dir"]) / "notes.md").write_text("x")
+    url = f"{world.url}/instances/{made['id']}"
+    assert (
+        world.client.patch(url, json={"working_dir": "/srv"}).json()["error"]["code"] == "window_is_temporary"
+    )
+    taken = world.client.post(f"{url}/keep", json={"path": str(world.computer.project)})
+    assert taken.json()["error"]["code"] == "keep_exists"
+    goal = world.computer.home / "保留 & 下来"
+    kept = world.client.post(f"{url}/keep", json={"path": "~/保留 & 下来"})
+    assert kept.status_code == 200, kept.text
+    assert (kept.json()["temporary"], kept.json()["working_dir"]) == (False, str(goal))
+    assert (goal / "notes.md").exists() and running(world.get(made["id"]))
+    again = world.client.post(f"{url}/keep", json={"path": "~/x"})
+    assert again.json()["error"]["code"] == "window_not_temporary"
+    # A window like others now: it opens there, and nothing announces or removes it.
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    world.keeper.tick(utcnow() + timedelta(days=30))
+    assert told(world) == [] and goal.is_dir()
+    world.post(made["id"], "start")
+    world.until(made["id"], running)
+    assert world.computer.tools.started[-1]["cwd"] == str(goal)
+
+
+def test_it_goes_after_a_week_and_not_without_a_word(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = temporary(world, account)
+    folder = Path(world.until(made["id"], lambda r: running(r) and r["working_dir"])["working_dir"])
+    start = utcnow()
+    world.keeper.tick(start + timedelta(days=9))
+    assert told(world) == [] and folder.is_dir(), "never while it is open"
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    # The server was off for a month: it says so first, and waits the day it promised.
+    late = start + timedelta(days=30)
+    world.keeper.tick(late)
+    world.keeper.tick(late + timedelta(hours=2))
+    assert len(told(world)) == 1 and folder.is_dir()
+    assert datetime.fromisoformat(world.get(made["id"])["temporary_until"]) == late + timedelta(days=1)
+    world.keeper.tick(late + timedelta(days=1, hours=1))
+    wait_until(lambda: not folder.exists())
+    wait_until(lambda: world.client.get(f"{world.url}/instances/{made['id']}").status_code == 404)
+
+
+def test_a_window_has_a_folder_or_is_temporary(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    body = {"name": "x", "provider": "codex", "account_id": account, "start": False}
+    for wrong in ({}, {"temporary": True, "working_dir": "/srv"}):
+        assert world.client.post(f"{world.url}/instances", json=body | wrong).status_code == 422
+    made = temporary(world, account, start=False)
+    empty = world.client.post(f"{world.url}/instances/{made['id']}/keep", json={"path": "~/x"})
+    assert empty.json()["error"]["code"] == "temporary_empty"
+    copy = world.client.post(f"{world.url}/instances/{made['id']}/duplicate").json()
+    assert copy["temporary"] and copy["working_dir"] == ""
+    # Deleting it takes the folder along; the interface asks first.
+    world.post(made["id"], "start")
+    folder = Path(world.until(made["id"], lambda r: running(r) and r["working_dir"])["working_dir"])
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    assert world.client.delete(f"{world.url}/instances/{made['id']}").status_code == 204
+    wait_until(lambda: not folder.exists())
+
+
+# ------------------------------------------------------------------ tools added by a command
+
+
+def own_tool(world: World, **more: Any):
+    (device,) = world.devices()
+    body = {
+        "name": "公司助手",
+        "command": "my-agent chat --model 'big one'",
+        "home_variable": "MY_AGENT_HOME",
+    }
+    return world.client.post(f"{world.url}/devices/{device['id']}/custom-tools", json=body | more)
+
+
+def test_a_tool_added_by_a_command_runs_like_the_others(world: World) -> None:
+    assert own_tool(world).json()["error"]["code"] == "tool_not_found", (
+        "the computer looks before it is saved"
+    )
+    world.computer.tools.install("my-agent")
+    tool = own_tool(world).json()
+    assert tool["path"].endswith("/my-agent") and tool["provider"] == f"custom:{uuid.UUID(tool['id']).hex}"
+    first, second = (custom_account(world, tool["provider"], name) for name in ("甲", "乙"))
+    rows = [world.create(tool["provider"], account, args="--fast") for account in (first, second)]
+    for row in rows:
+        now = world.until(row["id"], running)
+        assert not now["verified"], "nobody can tell who is signed in there, so it is not claimed"
+    wait_until(lambda: len(world.computer.tools.calls) == 2)
+    calls = world.computer.tools.calls
+    assert [c["argv"] for c in calls] == [["chat", "--model", "big one", "--fast"]] * 2
+    homes = {c["env"]["MY_AGENT_HOME"] for c in calls}
+    assert len(homes) == 2 and all(Path(home).is_relative_to(world.computer.profiles.root) for home in homes)
+    (device,) = world.devices()
+    url = f"{world.url}/devices/{device['id']}/custom-tools/{tool['id']}"
+    assert world.client.delete(url).json()["error"]["code"] == "custom_in_use"
+    # Its name and command may change, but not where the accounts keep their things.
+    same = {"name": "新名字", "command": "my-agent", "home_variable": "MY_AGENT_HOME"}
+    assert world.client.put(url, json=same).json()["name"] == "新名字"
+    moved = world.client.put(url, json=same | {"home_variable": "OTHER_HOME"})
+    assert moved.json()["error"]["code"] == "custom_in_use"
+
+
+@pytest.mark.parametrize(
+    ("wrong", "code"),
+    [
+        ({"command": "my-agent 'open"}, "custom_command_unclear"),
+        ({"command": "./my-agent"}, "custom_not_absolute"),
+        ({"home_variable": "PATH"}, "custom_variable_taken"),
+        ({"home_variable": "1X"}, "custom_bad_variable"),
+    ],
+)
+def test_what_is_refused_as_a_tool(world: World, wrong: dict[str, str], code: str) -> None:
+    world.computer.tools.install("my-agent")
+    assert own_tool(world, **wrong).json()["error"]["code"] == code
+
+
+def test_only_the_owner_of_a_computer_adds_programs(world: World) -> None:
+    """A workspace administrator is not the owner of the server it runs on."""
+    world.computer.tools.install("my-agent")
+    assert own_tool(world).status_code == 201
+    add_member(world.app, world.workspace_id, "admin@example.com", "admin")
+    login_as(world.client, "admin@example.com")
+    assert own_tool(world).json()["error"]["code"] == "custom_owner_only"
+
+
+def custom_account(world: World, provider: str, name: str) -> str:
+    with world.app.state.session_factory.begin() as session:
+        device = session.scalars(select(Device)).first()
+        number = uuid.uuid4()
+        session.add(
+            Account(id=number, identity_id=number, workspace_id=uuid.UUID(world.workspace_id), name=name,
+                    provider=provider, kind="tool", login_method="app", device_id=device.id)
+        )  # fmt: skip
+        return str(number)

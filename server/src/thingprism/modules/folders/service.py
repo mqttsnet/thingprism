@@ -121,7 +121,7 @@ def _usable(session: Session, ctx: WorkspaceContext, row: FolderAccount) -> bool
         if row.pool_id is not None:
             pools.require_use(session, ctx, row.pool_id)
             return True
-        account = accounts.get(session, ctx.workspace_id, row.account_id) if row.account_id else None
+        account = accounts.get(session, ctx, row.account_id) if row.account_id else None
     except AppError:
         return False
     return (

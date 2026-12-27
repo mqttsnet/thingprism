@@ -131,6 +131,11 @@ def candidates(name: str, machine: Machine, extra: Sequence[str] = ()) -> Iterat
     """Every place the command is found in, best first: the user's path, then the usual folders."""
     seen: set[str] = set()
     windows = machine.system == "windows"
+    if name.startswith("~/") or Path(name).is_absolute():  # not a name to look for, but a place
+        whole = expand(name, machine.home, machine.environ)
+        if whole is not None and whole.is_file() and (windows or os.access(whole, os.X_OK)):
+            yield whole
+        return
     path = machine.environ.get("PATH") or machine.environ.get("Path") or ""
     folders = [Path(part) for part in path.split(";" if windows else ":") if part]
     for pattern in (*extra, *FOLDERS[machine.system]):

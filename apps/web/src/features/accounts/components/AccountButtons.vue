@@ -7,6 +7,8 @@ import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 
 import type { Account } from '../api'
+import { useWindowActions } from '@/features/instances/useWindowActions'
+
 import { useAccountActions } from '../useAccountActions'
 import { useAccountUses } from '../useAccountUses'
 import { useOtp } from '../useOtp'
@@ -18,6 +20,7 @@ const { canEdit } = useWorkspace()
 const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
 const otp = useOtp()
+const windows = useWindowActions()
 
 const uses = computed(() => usesOf(props.account))
 
@@ -25,8 +28,11 @@ const menu = computed<MenuAction[]>(() => {
   const { account } = props
   // Pools and the default are about work and the gateway; an account only used for chat has neither.
   const works = account.logins.some((l) => l.use !== 'chat')
+  const work = uses.value.find((u) => u.use === 'work' && u.ready)?.provider
+  const login = work && account.logins.find((l) => l.provider === work.id)
   return [
     ...moreUsesOf(account).map((use) => ({ key: `also-${use.use}`, icon: use.icon, label: use.label, run: use.run })),
+    ...(work && login ? [{ key: 'temporary', icon: 'clock', label: t('windows.temporary.open'), run: () => void windows.openTemporary(work, login.account_id) }] : []),
     ...(works && account.kind === 'tool' && !account.is_default
       ? [{ key: 'default', icon: 'star', label: t('accounts.action.makeDefault'), run: () => void actions.makeDefault(account) }]
       : []),

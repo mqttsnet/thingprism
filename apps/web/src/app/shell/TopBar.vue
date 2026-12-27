@@ -7,6 +7,7 @@ import IconButton from '@/shared/ui/IconButton.vue'
 
 import { useSession } from '../auth/session'
 import { shellHeader } from '../shell'
+import LiveSign from './LiveSign.vue'
 
 /** The strip above the page: which workspace, search, what features add (the bell), and you. */
 defineProps<{ workspaceId: string }>()
@@ -30,6 +31,7 @@ function switchWorkspace(event: Event) {
       <option v-for="workspace in session.workspaces" :key="workspace.id" :value="workspace.id">{{ workspace.name }}</option>
     </select>
     <span class="tp-spacer" />
+    <LiveSign />
     <IconButton icon="search" :label="t('shell.search', { keys })" @click="emit('search')" />
     <component :is="part.component" v-for="part in shellHeader" :key="part.id" :workspace-id="workspaceId" />
     <button type="button" class="avatar" :aria-label="t('me.title')" :title="t('me.title')" @click="emit('account')">{{ initial }}</button>

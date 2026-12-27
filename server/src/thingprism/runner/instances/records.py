@@ -56,6 +56,7 @@ class Record(BaseModel):
                 "pid": self.process.pid,
                 "process_started_at": self.process.started,
                 "started_at": self.started_at,
+                "working_dir": self.working_dir,
                 "conversation_id": self.conversation_id,
                 "activity": self.activity,
                 "verified": self.verified,

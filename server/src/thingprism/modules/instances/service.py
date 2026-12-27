@@ -13,7 +13,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.service import ActiveUse
 
-from . import counting, history, results, windows
+from . import counting, history, results, temporary, windows
 from .actions import OPEN, configure, focus, start, stop, stop_all, stop_row, switch, switch_row, verify
 from .models import Instance, InstanceRun
 from .schemas import Switching
@@ -28,6 +28,7 @@ __all__ = [
     "stop",
     "stop_all",
     "switch",
+    "temporary",
     "touch_accounts",
     "verify",
     "windows",

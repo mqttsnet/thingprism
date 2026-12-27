@@ -213,11 +213,11 @@ def short(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_each_member_hears_what_they_may(app: FastAPI, hub: Hub, client: TestClient, short: None) -> None:
     workspace_id = uuid.UUID(str(hub.workspace_id))
-    _, begin = _stream(client, str(workspace_id))
     me = uuid.UUID(client.get("/api/auth/me").json()["id"])
     computer = hub.computer()
     computer.set(access="owner", owner_id=me)
     mine = computer.id
+    _, begin = _stream(client, str(workspace_id))  # after that: a computer tells its changes as well
     with hub.session() as session:
         for what, more in {
             "all": {"permission": None},

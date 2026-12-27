@@ -1,0 +1,154 @@
+"""Who was given what. The modules whose things these are ask here (``targets``, ``has_toolkit``); they
+come after this one. Giving and taking away, with the checks that need to know the things themselves, is
+``modules.team``."""
+
+import uuid
+
+from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.errors import Conflict, NotFound
+
+from .models import SeatPlan, Share
+from .schemas import SeatPlanIn, SeatPlanOut, SeatPlanUpdate, ShareKind, ShareRef
+
+_TARGET = {"pool": Share.pool_id, "proxy": Share.proxy_id, "seat": Share.seat_plan_id}
+"""``toolkit`` has none: there is one toolkit, and a share of it names nothing."""
+
+
+def _is(ref: ShareRef) -> list[ColumnElement[bool]]:
+    column = _TARGET.get(ref.kind)
+    return [Share.kind == ref.kind, *([column == ref.target_id] if column is not None else [])]
+
+
+def ref_of(row: Share) -> ShareRef:
+    return ShareRef(kind=row.kind, target_id=row.pool_id or row.proxy_id or row.seat_plan_id)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- what others ask
+
+
+def targets(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, kind: ShareKind) -> set[uuid.UUID]:
+    """The pools, seats or proxies this member was given."""
+    column = _TARGET[kind]
+    rows = session.scalars(
+        select(column).where(Share.workspace_id == workspace_id, Share.user_id == user_id, Share.kind == kind)
+    )
+    return {target for target in rows if target is not None}
+
+
+def has_toolkit(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    return find(session, workspace_id, user_id, ShareRef(kind="toolkit")) is not None
+
+
+# ---------------------------------------------------------------- giving and taking away
+
+
+def shares(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None = None) -> list[Share]:
+    query = select(Share).where(Share.workspace_id == workspace_id).order_by(Share.created_at, Share.id)
+    return list(session.scalars(query if user_id is None else query.where(Share.user_id == user_id)))
+
+
+def find(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, ref: ShareRef) -> Share | None:
+    return session.scalar(
+        select(Share).where(Share.workspace_id == workspace_id, Share.user_id == user_id, *_is(ref))
+    )
+
+
+def give(
+    session: Session,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    ref: ShareRef,
+    *,
+    by: uuid.UUID | None,
+) -> bool:
+    """False: they had it already. Whether it may be given at all is the caller's business."""
+    if find(session, workspace_id, user_id, ref) is not None:
+        return False
+    if ref.kind == "seat" and ref.target_id is not None:
+        plan = seat_plan(session, workspace_id, ref.target_id)
+        if _taken(session, [plan.id]).get(plan.id, 0) >= plan.places:
+            raise Conflict(
+                f"「{plan.name}」的 {plan.places} 个席位都给出去了",
+                code="seats_taken",
+                params={"name": plan.name, "places": plan.places},
+            )
+    row = Share(workspace_id=workspace_id, user_id=user_id, kind=ref.kind, created_by=by)
+    column = _TARGET.get(ref.kind)
+    if column is not None:
+        setattr(row, column.key, ref.target_id)
+    session.add(row)
+    session.flush()
+    return True
+
+
+def take_all(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    session.execute(delete(Share).where(Share.workspace_id == workspace_id, Share.user_id == user_id))
+
+
+# ---------------------------------------------------------------- seats
+
+
+def seat_plan(session: Session, workspace_id: uuid.UUID, plan_id: uuid.UUID) -> SeatPlan:
+    row = session.get(SeatPlan, plan_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise NotFound("这个席位不存在", code="seat_plan_gone")
+    return row
+
+
+def seat_plans(session: Session, workspace_id: uuid.UUID) -> list[SeatPlanOut]:
+    rows = session.scalars(
+        select(SeatPlan).where(SeatPlan.workspace_id == workspace_id).order_by(SeatPlan.created_at)
+    ).all()
+    counts = _taken(session, [r.id for r in rows])
+    return [
+        SeatPlanOut(id=r.id, provider=r.provider, name=r.name, places=r.places, taken=counts.get(r.id, 0))
+        for r in rows
+    ]
+
+
+def _taken(session: Session, plan_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    rows = session.execute(
+        select(Share.seat_plan_id, func.count())
+        .where(Share.seat_plan_id.in_(plan_ids))
+        .group_by(Share.seat_plan_id)
+    )
+    return {plan_id: count for plan_id, count in rows if plan_id is not None}
+
+
+def add_seat_plan(session: Session, workspace_id: uuid.UUID, data: SeatPlanIn) -> SeatPlan:
+    row = SeatPlan(
+        workspace_id=workspace_id, provider=data.provider, name=data.name.strip(), places=data.places
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def change_seat_plan(
+    session: Session, workspace_id: uuid.UUID, plan_id: uuid.UUID, data: SeatPlanUpdate
+) -> SeatPlan:
+    row = seat_plan(session, workspace_id, plan_id)
+    if data.places is not None:
+        given = _taken(session, [row.id]).get(row.id, 0)
+        if data.places < given:
+            raise Conflict(
+                f"已经给出去 {given} 个，先收回再减少", code="seats_in_use", params={"count": given}
+            )
+        row.places = data.places
+    if data.name is not None:
+        row.name = data.name.strip()
+    session.flush()
+    return row
+
+
+def seats(session: Session, workspace_id: uuid.UUID) -> list[Share]:
+    """Every seat that was given to somebody, signed in or not."""
+    return [r for r in shares(session, workspace_id) if r.kind == "seat"]
+
+
+def seat_of(
+    session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, plan_id: uuid.UUID
+) -> Share | None:
+    return find(session, workspace_id, user_id, ShareRef(kind="seat", target_id=plan_id))

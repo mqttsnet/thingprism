@@ -16,6 +16,17 @@ register_reasons(
         "account_elsewhere": "「{name}」登录在另一台电脑上，请先在这台电脑上登录",
         "window_not_running": "这个窗口没有开着",
         "window_is_open": "这个窗口还开着，请先关掉",
+        "window_not_temporary": "这个窗口不是临时窗口，文件夹本来就是你的",
+        "window_is_temporary": "临时窗口不能直接换文件夹，先把它存到别处",
+        "temporary_empty": "这个临时窗口还没有打开过，没有东西可以存",
+        "note_temporary_goes": (
+            "临时窗口「{name}」明天会删除",
+            "The temporary window “{name}” will be deleted tomorrow",
+        ),
+        "note_temporary_keep": (
+            "想留下里面的文件，打开它的菜单，选「存到文件夹」",
+            "To keep its files, open its menu and choose “Save to a folder”",
+        ),
         "switch_by_hand": "你手动换的",
         "switch_same_account": "现在用的就是这个账号",
     }

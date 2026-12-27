@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
+import { useAccountColors } from '@/features/accounts/colors'
 import { mainWindows, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
@@ -17,7 +18,6 @@ import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Pool, PoolMember } from '../api'
-import { memberHue } from '../members'
 import { usePoolActions } from '../usePoolActions'
 
 /** One member: whether it is in use and why (not), what it has left, and its place in the order. */
@@ -28,6 +28,7 @@ const { vendorIcon } = useVendors()
 const proxies = useProxies()
 const signIn = useSignInFlow()
 const actions = usePoolActions()
+const hex = useAccountColors()
 
 const login = computed(() => props.account?.logins.find((l) => l.account_id === props.member.account_id))
 const quota = computed(() => ({ quota: login.value?.quota ?? null }))
@@ -99,7 +100,7 @@ function signInAgain() {
     <span class="windows fades">
       <span v-for="window in windows" :key="window.kind" class="window">
         <span class="tp-sub">{{ windowLabel(login?.provider ?? '', window) }}</span>
-        <Meter :value="window.remaining" :label="windowLabel(login?.provider ?? '', window, 'long')" :color="memberHue(member)" :height="5" />
+        <Meter :value="window.remaining" :label="windowLabel(login?.provider ?? '', window, 'long')" :color="hex(account?.color)" :height="5" />
         <b class="tp-number">{{ windowValue(window) }}</b>
       </span>
     </span>

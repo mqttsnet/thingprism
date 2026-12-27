@@ -37,6 +37,7 @@ export default defineMessages({
       switchWorkspace: '切换工作区',
       noWorkspace: '工作区不存在，或者你不在里面',
       noWorkspaceHint: '请从左上角切换到你所在的工作区',
+      liveLost: '连接断了，正在重连',
       switchServer: '换一台服务器',
     },
     me: {
@@ -91,6 +92,7 @@ export default defineMessages({
       switchWorkspace: 'Switch workspace',
       noWorkspace: 'This workspace does not exist, or you are not in it',
       noWorkspaceHint: 'Switch to one of your workspaces at the upper left',
+      liveLost: 'Connection lost, trying again',
       switchServer: 'Use another server',
     },
     me: {

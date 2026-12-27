@@ -24,7 +24,7 @@ register_reasons({"action_failed": "没有做成，请看日志", "action_sent":
 
 
 def offered(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> list[ActionOut]:
-    found = service.provider(service.get(session, ctx.workspace_id, account_id).provider)
+    found = service.provider(service.get(session, ctx, account_id).provider)
     return [ActionOut(name=a.name, label=a.label, risk=a.risk) for a in found.actions]
 
 
@@ -36,7 +36,7 @@ def run(
     arguments: dict[str, Any],
     box: SecretBox,
 ) -> ActionRun:
-    row = service.get(session, ctx.workspace_id, account_id)
+    row = service.get(session, ctx, account_id)
     found = service.provider(row.provider)
     action = found.action(name)
     if action is None:

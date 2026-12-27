@@ -26,6 +26,7 @@ register_reasons(
         "gateway_account_answered": "{account} 回答了",
         "gateway_fell_back": "{first} 没有回答，改由 {second} 回答",
         "gateway_client_left": "应用在回答结束前断开了",
+        "gateway_stopped": "这个应用已经断开，回答没有写完",
         "gateway_unanswered": "{app} 的请求没有得到回答",
         # The gateway itself.
         "gateway_port_busy": "端口 {port} 被其他程序占用，同一网络的设备暂时连不上",
