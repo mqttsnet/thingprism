@@ -67,7 +67,7 @@ def restore(
     if data.proxy == "own":
         ways = _proxies(work, content.proxies, {a.proxy for a in wanted if a.proxy})
     else:
-        ways = dict.fromkeys({a.proxy for a in wanted}, proxies.get(session, ctx.workspace_id, data.proxy).id)
+        ways = dict.fromkeys({a.proxy for a in wanted}, proxies.visible(session, ctx, data.proxy).id)
     for account in wanted:
         existing = here.get(account.key) if choices[account.key] == "replace" else None
         before = dict(work.rows)

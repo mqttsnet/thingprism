@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -78,13 +78,9 @@ def _same(login: Login, row: accounts.Account, keys: Mapping[uuid.UUID, str | No
 
 
 def proxies_here(session: Session, ctx: WorkspaceContext, incoming: Sequence[Proxy]) -> dict[str, uuid.UUID]:
-    known = {_place(p): p.id for p in proxies.list_proxies(session, ctx)}
-    return {p.key: known[_place(p)] for p in incoming if _place(p) in known}
-
-
-def _place(proxy: Any) -> tuple[str, int, str | None]:
-    """What makes two proxies the same one: the proxies module keeps no second one with these."""
-    return proxy.host.strip("[]").lower(), proxy.port, proxy.username or None
+    """Key in the file -> the same proxy here, if this member may use it."""
+    found = {p.key: proxies.same_as(session, ctx, p.host, p.port, p.username or None) for p in incoming}
+    return {key: proxy_id for key, proxy_id in found.items() if proxy_id is not None}
 
 
 # ------------------------------------------------------------------ what is in the file
@@ -209,7 +205,7 @@ def _own(proxy: Proxy) -> Way:
 
 def _here(session: Session, ctx: WorkspaceContext, box: SecretBox, proxy_id: uuid.UUID) -> Way:
     """A proxy of this workspace: what its last check found, or a new one."""
-    row = proxies.get(session, ctx.workspace_id, proxy_id)
+    row = proxies.visible(session, ctx, proxy_id)
     [out] = proxies.show(session, ctx.workspace_id, [row])
     if out.state == "ok" and out.exit is not None:
         return Way(None, out.exit, out.latency_ms)
@@ -262,7 +258,7 @@ def _check(account: Account, plan: Plan, way: Way) -> AccountCheck:
         exit_before=before,
         exit_here=here,
         latency_ms=way.latency_ms,
-        exit_verdict="unknown" if before is None or here is None else _verdict(before.ip, here.ip),
+        exit_verdict=_verdict(before.ip if before else None, here.ip if here else None),
         country_changed=bool(
             before and here and before.country and here.country and before.country != here.country
         ),
@@ -275,13 +271,14 @@ def _check(account: Account, plan: Plan, way: Way) -> AccountCheck:
     )
 
 
-def _verdict(before: str, here: str) -> Literal["same", "changed"]:
+def _verdict(before: str | None, here: str | None) -> Literal["same", "changed", "unknown"]:
+    if before is None or here is None:
+        return "unknown"
     return "same" if before == here else "changed"
 
 
 def _row(item: Literal["timezone", "locale"], before: str | None, here: str | None) -> CheckRow:
-    verdict = "unknown" if before is None or here is None else _verdict(before, here)
-    return CheckRow(item=item, before=before, here=here, verdict=verdict)
+    return CheckRow(item=item, before=before, here=here, verdict=_verdict(before, here))
 
 
 def _hardware(before: Seen, here: Seen) -> list[CheckRow]:
