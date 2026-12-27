@@ -84,8 +84,9 @@ def test_it_goes_on_there_and_no_longer_here(
     assert [(c["id"], c["device_id"]) for c in listed] == [(conversation["id"], str(study.id))]
     # The server passed it on and could not read it. Nothing of it stays behind, sealed or not.
     with world.app.state.session_factory() as session:
-        carried = select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_"))
-        commands = session.scalars(carried).all()
+        commands = session.scalars(
+            select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_"))
+        ).all()
         assert commands and all(not c.payload_sealed and not c.answers for c in commands)
 
 
@@ -188,8 +189,10 @@ def test_helpers_of_claude_code_come_along(tmp_path: Path) -> None:
     "name", ["../../x", "/etc/passwd", "beside/../../x", "beside/a b", "other.jsonl", "beside//x", "beside/"]
 )
 def test_names_that_lead_elsewhere_are_refused(tmp_path: Path, name: str) -> None:
-    codex = f"2026/12/27/rollout-1-{ID}.jsonl"
-    for moving, main in ((ClaudeMoving(), "conversation.jsonl"), (CodexMoving(), codex)):
+    for moving, main in (
+        (ClaudeMoving(), "conversation.jsonl"),
+        (CodexMoving(), f"2026/12/27/rollout-1-{ID}.jsonl"),
+    ):
         with pytest.raises(ToolFailed):
             moving.place(tmp_path / "home", ID, {main: b"x", name: b"x"}, tmp_path)
     assert not (tmp_path / "home").exists()

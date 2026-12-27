@@ -22,7 +22,7 @@ from thingprism.modules.folders import service as folders
 from thingprism.modules.pools import service as pools
 from thingprism.runner.protocol import Kind, RunState
 
-from . import counting, watching
+from . import counting, telling, watching
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import Switching
@@ -231,7 +231,9 @@ def noticed(session: Session, device: Device, runs: list[RunState]) -> None:
             if now.state == "ended":
                 _end(run, now.reason, now.ended_at, now.exit_code)
             continue  # an action is going on, its own answer decides
+        was = telling.before(row)
         _update(session, row, run, now)
+        telling.changed(session, row, was)
 
 
 @devices.on_greeting
@@ -249,7 +251,9 @@ def greeted(session: Session, device: Device, runs: list[RunState]) -> None:
         run = session.get(InstanceRun, row.run_id) if row.run_id else None
         if run is not None:
             _end(run, reason("window_closed"))
+        was = telling.before(row)
         row.state, row.state_reason, row.verified = "stopped", None, False
+        telling.changed(session, row, was)
 
 
 def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) -> None:

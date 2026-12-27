@@ -11,9 +11,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
 from thingprism.core import live
 from thingprism.core.db import utcnow
+from thingprism.modules.devices.models import Device
+from thingprism.modules.instances import telling
+from thingprism.modules.instances.models import Instance
+from thingprism.modules.notifications.models import Notification
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.proxies.service import tell as proxy_changed
 
@@ -162,3 +167,86 @@ def write_answer(file: Path, message: str, at: datetime, output: int) -> None:
     }  # fmt: skip
     with file.open("a") as out:
         out.write(json.dumps(entry) + "\n")
+
+
+# ------------------------------------------------------------------ told to a person
+
+
+def notes(world: World) -> list[tuple[str, str, bool]]:
+    with world.app.state.session_factory() as session:
+        rows = session.scalars(select(Notification).order_by(Notification.id)).all()
+        return [(row.category, row.title, row.settled_at is not None) for row in rows]
+
+
+def test_who_opened_a_window_hears_that_it_waits_and_has_finished(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(telling, "WORTH_TELLING", timedelta(seconds=0.5))
+    account = world.account("claude", "a@example.com")
+    made = world.create("claude", account, name="商城")
+    world.until(made["id"], running)
+    world.computer.tools.set(waiting=True)
+    wait_until(lambda: notes(world) == [("waiting", "「商城」等你批准", False)])
+    world.computer.tools.set(waiting=False, busy=True)
+    wait_until(lambda: notes(world) == [("waiting", "「商城」等你批准", True)])
+    time.sleep(3)
+    world.computer.tools.set(busy=False)
+    wait_until(lambda: [n[:2] for n in notes(world)][1:] == [("finished", "「商城」做完了")])
+    # A second time it waits is told again; closing the window settles it.
+    world.computer.tools.set(waiting=True)
+    wait_until(lambda: len(notes(world)) == 3)
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    wait_until(lambda: notes(world)[2] == ("waiting", "「商城」等你批准", True))
+
+
+def test_nothing_pops_up_about_a_window_in_front_of_the_person(world: World) -> None:
+    me = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
+    made = world.create("claude", world.account("claude", "a@example.com"))
+    world.until(made["id"], running)
+    with telling.in_front(me, uuid.UUID(made["id"])):
+        world.computer.tools.set(waiting=True)
+        wait_until(lambda: notes(world))
+    with world.app.state.session_factory() as session:
+        (row,) = session.scalars(select(Notification)).all()
+        assert row.shown_at is not None, "in the list, but not shown on the screen"
+    assert not telling._in_front
+
+
+def test_a_short_answer_is_not_told(world: World) -> None:
+    account = world.account("claude", "a@example.com")
+    made = world.create("claude", account)
+    world.until(made["id"], running)
+    world.computer.tools.set(busy=True)
+    time.sleep(3)
+    world.computer.tools.set(busy=False)
+    time.sleep(3)
+    assert notes(world) == []
+
+
+def test_a_computer_that_is_lost_with_open_windows(world: World) -> None:
+    me = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
+    with world.app.state.session_factory.begin() as session:
+        device = Device(
+            workspace_id=uuid.UUID(world.workspace_id), name="书房", kind="runner", owner_id=me,
+            last_seen_at=utcnow(),
+        )  # fmt: skip
+        session.add(device)
+        session.flush()
+        session.add(
+            Instance(workspace_id=device.workspace_id, name="x", provider="codex", device_id=device.id,
+                     working_dir="/srv", open_mode="cli", state="running")
+        )  # fmt: skip
+        device_id = device.id
+    later = utcnow() + timedelta(minutes=5)
+    for _ in range(2):  # noticed again and again, told once
+        with world.app.state.session_factory.begin() as session:
+            telling.lost_computers(session, later)
+    assert notes(world) == [("computer_lost", "「书房」连不上了", False)]
+    with world.app.state.session_factory.begin() as session:
+        found = session.get(Device, device_id)
+        assert found is not None
+        found.last_seen_at = later
+        session.flush()
+        telling.lost_computers(session, later)
+    assert notes(world) == [("computer_lost", "「书房」连不上了", True)]

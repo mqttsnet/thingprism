@@ -16,13 +16,13 @@ from .computer import Computer, wait_until
 class Asked:
     """One sign-in through the host, on a thread of its own as in the runner."""
 
-    def __init__(self, host: Host, email: str) -> None:
+    def __init__(self, host: Host, email: str, method: str = "browser") -> None:
         self.id = uuid.uuid4()
         self.host = host
         self.answers: list[dict[str, Any]] = []
         self.over = threading.Event()
         account = {"id": str(uuid.uuid4()), "provider": "codex", "email": email}
-        payload = {"sign_in_id": str(self.id), "method": "browser", "account": account}
+        payload = {"sign_in_id": str(self.id), "method": method, "account": account}
         command = Command(id=uuid.uuid4(), kind=Kind.SIGN_IN, payload=payload)
         threading.Thread(target=host.handle, args=(command, self._reply), daemon=True).start()
 
@@ -66,3 +66,14 @@ def test_who_waits_is_told_and_may_give_up(host: Host) -> None:
     assert third.now["reason"] is None
     third.cancel()
     assert third.over.wait(10)
+
+
+def test_a_code_for_another_device_waits_for_nobody(host: Host) -> None:
+    """It needs no port. Somebody who left their sign-in open must not hold up everybody else's."""
+    first = Asked(host, "a@example.com")
+    wait_until(lambda: first.now.get("url"))
+    second = Asked(host, "b@example.com", "device_code")
+    wait_until(lambda: second.now.get("user_code"))
+    for each in (first, second):
+        each.cancel()
+        assert each.over.wait(10)

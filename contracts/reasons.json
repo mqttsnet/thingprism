@@ -2012,6 +2012,12 @@
     ],
     "text": "最早 {at} 恢复"
   },
+  "note_computer_lost": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」连不上了"
+  },
   "note_exported": {
     "params": [
       "count",
@@ -2200,6 +2206,18 @@
   "note_update_how": {
     "params": [],
     "text": "到「设置 → 关于」看更新内容和升级方法"
+  },
+  "note_window_finished": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」做完了"
+  },
+  "note_windows_there": {
+    "params": [
+      "count"
+    ],
+    "text": "上面还开着 {count} 个窗口"
   },
   "notification_not_found": {
     "params": [],
