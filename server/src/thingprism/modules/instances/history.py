@@ -1,0 +1,152 @@
+"""Earlier conversations: title, folder and when, from the tools' own lists. Never their content.
+
+All accounts of a tool share one history, so a conversation can go on with any of them. Which window
+and account it had is known from the starts of our own windows; others came from outside.
+"""
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from thingprism.core.errors import Conflict, NotFound
+from thingprism.integrations.providers.base import Conversation as Found
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.devices import service as devices
+from thingprism.modules.devices.service import Device
+from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import Kind
+
+from . import actions, windows
+from .models import Conversation, Instance, InstanceRun
+from .reasons import reason
+from .schemas import ConversationOut, InstanceCreate, ResumeIn
+
+SHOWN = 200
+ASK_FOR = 100
+KEEP = timedelta(days=180)
+
+
+def listing(session: Session, ctx: WorkspaceContext) -> list[ConversationOut]:
+    """Newest first, from the computers this member may use."""
+    usable = devices.usable_by(session, ctx)
+    if not usable:
+        return []
+    rows = session.scalars(
+        select(Conversation)
+        .where(Conversation.workspace_id == ctx.workspace_id, Conversation.device_id.in_(usable))
+        .order_by(Conversation.updated_at.desc())
+        .limit(SHOWN)
+    )
+    return [ConversationOut.model_validate(row, from_attributes=True) for row in rows]
+
+
+def ask(session: Session, device_id: uuid.UUID) -> None:
+    devices.send(session, device_id, Kind.CONVERSATIONS, {"limit": ASK_FOR}, None)
+
+
+@devices.on_result(Kind.CONVERSATIONS)
+def _listed(session: Session, device: Device, _ref: str | None, result: dict[str, Any]) -> None:
+    items = result.get("conversations")
+    if not isinstance(items, list):
+        return
+    known = {
+        (row.provider, row.external_id): row
+        for row in session.scalars(select(Conversation).where(Conversation.device_id == device.id))
+    }
+    for item in items:
+        found = Found.model_validate(item)
+        provider = str(item.get("provider", ""))[:32]
+        row = known.get((provider, found.id))
+        if row is None:
+            row = Conversation(
+                workspace_id=device.workspace_id,
+                device_id=device.id,
+                provider=provider,
+                external_id=found.id,
+                updated_at=found.updated_at,
+            )
+            session.add(row)
+            known[(provider, found.id)] = row
+        row.title, row.project, row.updated_at = found.title, found.project[:1024], found.updated_at
+        used = _last_run(session, device.id, found.id)
+        if used is not None:
+            row.instance_id, row.account_id = used.instance_id, used.account_id
+
+
+def _last_run(session: Session, device_id: uuid.UUID, conversation: str) -> InstanceRun | None:
+    return session.scalars(
+        select(InstanceRun)
+        .join(Instance, Instance.id == InstanceRun.instance_id)
+        .where(InstanceRun.conversation_id == conversation, Instance.device_id == device_id)
+        .order_by(InstanceRun.started_at.desc())
+        .limit(1)
+    ).first()
+
+
+def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, data: ResumeIn) -> uuid.UUID:
+    """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
+    window for its folder. Returns the window."""
+    row = session.get(Conversation, conversation_id)
+    visible = row is not None and row.device_id in devices.usable_by(session, ctx)
+    if row is None or row.workspace_id != ctx.workspace_id or not visible:
+        raise NotFound("这个对话不存在", code="conversation_gone")
+    open_one = session.scalars(
+        select(Instance).where(
+            Instance.device_id == row.device_id,
+            Instance.conversation_id == row.external_id,
+            Instance.state.in_(actions.OPEN),
+        )
+    ).first()
+    if open_one is not None:
+        actions.focus(session, ctx, open_one.id)
+        return open_one.id
+    window = session.get(Instance, row.instance_id) if row.instance_id is not None else None
+    if window is None or window.state not in windows.AT_REST:
+        window = _new_window(session, ctx, row, data)
+    account_id = data.account_id
+    actions.start(session, ctx, window.id, resume=row.external_id, account_id=account_id)
+    return window.id
+
+
+def _new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data: ResumeIn) -> Instance:
+    account_id = data.account_id or row.account_id or _usual_account(session, ctx, row)
+    if account_id is None:
+        raise Conflict.because(reason("window_no_account"))
+    provider = registry.get(row.provider)
+    return windows.create(
+        session,
+        ctx,
+        InstanceCreate(
+            name=(row.title or row.project.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "?")[:80],
+            provider=row.provider,
+            device_id=row.device_id,
+            account_id=account_id,
+            working_dir=row.project,
+            open_mode=provider.open_modes[-1] if provider and provider.open_modes else "cli",  # type: ignore[arg-type]
+            start=False,
+        ),
+    )
+
+
+def _usual_account(session: Session, ctx: WorkspaceContext, row: Conversation) -> uuid.UUID | None:
+    from thingprism.modules.accounts.service import Account
+
+    return session.scalars(
+        select(Account.id)
+        .where(
+            Account.workspace_id == ctx.workspace_id,
+            Account.provider == row.provider,
+            Account.device_id == row.device_id,
+            Account.draft.is_(False),
+        )
+        .order_by(Account.is_default.desc(), Account.last_used_at.desc().nulls_last())
+        .limit(1)
+    ).first()
+
+
+def forget_old(session: Session, now: datetime) -> None:
+    for row in session.scalars(select(Conversation).where(Conversation.updated_at < now - KEEP)).all():
+        session.delete(row)

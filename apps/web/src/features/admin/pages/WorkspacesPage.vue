@@ -21,8 +21,9 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useSession } from '@/app/auth/session'
 import { platformAtLeast } from '@/app/navigation'
-import { completeFeatures, FEATURE_LABELS, FEATURES, type Feature } from '@/app/workspaceFeatures'
+import { completeFeatures, FEATURES, type Feature } from '@/app/workspaceFeatures'
 import { ApiError } from '@/shared/api/client'
+import { t } from '@/shared/i18n/text'
 import { formatDateTime } from '@/shared/lib/format'
 
 import {
@@ -137,7 +138,7 @@ async function save() {
       <p class="tp-muted intro">注册、审核通过或由管理员新建的工作区，按这里开通功能和设置上限。已有工作区不受影响。</p>
       <div v-if="defaults.data.value" class="plan">
         <NTag v-for="feature in defaults.data.value.features" :key="feature" size="small" :bordered="false" type="info">
-          {{ FEATURE_LABELS[feature] }}
+          {{ t(`features.${feature}`) }}
         </NTag>
         <span v-if="!defaults.data.value.features.length" class="tp-muted small">不开通任何功能</span>
         <span class="tp-muted small">
@@ -176,7 +177,7 @@ async function save() {
                 :type="space.features.includes(feature.key) ? 'info' : 'default'"
                 :class="{ off: !space.features.includes(feature.key) }"
               >
-                {{ feature.label }}
+                {{ t(feature.label) }}
               </NTag>
             </div>
             <div class="small tp-muted">
@@ -212,11 +213,11 @@ async function save() {
               :checked="plan.features.includes(feature.key)"
               @update:checked="(on: boolean) => toggle(feature.key, on)"
             >
-              <strong>{{ feature.label }}</strong>
+              <strong>{{ t(feature.label) }}</strong>
             </NCheckbox>
             <span class="tp-muted small">
-              {{ feature.description }}
-              <template v-if="feature.requires.length">需要{{ feature.requires.map((r) => FEATURE_LABELS[r]).join('、') }}。</template>
+              {{ t(feature.description) }}
+              <template v-if="feature.requires.length">需要{{ feature.requires.map((r) => t(`features.${r}`)).join('、') }}。</template>
               <template v-if="neededBy(feature.key).length">关闭会同时关闭{{ neededBy(feature.key).join('、') }}。</template>
             </span>
           </div>

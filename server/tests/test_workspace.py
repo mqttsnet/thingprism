@@ -40,10 +40,9 @@ def test_non_member_gets_not_found(app: FastAPI, client: TestClient, owner: dict
     ("role", "minimum", "allowed"),
     [
         (Role.VIEWER, Role.VIEWER, True),
-        (Role.VIEWER, Role.EDITOR, False),
-        (Role.EDITOR, Role.OPERATOR, False),
-        (Role.OPERATOR, Role.EDITOR, True),
-        (Role.ADMIN, Role.OPERATOR, True),
+        (Role.VIEWER, Role.MEMBER, False),
+        (Role.MEMBER, Role.MEMBER, True),
+        (Role.ADMIN, Role.MEMBER, True),
         (Role.ADMIN, Role.OWNER, False),
     ],
 )

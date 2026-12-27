@@ -1,60 +1,45 @@
 <script setup lang="ts">
-import {
-  darkTheme,
-  dateZhCN,
-  NConfigProvider,
-  NDialogProvider,
-  NGlobalStyle,
-  NMessageProvider,
-  NNotificationProvider,
-  zhCN,
-} from 'naive-ui'
+import { darkTheme, dateEnUS, dateZhCN, enUS, NConfigProvider, NDialogProvider, NMessageProvider, zhCN } from 'naive-ui'
 import { computed, watchEffect } from 'vue'
 
-import { useAppearance } from './appearance'
+import { locale } from '@/shared/i18n/text'
+import DialogHost from '@/shared/ui/DialogHost.vue'
+import NoticeHost from '@/shared/ui/NoticeHost.vue'
+import ToastHost from '@/shared/ui/ToastHost.vue'
+
 import DownloadNotice from './downloads/DownloadNotice.vue'
-import { usePhone } from './phone/platform'
-import { cssVariables, darkPalette, lightPalette, themeOverrides } from './theme'
+import { useLook } from './look'
+import { CORNER_SCALE } from './look/options'
+import { themeOverrides } from './theme'
 import ServerNotice from './updates/ServerNotice.vue'
 
-const appearance = useAppearance()
-const phone = usePhone()
+const look = useLook()
 
-/*
- * Toasts (new notifications, a server update) start under the 64px header on a desktop, so the bell
- * and the account menu stay reachable. On a phone, messages drop from under the status bar and the
- * notch, and notifications from under the navigation bar (PhoneShell: 44px), across the screen.
- */
-const messageStyle = computed(() => (phone.value ? { top: 'calc(env(safe-area-inset-top) + 6px)' } : undefined))
-const notificationPlacement = computed(() => (phone.value ? 'top' : 'top-right'))
-const notificationStyle = computed(() => ({ top: phone.value ? 'calc(env(safe-area-inset-top) + 52px)' : '72px' }))
-const palette = computed(() => (appearance.dark ? darkPalette : lightPalette))
-const overrides = computed(() => themeOverrides(palette.value))
+/** Naive UI writes its own sizes into the page, so it is told how large and how round. */
+const overrides = computed(() =>
+  themeOverrides(look.palette, { scale: look.look.size / 100, corner: CORNER_SCALE[look.look.corners] }),
+)
 
-watchEffect(() => {
-  const root = document.documentElement
-  root.dataset.theme = appearance.dark ? 'dark' : 'light'
-  root.style.colorScheme = appearance.dark ? 'dark' : 'light'
-  for (const [name, value] of Object.entries(cssVariables(palette.value))) root.style.setProperty(name, value)
-})
+watchEffect(() => look.apply(document.documentElement))
 </script>
 
 <template>
   <NConfigProvider
-    :theme="appearance.dark ? darkTheme : null"
+    :theme="look.dark ? darkTheme : null"
     :theme-overrides="overrides"
-    :locale="zhCN"
-    :date-locale="dateZhCN"
+    :locale="locale === 'en' ? enUS : zhCN"
+    :date-locale="locale === 'en' ? dateEnUS : dateZhCN"
+    abstract
   >
-    <NGlobalStyle />
-    <NMessageProvider :container-style="messageStyle">
-      <NNotificationProvider :placement="notificationPlacement" :max="4" :container-style="notificationStyle">
-        <NDialogProvider>
-          <RouterView />
-          <ServerNotice />
-          <DownloadNotice />
-        </NDialogProvider>
-      </NNotificationProvider>
+    <NMessageProvider>
+      <NDialogProvider>
+        <ServerNotice />
+        <DownloadNotice />
+        <RouterView />
+        <DialogHost />
+        <NoticeHost />
+        <ToastHost />
+      </NDialogProvider>
     </NMessageProvider>
   </NConfigProvider>
 </template>

@@ -1,5 +1,5 @@
 """The thread that turns waiting events into digests and sends queued mail (see ``service``). It also
-looks for runners gone offline and clears old notifications."""
+clears old notifications."""
 
 import logging
 import threading
@@ -50,7 +50,7 @@ class Mailer:
                 log.exception("mail round failed")
 
     def tick(self) -> int:
-        """One round: runner checks, digests, then every mail that is due. Returns how many were sent."""
+        """One round: digests, then every mail that is due. Returns how many were sent."""
         with self._lock:
             return self._round()
 
@@ -61,7 +61,6 @@ class Mailer:
             if self._pruned_at is None or now - self._pruned_at > PRUNE_EVERY:
                 service.prune(session, now)
                 self._pruned_at = now
-            service.check_runners(session, now)
             service.compose_digests(session, now, self.delay)
             due = service.claim_due(session, now)
             session.commit()

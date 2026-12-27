@@ -72,7 +72,7 @@ ARG COMMIT=unknown
 # `source` (`make image` passes it: rebuild from the checkout with scripts/update-source.sh).
 ARG DEPLOYMENT=docker
 LABEL org.opencontainers.image.title="ThingPrism" \
-      org.opencontainers.image.description="Self-hosted AI content operations workbench" \
+      org.opencontainers.image.description="One place for all your AI accounts: quota, pools, proxies and a gateway" \
       org.opencontainers.image.source="https://github.com/mqttsnet/thingprism" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \

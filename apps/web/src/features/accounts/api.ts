@@ -1,260 +1,110 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed } from 'vue'
 
-import { api, toApiError, unwrap, type Schemas } from '@/shared/api/client'
+import { api, unwrap, type Schemas } from '@/shared/api/client'
+import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
+/** One account at one vendor, with a login for each use it was signed in to. */
 export type Account = Schemas['AccountOut']
-export type AccountIn = Schemas['AccountIn']
+export type Login = Schemas['AccountLoginOut']
 export type AccountUpdate = Schemas['AccountUpdate']
-export type AccountStatus = Schemas['AccountStatus']
-export type Environment = Schemas['EnvironmentOut']
-export type EnvironmentUpdate = Schemas['EnvironmentUpdate']
-export type Proxy = Schemas['ProxyOut']
-export type ProxyIn = Schemas['ProxyIn']
-export type ProxyImportResult = Schemas['ProxyImportResult']
-export type BatchChange = Schemas['AccountBatch']['change']
-export type BatchResult = Schemas['AccountBatchResult']
-export type AccountImportRow = Schemas['AccountImportRow']
-export type AccountImportResult = Schemas['AccountImportResult']
-export type Runner = Schemas['RunnerOut']
-export type RunnerCreated = Schemas['RunnerCreated']
-export type BrowserSession = Schemas['BrowserSessionOut']
-export type InputAction = Schemas['InputAction']
+export type AccountBatch = Schemas['AccountBatch']
+export type AccountSettings = Schemas['AccountSettingsIO']
+export type LoginMethod = Schemas['SignInCreate']['method']
+export type SignIn = Schemas['SignInOut']
+export type SignInCreate = Schemas['SignInCreate']
+export type QuotaWindow = Schemas['QuotaWindow']
 
-const ws = (workspaceId: string) => ({ workspace_id: workspaceId })
+/** Quotas are read by the server on its own schedule; the page looks for news this often. */
+const REFRESH_MS = 30_000
 
-export const STATUS_TONE: Record<AccountStatus, 'success' | 'default' | 'warning' | 'error'> = {
-  active: 'success',
-  logged_out: 'default',
-  needs_verification: 'warning',
-  disabled: 'error',
+export function fetchAccounts(workspaceId: string) {
+  return unwrap(api.GET('/api/workspaces/{workspace_id}/accounts', { params: inWorkspace(workspaceId) }))
 }
 
-export const LEASE_LABELS: Record<Schemas['LeaseHolder'], string> = {
-  job: '发布中',
-  login: '登录中',
-  takeover: '接管中',
-  check: '检查登录',
+export function useAccounts() {
+  const workspaceId = useWorkspaceId()
+  const query = useQuery({
+    queryKey: ['accounts', workspaceId],
+    queryFn: () => fetchAccounts(workspaceId.value),
+    refetchInterval: REFRESH_MS,
+  })
+  /** By the account's own id and by that of each login: pools and windows name a login. */
+  const byId = computed(
+    () => new Map((query.data.value ?? []).flatMap((a) => [[a.id, a] as const, ...a.logins.map((l) => [l.account_id, a] as const)])),
+  )
+  return { ...query, byId }
 }
 
-export const SESSION_LABELS: Record<Schemas['SessionKind'], string> = {
-  login: '登录账号',
-  takeover: '接管浏览器',
-  finish: '手动完成发布',
-  check: '检查登录',
-}
-
-// ---------------------------------------------------------------- accounts
-
-export function useAccounts(workspaceId: MaybeRefOrGetter<string>, filter: MaybeRefOrGetter<{ platform?: string | null; usable?: boolean }> = {}) {
+export function useAccountSettings() {
+  const workspaceId = useWorkspaceId()
   return useQuery({
-    queryKey: computed(() => ['accounts', toValue(workspaceId), toValue(filter)]),
-    queryFn: () => {
-      const f = toValue(filter)
-      return unwrap(
-        api.GET('/api/workspaces/{workspace_id}/accounts', {
-          params: { path: ws(toValue(workspaceId)), query: { platform: f.platform || undefined, usable: f.usable || undefined } },
-        }),
-      )
-    },
-    refetchInterval: 10000,
+    queryKey: ['account-settings', workspaceId],
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/account-settings', { params: inWorkspace(workspaceId.value) })),
   })
 }
 
-export function useRefreshAccounts() {
+export function useAccountApi() {
+  const workspaceId = useWorkspaceId()
   const client = useQueryClient()
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: ['accounts'] }),
-      client.invalidateQueries({ queryKey: ['runners'] }),
-      client.invalidateQueries({ queryKey: ['proxies'] }),
-      client.invalidateQueries({ queryKey: ['account-activity'] }),
-    ])
-}
+  const here = () => ({ params: inWorkspace(workspaceId.value) })
+  const at = (accountId: string) => ({ params: inWorkspace(workspaceId.value, { account_id: accountId }) })
+  const signIn = (id: string) => ({ params: inWorkspace(workspaceId.value, { sign_in_id: id }) })
 
-const accountPath = (workspaceId: string, accountId: string) => ({ path: { ...ws(workspaceId), account_id: accountId } })
+  /** Look again at everything that shows accounts or counts them. */
+  function changed() {
+    for (const key of ['accounts', 'pools', 'proxies', 'devices', 'instances']) void client.invalidateQueries({ queryKey: [key] })
+  }
 
-export function createAccount(workspaceId: string, body: AccountIn) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/accounts', { params: { path: ws(workspaceId) }, body }))
-}
+  async function after<T>(work: Promise<T>): Promise<T> {
+    const result = await work
+    changed()
+    return result
+  }
 
-export function updateAccount(workspaceId: string, accountId: string, body: AccountUpdate) {
-  return unwrap(api.PATCH('/api/workspaces/{workspace_id}/accounts/{account_id}', { params: accountPath(workspaceId, accountId), body }))
-}
+  return {
+    changed,
+    update: (id: string, body: AccountUpdate) =>
+      after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/accounts/{account_id}', { ...at(id), body }))),
+    batch: (body: AccountBatch) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/batch', { ...here(), body }))),
+    refresh: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/refresh', at(id)))),
+    makeDefault: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/default', at(id)))),
+    importKeys: (text: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { ...here(), body: { text } }))),
+    saveSettings: async (body: AccountSettings) => {
+      const saved = await unwrap(api.PUT('/api/workspaces/{workspace_id}/account-settings', { ...here(), body }))
+      client.setQueryData(['account-settings', workspaceId.value], saved)
+    },
+    setOtp: (id: string, secret: string) =>
+      after(unwrap(api.PUT('/api/workspaces/{workspace_id}/accounts/{account_id}/otp', { ...at(id), body: { secret } }))),
+    removeOtp: (id: string) =>
+      after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/accounts/{account_id}/otp', at(id)))),
+    otpCode: (id: string) => unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/otp/code', at(id))),
 
-export function deleteAccount(workspaceId: string, accountId: string) {
-  return unwrap(api.DELETE('/api/workspaces/{workspace_id}/accounts/{account_id}', { params: accountPath(workspaceId, accountId) }))
-}
+    /**
+     * Take accounts out of every list without telling the server yet, and answer how to put them
+     * back. The removal itself waits until it can no longer be taken back.
+     */
+    hide: (ids: readonly string[]) => {
+      const key = ['accounts', workspaceId.value]
+      const before = client.getQueryData<Account[]>(key)
+      void client.cancelQueries({ queryKey: key })
+      client.setQueryData<Account[]>(key, (list) => list?.filter((a) => !ids.includes(a.id)))
+      return () => client.setQueryData(key, before)
+    },
 
-export function setGrants(workspaceId: string, accountId: string, userIds: string[]) {
-  return unwrap(
-    api.PUT('/api/workspaces/{workspace_id}/accounts/{account_id}/grants', {
-      params: accountPath(workspaceId, accountId),
-      body: { user_ids: userIds },
-    }),
-  )
-}
-
-export function updateEnvironment(workspaceId: string, accountId: string, body: EnvironmentUpdate) {
-  return unwrap(
-    api.PUT('/api/workspaces/{workspace_id}/accounts/{account_id}/environment', { params: accountPath(workspaceId, accountId), body }),
-  )
-}
-
-export function pauseAccount(workspaceId: string, accountId: string, reason = '') {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/pause', { params: accountPath(workspaceId, accountId), body: { reason } }),
-  )
-}
-
-export function resumeAccount(workspaceId: string, accountId: string) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/resume', { params: accountPath(workspaceId, accountId) }))
-}
-
-export function confirmExit(workspaceId: string, accountId: string) {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/confirm-exit', { params: accountPath(workspaceId, accountId) }),
-  )
-}
-
-/** Add many accounts at once; those already there, repeated or refused are skipped with a reason
- * and the row number they were sent with. */
-export function importAccounts(workspaceId: string, accounts: AccountImportRow[]) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { params: { path: ws(workspaceId) }, body: { accounts } }))
-}
-
-/** One change to several accounts; each is changed or skipped with a reason. */
-export function batchAccounts(workspaceId: string, accountIds: string[], change: BatchChange) {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/accounts/batch', {
-      params: { path: ws(workspaceId) },
-      body: { account_ids: accountIds, change },
-    }),
-  )
-}
-
-/** What happened to one account, newest first. Admins and the members it is granted to may read it. */
-export function useAccountActivity(
-  workspaceId: MaybeRefOrGetter<string>,
-  accountId: MaybeRefOrGetter<string | null>,
-  limit: MaybeRefOrGetter<number>,
-) {
-  return useQuery({
-    queryKey: computed(() => ['account-activity', toValue(workspaceId), toValue(accountId), toValue(limit)]),
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/workspaces/{workspace_id}/accounts/{account_id}/activity', {
-          params: { ...accountPath(toValue(workspaceId), toValue(accountId)!), query: { limit: toValue(limit) } },
-        }),
-      ),
-    enabled: computed(() => !!toValue(accountId)),
-    placeholderData: keepPreviousData,
-    refetchInterval: 15000,
-  })
-}
-
-// ---------------------------------------------------------------- browser sessions
-
-/** Open the account's browser to log in or take over, or (``check``) look in the background whether it is
- * still signed in. A check ends on its own; poll the session for its result. */
-export function startSession(workspaceId: string, accountId: string, kind: 'login' | 'takeover' | 'check') {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/sessions', {
-      params: accountPath(workspaceId, accountId),
-      body: { kind },
-    }),
-  )
-}
-
-const sessionPath = (workspaceId: string, sessionId: string) => ({ path: { ...ws(workspaceId), session_id: sessionId } })
-
-export function getSession(workspaceId: string, sessionId: string) {
-  return unwrap(api.GET('/api/workspaces/{workspace_id}/browser-sessions/{session_id}', { params: sessionPath(workspaceId, sessionId) }))
-}
-
-export function closeSession(workspaceId: string, sessionId: string) {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/browser-sessions/{session_id}/close', { params: sessionPath(workspaceId, sessionId) }),
-  )
-}
-
-export function sendInput(workspaceId: string, sessionId: string, actions: InputAction[]) {
-  return unwrap(
-    api.POST('/api/workspaces/{workspace_id}/browser-sessions/{session_id}/input', {
-      params: sessionPath(workspaceId, sessionId),
-      body: { actions },
-    }),
-  )
-}
-
-/** The newest frame after `after`, or null when there is none yet. Plain fetch: the body is a JPEG. */
-export async function fetchFrame(workspaceId: string, sessionId: string, after: number): Promise<{ blob: Blob; seq: number } | null> {
-  const response = await fetch(`/api/workspaces/${workspaceId}/browser-sessions/${sessionId}/frame?after=${after}`, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-  })
-  if (response.status === 204) return null
-  if (!response.ok) throw toApiError(response.status, await response.json().catch(() => undefined))
-  return { blob: await response.blob(), seq: Number(response.headers.get('X-Frame-Seq') ?? 0) }
-}
-
-// ---------------------------------------------------------------- proxies
-
-export function useProxies(workspaceId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
-  return useQuery({
-    queryKey: computed(() => ['proxies', toValue(workspaceId)]),
-    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/proxies', { params: { path: ws(toValue(workspaceId)) } })),
-    enabled: computed(() => toValue(enabled)),
-  })
-}
-
-const proxyPath = (workspaceId: string, proxyId: string) => ({ path: { ...ws(workspaceId), proxy_id: proxyId } })
-
-export function createProxy(workspaceId: string, body: ProxyIn) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/proxies', { params: { path: ws(workspaceId) }, body }))
-}
-
-export function importProxies(workspaceId: string, proxies: ProxyIn[]) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/proxies/import', { params: { path: ws(workspaceId) }, body: { proxies } }))
-}
-
-export function updateProxy(workspaceId: string, proxyId: string, body: ProxyIn) {
-  return unwrap(api.PUT('/api/workspaces/{workspace_id}/proxies/{proxy_id}', { params: proxyPath(workspaceId, proxyId), body }))
-}
-
-export function deleteProxy(workspaceId: string, proxyId: string) {
-  return unwrap(api.DELETE('/api/workspaces/{workspace_id}/proxies/{proxy_id}', { params: proxyPath(workspaceId, proxyId) }))
-}
-
-export function checkProxy(workspaceId: string, proxyId: string) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/proxies/{proxy_id}/check', { params: proxyPath(workspaceId, proxyId) }))
-}
-
-// ---------------------------------------------------------------- runners
-
-export function useRunners(workspaceId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
-  return useQuery({
-    queryKey: computed(() => ['runners', toValue(workspaceId)]),
-    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/runners', { params: { path: ws(toValue(workspaceId)) } })),
-    enabled: computed(() => toValue(enabled)),
-    refetchInterval: 15000,
-  })
-}
-
-const runnerPath = (workspaceId: string, runnerId: string) => ({ path: { ...ws(workspaceId), runner_id: runnerId } })
-
-export function createRunner(workspaceId: string, name: string) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/runners', { params: { path: ws(workspaceId) }, body: { name } }))
-}
-
-export function renameRunner(workspaceId: string, runnerId: string, name: string) {
-  return unwrap(api.PATCH('/api/workspaces/{workspace_id}/runners/{runner_id}', { params: runnerPath(workspaceId, runnerId), body: { name } }))
-}
-
-export function resetRunnerToken(workspaceId: string, runnerId: string) {
-  return unwrap(api.POST('/api/workspaces/{workspace_id}/runners/{runner_id}/token', { params: runnerPath(workspaceId, runnerId) }))
-}
-
-export function deleteRunner(workspaceId: string, runnerId: string) {
-  return unwrap(api.DELETE('/api/workspaces/{workspace_id}/runners/{runner_id}', { params: runnerPath(workspaceId, runnerId) }))
+    startSignIn: (body: SignInCreate) =>
+      unwrap(api.POST('/api/workspaces/{workspace_id}/sign-ins', { ...here(), body })),
+    signIn: (id: string) => unwrap(api.GET('/api/workspaces/{workspace_id}/sign-ins/{sign_in_id}', signIn(id))),
+    pasteSignIn: (id: string, text: string) =>
+      unwrap(api.POST('/api/workspaces/{workspace_id}/sign-ins/{sign_in_id}/paste', { ...signIn(id), body: { text } })),
+    /** `leaving`: the page is about to close; the request goes out all the same. */
+    cancelSignIn: (id: string, leaving = false) =>
+      unwrap(api.DELETE('/api/workspaces/{workspace_id}/sign-ins/{sign_in_id}', { ...signIn(id), keepalive: leaving })),
+    existingSignIns: () => unwrap(api.GET('/api/workspaces/{workspace_id}/sign-ins/existing', here())),
+    exportUrl: () => `/api/workspaces/${workspaceId.value}/accounts/export`,
+  }
 }

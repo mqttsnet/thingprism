@@ -1,0 +1,230 @@
+"""Opening and closing windows and moving them to another account.
+
+The server decides and writes down; the computer acts. An action sets the state at once
+(``launching``, ``switching``, ``stopping``) and sends a command; ``results.py`` takes the answer. The
+account of a window changes only when the new one has really opened, so a switch that fails leaves
+the binding as it was. Every action raises ``revision``: of two at the same time the second is
+refused.
+"""
+
+import uuid
+from collections.abc import Callable
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.db import utcnow
+from thingprism.core.errors import Conflict, Forbidden
+from thingprism.core.schemas import Reason
+from thingprism.core.trace import Trace, current_trace_id, trace
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.devices import service as devices
+from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import Kind, SwitchSpec
+
+from . import starting, windows
+from .models import Instance, InstanceRun
+from .reasons import reason
+from .schemas import InstanceUpdate, SwitchIn, Switching
+
+OPEN = ("running", "waiting")
+_box: SecretBox | None = None
+
+
+def configure(*, box: SecretBox) -> None:
+    """Called once at start. A pool may move a window without anybody asking, so the box has to be here
+    and not only in a request."""
+    global _box
+    _box = box
+
+
+def _secrets() -> SecretBox:
+    if _box is None:
+        raise RuntimeError("instances.service.configure(box=…) was not called")
+    return _box
+
+
+def _reachable(session: Session, row: Instance) -> uuid.UUID:
+    if row.device_id is None:
+        raise Conflict.because(reason("window_no_device"))
+    devices.require_online(session, row.device_id)
+    return row.device_id
+
+
+def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str, refusal: Reason) -> None:
+    """Move to ``state`` if the window is in one of ``allowed`` and nobody else was faster."""
+    if row.state not in allowed:
+        raise Conflict.because(refusal)
+    seen = row.revision
+    changed = session.scalars(
+        update(Instance)
+        .where(Instance.id == row.id, Instance.revision == seen, Instance.state.in_(allowed))
+        .values(revision=seen + 1, state=state, state_reason=None, trace_id=current_trace_id())
+        .returning(Instance.id)
+    ).all()
+    if not changed:
+        raise Conflict.because(reason("window_busy"))
+    session.refresh(row)
+
+
+def _act(session: Session, row: Instance, name: str, text: str, do: Callable[[Trace], None]) -> None:
+    """One action, one trace: it goes on on the computer and ends in ``results.py``."""
+    refs = {"instance_id": row.id, "device_id": row.device_id, "account_id": row.active_account_id}
+    said: dict[str, str | int] = {"name": row.name}
+    with trace(name, text, params=said, workspace_id=row.workspace_id, refs=refs, lasting=True) as t:
+        do(t)
+    session.flush()
+
+
+def start(
+    session: Session,
+    ctx: WorkspaceContext,
+    instance_id: uuid.UUID,
+    *,
+    resume: str | None = None,
+    account_id: uuid.UUID | None = None,
+) -> None:
+    """Open the window; it is ``launching`` until the computer answers."""
+    row = windows.mine(session, ctx, instance_id)
+
+    def begin(t: Trace) -> None:
+        device_id = _reachable(session, row)
+        t.step("account", "选账号，看它能不能用")
+        if account_id is not None:
+            account = starting.check_account(session, ctx, row, account_id)
+        else:
+            account = starting.choose_account(session, ctx, row, utcnow())
+        t.refer(account_id=account.id)
+        run_id = uuid.uuid4()
+        spec = starting.spec(session, _secrets(), row, account, run_id, resume=resume)
+        _claim(session, row, windows.AT_REST, "launching", reason("window_already_open"))
+        row.run_id, row.verified, row.last_used_at = run_id, False, utcnow()
+        session.add(
+            InstanceRun(
+                id=run_id,
+                workspace_id=row.workspace_id,
+                instance_id=row.id,
+                account_id=account.id,
+                conversation_id=resume,
+                started_by=ctx.user.id,
+            )
+        )
+        t.step("send", "交给电脑去做")
+        devices.send(session, device_id, Kind.LAUNCH, spec.model_dump(mode="json"), str(run_id))
+
+    _act(session, row, "instance.start", f"启动「{row.name}」", begin)
+    windows.record(session, ctx, "instance.started", row)
+
+
+def stop(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
+    row = windows.mine(session, ctx, instance_id)
+    stop_row(session, row)
+    windows.record(session, ctx, "instance.stopped", row)
+
+
+def stop_row(session: Session, row: Instance) -> None:
+    def begin(_t: Trace) -> None:
+        device_id = _reachable(session, row)
+        _claim(session, row, (*OPEN, "unknown"), "stopping", reason("window_not_running"))
+        devices.send(session, device_id, Kind.STOP, {"instance_id": str(row.id)}, str(row.run_id))
+
+    _act(session, row, "instance.stop", f"关闭「{row.name}」", begin)
+
+
+def stop_all(session: Session, ctx: WorkspaceContext) -> int:
+    """Every open window on computers this member may use; the ones that cannot be reached stay."""
+    usable = devices.usable_by(session, ctx)
+    rows = session.scalars(
+        select(Instance).where(Instance.workspace_id == ctx.workspace_id, Instance.state.in_(OPEN))
+    ).all()
+    count = 0
+    for row in rows:
+        if row.device_id is None or row.device_id not in usable:
+            continue
+        try:
+            devices.require_run(session, ctx, row.device_id)
+            stop_row(session, row)
+        except (Conflict, Forbidden):
+            continue
+        windows.record(session, ctx, "instance.stopped", row)
+        count += 1
+    return count
+
+
+def switch(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data: SwitchIn) -> None:
+    """Another account or pool. An open window goes on with it; a closed one uses it next time."""
+    row = windows.mine(session, ctx, instance_id)
+    binding = InstanceUpdate(account_id=data.account_id, pool_id=data.pool_id)
+    if row.state in windows.AT_REST:
+        windows.change(session, ctx, instance_id, binding)
+        return
+    if data.account_id is not None:
+        account = starting.check_account(session, ctx, row, data.account_id)
+    else:
+        target = Instance(
+            workspace_id=row.workspace_id,
+            provider=row.provider,
+            device_id=row.device_id,
+            pool_id=data.pool_id,
+        )
+        account = starting.choose_account(session, ctx, target, utcnow())
+    if account.id == row.active_account_id:  # already the right one: only the binding changes
+        windows.change(session, ctx, instance_id, binding)
+        return
+    plan = Switching(
+        account_id=account.id, pool_id=data.pool_id, rebind=True, reason=reason("switch_by_hand")
+    )
+    switch_row(session, row, plan, keep=data.keep_conversation, ctx=ctx)
+    windows.record(session, ctx, "instance.switched", row)
+
+
+def switch_row(
+    session: Session, row: Instance, plan: Switching, *, keep: bool, ctx: WorkspaceContext | None
+) -> None:
+    def begin(t: Trace) -> None:
+        device_id = _reachable(session, row)
+        if row.active_account_id is None:
+            raise Conflict.because(reason("window_not_running"))
+        t.step("new_account", "确认新账号能用")
+        to = starting.check_account(session, ctx, row, plan.account_id)
+        old = accounts.get(session, row.workspace_id, row.active_account_id)
+        run_id = uuid.uuid4()
+        spec = SwitchSpec(
+            to=starting.spec(session, _secrets(), row, to, run_id),
+            back=starting.spec(session, _secrets(), row, old, uuid.uuid4()),
+            keep_conversation=keep,
+        )
+        _claim(session, row, OPEN, "switching", reason("window_busy"))
+        row.switching = plan.model_dump(mode="json")
+        session.add(
+            InstanceRun(
+                id=run_id,
+                workspace_id=row.workspace_id,
+                instance_id=row.id,
+                account_id=to.id,
+                started_by=ctx.user.id if ctx else row.created_by,
+            )
+        )
+        t.step("send", "交给电脑去做")
+        devices.send(session, device_id, Kind.SWITCH, spec.model_dump(mode="json"), str(run_id))
+
+    _act(session, row, "instance.switch", f"给「{row.name}」换账号", begin)
+
+
+def focus(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
+    row = windows.mine(session, ctx, instance_id)
+    if row.state in windows.AT_REST:
+        raise Conflict.because(reason("window_not_running"))
+    devices.send(session, _reachable(session, row), Kind.FOCUS, {"instance_id": str(row.id)}, str(row.run_id))
+
+
+def verify(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
+    """Have the computer look once more who is signed in in the window."""
+    row = windows.mine(session, ctx, instance_id)
+    if row.state not in OPEN or row.active_account_id is None or row.run_id is None:
+        raise Conflict.because(reason("window_not_running"))
+    account = accounts.get(session, row.workspace_id, row.active_account_id)
+    spec = starting.spec(session, _secrets(), row, account, row.run_id)
+    device_id = _reachable(session, row)
+    devices.send(session, device_id, Kind.VERIFY, spec.model_dump(mode="json"), str(row.run_id))

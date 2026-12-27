@@ -1,0 +1,187 @@
+"""What is kept of a request: which application asked for which model, who answered, how many tokens.
+Never what was said."""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from thingprism.core.db import utcnow
+from thingprism.core.ids import uuid7
+from thingprism.core.schemas import Reason, TokenCount
+from thingprism.core.trace import LogLevel, event, new_trace_id
+from thingprism.integrations.llm import Outcome, Protocol
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.usage import service as usage
+from thingprism.modules.usage.schemas import UsageReport
+from thingprism.modules.workspace.service import WorkspaceContext
+
+from . import apps
+from .apps import Caller
+from .models import GatewayRequest
+from .reasons import reason
+from .schemas import GatewayRequestOut, GatewayRouteStep
+
+KEEP = timedelta(days=30)
+
+
+@dataclass(slots=True)
+class Step:
+    """One account that was asked."""
+
+    provider: str
+    account_id: uuid.UUID
+    account_name: str
+    left_because: str | None = None
+    """A registered reason; ``None``: it answered."""
+
+
+@dataclass(slots=True)
+class Story:
+    """A request from its beginning to its end."""
+
+    caller: Caller
+    protocol: Protocol
+    asked: str = ""
+    model: str = ""
+    conversation: str = ""
+    streamed: bool = False
+    at: datetime = field(default_factory=utcnow)
+    id: uuid.UUID = field(default_factory=uuid7)
+    steps: list[Step] = field(default_factory=list)
+    status: int = 200
+    note: Reason | None = None
+    outcome: Outcome | None = None
+
+
+def write(session: Session, story: Story) -> None:
+    """Keep the request, count its tokens, and tell the log when something went wrong on the way."""
+    now = utcnow()
+    outcome = story.outcome
+    tokens = outcome.tokens if outcome is not None else None
+    answered = next((step for step in story.steps if step.left_because is None), None)
+    if story.note is None and answered is not None and answered is not story.steps[0]:
+        first = story.steps[0].account_name
+        story.note = reason("gateway_fell_back", first=first, second=answered.account_name)
+    trace_id = _log(story, story.note) if story.note is not None else None
+    session.add(
+        GatewayRequest(
+            id=story.id,
+            workspace_id=story.caller.workspace_id,
+            app_id=story.caller.app_id,
+            app_name=story.caller.name,
+            at=story.at,
+            protocol=story.protocol,
+            model=(story.asked or "?")[:200],
+            route=[
+                {"provider": s.provider, "account_id": str(s.account_id), "code": s.left_because}
+                for s in story.steps
+            ],
+            status=story.status,
+            note=story.note,
+            tokens=tokens.model_dump() if tokens is not None else None,
+            streamed=story.streamed,
+            first_output_ms=outcome.first_output_ms if outcome is not None else None,
+            duration_ms=round((now - story.at).total_seconds() * 1000),
+            trace_id=trace_id,
+        )
+    )
+    apps.count(session, story.caller.app_id, tokens.total if tokens is not None else 0, now)
+    if answered is not None and outcome is not None:
+        accounts.touch(session, answered.account_id, now)
+        report = UsageReport(
+            source="gateway",
+            provider=answered.provider,
+            external_id=str(story.id),
+            response_id=outcome.response_id[:200] or None,
+            account_id=answered.account_id,
+            user_id=story.caller.user_id,
+            model=(outcome.model or story.model)[:120],
+            conversation_id=story.conversation[:32],
+            at=story.at,
+            tokens=tokens,
+            raw=outcome.usage,
+        )
+        usage.record(session, story.caller.workspace_id, [report])
+    session.flush()
+
+
+def _log(story: Story, note: Reason) -> str:
+    """One trace per request that did not go straight: every account that was asked, and why it was
+    left."""
+    trace_id = new_trace_id()
+
+    def tell(why: Reason, level: LogLevel, cause: str | None, **refs: uuid.UUID) -> None:
+        event(
+            f"gateway.{why.code.removeprefix('gateway_')}",
+            why.text,
+            area="gateway",
+            level=level,
+            workspace_id=story.caller.workspace_id,
+            refs={"app_id": story.caller.app_id, **refs},
+            detail={"model": story.model, "status": story.status},
+            params=why.params,
+            reason=reason(cause) if cause else why,
+            trace_id=trace_id,
+        )
+
+    for step in story.steps:
+        done = step.left_because is None
+        why = reason(
+            "gateway_account_answered" if done else "gateway_account_failed", account=step.account_name
+        )
+        tell(why, "info" if done else "warn", step.left_because, account_id=step.account_id)
+    if story.status >= 400:
+        tell(reason("gateway_unanswered", app=story.caller.name), "error", None)
+    tell(note, "error" if story.status >= 400 else "info", None)
+    return trace_id
+
+
+# ------------------------------------------------------------------ showing them
+
+
+def list_requests(
+    session: Session, ctx: WorkspaceContext, *, before: datetime | None, limit: int, app_id: uuid.UUID | None
+) -> list[GatewayRequestOut]:
+    query = select(GatewayRequest).where(GatewayRequest.workspace_id == ctx.workspace_id)
+    if before is not None:
+        query = query.where(GatewayRequest.at < before)
+    if app_id is not None:
+        query = query.where(GatewayRequest.app_id == app_id)
+    rows = session.scalars(query.order_by(GatewayRequest.at.desc(), GatewayRequest.id.desc()).limit(limit))
+    return [_out(row) for row in rows]
+
+
+def _out(row: GatewayRequest) -> GatewayRequestOut:
+    return GatewayRequestOut(
+        id=row.id,
+        at=row.at,
+        app_id=row.app_id,
+        app_name=row.app_name,
+        model=row.model,
+        route=_steps(row.route),
+        note=row.note,
+        status=row.status,
+        tokens=TokenCount.model_validate(row.tokens) if row.tokens else None,
+        duration_ms=row.duration_ms,
+        first_output_ms=row.first_output_ms,
+        trace_id=row.trace_id,
+    )
+
+
+def _steps(route: Sequence[dict[str, str | None]]) -> list[GatewayRouteStep]:
+    return [
+        GatewayRouteStep(
+            provider=step["provider"] or "",
+            account_id=uuid.UUID(step["account_id"]) if step.get("account_id") else None,
+            reason=reason(code) if (code := step.get("code")) else None,
+        )
+        for step in route
+    ]
+
+
+def forget_old(session: Session, now: datetime) -> None:
+    session.execute(delete(GatewayRequest).where(GatewayRequest.at < now - KEEP))

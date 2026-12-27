@@ -1,0 +1,156 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--tp-wallpaper) fixed;
+  color: var(--tp-text);
+  font:
+    14px/1.5 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button:disabled) {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tp-secondary);
+  outline-offset: 2px;
+}
+
+:where(h1, h2, h3, p, dl, dd, ul, ol) {
+  margin: 0;
+}
+
+:where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(a) {
+  color: inherit;
+}
+
+:where(code, pre) {
+  font-family: var(--tp-mono);
+}
+
+kbd {
+  padding: 2px 6px;
+  border-radius: var(--tp-radius-s);
+  background: var(--tp-soft-strong);
+  color: var(--tp-text-muted);
+  font: 11px -apple-system, system-ui, sans-serif;
+}
+
+/* ------------------------------------------------------------------ text */
+
+.tp-sub {
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+  letter-spacing: 0.005em;
+}
+
+.tp-heading {
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.tp-strong {
+  font-weight: 600;
+}
+
+.tp-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-mono {
+  font-family: var(--tp-mono);
+}
+
+/* A small label: a tag, 默认, the kind of an address. */
+.tp-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--tp-radius-s);
+  background: var(--tp-inset, var(--tp-soft));
+  color: var(--tp-text-muted);
+  font-size: 11.5px;
+}
+
+.tp-warn {
+  color: var(--tp-warning);
+}
+
+.tp-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-muted {
+  color: var(--tp-text-muted);
+}
+
+.tp-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ layout */
+
+/* The part of a page that scrolls. Its lower edge fades out instead of ending in a line. */
+.tp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 18px;
+  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
+}
+
+.tp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-spacer {
+  flex: 1;
+}

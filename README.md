@@ -9,7 +9,7 @@
 
 # ThingPrism
 
-**Self-hosted AI operations automation platform: AI Tasks & MCP · Isolated Accounts · Content Creation & Distribution · Users, Workspaces & Permissions**
+**One place for all your AI accounts: quota at a glance, account pools, a proxy per account, several windows at once, and one gateway for your other apps**
 
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
@@ -34,64 +34,49 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.9 is a preview. Milestones M0–M5 are complete except the 1.0 release. Publishing to Xiaohongshu, Douyin, Kuaishou and Xianyu is tested against simulated platform pages, not yet against real platform accounts. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky are published through their official APIs and tested against stand-in APIs only, not yet against the real platforms. Keep backups and do not rely on it for production data yet.
+> ThingPrism is becoming an AI account hub. Version 0.1 is in development on the `dev` branch and replaces the content publishing platform of 0.0.x: 0.1 does not read or migrate that content. This page describes 0.1.
 
 ## About
 
-ThingPrism is a self-hosted platform where AI and automation do a team's recurring operations work across platforms, while people authorize, confirm and take over. Users and sign-up, workspaces (each team's data kept apart), roles and permissions, platform accounts with isolated environments, AI tasks and MCP are shared by every module, and a platform admin decides which modules each workspace gets. The first module is content creation and distribution, for individuals and teams who publish text-and-image content on several platforms.
+A prism turns one beam of light into many colours. ThingPrism is one entrance to many AI accounts: OpenAI, Claude, Google, Grok, Muse, Doubao, Cursor, and any compatible API.
 
-**Supported platforms**, published through each platform's website:
+Add each account once. See what is left of every quota, let a pool pick the right account, give each account its own proxy and its own space, and carry on with the same conversation after a switch. Everything stays on your computer; a team can share one server.
 
-![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+An account is used in two ways:
 
-**Overseas platforms**, published through each platform's official API (no browser needed):
+| | Work | Chat |
+|---|---|---|
+| What for | Let AI do things on your computer: code, documents, files | Talk to it |
+| How | Starts the vendor's own desktop app or command line | Opens the vendor's own site inside ThingPrism |
+| With | Codex, Claude Code, Antigravity, Grok CLI, Muse Code, Cursor, OpenCode | ChatGPT, Claude, Gemini, Grok, Muse, Doubao |
 
-![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
-
-Each piece of content is a **work**. You write and revise it, and every saved revision is kept. From that one master you derive a **variant** for each platform, checked against that platform's fields and limits. Each variant is published through a **platform account**. An account on a website-published platform has its own browser environment and its own proxy, and runs on a **runner**: the server itself or another computer. An account on an overseas platform is authorized once and published by the server through the official API. Logins and verifications are always completed by a person, and a publishing job never submits the same content twice.
-
-Writing needs no platform account, no AI model and no internet access. ThingPrism runs as a single Docker container on SQLite for one person, on PostgreSQL for a team, or as a desktop app on macOS, Windows and Linux.
-
-## Screenshots
-
-Captured from the Docker image with made-up data (`make screenshots`).
-
-<p align="center"><img src="docs/images/screenshots/workbench.png" alt="Workbench" width="100%"><br><sub>Workbench: what needs you, the numbers, and the next posts</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="Editor" width="100%"><br><sub>Writing the master</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="Variant" width="100%"><br><sub>A Xiaohongshu variant with its checks and phone preview</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="Accounts" width="100%"><br><sub>Platform accounts</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="Calendar" width="100%"><br><sub>Schedule calendar</sub></td>
-  </tr>
-</table>
+Signing in is always done by the official programs and sites. ThingPrism does not copy sign-ins between computers and does not record what you talk about.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Clients
+  subgraph C["Clients"]
     WEB["Web UI<br/>Vue 3"]
-    DESK["Desktop app<br/>Tauri 2"]
+    DESK["Desktop app<br/>macOS · Windows · Linux"]
   end
+  APPS(["Your other apps"])
   subgraph Server["ThingPrism server · Python"]
-    API["api<br/>FastAPI"]
-    WORKER["worker<br/>jobs and schedules"]
-    RUNNER["runner<br/>browser environments"]
+    API["api<br/>accounts, pools, proxies"]
+    WORKER["worker<br/>quota and jobs"]
+    RUNNER["runner<br/>starts the official tools"]
+    GW["gateway<br/>OpenAI and Anthropic protocols"]
   end
   DB[("SQLite / PostgreSQL")]
-  BLOB[("Blob storage")]
   WEB --> API
   DESK --> API
   API --> DB
-  API --> BLOB
   WORKER --> DB
-  RUNNER -- leases --> API
-  RUNNER -- per-account proxy --> PLATFORMS(["Content platforms"])
-  WORKER -- official APIs --> OVERSEAS(["Overseas platforms"])
+  RUNNER --> API
+  RUNNER --> TOOLS(["Official tools and sites"])
+  TOOLS -- per-account proxy --> AI(["AI vendors"])
+  APPS --> GW
+  GW -- API key --> AI
 ```
 
 One image runs every role. `thingprism all`, the default, serves the API and web UI, runs the schedule and a built-in runner in one process; personal mode, team mode and the desktop app all start it. `thingprism runner` runs a runner on another computer. A runner connects out to the server, so it can sit behind NAT. See [Architecture](docs/architecture.md).
@@ -100,23 +85,18 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 
 | Feature | Description |
 |---------|-------------|
-| **Works and revisions** | Rich text-and-image editor; drafts that detect conflicting edits across windows; immutable saved revisions you can restore |
-| **Assets and export** | Image library with content-addressed storage; images in use cannot be deleted. Export to offline HTML, Markdown and plain text |
-| **AI assistance** | Any OpenAI-compatible model writes outlines and first drafts and rewrites a selection. Its output becomes a suggestion and changes nothing until you accept it |
-| **AI tasks** | Describe a job in a sentence and the AI does it with ThingPrism's own tools: look things up, draft, derive variants, check logins, schedule publishes, each step in view. Publishing always waits for your approval and text changes arrive as suggestions. Tasks can run daily or weekly, with templates for routine chores |
-| **MCP server** | Claude Code, Claude Desktop, Cursor and other MCP clients use the same tools with a personal access token limited to read, write or publish and never beyond the member's role; revoke it at any time |
-| **Overseas platforms** | Instagram, Facebook Pages, Threads, X, LinkedIn, TikTok, YouTube, Pinterest and Bluesky through their official APIs. An admin registers each platform's developer app once; members authorize accounts on the platform's own page (Bluesky uses an app password); the server publishes with no browser, runner or proxy. Tokens are sealed and renewed automatically |
-| **Sources** | Web pages, notes and documents (PDF, DOCX, Markdown) kept with each work and used as AI context; optional web search through SearXNG or Brave |
-| **Platform variants** | One variant per platform from a master work, with that platform's fields, length limits and cover cropping. Master changes are offered for comparison and never overwrite manual edits |
-| **Accounts and environments** | One isolated browser profile and proxy per account, one operation per account at a time. Log in or take over through a remote view without seeing cookies. Logins are checked before scheduled publishes, and each account has a details drawer with its timeline |
-| **Accounts at scale** | Filter by platform, state, tag and owner; change, pause or check many accounts at once; add accounts from a pasted table or a CSV file and export the list for a spreadsheet; paste proxies in bulk and check their exit IP |
-| **Runners** | A built-in runner, plus runners on other computers added with a one-time token. Each runner keeps the browser profiles of its own accounts |
-| **Safe publishing** | Frozen snapshots and idempotent requests; a schedule calendar. Jobs with an unknown outcome wait for a person instead of being retried |
-| **Teams** | Workspaces and five roles (owner, admin, operator, editor, viewer); invitation links, per-account grants and an audit log |
-| **Email** | Admins connect any SMTP mailbox (presets for QQ Mail, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook); invitations go out by email, and failed or unconfirmed publishes, accounts that need a login, offline runners and new members arrive as a short digest. Everyone chooses what they get |
-| **Insights** | Results per work and account, failure reasons with advice; platform metrics show as not connected rather than estimated |
-| **Maintenance** | Redacted diagnostics package, backup and restore (`thingprism backup` / `restore`), automatic SQLite backup before migrations, upgrade rehearsal, read-only import from the previous app |
-| **Deployment** | Docker images for linux/amd64 and linux/arm64 (SQLite or PostgreSQL) and desktop apps for macOS, Windows and Linux |
+| **Accounts** | Grouped by vendor; quota, reset time, plan, tags and state in one list. Several ways to sign in, whatever the vendor offers: browser, copied link, device code, API key, or the sign-in already on this computer |
+| **Pools** | Put several of your own accounts together. Four ways to choose, limits before a quota runs dry, cool-down after errors, and a clear reason for every choice |
+| **Work** | Open several windows of the same tool, each with its own account. Start fresh, copy an existing setup, or use the original one. Switch accounts and go on with the same conversation |
+| **Chat** | All accounts in one list, one click apart, each with its own sign-in, proxy, language and time zone |
+| **Proxies** | One exit per account, with country, latency history and IP quality. If a proxy fails or changes country, its accounts pause; they never fall back to a direct connection |
+| **Separate space** | Each account has its own directory and settings. Time zone and language follow the proxy and can be changed |
+| **Gateway** | One address and one key for your other apps, speaking the OpenAI and Anthropic protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
+| **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
+| **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
+| **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |
+| **Computers and team** | See and use accounts on your other computers over the local network, Tailscale or your server; members, roles and shared pools |
+| **Languages** | English and Simplified Chinese |
 
 ## Tech Stack
 
@@ -157,7 +137,7 @@ docker run -d --name thingprism --restart unless-stopped -p 127.0.0.1:8736:8736 
 docker exec thingprism cat /data/setup-token
 ```
 
-Open <http://127.0.0.1:8736> and create the first administrator with the setup token. The database, assets, browser profiles and the service key are kept in the `thingprism-data` volume.
+Open <http://127.0.0.1:8736> and create the first administrator with the setup token. The database, the account spaces and the service key are kept in the `thingprism-data` volume.
 
 With Compose, from a clone of this repository:
 
@@ -181,7 +161,7 @@ Set `THINGPRISM_IMAGE=thingprism:local` to run your own build. The service liste
 
 Everyone can turn on two-step sign-in with an authenticator app under 设置 → 账号安全 (Settings → Account security), where they also see their signed-in devices and recent sign-ins. Super admins read every sign-in and user change under 设置 → 系统 → 安全日志 (Security log). Someone who lost both their phone and their recovery codes is unlocked by a super admin on the users page, or on the server with `docker compose exec thingprism thingprism users reset-mfa <email>`.
 
-Model and search API keys are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
+API keys and proxy passwords are stored encrypted with a service key. Without `THINGPRISM_SECRET_KEY` (at least 16 characters) or `THINGPRISM_SECRET_KEY_FILE`, ThingPrism generates one in `/data/secret-key`; back it up with the data volume. If the key changes, administrators have to enter the API keys again.
 
 Optional: sign in with Google or GitHub. Create an OAuth client of type "Web application" in the Google Cloud console, or an OAuth app on GitHub, with the callback URL `https://<your-host>/api/auth/oauth/google/callback` (`…/github/callback` for GitHub). Then set `THINGPRISM_PUBLIC_URL=https://<your-host>` and either `THINGPRISM_GOOGLE_CLIENT_ID` and `THINGPRISM_GOOGLE_CLIENT_SECRET`, or `THINGPRISM_GITHUB_CLIENT_ID` and `THINGPRISM_GITHUB_CLIENT_SECRET` (plus `THINGPRISM_GITHUB_URL` for GitHub Enterprise Server). These accounts never create users: an account whose verified email matches a user is linked on its first sign-in; otherwise sign in with the password and link it under 设置 → 登录方式 (Settings → Sign-in methods).
 
@@ -244,7 +224,6 @@ To build them yourself, see [apps/mobile](apps/mobile/README.md).
 
 ```bash
 make dev       # API with hot reload + Vite at http://127.0.0.1:5173 (setup token: thingprism-dev)
-make dev-mock  # the same, with stand-in platform sites to log in and publish to
 make check     # format, lint, types, unit tests, OpenAPI contract, version sync
 make test-pg   # backend tests on PostgreSQL
 make image && make smoke && make upgrade-release && make e2e   # image smoke test, upgrade from the published images, browser tests on SQLite and PostgreSQL
@@ -264,7 +243,7 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # config, database, IDs, errors, security, migrations
 │       ├── modules/        # one package per domain: api, service, models, schemas
-│       ├── runner/         # the runner: browser environments, logins, publishing
+│       ├── runner/         # the runner: account spaces, sign-ins, starting the official tools
 │       ├── integrations/   # browser, platform adapters, proxies, models, web reading and search
 │       └── migrations/     # Alembic, forward-only
 ├── contracts/              # OpenAPI document generated from the server
@@ -288,24 +267,16 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 
 ## Roadmap
 
-| Milestone | Scope | Status |
-|-----------|-------|--------|
-| M0 Project skeleton | Monorepo, CI, migrations, OpenAPI types, first administrator, workspaces, Docker and desktop builds | Done |
-| M1 Authoring | Work library, editor, drafts and revisions, assets, export | Done |
-| M2 AI and sources | Model settings, outlines and drafts, rewriting, suggestions, sources | Done |
-| M3 Platform variants | Platform capabilities, variants, cover cropping, preview and export per platform | Done |
-| M4 Accounts and publishing | Members, accounts, environments, proxies, runners, takeover, snapshots, jobs, scheduling | Done (simulated platforms) |
-| M5 Insights and 1.0 | Statistics, receipts, legacy import, diagnostics, 1.0 release | Done except the 1.0 release |
-| Account operations | Batch changes, bulk proxy import, login checks, account timeline, bulk add and CSV export | Done (0.0.1) |
-| AI tasks and MCP | Tool-calling agent with approvals, follow-ups, schedules and templates; MCP server with personal access tokens | Done (0.0.1) |
-| Overseas platforms | Nine platforms through official APIs: developer apps, OAuth and app-password authorization, token renewal, server-side publishing | Done (stand-in APIs) |
-| Next | Publishing verified with real platform accounts; the 1.0 release | Planned |
+| Version | Scope | Status |
+|---------|-------|--------|
+| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs; desktop apps for macOS, Windows and Linux, and Docker | In development |
+| Later | Phone apps that operate your own computers; more vendors | Planned |
 
 ## Use and Licensing
 
 ThingPrism is released under the [Apache License 2.0](LICENSE). You may use, modify and distribute it, including commercially, under the terms of that license.
 
-Use ThingPrism only with accounts you own or are authorized to operate, and follow the terms of service of each platform. ThingPrism does not include fingerprint spoofing, anti-detection, captcha solving or platform scraping, and contributions that add them will not be accepted. Logins and verifications are always completed by a person.
+Use ThingPrism only with accounts you own or are authorized to use, and follow each vendor's terms. ThingPrism does not include fingerprint spoofing, anti-detection, captcha solving or scraping, does not resell or share subscriptions, and contributions that add these will not be accepted. Product names and logos belong to their owners; ThingPrism is not affiliated with them.
 
 ## Star History
 

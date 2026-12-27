@@ -9,7 +9,7 @@
 
 # ThingPrism
 
-**셀프 호스팅 AI 운영 자동화 플랫폼: AI 작업과 MCP · 계정 격리 · 콘텐츠 제작과 배포 · 사용자, 워크스페이스와 권한**
+**모든 AI 계정을 한곳에서: 남은 한도 확인, 계정 풀, 계정별 프록시, 여러 창 동시 사용, 다른 앱을 위한 게이트웨이**
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | 한국어
 
@@ -34,64 +34,49 @@
 ---
 
 > [!NOTE]
-> ThingPrism 0.0.9은 프리뷰 버전입니다. M0~M5는 1.0 릴리스를 제외하고 완료되었습니다. 샤오훙수(RED), 더우인(Douyin), 콰이서우(Kuaishou), 셴위(Xianyu) 발행은 모의 플랫폼 페이지에서 검증했지만 실제 플랫폼 계정으로는 아직 검증하지 않았습니다. Instagram, Facebook, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky는 공식 API로 발행하며 모의 API에서만 검증했고 실제 플랫폼에서는 아직 검증하지 않았습니다. 백업을 해 두고, 아직 운영 데이터에는 사용하지 마세요.
+> ThingPrism은 AI 계정 허브로 바뀝니다. 0.1은 `dev` 브랜치에서 개발 중이며 0.0.x의 콘텐츠 발행 플랫폼을 대체합니다. 0.1은 이전 콘텐츠를 읽거나 옮기지 않습니다. 이 페이지는 0.1을 설명합니다.
 
 ## 소개
 
-ThingPrism은 팀이 여러 플랫폼에서 반복하는 운영 업무를 AI 작업과 자동화에 맡기고, 사람은 승인과 확인, 인수를 맡는 셀프 호스팅 플랫폼입니다. 사용자와 가입, 워크스페이스(팀마다 데이터 분리), 역할과 권한, 독립된 환경을 가진 플랫폼 계정, AI 작업과 MCP는 모든 모듈이 함께 쓰는 기반이며, 각 워크스페이스가 어떤 모듈을 쓸지는 플랫폼 관리자가 정합니다. 첫 번째 모듈은 콘텐츠 제작과 배포로, 여러 플랫폼에 이미지와 글을 함께 발행하는 개인과 팀을 위한 것입니다.
+프리즘은 한 줄기 빛을 여러 색으로 나눕니다. ThingPrism은 여러 AI 계정으로 들어가는 하나의 입구입니다. OpenAI, Claude, Google, Grok, Muse, Doubao, Cursor와 호환 API를 지원합니다.
 
-**지원 플랫폼**(각 플랫폼의 웹 버전으로 발행):
+계정은 한 번만 추가합니다. 남은 한도를 확인하고, 풀이 알맞은 계정을 고르게 하고, 계정마다 전용 프록시와 공간을 두고, 계정을 바꾼 뒤에도 같은 대화를 이어 갑니다. 데이터는 내 컴퓨터에 남으며, 팀은 서버 한 대를 함께 쓸 수 있습니다.
 
-![Xiaohongshu](https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-FF2442?style=for-the-badge&logo=xiaohongshu&logoColor=white) ![Douyin](https://img.shields.io/badge/%E6%8A%96%E9%9F%B3-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![Kuaishou](https://img.shields.io/badge/%E5%BF%AB%E6%89%8B-FF4906?style=for-the-badge&logo=kuaishou&logoColor=white) ![Xianyu](https://img.shields.io/badge/%E9%97%B2%E9%B1%BC-FFE60F?style=for-the-badge)
+계정을 쓰는 방법은 두 가지입니다.
 
-**해외 플랫폼**(각 플랫폼의 공식 API로 발행, 브라우저 불필요):
+| | 작업 | 대화 |
+|---|---|---|
+| 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 대화하기 |
+| 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 제공사의 사이트를 ThingPrism 안에서 열기 |
+| 지원 | Codex, Claude Code, Antigravity, Grok CLI, Muse Code, Cursor, OpenCode | ChatGPT, Claude, Gemini, Grok, Muse, Doubao |
 
-![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=for-the-badge&logo=instagram&logoColor=white) ![Facebook](https://img.shields.io/badge/Facebook-0866FF?style=for-the-badge&logo=facebook&logoColor=white) ![Threads](https://img.shields.io/badge/Threads-000000?style=for-the-badge&logo=threads&logoColor=white) ![X](https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white) ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white) ![TikTok](https://img.shields.io/badge/TikTok-000000?style=for-the-badge&logo=tiktok&logoColor=white) ![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white) ![Pinterest](https://img.shields.io/badge/Pinterest-BD081C?style=for-the-badge&logo=pinterest&logoColor=white) ![Bluesky](https://img.shields.io/badge/Bluesky-0285FF?style=for-the-badge&logo=bluesky&logoColor=white)
-
-각 콘텐츠는 하나의 **작품**입니다. 작품을 쓰고 고치면 저장한 리비전이 모두 남습니다. 하나의 원본에서 플랫폼마다 **플랫폼별 원고**를 파생하고, 해당 플랫폼의 항목과 제한에 맞는지 검사합니다. 플랫폼별 원고는 **플랫폼 계정**으로 발행합니다. 웹 버전으로 발행하는 플랫폼은 계정마다 전용 브라우저 환경과 프록시가 있으며, **실행 노드**(서버 자체 또는 다른 컴퓨터)에서 동작합니다. 해외 플랫폼 계정은 한 번 승인하면 서버가 공식 API로 발행합니다. 로그인과 인증은 항상 사람이 하며, 같은 내용이 두 번 제출되지 않습니다.
-
-작성 단계에는 플랫폼 계정, AI 모델, 인터넷 연결이 필요하지 않습니다. ThingPrism은 개인용으로는 SQLite, 팀용으로는 PostgreSQL과 함께 단일 Docker 컨테이너로 실행하거나, macOS·Windows·Linux 데스크톱 앱으로 실행할 수 있습니다.
-
-## 스크린샷
-
-Docker 이미지와 가상의 데이터로 캡처했습니다(`make screenshots`).
-
-<p align="center"><img src="docs/images/screenshots/workbench.png" alt="워크벤치" width="100%"><br><sub>워크벤치: 처리할 일, 주요 숫자, 다음 게시물</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/editor.png" alt="편집기" width="100%"><br><sub>마스터 원고 작성</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/variant.png" alt="플랫폼 원고" width="100%"><br><sub>샤오훙수 원고: 게시 전 점검과 휴대폰 미리보기</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/screenshots/accounts.png" alt="계정" width="100%"><br><sub>플랫폼 계정</sub></td>
-    <td width="50%"><img src="docs/images/screenshots/calendar.png" alt="캘린더" width="100%"><br><sub>예약 캘린더</sub></td>
-  </tr>
-</table>
+로그인은 항상 공식 프로그램과 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며 대화 내용도 기록하지 않습니다.
 
 ## 아키텍처
 
 ```mermaid
 flowchart LR
-  subgraph 클라이언트
+  subgraph C["클라이언트"]
     WEB["웹 UI<br/>Vue 3"]
-    DESK["데스크톱 앱<br/>Tauri 2"]
+    DESK["데스크톱 앱<br/>macOS · Windows · Linux"]
   end
+  APPS(["다른 앱"])
   subgraph Server["ThingPrism 서버 · Python"]
-    API["api<br/>FastAPI"]
-    WORKER["worker<br/>작업과 예약"]
-    RUNNER["runner<br/>브라우저 환경"]
+    API["api<br/>계정, 풀, 프록시"]
+    WORKER["worker<br/>한도와 작업"]
+    RUNNER["runner<br/>공식 도구 실행"]
+    GW["게이트웨이<br/>OpenAI / Anthropic 프로토콜"]
   end
   DB[("SQLite / PostgreSQL")]
-  BLOB[("파일 저장소")]
   WEB --> API
   DESK --> API
   API --> DB
-  API --> BLOB
   WORKER --> DB
-  RUNNER -- 리스 --> API
-  RUNNER -- 계정별 프록시 --> PLATFORMS(["콘텐츠 플랫폼"])
-  WORKER -- 공식 API --> OVERSEAS(["해외 플랫폼"])
+  RUNNER --> API
+  RUNNER --> TOOLS(["공식 도구와 사이트"])
+  TOOLS -- 계정별 프록시 --> AI(["AI 제공사"])
+  APPS --> GW
+  GW -- API 키 --> AI
 ```
 
 모든 역할은 하나의 이미지로 실행됩니다. 기본 명령인 `thingprism all`은 API와 웹 UI 제공, 예약 처리, 내장 실행 노드를 하나의 프로세스에서 실행하며, 개인 모드·팀 모드·데스크톱 앱 모두 이것으로 시작합니다. `thingprism runner`는 다른 컴퓨터에서 실행 노드를 실행합니다. 실행 노드는 서버로 먼저 연결하므로 NAT 뒤에 두어도 됩니다. 자세한 내용은 [아키텍처](docs/architecture.md)(중국어)를 참고하세요.
@@ -100,23 +85,18 @@ flowchart LR
 
 | 기능 | 설명 |
 |------|------|
-| **작품과 리비전** | 이미지가 포함된 리치 텍스트 편집기. 편집 중인 초안은 여러 창의 충돌을 감지하고, 저장된 리비전은 변경되지 않으며 기록에서 복원할 수 있습니다 |
-| **에셋과 내보내기** | 콘텐츠 주소 기반 이미지 라이브러리. 참조 중인 에셋은 삭제되지 않습니다. 오프라인 HTML, Markdown, 일반 텍스트로 내보내기 |
-| **AI 지원** | OpenAI 호환 모델로 개요와 초안 작성, 선택 영역 다시 쓰기. 출력은 먼저 제안이 되며, 수락하기 전에는 원고가 바뀌지 않습니다 |
-| **AI 작업** | 할 일을 한 문장으로 말하면 AI가 ThingPrism의 기능으로 처리합니다: 조회, 원고 작성, 플랫폼 버전 생성, 로그인 확인, 게시 예약. 단계마다 보여 주며, 게시는 항상 승인을 기다리고 원고 변경은 제안으로 옵니다. 매일·매주 예약 실행과 템플릿을 제공합니다 |
-| **MCP 서버** | Claude Code, Claude Desktop, Cursor 등 MCP 클라이언트가 개인 액세스 토큰으로 같은 도구를 사용합니다. 권한은 읽기·수정·게시 중에서 고르며 본인 역할을 넘지 않고, 언제든 취소할 수 있습니다 |
-| **해외 플랫폼** | Instagram, Facebook 페이지, Threads, X, LinkedIn, TikTok, YouTube, Pinterest, Bluesky에 공식 API로 발행합니다. 관리자가 각 플랫폼의 개발자 앱을 한 번 등록하고, 멤버는 플랫폼 페이지에서 계정을 승인합니다(Bluesky는 앱 비밀번호). 발행은 서버가 직접 하며 브라우저, 실행 노드, 프록시가 필요 없습니다. 토큰은 암호화해 저장하고 자동으로 갱신합니다 |
-| **자료** | 웹 페이지, 메모, 문서(PDF, DOCX, Markdown)를 작품과 함께 저장하고 AI 컨텍스트로 활용. SearXNG 또는 Brave를 통한 웹 검색도 선택 가능 |
-| **플랫폼별 원고** | 원본에서 플랫폼마다 원고를 파생하고, 플랫폼별 항목과 글자 수 제한 표시, 커버 자르기를 지원. 원본이 바뀌면 비교를 제안하며, 직접 수정한 내용을 덮어쓰지 않습니다 |
-| **계정과 환경** | 계정마다 독립된 브라우저 프로필과 프록시. 한 계정에서는 한 번에 하나의 작업만 실행. 원격 화면으로 로그인하거나 넘겨받을 수 있으며 쿠키는 보이지 않습니다. 예약 발행 전에 로그인 상태를 자동으로 확인하고, 계정 상세에서 타임라인을 볼 수 있습니다 |
-| **계정 일괄 관리** | 플랫폼, 상태, 태그, 담당자로 필터링. 여러 계정을 한 번에 변경, 일시 중지, 로그인 확인. 표에서 붙여넣거나 CSV 파일로 계정을 일괄 추가하고, 목록을 스프레드시트용으로 내보내기. 프록시를 한꺼번에 붙여넣고 출구 IP 확인 |
-| **실행 노드** | 내장 실행 노드와 함께, 일회용 토큰으로 다른 컴퓨터를 추가할 수 있습니다. 각 노드는 자기 계정의 브라우저 프로필을 보관합니다 |
-| **안전한 발행** | 발행 스냅샷 고정과 멱등 요청, 예약 캘린더. 결과를 알 수 없는 작업은 자동으로 재시도하지 않고 사람의 확인을 기다립니다 |
-| **팀** | 워크스페이스와 다섯 가지 역할(소유자, 관리자, 운영, 편집, 읽기 전용). 초대 링크, 계정별 권한 부여, 작업 기록 |
-| **이메일** | 관리자가 SMTP 메일함을 연결(QQ 메일, 163, Tencent Exmail, Alibaba Cloud, Gmail, Outlook 프리셋 제공). 초대를 메일로 보내고, 게시 실패·미확인, 로그인이 필요한 계정, 오프라인 실행 노드, 새 멤버를 짧은 요약 메일로 알립니다. 받을 알림은 각자 선택합니다 |
-| **회고** | 작품·계정별 결과, 실패 사유와 조치 안내. 연결되지 않은 플랫폼 지표는 추정하지 않고 '미연결'로 표시 |
-| **유지보수** | 민감 정보를 가린 진단 패키지, 백업과 복원(`thingprism backup` / `restore`), 마이그레이션 전 SQLite 자동 백업, 업그레이드 리허설, 이전 앱 데이터 읽기 전용 가져오기 |
-| **배포** | linux/amd64, linux/arm64 Docker 이미지(SQLite 또는 PostgreSQL)와 macOS·Windows·Linux 데스크톱 앱 |
+| **계정** | 제공사별로 정리하고 한도, 초기화 시각, 요금제, 태그, 상태를 한 목록에 표시. 제공사가 지원하는 방식으로 로그인: 브라우저, 링크 복사, 기기 코드, API 키, 이 컴퓨터의 기존 로그인 |
+| **풀** | 내 계정 여러 개를 묶어 사용. 네 가지 선택 방식, 한도가 바닥나기 전 전환, 오류 후 대기, 선택 이유 표시 |
+| **작업** | 같은 도구를 여러 창으로 열고 창마다 다른 계정 사용. 새로 시작, 기존 설정 복사, 원래 환경 중 선택. 계정을 바꿔도 같은 대화를 계속 |
+| **대화** | 모든 계정을 한 목록에서 클릭으로 전환. 로그인, 프록시, 언어, 시간대는 계정마다 따로 |
+| **프록시** | 계정마다 출구 하나. 국가, 지연 기록, IP 품질 표시. 연결되지 않거나 국가가 바뀌면 계정을 일시 중지하며 직접 연결로 바꾸지 않습니다 |
+| **전용 공간** | 계정마다 전용 디렉터리와 설정. 시간대와 언어는 프록시를 따르며 변경 가능 |
+| **게이트웨이** | 다른 앱을 위한 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원, 대체 순서와 앱별 토큰 한도. 구독 로그인이 아니라 API 키를 사용합니다 |
+| **스킬과 MCP** | Codex, Claude Code 등이 함께 쓰는 목록. 항목마다 어떤 도구에서 쓸지 선택 |
+| **사용량** | 계정, 프로젝트, 모델별 토큰. 입력, 캐시, 출력, 추론을 따로 집계 |
+| **로그** | 작업 하나에 기록 하나: 각 단계, 실패한 곳, 이유, 해결 버튼. 키, 비밀번호, 대화는 기록하지 않습니다 |
+| **컴퓨터와 팀** | 로컬 네트워크, Tailscale, 내 서버를 통해 다른 컴퓨터의 계정 사용. 구성원, 역할, 공유 풀 |
+| **언어** | 영어와 중국어 간체 |
 
 ## 기술 스택
 
@@ -227,7 +207,6 @@ pnpm --filter @thingprism/desktop build
 
 ```bash
 make dev       # API 핫 리로드 + Vite(http://127.0.0.1:5173, 설정 토큰: thingprism-dev)
-make dev-mock  # 위와 같지만 계정 로그인과 발행이 모의 플랫폼 페이지로 연결됩니다
 make check     # 포맷, lint, 타입, 단위 테스트, OpenAPI 계약, 버전 일치
 make test-pg   # PostgreSQL에서 백엔드 테스트 실행
 make image && make smoke && make upgrade-release && make e2e   # 이미지 스모크 테스트, 공개된 이미지에서의 업그레이드, SQLite와 PostgreSQL에서 브라우저 테스트
@@ -246,7 +225,7 @@ thingprism/
 │   └── src/thingprism/
 │       ├── core/           # 설정, 데이터베이스, ID, 오류, 보안, 마이그레이션
 │       ├── modules/        # 도메인별 패키지: api, service, models, schemas
-│       ├── runner/         # 실행 노드: 브라우저 환경, 로그인, 발행
+│       ├── runner/         # 실행 노드: 계정 공간, 로그인, 공식 도구 실행
 │       ├── integrations/   # 브라우저, 플랫폼 연동, 프록시, 모델, 웹 읽기와 검색
 │       └── migrations/     # Alembic(전진 전용)
 ├── contracts/              # 서버에서 생성한 OpenAPI 문서
@@ -270,24 +249,16 @@ thingprism/
 
 ## 로드맵
 
-| 마일스톤 | 범위 | 상태 |
-|----------|------|------|
-| M0 프로젝트 기반 | 모노레포, CI, 마이그레이션, OpenAPI 타입, 첫 관리자, 워크스페이스, Docker와 데스크톱 빌드 | 완료 |
-| M1 작성 | 작품 라이브러리, 편집기, 초안과 리비전, 에셋, 내보내기 | 완료 |
-| M2 AI와 자료 | 모델 설정, 개요와 초안, 다시 쓰기, 제안, 자료 | 완료 |
-| M3 플랫폼별 원고 | 플랫폼 사양, 플랫폼별 원고, 커버 자르기, 플랫폼별 미리보기와 내보내기 | 완료 |
-| M4 계정과 발행 | 멤버, 계정, 환경, 프록시, 실행 노드, 화면 넘겨받기, 스냅샷, 작업, 예약 발행 | 완료(모의 플랫폼) |
-| M5 회고와 1.0 | 통계, 접수 정보, 기존 데이터 가져오기, 진단 정보 내보내기, 1.0 릴리스 | 1.0 릴리스 외 완료 |
-| 계정 운영 | 일괄 변경, 프록시 일괄 가져오기, 로그인 확인, 계정 타임라인, 일괄 추가와 CSV 내보내기 | 완료(0.0.1) |
-| AI 작업과 MCP | 도구를 호출하는 AI 작업(승인, 추가 요청, 예약 실행, 템플릿), 개인 액세스 토큰을 쓰는 MCP 서버 | 완료(0.0.1) |
-| 해외 플랫폼 | 9개 플랫폼을 공식 API로: 개발자 앱, OAuth와 앱 비밀번호 승인, 토큰 갱신, 서버에서 발행 | 완료(모의 API) |
-| 다음 단계 | 실제 플랫폼 계정으로 발행 검증, 1.0 릴리스 | 계획 |
+| 버전 | 범위 | 상태 |
+|------|------|------|
+| 0.1 | 계정, 풀, 프록시, 작업, 대화, 게이트웨이, 스킬과 MCP, 사용량, 로그. macOS, Windows, Linux 데스크톱 앱과 Docker | 개발 중 |
+| 이후 | 내 컴퓨터를 조작하는 휴대폰 앱, 더 많은 제공사 | 예정 |
 
 ## 사용과 라이선스
 
 ThingPrism은 [Apache License 2.0](LICENSE)으로 배포됩니다. 라이선스 조건에 따라 상업적 용도를 포함해 사용, 수정, 재배포할 수 있습니다.
 
-ThingPrism은 본인이 소유하거나 운영 권한을 받은 계정에서만 사용하고, 각 플랫폼의 서비스 약관을 지켜 주세요. ThingPrism에는 핑거프린트 위장, 탐지 회피, CAPTCHA 우회, 플랫폼 스크래핑 기능이 없으며, 이러한 기능을 추가하는 기여도 받지 않습니다. 로그인과 인증은 항상 사람이 직접 처리합니다.
+본인이 소유하거나 사용 권한이 있는 계정만 사용하고 각 제공사의 약관을 지키세요. ThingPrism에는 지문 위조, 탐지 회피, CAPTCHA 풀이, 스크래핑 기능이 없으며 구독을 재판매하거나 공유하지 않습니다. 이런 기능을 추가하는 기여는 받지 않습니다. 제품 이름과 로고는 각 소유자의 것이며 ThingPrism은 그들과 제휴 관계가 아닙니다.
 
 ## Star 추이
 

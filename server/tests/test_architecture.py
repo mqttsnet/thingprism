@@ -77,8 +77,8 @@ def test_schema_names_are_unique(app: FastAPI) -> None:
 
 
 # Every workspace has these, whatever features it was given.
-BASE_TAGS = {"workspace", "audit", "notifications", "diagnostics", "platforms"}
-# Authenticated with a personal access token; ``mcp.service.authenticate`` checks the AI feature.
+BASE_TAGS = {"workspace", "audit", "notifications", "diagnostics", "logs", "live"}
+# Authenticated with a personal access token; ``mcp.service.authenticate`` checks the gateway feature.
 TOKEN_ROUTES = {"/api/workspaces/{workspace_id}/mcp"}
 
 

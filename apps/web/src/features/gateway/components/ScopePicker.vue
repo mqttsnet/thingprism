@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { reasonText } from '@/shared/i18n/reasons'
+import { t } from '@/shared/i18n/text'
+import Segmented from '@/shared/ui/Segmented.vue'
+
+import type { Gateway } from '../api'
+import { useGatewayActions } from '../useGatewayActions'
+
+/** 谁能连: this computer, the same network, or everybody who reaches the server. */
+const props = defineProps<{ gateway: Gateway; editable: boolean }>()
+const actions = useGatewayActions()
+const SCOPES = ['local', 'lan', 'server'] as const
+
+const scope = computed({ get: () => props.gateway.scope, set: (value) => value && void actions.configure(props.gateway, { scope: value }) })
+</script>
+
+<template>
+  <div class="scope">
+    <span class="tp-sub">{{ t('gateway.who') }}</span>
+    <Segmented
+      v-model="scope"
+      :label="t('gateway.who')"
+      :options="SCOPES.map((value) => ({ value, label: t(`gateway.scope.${value}.name`), disabled: !editable || (value !== 'local' && !gateway.addresses[value]) }))"
+    />
+    <span v-if="gateway.problem" class="tp-sub tp-warn">{{ reasonText(gateway.problem) }}</span>
+    <span v-else class="tp-sub">{{ t(`gateway.scope.${gateway.scope}.hint`) }}</span>
+  </div>
+</template>
+
+<style scoped>
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+</style>

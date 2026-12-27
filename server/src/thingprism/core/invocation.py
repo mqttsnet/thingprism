@@ -1,9 +1,7 @@
-"""Who a change is made through: the member on a page (nothing set), or the AI assistant, a schedule or
-an MCP client acting for them.
+"""Who a change is made through: the member on a page (nothing set), or an MCP client acting for them.
 
-The agent's invocation gateway sets it around each call with ``acting_via``. ``audit.record`` reads
-``current_via`` and stores it with the event, so the modules that record their own changes need not
-know who called them.
+The MCP module sets it around each call with ``acting_via``. ``audit.record`` reads ``current_via`` and
+stores it with the event, so the modules that record their own changes need not know who called them.
 """
 
 import enum
@@ -15,10 +13,6 @@ from dataclasses import dataclass
 
 
 class ViaKind(enum.StrEnum):
-    AGENT = "agent"
-    """An AI task (a conversation with the assistant); ``ref_id`` is the task."""
-    SCHEDULE = "schedule"
-    """A task a schedule started; ``ref_id`` is the schedule."""
     MCP = "mcp"
     """An outside client over MCP; ``ref_id`` is its access token."""
 
@@ -28,7 +22,7 @@ class Via:
     kind: ViaKind
     ref_id: uuid.UUID | None
     label: str
-    """Shown in the audit log, e.g. 「AI 助手 · 本周复盘」 or 「MCP · Claude Desktop」."""
+    """Shown in the audit log, e.g. 「MCP · 我的电脑」."""
 
     @property
     def value(self) -> str:

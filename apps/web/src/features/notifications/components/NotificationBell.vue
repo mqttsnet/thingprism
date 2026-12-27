@@ -1,291 +1,179 @@
 <script setup lang="ts">
-import { IconBell, IconSettings } from '@tabler/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
-import { NBadge, NButton, NEmpty, NPopover, NSkeleton, NTooltip } from 'naive-ui'
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { formatTimeIn } from '@/shared/lib/format'
+import { t } from '@/shared/i18n/text'
+import { sinceText } from '@/shared/lib/time'
+import { useNow } from '@/shared/lib/useNow'
+import AsyncState from '@/shared/ui/AsyncState.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
+import Popover from '@/shared/ui/Popover.vue'
+import StatusDot from '@/shared/ui/StatusDot.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
-import { LEVEL_ICON, levelColor, levelSoft } from '../levels'
+import { CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications } from '../live'
+import { detailOf, titleOf } from '../texts'
+import { useTodo, type Todo } from '../todo'
+import { useTodoActions } from '../useTodoActions'
+import NotificationRow from './NotificationRow.vue'
+import TodoRow from './TodoRow.vue'
 
-/** The bell in the top bar: unread count, the latest few, and the way to everything else. */
+/**
+ * The bell in the top bar. Its number is what still has to be done, also after everything was marked
+ * as read; news alone is only a dot. The panel has the open matters first, each with its button, then
+ * the latest news.
+ */
 const props = defineProps<{ workspaceId: string }>()
+
+const LATEST = 6
 const live = useLiveNotifications()
-const { t, locale } = useI18n()
 const router = useRouter()
+const now = useNow()
 const open = ref(false)
-const tab = ref<'inbox' | 'announcements'>('inbox')
+const button = ref<InstanceType<typeof IconButton> | null>(null)
+const anchor = computed(() => (button.value?.$el as HTMLElement | undefined) ?? null)
 
 const recent = useQuery({
   queryKey: computed(() => ['notifications-recent', props.workspaceId, live.version]),
-  queryFn: () => fetchNotifications(props.workspaceId, { limit: 8 }),
+  queryFn: () => fetchNotifications(props.workspaceId, { limit: LATEST }),
   enabled: open,
   staleTime: 5_000,
 })
-
-const label = computed(() =>
-  live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label'),
-)
+const todo = useTodo(() => props.workspaceId)
+const { run } = useTodoActions()
+const label = computed(() => {
+  if (todo.count.value) return t('notifications.bell.labelTodo', { count: todo.count.value })
+  return live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label')
+})
+const news = computed(() => live.announcements.filter((item) => !item.read))
+const nothingNew = computed(() => !news.value.length && !recent.data.value?.items.length)
 
 function go(name: string, query?: Record<string, string>) {
   open.value = false
   void router.push({ name, params: { workspaceId: props.workspaceId }, query })
 }
 
-function pick(item: NotificationItem) {
+function settle(item: Todo) {
   open.value = false
+  void run(item)
+}
+
+function pick(item: NotificationItem) {
   if (!item.read) void live.markRead([item.id])
-  if (item.link) openLink(router, item.link, props.workspaceId)
-  else go('notifications')
+  if (!item.link) return go('notifications')
+  open.value = false
+  openLink(router, item.link, props.workspaceId)
 }
 </script>
 
 <template>
-  <NPopover v-model:show="open" trigger="click" placement="bottom-end" :show-arrow="false" raw class="bell-popover">
-    <template #trigger>
-      <span>
-        <NTooltip :disabled="open">
-          <template #trigger>
-            <NBadge :value="live.total" :max="99" :show="live.total > 0" :offset="[-6, 6]">
-              <NButton quaternary circle :aria-label="label" data-testid="notification-bell">
-                <template #icon><IconBell :size="21" stroke="1.6" /></template>
-              </NButton>
-            </NBadge>
-          </template>
-          {{ label }}
-        </NTooltip>
-      </span>
-    </template>
+  <span class="bell">
+    <IconButton ref="button" icon="bell" :label="label" :aria-expanded="open" aria-haspopup="dialog" data-testid="notification-bell" @click="open = !open" />
+    <span v-if="todo.count.value" class="count" aria-hidden="true" data-testid="todo-count">{{ todo.count.value > 99 ? '99+' : todo.count.value }}</span>
+    <StatusDot v-else-if="live.total" tone="warn" class="dot" />
+  </span>
+  <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')" :width="392">
+    <header>
+      <b>{{ t('notifications.title') }}</b>
+      <UiButton v-if="live.unread" kind="link" data-testid="notifications-read-all" @click="live.markRead('all')">
+        {{ t('notifications.bell.readAll') }}
+      </UiButton>
+    </header>
 
-    <div class="panel" data-testid="notification-panel">
-      <header>
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" :aria-selected="tab === 'inbox'" :class="{ on: tab === 'inbox' }" @click="tab = 'inbox'">
-            {{ t('notifications.bell.label') }}<span v-if="live.unread" class="count">{{ live.unread }}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="tab === 'announcements'"
-            :class="{ on: tab === 'announcements' }"
-            @click="tab = 'announcements'"
-          >
-            {{ t('notifications.announcements') }}<span v-if="live.unreadAnnouncements" class="count">{{ live.unreadAnnouncements }}</span>
-          </button>
-        </div>
-        <NButton v-if="tab === 'inbox' && live.unread" text size="small" data-testid="notifications-read-all" @click="live.markRead('all')">
-          {{ t('notifications.bell.readAll') }}
-        </NButton>
-      </header>
+    <AsyncState :query="todo" :what="t('notifications.todo.title')">
+      <h3 class="tp-sub">
+        {{ todo.count.value ? t('notifications.todo.count', { count: todo.count.value }) : t('notifications.todo.none') }}
+      </h3>
+      <TodoRow v-for="item in todo.items.value" :key="item.id" :item="item" :now="now" @run="settle(item)" />
+    </AsyncState>
 
-      <div class="list">
-        <template v-if="tab === 'inbox'">
-          <NSkeleton v-if="recent.isPending.value" text :repeat="4" class="pad" />
-          <NEmpty v-else-if="!recent.data.value?.items.length" :description="t('notifications.noNotifications')" class="pad" />
-          <button
-            v-for="item in recent.data.value?.items ?? []"
-            v-else
-            :key="item.id"
-            type="button"
-            class="item"
-            :class="{ unread: !item.read }"
-            data-testid="notification-item"
-            @click="pick(item)"
-          >
-            <span class="icon" :style="{ color: levelColor(item.level), background: levelSoft(item.level) }">
-              <component :is="LEVEL_ICON[item.level]" :size="16" stroke="1.8" />
-            </span>
-            <span class="text">
-              <strong>{{ item.title }}</strong>
-              <span v-if="item.detail" class="tp-muted detail">{{ item.detail }}</span>
-              <span class="tp-muted time">{{ formatTimeIn(locale, item.created_at) }}</span>
-            </span>
-            <span v-if="!item.read" class="dot" :aria-label="t('notifications.unread')" />
-          </button>
-        </template>
-        <template v-else>
-          <NEmpty v-if="!live.announcements.length" :description="t('notifications.noAnnouncements')" class="pad" />
-          <button
-            v-for="a in live.announcements"
-            :key="a.id"
-            type="button"
-            class="item"
-            :class="{ unread: !a.read }"
-            @click="go('notifications', { tab: 'announcements' })"
-          >
-            <span class="icon" :style="{ color: levelColor(a.level), background: levelSoft(a.level) }">
-              <component :is="LEVEL_ICON[a.level]" :size="16" stroke="1.8" />
-            </span>
-            <span class="text">
-              <strong>{{ a.title }}</strong>
-              <span v-if="a.body" class="tp-muted detail">{{ a.body }}</span>
-              <span class="tp-muted time">{{ a.scope === 'system' ? t('notifications.systemAnnouncement') : a.author_name }} · {{ formatTimeIn(locale, a.starts_at) }}</span>
-            </span>
-            <span v-if="!a.read" class="dot" :aria-label="t('notifications.unread')" />
-          </button>
-        </template>
-      </div>
-
-      <footer>
-        <NButton text size="small" @click="go('notifications', tab === 'announcements' ? { tab: 'announcements' } : undefined)">
-          {{ t('notifications.viewAll') }}
-        </NButton>
-        <NButton text size="small" :aria-label="t('notifications.settings')" @click="go('settings-notifications')">
-          <template #icon><IconSettings :size="16" /></template>
-          {{ t('notifications.settings') }}
-        </NButton>
-      </footer>
-    </div>
-  </NPopover>
+    <h3 class="tp-sub">{{ t('notifications.recent') }}</h3>
+    <NotificationRow
+      v-for="a in news"
+      :key="a.id"
+      icon="file"
+      :title="a.title"
+      :detail="a.author_name"
+      :when="sinceText(a.starts_at, now)"
+      unread
+      @click="go('notifications', { tab: 'announcements' })"
+    />
+    <AsyncState :query="recent" :what="t('notifications.title')">
+      <p v-if="nothingNew" class="tp-sub none">{{ t('notifications.noNotifications') }}</p>
+      <NotificationRow
+        v-for="item in recent.data.value?.items ?? []"
+        :key="item.id"
+        :icon="CATEGORY_ICONS[item.category]"
+        :title="titleOf(item)"
+        :detail="detailOf(item)"
+        :when="sinceText(item.created_at, now)"
+        :unread="!item.read"
+        data-testid="notification-item"
+        @click="pick(item)"
+      />
+    </AsyncState>
+    <footer v-if="!nothingNew">
+      <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
+    </footer>
+  </Popover>
 </template>
 
 <style scoped>
-.panel {
-  width: min(380px, 92vw);
-  border: 1px solid var(--tp-border);
-  border-radius: 10px;
-  background: var(--tp-surface);
-  box-shadow: var(--tp-card-shadow);
-  overflow: hidden;
-}
-
-header,
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
-}
-
-header {
-  border-bottom: 1px solid var(--tp-border);
-}
-
-footer {
-  border-top: 1px solid var(--tp-border);
-}
-
-.tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--tp-text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tabs button.on {
-  background: var(--tp-primary-soft);
-  color: var(--tp-primary);
+.bell {
+  position: relative;
 }
 
 .count {
-  min-width: 18px;
-  padding: 0 5px;
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   border-radius: 9px;
-  background: var(--tp-primary);
-  color: #fff;
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-}
-
-.list {
-  max-height: min(420px, 60vh);
-  overflow-y: auto;
-}
-
-.pad {
-  padding: 24px 16px;
-}
-
-.item {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 28px 12px 14px;
-  border: 0;
-  border-bottom: 1px solid var(--tp-border);
-  background: transparent;
-  color: var(--tp-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.item:last-child {
-  border-bottom: 0;
-}
-
-.item:hover,
-.item:focus-visible {
-  background: var(--tp-page);
-  outline: none;
-}
-
-.icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-}
-
-.text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.text strong {
-  font-size: 13px;
+  background: var(--tp-warning-fill);
+  color: var(--tp-badge-text);
+  font-size: 10.5px;
   font-weight: 600;
-}
-
-.item:not(.unread) .text strong {
-  font-weight: 500;
-}
-
-.detail {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 12px;
-  white-space: pre-line;
-}
-
-.time {
-  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .dot {
   position: absolute;
-  top: 18px;
-  right: 14px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tp-primary);
+  top: 7px;
+  right: 7px;
+  pointer-events: none;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 30px;
+  padding: 6px 8px 4px 12px;
+}
+
+header b {
+  flex: 1;
+  font-weight: 600;
+}
+
+h3 {
+  margin: 0;
+  padding: 10px 12px 3px;
+  font-weight: 400;
+}
+
+.none {
+  padding: 8px 12px 12px;
+}
+
+footer {
+  padding: 6px 12px 4px;
 }
 </style>

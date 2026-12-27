@@ -34,6 +34,8 @@ class User(Timestamped, Base):
     )
     signup_link_id: Mapped[uuid.UUID | None]
     """The sign-up link the user registered with. Links are revoked, never deleted."""
+    language: Mapped[str] = mapped_column(String(8), default="auto", server_default="auto")
+    """``auto`` (as the browser), ``zh-CN`` or ``en``: pages, notifications and mail."""
     last_login_at: Mapped[datetime | None]
     mfa_enabled_at: Mapped[datetime | None]
     """When two-step sign-in was turned on; unset while it is off. The authenticator is in

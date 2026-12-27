@@ -1,0 +1,88 @@
+import { reasonText } from '@/shared/i18n/reasons'
+import { t } from '@/shared/i18n/text'
+import { maskEmail } from '@/shared/lib/email'
+import { daysLeft } from '@/shared/lib/time'
+import type { Tone } from '@/shared/ui/StatusDot.vue'
+
+import type { Account } from './api'
+import { mainWindows, tightest } from './quota'
+
+/** How an account is doing, worked out from everything known about it, in one place for all pages. */
+export interface AccountState {
+  code: 'ok' | 'paused' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
+  tone: Tone
+  /** Minutes until it can be used again. */
+  minutes?: number
+}
+
+/** What this needs to know about a proxy. */
+export interface ProxyState {
+  state: 'ok' | 'down' | 'changed' | 'unknown'
+}
+
+export interface StateContext {
+  proxies: ReadonlyMap<string, ProxyState>
+  /** Below this the account counts as nearly used up (a workspace setting). */
+  lowPercent: number
+  now: Date
+}
+
+/** Warn about a subscription this many days before it ends. */
+export const EXPIRY_WARN_DAYS = 3
+
+export function accountState(account: Account, { proxies, lowPercent, now }: StateContext): AccountState {
+  if (account.status === 'paused') return { code: 'paused', tone: 'off' }
+  if (account.status === 'needs_login') return { code: 'needs_login', tone: 'warn' }
+  const proxy = account.proxy_id ? proxies.get(account.proxy_id) : undefined
+  if (proxy?.state === 'down') return { code: 'proxy_down', tone: 'warn' }
+  if (proxy?.state === 'changed') return { code: 'exit_changed', tone: 'warn' }
+  const cooling = account.cooldown_until ? new Date(account.cooldown_until).getTime() - now.getTime() : 0
+  if (cooling > 0) return { code: 'cooldown', tone: 'warn', minutes: Math.ceil(cooling / 60_000) }
+  const left = tightest(account)
+  if (left === 0) return { code: 'used_up', tone: 'warn' }
+  if (left !== null && left < lowPercent) return { code: 'low', tone: 'warn' }
+  if (account.status === 'unknown') return { code: 'unknown', tone: 'off' }
+  return { code: 'ok', tone: 'ok' }
+}
+
+export function stateText(state: AccountState, account?: Pick<Account, 'status_reason'>): string {
+  if (state.code === 'unknown' && account?.status_reason) return reasonText(account.status_reason)
+  return t(`accountState.${state.code}`, { count: state.minutes ?? 0 })
+}
+
+export function expiresSoon(account: Pick<Account, 'expires_on'>, now: Date): boolean {
+  const days = daysLeft(account.expires_on, now)
+  return days !== null && days <= EXPIRY_WARN_DAYS
+}
+
+const PRESSING: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 'exit_changed', 'used_up', 'low']
+
+/** Whether somebody should look at it: the number on the rail and the filter 需处理. */
+export function needsAttention(account: Account, context: StateContext): boolean {
+  if (account.status === 'paused') return false
+  return PRESSING.includes(accountState(account, context).code) || expiresSoon(account, context.now)
+}
+
+/** Whether work could start with it right now. */
+export function usable(account: Account, context: StateContext): boolean {
+  return accountState(account, context).code === 'ok'
+}
+
+/** Colour of an account's quota bars: grey when it is out of use, amber when little is left. */
+export function meterColor(account: Pick<Account, 'status'>, remaining: number | null, lowPercent: number): string {
+  if (account.status === 'paused' || account.status === 'needs_login') return 'var(--tp-text-faint)'
+  return remaining !== null && remaining < lowPercent ? 'var(--tp-warning-fill)' : 'var(--tp-success)'
+}
+
+/** The line under an account's name: its e-mail or the end of its key. */
+export function accountHint(account: Pick<Account, 'email' | 'key_hint'>, hideEmail: boolean): string {
+  if (account.email) return hideEmail ? maskEmail(account.email) : account.email
+  return account.key_hint ?? ''
+}
+
+/** Windows as shown in a table: two at most. Extra credit beside a real window has no bar of its own. */
+export function tableWindows(account: Pick<Account, 'quota'>) {
+  const windows = mainWindows(account)
+  const measured = windows.filter((w) => w.kind !== 'credits' || w.remaining != null)
+  return (measured.length ? measured : windows).slice(0, 2)
+}

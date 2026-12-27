@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { computed, ref, toRef, useId } from 'vue'
+
+import { t } from '../i18n/text'
+import { rem } from '../lib/rem'
+import IconButton from './IconButton.vue'
+import { useOverlay } from './overlays'
+import { useFocusTrap } from './useFocusTrap'
+import { usePresence } from './usePresence'
+
+/**
+ * One task on top of the page: it rises, the page behind dims. Closes with Escape, the cross, or a
+ * press on the dimmed page. On a phone it comes from the bottom edge. The primary button goes into
+ * the `footer` slot, which stays in view while the content scrolls.
+ */
+const props = withDefaults(
+  defineProps<{
+    title?: string
+    description?: string
+    /** Name for screen readers when there is no visible title. */
+    label?: string
+    width?: number
+    /** Near the top instead of the middle: search. */
+    top?: boolean
+    /** A step that must not be closed by accident (a running one). */
+    locked?: boolean
+  }>(),
+  { title: undefined, description: undefined, label: undefined, width: 440 },
+)
+defineOptions({ inheritAttrs: false })
+const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ closed: [] }>()
+
+const { mounted, shown } = usePresence(toRef(() => open.value))
+const panel = ref<HTMLElement | null>(null)
+const titleId = useId()
+const active = computed(() => open.value && mounted.value)
+
+function close() {
+  if (props.locked) return
+  open.value = false
+  emit('closed')
+}
+
+useOverlay(open, close)
+useFocusTrap(panel, active)
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="mounted" class="veil" :class="{ shown, top }" :inert="!open" @pointerdown.self="close">
+      <section
+        ref="panel"
+        v-bind="$attrs"
+        class="sheet tp-pop"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        :aria-labelledby="title ? titleId : undefined"
+        :aria-label="title ? undefined : label"
+        :style="{ '--width': rem(width) }"
+      >
+        <IconButton v-if="!top && !locked" class="close" icon="x" :label="t('common.close')" @click="close" />
+        <header v-if="title || $slots.header" class="head">
+          <slot name="header" :title-id="titleId">
+            <h2 :id="titleId">{{ title }}</h2>
+          </slot>
+          <p v-if="description" class="description">{{ description }}</p>
+        </header>
+        <div class="content"><slot /></div>
+        <footer v-if="$slots.footer" class="foot"><slot name="footer" /></footer>
+      </section>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tp-z-sheet);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--tp-veil);
+  opacity: 0;
+  transition: opacity 0.22s ease-out;
+}
+
+.veil.shown {
+  opacity: 1;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--width), 100%);
+  max-height: calc(100dvh - 40px);
+  border-radius: var(--tp-radius-sheet);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-pop-shadow);
+  outline: none;
+  transform: translateY(18px) scale(0.965);
+  transition: transform var(--tp-spring-time) var(--tp-spring);
+}
+
+.shown .sheet {
+  transform: none;
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+}
+
+.head {
+  padding: 22px 52px 0 24px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.description {
+  margin-top: 4px;
+  color: var(--tp-text-muted);
+}
+
+.content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 24px;
+}
+
+.sheet:not(:has(.head)) .content {
+  padding-top: 24px;
+}
+
+.foot {
+  padding: 0 24px 24px;
+}
+
+.sheet:has(.foot) .content {
+  padding-bottom: 18px;
+}
+
+.top {
+  place-items: start center;
+}
+
+.top .sheet {
+  margin-top: 60px;
+}
+
+.top .content {
+  padding: 8px !important;
+}
+
+@media (max-width: 760px) {
+  .veil:not(.top) {
+    place-items: end stretch;
+    padding: calc(env(safe-area-inset-top) + 12px) 0 0;
+  }
+
+  .veil:not(.top) .sheet {
+    width: 100%;
+    max-height: 100%;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: var(--tp-radius-l) var(--tp-radius-l) 0 0;
+    transform: translateY(100%);
+  }
+
+  .veil.shown:not(.top) .sheet {
+    transform: none;
+  }
+
+  .top {
+    padding: calc(env(safe-area-inset-top) + 8px) 8px 8px;
+  }
+
+  .top .sheet {
+    margin-top: 0;
+  }
+}
+
+:root[data-motion='less'] .veil .sheet {
+  transform: none !important;
+}
+</style>

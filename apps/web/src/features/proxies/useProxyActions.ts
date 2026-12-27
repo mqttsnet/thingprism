@@ -1,0 +1,144 @@
+import { useAccounts, useAccountApi } from '@/features/accounts/api'
+import { attempt } from '@/shared/api/attempt'
+import { countryName } from '@/shared/icons/flags'
+import { t } from '@/shared/i18n/text'
+import { askText, choose, type Option } from '@/shared/ui/dialogs'
+import { toastDone, toastUndo } from '@/shared/ui/toast'
+
+import { useProxies, useProxyApi, useProxySettings, type Proxy, type ProxyUpdate } from './api'
+import { substitutes } from './state'
+
+/** What can be done with proxies; the list, the drawer and the notices use the same. */
+export function useProxyActions() {
+  const api = useProxyApi()
+  const accountApi = useAccountApi()
+  const proxies = useProxies()
+  const accounts = useAccounts()
+  const settings = useProxySettings()
+
+  const usersOf = (proxy: Proxy) => (accounts.data.value ?? []).filter((a) => a.proxy_id === proxy.id)
+  const change = (proxy: Proxy, body: ProxyUpdate) => attempt(api.update(proxy.id, body), t('common.failed'))
+
+  const asOption = (proxy: Proxy, from?: Proxy): Option => ({
+    value: proxy.id,
+    label: proxy.name,
+    icon: 'globe',
+    country: proxy.exit?.country ?? undefined,
+    hint: [
+      proxy.exit?.country && countryName(proxy.exit.country),
+      proxy.latency_ms !== null && t('time.milliseconds', { value: proxy.latency_ms }),
+      from?.exit?.country && proxy.exit?.country === from.exit.country && t('proxies.sameCountry'),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  })
+
+  /** One, or all of them. */
+  async function check(proxy?: Proxy) {
+    const answer = await attempt(api.check(proxy ? [proxy.id] : null), t('common.failed'))
+    if (!answer) return
+    const wrong = answer.value.filter((p) => p.state !== 'ok' && p.state !== 'unknown').length
+    toastDone(wrong ? t('proxies.checkedWrong', { count: wrong }) : t('proxies.checked'))
+  }
+
+  async function acceptExit(proxy: Proxy) {
+    if (await attempt(api.acceptExit(proxy.id), t('common.failed'))) toastDone(t('proxies.accepted', { name: proxy.name }))
+  }
+
+  async function distribute() {
+    const answer = await attempt(api.distribute(), t('common.failed'))
+    if (answer) toastDone(t('proxies.distributed', { count: answer.value.accounts }))
+  }
+
+  const PAUSE = 'pause'
+  const DIRECT = 'direct'
+
+  /** Accounts never fall back to the computer's own address by themselves: somebody says where they go. */
+  async function remove(proxy: Proxy): Promise<boolean> {
+    const users = usersOf(proxy)
+    if (!users.length) {
+      const restore = api.hide(proxy.id)
+      toastUndo(t('proxies.removed', { name: proxy.name }), {
+        commit: () => void attempt(api.remove(proxy.id), t('common.failed')),
+        undo: restore,
+      })
+      return true
+    }
+    const target = await choose({
+      title: t('proxies.moveTitle', { count: users.length }),
+      description: t('proxies.moveHint', { name: proxy.name }),
+      options: [
+        ...substitutes(proxies.data.value ?? [], proxy).map((p) => asOption(p, proxy)),
+        { value: PAUSE, label: t('proxies.movePause'), icon: 'pause' },
+        { value: DIRECT, label: t('proxies.moveDirect'), icon: 'laptop', hint: t('proxies.moveDirectHint') },
+      ],
+    })
+    if (target === null) return false
+    const ids = users.map((a) => a.id)
+    const moved = async () => {
+      if (target === PAUSE) await accountApi.batch({ ids, action: 'pause', value: null })
+      if (target === PAUSE || target === DIRECT) await accountApi.batch({ ids, action: 'set_proxy', value: null })
+      await api.remove(proxy.id, target === PAUSE || target === DIRECT ? undefined : target)
+    }
+    if (!(await attempt(moved(), t('common.failed')))) return false
+    const name = proxies.byId.value.get(target)?.name
+    toastDone(name ? t('proxies.movedTo', { count: users.length, name }) : t(target === PAUSE ? 'proxies.movedPause' : 'proxies.movedDirect', { count: users.length }))
+    return true
+  }
+
+  async function rename(proxy: Proxy) {
+    const name = await askText({ title: t('common.rename'), value: proxy.name })
+    if (name) await change(proxy, { name })
+  }
+
+  /** The saved password is never shown again; a new address replaces everything. */
+  async function setAddress(proxy: Proxy) {
+    const address = await askText({ title: t('proxies.address'), description: t('proxies.addressAgain'), placeholder: t('proxies.addressExample') })
+    if (address && (await change(proxy, { address }))) toastDone(t('common.saved'))
+  }
+
+  async function setExpiry(proxy: Proxy) {
+    const day = await askText({ title: t('proxies.expiry'), description: t('proxies.expiryHint'), value: proxy.expires_on ?? '', type: 'date' })
+    if (day !== null) await change(proxy, { expires_on: day || null })
+  }
+
+  /** When it cannot connect: its accounts wait, or take another one meanwhile. */
+  async function setBackup(proxy: Proxy) {
+    const id = await choose({
+      title: t('proxies.backupTitle'),
+      description: proxy.name,
+      options: substitutes(proxies.data.value ?? [], proxy).map((p) => ({ ...asOption(p, proxy), chosen: p.id === proxy.backup_id })),
+    })
+    if (id) await change(proxy, { on_down: 'backup', backup_id: id })
+  }
+
+  async function setDefault() {
+    const current = settings.data.value
+    if (!current) return
+    const id = await choose({
+      title: t('proxies.defaultTitle'),
+      description: t('proxies.defaultHint'),
+      options: [
+        { value: DIRECT, label: t('accounts.direct'), icon: 'laptop', hint: t('proxies.moveDirectHint'), chosen: !current.default_proxy_id },
+        ...(proxies.data.value ?? []).map((p) => ({ ...asOption(p), chosen: p.id === current.default_proxy_id })),
+      ],
+    })
+    if (id) await attempt(api.saveSettings({ ...current, default_proxy_id: id === DIRECT ? null : id }), t('common.failed'))
+  }
+
+  /** Exactly these accounts use it afterwards. */
+  async function assign(proxy: Proxy, ids: ReadonlySet<string>): Promise<boolean> {
+    const before = new Set(usersOf(proxy).map((a) => a.id))
+    const added = [...ids].filter((id) => !before.has(id))
+    const taken = [...before].filter((id) => !ids.has(id))
+    const work = async () => {
+      if (added.length) await accountApi.batch({ ids: added, action: 'set_proxy', value: proxy.id })
+      if (taken.length) await accountApi.batch({ ids: taken, action: 'set_proxy', value: null })
+    }
+    if (!(await attempt(work(), t('common.failed')))) return false
+    toastDone(t('common.saved'))
+    return true
+  }
+
+  return { usersOf, change, check, acceptExit, distribute, remove, rename, setAddress, setExpiry, setBackup, setDefault, assign }
+}

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
+from thingprism.core.live_rows import follow
 from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
@@ -59,7 +60,7 @@ class WorkspaceContext:
     role: Role
     features: frozenset[Feature]
     """What the workspace may use. Code acting for a member checks it before reaching into a
-    feature's data the route did not already gate (AI tools, for one)."""
+    feature's data the route did not already gate (MCP tools, for one)."""
 
 
 def features_of(workspace: Workspace) -> frozenset[Feature]:
@@ -161,37 +162,16 @@ def workspace_ids(session: Session) -> list[uuid.UUID]:
     return list(session.scalars(select(Workspace.id).order_by(Workspace.created_at)).all())
 
 
-def acting_context(
-    session: Session, workspace_id: uuid.UUID | None = None, email: str | None = None
-) -> WorkspaceContext:
-    """For command-line tools: act in a workspace (the only one, unless named) as one of its
-    members — an owner, unless ``email`` names someone else."""
-    if workspace_id is None:
-        ids = workspace_ids(session)
-        if not ids:
-            raise NotFound("还没有工作区：先打开网页完成初始化", code="workspace_not_found")
-        if len(ids) > 1:
-            raise AppError(
-                "这台服务上有多个工作区，请用 --workspace 指定一个：" + "、".join(str(i) for i in ids),
-                code="workspace_ambiguous",
-            )
-        workspace_id = ids[0]
-    elif session.get(Workspace, workspace_id) is None:
-        raise NotFound("工作区不存在", code="workspace_not_found")
-    query = select(Membership).where(Membership.workspace_id == workspace_id)
-    if email:
-        user_id = identity.user_id_by_email(session, email)
-        membership = session.scalar(query.where(Membership.user_id == user_id)) if user_id else None
-        if membership is None:
-            raise NotFound(f"{email} 不是这个工作区的成员", code="member_not_found")
-    else:
-        membership = session.scalar(
-            query.where(Membership.role == Role.OWNER).order_by(Membership.created_at).limit(1)
-        )
-        if membership is None:  # pragma: no cover - every workspace keeps an owner
-            raise NotFound("工作区没有所有者", code="member_not_found")
-    user = identity.users_by_id(session, [membership.user_id])[membership.user_id]
-    return context(session, workspace_id, user, membership.role)
+def member_context(
+    session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None
+) -> WorkspaceContext | None:
+    """Act for a member with the role they have now (finishing what they started earlier); ``None``
+    when they are no longer a member."""
+    role = role_of(session, workspace_id, user_id) if user_id is not None else None
+    if user_id is None or role is None:
+        return None
+    user = identity.users_by_id(session, [user_id]).get(user_id)
+    return context(session, workspace_id, user, role) if user is not None else None
 
 
 def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
@@ -320,7 +300,7 @@ def has_feature(session: Session, workspace_id: uuid.UUID, feature: Feature) -> 
 
 
 def account_limit(session: Session, workspace_id: uuid.UUID) -> int | None:
-    """How many platform accounts the workspace may have; None for no limit."""
+    """How many accounts the workspace may have; None for no limit."""
     return session.scalar(select(Workspace.max_accounts).where(Workspace.id == workspace_id))
 
 
@@ -364,7 +344,7 @@ def list_members(session: Session, ctx: WorkspaceContext) -> list[MemberOut]:
 
 
 def _can_manage(ctx: WorkspaceContext, role: Role) -> bool:
-    """Owners manage everyone; admins manage operators, editors and viewers."""
+    """Owners manage everyone; admins manage members and viewers."""
     return ctx.role == Role.OWNER or ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
 
 
@@ -410,7 +390,7 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
 
 
 def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
-    """Remove someone from the workspace. Their account grants go with the membership."""
+    """Remove someone from the workspace."""
     member = _membership(session, ctx, user_id)
     if not _can_manage(ctx, member.role):
         raise Forbidden("只有所有者可以移出管理员和所有者", code="role_not_allowed")
@@ -728,3 +708,12 @@ def _admin_workspaces(session: Session, rows: Collection[Workspace]) -> list[Adm
         )
         for w in rows
     ]
+
+
+for _table in (Membership, Invitation):
+    follow(
+        _table,
+        "workspace",
+        permission="workspace.read",
+        id=lambda row: row.user_id if isinstance(row, Membership) else row.id,
+    )

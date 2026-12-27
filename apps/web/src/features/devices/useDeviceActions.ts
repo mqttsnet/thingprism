@@ -1,0 +1,35 @@
+import { attempt } from '@/shared/api/attempt'
+import { t } from '@/shared/i18n/text'
+import { askText } from '@/shared/ui/dialogs'
+import { toastDone, toastUndo } from '@/shared/ui/toast'
+
+import { useDeviceApi, type Device, type DeviceAllow } from './api'
+
+/** What can be done with a computer. */
+export function useDeviceActions() {
+  const api = useDeviceApi()
+
+  /** Looks for installed tools again; the list shows them when the computer has answered. */
+  async function scan(device: Device) {
+    if (await attempt(api.scan(device.id), t('common.failed'))) toastDone(t('devices.scanning', { name: device.name }))
+  }
+
+  async function rename(device: Device) {
+    const name = await askText({ title: t('common.rename'), value: device.name })
+    if (name) await attempt(api.update(device.id, { name }), t('common.failed'))
+  }
+
+  const allow = (device: Device, right: keyof DeviceAllow, on: boolean) =>
+    attempt(api.update(device.id, { allow: { ...device.allow, [right]: on } }), t('common.failed'))
+  const share = (device: Device, on: boolean) => attempt(api.update(device.id, { access: on ? 'workspace' : 'owner' }), t('common.failed'))
+
+  function disconnect(device: Device) {
+    const restore = api.hide(device.id)
+    toastUndo(t('devices.disconnected', { name: device.name }), {
+      commit: () => void attempt(api.remove(device.id), t('common.failed')),
+      undo: restore,
+    })
+  }
+
+  return { scan, rename, allow, share, disconnect }
+}

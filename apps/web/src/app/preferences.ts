@@ -1,0 +1,32 @@
+import { defineStore } from 'pinia'
+import { ref, watch, type Ref } from 'vue'
+
+/** Choices about this screen, kept in this browser: they say nothing about the accounts themselves. */
+function stored<T extends string | boolean>(key: string, initial: T): Ref<T> {
+  const name = `thingprism.${key}`
+  let start = initial
+  try {
+    const saved = globalThis.localStorage?.getItem(name)
+    if (saved !== null && saved !== undefined) start = JSON.parse(saved) as T
+  } catch {
+    // Unreadable or blocked storage: the default.
+  }
+  const value = ref(start) as Ref<T>
+  watch(value, (next) => {
+    try {
+      globalThis.localStorage?.setItem(name, JSON.stringify(next))
+    } catch {
+      // The choice then lasts until the page is closed.
+    }
+  })
+  return value
+}
+
+export const usePreferences = defineStore('preferences', () => ({
+  /** E-mail addresses are masked in lists, for screenshots and shared screens. */
+  hideEmails: stored<boolean>('hide-emails', true),
+  accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
+  overviewBy: stored<'pool' | 'account'>('overview-by', 'pool'),
+  /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
+  confirmIdentity: stored<boolean>('confirm-identity', true),
+}))

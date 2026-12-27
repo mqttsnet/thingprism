@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+
+import { maskEmail } from '@/shared/lib/email'
+
+import type { Account, QuotaWindow } from './api'
+import { leadWindow, leftText, tightest, windowValue } from './quota'
+import { accountHint, accountState, needsAttention, stateText, usable, type StateContext } from './state'
+
+const now = new Date('2026-12-27T10:00:00Z')
+const context: StateContext = { proxies: new Map([['down', { state: 'down' }], ['moved', { state: 'changed' }]]), lowPercent: 20, now }
+
+const quotaWindow = (kind: QuotaWindow['kind'], remaining: number | null, amount: string | null = null): QuotaWindow => ({
+  kind,
+  scope: 'all',
+  remaining,
+  amount,
+  resets_at: null,
+})
+
+function account(change: Partial<Account> = {}, windows: QuotaWindow[] | null = [quotaWindow('five_hour', 81), quotaWindow('week', 62)]): Account {
+  return {
+    id: 'a',
+    provider: 'x',
+    kind: 'tool',
+    vendor_id: 'v',
+    logins: [],
+    name: '工作',
+    email: 'chen.wei@example.com',
+    plan: null,
+    expires_on: null,
+    tags: [],
+    note: '',
+    status: 'ok',
+    status_reason: null,
+    is_default: false,
+    pool_id: null,
+    proxy_id: null,
+    device_id: null,
+    timezone: null,
+    locale: null,
+    cli_timezone: false,
+    quota: windows && { windows, source: 'official', observed_at: now.toISOString(), stale: false, error: null },
+    cooldown_until: null,
+    cooldown_reason: null,
+    key_hint: null,
+    base_url: null,
+    has_otp: false,
+    identity_hint: null,
+    environment_note: null,
+    last_used_at: null,
+    created_at: now.toISOString(),
+    share: { skills: true, mcp: true, history: false },
+    options: {},
+    ...change,
+  } as Account
+}
+
+describe('accountState', () => {
+  const code = (a: Account) => accountState(a, context).code
+
+  it('names the most pressing thing first', () => {
+    expect(code(account())).toBe('ok')
+    expect(code(account({ status: 'paused', proxy_id: 'down' }))).toBe('paused')
+    expect(code(account({ status: 'needs_login', proxy_id: 'down' }))).toBe('needs_login')
+    expect(code(account({ proxy_id: 'down' }))).toBe('proxy_down')
+    expect(stateText(accountState(account({ proxy_id: 'moved' }), context))).toBe('出口变了')
+    expect(stateText(accountState(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context))).toBe('冷却 12 分')
+    expect(code(account({ cooldown_until: '2026-12-27T09:59:00Z' }))).toBe('ok')
+  })
+
+  it('goes by the tightest window', () => {
+    expect(code(account({}, [quotaWindow('five_hour', 81), quotaWindow('week', 19)]))).toBe('low')
+    expect(code(account({}, [quotaWindow('five_hour', 0), quotaWindow('week', 90)]))).toBe('used_up')
+  })
+
+  it('never takes unknown for empty', () => {
+    expect(code(account({}, null))).toBe('ok')
+    expect(code(account({}, [quotaWindow('credits', null, '¥67')]))).toBe('ok')
+    expect(tightest(account({}, null))).toBeNull()
+  })
+
+  it('knows who can start and who needs somebody', () => {
+    expect(usable(account(), context)).toBe(true)
+    expect(usable(account({ status: 'paused' }), context)).toBe(false)
+    expect(needsAttention(account({ status: 'paused', expires_on: '2026-12-28' }), context)).toBe(false)
+    expect(needsAttention(account({ expires_on: '2026-12-29' }), context)).toBe(true)
+    expect(needsAttention(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context)).toBe(false)
+  })
+})
+
+describe('quota texts', () => {
+  it('shows a balance as the vendor wrote it, and says when nothing is known', () => {
+    expect(leftText(account())).toBe('剩余 81%')
+    expect(leftText(account({}, [quotaWindow('credits', 67, '¥67')]))).toBe('余额 ¥67')
+    expect(leftText(account({}, null))).toBe('额度未知')
+    expect(windowValue(quotaWindow('week', null))).toBe('未知')
+  })
+
+  it('leads with a window that has a number', () => {
+    expect(leadWindow(account({}, [quotaWindow('five_hour', null), quotaWindow('week', 40)]))?.kind).toBe('week')
+  })
+})
+
+describe('who it is', () => {
+  it('hides the middle of an e-mail address', () => {
+    expect(maskEmail('chen.wei@example.com')).toBe('ch•••@example.com')
+    expect(maskEmail('a@example.com')).toBe('a•••@example.com')
+    expect(accountHint({ email: null, key_hint: 'sk-…a91f' }, true)).toBe('sk-…a91f')
+  })
+})

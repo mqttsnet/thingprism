@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { IconPlugConnected, IconRefresh } from '@tabler/icons-vue'
-import { NButton, useNotification } from 'naive-ui'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { BUILD_VERSION, releaseUrl } from '@/app/about'
 import { probe, server } from '@/shared/api/server'
+import Icon from '@/shared/ui/Icon.vue'
+import { showNotice } from '@/shared/ui/notices'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import { versionJump } from './versions'
 
@@ -53,7 +54,6 @@ function onVisible() {
   }
 }
 
-const notification = useNotification()
 const { t } = useI18n()
 
 onMounted(() => {
@@ -61,17 +61,18 @@ onMounted(() => {
   globalThis.addEventListener('online', onVisible)
   const previous = versionJump(BUILD_VERSION, globalThis.localStorage)
   if (previous) {
-    notification.success({
+    showNotice({
+      id: 'version',
+      icon: 'prism',
       title: t('updates.server.jumpTitle'),
-      content: t('updates.server.jumpText', { from: previous, to: BUILD_VERSION }),
-      duration: 12000,
-      keepAliveOnHover: true,
-      action: () =>
-        h(
-          NButton,
-          { text: true, type: 'primary', tag: 'a', href: releaseUrl(BUILD_VERSION), target: '_blank', rel: 'noopener noreferrer' },
-          { default: () => t('updates.server.jumpNotes') },
-        ),
+      text: t('updates.server.jumpText', { from: previous, to: BUILD_VERSION }),
+      seconds: 12,
+      actions: [
+        {
+          label: t('updates.server.jumpNotes'),
+          run: () => globalThis.open(releaseUrl(BUILD_VERSION), '_blank', 'noopener,noreferrer'),
+        },
+      ],
     })
   }
 })
@@ -86,12 +87,12 @@ onBeforeUnmount(() => {
 <template>
   <Transition name="notice">
     <div v-if="updated" class="server-notice" role="status" data-testid="server-updated">
-      <IconRefresh :size="18" stroke="1.8" class="icon" />
+      <Icon name="refresh" />
       <span>{{ t('updates.server.updated', { version: server.version }) }}</span>
-      <NButton size="small" type="primary" @click="reload">{{ t('updates.server.reload') }}</NButton>
+      <UiButton size="s" kind="ink" @click="reload">{{ t('updates.server.reload') }}</UiButton>
     </div>
     <div v-else-if="offline" class="server-notice warning" role="status" data-testid="server-offline">
-      <IconPlugConnected :size="18" stroke="1.8" class="icon" />
+      <Icon name="cloudoff" />
       <span>{{ t('updates.server.offline') }}</span>
     </div>
   </Transition>
@@ -100,12 +101,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .server-notice {
   position: fixed;
-  /* Below the status bar and the notch of a phone; the inset is 0 elsewhere. */
-  top: calc(12px + env(safe-area-inset-top));
-  /* Centred by its margins, so a long text can use the whole width of a phone before it wraps. */
-  left: 0;
-  right: 0;
-  z-index: 3000;
+  inset: calc(12px + env(safe-area-inset-top)) 0 auto;
+  z-index: var(--tp-z-notice);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -113,39 +110,26 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 32px);
   margin: 0 auto;
   padding: 8px 10px 8px 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--tp-border);
-  border-radius: 10px;
+  border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
-  box-shadow: var(--tp-card-shadow);
-  color: var(--tp-text);
-  font-size: 14px;
+  box-shadow: var(--tp-pop-shadow);
 }
 
-.server-notice .icon {
-  flex: none;
-  color: var(--tp-primary);
-}
-
-.server-notice.warning {
+.warning {
   padding-right: 14px;
-  background: var(--tp-warning-soft);
-}
-
-.server-notice.warning .icon {
   color: var(--tp-warning);
 }
 
 .notice-enter-active,
 .notice-leave-active {
   transition:
-    opacity 0.2s,
-    transform 0.2s;
+    transform var(--tp-spring-time) var(--tp-spring),
+    opacity 0.2s;
 }
 
 .notice-enter-from,
 .notice-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-120%);
 }
 </style>

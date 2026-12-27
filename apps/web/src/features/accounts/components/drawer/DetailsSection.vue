@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+import { usePreferences } from '@/app/preferences'
+import { listText, t } from '@/shared/i18n/text'
+import { daysLeft, expiryText } from '@/shared/lib/time'
+import DrawerSection from '@/shared/ui/DrawerSection.vue'
+import KeyValue from '@/shared/ui/KeyValue.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
+
+import type { Account } from '../../api'
+import { colorName, useAccountColors } from '../../colors'
+import { accountHint } from '../../state'
+import { useAccountActions } from '../../useAccountActions'
+import ColorButton from '../ColorButton.vue'
+
+/** 资料: how to recognise the account, and what people wrote about it. */
+const props = defineProps<{ account: Account; now: Date; editable: boolean }>()
+const actions = useAccountActions()
+const preferences = usePreferences()
+const hex = useAccountColors()
+
+/** Follows the slider; the server hears of it when a colour is chosen. */
+const color = ref(props.account.color)
+watch(
+  () => [props.account.id, props.account.color] as const,
+  ([, saved]) => (color.value = saved),
+)
+async function setColor(next: string) {
+  if (next !== props.account.color && !(await actions.change(props.account, { color: next }))) color.value = props.account.color
+}
+
+const plan = computed(() => {
+  const days = daysLeft(props.account.expires_on, props.now)
+  return [props.account.plan, days !== null && expiryText(days)].filter(Boolean).join(' · ')
+})
+</script>
+
+<template>
+  <DrawerSection :title="t('accounts.drawer.details')">
+    <dl>
+      <KeyValue :name="t('accounts.color.name')">
+        <i class="dot" :style="{ background: hex(color) }" />{{ colorName(color) }}
+        <template v-if="editable" #action><ColorButton v-model="color" look="link" :account-id="account.id" @commit="setColor" /></template>
+      </KeyValue>
+      <KeyValue v-if="accountHint(account, true)" :name="t(account.email ? 'accounts.drawer.email' : 'accounts.drawer.key')">
+        {{ accountHint(account, preferences.hideEmails) }}
+      </KeyValue>
+      <KeyValue v-if="account.base_url" :name="t('accounts.drawer.address')">{{ account.base_url }}</KeyValue>
+      <KeyValue v-if="plan" :name="t('accounts.drawer.plan')">{{ plan }}</KeyValue>
+      <KeyValue :name="t('accounts.drawer.tags')">
+        {{ listText(account.tags) || t('common.none') }}
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setTags(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
+      <KeyValue :name="t('accounts.drawer.note')">
+        {{ account.note || t('common.none') }}
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setNote(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
+    </dl>
+  </DrawerSection>
+</template>
+
+<style scoped>
+.dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+</style>

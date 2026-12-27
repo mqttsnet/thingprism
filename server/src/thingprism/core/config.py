@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="THINGPRISM_", env_file=".env", extra="ignore")
 
     data_dir: Path = Path("./.data")
-    """Root for the SQLite database, blobs, browser environments and backups."""
+    """Root for the SQLite database, account homes and backups."""
 
     database_url: str | None = None
     """SQLAlchemy URL. Defaults to SQLite inside ``data_dir``; use ``postgresql+psycopg://`` for team mode."""
@@ -44,9 +44,6 @@ class Settings(BaseSettings):
     setup_token: str | None = None
     """Token required to create the first admin. Generated into ``data_dir/setup-token`` when unset."""
 
-    max_upload_mb: int = 512
-    """Largest single asset upload, in MiB."""
-
     auto_migrate: bool = True
     """Apply pending migrations (with a SQLite backup first) when the server starts."""
 
@@ -54,29 +51,24 @@ class Settings(BaseSettings):
     """Git commit baked into the image at build time."""
 
     embedded_runner: bool = True
-    """Run a runner inside the server process, so a personal install publishes without extra setup."""
+    """Run a runner inside the server process, so this computer needs no extra setup."""
 
-    runner_max_browsers: int = 3
-    """Browser environments a runner keeps open at the same time."""
+    runner_dir: Path | None = None
+    """Where the account homes and window data of official tools live. Default ``~/.thingprism``: short
+    on purpose, some tools fail on long socket paths."""
 
     notify_delay_seconds: float = 120
     """How long a member's notifications wait before going out together in one mail."""
-
-    login_check_lead_hours: float = 2
-    """Check the login of accounts with a post scheduled within this many hours, so an expired login
-    shows while there is time to log in again. Accounts checked or logged in within 6 hours are
-    skipped. 0 turns the checks off."""
 
     proxy_check_url: str = "https://ipinfo.io/json"
     """IP information service used to check proxy exits (JSON with ``ip``, ``city``, ``region``,
     ``country``)."""
 
-    platform_origins: str | None = None
-    """Testing only: JSON object mapping platform IDs to the origin of a stand-in site
-    (``tools/mock-platforms``). Never set this in production."""
-    official_origins: str | None = None
-    """Testing only: JSON object mapping official-API platform IDs (``instagram``, ``x``, …) to the
-    base URL of a stand-in API (``tools/mock-platforms``). Never set this in production."""
+    allow_private_addresses: bool = True
+    """Whether addresses that users type in (model services, MCP servers, webhooks, proxies) may lead
+    into this server's own network. Right on one's own computer, where Ollama runs next to ThingPrism;
+    ``false`` for a server that many people share, or its members could look around in there. Link-local
+    addresses, where clouds keep the machine's passwords, are never reached."""
 
     deployment: Literal["docker", "desktop", "source"] = "source"
     """How this server was installed, which decides how an update is applied. The published Docker
@@ -92,7 +84,8 @@ class Settings(BaseSettings):
     """Releases API the update check reads. A mirror that returns the same JSON can be set here."""
 
     secret_key: SecretStr | None = None
-    """Encrypts stored credentials such as model API keys. At least 16 characters; keep it stable."""
+    """Encrypts stored credentials such as API keys and proxy passwords. At least 16 characters; keep
+    it stable."""
 
     secret_key_file: Path | None = None
     """File holding the secret key (e.g. a Docker secret). Used when ``secret_key`` is unset."""
@@ -114,6 +107,10 @@ class Settings(BaseSettings):
     github_url: str | None = None
     """GitHub Enterprise Server address, e.g. ``https://github.example.com``. Unset: github.com."""
 
+    shell_token: SecretStr | None = None
+    """The secret the desktop app makes up at every start and shares with the server it starts.
+    ``/api/shell`` answers nobody else, and nobody at all without it."""
+
     smtp_host: str | None = None
     """Mail server for verification codes. Unset: registration by email cannot be turned on."""
     smtp_port: int = 587
@@ -134,6 +131,7 @@ class Settings(BaseSettings):
         "github_client_id",
         "github_client_secret",
         "github_url",
+        "shell_token",
         "smtp_host",
         "smtp_username",
         "smtp_password",

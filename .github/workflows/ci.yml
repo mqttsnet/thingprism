@@ -91,7 +91,7 @@ jobs:
       - run: node --test scripts/release/*.test.mjs
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: server
-      - run: uv run thingprism openapi --output ../contracts/openapi.json
+      - run: uv run thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
         working-directory: server
       - run: pnpm install --frozen-lockfile && pnpm gen:api
       - name: OpenAPI snapshot and generated types are up to date

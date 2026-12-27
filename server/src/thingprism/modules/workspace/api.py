@@ -135,7 +135,7 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
 
 @router.get("/roles", operation_id="listPermissions")
 def list_permissions(_: identity.CurrentUser) -> list[PermissionOut]:
-    """What each workspace role may do (the permission catalogue and the five presets)."""
+    """What each workspace role may do (the permission catalogue and the four presets)."""
     return [
         PermissionOut(
             key=p.key,

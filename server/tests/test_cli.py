@@ -120,27 +120,3 @@ def test_the_server_starts_without_a_time_zone_database() -> None:
         [sys.executable, "-c", NO_TIME_ZONES], capture_output=True, text=True, timeout=120, check=False
     )
     assert result.returncode == 0, result.stderr[-2000:]
-
-
-ONLY_TZDATA = """
-import uuid, zoneinfo
-from datetime import UTC, datetime
-zoneinfo.reset_tzpath(to=[])
-from thingprism.modules.agent.schemas import Repeat, ScheduleIn, TaskCreate
-from thingprism.modules.agent.service import next_run
-TaskCreate(goal="周报", timezone="Asia/Shanghai", request_id=uuid.uuid4())
-ScheduleIn(name="早报", goal="写早报", timezone="America/New_York")
-after = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
-at = next_run(Repeat.DAILY, 0, "09:00", "America/New_York", after)
-assert at == datetime(2026, 7, 1, 13, 0, tzinfo=UTC), at  # 09:00 EDT, not 09:00 UTC
-"""
-
-
-def test_time_zones_work_without_the_systems_database() -> None:
-    """tzdata is a dependency of the server, so AI tasks and schedules take any time zone even where the
-    system has no time-zone database (Windows, the desktop build, slim Linux), instead of refusing it
-    or quietly running on UTC."""
-    result = subprocess.run(  # noqa: S603 - our own interpreter and script
-        [sys.executable, "-c", ONLY_TZDATA], capture_output=True, text=True, timeout=120, check=False
-    )
-    assert result.returncode == 0, result.stderr[-2000:]

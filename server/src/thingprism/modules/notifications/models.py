@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.schemas import Reason
 
 
 class MailSettings(Timestamped, Base):
@@ -68,9 +69,12 @@ class NotificationEvent(Timestamped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     category: Mapped[str] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(200))
+    title_reason: Mapped[Reason | None]
+    """The same with its code and parameters, to say it in the reader's language."""
     detail: Mapped[str] = mapped_column(String(500), default="")
+    detail_reason: Mapped[Reason | None]
     link: Mapped[str] = mapped_column(String(300), default="")
-    """A path inside the web app, such as ``/w/<id>/publish``."""
+    """A path inside the web app, such as ``/w/<id>/accounts``."""
     ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     mail_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("outbound_mail.id", ondelete="SET NULL"))
     """Set once the event is in a mail; ``None`` while it waits."""
@@ -110,9 +114,12 @@ class Notification(Timestamped, Base):
     level: Mapped[str] = mapped_column(String(16), default="info")
     """``info``, ``success``, ``warning`` or ``error``."""
     title: Mapped[str] = mapped_column(String(200))
+    title_reason: Mapped[Reason | None]
+    """The same with its code and parameters, to say it in the reader's language."""
     detail: Mapped[str] = mapped_column(String(500), default="")
+    detail_reason: Mapped[Reason | None]
     link: Mapped[str] = mapped_column(String(300), default="")
-    """A path inside the web app, such as ``/w/<id>/publish``."""
+    """A path inside the web app, such as ``/w/<id>/accounts``."""
     ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     read_at: Mapped[datetime | None]
 
@@ -131,7 +138,7 @@ class Announcement(Timestamped, Base):
     """Plain text; line breaks are kept, nothing is rendered as HTML."""
     level: Mapped[str] = mapped_column(String(16), default="info")
     display: Mapped[str] = mapped_column(String(16), default="panel")
-    """``panel`` (workbench and inbox), ``banner`` (also atop every page) or ``popup`` (also a dialog)."""
+    """``panel`` (overview and inbox), ``banner`` (also atop every page) or ``popup`` (also a dialog)."""
     min_role: Mapped[str | None] = mapped_column(String(16))
     """Workspace announcements only: members with at least this role see it."""
     user_ids: Mapped[list[Any] | None] = mapped_column(JSON)

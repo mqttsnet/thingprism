@@ -12,18 +12,20 @@ class AuditGroup(enum.StrEnum):
 
     MEMBER = "member"
     ACCOUNT = "account"
+    POOL = "pool"
+    INSTANCE = "instance"
+    DEVICE = "device"
     PROXY = "proxy"
-    RUNNER = "runner"
-    PUBLISH = "publish"
+    TOOLKIT = "toolkit"
+    GATEWAY = "gateway"
     SETTINGS = "settings"
 
 
 class AuditSource(enum.StrEnum):
-    """Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them."""
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an MCP client
+    acting for them."""
 
     MEMBER = "member"
-    AGENT = "agent"
-    SCHEDULE = "schedule"
     MCP = "mcp"
 
 
@@ -36,54 +38,61 @@ ACTION_LABELS: dict[str, str] = {
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",
-    "account.granted": "授权账号",
-    "account.revoked": "取消授权",
-    "account.paused": "暂停账号",
-    "account.resumed": "恢复账号",
-    "account.login_started": "开始登录",
-    "account.login_finished": "登录结束",
-    "account.takeover_started": "开始接管",
-    "account.takeover_finished": "结束接管",
-    "account.environment_changed": "修改运行环境",
-    "account.exit_changed": "代理出口变化",
-    "account.exit_confirmed": "确认新的代理出口",
-    "account.verification_needed": "平台要求验证",
+    "account.imported": "导入账号",
+    "account.exported": "导出账号",
+    "account.signed_in": "登录账号",
     "account.login_lost": "登录失效",
-    "account.checked": "检查登录",
-    "account.connected": "授权连接",
-    "account.disconnected": "断开授权",
+    "account.paused": "停用账号",
+    "account.resumed": "启用账号",
+    "account.default_changed": "设为默认账号",
+    "account.otp_saved": "保存两步验证密钥",
+    "account.otp_removed": "移除两步验证密钥",
+    "account.action_run": "执行账号操作",
+    "pool.created": "新建号池",
+    "pool.updated": "修改号池",
+    "pool.deleted": "删除号池",
+    "pool.members_changed": "修改号池成员",
+    "pool.pinned": "固定账号",
+    "pool.unpinned": "取消固定账号",
+    "pool.switched": "换号",
+    "instance.created": "新建窗口",
+    "instance.updated": "修改窗口",
+    "instance.deleted": "删除窗口",
+    "instance.started": "启动窗口",
+    "instance.stopped": "停止窗口",
+    "instance.switched": "窗口换号",
+    "device.paired": "添加电脑",
+    "device.updated": "修改电脑",
+    "device.removed": "断开电脑",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
     "proxy.deleted": "删除代理",
+    "proxy.imported": "导入代理",
     "proxy.checked": "检测代理",
-    "runner.created": "添加执行节点",
-    "runner.token_reset": "重置节点令牌",
-    "runner.deleted": "删除执行节点",
-    "publish.enqueued": "加入发布队列",
-    "legacy.imported": "从旧版导入",
-    "content.ai_label_cleared": "去掉 AI 生成内容标记",
-    "publish.cancelled": "取消发布",
-    "publish.retried": "重试发布",
-    "publish.rescheduled": "修改发布时间",
-    "publish.submitting": "提交到平台",
-    "publish.succeeded": "发布成功",
-    "publish.failed": "发布失败",
-    "publish.unknown": "结果未知，待核对",
-    "publish.ready": "已填好，等成员发布",
-    "publish.confirmed": "人工核对",
-    "publish.platform_paused": "暂停平台发布队列",
-    "publish.platform_resumed": "恢复平台发布队列",
-    "publish.metrics_entered": "手填平台数据",
-    "publish.metrics_imported": "导入平台数据",
-    "settings.models_changed": "修改模型配置",
+    "proxy.exit_changed": "代理出口变化",
+    "proxy.exit_accepted": "确认新的代理出口",
+    "toolkit.installed": "安装技能、MCP 或指令",
+    "toolkit.updated": "修改技能、MCP 或指令",
+    "toolkit.removed": "移除技能、MCP 或指令",
+    "gateway.settings_changed": "修改网关设置",
+    "gateway.app_created": "添加网关应用",
+    "gateway.app_updated": "修改网关应用",
+    "gateway.app_deleted": "删除网关应用",
+    "gateway.key_rotated": "更换网关密钥",
+    "gateway.models_changed": "修改网关模型",
     "settings.mail_changed": "修改邮件服务",
-    "settings.official_apps_changed": "修改海外平台接入",
     "mcp.token_created": "创建 MCP 令牌",
     "mcp.token_revoked": "撤销 MCP 令牌",
     "announcement.published": "发布公告",
     "announcement.updated": "修改公告",
     "announcement.withdrawn": "撤回公告",
 }
+
+
+def action_label(action: str) -> str:
+    """What the log shows for ``action``. The log is never rewritten, so an installation upgraded from
+    before 0.1 still holds events of features that are gone; they show as such, with their code."""
+    return ACTION_LABELS.get(action) or f"旧版操作（{action}）"
 
 
 @dataclass(frozen=True)
@@ -113,9 +122,9 @@ class AuditEventOut(BaseModel):
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
     via: str | None
-    """``agent:<task>``, ``schedule:<schedule>`` or ``mcp:<token>``; empty when a member acted on a page."""
+    """``mcp:<token>``; empty when a member acted on a page."""
     via_label: str | None
-    """「AI 助手 · 本周复盘」, 「MCP · Claude Desktop」…"""
+    """「MCP · 我的电脑」…"""
     created_at: datetime
 
 

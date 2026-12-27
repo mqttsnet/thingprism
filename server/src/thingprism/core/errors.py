@@ -1,18 +1,24 @@
-"""Uniform error responses: ``{"error": {"code", "message", "details"}}``."""
+"""Uniform error responses: ``{"error": {"code", "message", "details", "params", "trace_id"}}``."""
 
-from typing import Any
+from typing import Any, Self
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .schemas import Reason
 
 
 class ErrorBody(BaseModel):
     code: str
+    """The client translates it with ``params`` and falls back to ``message``."""
     message: str
     details: Any | None = None
+    params: dict[str, str | int] = Field(default_factory=dict)
+    trace_id: str | None = None
+    """The action that failed, for 查看日志."""
 
 
 class ErrorResponse(BaseModel):
@@ -23,12 +29,28 @@ class AppError(Exception):
     status = 400
     code = "bad_request"
 
-    def __init__(self, message: str, *, code: str | None = None, details: Any = None) -> None:
+    trace_id: str | None = None
+    """Set when the error leaves a trace (``core.trace``)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        details: Any = None,
+        params: dict[str, str | int] | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         if code:
             self.code = code
         self.details = details
+        self.params = params or {}
+
+    @classmethod
+    def because(cls, reason: Reason, *, details: Any = None) -> Self:
+        """The error for a reason: the same code, sentence and parameters."""
+        return cls(reason.text, code=reason.code, details=details, params=reason.params)
 
 
 class Unauthorized(AppError):
@@ -73,14 +95,22 @@ class UnsupportedMediaType(AppError):
     code = "unsupported_media_type"
 
 
-def _body(code: str, message: str, details: Any = None) -> dict[str, Any]:
-    return {"error": {"code": code, "message": message, "details": details}}
+def _body(
+    code: str,
+    message: str,
+    details: Any = None,
+    params: dict[str, str | int] | None = None,
+    trace_id: str | None = None,
+) -> dict[str, Any]:
+    body = {"code": code, "message": message, "details": details, "params": params or {}}
+    return {"error": {**body, "trace_id": trace_id}}
 
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_request: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(_body(exc.code, exc.message, exc.details), status_code=exc.status)
+        body = _body(exc.code, exc.message, exc.details, exc.params, exc.trace_id)
+        return JSONResponse(body, status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:

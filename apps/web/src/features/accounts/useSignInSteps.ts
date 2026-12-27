@@ -1,0 +1,151 @@
+import { computed, ref, shallowRef, watch } from 'vue'
+
+import { useAccounts, type Account } from './api'
+import { nextColor } from './colors'
+import { useSignInFlow } from './signInFlow'
+import { emptyForm, methodOf, missing, signInBody, signInOrder, type SignInForm } from './signInForm'
+import { useSignInRun } from './useSignInRun'
+import { useVendors, vendorName, type Provider, type Use, type VendorInfo } from './vendors'
+
+export type SignInStep = 'vendor' | 'form' | 'wait' | 'link' | 'code' | 'failed' | 'done'
+
+/**
+ * Where somebody is between 「添加账号」 and 「添加好了」. A new account used for work and for chat
+ * signs in twice; the second login joins the account the first one made.
+ */
+export function useSignInSteps() {
+  const flow = useSignInFlow()
+  const accounts = useAccounts()
+  const { vendors, vendorById } = useVendors()
+
+  const vendor = shallowRef<VendorInfo>()
+  const form = ref<SignInForm>(emptyForm())
+  const keyVendor = ref('')
+  /** The logins still to do. */
+  const queue = ref<Use[]>([])
+  /** The account the first of two sign-ins made. */
+  const madeId = ref<string | null>(null)
+
+  const existing = computed(() => (flow.request?.kind === 'login' ? flow.request.account : null))
+  const account = computed<Account | null>(() => existing.value ?? (madeId.value ? (accounts.byId.value.get(madeId.value) ?? null) : null))
+  const use = computed<Use | undefined>(() => queue.value[0])
+  const provider = computed<Provider | undefined>(() => use.value && vendor.value?.[use.value])
+  /** Whether the account was signed in to this before. */
+  const renewing = ref(false)
+
+  const run = useSignInRun((done) => {
+    const id = existing.value?.id ?? madeId.value ?? done.account_id
+    if (!existing.value) madeId.value = id
+    queue.value = queue.value.slice(1)
+    if (!queue.value.length) flow.finish(id)
+  })
+
+  function chooseVendor(next: VendorInfo) {
+    vendor.value = next
+    form.value = emptyForm(next)
+    queue.value = signInOrder(form.value.uses)
+  }
+
+  const keyVendors = computed(() => vendors.value.filter((v) => v.gateway).map((v) => ({ value: v.id, label: vendorName(v) })))
+  function chooseKey() {
+    keyVendor.value ||= keyVendors.value[0]?.value ?? ''
+    vendor.value = vendorById.value.get(keyVendor.value)
+    form.value = emptyForm()
+    queue.value = ['gateway']
+  }
+
+  watch(
+    () => flow.request,
+    (request) => {
+      run.stop()
+      form.value = emptyForm()
+      vendor.value = undefined
+      queue.value = []
+      madeId.value = null
+      renewing.value = false
+      if (request?.kind === 'login') {
+        vendor.value = vendorById.value.get(request.account.vendor_id)
+        queue.value = [request.use]
+        renewing.value = request.account.logins.some((l) => l.use === request.use)
+      } else if (request?.use === 'gateway') chooseKey()
+      else if (request?.vendorId) {
+        const wanted = vendorById.value.get(request.vendorId)
+        if (wanted) chooseVendor(wanted)
+      }
+    },
+  )
+  // What a new account is for can change until the first sign-in starts.
+  watch(
+    () => form.value.uses,
+    (uses) => {
+      if (!account.value && (uses.work || uses.chat)) queue.value = signInOrder(uses)
+    },
+  )
+  watch(keyVendor, (id) => {
+    if (use.value === 'gateway' && !existing.value) vendor.value = vendorById.value.get(id)
+  })
+
+  const step = computed<SignInStep>(() => {
+    // The pasted text is being checked: the page stays, it may have to be pasted again.
+    if (run.current.value?.method === 'link' && run.current.value.state === 'checking') return 'link'
+    switch (run.current.value?.state) {
+      case undefined:
+        return provider.value ? 'form' : 'vendor'
+      case 'done':
+        return 'done'
+      case 'failed':
+      case 'cancelled':
+        return 'failed'
+      case 'waiting_paste':
+        return 'link'
+      case 'waiting_code':
+        return 'code'
+      default:
+        return 'wait'
+    }
+  })
+
+  const ready = computed(() => !!provider.value && !missing(form.value, provider.value))
+  const choice = computed(() => (provider.value?.login_methods.length ?? 0) > 1)
+
+  /** The colour as the form shows it: the one that was chosen, or the next free one. */
+  const color = computed({
+    get: () => form.value.color || nextColor(accounts.data.value ?? []),
+    set: (value) => (form.value.color = value),
+  })
+
+  function start() {
+    if (!provider.value || !ready.value) return
+    // The one that was seen, even if the list has changed meanwhile.
+    form.value.color = color.value
+    void run.start(signInBody(form.value, provider.value, account.value))
+  }
+
+  /** The second of two logins: at once where there is one way to do it, else with its own form. */
+  function next() {
+    run.stop()
+    form.value.method = ''
+    if (!choice.value) start()
+  }
+
+  return {
+    step,
+    vendor,
+    provider,
+    account,
+    use,
+    form,
+    color,
+    keyVendor,
+    keyVendors,
+    renewing,
+    ready,
+    choice,
+    run,
+    method: computed(() => (provider.value ? methodOf(form.value, provider.value) : 'browser')),
+    chooseVendor,
+    chooseKey,
+    start,
+    next,
+  }
+}

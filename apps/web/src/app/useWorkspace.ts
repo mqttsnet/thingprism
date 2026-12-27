@@ -12,16 +12,16 @@ export function useWorkspace() {
   const workspaceId = computed(() => String(route.params.workspaceId))
   const workspace = computed(() => session.workspaces.find((w) => w.id === workspaceId.value))
   const role = computed(() => workspace.value?.role)
-  /** Features the workspace has been given (功能开通). */
+  /** Features the workspace has been given. */
   const features = computed(() => workspace.value?.features)
   /** Whether the member's role is at least `min`. */
   const can = (min: Role) => atLeast(role.value, min)
   /** Whether the workspace has `feature` on. */
   const has = (feature: Feature) => enabled(feature, features.value)
-  /** Whether the member's role holds the permission `key` (`content.write`, `publishing.publish`…). */
+  /** Whether the member's role holds the permission `key` (`account.write`, `pool.use`…). */
   const allowed = (key: string) => workspace.value?.permissions.includes(key) ?? false
-  /** Editors and above create works, edit drafts and manage assets; viewers only read. */
-  const canEdit = computed(() => can('editor'))
+  /** Members and above change things; viewers only look. */
+  const canEdit = computed(() => can('member'))
   const isAdmin = computed(() => can('admin'))
   return { workspaceId, workspace, role, features, can, has, allowed, canEdit, isAdmin }
 }

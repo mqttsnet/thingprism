@@ -419,7 +419,7 @@ def test_bind_and_unbind_an_account(
     assert client.get("/api/auth/me").json()["email"] == OWNER["email"]
 
     # Another user cannot bind the same account.
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     login_as(client, "editor@example.com")
     taken = sign_in(client, providers, "github", different_email, code="c", link=True, redirect=account_page)
     assert taken.headers["location"] == f"{account_page}?oauth_error=identity_taken"

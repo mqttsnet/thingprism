@@ -267,7 +267,7 @@ def test_recovery_codes_survive_a_new_secret_key(
 def test_a_super_admin_resets_someone_elses(
     client: TestClient, app: FastAPI, workspace_id: str, step: list[int]
 ) -> None:
-    add_member(app, workspace_id, MEMBER, "editor")
+    add_member(app, workspace_id, MEMBER, "member")
     member = TestClient(app)
     login_as(member, MEMBER)
     enable(member, MEMBER_PASSWORD, at=step[0])

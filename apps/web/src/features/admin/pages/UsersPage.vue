@@ -26,8 +26,9 @@ import { useRouter } from 'vue-router'
 
 import { PROVIDER_ICONS, PROVIDER_NAMES } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
-import { PLATFORM_ROLE_LABELS, platformAtLeast, ROLE_LABELS, type PlatformRole, type Role } from '@/app/navigation'
+import { platformAtLeast, type PlatformRole } from '@/app/navigation'
 import { ApiError } from '@/shared/api/client'
+import { t } from '@/shared/i18n/text'
 import { formatDateTime, formatTime } from '@/shared/lib/format'
 
 import {
@@ -112,17 +113,17 @@ const ROLE_HINTS: Record<PlatformRole, string> = {
 function roleOptions(user: AdminUser): DropdownOption[] {
   return (['user', 'admin', 'superadmin'] as const)
     .filter((role) => role !== user.platform_role)
-    .map((role) => ({ key: role, label: `设为${PLATFORM_ROLE_LABELS[role]}` }))
+    .map((role) => ({ key: role, label: `设为${t(`platformRoles.${role}`)}` }))
 }
 
 function setRole(user: AdminUser, role: PlatformRole) {
   dialog.warning({
-    title: `把 ${user.display_name} 设为${PLATFORM_ROLE_LABELS[role]}？`,
+    title: `把 ${user.display_name} 设为${t(`platformRoles.${role}`)}？`,
     content: ROLE_HINTS[role] + '平台角色不会让对方看到别人工作区里的内容。',
     positiveText: '确定',
     negativeText: '取消',
     onPositiveClick: () =>
-      change(user, { platform_role: role }, `${user.display_name} 现在是${PLATFORM_ROLE_LABELS[role]}`),
+      change(user, { platform_role: role }, `${user.display_name} 现在是${t(`platformRoles.${role}`)}`),
   })
 }
 
@@ -281,7 +282,7 @@ function more(user: AdminUser, key: string) {
             <span class="tp-muted">{{ user.email }}</span>
             <NTag v-if="user.id === session.user?.id" size="small" :bordered="false">你</NTag>
             <NTag v-if="user.platform_role !== 'user'" size="small" type="primary" :bordered="false">
-              {{ PLATFORM_ROLE_LABELS[user.platform_role] }}
+              {{ t(`platformRoles.${user.platform_role}`) }}
             </NTag>
             <NTag v-if="user.status === 'pending'" size="small" type="warning" :bordered="false">待审核</NTag>
             <NTag v-if="user.status === 'disabled'" size="small" type="error" :bordered="false">已停用</NTag>
@@ -309,7 +310,7 @@ function more(user: AdminUser, key: string) {
               :title="`在工作区与功能中查看「${space.name}」`"
               @click="openWorkspaces(user)"
             >
-              {{ space.name }} · {{ ROLE_LABELS[space.role as Role] ?? space.role }}
+              {{ space.name }} · {{ t(`roles.${space.role}`) }}
             </button>
           </div>
         </div>
@@ -386,7 +387,7 @@ function more(user: AdminUser, key: string) {
       <NFormItem v-if="isSuperadmin" label="平台角色" :feedback="ROLE_HINTS[newUser.platform_role]">
         <NSelect
           v-model:value="newUser.platform_role"
-          :options="(['user', 'admin', 'superadmin'] as const).map((r) => ({ value: r, label: PLATFORM_ROLE_LABELS[r] }))"
+          :options="(['user', 'admin', 'superadmin'] as const).map((r) => ({ value: r, label: t(`platformRoles.${r}`) }))"
           aria-label="平台角色"
         />
       </NFormItem>
@@ -508,7 +509,7 @@ function more(user: AdminUser, key: string) {
 .space {
   padding: 1px 8px;
   border: 1px solid var(--tp-border);
-  border-radius: 999px;
+  border-radius: var(--tp-radius-sheet);
   background: none;
   color: inherit;
   font: inherit;

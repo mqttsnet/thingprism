@@ -74,8 +74,8 @@ test-pg: ## Backend tests against PostgreSQL (container)
 	$(DEV) --profile pg up -d --wait postgres
 	$(PY_PG) pytest
 
-openapi: ## Regenerate contracts/openapi.json and the web API types
-	$(PY) thingprism openapi --output ../contracts/openapi.json
+openapi: ## Regenerate contracts/ (the API and every code) and the web API types
+	$(PY) thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
 	$(PNPM) gen:api
 
 lock: ## Re-resolve backend dependencies (server/uv.lock)

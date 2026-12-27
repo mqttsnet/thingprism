@@ -25,7 +25,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { Role } from '@/app/navigation'
-import { useMembers } from '@/features/members/api'
+import { useMembers } from '@/features/team/api'
 import { errorText } from '@/shared/api/client'
 import { formatDateTimeIn } from '@/shared/lib/format'
 
@@ -86,7 +86,7 @@ const blank = (): Form => ({
   starts: null,
   ends: null,
   audience: 'all',
-  min_role: 'operator',
+  min_role: 'member',
   user_ids: [],
 })
 
@@ -96,8 +96,8 @@ const open = ref(false)
 const saving = ref(false)
 
 const roleOptions = computed(() =>
-  (['owner', 'admin', 'operator', 'editor'] as Role[]).map((r) => ({
-    label: t('notifications.manager.audience.role', { role: t(`notifications.roles.${r}`) }),
+  (['owner', 'admin', 'member'] as Role[]).map((r) => ({
+    label: t('notifications.manager.audience.role', { role: t(`roles.${r}`) }),
     value: r,
   })),
 )
@@ -140,7 +140,7 @@ function edit(item: ManagedAnnouncement) {
     starts: item.status === 'scheduled' ? new Date(item.starts_at).getTime() : null,
     ends: item.ends_at ? new Date(item.ends_at).getTime() : null,
     audience: item.user_ids ? 'members' : item.min_role ? 'role' : 'all',
-    min_role: item.min_role ?? 'operator',
+    min_role: item.min_role ?? 'member',
     user_ids: item.user_ids ?? [],
   } satisfies Form)
   editing.value = item

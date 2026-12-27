@@ -8,10 +8,9 @@ from pydantic import BaseModel, Field
 class Access(enum.StrEnum):
     READ = "read"
     WRITE = "write"
-    PUBLISH = "publish"
 
 
-ACCESS_LABELS = {Access.READ: "只读", Access.WRITE: "可修改", Access.PUBLISH: "可发布"}
+ACCESS_LABELS = {Access.READ: "只读", Access.WRITE: "可修改"}
 
 
 class TokenCreate(BaseModel):

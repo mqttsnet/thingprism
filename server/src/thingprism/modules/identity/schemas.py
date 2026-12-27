@@ -40,6 +40,9 @@ class UserStatus(enum.StrEnum):
     DISABLED = "disabled"
 
 
+Language = Literal["auto", "zh-CN", "en"]
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -49,6 +52,8 @@ class UserOut(BaseModel):
     platform_role: PlatformRole
     mfa_enabled: bool = False
     """Two-step sign-in is on."""
+    language: Language = "auto"
+    """``auto``: as the browser."""
 
 
 class LoginIn(BaseModel):
@@ -124,7 +129,10 @@ class NewUser(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    display_name: str = Field(min_length=1, max_length=80)
+    """What is given changes; the rest stays."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    language: Language | None = None
 
 
 class PasswordChange(BaseModel):

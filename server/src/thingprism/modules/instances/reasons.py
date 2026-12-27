@@ -1,0 +1,59 @@
+"""Why a window did not do what was asked, what helps, and which button helps."""
+
+from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.trace import register_hints
+from thingprism.runner import reasons as _of_computers  # noqa: F401 - the computers' own reasons
+
+from .schemas import Fix
+
+__all__ = ["fix_for", "reason"]
+
+register_reasons(
+    {
+        "window_no_device": "这个窗口原来的电脑已经断开，请选一台电脑",
+        "window_no_account": "这个窗口还没有绑定账号",
+        "window_wrong_tool": "这个账号不是 {tool} 的，换一个",
+        "account_elsewhere": "「{name}」登录在另一台电脑上，请先在这台电脑上登录",
+        "window_not_running": "这个窗口没有开着",
+        "window_is_open": "这个窗口还开着，请先关掉",
+        "switch_by_hand": "你手动换的",
+        "switch_same_account": "现在用的就是这个账号",
+    }
+)
+register_hints(
+    {
+        "window_no_device": ("在窗口设置里选一台电脑", "edit_window"),
+        "window_no_account": ("在窗口设置里选一个账号或号池", "edit_window"),
+        "account_elsewhere": ("在这台电脑上登录这个账号，或者换一个账号", "relogin"),
+    }
+)
+
+FIXES: dict[str, Fix] = {
+    "tool_not_found": "tool_path",
+    "tool_not_started": "tool_path",
+    "tool_path_missing": "tool_path",
+    "tool_path_invalid": "tool_path",
+    "sign_in_missing": "sign_in",
+    "sign_in_needed": "sign_in",
+    "wrong_account": "sign_in",
+    "account_elsewhere": "sign_in",
+    "relay_not_started": "proxy",
+    "relay_ended": "proxy",
+    "vendor_unreachable": "proxy",
+    "working_dir_missing": "working_dir",
+    "args_unreadable": "working_dir",
+    "original_in_use": "space_busy",
+    "original_open": "close_original",
+    "conversation_open": "new_conversation",
+    "conversation_not_shared": "new_conversation",
+    "conversation_unknown": "new_conversation",
+}
+
+
+def fix_for(code: str | None) -> Fix | None:
+    """The button beside the reason. ``window_closed`` needs none: the user closed it."""
+    if code is None or code in ("window_closed", "window_unknown", "device_offline"):
+        return None
+    if code.startswith("proxy_"):
+        return "proxy"
+    return FIXES.get(code, "retry")

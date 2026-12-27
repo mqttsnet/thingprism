@@ -33,7 +33,7 @@
     "copyright": "Copyright © 2026-present MqttsNet",
     "license": "Apache-2.0",
     "homepage": "https://github.com/mqttsnet/thingprism",
-    "shortDescription": "Self-hosted content operations workbench",
+    "shortDescription": "One place for all your AI accounts",
     "longDescription": "Write and revise text-and-image works, derive a version for each platform, and publish through isolated accounts.",
     "icon": [
       "icons/32x32.png",

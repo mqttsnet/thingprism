@@ -1,6 +1,8 @@
 import type { Role } from '@/app/navigation'
 
-import type { ManagedAnnouncement } from './api'
+import { reasonText } from '@/shared/i18n/reasons'
+
+import type { ManagedAnnouncement, NotificationItem } from './api'
 
 /** The parts of vue-i18n these helpers use (`useI18n()` or `i18n.global`). */
 export interface Translator {
@@ -37,6 +39,10 @@ export function audienceText({ t }: Translator, item: ManagedAnnouncement, names
     if (count > Math.min(known.length, SHOWN_NAMES)) return t('notifications.manager.audience.membersMore', { names: shown, count })
     return t('notifications.manager.audience.members', { names: shown })
   }
-  if (item.min_role) return t('notifications.manager.audience.role', { role: t(`notifications.roles.${item.min_role as Role}`) })
+  if (item.min_role) return t('notifications.manager.audience.role', { role: t(`roles.${item.min_role as Role}`) })
   return t('notifications.manager.audience.all')
 }
+
+/** What happened, in the reader's language. One without a code (from an older version) stays as written. */
+export const titleOf = (item: Pick<NotificationItem, 'title' | 'title_reason'>) => (item.title_reason ? reasonText(item.title_reason) : item.title)
+export const detailOf = (item: Pick<NotificationItem, 'detail' | 'detail_reason'>) => (item.detail_reason ? reasonText(item.detail_reason) : item.detail)

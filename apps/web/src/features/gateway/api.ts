@@ -1,0 +1,85 @@
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+
+import { api, unwrap, type Schemas } from '@/shared/api/client'
+import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+
+export type Gateway = Schemas['GatewayOut']
+export type GatewayApp = Schemas['GatewayAppOut']
+export type GatewayAppUpdate = Schemas['GatewayAppUpdate']
+export type GatewayModel = Schemas['GatewayModelOut']
+export type GatewayRequest = Schemas['GatewayRequestOut']
+export type Scope = Gateway['scope']
+
+export function useGateway() {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway', workspaceId],
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway', { params: inWorkspace(workspaceId.value) })),
+    refetchInterval: 30_000,
+  })
+}
+
+/** `everyMs`: more often while somebody waits for an application's first request. */
+export function useGatewayApps(everyMs = 15_000) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway-apps', workspaceId],
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/apps', { params: inWorkspace(workspaceId.value) })),
+    refetchInterval: everyMs,
+  })
+}
+
+export function useGatewayModels() {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway-models', workspaceId],
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/models', { params: inWorkspace(workspaceId.value) })),
+  })
+}
+
+export function useGatewayRequests() {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway-requests', workspaceId],
+    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/requests', { params: inWorkspace(workspaceId.value) })),
+    refetchInterval: 5_000,
+  })
+}
+
+export function useGatewayApi() {
+  const workspaceId = useWorkspaceId()
+  const client = useQueryClient()
+  const here = () => ({ params: inWorkspace(workspaceId.value) })
+  const app = (id: string) => ({ params: inWorkspace(workspaceId.value, { app_id: id }) })
+  const named = (name: string) => ({ params: inWorkspace(workspaceId.value, { name }) })
+
+  async function after<T>(work: Promise<T>, key: string): Promise<T> {
+    const result = await work
+    void client.invalidateQueries({ queryKey: [key] })
+    return result
+  }
+
+  return {
+    update: async (body: Schemas['GatewaySettingsIn']) => {
+      const gateway = await unwrap(api.PUT('/api/workspaces/{workspace_id}/gateway', { ...here(), body }))
+      client.setQueryData(['gateway', workspaceId.value], gateway)
+      return gateway
+    },
+    createApp: (body: Schemas['GatewayAppIn']) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/apps', { ...here(), body })), 'gateway-apps'),
+    updateApp: (id: string, body: GatewayAppUpdate) =>
+      after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/gateway/apps/{app_id}', { ...app(id), body })), 'gateway-apps'),
+    removeApp: (id: string) =>
+      after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/gateway/apps/{app_id}', app(id))), 'gateway-apps'),
+    restoreApp: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/apps/{app_id}/restore', app(id))), 'gateway-apps'),
+    rotateKey: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/apps/{app_id}/rotate', app(id))), 'gateway-apps'),
+    updateModel: (name: string, body: Schemas['GatewayModelUpdate']) =>
+      after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/gateway/models/{name}', { ...named(name), body })), 'gateway-models'),
+    addAlias: (body: Schemas['GatewayAliasIn']) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/aliases', { ...here(), body })), 'gateway-models'),
+    removeAlias: (name: string) =>
+      after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/gateway/aliases/{name}', named(name))), 'gateway-models'),
+  }
+}

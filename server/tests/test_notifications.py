@@ -7,16 +7,16 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.integrations import mail
-from thingprism.modules.accounts.models import Runner
-from thingprism.modules.audit import service as audit
 from thingprism.modules.notifications import service
 from thingprism.modules.notifications.models import NotificationEvent, OutboundMail
+from thingprism.modules.notifications.schemas import Category
 
 from .conftest import OWNER, add_member, login_as
+from .fakes import note
 
 SITE = "https://thingprism.example.com"
 MAIL = {
@@ -63,9 +63,9 @@ def configure(client: TestClient, workspace_id: str, **change: Any) -> dict[str,
     return response.json()
 
 
-def record(app: FastAPI, workspace_id: str, action: str, **kwargs: Any) -> None:
+def tell_admins(app: FastAPI, workspace_id: str, category: Category, title: str, **kwargs: Any) -> None:
     with app.state.session_factory.begin() as session:
-        audit.record(session, None, action, workspace_id=uuid.UUID(workspace_id), **kwargs)
+        service.notify_admins(session, uuid.UUID(workspace_id), category, title=note(title), **kwargs)
 
 
 def events(app: FastAPI) -> list[NotificationEvent]:
@@ -93,7 +93,7 @@ def test_mail_settings_keep_the_password_to_themselves(
 
 
 def test_only_admins_see_the_mail_settings(app: FastAPI, client: TestClient, workspace_id: str) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     login_as(client, "editor@example.com")
 
     assert client.get(f"/api/workspaces/{workspace_id}/mail").status_code == 403
@@ -137,7 +137,7 @@ def test_an_invitation_can_be_mailed(
 
     created = client.post(
         f"/api/workspaces/{workspace_id}/invitations",
-        json={"role": "editor", "email": "new@example.com", "send_email": True},
+        json={"role": "member", "email": "new@example.com", "send_email": True},
     )
 
     assert created.status_code == 201, created.text
@@ -155,8 +155,8 @@ def test_an_invitation_can_be_mailed(
 def test_an_invitation_mail_needs_mail_and_an_address(client: TestClient, workspace_id: str) -> None:
     url = f"/api/workspaces/{workspace_id}/invitations"
 
-    no_address = client.post(url, json={"role": "editor", "send_email": True})
-    no_mail = client.post(url, json={"role": "editor", "email": "new@example.com", "send_email": True})
+    no_address = client.post(url, json={"role": "member", "send_email": True})
+    no_mail = client.post(url, json={"role": "member", "email": "new@example.com", "send_email": True})
 
     assert no_address.status_code == 422
     assert no_mail.status_code == 409
@@ -169,134 +169,70 @@ def test_problems_reach_admins_in_one_digest(
     app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox
 ) -> None:
     configure(client, workspace_id)
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
+    link = f"/w/{workspace_id}/accounts?account=1"
 
-    for title in ("春日露营装备清单", "上海周末咖啡地图"):
-        record(
-            app,
-            workspace_id,
-            "publish.failed",
-            target_type="job",
-            target_id=uuid.uuid4(),
-            target_label=title,
-            details={"platform": "xiaohongshu", "account": "生活研究所", "reason": "登录已失效"},
-        )
+    tell_admins(app, workspace_id, Category.SIGN_IN_NEEDED, "「工作」需要重新登录", link=link)
+    tell_admins(app, workspace_id, Category.ALL_USED_UP, "「主力池」用完了", detail=note("最早 14:20 恢复"))
     app.state.mailer.tick()
 
     [digest] = mailbox.to(OWNER["email"])
     assert digest.subject.endswith("2 件事需要你留意")
-    assert "发布失败：春日露营装备清单" in digest.text and "发布失败：上海周末咖啡地图" in digest.text
-    assert "小红书 · 生活研究所 · 登录已失效" in digest.text
-    assert f"{SITE}/w/{workspace_id}/publish?job=" in digest.text
-    # The editor did not create these jobs and owns no account.
+    assert "「工作」需要重新登录" in digest.text and "「主力池」用完了" in digest.text
+    assert "最早 14:20 恢复" in digest.text
+    assert f"{SITE}{link}" in digest.text
     assert mailbox.to("editor@example.com") == []
     # Sent events are not sent again.
     app.state.mailer.tick()
     assert len(mailbox.to(OWNER["email"])) == 1
 
 
-def test_a_filled_in_semi_automatic_post_asks_its_creator_to_publish(
-    app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox
-) -> None:
-    configure(client, workspace_id)
-    job_id = uuid.uuid4()
-    record(
-        app,
-        workspace_id,
-        "publish.ready",
-        target_type="job",
-        target_id=job_id,
-        target_label="手作陶杯",
-        details={"platform": "xiaohongshu", "account": "主号"},
-    )
-    app.state.mailer.tick()
-
-    [message] = mailbox.to(OWNER["email"])
-    assert message.subject.endswith("已填好，等你发布：手作陶杯")
-    assert "主号" in message.text and f"/publish?job={job_id}" in message.text
-    assert [e.category for e in events(app)] == ["publish_ready"]
-
-
-def test_account_problems_also_reach_the_account_owner(
-    app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox
-) -> None:
-    configure(client, workspace_id)
-    add_member(app, workspace_id, "operator@example.com", "operator")
-    members = client.get(f"/api/workspaces/{workspace_id}/members").json()
-    operator = next(m["user_id"] for m in members if m["email"] == "operator@example.com")
-    account = client.post(
-        f"/api/workspaces/{workspace_id}/accounts",
-        json={"platform": "douyin", "name": "小满的厨房", "owner_id": operator},
-    ).json()
-
-    record(
-        app,
-        workspace_id,
-        "account.verification_needed",
-        target_type="account",
-        target_id=uuid.UUID(account["id"]),
-        target_label="小满的厨房",
-        account_id=uuid.UUID(account["id"]),
-        details={"message": "平台要求短信验证"},
-    )
-    app.state.mailer.tick()
-
-    [message] = mailbox.to("operator@example.com")
-    assert message.subject.endswith("账号需要验证：小满的厨房")
-    assert f"/accounts?account={account['id']}" in message.text
-    assert len(mailbox.to(OWNER["email"])) == 1
-
-
 def test_muted_categories_and_switched_off_mail_send_nothing(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    failed = {"target_type": "job", "target_id": uuid.uuid4(), "target_label": "作品"}
-    record(app, workspace_id, "publish.failed", **failed)  # mail not set up yet
+    tell_admins(app, workspace_id, Category.PROXY_PROBLEM, "代理连不上")  # mail not set up yet
     configure(client, workspace_id)
     prefs = client.put(
-        f"/api/workspaces/{workspace_id}/notifications/preferences", json={"muted": ["publish_problem"]}
+        f"/api/workspaces/{workspace_id}/notifications/preferences", json={"muted": ["proxy_problem"]}
     ).json()
     assert {c["key"]: c["email"] for c in prefs["categories"]} == {
-        "publish_problem": False,
-        "publish_ready": True,
-        "publish_done": False,  # never by mail
-        "account_problem": True,
-        "runner_offline": True,
-        "platform_paused": True,
+        "waiting": False,  # over before a digest goes out; never by mail, like the next two
+        "finished": False,
+        "quota_back": False,
+        "quota_low": True,
+        "account_switched": False,  # never by mail
+        "all_used_up": True,
+        "sign_in_needed": True,
+        "proxy_problem": False,
+        "computer_lost": True,
+        "member_limit": True,
         "member_joined": True,
         "membership": True,
-        "agent_approval": True,
-        "agent_report": True,
+        "temporary_window": True,
         "announcement": False,  # never by mail
         "system_update": False,  # the owner is a super admin; never by mail
     }
 
-    record(app, workspace_id, "publish.failed", **failed)
+    tell_admins(app, workspace_id, Category.PROXY_PROBLEM, "代理连不上")
+    tell_admins(app, workspace_id, Category.ACCOUNT_SWITCHED, "换到了「个人」")
     configure(client, workspace_id, enabled=False)
-    record(app, workspace_id, "account.login_lost", target_type="account", target_label="账号")
+    tell_admins(app, workspace_id, Category.SIGN_IN_NEEDED, "需要重新登录")
 
     assert events(app) == []
 
 
-def test_editors_choose_only_from_what_concerns_them(
+def test_members_choose_only_from_what_concerns_them(
     app: FastAPI, client: TestClient, workspace_id: str
 ) -> None:
-    add_member(app, workspace_id, "editor@example.com", "editor")
+    add_member(app, workspace_id, "editor@example.com", "member")
     login_as(client, "editor@example.com")
 
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
 
     assert prefs["email"] == "editor@example.com" and prefs["mail_enabled"] is False
-    assert [c["key"] for c in prefs["categories"]] == [
-        "publish_problem",
-        "publish_ready",
-        "publish_done",
-        "account_problem",
-        "membership",
-        "agent_approval",
-        "agent_report",
-        "announcement",
-    ]
+    # They have accounts, pools and windows of their own; proxies and invitations are for admins.
+    offered = {c["key"] for c in prefs["categories"]}
+    assert offered == set(Category) - {"proxy_problem", "member_joined", "system_update"}
 
 
 def test_failed_mail_is_retried_then_given_up(
@@ -305,7 +241,7 @@ def test_failed_mail_is_retried_then_given_up(
     configure(client, workspace_id)
     client.post(
         f"/api/workspaces/{workspace_id}/invitations",
-        json={"role": "editor", "email": "new@example.com", "send_email": True},
+        json={"role": "member", "email": "new@example.com", "send_email": True},
     )
     mailbox.fail = mail.MailError("unavailable", "无法连接邮件服务，检查地址和端口")
 
@@ -331,7 +267,7 @@ def test_a_refused_address_is_not_retried(
     configure(client, workspace_id)
     client.post(
         f"/api/workspaces/{workspace_id}/invitations",
-        json={"role": "editor", "email": "nobody@example.com", "send_email": True},
+        json={"role": "member", "email": "nobody@example.com", "send_email": True},
     )
     mailbox.fail = mail.MailError("recipient_refused", "邮件服务拒收这个收件地址")
 
@@ -341,38 +277,9 @@ def test_a_refused_address_is_not_retried(
     assert [(m["status"], m["attempts"]) for m in outbox] == [("failed", 1)]
 
 
-def test_an_offline_runner_is_mentioned_once_per_outage(
-    app: FastAPI, client: TestClient, workspace_id: str
-) -> None:
-    configure(client, workspace_id)
-    runner = client.post(f"/api/workspaces/{workspace_id}/runners", json={"name": "工作室电脑"}).json()
-    now = utcnow()
-
-    def seen(at: Any) -> None:
-        with app.state.session_factory.begin() as session:
-            session.execute(
-                update(Runner).where(Runner.id == uuid.UUID(runner["id"])).values(last_seen_at=at)
-            )
-
-    def check(at: Any) -> int:
-        with app.state.session_factory.begin() as session:
-            return service.check_runners(session, at)
-
-    seen(now - timedelta(minutes=2))
-    assert check(now) == 0  # not long enough yet
-    seen(now - timedelta(minutes=10))
-    assert check(now) == 1
-    assert check(now + timedelta(minutes=30)) == 0
-    # Back online later, then gone again: a new outage.
-    seen(now + timedelta(hours=1))
-    assert check(now + timedelta(hours=2)) == 1
-    titles = [e.title for e in events(app)]
-    assert titles == ["执行节点离线：工作室电脑", "执行节点离线：工作室电脑"]
-
-
 def test_a_new_member_is_announced_to_admins(app: FastAPI, client: TestClient, workspace_id: str) -> None:
     configure(client, workspace_id)
-    token = client.post(f"/api/workspaces/{workspace_id}/invitations", json={"role": "operator"}).json()[
+    token = client.post(f"/api/workspaces/{workspace_id}/invitations", json={"role": "member"}).json()[
         "token"
     ]
     client.cookies.clear()
@@ -385,7 +292,7 @@ def test_a_new_member_is_announced_to_admins(app: FastAPI, client: TestClient, w
     assert joined.status_code == 200, joined.text
     [event] = events(app)
     assert event.title == "新成员 通过邀请加入了工作区"
-    assert event.detail == "角色：运营"
+    assert event.detail == "角色：成员"
 
 
 def test_smtp_errors_become_messages_an_admin_can_act_on(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -423,3 +330,35 @@ def test_smtp_errors_become_messages_an_admin_can_act_on(monkeypatch: pytest.Mon
     built = mail.build(server, message)
     assert built["From"] == "me@example.com"
     assert [p.get_content_type() for p in built.iter_parts()] == ["text/plain", "text/html"]
+
+
+def test_others_hear_of_every_new_line_in_an_inbox(
+    app: FastAPI, client: TestClient, workspace_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from thingprism.modules.notifications import service
+
+    heard: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        service, "_on_notified", [lambda _s, row: heard.append((row.title, row.id is not None))]
+    )
+    tell_admins(app, workspace_id, Category.SIGN_IN_NEEDED, "「工作」需要重新登录")
+    assert heard == [("「工作」需要重新登录", True)]
+
+
+def test_what_is_still_unread_and_how_it_is_called(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    from thingprism.core.reasons import reason
+    from thingprism.modules.notifications import service
+
+    owner = uuid.UUID(client.get(f"/api/workspaces/{workspace_id}/members").json()[0]["user_id"])
+    with app.state.session_factory.begin() as session:
+        title = reason("note_update", version="0.2.0")
+        service.notify(session, uuid.UUID(workspace_id), [owner], Category.SIGN_IN_NEEDED, title=title)
+        [row] = session.query(service.Notification).all()
+        assert service.still_unread(session, [row.id, uuid.uuid4()]) == [row]
+        assert service.title_of(row, service.language_of("en")) == "ThingPrism 0.2.0 is available"
+        assert service.title_of(row, service.language_of("auto")) == "ThingPrism 0.2.0 可以更新了"
+        row.read_at = row.created_at
+        session.flush()
+        assert service.still_unread(session, [row.id]) == []

@@ -36,8 +36,8 @@ describe('securityDetails', () => {
     expect(securityDetails(event('admin.signup_link_created', { note: '活动', max_uses: 10, days: null }))).toBe('「活动」，限 10 人，长期有效')
     expect(securityDetails(event('admin.signup_link_revoked', { note: '', used_count: 3 }))).toBe('已注册 3 人')
     expect(
-      securityDetails(event('admin.workspace_plan_changed', { name: '项目', features: ['content', 'ai'], max_members: 3, max_accounts: null })),
-    ).toBe('「项目」：内容创作、AI 助手与任务；成员 3 人，平台账号 不限')
+      securityDetails(event('admin.workspace_plan_changed', { name: '项目', features: ['accounts', 'gateway'], max_members: 3, max_accounts: null })),
+    ).toBe('「项目」：账号与工作、网关；成员 3 人，平台账号 不限')
     expect(securityDetails(event('admin.mfa_reset', { cli: true }))).toBe('在服务器命令行操作')
     expect(securityDetails(event('something.new', {}))).toBe('')
   })
