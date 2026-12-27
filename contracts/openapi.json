@@ -4037,6 +4037,10 @@
             "title": "Name",
             "type": "string"
           },
+          "pool_gone": {
+            "title": "Pool Gone",
+            "type": "boolean"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -4060,6 +4064,7 @@
           "icon",
           "key_hint",
           "pool_id",
+          "pool_gone",
           "monthly_token_limit",
           "used_tokens",
           "models",
@@ -4206,6 +4211,10 @@
             "title": "Name",
             "type": "string"
           },
+          "pool_gone": {
+            "title": "Pool Gone",
+            "type": "boolean"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -4229,6 +4238,7 @@
           "icon",
           "key_hint",
           "pool_id",
+          "pool_gone",
           "monthly_token_limit",
           "used_tokens",
           "models",

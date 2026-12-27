@@ -164,11 +164,9 @@ def test_nobody_comes_in_without_a_key(desk: Desk, key: str) -> None:
 
 
 def test_guessing_keys_is_slowed_down(desk: Desk) -> None:
-    created = desk.app()
-    statuses = [desk.ask(f"tpg_{number}").status_code for number in range(22)]
-    assert statuses[0] == 401 and statuses[-1] == 429
-    slowed = desk.ask(created["key"])
-    assert slowed.status_code == 429 and int(slowed.headers["retry-after"]) > 0
+    answers = [desk.ask(f"tpg_{number}") for number in range(22)]
+    assert answers[0].status_code == 401 and answers[-1].status_code == 429
+    assert int(answers[-1].headers["retry-after"]) > 0
 
 
 def test_where_a_request_may_come_from(desk: Desk) -> None:

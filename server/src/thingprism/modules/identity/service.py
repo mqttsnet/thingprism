@@ -107,6 +107,12 @@ def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.
     return {u.id: UserOut.model_validate(u) for u in session.scalars(select(User).where(User.id.in_(wanted)))}
 
 
+def is_active(session: Session, user_id: uuid.UUID) -> bool:
+    """Whether this person may use the installation now."""
+    found = select(User.id).where(User.id == user_id, User.status == UserStatus.ACTIVE)
+    return session.scalar(found) is not None
+
+
 def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
     return session.scalar(select(User.id).where(User.email == normalize_email(email)))
 

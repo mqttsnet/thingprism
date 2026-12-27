@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx2
 
+from thingprism.core.redact import hiding
 from thingprism.core.schemas import TokenCount
 
 from .chat import ChatCodec
@@ -27,7 +28,7 @@ from .conversation import Event, Finished, Request, Started, collect
 from .errors import UpstreamFailure, connection_failure
 from .messages import MessagesCodec
 from .responses import ResponsesCodec
-from .shapes import Protocol, mapping, text
+from .shapes import Protocol, mapping
 from .sse import Decoder
 from .upstream import Upstream
 
@@ -117,7 +118,7 @@ async def send(
         outcome.dropped = request.dropped
         sent = there.write_request(request)
     sent = vendor.prepare(spoken, sent, request)
-    passage = _Passage(vendor, there, CODECS[protocol], request, outcome)
+    passage = _Passage(target, there, CODECS[protocol], request, outcome)
 
     started = time.monotonic()
     built = client.build_request(
@@ -135,7 +136,7 @@ async def send(
     stream: _Stream | None = None
     try:
         if response.status_code >= 300:
-            raise vendor.failure(response.status_code, response.headers, await response.aread())
+            raise failure(target, response.status_code, response.headers, await response.aread())
         if not response.headers.get("content-type", "").startswith("text/event-stream"):
             return passage.whole(await response.aread())
         opened = _Stream(response, passage, body, started)
@@ -151,13 +152,30 @@ async def send(
             await response.aclose()
 
 
+def failure(target: Target, status: int | None, headers: Mapping[str, str], error: Any) -> UpstreamFailure:
+    """What an error of the vendor means, without the account's key: many services quote the key they
+    refuse, and not every key looks like one."""
+    with hiding(target.key):
+        found = target.vendor.failure(status, headers, error)
+    found.detail = _without_beginning(found.detail, target.key)
+    return found
+
+
+def _without_beginning(words: str, key: str) -> str:
+    """Long words are cut off, perhaps in the middle of the key."""
+    for length in range(min(len(key), len(words)), 3, -1):
+        if words.endswith(key[:length]):
+            return words[:-length].rstrip() + "…"
+    return words
+
+
 class _Passage:
     """Turns what the vendor says into what the client reads."""
 
     def __init__(
-        self, vendor: Upstream, there: Codec, here: Codec, request: Request | None, outcome: Outcome
+        self, target: Target, there: Codec, here: Codec, request: Request | None, outcome: Outcome
     ) -> None:
-        self.vendor = vendor
+        self.target = target
         self.there = there
         self.here = here
         self.request = request
@@ -180,7 +198,7 @@ class _Passage:
         if not usage:
             return None
         try:
-            return self.vendor.read_usage(self.there.protocol, usage)
+            return self.target.vendor.read_usage(self.there.protocol, usage)
         except Exception:
             # Counting must never cost the user an answer; without it the count is unknown.
             log.exception("usage could not be read")
@@ -197,7 +215,7 @@ class _Passage:
         try:
             reply = collect(map(self.count, self.there.read_reply(body)))
         except StreamBroken as exc:
-            raise self.vendor.failure(None, {}, exc.error) from None
+            raise failure(self.target, None, {}, exc.error) from None
         if self.request is not None:
             body = self.here.write_reply(reply, self.request)
         return Answer(self.outcome, body=body)
@@ -253,7 +271,7 @@ class _Stream:
                 self._over = True
                 self._note(self._reader.finish())
         except StreamBroken as exc:
-            raise self._passage.vendor.failure(None, {}, exc.error) from None
+            raise failure(self._passage.target, None, {}, exc.error) from None
         except ValueError:
             raise UpstreamFailure("upstream_error", detail="the stream is not readable") from None
 
@@ -328,8 +346,8 @@ async def list_models(client: httpx2.AsyncClient, target: Target) -> Any:
     except Exception as exc:
         raise connection_failure(exc) from None
     if response.status_code >= 300:
-        raise vendor.failure(response.status_code, response.headers, response.content)
+        raise failure(target, response.status_code, response.headers, response.content)
     try:
         return response.json()
     except ValueError:
-        raise UpstreamFailure("upstream_error", detail=text(response.text)[:200]) from None
+        raise failure(target, None, {}, response.text) from None

@@ -26,7 +26,7 @@ from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure,
 from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
-from thingprism.integrations.web import AddressRule
+from thingprism.integrations.web import AddressRule, no_cookies
 from thingprism.modules.accounts import service as accounts
 
 from . import apps, records, routing
@@ -94,10 +94,14 @@ class Gateway:
     # -------------------------------------------------------------- who asks
 
     async def caller(self, key: str, client_ip: str | None) -> Caller:
-        """The application behind a key. Raises ``Refused``."""
+        """The application behind a key. Raises ``Refused``.
+
+        Many wrong keys from one address are told to slow down. The right one always gets through: others
+        may share the address, such as a web page open on this computer, or everybody behind a proxy of the
+        server's own. Guessing is hopeless anyway, the keys are long enough. No key at all is no guess."""
+        if not key:
+            raise Refused(reason("gateway_key_wrong"), 401)
         place = client_ip or "?"
-        if wait := self.wrong_keys.wait(place):
-            raise Refused(reason("gateway_too_often"), 429, wait)
 
         def look() -> Caller:
             with self._factory() as session:
@@ -106,8 +110,11 @@ class Gateway:
         try:
             caller = await anyio.to_thread.run_sync(look)
         except Refused as exc:
-            if exc.status == 401:
-                self.wrong_keys.hit(place)
+            if exc.status != 401:
+                raise
+            if wait := self.wrong_keys.wait(place):
+                raise Refused(reason("gateway_too_often"), 429, wait) from None
+            self.wrong_keys.hit(place)
             raise
         if wait := self.requests.wait(str(caller.app_id)):
             raise Refused(reason("gateway_too_often"), 429, wait)
@@ -294,10 +301,14 @@ class Gateway:
 
     def new_client(self, proxy: ProxyEndpoint | None) -> httpx2.AsyncClient:
         """Leads through the account's proxy, and nowhere without it: the environment's own proxy
-        settings are ignored. An address the user has typed in keeps to the installation's rule."""
+        settings are ignored. An address the user has typed in keeps to the installation's rule.
+
+        Several accounts share a client, so it remembers no cookies: one that a vendor sets for the first
+        account would be sent with the second, and tell the vendor that they belong together."""
         if self.transport is not None:
-            return httpx2.AsyncClient(transport=self.transport, trust_env=False)
+            return httpx2.AsyncClient(transport=self.transport, trust_env=False, cookies=no_cookies())
         return self._addresses.async_client(
+            cookies=no_cookies(),
             proxy=proxy.url if proxy is not None else None,
             limits=httpx2.Limits(max_connections=200, max_keepalive_connections=20),
         )

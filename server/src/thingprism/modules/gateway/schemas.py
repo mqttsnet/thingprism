@@ -61,6 +61,9 @@ class GatewayAppOut(BaseModel):
     icon: str
     key_hint: str
     pool_id: uuid.UUID | None
+    """Empty: every API key of the workspace, unless ``pool_gone``."""
+    pool_gone: bool
+    """Its pool was dissolved. It gets no answers until another one is chosen."""
     monthly_token_limit: int | None
     used_tokens: int
     """This month."""

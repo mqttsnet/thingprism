@@ -5551,6 +5551,8 @@ export interface components {
             monthly_token_limit: number | null;
             /** Name */
             name: string;
+            /** Pool Gone */
+            pool_gone: boolean;
             /** Pool Id */
             pool_id: string | null;
             /** Used Tokens */
@@ -5605,6 +5607,8 @@ export interface components {
             monthly_token_limit: number | null;
             /** Name */
             name: string;
+            /** Pool Gone */
+            pool_gone: boolean;
             /** Pool Id */
             pool_id: string | null;
             /** Used Tokens */

@@ -844,6 +844,14 @@
     "params": [],
     "text": "请选一个共享给你的号池"
   },
+  "gateway_person_disabled": {
+    "params": [],
+    "text": "连接这个应用的人已被停用"
+  },
+  "gateway_pool_gone": {
+    "params": [],
+    "text": "这个应用用的号池已经解散，请给它重新选一个"
+  },
   "gateway_pool_taken": {
     "params": [],
     "text": "这个应用用的号池不再共享给连接它的人"
@@ -1065,6 +1073,10 @@
   "hint/gateway_no_accounts": {
     "params": [],
     "text": "在账号里添加一个 API Key"
+  },
+  "hint/gateway_pool_gone": {
+    "params": [],
+    "text": "在网关里给这个应用选一个号池"
   },
   "hint/gateway_port_busy": {
     "params": [],
@@ -2385,6 +2397,10 @@
   "provider_not_found": {
     "params": [],
     "text": "这个版本里没有这一家的支持"
+  },
+  "proxy_address_needs_password": {
+    "params": [],
+    "text": "换到另一个地址，要把密码再填一次：密码只发给填它时的那个地址"
   },
   "proxy_auth": {
     "params": [],

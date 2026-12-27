@@ -15,6 +15,8 @@ register_reasons(
         "gateway_too_often": "请求太频繁，请过一会儿再试",
         "gateway_limit_reached": "这个应用本月的用量到了上限（{limit} tokens）",
         "gateway_no_feature": "这个工作区没有开通网关",
+        "gateway_pool_gone": "这个应用用的号池已经解散，请给它重新选一个",
+        "gateway_person_disabled": "连接这个应用的人已被停用",
         # No account can answer.
         "gateway_no_accounts": "还没有可以用的 API Key，请先在账号里添加",
         "gateway_model_unknown": "没有账号提供「{model}」这个模型",
@@ -44,6 +46,7 @@ register_hints(
         "gateway_model_unknown": ("在网关的模型里看看有哪些名字，或者给它起个别名", "open_gateway"),
         "gateway_model_off": ("在网关的模型里打开它", "open_gateway"),
         "gateway_limit_reached": ("在网关里提高这个应用的上限，或者等下个月", "open_gateway"),
+        "gateway_pool_gone": ("在网关里给这个应用选一个号池", "open_gateway"),
         "gateway_all_tried": ("看看这次请求的记录里每个账号的原因", "open_gateway"),
         "gateway_port_busy": ("关掉占用端口的程序，再重新打开网关", None),
     }

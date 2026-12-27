@@ -18,6 +18,7 @@ import asyncio
 import ipaddress
 import socket
 from collections.abc import Callable, Iterable
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
 
 import httpcore2
@@ -117,6 +118,11 @@ class AddressRule:
         transport = httpx2.AsyncHTTPTransport(**_for_transport(options))
         _use(transport, _AsyncBackend(self))
         return httpx2.AsyncClient(transport=transport, trust_env=False, follow_redirects=False, **options)
+
+
+def no_cookies() -> CookieJar:
+    """For a client that several accounts share: it takes no cookie, so it has none to send."""
+    return CookieJar(DefaultCookiePolicy(allowed_domains=[]))
 
 
 def _meant(address: Address) -> Iterable[Address]:
