@@ -9,11 +9,11 @@ import { chime } from '@/shared/native/chime'
 import { systemNotifications, type NoticeClick } from '@/shared/native/notifications'
 import { currentShell } from '@/shared/native/platform'
 import { inFront } from '@/shared/native/presence'
-import { closeNotice, showNotice } from '@/shared/ui/notices'
+import { closeNotice, noticesHeld, showNotice } from '@/shared/ui/notices'
 
 import { openLink, type NotificationLevel, type PopUp } from '../api'
 import { useDeviceNotifications } from '../device'
-import { CATEGORY_ICONS } from '../levels'
+import { CARD, CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications, type Arrivals } from '../live'
 import { mine } from '../once'
 import { detailOf, titleOf } from '../texts'
@@ -109,7 +109,7 @@ function follow({ id, link }: NoticeClick) {
 /** Which to-do a notification that was shown is about. */
 const matters = new Map<string, string>()
 
-const cardId = (id: string) => `notification:${id}`
+const cardId = (id: string) => `${CARD}${id}`
 
 function showCard({ id, title, body, icon, level, link }: Item) {
   showNotice({
@@ -138,7 +138,7 @@ const stopListening = live.onArrival(async (news) => {
   const banners = due.filter((item) => item.banner)
   const loud = due.some((item) => item.sound)
   if (inFront()) {
-    banners.slice(0, SHOWN_AT_ONCE).forEach(showCard)
+    if (!noticesHeld.value) banners.slice(0, SHOWN_AT_ONCE).forEach(showCard)
     if (loud) chime()
     void offer()
     return

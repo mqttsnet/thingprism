@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../i18n/text'
-import { closeNotice, notices, type Notice, type NoticeAction } from './notices'
+import { closeNotice, notices, noticesHeld, type Notice, type NoticeAction } from './notices'
 import Tile from './Tile.vue'
 import UiButton from './UiButton.vue'
 
@@ -16,7 +16,7 @@ function answer(notice: Notice, action: NoticeAction) {
 <template>
   <Teleport to="body">
     <TransitionGroup tag="div" name="notice" class="notices">
-      <article v-for="notice in notices" :key="notice.id" class="notice tp-pop" role="alertdialog" :aria-label="notice.title">
+      <article v-for="notice in noticesHeld ? [] : notices" :key="notice.id" class="notice tp-pop" role="alertdialog" :aria-label="notice.title">
         <Tile :icon="notice.icon ?? 'bell'" />
         <div class="words">
           <b>{{ notice.title }}</b>

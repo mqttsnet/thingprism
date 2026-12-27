@@ -42,13 +42,13 @@ function close() {
   emit('closed')
 }
 
-useOverlay(open, close)
+const below = useOverlay(open, close)
 useFocusTrap(panel, active)
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="mounted" class="veil" :class="{ shown, top }" :inert="!open" @pointerdown.self="close">
+    <div v-if="mounted" class="veil" :class="{ shown, top }" :style="{ '--below': below }" :inert="!open" @pointerdown.self="close">
       <section
         ref="panel"
         v-bind="$attrs"
@@ -78,7 +78,7 @@ useFocusTrap(panel, active)
 .veil {
   position: fixed;
   inset: 0;
-  z-index: var(--tp-z-sheet);
+  z-index: calc(var(--tp-z-sheet) + var(--below));
   display: grid;
   place-items: center;
   padding: 20px;

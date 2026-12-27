@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { t } from '@/shared/i18n/text'
@@ -8,12 +8,13 @@ import { sinceText } from '@/shared/lib/time'
 import { useNow } from '@/shared/lib/useNow'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { closeNotice, notices, noticesHeld } from '@/shared/ui/notices'
 import Popover from '@/shared/ui/Popover.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { fetchNotifications, openLink, type NotificationItem } from '../api'
-import { CATEGORY_ICONS } from '../levels'
+import { CARD, CATEGORY_ICONS } from '../levels'
 import { useLiveNotifications } from '../live'
 import { detailOf, titleOf } from '../texts'
 import { useTodo, type Todo } from '../todo'
@@ -35,6 +36,13 @@ const now = useNow()
 const open = ref(false)
 const button = ref<InstanceType<typeof IconButton> | null>(null)
 const anchor = computed(() => (button.value?.$el as HTMLElement | undefined) ?? null)
+
+// The cards would lie on the panel, which says the same: those about notifications go, others wait.
+watch(open, (is) => {
+  noticesHeld.value = is
+  if (is) for (const { id } of notices.value) if (id.startsWith(CARD)) closeNotice(id)
+})
+onBeforeUnmount(() => (noticesHeld.value = false))
 
 const recent = useQuery({
   queryKey: computed(() => ['notifications-recent', props.workspaceId, live.version]),
