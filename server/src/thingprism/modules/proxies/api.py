@@ -170,7 +170,7 @@ def accept_exit(proxy_id: uuid.UUID, ctx: Manager, session: DB) -> ProxyOut:
 
 
 @router.get("/proxies/{proxy_id}/quality", operation_id="compareProxyQuality")
-def compare_quality(proxy_id: uuid.UUID, ctx: Reader, session: DB, monitor: Monitor) -> list[ProxyQuality]:
+def compare_quality(proxy_id: uuid.UUID, ctx: Manager, session: DB, monitor: Monitor) -> list[ProxyQuality]:
     """What every website says about the exit. Each is asked at most once a day."""
     ip = service.get(session, ctx.workspace_id, proxy_id).exit_ip
     if ip is None:

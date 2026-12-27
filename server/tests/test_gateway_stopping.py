@@ -84,11 +84,13 @@ def _pausing(protocol: str) -> Script:
 class Asking:
     """A client that reads an answer, on a thread of its own."""
 
-    def __init__(self, desk: Desk, key: str, path: str = "/v1/chat/completions") -> None:
+    def __init__(
+        self, desk: Desk, key: str, path: str = "/v1/chat/completions", *, model: str = MODEL
+    ) -> None:
         self.answer: httpx2.Response | None = None
 
         def ask() -> None:
-            self.answer = desk.ask(key, path, model=MODEL, stream=True, max_tokens=50)
+            self.answer = desk.ask(key, path, model=model, stream=True, max_tokens=50)
 
         self.thread = threading.Thread(target=ask, daemon=True)
         self.thread.start()

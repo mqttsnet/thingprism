@@ -21,6 +21,7 @@ from thingprism.core.schemas import Reason
 from thingprism.integrations.toolkit import github
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.servers import Server
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -65,10 +66,19 @@ class ItemNotFound(NotFound):
 # ------------------------------------------------------------------ reading
 
 
+def _has_team(session: Session, ctx: WorkspaceContext) -> bool:
+    """Admins always; members when it was given to them."""
+    return "toolkit.share" in workspace.permissions_of(ctx) or sharing.has_toolkit(
+        session, ctx.workspace_id, ctx.user.id
+    )
+
+
 def get(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItem:
     """An item the member may see: the workspace's, or one of a computer they may use."""
     row = session.get(ToolkitItem, item_id)
     if row is None or row.workspace_id != ctx.workspace_id:
+        raise ItemNotFound("没有找到这一项")
+    if row.device_id is None and not _has_team(session, ctx):
         raise ItemNotFound("没有找到这一项")
     if row.device_id is not None:
         asking.device_for(session, ctx, row.device_id)
@@ -78,7 +88,9 @@ def get(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitI
 def list_items(
     session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, kind: Any = None
 ) -> list[ToolkitItemOut]:
-    return showing.items(session, showing.listed(session, ctx.workspace_id, device_id, kind))
+    return showing.items(
+        session, showing.listed(session, ctx.workspace_id, device_id, kind, team=_has_team(session, ctx))
+    )
 
 
 def read(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItemDetail:

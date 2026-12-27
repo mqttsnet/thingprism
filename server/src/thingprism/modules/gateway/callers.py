@@ -18,6 +18,8 @@ class Caller:
     models: tuple[str, ...] | None
     mcp: bool
     user_id: uuid.UUID | None
+    """Who has connected it."""
+    by_admin: bool = True
 
 
 class Refused(Exception):

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Request
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core import live
@@ -19,8 +19,9 @@ from thingprism.integrations.proxies import is_local
 from thingprism.modules.activity.schemas import ActivitySource, SourceEvent
 from thingprism.modules.audit import service as audit
 from thingprism.modules.pools import service as pools
+from thingprism.modules.usage import service as usage
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import Feature
+from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .callers import Caller, Refused
@@ -28,7 +29,7 @@ from .models import GatewayApp, GatewaySettings
 from .reasons import reason
 from .running import REQUESTS
 from .schemas import GatewayAppCreated, GatewayAppIn, GatewayAppOut, GatewayAppUpdate, GatewayScope
-from .telling import READ, TELLING
+from .telling import TELLING, who_hears
 
 PREFIX = "tpg_"
 RESTORE_WITHIN = timedelta(minutes=10)
@@ -69,7 +70,13 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         models=tuple(row.models) if row.models is not None else None,
         mcp=row.mcp,
         user_id=row.created_by,
+        by_admin=_is_admin(session, row.workspace_id, row.created_by),
     )
+
+
+def _is_admin(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None) -> bool:
+    role = workspace.role_of(session, workspace_id, user_id) if user_id is not None else None
+    return role is not None and ROLE_RANK[role] >= ROLE_RANK[Role.ADMIN]
 
 
 def check_place(session: Session, workspace_id: uuid.UUID, client_ip: str | None) -> None:
@@ -110,12 +117,26 @@ def _docker_host() -> str | None:
     return None
 
 
+def _may_use(session: Session, caller: Caller, user_id: uuid.UUID) -> bool:
+    """Every key is for admins: who was one and is a member now has only what was given to them."""
+    if caller.pool_id is None:
+        return _is_admin(session, caller.workspace_id, user_id)
+    return pools.open_to(session, caller.workspace_id, user_id, caller.pool_id)
+
+
 def check_still_welcome(session: Session, caller: Caller, now: datetime) -> None:
-    """Raises ``Refused`` when the application was disconnected since it came in, or when this month's
-    tokens are used up."""
+    """Raises ``Refused`` when the application was disconnected since it came in, when its pool is no
+    longer given to the member who has connected it, or when this month's tokens are used up: its own, or
+    the member's."""
     row = session.get(GatewayApp, caller.app_id)
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
+    if caller.user_id is not None:
+        if not _may_use(session, caller, caller.user_id):
+            raise Refused(reason("gateway_pool_taken"), 403)
+        why = usage.limit_reached(session, caller.workspace_id, caller.user_id, now)
+        if why is not None:
+            raise Refused(why, 429)
     if row.monthly_token_limit is None:
         return
     if used_this_month(row, now) >= row.monthly_token_limit:
@@ -146,16 +167,24 @@ def get(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAp
     row = session.get(GatewayApp, app_id)
     if row is None or row.workspace_id != ctx.workspace_id:
         raise AppNotFound("应用不存在")
+    if row.created_by != ctx.user.id and not manages(ctx):
+        raise AppNotFound("应用不存在")
     return row
 
 
+def manages(ctx: WorkspaceContext) -> bool:
+    """Whether every application is this member's business. The others have only their own."""
+    return "gateway.manage" in workspace.permissions_of(ctx)
+
+
+def seen_by(ctx: WorkspaceContext) -> Select[GatewayApp]:
+    query = select(GatewayApp).where(GatewayApp.workspace_id == ctx.workspace_id)
+    return query if manages(ctx) else query.where(GatewayApp.created_by == ctx.user.id)
+
+
 def list_apps(session: Session, ctx: WorkspaceContext) -> list[GatewayAppOut]:
-    rows = session.scalars(
-        select(GatewayApp)
-        .where(GatewayApp.workspace_id == ctx.workspace_id, GatewayApp.revoked_at.is_(None))
-        .order_by(GatewayApp.created_at.desc())
-    )
-    return [out(row) for row in rows]
+    rows = seen_by(ctx).where(GatewayApp.revoked_at.is_(None)).order_by(GatewayApp.created_at.desc())
+    return [out(row) for row in session.scalars(rows)]
 
 
 def out(row: GatewayApp) -> GatewayAppOut:
@@ -215,7 +244,11 @@ def _values(data: dict[str, object]) -> dict[str, object]:
 
 
 def _check_pool(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID | None) -> None:
+    """``None`` is every key of the workspace, which only an admin can give. The pools themselves say
+    which of them this member may use."""
     if pool_id is None:
+        if not manages(ctx):
+            raise Conflict.because(reason("gateway_own_pool_needed"))
         return
     if pools.pool_out(session, ctx, pool_id).use != "gateway":
         raise Conflict("网关只能用 API Key 的号池", code="gateway_wrong_pool")
@@ -249,7 +282,33 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
             pool_id=row.pool_id,
             state="gone",
         )
-        live.tell(session, row.workspace_id, SourceEvent(source=gone), permission=READ)
+        by_admin = _is_admin(session, row.workspace_id, row.created_by)
+        for permission, user_id in who_hears(row.created_by, by_admin):
+            live.tell(
+                session, row.workspace_id, SourceEvent(source=gone), permission=permission, user_id=user_id
+            )
+
+
+@workspace.on_member_removed
+def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Disconnects every application the member has connected, and stops what they are being told right
+    now as soon as the removal itself is through."""
+    rows = session.scalars(
+        select(GatewayApp).where(
+            GatewayApp.workspace_id == workspace_id,
+            GatewayApp.created_by == user_id,
+            GatewayApp.revoked_at.is_(None),
+        )
+    ).all()
+    for row in rows:
+        row.revoked_at = utcnow()
+        TELLING.forget(row.id)
+    session.flush()
+    REQUESTS.stop_after_commit(
+        session,
+        lambda c: (c.workspace_id, c.user_id) == (workspace_id, user_id),
+        reason("gateway_member_removed"),
+    )
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

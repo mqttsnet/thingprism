@@ -23,6 +23,8 @@ from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.paste import PasteError, parse_line, parse_lines
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.sharing import service as sharing
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import showing
@@ -173,22 +175,6 @@ def endpoint(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndp
     return endpoint_of(row, box)
 
 
-def way_out(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndpoint:
-    """As ``endpoint``, but the proxy itself when it cannot be used now: for a page the user wants open all
-    the same, and for a check that finds out what is wrong. What goes there fails or comes out somewhere
-    else; it never becomes a direct connection."""
-    row = session.get(Proxy, proxy_id)
-    if row is None:
-        raise ProxyNotFound("代理不存在")
-    return endpoint_of(_backup(session, row) or row, box)
-
-
-def exit_ip(session: Session, proxy_id: uuid.UUID) -> str | None:
-    """The address the proxy last came out at, as far as it is known and accepted."""
-    row = session.get(Proxy, proxy_id)
-    return row.exit_ip if row is not None else None
-
-
 def endpoint_of(row: Proxy, box: SecretBox) -> ProxyEndpoint:
     """The proxy as it is saved, whatever its state."""
     password = None
@@ -211,12 +197,48 @@ def region(session: Session, proxy_id: uuid.UUID) -> tuple[str | None, str | Non
 
 
 def list_proxies(session: Session, ctx: WorkspaceContext) -> list[ProxyOut]:
-    rows = list(
-        session.scalars(
-            select(Proxy).where(Proxy.workspace_id == ctx.workspace_id).order_by(Proxy.created_at, Proxy.id)
-        )
+    """Admins see all of them, members those that were given to them."""
+    query = select(Proxy).where(Proxy.workspace_id == ctx.workspace_id)
+    if not _manages(ctx):
+        query = query.where(Proxy.id.in_(_given(session, ctx)))
+    return _shown(session, ctx, list(session.scalars(query.order_by(Proxy.created_at, Proxy.id))))
+
+
+def _manages(ctx: WorkspaceContext) -> bool:
+    return "proxies.manage" in workspace.permissions_of(ctx)
+
+
+def _given(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
+    return sharing.targets(session, ctx.workspace_id, ctx.user.id, "proxy")
+
+
+def visible(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID) -> Proxy:
+    """The proxy, if this member may know of it and use it. ``get`` is for the server's own work."""
+    row = get(session, ctx.workspace_id, proxy_id)
+    if not _manages(ctx) and row.id not in _given(session, ctx):
+        raise ProxyNotFound("代理不存在")
+    return row
+
+
+def same_as(
+    session: Session, ctx: WorkspaceContext, host: str, port: int, username: str | None
+) -> uuid.UUID | None:
+    """The proxy with this address and user name, among those this member may use."""
+    row = _known(
+        session, ctx.workspace_id, ProxyEndpoint("http", host.strip("[]").lower(), port, username, None)
     )
-    return show(session, ctx.workspace_id, rows)
+    return row.id if row is not None and (_manages(ctx) or row.id in _given(session, ctx)) else None
+
+
+def _shown(session: Session, ctx: WorkspaceContext, rows: Sequence[Proxy]) -> list[ProxyOut]:
+    found = show(session, ctx.workspace_id, rows)
+    return found if _manages(ctx) else [_for_a_member(proxy) for proxy in found]
+
+
+def _for_a_member(proxy: ProxyOut) -> ProxyOut:
+    """A proxy was given to them to use through the workspace, not to sign in to it themselves."""
+    hidden = {"username": None, "password_hint": None, "same_exit_as": None, "backup_id": None}
+    return proxy.model_copy(update=hidden | {"quality": None})  # its page names the exit address
 
 
 def show(session: Session, workspace_id: uuid.UUID, rows: Sequence[Proxy]) -> list[ProxyOut]:
@@ -225,7 +247,7 @@ def show(session: Session, workspace_id: uuid.UUID, rows: Sequence[Proxy]) -> li
 
 
 def read(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID) -> ProxyOut:
-    return show(session, ctx.workspace_id, [get(session, ctx.workspace_id, proxy_id)])[0]
+    return _shown(session, ctx, [visible(session, ctx, proxy_id)])[0]
 
 
 def create(session: Session, ctx: WorkspaceContext, data: ProxyIn, box: SecretBox) -> Proxy:

@@ -39,9 +39,15 @@ def origin(code: str) -> ToolkitOrigin:
 
 
 def listed(
-    session: Session, workspace_id: uuid.UUID, device_id: uuid.UUID, kind: ToolkitKind | None = None
+    session: Session,
+    workspace_id: uuid.UUID,
+    device_id: uuid.UUID,
+    kind: ToolkitKind | None = None,
+    *,
+    team: bool = True,
 ) -> list[ToolkitItem]:
-    """What is on this computer, and what the workspace has besides."""
+    """What is on this computer, and what the workspace has besides. ``team``: whether this member was
+    given the workspace's own."""
     query = select(ToolkitItem).where(
         ToolkitItem.workspace_id == workspace_id,
         or_(ToolkitItem.device_id == device_id, ToolkitItem.device_id.is_(None)),
@@ -54,7 +60,7 @@ def listed(
     shown = [
         row
         for row in rows
-        if (row.device_id is not None or (row.kind, row.name.lower()) not in here)
+        if (row.device_id is not None or (team and (row.kind, row.name.lower()) not in here))
         and row.source not in hidden
     ]
     return sorted(shown, key=lambda row: (_KIND_ORDER.get(row.kind, 9), row.name.lower()))

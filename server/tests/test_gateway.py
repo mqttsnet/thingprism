@@ -582,11 +582,11 @@ def test_only_admins_manage_it(app: FastAPI, client: TestClient, desk: Desk) -> 
     created = desk.app()
     add_member(app, desk.hub.workspace_id, "member@example.com", "member")
     login_as(client, "member@example.com")
-    assert len(desk.hub.call("GET", "/gateway/apps")) == 1 and desk.requests() == []
+    assert desk.hub.call("GET", "/gateway/apps") == [] == desk.requests()
+    for method, path in (("POST", "/rotate"), ("DELETE", ""), ("POST", "/restore")):
+        theirs = f"/gateway/apps/{created['id']}{path}"
+        assert desk.hub.refused(method, theirs)["status"] == 404  # their own ones: test_gateway_team
     for method, path, body in (
-        ("POST", "/gateway/apps", {"name": "x"}),
-        ("POST", f"/gateway/apps/{created['id']}/rotate", None),
-        ("DELETE", f"/gateway/apps/{created['id']}", None),
         ("PUT", "/gateway", {"scope": "lan"}),
         ("POST", "/gateway/aliases", {"name": "a", "alias_of": "b"}),
     ):

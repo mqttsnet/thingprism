@@ -26,6 +26,9 @@ register_reasons(
         "gateway_account_answered": "{account} 回答了",
         "gateway_fell_back": "{first} 没有回答，改由 {second} 回答",
         "gateway_client_left": "应用在回答结束前断开了",
+        "gateway_member_removed": "连接这个应用的人已经离开工作区，回答没有写完",
+        "gateway_pool_taken": "这个应用用的号池不再共享给连接它的人",
+        "gateway_own_pool_needed": "请选一个共享给你的号池",
         "gateway_stopped": "这个应用已经断开，回答没有写完",
         "gateway_unanswered": "{app} 的请求没有得到回答",
         # The gateway itself.
