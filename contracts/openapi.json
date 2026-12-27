@@ -4903,7 +4903,11 @@
           "toolkit_scan",
           "toolkit_apply",
           "proxy_check",
-          "custom_check"
+          "custom_check",
+          "page_open",
+          "page_act",
+          "page_check",
+          "page_forget"
         ],
         "title": "Kind",
         "type": "string"

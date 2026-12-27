@@ -37,6 +37,7 @@ from thingprism.integrations.providers.base import (
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environments
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
@@ -105,7 +106,7 @@ __all__ = [
 
 COLOR_SLOTS = tuple("12345678")
 """The palette of the page (``--s1`` to ``--s8``)."""
-SHARED = ("name", "color", "tags", "note", "proxy_id", "timezone", "locale", "cli_timezone", "otp_sealed")
+SHARED = ("name", "color", "tags", "note", "proxy_id", "cli_timezone", "otp_sealed")
 """Columns that belong to the whole account and are the same in all of its rows."""
 NOTE_FOR = timedelta(days=7)
 """How long a change of what the vendor sees is pointed out."""
@@ -310,6 +311,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
     known = states(session, rows, now)
     pool_of = pools().pool_of(session, workspace_id)
     refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
+    chosen = environments.settings_in(session, workspace_id)
     grouped: dict[uuid.UUID, list[Account]] = {}
     for row in rows:
         grouped.setdefault(row.identity_id, []).append(row)
@@ -322,6 +324,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
         first = group[0]
         state, why = status(first)
         rest = known[first.id]
+        environment = chosen.get(first.identity_id) or environments.EnvironmentSettings()
         out.append(
             AccountOut(
                 id=first.id,
@@ -344,8 +347,8 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 pool_id=pool_of.get(first.id),
                 proxy_id=first.proxy_id,
                 device_id=first.device_id,
-                timezone=first.timezone,
-                locale=first.locale,
+                timezone=environment.timezone,
+                locale=environment.locale,
                 cli_timezone=first.cli_timezone,
                 share=Share(skills=first.share_skills, mcp=first.share_mcp, history=first.share_history),
                 options=dict(first.options),
@@ -426,12 +429,7 @@ def secret(session: Session, box: SecretBox, account_id: uuid.UUID) -> str:
 
 def region(session: Session, row: Account) -> tuple[str | None, str | None]:
     """Time zone and language of the account's own windows; ``None``: as the computer."""
-    auto = proxies.region(session, row.proxy_id) if row.proxy_id is not None else (None, None)
-
-    def pick(chosen: str | None, automatic: str | None) -> str | None:
-        return automatic if chosen is None else None if chosen == "device" else chosen
-
-    return pick(row.timezone, auto[0]), pick(row.locale, auto[1])
+    return environments.region(session, row.identity_id, row.proxy_id)
 
 
 def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSpec:
@@ -671,11 +669,11 @@ def update(
     row = get(session, ctx, account_id)
     given = data.model_fields_set
     group = logins(session, row, ctx)
-    before = {f: getattr(row, f) for f in ("proxy_id", "timezone", "locale")}
-    if "proxy_id" in given and data.proxy_id is not None:
-        proxies.get(session, ctx.workspace_id, data.proxy_id)
-    for field in given & {"proxy_id", "timezone", "locale"}:
-        _set_all(group, field, getattr(data, field))
+    proxy_before = row.proxy_id
+    if "proxy_id" in given:
+        if data.proxy_id is not None:
+            proxies.get(session, ctx.workspace_id, data.proxy_id)
+        _set_all(group, "proxy_id", data.proxy_id)
     for field in given & {"name", "color", "tags", "note", "cli_timezone"}:
         if (value := getattr(data, field)) is not None:
             _set_all(group, field, value.strip() if isinstance(value, str) else value)
@@ -696,10 +694,10 @@ def update(
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
         keep_key(box, row, data.api_key.strip())
         set_status(session, row, AccountStatus.UNKNOWN)
-    if row.proxy_id != before["proxy_id"]:
+    region_given = {name: getattr(data, name) for name in given & {"timezone", "locale"}}
+    environments.change(session, row.workspace_id, row.identity_id, region_given)
+    if row.proxy_id != proxy_before:
         note_environment(group, "env_proxy_changed")
-    elif (row.timezone, row.locale) != (before["timezone"], before["locale"]):
-        note_environment(group, "env_region_changed")
     row.updated_at = utcnow()
     session.flush()
     changed = sorted(given - {"api_key", "paused"} | ({"api_key"} if data.api_key else set()))
@@ -737,6 +735,12 @@ def note_environment(group: Iterable[Account], code: str) -> None:
     for row in group:
         row.environment_note = reason(code, date=now.date().isoformat())
         row.environment_changed_at = now
+
+
+@environments.on_region_changed
+def _region_changed(session: Session, workspace_id: uuid.UUID, identity_id: uuid.UUID) -> None:
+    rows = select(Account).where(Account.workspace_id == workspace_id, Account.identity_id == identity_id)
+    note_environment(session.scalars(rows), "env_region_changed")
 
 
 def _default(session: Session, row: Account) -> Account | None:
@@ -816,6 +820,8 @@ def remove(session: Session, row: Account) -> None:
     notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
     session.delete(row)
     session.flush()
+    if not logins(session, row):
+        environments.forget(session, row.identity_id)
 
 
 def _audit(

@@ -16,11 +16,11 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.device import CheckResult
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.environments import service as environment
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.proxies.schemas import ProxyExit
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import environment
 from .content import Account, Content, Login, Proxy, Seen
 from .reasons import reason
 from .schemas import (

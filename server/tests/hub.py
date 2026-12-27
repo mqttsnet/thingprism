@@ -20,6 +20,7 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
+from thingprism.modules.environments import service as environments
 from thingprism.runner.protocol import Ask, Command, CommandResult
 
 TOOL = "codex"
@@ -126,8 +127,10 @@ class Hub:
     def account(
         self, name: str = "工作", *, provider: str = TOOL, computer: Computer | None = None, **values: Any
     ) -> uuid.UUID:
-        """An account that is signed in, without going through a sign-in."""
+        """An account that is signed in, without going through a sign-in. ``timezone`` and ``locale`` go to
+        its environment."""
         found = accounts.provider(provider)
+        region = {name: values.pop(name) for name in ("timezone", "locale") if name in values}
         with self.session() as session:
             row = Account(
                 workspace_id=self.ws,
@@ -142,6 +145,9 @@ class Hub:
                 **values,
             )
             session.add(row)
+            session.flush()
+            if environments.change(session, self.ws, row.identity_id, region):
+                row.environment_note = row.environment_changed_at = None
             return row.id
 
     def quota(

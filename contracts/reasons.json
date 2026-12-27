@@ -151,6 +151,18 @@
     "params": [],
     "text": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址"
   },
+  "browser_missing": {
+    "params": [],
+    "text": "这台电脑上没有找到 Chrome 或 Edge"
+  },
+  "browser_not_started": {
+    "params": [],
+    "text": "浏览器没有打开，请再试一次"
+  },
+  "browser_unknown": {
+    "params": [],
+    "text": "确认不了这个账号上次的窗口关了没有，所以没有打开"
+  },
   "bundle_damaged": {
     "params": [],
     "text": "这个文件不完整，或者被改动过，打不开"
@@ -187,6 +199,14 @@
   "cannot_change_self": {
     "params": [],
     "text": "不能在这里修改自己的状态、角色或密码"
+  },
+  "check_failed": {
+    "params": [],
+    "text": "检查没有做完，请再试一次"
+  },
+  "check_not_here": {
+    "params": [],
+    "text": "这台电脑上还不能检查环境"
   },
   "claude_desktop_unproven": {
     "params": [],
@@ -381,6 +401,18 @@
       "date"
     ],
     "text": "{date} 改过时区或语言"
+  },
+  "environment_ended": {
+    "params": [],
+    "text": "ThingPrism 停止了，这个窗口也一起关了"
+  },
+  "environment_invalid": {
+    "params": [],
+    "text": "环境的设置不正确"
+  },
+  "environment_not_open": {
+    "params": [],
+    "text": "这个账号的窗口没有开着"
   },
   "existing_in_use": {
     "params": [
@@ -581,6 +613,18 @@
     "params": [],
     "text": "在窗口设置里改一下启动参数"
   },
+  "hint/browser_missing": {
+    "params": [],
+    "text": "安装 Chrome 或 Edge 之后再试"
+  },
+  "hint/browser_not_started": {
+    "params": [],
+    "text": "再试一次；还不行就导出日志"
+  },
+  "hint/browser_unknown": {
+    "params": [],
+    "text": "关掉这个账号的窗口，再试一次"
+  },
   "hint/bundle_damaged": {
     "params": [],
     "text": "重新传一次这个文件；还不行就在原来的电脑上再导出一次"
@@ -596,6 +640,10 @@
   "hint/bundle_too_large": {
     "params": [],
     "text": "分几次导出，每次少选几个账号"
+  },
+  "hint/check_failed": {
+    "params": [],
+    "text": "再试一次；一直这样就检查这个账号的代理"
   },
   "hint/claude_desktop_unproven": {
     "params": [],
@@ -826,6 +874,10 @@
     "text": "更新这个工具，然后重新登录"
   },
   "hint/sign_in_timeout": {
+    "params": [],
+    "text": "重新开始登录"
+  },
+  "hint/sign_in_window_closed": {
     "params": [],
     "text": "重新开始登录"
   },
@@ -1482,6 +1534,10 @@
     "params": [],
     "text": "保存的两步验证密钥打不开（服务密钥可能换过），请重新填写"
   },
+  "page.device": {
+    "params": [],
+    "text": "在这台电脑上打开网页"
+  },
   "page_signed_out": {
     "params": [],
     "text": "官方网页上已经退出登录了"
@@ -1776,6 +1832,10 @@
     "params": [],
     "text": "代理没有准备好，请再试一次"
   },
+  "relay_owner_unknown": {
+    "params": [],
+    "text": "这个系统分不清是谁在用代理，为了不让其他程序借用，没有打开"
+  },
   "resets_first": {
     "params": [],
     "text": "本周额度最先重置"
@@ -1944,6 +2004,10 @@
   "sign_in_timeout": {
     "params": [],
     "text": "太久没有完成登录，请重新开始"
+  },
+  "sign_in_window_closed": {
+    "params": [],
+    "text": "登录窗口关掉了，还没有登录完"
   },
   "signup_limit": {
     "params": [],

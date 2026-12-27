@@ -62,10 +62,6 @@ class Account(Timestamped, Base):
         ForeignKey("devices.id", ondelete="SET NULL"), index=True
     )
     """Where the account is signed in; ``None`` for API keys, which need no device."""
-    timezone: Mapped[str | None] = mapped_column(String(64))
-    """``None``: follow the proxy's exit. ``device``: follow the computer. Else an IANA name."""
-    locale: Mapped[str | None] = mapped_column(String(16))
-    """As ``timezone``, with a BCP 47 tag."""
     cli_timezone: Mapped[bool] = mapped_column(default=False)
     share_skills: Mapped[bool] = mapped_column(default=True)
     share_mcp: Mapped[bool] = mapped_column(default=True)

@@ -31,6 +31,8 @@ from thingprism.integrations.providers.common.custom_tool import CommandUnclear,
 from thingprism.integrations.providers.common.files import read_json, write_json
 from thingprism.integrations.providers.registry import Registry, registry
 
+from .environments import Environments
+from .environments.commands import PageCommands
 from .instances import tools
 from .instances.preparing import Preparer
 from .instances.profiles import Profiles, window_key
@@ -70,6 +72,7 @@ class Host:
         machine: Callable[[], Machine] | None = None,
         supervisor: Supervisor | None = None,
         open_url: Callable[[str], object] = webbrowser.open,
+        environments: Environments | None = None,
     ) -> None:
         self.profiles = profiles
         self.vendors = vendors
@@ -77,6 +80,7 @@ class Host:
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
         self.preparer = self.supervisor.preparer
         self.sign_ins = SignIns(self.supervisor, open_url)
+        self.environments = environments or Environments(profiles, self.machine)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
@@ -100,6 +104,7 @@ class Host:
             Kind.TOOLKIT_APPLY: self._toolkit,
             Kind.PROXY_CHECK: self._proxy_check,
             Kind.CUSTOM_CHECK: self._custom_check,
+            **PageCommands(self.environments).all(),
         }
 
     def handle(self, command: Command, reply: Reply) -> None:
@@ -140,6 +145,14 @@ class Host:
         except CommandUnclear as exc:
             raise ToolFailed(reason(exc.code)) from None
         reply({"ok": True, "path": str(tools.locate(provider, OpenMode.CLI, machine))})
+
+    def begin(self) -> None:
+        """After a start: what the last run left behind and nobody can look after any more."""
+        self.environments.end_leftovers()
+
+    def end(self) -> None:
+        """Windows of official tools go on without us. Pages of accounts do not: their way out ends."""
+        self.environments.stop()
 
     # ------------------------------------------------------------ what is here
 

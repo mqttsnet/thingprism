@@ -15,9 +15,10 @@ from thingprism.integrations.proxies import ProxyError
 from thingprism.integrations.proxies.device import CheckResult
 from thingprism.integrations.proxies.exit import ExitInfo
 from thingprism.modules.accounts.models import Account
+from thingprism.modules.environments import service as environment
 from thingprism.modules.identity.models import User
 from thingprism.modules.proxies.models import Proxy
-from thingprism.modules.transfer import comparing, environment
+from thingprism.modules.transfer import comparing
 
 from .conftest import add_member, login_as, login_owner
 from .hub import GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
@@ -406,7 +407,7 @@ def test_one_that_cannot_be_added_does_not_stop_the_others(hub: Hub) -> None:
         ("乙", "otp_invalid"),
     ]
     assert [a["name"] for a in hub.call("GET", "/accounts")] == ["丙"]
-    assert hub.row(done["added"][0]).timezone is None
+    assert hub.call("GET", f"/accounts/{done['added'][0]}")["timezone"] is None
 
 
 def test_only_who_may_and_only_what_is_theirs(hub: Hub) -> None:

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Activity, OpenMode, ShareGroup
+from thingprism.integrations.proxies import ProxyEndpoint
 
 PROTOCOL = 5
 """5: official tools (accounts, windows, sign-ins, quotas) instead of publishing browsers."""
@@ -48,6 +49,10 @@ class Kind(enum.StrEnum):
     PROXY_CHECK = "proxy_check"
     CUSTOM_CHECK = "custom_check"
     """Look for the program of a tool the user wants to add."""
+    PAGE_OPEN = "page_open"
+    PAGE_ACT = "page_act"
+    PAGE_CHECK = "page_check"
+    PAGE_FORGET = "page_forget"
 
 
 class ProxySpec(BaseModel):
@@ -56,6 +61,9 @@ class ProxySpec(BaseModel):
     port: int
     username: str | None = None
     password: str | None = Field(default=None, repr=False)
+
+    def endpoint(self) -> ProxyEndpoint:
+        return ProxyEndpoint(self.kind, self.host, self.port, self.username, self.password)
 
 
 class AccountSpec(BaseModel):

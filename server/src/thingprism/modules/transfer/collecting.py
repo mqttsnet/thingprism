@@ -14,13 +14,13 @@ from thingprism.integrations.providers.base import LoginMethod
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import Share
 from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environment
 from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.schemas import PoolOut
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.proxies.schemas import ProxyOut
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import environment
 from .content import Account, Content, Login, Made, Place, Pool, Proxy, Seen
 from .reasons import reason
 

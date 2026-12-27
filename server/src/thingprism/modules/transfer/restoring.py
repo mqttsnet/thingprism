@@ -18,6 +18,7 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountStatus, AccountUpdate
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.environments import service as environment
 from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.schemas import PoolCreate, PoolMemberIn, PoolOut
 from thingprism.modules.proxies import service as proxies
@@ -25,7 +26,7 @@ from thingprism.modules.proxies.schemas import ProxyIn, ProxyUpdate
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import comparing, environment
+from . import comparing
 from .content import Account, Content, Login, Place, Pool, Proxy
 from .reasons import reason
 from .schemas import IfHere, TransferImport, TransferSkipped
