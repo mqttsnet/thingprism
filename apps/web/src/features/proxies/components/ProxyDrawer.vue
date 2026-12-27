@@ -78,7 +78,7 @@ async function remove() {
         <template v-if="canEdit" #action><UiButton size="s" @click="actions.acceptExit(proxy)">{{ t('proxies.accept') }}</UiButton></template>
       </Banner>
       <LatencySection :proxy="proxy" :now="now" />
-      <QualitySection :key="proxy.id" :proxy="proxy" @settings="emit('settings')" />
+      <QualitySection v-if="canEdit || proxy.quality" :key="proxy.id" :proxy="proxy" :editable="canEdit" @settings="emit('settings')" />
       <FactsSection :proxy="proxy" :now="now" :editable="canEdit" />
       <UsersSection :proxy="proxy" :editable="canEdit" @assign="emit('assign', proxy)" />
       <DrawerSection :title="t('proxies.whenDown')">

@@ -18,11 +18,10 @@ import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useDevices } from '../api'
 import { may } from '../rights'
-import { deviceIcon, routeText } from '../routesText'
+import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
-import RouteList from './RouteList.vue'
 
-/** One computer: the way to it, what may be done on it, and which tools it has. */
+/** One computer: what the team may do on it, and which tools it has. */
 const id = defineModel<string | null>('id', { required: true })
 const { canEdit } = useWorkspace()
 const devices = useDevices()
@@ -34,7 +33,7 @@ const open = computed({ get: () => !!current.value, set: (is) => is || (id.value
 const device = useLast(() => current.value)
 
 const RIGHTS = ['view', 'run', 'manage'] as const
-/** Only its owner decides about it. A paired computer decides itself; that is only shown here. */
+/** Only its owner decides about it. */
 const mine = computed(() => canEdit.value && (device.value?.mine ?? false))
 const manageable = computed(() => canEdit.value && !!device.value && may(device.value, 'manage'))
 /** Another version, or a clock that is wrong. */
@@ -51,22 +50,11 @@ function disconnect() {
   <Drawer v-model:open="open" :title="device?.name ?? ''">
     <template #icon><Tile v-if="device" :icon="deviceIcon(device)" /></template>
     <template #subtitle>
-      <template v-if="device"><StatusDot :tone="device.online ? 'ok' : 'off'" />{{ device.online ? routeText(device) || device.os : t('devices.unreachable') }}</template>
+      <template v-if="device"><StatusDot :tone="device.online ? 'ok' : 'off'" />{{ device.online ? device.os : t('devices.unreachable') }}</template>
     </template>
     <template v-if="mine && device" #actions><IconButton icon="edit" :label="t('common.rename')" @click="actions.rename(device)" /></template>
     <template v-if="device">
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
-      <DrawerSection v-if="!device.is_this && device.routes.length" :title="t('devices.howToReach')">
-        <RouteList :device="device" />
-        <p class="tp-sub note">{{ t('devices.switches') }}</p>
-      </DrawerSection>
-
-      <DrawerSection v-if="device.granted" :title="t('devices.mayThere')">
-        <SettingRow v-for="right in RIGHTS" :key="right" :title="t(`devices.right.${right}`)" dense>
-          <span class="tp-sub">{{ t(device.granted[right] ? 'devices.allowed' : 'devices.refused') }}</span>
-        </SettingRow>
-        <p class="tp-sub note">{{ t('devices.decidedThere') }}</p>
-      </DrawerSection>
       <DrawerSection v-if="mine" :title="t('nav.team')">
         <SettingRow :title="t('devices.shared')" :description="t('devices.sharedHint')" dense>
           <UiSwitch :model-value="device.access === 'workspace'" :label="t('devices.shared')" @update:model-value="(on) => device && actions.share(device, on)" />

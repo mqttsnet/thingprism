@@ -9,6 +9,7 @@ import { isWorrying, qualityLevel } from '../state'
 
 /** How clean the address is, and what kind it is. */
 const props = defineProps<{ proxy: Proxy }>()
+/** Members read what a shared proxy is for them, not how its address is rated: nothing is said then. */
 const quality = computed(() => props.proxy.quality)
 const level = computed(() => (quality.value?.score == null ? null : qualityLevel(quality.value.score)))
 const kind = computed(() => {
@@ -28,7 +29,7 @@ const kind = computed(() => {
     </span>
     <span class="tp-sub">{{ kind }}</span>
   </span>
-  <span v-else class="tp-sub" :title="reasonText(quality?.reason)">{{ t('common.unknown') }}</span>
+  <span v-else-if="quality || proxy.host" class="tp-sub" :title="reasonText(quality?.reason)">{{ t('common.unknown') }}</span>
 </template>
 
 <style scoped>

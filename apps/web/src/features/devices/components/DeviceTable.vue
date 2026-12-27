@@ -2,14 +2,13 @@
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
-import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
 import type { Device } from '../api'
 import { may } from '../rights'
-import { deviceIcon, ROUTE_ICONS, routeText } from '../routesText'
+import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
 import ToolIcons from './ToolIcons.vue'
 
@@ -42,8 +41,7 @@ const about = (d: Device, now: Date) =>
           </button>
         </td>
         <td class="col-mid tp-sub">
-          <span v-if="device.online && device.route" class="route"><Icon :name="ROUTE_ICONS[device.route]" :size="16" />{{ routeText(device) }}</span>
-          <template v-else>{{ device.online ? '' : t('devices.unreachable') }}</template>
+          {{ device.is_this ? t('devices.thisOne') : device.online ? '' : t('devices.unreachable') }}
         </td>
         <td class="col-low"><ToolIcons :device="device" /></td>
         <td class="cell-actions">
@@ -71,8 +69,7 @@ const about = (d: Device, now: Date) =>
   min-width: 0;
 }
 
-.about,
-.route {
+.about {
   display: flex;
   align-items: center;
   gap: 7px;

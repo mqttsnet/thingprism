@@ -5,9 +5,7 @@ import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
 export type Device = Schemas['DeviceOut']
-export type DeviceRoute = Schemas['DeviceRoute']
 export type DeviceAllow = Schemas['DeviceAllow']
-export type RouteKind = DeviceRoute['kind']
 type OpenMode = Schemas['ToolPath']['mode']
 
 export function useDevices() {

@@ -2,7 +2,7 @@ import type { SearchProvider } from '@/app/search'
 import { t } from '@/shared/i18n/text'
 
 import { fetchDevices } from './api'
-import { deviceIcon } from './routesText'
+import { deviceIcon } from './icon'
 
 const provider: SearchProvider = {
   order: 50,
