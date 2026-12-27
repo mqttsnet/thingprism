@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.registry import registry
 
+from . import sign_ins
 from .models import ToolkitDevice, ToolkitItem, ToolkitSettings, ToolkitState
 from .schemas import (
     ToolkitItemDetail,
@@ -81,10 +82,11 @@ def states_of(session: Session, rows: Sequence[ToolkitItem]) -> dict[uuid.UUID, 
 
 def items(session: Session, rows: Sequence[ToolkitItem]) -> list[ToolkitItemOut]:
     states = states_of(session, rows)
-    return [item(row, states.get(row.id, [])) for row in rows]
+    ours = sign_ins.signed_in(session, [row.id for row in rows if row.kind == "mcp"])
+    return [item(row, states.get(row.id, []), signed_in=row.id in ours) for row in rows]
 
 
-def item(row: ToolkitItem, states: Sequence[ToolkitState]) -> ToolkitItemOut:
+def item(row: ToolkitItem, states: Sequence[ToolkitState], *, signed_in: bool = False) -> ToolkitItemOut:
     order = {provider.id: place for place, provider in enumerate(registry.all())}
     on = sorted((s for s in states if s.enabled), key=lambda s: order.get(s.provider, 99))
     differs = next((s.provider for s in on if s.differs), None)
@@ -112,6 +114,7 @@ def item(row: ToolkitItem, states: Sequence[ToolkitState]) -> ToolkitItemOut:
         scripts=len(row.script_files),
         public=row.public,
         builtin=False,
+        signed_in=signed_in,
         on_device=row.device_id is not None,
     )
 

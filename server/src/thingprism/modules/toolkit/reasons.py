@@ -18,6 +18,9 @@ register_reasons(
         "toolkit_not_from_github": "它不是从 GitHub 安装的，没法检查新版本",
         "toolkit_no_text": "还没有写内容",
         "toolkit_public_unknown": "只有在这里添加的 MCP 才能提供给其他应用，请重新添加一次",
+        "toolkit_sign_in_not_here": "这个 MCP 装在另一台电脑上，请在那台电脑的工具里登录",
+        "toolkit_sign_in_local": "本机运行的 MCP 不用在这里登录，请按它的文档填写密钥",
+        "toolkit_sign_in_needs_address": "请先设置这台服务器的公开地址（https），登录完才能回到这里",
         "toolkit_public_docker": "在服务器上不能运行这个 MCP，只有远程地址的可以提供给其他应用",
     }
 )

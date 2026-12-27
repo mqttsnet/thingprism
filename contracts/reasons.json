@@ -1449,6 +1449,10 @@
     "params": [],
     "text": "需要登录后才能使用"
   },
+  "mcp_no_sign_in": {
+    "params": [],
+    "text": "它没有说明怎么登录，请按它的文档填写密钥"
+  },
   "mcp_not_mcp": {
     "params": [],
     "text": "对方不是 MCP 服务"
@@ -1480,6 +1484,26 @@
       "name"
     ],
     "text": "「{name}」没有正常工作，它的工具暂时不能用"
+  },
+  "mcp_sign_in_elsewhere": {
+    "params": [],
+    "text": "它不接受在这里登录，请在要用它的工具里登录"
+  },
+  "mcp_sign_in_not_secure": {
+    "params": [],
+    "text": "它的登录没有加密，为了安全没有继续"
+  },
+  "mcp_sign_in_refused": {
+    "params": [],
+    "text": "登录没有成功，请再试一次"
+  },
+  "mcp_sign_in_unreachable": {
+    "params": [],
+    "text": "它的登录页面暂时连不上"
+  },
+  "mcp_sign_in_wrong": {
+    "params": [],
+    "text": "它的登录信息前后不一致，为了安全没有继续"
   },
   "mcp_timeout": {
     "params": [],
@@ -2643,6 +2667,12 @@
     ],
     "text": "「{name}」没有正常工作"
   },
+  "toolkit.sign_in_ended": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录没有续上"
+  },
   "toolkit.update_check_failed": {
     "params": [
       "name"
@@ -2770,6 +2800,18 @@
   "toolkit_shared_skill": {
     "params": [],
     "text": "它在公共技能目录里，不能只为一个工具关闭"
+  },
+  "toolkit_sign_in_local": {
+    "params": [],
+    "text": "本机运行的 MCP 不用在这里登录，请按它的文档填写密钥"
+  },
+  "toolkit_sign_in_needs_address": {
+    "params": [],
+    "text": "请先设置这台服务器的公开地址（https），登录完才能回到这里"
+  },
+  "toolkit_sign_in_not_here": {
+    "params": [],
+    "text": "这个 MCP 装在另一台电脑上，请在那台电脑的工具里登录"
   },
   "toolkit_skill_too_big": {
     "params": [],

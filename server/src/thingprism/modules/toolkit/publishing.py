@@ -6,7 +6,7 @@ on it. Without that check an admin of one workspace could start programs on a se
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import merging
+from . import merging, sign_ins
 from .models import ToolkitItem
 from .reasons import reason
 
@@ -64,7 +64,8 @@ def public_servers(session: Session, workspace_id: uuid.UUID) -> list[PublicServ
             continue
         off = frozenset(tool["name"] for tool in row.tools if not tool.get("enabled", True))
         found.append(PublicServer(row.id, row.name, server, off))
-    return found
+    # Only now: renewing a sign-in commits and may take a moment.
+    return [replace(one, server=sign_ins.with_sign_in(session, one.item_id, one.server)) for one in found]
 
 
 def _complete(row: ToolkitItem) -> Server | None:

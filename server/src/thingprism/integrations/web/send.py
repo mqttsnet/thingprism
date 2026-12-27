@@ -3,13 +3,12 @@
 The internet needs https. Redirects are not followed, since the address itself is usually the password.
 """
 
-import ipaddress
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
 
-from .addresses import OWN, AddressRefused, AddressRule
+from .addresses import AddressRefused, AddressRule
 
 TIMEOUT = httpx2.Timeout(10.0)
 MAX_ANSWER = 64 * 1024
@@ -37,8 +36,7 @@ def post_json(
     rule is asked all the same."""
     parts, port = _split(url)
     try:
-        found = rule.addresses(parts.hostname or "", port)
-        inside = all(any(ipaddress.ip_address(a) in network for network in OWN) for a in found)
+        inside = rule.is_own(parts.hostname or "", port)
         if parts.scheme != "https" and not inside:
             raise NotSent("not_secure")
         sent = {"User-Agent": USER_AGENT, **(headers or {})}

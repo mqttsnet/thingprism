@@ -51,6 +51,9 @@ class ToolkitItemOut(BaseModel):
     scripts: int
     public: bool
     builtin: bool
+    signed_in: bool
+    """ThingPrism itself is signed in there, for reading its tools and for the gateway. The official
+    tools sign in themselves."""
     on_device: bool
     """It is on this computer. Otherwise it is the workspace's, and switching it on puts it there."""
 
@@ -119,6 +122,12 @@ class ToolkitSwitch(BaseModel):
 
 class ToolkitColumn(ToolkitSwitch):
     kind: ToolkitKind
+
+
+class ToolkitSignInOut(BaseModel):
+    url: str
+    """The page to open in the user's browser. When the sign-in is done there, the item changes by
+    itself (``list.changed`` of ``toolkit``)."""
 
 
 class ToolkitFailure(BaseModel):

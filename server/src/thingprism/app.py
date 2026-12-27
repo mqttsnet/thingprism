@@ -154,11 +154,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.load_secret_key())
     devices.configure(box=app.state.secret_box)
     instances.configure(box=app.state.secret_box)
-    toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir)
+    addresses = AddressRule(own_network=settings.allow_private_addresses)
+    toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir, addresses=addresses)
     with session_factory() as session:
         devices.learn_custom_tools(session)
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
-    addresses = AddressRule(own_network=settings.allow_private_addresses)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
     )
@@ -216,6 +216,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(gateway_api.router)
     app.include_router(gateway_api.protocol)
     app.include_router(toolkit_api.router)
+    app.include_router(toolkit_api.returning)
     app.include_router(live_api.router())
     app.include_router(logs_api.router)
     app.include_router(diagnostics_api.router)

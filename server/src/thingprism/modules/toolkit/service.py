@@ -5,13 +5,15 @@ decide. Items of the workspace itself (``share``) are kept here and are copied t
 member switches them on there. Adding is in ``adding``, what is sent to a computer in ``applying``.
 """
 
+import logging
+import threading
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
@@ -21,11 +23,14 @@ from thingprism.core.schemas import Reason
 from thingprism.integrations.toolkit import github
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.servers import Server
+from thingprism.integrations.web import AddressRule
+from thingprism.modules.devices import service as devices
+from thingprism.modules.identity import service as identity
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import applying, asking, merging, packages, publishing, showing
+from . import applying, asking, merging, packages, publishing, showing, sign_ins
 from .adding import add, check
 from .models import ToolkitItem, ToolkitSettings
 from .publishing import PublicServer, public_servers
@@ -37,6 +42,7 @@ from .schemas import (
     ToolkitItemDetail,
     ToolkitItemOut,
     ToolkitItemUpdate,
+    ToolkitSignInOut,
     ToolkitSourceIn,
     ToolkitSourceOut,
     ToolkitSwitch,
@@ -46,16 +52,19 @@ from .schemas import (
 
 __all__ = ["PublicServer", "add", "check", "configure", "public_servers"]
 
+log = logging.getLogger("thingprism.toolkit")
+
 ANSWERS_AT_ONCE = 15.0
 
 
 follow(ToolkitItem, "toolkit", permission="toolkit.read", device_id=lambda row: row.device_id)
 
 
-def configure(*, box: SecretBox, data_dir: Path) -> None:
+def configure(*, box: SecretBox, data_dir: Path, addresses: AddressRule) -> None:
     """Called once when the app is made: servers with keys are sealed, skills of the workspace are kept
     in the data directory."""
     merging.configure(box)
+    sign_ins.configure(box=box, addresses=addresses)
     packages.configure(data_dir)
 
 
@@ -266,14 +275,17 @@ def test(
     row = get(session, ctx, item_id)
     if row.kind != "mcp":
         return applying.shown(session, row)
-    place = asking.device_for(session, ctx, row.device_id or device_id)
-    server = merging.unseal(row)
-    if server is not None:
-        found = applying.probe(session, ctx, place, Server.from_dict(server))
-    else:
-        payload = {"check": {"name": row.name}}
-        answer = asking.ask(session, ctx, place, "toolkit_scan", payload)
-        found = (answer.get("found") or [{"reason": answer.get("reason")}])[0]
+    kept = merging.unseal(row)
+    server = Server.from_dict(kept) if kept is not None else None
+    on, name = row.device_id or device_id, row.name
+    found = sign_ins.look(session, item_id, server) if server is not None else None
+    if found is None:
+        place = asking.device_for(session, ctx, on)
+        if server is not None:
+            found = applying.probe(session, ctx, place, server)
+        else:
+            answer = asking.ask(session, ctx, place, "toolkit_scan", {"check": {"name": name}})
+            found = (answer.get("found") or [{"reason": answer.get("reason")}])[0]
     row = session.get_one(ToolkitItem, item_id)
     row.status_reason = Reason.model_validate(found["reason"]) if found.get("reason") else None
     row.checked_at = utcnow()
@@ -287,6 +299,64 @@ def test(
         row.description = row.description or (found.get("title") or "")[:500]
     session.flush()
     return applying.shown(session, row)
+
+
+def sign_in(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, base: str) -> ToolkitSignInOut:
+    """Sign ThingPrism in at a server that asks for it. Answers the page to open in the browser."""
+    row = _to_sign_in(session, ctx, item_id)
+    server = merging.unseal(row)
+    session.expunge(row)
+    session.commit()  # the server may take its time
+    return ToolkitSignInOut(url=sign_ins.begin(row, server, ctx.user.id, base))
+
+
+def sign_out(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItemOut:
+    row = _to_sign_in(session, ctx, item_id)
+    applying.audit_change(session, ctx, "toolkit.updated", row, fields=["sign_in"], signed_in=False)
+    row.updated_at = utcnow()
+    sign_ins.end(session, item_id)
+    return applying.shown(session, session.get_one(ToolkitItem, item_id))
+
+
+def _to_sign_in(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItem:
+    """What everybody uses is for admins; what is on a computer, for those who may run things there."""
+    row = get(session, ctx, item_id)
+    if row.device_id is None or row.public:
+        workspace.require(ctx, "toolkit.share")
+    if row.device_id is not None:
+        devices.require_use(session, row.device_id, ctx.user.id, "run")
+    return row
+
+
+def came_back(factory: sessionmaker[Session], query: dict[str, str]) -> Reason | None:
+    """The browser is back from the server's page. What went wrong, or ``None``."""
+    done = sign_ins.finish(factory, query)
+    if done is None:
+        return reason("mcp_sign_in_refused")
+    item_id, user_id, why = done
+    if why is None:
+        look = (factory, item_id, user_id)
+        threading.Thread(target=_look_at, args=look, name="mcp-signed-in", daemon=True).start()
+    return why
+
+
+def _look_at(factory: sessionmaker[Session], item_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Now it says which tools it has."""
+    try:
+        with factory() as session:
+            row = session.get(ToolkitItem, item_id)
+            user = identity.users_by_id(session, [user_id]).get(user_id)
+            role = workspace.role_of(session, row.workspace_id, user_id) if row is not None else None
+            if row is None or user is None or role is None:
+                return
+            ctx = workspace.context(session, row.workspace_id, user, role)
+            applying.audit_change(session, ctx, "toolkit.updated", row, fields=["sign_in"], signed_in=True)
+            test(session, ctx, item_id, None)
+            session.commit()
+    except AppError as exc:  # its computer is off, for example; the user can test it later
+        log.info("an MCP server could not be tried after its sign-in: %s", exc.code)
+    except Exception:
+        log.exception("an MCP server could not be tried after its sign-in")
 
 
 def renew(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, transport: Any) -> ToolkitItemOut:
