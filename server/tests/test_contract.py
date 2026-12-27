@@ -10,7 +10,6 @@ from thingprism import contract
 
 BEING_SEPARATED = {
     "device_is_server",
-    "provider_missing",
     "sign_in.run",
     "tool_unknown",
 }
