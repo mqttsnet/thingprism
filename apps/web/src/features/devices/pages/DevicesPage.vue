@@ -34,7 +34,7 @@ const list = computed(() => [...(devices.data.value ?? [])].sort((a, b) => Numbe
     <UiButton v-if="allowed('instances.use')" kind="primary" icon="plus" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
   </PageHead>
   <AsyncState :query="devices" :what="t('nav.devices')">
-    <div class="tp-scroll tp-table-box list">
+    <div class="tp-scroll tp-table-box">
       <EmptyState v-if="!list.length" icon="pc" :title="t('devices.emptyTitle')" :description="t('devices.emptyHint')" />
       <DeviceTable v-else :devices="list" :now="now" :current="current" :editable="canEdit" @open="(id) => (current = current === id ? null : id)" />
       <ServerList v-model:given="joinLink" />
@@ -42,9 +42,3 @@ const list = computed(() => [...(devices.data.value ?? [])].sort((a, b) => Numbe
   </AsyncState>
   <DeviceDrawer v-model:id="current" />
 </template>
-
-<style scoped>
-.list {
-  margin-top: 8px;
-}
-</style>

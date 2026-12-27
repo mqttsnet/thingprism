@@ -30,7 +30,12 @@ const logs = useLogs(filter, live)
 const { fixOf } = useLogActions()
 
 const rows = computed(() => groupActions(logs.data.value?.items ?? []).map((row) => ({ ...row, fix: fixOf(row.event) })))
-const why = (row: (typeof rows.value)[number]) => reasonText(row.event.reason) || (row.event.state === 'started' ? t('logs.running') : t('logs.done'))
+/** How it went. Some events are their own reason; saying it twice tells nothing. */
+function why({ event }: (typeof rows.value)[number]): string {
+  const reason = reasonText(event.reason)
+  if (reason) return reason === eventText(event) ? '' : reason
+  return t(event.state === 'started' ? 'logs.running' : 'logs.done')
+}
 </script>
 
 <template>

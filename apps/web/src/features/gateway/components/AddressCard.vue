@@ -63,4 +63,10 @@ code {
     display: none;
   }
 }
+
+@media (max-width: 760px) {
+  .speaks {
+    display: none;
+  }
+}
 </style>

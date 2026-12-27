@@ -49,14 +49,8 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
   <ConversationTable v-if="tab === 'history'" :now="now" :editable="canEdit" />
   <AsyncState v-else :query="windows" :what="t('windows.window')">
     <EmptyState v-if="list.length === 0" icon="run" :title="t('windows.emptyTitle')" :description="t('windows.createHint')" />
-    <div v-else class="tp-scroll tp-table-box list">
+    <div v-else class="tp-scroll tp-table-box">
       <WindowTable :windows="list" :now="now" :editable="canEdit" @edit="form.edit" />
     </div>
   </AsyncState>
 </template>
-
-<style scoped>
-.list {
-  margin-top: 10px;
-}
-</style>

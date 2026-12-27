@@ -49,4 +49,17 @@ b {
 .dense b {
   font-weight: 400;
 }
+
+/* A wide control goes below its words when both do not fit. */
+@media (max-width: 760px) {
+  .row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 6px 0;
+  }
+
+  .words {
+    flex-basis: 50%;
+  }
+}
 </style>
