@@ -215,6 +215,28 @@ def test_waiting_ends_as_soon_as_there_is_work(app: FastAPI, mac: Runner) -> Non
     assert utcnow() - started < timedelta(seconds=5)
 
 
+def test_a_computer_is_woken_when_there_is_something_to_find(
+    app: FastAPI, mac: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A savepoint that ends is no commit: whoever comes then finds nothing and sleeps on."""
+    woken: list[uuid.UUID] = []
+    monkeypatch.setattr(service.bell, "ring", woken.append)
+    with app.state.session_factory() as session:
+        number = session.scalars(select(Device.id).where(Device.name == "mac")).one()
+        with session.begin_nested():
+            service.send(session, number, Kind.DETECT, {}, None)
+        with session.begin_nested():
+            pass
+        assert woken == []
+        session.commit()
+        assert woken == [number]
+        session.commit()
+        service.send(session, number, Kind.DETECT, {}, None)
+        session.rollback()
+        session.commit()
+    assert woken == [number], "what was taken back wakes nobody"
+
+
 def test_what_a_restarted_computer_had_begun_is_over(
     app: FastAPI, mac: Runner, heard: list[dict[str, Any]]
 ) -> None:

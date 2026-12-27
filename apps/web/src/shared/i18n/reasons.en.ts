@@ -376,6 +376,7 @@ export const REASONS_EN: Record<string, string> = {
   sign_in_not_waiting: 'This sign-in is over. Start again',
   sign_in_other_account: 'Another account signed in this time; the e-mail address was updated',
   sign_in_other_vendor: 'This account is at another vendor and cannot get this sign-in',
+  sign_in_queued: 'Another sign-in is going on. Yours follows when it is over',
   sign_in_replaced: 'A new sign-in was started',
   sign_in_timeout: 'It took too long. Start again',
   signup_limit: 'Too many sign-ups from this network. Try again later',

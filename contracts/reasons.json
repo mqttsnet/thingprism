@@ -1648,6 +1648,10 @@
     "params": [],
     "text": "这个账号是另一家的，不能加这种登录"
   },
+  "sign_in_queued": {
+    "params": [],
+    "text": "另一个登录正在进行，等它结束就轮到你"
+  },
   "sign_in_replaced": {
     "params": [],
     "text": "已经开始了新的一次登录"

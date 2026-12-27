@@ -20,7 +20,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 from sqlalchemy import event as db_events
 from sqlalchemy import func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
@@ -384,8 +384,26 @@ def send(
     return command.id
 
 
+_TO_RING = "thingprism.devices.ring"
+
+
 def _ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
-    db_events.listen(session, "after_commit", lambda _session: bell.ring(device_id), once=True)
+    session.info.setdefault(_TO_RING, set()).add(device_id)
+
+
+@db_events.listens_for(Session, "after_commit")
+def _committed(session: Session) -> None:
+    """The end of a savepoint is told in the same way. Then nobody else sees the command yet: a computer
+    that is woken finds nothing, and sleeps until its next look."""
+    if session.get_nested_transaction() is None:
+        for device_id in session.info.pop(_TO_RING, ()):
+            bell.ring(device_id)
+
+
+@db_events.listens_for(Session, "after_transaction_end")
+def _ended(session: Session, transaction: SessionTransaction) -> None:
+    if transaction.parent is None:
+        session.info.pop(_TO_RING, None)
 
 
 def _seal(command: Command, command_id: uuid.UUID) -> str:

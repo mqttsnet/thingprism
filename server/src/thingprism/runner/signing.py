@@ -93,7 +93,12 @@ class SignIns:
         with self._turn(sign_in.exclusive) as turn:
             if turn.locked_by_other:
                 t.step("queue", "另一个登录正在进行，排队等它结束")
-                turn.wait()
+                queued = SignInProgress(reason=reason("sign_in_queued"))
+                reply(queued.model_dump(mode="json"), final=False)
+                if not turn.wait(lambda: self._is_cancelled(spec.sign_in_id)):
+                    with self._lock:
+                        self._cancelled.discard(spec.sign_in_id)
+                    return SignInProgress(state=SignInState.CANCELLED)
             t.step("official", "运行官方登录程序")
             return self._run(spec, sign_in, call, reply, t)
 
@@ -123,6 +128,10 @@ class SignIns:
             t.note("官方程序的输出", level="warn", output=run.output)
         return done
 
+    def _is_cancelled(self, sign_in_id: uuid.UUID) -> bool:
+        with self._lock:
+            return sign_in_id in self._cancelled
+
     def _turn(self, name: str) -> "_Turn":
         with self._lock:
             return _Turn(self._turns.setdefault(name, threading.Lock()) if name else None)
@@ -139,7 +148,7 @@ class SignIns:
         with self._lock:
             run = self._running.get(sign_in_id)
             if run is None:
-                self._cancelled.add(sign_in_id)  # still queued: it ends as soon as it begins
+                self._cancelled.add(sign_in_id)  # still waiting for its turn, or about to begin
         if run is not None:
             run.cancel()
         reply({"ok": True})
@@ -156,9 +165,13 @@ class _Turn:
     def locked_by_other(self) -> bool:
         return self._lock is not None and not self._held
 
-    def wait(self) -> None:
-        if self._lock is not None and not self._held:
-            self._held = self._lock.acquire()
+    def wait(self, given_up: Callable[[], bool]) -> bool:
+        """False: whoever waited does not want to any more. The one before may take a quarter of an hour."""
+        while self._lock is not None and not self._held:
+            if given_up():
+                return False
+            self._held = self._lock.acquire(timeout=0.2)
+        return True
 
     def __enter__(self) -> "_Turn":
         return self

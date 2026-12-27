@@ -27,6 +27,7 @@ register_reasons(
         "working_dir_missing": "工作目录不在了或打不开，请换个文件夹",
         "command_unreadable": "这台电脑读不懂这个操作，两边的版本可能不一样",
         "computer_error": "这台电脑上出了意外错误，请看日志",
+        "sign_in_queued": "另一个登录正在进行，等它结束就轮到你",
         "sign_in_not_offered": "{tool} 不支持这种登录方式",
         "account_in_use": "这个账号的窗口还开着，请先关掉",
         "window_not_raised": "没能切到这个窗口，请自己点一下它",
