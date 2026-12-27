@@ -220,7 +220,7 @@ def _send(session: Session, sign_in: SignIn, row: Account, data: SignInCreate, b
         if not key:
             raise AppError("还没有填 API Key", code="api_key_missing")
         service.keep_key(box, row, key)
-        row.base_url = (data.base_url or "").strip() or None
+        row.base_url = service.address(data.base_url)
     payload = {
         **service.tool_spec(session, box, row.id).model_dump(mode="json"),
         "sign_in_id": str(sign_in.id),
@@ -244,7 +244,7 @@ def _try_key(
 ) -> Reason | None:
     """Ask the service whether it takes the key, and only then keep it."""
     key = (data.api_key or "").strip()
-    base_url = (data.base_url or "").strip() or None
+    base_url = service.address(data.base_url)
     sign_in.state = SignInState.CHECKING.value
     problem = _key_problem(session, row, found, base_url, key, box, transport)
     if problem is not None:

@@ -101,9 +101,17 @@
     "params": [],
     "text": "主力都不够了，用备用的"
   },
+  "base_url_invalid": {
+    "params": [],
+    "text": "请填写完整的服务地址，例如 https://api.example.com/v1；只有本机和局域网可以用 http"
+  },
   "base_url_missing": {
     "params": [],
     "text": "请填写服务地址"
+  },
+  "base_url_needs_key": {
+    "params": [],
+    "text": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址"
   },
   "cannot_change_self": {
     "params": [],

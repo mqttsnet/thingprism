@@ -475,3 +475,39 @@ def test_all_logins_of_an_account_have_its_colour(hub: Hub) -> None:
     assert hub.row(second).color == "h42"
     hub.call("PATCH", f"/accounts/{second}", json={"color": "3"})
     assert (hub.row(first).color, hub.row(second).color) == ("3", "3")
+
+
+# ---------------------------------------------------------------- where a key goes
+
+
+@pytest.mark.parametrize(
+    "url", ["http://api.example.com/v1", "api.example.com", "https://u:p@api.example.com", "ftp://x"]
+)
+def test_a_key_does_not_go_over_the_internet_unencrypted(hub: Hub, url: str) -> None:
+    hub.serve_keys()
+    body = {"provider": "custom", "api_key": GOOD_KEY, "base_url": url}
+    assert hub.refused("POST", "/accounts", json=body)["code"] == "base_url_invalid"
+    signing = {"provider": "custom", "method": "api_key", "api_key": GOOD_KEY, "base_url": url}
+    assert hub.refused("POST", "/sign-ins", json=signing)["code"] == "base_url_invalid"
+    assert hub.asked == [] and hub.call("GET", "/accounts") == []
+
+
+def test_an_import_skips_addresses_that_are_not_safe(hub: Hub) -> None:
+    text = f"http://api.example.com/v1 {GOOD_KEY}\nhttp://192.168.1.5:11434/v1 {GOOD_KEY}-2"
+    result = hub.call("POST", "/accounts/import", json={"text": text})
+    assert [a["base_url"] for a in result["created"]] == ["http://192.168.1.5:11434/v1"]
+    assert [(s["line"], s["reason"]["code"]) for s in result["skipped"]] == [(1, "base_url_invalid")]
+
+
+def test_a_key_goes_only_to_the_address_it_was_entered_for(hub: Hub) -> None:
+    hub.serve_keys()
+    body = {"provider": "custom", "api_key": GOOD_KEY, "base_url": "https://relay.example.com/v1"}
+    path = f"/accounts/{hub.call('POST', '/accounts', status=201, json=body)['id']}"
+    moved = {"base_url": "https://somewhere-else.example.com/v1"}
+    assert hub.refused("PATCH", path, json=moved)["code"] == "base_url_needs_key"
+    assert hub.refused("PATCH", path, json={"base_url": None})["code"] == "base_url_needs_key"
+    assert hub.call("GET", path)["base_url"] == body["base_url"]
+    same_host = {"base_url": "https://relay.example.com/v2/"}
+    assert hub.call("PATCH", path, json=same_host)["base_url"] == "https://relay.example.com/v2"
+    out = hub.call("PATCH", path, json={**moved, "api_key": f"{GOOD_KEY}-new"})
+    assert out["base_url"] == moved["base_url"]

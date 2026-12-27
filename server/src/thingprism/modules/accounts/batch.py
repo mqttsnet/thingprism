@@ -131,6 +131,7 @@ def import_text(session: Session, ctx: WorkspaceContext, text: str, box: SecretB
             skipped.append(ImportSkipped(line=row.line, reason=problem or reason("import_unknown_provider")))
             continue
         try:
+            base_url = service.address(row.base_url)
             account = service.add(
                 session, ctx, row.provider, method=LoginMethod.API_KEY, name=row.name, proxy_id=proxy_id
             )
@@ -138,7 +139,7 @@ def import_text(session: Session, ctx: WorkspaceContext, text: str, box: SecretB
             skipped.append(ImportSkipped(line=row.line, reason=as_reason(exc)))
             continue
         service.keep_key(box, account, row.api_key)
-        account.base_url = row.base_url
+        account.base_url = base_url
         account.tags, account.note = row.tags[:20], row.note[:500]
         keys.add(row.api_key)
         created.append(account)

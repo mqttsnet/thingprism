@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -24,6 +25,7 @@ from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
+from thingprism.integrations.llm import InvalidBaseURL, normalize_base_url
 from thingprism.integrations.providers.base import (
     LoginMethod,
     Provider,
@@ -109,6 +111,12 @@ register_reasons(
         "env_region_changed": "{date} 改过时区或语言",
         "env_device_changed": "{date} 换过电脑",
         "provider_missing": "这个版本里没有它的支持",
+        "base_url_invalid": (
+            "请填写完整的服务地址，例如 https://api.example.com/v1；只有本机和局域网可以用 http",
+            "Enter the whole address, such as https://api.example.com/v1."
+            " Only this computer and the local network may use http",
+        ),
+        "base_url_needs_key": "换到另一个地址，要把 API Key 再填一次：Key 只发给填它时的那个地址",
     }
 )
 register_hints(
@@ -564,6 +572,27 @@ def joined(
     return None
 
 
+def address(typed: str | None) -> str | None:
+    """The address of a service as the user typed it, or an error they understand. Over the internet a key
+    goes encrypted or not at all."""
+    if not (typed or "").strip():
+        return None
+    try:
+        return normalize_base_url(typed or "")
+    except InvalidBaseURL:
+        raise AppError.because(reason("base_url_invalid")) from None
+
+
+def _change_address(row: Account, typed: str | None, *, with_key: bool) -> None:
+    """A key goes only where it was entered for. Otherwise whoever may change an account could have a key
+    that is never shown sent to a server of their own."""
+    new = address(typed)
+    before, after = (urlsplit(url or "").netloc.lower() for url in (row.base_url, new))
+    if row.secret_sealed is not None and before != after and not with_key:
+        raise Conflict.because(reason("base_url_needs_key"))
+    row.base_url = new
+
+
 def keep_key(box: SecretBox, row: Account, api_key: str) -> None:
     row.secret_sealed = box.seal(api_key, context=seal_context(row.id)) if api_key else None
     row.key_hint = key_hint(api_key) if api_key else None
@@ -600,7 +629,7 @@ def update(
     if data.options is not None:
         row.options = _options(provider(row.provider), data.options)
     if "base_url" in given and row.kind == ProviderKind.API:
-        row.base_url = (data.base_url or "").strip() or None
+        _change_address(row, data.base_url, with_key=data.api_key is not None)
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
         keep_key(box, row, data.api_key.strip())
         set_status(session, row, AccountStatus.UNKNOWN)
