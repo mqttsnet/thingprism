@@ -314,21 +314,26 @@ def password_login(session: Session, email: str, password: str) -> UserOut:
         reason = "disabled"
     else:
         return UserOut.model_validate(user)
-    audit.record_security(
-        session,
-        "auth.login_failed",
-        user_id=user.id if user else None,
-        email=email,
-        details={"method": "password", "reason": reason},
-    )
-    # The request fails, which rolls the session back: commit first so the failure counts.
-    session.commit()
+    _note_failure(session, email, user, method="password", reason=reason)
     # Only someone who knows the password learns that the account waits or is disabled.
     if reason == "pending":
         raise AccountUnavailable("账号正在等待管理员审核，通过后就可以登录", code="account_pending")
     if reason == "disabled":
         raise AccountUnavailable("账号已停用，请联系管理员", code="account_disabled")
     raise Unauthorized("邮箱或密码不正确", code="invalid_credentials")
+
+
+def _note_failure(session: Session, email: str, user: User | None, *, method: str, reason: str) -> None:
+    """In the security log, which is also what the limits count."""
+    audit.record_security(
+        session,
+        "auth.login_failed",
+        user_id=user.id if user else None,
+        email=email,
+        details={"method": method, "reason": reason},
+    )
+    # The request fails, which rolls the session back: commit first so the failure counts.
+    session.commit()
 
 
 def _check_login_limits(session: Session, email: str) -> None:
@@ -1410,8 +1415,13 @@ def confirm_password(session: Session, user_id: uuid.UUID, password: str) -> Non
 
 
 def _confirm_password(session: Session, user_id: uuid.UUID, password: str) -> User:
-    record = session.get(User, user_id)
-    if record is None or not verify_password(record.password_hash, password):
+    """Every question for one's own password. A wrong one counts like one at the sign-in, together with
+    those: a session that was left open is no place to go on guessing."""
+    record = session.get_one(User, user_id)
+    _check_login_limits(session, record.email)
+    if not verify_password(record.password_hash, password):
+        session.rollback()  # what the request had begun does not happen; only the failure is kept
+        _note_failure(session, record.email, record, method="confirm", reason="wrong_password")
         raise Forbidden("当前密码不正确", code="wrong_password")
     return record
 
