@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from thingprism.integrations.providers.base import ToolFailed
+from thingprism.integrations.providers.base import Doing, ToolFailed
 from thingprism.runner.instances import process as processes
+from thingprism.runner.instances.records import Record
 from thingprism.runner.protocol import AccountSpec, SwitchSpec
 
 from .computer import Computer, wait_until
@@ -49,6 +50,7 @@ def test_a_start_uses_the_accounts_own_directory_and_a_clean_environment(
     }
     account = signed_in(computer, tool)
     record = computer.supervisor.start(computer.spec(account, args="--flag 'two words'"))
+    wait_until(lambda: computer.tools.started)
     call = computer.tools.started[-1]
     assert call["pid"] == record.process.pid
     assert call["cwd"] == str(computer.project)
@@ -65,6 +67,16 @@ def test_a_start_uses_the_accounts_own_directory_and_a_clean_environment(
 
 
 @pytest.mark.parametrize("tool", TOOLS)
+def test_a_tool_that_takes_long_to_give_up_has_not_opened(computer: Computer, tool: str) -> None:
+    """Its process is there for seconds. That it exists does not mean that a window has opened."""
+    account = signed_in(computer, tool)
+    computer.tools.set(refuse="a@example.com", loading=2.5)
+    spec = computer.spec(account)
+    assert failure(lambda: computer.supervisor.start(spec)) == "tool_ended_early"
+    assert computer.supervisor.records.all() == []
+
+
+@pytest.mark.parametrize("tool", TOOLS)
 def test_two_accounts_run_side_by_side(computer: Computer, tool: str) -> None:
     first, second = signed_in(computer, tool, "a@example.com"), signed_in(computer, tool, "b@example.com")
     records = [computer.supervisor.start(computer.spec(account)) for account in (first, second)]
@@ -72,6 +84,28 @@ def test_two_accounts_run_side_by_side(computer: Computer, tool: str) -> None:
     assert len(homes) == 2
     assert len({r.process.pid for r in records}) == 2
     assert all(processes.state(r.process) == "running" for r in records)
+
+
+def test_an_action_waits_for_the_background_look(computer: Computer, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every few seconds each window is looked at. Who clicks in that moment did nothing wrong."""
+    record = computer.supervisor.start(computer.spec(signed_in(computer, "codex")))
+    looking, go_on = threading.Event(), threading.Event()
+    real = computer.supervisor._doing
+
+    def slow(seen: Record) -> Doing:
+        if threading.current_thread() is look:
+            looking.set()
+            assert go_on.wait(20)
+        return real(seen)
+
+    monkeypatch.setattr(computer.supervisor, "_doing", slow)
+    look = threading.Thread(target=computer.supervisor.look)
+    look.start()
+    assert looking.wait(20)
+    threading.Timer(0.5, go_on.set).start()
+    assert computer.supervisor.stop(record.instance_id).state == "ended"
+    look.join(20)
+    assert computer.supervisor.look() == []
 
 
 def test_clicking_twice_opens_one_window(computer: Computer) -> None:

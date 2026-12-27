@@ -141,7 +141,8 @@ def test_open_use_and_close(world: World, tool: str) -> None:
     assert world.client.delete(f"{world.url}/instances/{made['id']}").status_code == 204
 
 
-def test_a_window_moves_to_another_account_and_back_when_that_fails(world: World) -> None:
+@pytest.mark.parametrize("loading", [0, 2.5], ids=["at once", "after loading for long"])
+def test_a_window_moves_to_another_account_and_back_when_that_fails(world: World, loading: float) -> None:
     first, second = world.account("codex", "a@example.com"), world.account("codex", "b@example.com")
     made = world.create("codex", first)
     conversation = world.until(made["id"], lambda r: running(r) and r["conversation_id"])["conversation_id"]
@@ -150,7 +151,7 @@ def test_a_window_moves_to_another_account_and_back_when_that_fails(world: World
     assert (row["account_id"], row["active_account_id"]) == (second, second)
     assert row["conversation_id"] == conversation and row["verified"]
     # Back to the first one, which now does not open.
-    world.computer.tools.set(refuse="a@example.com")
+    world.computer.tools.set(refuse="a@example.com", loading=loading)
     world.post(made["id"], "switch", account_id=first)
     row = world.until(made["id"], lambda r: running(r) and r["state_reason"])
     assert row["state_reason"]["code"] == "switch_undone" and row["fix"] == "retry"

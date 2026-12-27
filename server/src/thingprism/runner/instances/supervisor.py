@@ -48,7 +48,12 @@ from .spaces import Say, Spaces, desktop_of
 
 log = logging.getLogger("thingprism.runner")
 STEP_POLL_SECONDS = 0.5
+LOOK_SECONDS = 20.0
+"""Longer than one look can take: it may have to close a window where somebody else has signed in."""
 STOP_SECONDS = 10.0
+SURE_SECONDS = 5.0
+"""How long a tool has to stay open after a switch before the old account is given up. Some look up the
+sign-in on the network first and end only then."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +125,7 @@ class Supervisor:
                     raise ToolFailed(ended.reason or reason("window_not_closed"))
                 try:
                     to = spec.to.model_copy(update={"resume": conversation})
-                    return Switched(self._open(to, ready, t), account_changed=True)
+                    return Switched(self._open(to, ready, t, settle=SURE_SECONDS), account_changed=True)
                 except ToolFailed as exc:
                     ready.release()
                     t.note("新账号没有打开，用原来的账号重新打开", level="warn", code=exc.reason.code)
@@ -148,7 +153,7 @@ class Supervisor:
         changes: list[RunState] = []
         for record in self.records.all():
             try:
-                with held(self.run_folder, _lock_name(record.instance_id)):
+                with held(self.run_folder, _look_lock(record.instance_id)):
                     change = self._look_at(record)
             except Busy:
                 continue  # being started, switched or stopped: that action reports itself
@@ -221,7 +226,12 @@ class Supervisor:
     @contextlib.contextmanager
     def _acting(self, instance_id: uuid.UUID) -> Iterator[None]:
         try:
-            with held(self.run_folder, _lock_name(instance_id)):
+            # The second lock is the background look's. It is over in a moment, and the user did not start
+            # it: being told "busy" because of it would make no sense to them.
+            with (
+                held(self.run_folder, _action_lock(instance_id)),
+                held(self.run_folder, _look_lock(instance_id), wait=LOOK_SECONDS),
+            ):
                 yield
         except Busy:
             raise ToolFailed(reason("window_busy")) from None
@@ -284,8 +294,10 @@ class Supervisor:
 
     # ------------------------------------------------------------ opening
 
-    def _open(self, spec: LaunchSpec, ready: Ready, t: Trace, say: Say | None = None) -> Record:
-        """Start the program and wait until its process is seen."""
+    def _open(
+        self, spec: LaunchSpec, ready: Ready, t: Trace, say: Say | None = None, *, settle: float | None = None
+    ) -> Record:
+        """Start the program and wait until it has opened."""
         if spec.resume:
             self._nobody_has(spec.resume, spec.instance_id)
         user_data = self.spaces.choose(spec, ready, t)
@@ -321,7 +333,7 @@ class Supervisor:
         )
         t.step("launch", "打开窗口，等程序出现", terminal=spec.terminal, resume=bool(spec.resume))
         since = self._now()
-        process = self._run(spec, ready, window, user_data)
+        process = self._run(spec, ready, window, user_data, settle)
         record = Record(
             instance_id=spec.instance_id,
             run_id=spec.run_id,
@@ -350,15 +362,17 @@ class Supervisor:
         t.note("程序已经出现", pid=process.pid)
         return record
 
-    def _run(self, spec: LaunchSpec, ready: Ready, window: Window, user_data: Path | None) -> ProcessId:
+    def _run(
+        self, spec: LaunchSpec, ready: Ready, window: Window, user_data: Path | None, settle: float | None
+    ) -> ProcessId:
         desktop = desktop_of(spec, ready)
         if desktop is None:
             return opening.in_terminal(
-                window, self.run_folder, ready.machine, spec.terminal, self._open_terminal
+                window, self.run_folder, ready.machine, spec.terminal, self._open_terminal, settle=settle
             )
         argument = desktop.user_data_flag.format(path=user_data) if user_data else None
         added = {k: v for k, v in window.env.items() if ready.machine.environ.get(k) != v}
-        return opening.app(window, ready.machine, added, argument, self._start_app)
+        return opening.app(window, ready.machine, added, argument, self._start_app, settle=settle)
 
     def _nobody_has(self, conversation: str, instance_id: uuid.UUID) -> None:
         for other in self.records.all():
@@ -439,8 +453,13 @@ class Supervisor:
         )
 
 
-def _lock_name(instance_id: uuid.UUID) -> str:
+def _action_lock(instance_id: uuid.UUID) -> str:
     return f"instance:{instance_id}"
+
+
+def _look_lock(instance_id: uuid.UUID) -> str:
+    """Held while the window is looked at, and by every action, so that neither sees half of the other."""
+    return f"look:{instance_id}"
 
 
 def _trace(name: str, text: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:

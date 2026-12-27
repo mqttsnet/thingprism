@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from common import SECRET, CallbackServer, read_json, record, settings, stay, write_json
+from common import SECRET, CallbackServer, load, read_json, record, settings, stay, write_json
 
 VERSION = "2.1.353 (Claude Code)"
 
@@ -115,6 +115,7 @@ def usage() -> None:
 
 def interactive(args: list[str]) -> None:
     account = read_json(profile()).get("oauthAccount") or {}
+    load()
     if account.get("emailAddress") == settings().get("refuse", ""):
         print("Error: something went wrong", file=sys.stderr)
         sys.exit(1)

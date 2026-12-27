@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from common import SECRET, CallbackServer, read_json, record, settings, stay, write_json
+from common import SECRET, CallbackServer, load, read_json, record, settings, stay, write_json
 
 VERSION = "codex-cli 0.98.0"
 
@@ -207,6 +207,7 @@ def interactive(args: list[str]) -> None:
     if not (folder / "auth.json").exists():
         print("Sign in with ChatGPT to continue")
         stay(lambda: None)
+    load()
     if read_json(folder / "auth.json").get("email") == settings().get("refuse", ""):
         print("Error: something went wrong", file=sys.stderr)
         sys.exit(1)

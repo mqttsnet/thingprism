@@ -95,6 +95,13 @@ class CallbackServer:
         self._server.server_close()
 
 
+def load() -> None:
+    """Take a while to start, computing all the time, as real tools do on a slow computer."""
+    until = time.monotonic() + float(settings().get("loading") or 0)
+    while time.monotonic() < until:
+        sum(i * i for i in range(2000))
+
+
 def stay(on_end: Callable[[], None], tick: Callable[[dict[str, Any]], None] = lambda _s: None) -> None:
     """Run like an open window: until told to end, with a helper of its own if asked for."""
     ending = threading.Event()

@@ -25,6 +25,10 @@ TERMINAL_SECONDS = 60.0
 APP_SECONDS = 60.0
 SETTLE_SECONDS = 1.0
 """A tool that ends within this time has not opened a window."""
+LOADING_SECONDS = 20.0
+"""How much longer it may take to load on a slow or busy computer before it counts as open anyway."""
+EXIT_NOTE_SECONDS = 0.5
+"""The script notes the exit code right after the tool has ended."""
 
 StartApp = Callable[[Sequence[str], Mapping[str, str] | None, Path], int | None]
 """``(command, environment, folder) -> process number``; None when a helper started it."""
@@ -41,8 +45,15 @@ class Window:
 
 
 def in_terminal(
-    window: Window, folder: Path, machine: Machine, terminal: str | None, run: Run | None = None
+    window: Window,
+    folder: Path,
+    machine: Machine,
+    terminal: str | None,
+    run: Run | None = None,
+    *,
+    settle: float | None = None,
 ) -> ProcessId:
+    """``settle``: how long it has to stay open to count as opened, see ``has_settled``."""
     files = scripts.Files.of(folder, window.run_id, machine.system)
     chosen = choose(machine, terminal)
     scripts.write(
@@ -56,31 +67,59 @@ def in_terminal(
     )
     try:
         open_script(chosen, files.script, machine, run)
-        return _wait(files)
+        return _wait(files, SETTLE_SECONDS if settle is None else settle)
     except BaseException:
         files.remove()
         raise
 
 
-def _wait(files: scripts.Files) -> ProcessId:
-    deadline = time.monotonic() + TERMINAL_SECONDS
-    seen: ProcessId | None = None
-    settled = 0.0
+def _wait(files: scripts.Files, settle: float) -> ProcessId:
+    found = _appears(files)
+    since = time.monotonic()
     while True:
-        ended = scripts.read_exit(files)
-        if ended == "folder":
-            raise ToolFailed(reason("working_dir_missing"))
-        if ended is not None:
-            raise ToolFailed(reason("tool_ended_early", exit_code=ended))
-        if seen is None:
-            pid = scripts.read_pid(files)
-            seen = processes.identify(pid) if pid else None
-            settled = time.monotonic() + SETTLE_SECONDS
-        elif time.monotonic() > settled:
-            return seen
+        settled = has_settled(found, since, settle)
+        # Asked afterwards: a program that has just ended is quiet, too.
+        _check_exit(files)
+        if processes.state(found) is processes.Known.GONE:
+            time.sleep(EXIT_NOTE_SECONDS)
+            _check_exit(files)
+            raise ToolFailed(reason("tool_ended_early", exit_code="?"))  # closed with its terminal
+        if settled:
+            return found
+        time.sleep(0.05)
+
+
+def _appears(files: scripts.Files) -> ProcessId:
+    deadline = time.monotonic() + TERMINAL_SECONDS
+    while True:
+        _check_exit(files)
+        pid = scripts.read_pid(files)
+        if pid and (found := processes.identify(pid)) is not None:
+            return found
         if time.monotonic() > deadline:
             raise ToolFailed(reason("window_not_shown"))
         time.sleep(0.05)
+
+
+def _check_exit(files: scripts.Files) -> None:
+    ended = scripts.read_exit(files)
+    if ended == "folder":
+        raise ToolFailed(reason("working_dir_missing"))
+    if ended is not None:
+        raise ToolFailed(reason("tool_ended_early", exit_code=ended))
+
+
+def has_settled(known: ProcessId, since: float, settle: float) -> bool:
+    """Whether a program that appeared at ``since`` can be said to have opened.
+
+    It has been there for ``settle`` seconds and has finished loading. The first alone is not enough:
+    a tool that is about to give up ("not signed in") needs to load for that as well, and on a slow
+    computer it is still at it when the time is over. It would count as open, a switch as done, and
+    nobody would go back to the account that worked."""
+    there = time.monotonic() - since
+    if there < settle:
+        return False
+    return there > settle + LOADING_SECONDS or processes.is_quiet(known)
 
 
 def cleanup(folder: Path, run_id: str, machine: Machine) -> str | None:
@@ -97,6 +136,8 @@ def app(
     added: Mapping[str, str],
     data_argument: str | None,
     start: StartApp | None = None,
+    *,
+    settle: float | None = None,
 ) -> ProcessId:
     """``added``: the variables that differ from the user's own. macOS starts apps through a system
     service that does not pass on an environment, so there exactly these are handed over."""
@@ -124,9 +165,14 @@ def app(
     found = processes.wait_for(look, APP_SECONDS)
     if found is None:
         raise ToolFailed(reason("window_not_shown"))
-    time.sleep(SETTLE_SECONDS)
-    if processes.state(found) is not processes.Known.GONE:
-        return found
+    since, settle = time.monotonic(), SETTLE_SECONDS if settle is None else settle
+    while True:
+        settled = has_settled(found, since, settle)
+        if processes.state(found) is processes.Known.GONE:
+            break
+        if settled:
+            return found
+        time.sleep(0.05)
     # The first process may have been a starter that handed over to the real one.
     again = look()
     if again is None:

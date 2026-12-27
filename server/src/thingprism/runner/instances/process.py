@@ -19,6 +19,8 @@ from typing import Any
 import psutil
 from pydantic import BaseModel
 
+QUIET_SHARE = 0.08
+"""Of one processor. An open window that waits for the user draws and listens, no more."""
 CLOCK_SLACK_SECONDS = 2.0
 """macOS and Windows tell the start as wall-clock time, which shifts a little with clock changes."""
 
@@ -164,6 +166,28 @@ def _end(processes: Iterable[psutil.Process]) -> None:
         with contextlib.suppress(psutil.Error):
             process.kill()
     psutil.wait_procs(waiting, timeout=3.0)
+
+
+def is_quiet(known: ProcessId, seconds: float = 0.6) -> bool:
+    """Whether the process and what it started have come to rest: hardly any computing for a moment.
+
+    A program that is still loading computes, and on a busy computer it does so for long. The number
+    of seconds since the start says nothing about that. One that is gone is quiet, too."""
+
+    def used() -> tuple[int, float]:
+        found = _tree(known)
+        total = 0.0
+        for process in found:
+            with contextlib.suppress(psutil.Error):
+                times = process.cpu_times()
+                total += times.user + times.system
+        return len(found), total
+
+    started, (count, before) = time.monotonic(), used()
+    time.sleep(seconds)
+    now, after = used()
+    # Another process has begun: the tool is still putting itself together.
+    return now <= count and (after - before) / (time.monotonic() - started) < QUIET_SHARE
 
 
 def wait_for(check: Callable[[], ProcessId | None], timeout: float, every: float = 0.1) -> ProcessId | None:
