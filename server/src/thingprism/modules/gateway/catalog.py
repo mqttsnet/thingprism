@@ -48,6 +48,8 @@ class Offer:
     """Name here -> the vendor's own name."""
     listed: bool = True
     """``False``: the vendor gave no list, so it may know any model."""
+    has_own_address: bool = False
+    """A service at an address the user has typed in. What it knows is anybody's guess."""
 
     def model(self, name: str) -> str | None:
         """What the vendor calls it, or ``None`` when it does not have it."""
@@ -94,7 +96,8 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
     for row in rows:
         known = lists.get(row.id)
         models = {entry["name"]: entry["id"] for entry in known.models} if known is not None else {}
-        out.append(Offer(row.id, row.provider, row.name, models, listed=bool(models)))
+        own = row.base_url is not None
+        out.append(Offer(row.id, row.provider, row.name, models, bool(models), own))
     return out
 
 

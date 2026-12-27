@@ -208,9 +208,10 @@ class Gateway:
                 return await self._one(route, story.protocol, body, headers)
             except UpstreamFailure as exc:
                 step.left_because = exc.reason_code
-                if not exc.switches:
+                if not exc.switches and (route.listed or exc.kind != "model_not_found"):
                     raise
-                last = exc
+                if last is None or exc.switches:  # "no such model" says less than why the others failed
+                    last = exc
         assert last is not None  # noqa: S101 - the loop ran at least once
         raise last
 

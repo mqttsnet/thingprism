@@ -41,6 +41,8 @@ class Route:
     """The model, for rests that are about this model only."""
     target: Target
     proxy: ProxyEndpoint | None = field(default=None, repr=False)
+    listed: bool = True
+    """``False``: nobody knows whether this account has the model."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,26 +102,43 @@ def next_route(
     """Raises ``Refused`` when nobody is left, with the reason that says most."""
     everyone = catalog.offers(session, caller.workspace_id)
     offers = [o for o in everyone if o.model(wanted.model) is not None]
-    listed = [o for o in offers if o.listed]
-    offers = listed or offers  # an account that may know every model is asked when nobody has it listed
     if not everyone:
         raise Refused(reason("gateway_no_accounts"), 503)
     if not offers:
         raise Refused(reason("gateway_model_unknown", model=wanted.asked[:100]), 404)
     order = catalog.choices(session, caller.workspace_id).order(wanted.model)
     skipped = set(tried)
-    why, wait = reason("gateway_all_tried"), None
-    while left := [offer for offer in offers if offer.account_id not in skipped]:
-        found, problem, wait = _first(session, caller, wanted, left, order, now)
-        why = problem or why
-        if found is None:
-            break
-        try:
-            return _route(session, box, caller, wanted, found)
-        except AppError as exc:  # its key or its proxy cannot be used: that is no reason to give up
-            why = Reason(code=exc.code, text=exc.message, params=exc.params)
-            skipped.add(found.account_id)
-    raise Refused(why, 429 if wait else 503, wait)
+    refusals: list[Refused] = []
+    for group in _groups(offers, order):
+        why, wait = reason("gateway_all_tried"), None
+        while left := [offer for offer in group if offer.account_id not in skipped]:
+            found, problem, wait = _first(session, caller, wanted, left, order, now)
+            why = problem or why
+            if found is None:
+                break
+            try:
+                return _route(session, box, caller, wanted, found)
+            except AppError as exc:  # its key or its proxy cannot be used: that is no reason to give up
+                why = Reason(code=exc.code, text=exc.message, params=exc.params)
+                skipped.add(found.account_id)
+        refusals.append(Refused(why, 429 if wait else 503, wait))
+    raise refusals[0]  # about those that surely have the model
+
+
+def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
+    """Who is asked first, and who when none of them can answer.
+
+    Some accounts have no list of models: it has not been read yet, or the service has none. Such an
+    account may know the model or not. When nobody else has it, all of them are asked. Otherwise only
+    those that are likely to: of a vendor that has it, or a service whose address the user has typed in.
+    The conversation is not sent to an unrelated vendor who can only refuse it.
+    """
+    sure = [o for o in offers if o.listed or o.account_id in order]
+    if not sure:
+        return [offers]
+    vendors = {o.provider for o in sure}
+    perhaps = [o for o in offers if o not in sure and (o.provider in vendors or o.has_own_address)]
+    return [sure, perhaps] if perhaps else [sure]
 
 
 Found = tuple[Offer | None, Reason | None, int | None]
@@ -192,7 +211,7 @@ def _route(session: Session, box: SecretBox, caller: Caller, wanted: Wanted, off
         key=accounts.secret(session, box, row.id),
         base_url=row.base_url,
     )
-    return Route(row.id, row.provider, row.name, wanted.model, target, proxy)
+    return Route(row.id, row.provider, row.name, wanted.model, target, proxy, listed=offer.listed)
 
 
 def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Route:
