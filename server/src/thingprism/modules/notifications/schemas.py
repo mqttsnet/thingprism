@@ -29,18 +29,12 @@ class Category(enum.StrEnum):
     TEMPORARY_WINDOW = "temporary_window"
     MEMBER_LIMIT = "member_limit"
     """A member has used most of the tokens they may use in a month."""
+    ACCOUNTS_EXPORTED = "accounts_exported"
+    """Somebody has written accounts with their keys into a file."""
     MEMBER_JOINED = "member_joined"
     MEMBERSHIP = "membership"
     ANNOUNCEMENT = "announcement"
     SYSTEM_UPDATE = "system_update"
-
-
-class NotificationChannel(enum.StrEnum):
-    """How a notification reaches someone besides their inbox, which always gets it."""
-
-    PUSH = "push"
-    """Pops up: a message in the page, a system notification when the window is in the background."""
-    EMAIL = "email"
 
 
 Level = Literal["info", "success", "warning", "error"]
@@ -59,29 +53,34 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.COMPUTER_LOST: ("电脑掉线", "上面还有窗口在运行时"),
     Category.TEMPORARY_WINDOW: ("临时窗口快到期了", "里面的文件一天后会删除，想留下就存到文件夹"),
     Category.MEMBER_LIMIT: ("用量快到上限了", "这个月的 Tokens 快用完了，发给本人和管理员"),
+    Category.ACCOUNTS_EXPORTED: ("有人导出了账号", "带登录信息的加密文件，只发给其他所有者"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
     Category.MEMBERSHIP: ("你的角色变化", "管理员修改了你在这个工作区的角色"),
     Category.ANNOUNCEMENT: ("新公告", "管理员发布了给你看的公告"),
     Category.SYSTEM_UPDATE: ("发现新版本", "这台服务器有新版本可以更新，只发给超级管理员"),
 }
 
-CHANNELS: dict[Category, frozenset[NotificationChannel]] = {
-    c: frozenset({NotificationChannel.PUSH, NotificationChannel.EMAIL}) for c in Category
-} | {
+BY_MAIL = frozenset(Category) - {
     # A mail for every automatic switch, or for a notice already on every page, is only noise; and what
     # a window waits for is over before a digest goes out.
-    Category.ACCOUNT_SWITCHED: frozenset({NotificationChannel.PUSH}),
-    Category.WAITING: frozenset({NotificationChannel.PUSH}),
-    Category.FINISHED: frozenset({NotificationChannel.PUSH}),
-    Category.QUOTA_BACK: frozenset({NotificationChannel.PUSH}),
-    Category.ANNOUNCEMENT: frozenset({NotificationChannel.PUSH}),
+    Category.ACCOUNT_SWITCHED,
+    Category.WAITING,
+    Category.FINISHED,
+    Category.QUOTA_BACK,
+    Category.ANNOUNCEMENT,
     # Not about one workspace, so no workspace's mail server sends it.
-    Category.SYSTEM_UPDATE: frozenset({NotificationChannel.PUSH}),
+    Category.SYSTEM_UPDATE,
 }
+
+FOLLOWS = {Category.ALL_USED_UP: Category.QUOTA_LOW}
+"""These have no choice of their own: whoever wants to hear that a quota runs low wants to hear that
+nothing is left."""
 
 FOR_ADMINS = frozenset({Category.PROXY_PROBLEM, Category.MEMBER_JOINED})
 """Categories only admins and owners get. Everything else can concern every member: they have accounts,
 pools and windows of their own."""
+
+FOR_OWNERS = frozenset({Category.ACCOUNTS_EXPORTED})
 
 FOR_SUPERADMINS = frozenset({Category.SYSTEM_UPDATE})
 """About the whole server: super admins only, whatever their role in the workspace."""
@@ -150,10 +149,11 @@ class CategoryPreference(BaseModel):
     key: Category
     label: str
     description: str
-    channels: list[NotificationChannel]
-    """The channels this category can use; the others are not offered."""
-    push: bool
-    email: bool
+    banner: bool
+    """Pops up: a system notification, or a card while ThingPrism is in front."""
+    sound: bool
+    email: bool | None
+    """``None``: never sent by mail."""
 
 
 class NotificationPreferences(BaseModel):
@@ -161,13 +161,27 @@ class NotificationPreferences(BaseModel):
     mail_enabled: bool
     """Whether this workspace sends mail at all."""
     categories: list[CategoryPreference]
+    quiet_in_front: bool
+    """Nothing pops up about a window the person is looking at."""
+    everywhere: bool
+    """Pops up on every open computer, not only on the one in use."""
+
+
+class CategoryChoice(BaseModel):
+    """Only what is given changes."""
+
+    key: Category
+    banner: bool | None = None
+    sound: bool | None = None
+    email: bool | None = None
 
 
 class PreferencesUpdate(BaseModel):
-    muted: list[Category] | None = Field(default=None, max_length=len(Category))
-    """Categories not sent by mail; ``None`` keeps the saved choice."""
-    muted_push: list[Category] | None = Field(default=None, max_length=len(Category))
-    """Categories that do not pop up; ``None`` keeps the saved choice."""
+    """Only what is given changes."""
+
+    categories: list[CategoryChoice] = Field(default_factory=list, max_length=len(Category))
+    quiet_in_front: bool | None = None
+    everywhere: bool | None = None
 
 
 # ---------------------------------------------------------------- inbox
@@ -183,6 +197,8 @@ class NotificationOut(BaseModel):
     detail: str
     detail_reason: Reason | None
     link: str
+    matter: str | None
+    """The id of the to-do it is about, if there is one."""
     read: bool
     created_at: datetime
 
@@ -256,13 +272,44 @@ class AnnouncementAdminOut(AnnouncementOut):
     updated_at: datetime
 
 
+class PlaceIn(BaseModel):
+    """An open page or app, and whether somebody is there."""
+
+    id: uuid.UUID
+    """Made once by the browser or app and kept there; its tabs share it."""
+    kind: Literal["desktop", "browser", "phone"]
+    idle_seconds: int = Field(ge=0, le=31_536_000)
+    """How long nobody has touched the computer (or, in a browser, the page)."""
+    in_front: bool
+    """The page is what the person looks at, so a card in it will be seen."""
+    can_show: bool
+    """The system lets it show notifications."""
+
+
+class PulseIn(BaseModel):
+    after: uuid.UUID | None = None
+    """``cursor`` of the first answer. Without it (the app has just opened) nothing pops up."""
+    place: PlaceIn | None = None
+    """Without it nothing pops up here."""
+
+
+class PopUp(NotificationOut):
+    """One to show now, here. Nobody else is asked to show it, unless the person wants it everywhere."""
+
+    banner: bool
+    sound: bool
+
+
 class Pulse(BaseModel):
-    """What the app polls for: enough to update the bell and pop up what is new."""
+    """What the app asks for when the live channel says that something changed: enough to update the
+    bell and pop up what is new."""
 
     unread: int
-    latest: list[NotificationOut]
-    """Notifications newer than ``after``, newest first (at most 10)."""
+    pop_up: list[PopUp]
+    """Oldest first (at most 10)."""
+    settled: list[uuid.UUID]
+    """What popped up lately and needs nobody any more: a system notification of it can go."""
     cursor: uuid.UUID | None
-    """The newest notification's ID, to pass as ``after`` next time."""
+    """The newest notification's ID."""
     announcements: list[AnnouncementOut]
     """Announcements in effect for this member, pinned first, then newest first."""

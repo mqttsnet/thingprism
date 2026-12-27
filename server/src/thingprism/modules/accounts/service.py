@@ -813,6 +813,7 @@ def remove(session: Session, row: Account) -> None:
             {"provider": row.provider, "account_id": str(row.id)},
             None,
         )
+    notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
     session.delete(row)
     session.flush()
 

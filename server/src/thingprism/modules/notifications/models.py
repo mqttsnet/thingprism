@@ -76,12 +76,15 @@ class NotificationEvent(Timestamped, Base):
     link: Mapped[str] = mapped_column(String(300), default="")
     """A path inside the web app, such as ``/w/<id>/accounts``."""
     ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    matter: Mapped[str | None] = mapped_column(String(80))
+    """See ``Notification.matter``. Settled before the mail goes out, it is not mailed."""
     mail_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("outbound_mail.id", ondelete="SET NULL"))
     """Set once the event is in a mail; ``None`` while it waits."""
 
 
 class NotificationPreference(Timestamped, Base):
-    """What a member turned off, per channel. Everything is on until they do; the inbox always is."""
+    """How a member wants to hear of things; the inbox always has them. Only what they changed is kept, so
+    that a better default reaches everybody else."""
 
     __tablename__ = "notification_preferences"
 
@@ -91,8 +94,12 @@ class NotificationPreference(Timestamped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     muted: Mapped[list[Any]] = mapped_column(JSON, default=list)
     """Categories not sent by mail."""
-    muted_push: Mapped[list[Any]] = mapped_column(JSON, default=list)
-    """Categories that do not pop up (in the page, as a system notification, later on phones)."""
+    choices: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    """Category -> ``{"banner": bool, "sound": bool}``, only what differs from ``choices``' defaults."""
+    quiet_in_front: Mapped[bool] = mapped_column(default=True)
+    """Nothing pops up about a window they are looking at."""
+    everywhere: Mapped[bool] = mapped_column(default=False)
+    """On every computer, not only on the one in use."""
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -104,6 +111,7 @@ class Notification(Timestamped, Base):
     __table_args__ = (
         Index("ix_notifications_workspace_id_user_id_id", "workspace_id", "user_id", "id"),
         Index("ix_notifications_workspace_id_user_id_read_at", "workspace_id", "user_id", "read_at"),
+        Index("ix_notifications_workspace_id_matter", "workspace_id", "matter"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -121,7 +129,31 @@ class Notification(Timestamped, Base):
     link: Mapped[str] = mapped_column(String(300), default="")
     """A path inside the web app, such as ``/w/<id>/accounts``."""
     ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    matter: Mapped[str | None] = mapped_column(String(80))
+    """What it is about, under the id of its to-do (``proxy:<id>``). Until that is settled nobody is told
+    of it again."""
+    settled_at: Mapped[datetime | None]
+    shown_at: Mapped[datetime | None]
+    """When it popped up somewhere, or was seen without that: one person is disturbed once."""
     read_at: Mapped[datetime | None]
+
+
+class NotificationPlace(Base):
+    """A browser or desktop app of a person that has ThingPrism open, or had until lately: where they are
+    now, and since when they are nowhere."""
+
+    __tablename__ = "notification_places"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    place_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    """Made and kept by the browser or app."""
+    kind: Mapped[str] = mapped_column(String(8))
+    """``desktop``, ``browser`` or ``phone``."""
+    able: Mapped[bool]
+    """It can show something now: a system notification, or a card because the page is in front."""
+    seen_at: Mapped[datetime]
+    active_at: Mapped[datetime]
+    """When the person last touched it."""
 
 
 class Announcement(Timestamped, Base):

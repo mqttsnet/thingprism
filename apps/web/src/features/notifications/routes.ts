@@ -11,7 +11,7 @@ const routes: RouteRecordRaw[] = [
     path: 'notifications',
     name: 'settings-notifications',
     component: () => import('./pages/NotificationsPage.vue'),
-    meta: { settings: { group: 'app', label: 'notifications.title', icon: 'bell', order: 20 } },
+    meta: { settings: { group: 'app', label: 'notifications.title', icon: 'bell', order: 20, ownHeading: true } },
   },
   {
     path: 'mail',

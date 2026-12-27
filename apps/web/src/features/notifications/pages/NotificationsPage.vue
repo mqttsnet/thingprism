@@ -1,264 +1,132 @@
 <script setup lang="ts">
-import { IconDeviceDesktop, IconDeviceMobile } from '@tabler/icons-vue'
 import { useQueryClient } from '@tanstack/vue-query'
-import { NAlert, NButton, NCard, NSwitch, NTag, useMessage } from 'naive-ui'
-import { computed, onMounted, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { computed } from 'vue'
 
-import { useWorkspace } from '@/app/useWorkspace'
-import { errorText } from '@/shared/api/client'
+import { useVendors } from '@/features/accounts/vendors'
+import { attempt } from '@/shared/api/attempt'
+import { useWorkspaceId } from '@/shared/api/workspace'
+import { listText, t } from '@/shared/i18n/text'
 import { systemNotifications } from '@/shared/native/notifications'
-import { currentShell, operatingSystem } from '@/shared/native/platform'
+import { currentShell } from '@/shared/native/platform'
+import AsyncState from '@/shared/ui/AsyncState.vue'
+import PageHead from '@/shared/ui/PageHead.vue'
+import Segmented from '@/shared/ui/Segmented.vue'
+import SettingRow from '@/shared/ui/SettingRow.vue'
+import { toastDone, toastError } from '@/shared/ui/toast'
+import UiButton from '@/shared/ui/UiButton.vue'
+import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { savePreferences, savePushPreferences, usePreferences, type Category } from '../api'
+import { savePreferences, usePreferences, type Category, type CategoryPreference, type NotificationPreferences, type PreferencesUpdate } from '../api'
+import KindRows from '../components/KindRows.vue'
+import SystemPermission from '../components/SystemPermission.vue'
 import { useDeviceNotifications } from '../device'
-import { categoryText } from '../texts'
 
-/**
- * What this member hears about, and how: every notification lands in the inbox; per category they
- * choose whether it pops up (a message in the page, a system notification in the background) and
- * whether it is mailed. System notifications are switched on per device.
- */
-const { workspaceId, isAdmin } = useWorkspace()
-const message = useMessage()
-const { t, te } = useI18n()
-const queryClient = useQueryClient()
-const prefs = usePreferences(workspaceId)
+/** 通知: whether the system lets us, what pops up and with a sound, and how little it should disturb. */
+const workspaceId = useWorkspaceId()
+const client = useQueryClient()
+const preferences = usePreferences(workspaceId)
 const device = useDeviceNotifications()
-const saving = ref<string | null>(null)
+const { providers } = useVendors()
 
-const desktop = currentShell() === 'desktop'
-const mobile = currentShell() === 'mobile'
-const os = operatingSystem()
-const origin = globalThis.location?.origin ?? ''
-/** Where this system keeps its notification settings, for "change it in …". */
-const systemSettings = computed(() => t(`notifications.device.places.${os}`))
-const categories = computed(() =>
-  (prefs.data.value?.categories ?? []).map((c) => ({ ...c, ...categoryText({ t, te }, c) })),
-)
+/** What happens to windows, accounts and proxies; everything else is about the team and the server. */
+const DAILY: readonly Category[] = ['waiting', 'finished', 'quota_low', 'quota_back', 'account_switched', 'sign_in_needed', 'proxy_problem', 'computer_lost']
 
-onMounted(() => device.check())
-
-const deviceState = computed(() => {
-  if (device.support === 'unsupported') return 'unsupported'
-  if (device.support === 'insecure') return 'insecure'
-  if (device.permission === 'denied') return 'denied'
-  if (device.permission === 'default') return 'ask'
-  return 'granted'
-})
-
-async function allow() {
-  const result = await device.request()
-  if (result === 'granted') message.success(t('notifications.device.allowed'))
-  else if (result === 'denied') message.warning(t('notifications.device.denied'))
-  else if (desktop) message.error(t('notifications.device.desktopTooOld'))
+/** Not every official tool says what it is doing: name those that do. */
+function hintOf(kind: CategoryPreference): string {
+  const about = t(`notifications.categories.${kind.key}.description`)
+  if (kind.key !== 'waiting' && kind.key !== 'finished') return about
+  const tools = providers.value.filter((p) => p.supports.includes(kind.key)).map((p) => p.name)
+  return tools.length ? t('notifications.settings.onlyFrom', { about, tools: listText(tools) }) : about
 }
+const kinds = computed(() => (preferences.data.value?.categories ?? []).map((kind) => ({ ...kind, hint: hintOf(kind) })))
+const daily = computed(() => DAILY.flatMap((key) => kinds.value.filter((kind) => kind.key === key)))
+const others = computed(() => kinds.value.filter((kind) => !DAILY.includes(kind.key)))
+const mail = computed(() => preferences.data.value?.mail_enabled ?? false)
 
-function test() {
-  const shown = systemNotifications.show({
-    title: t('notifications.device.testTitle'),
-    body: t('notifications.device.testBody'),
-    tag: 'thingprism-test',
-  })
-  if (!shown) message.error(t('notifications.device.testFailed'))
-  else if (desktop || os === 'mac') message.info(t('notifications.device.testCheck', { place: systemSettings.value }))
-}
+const key = () => ['notification-preferences', workspaceId.value]
 
-async function toggle(key: Category, channel: 'push' | 'email', enabled: boolean) {
-  const current = prefs.data.value
-  if (!current) return
-  const muted = current.categories
-    .filter((c) => c.channels.includes(channel))
-    .filter((c) => (c.key === key ? !enabled : !c[channel]))
-    .map((c) => c.key)
-  saving.value = `${key}:${channel}`
-  try {
-    const saved = channel === 'push' ? await savePushPreferences(workspaceId.value, muted) : await savePreferences(workspaceId.value, muted)
-    queryClient.setQueryData(['notification-preferences', workspaceId.value], saved)
-  } catch (error) {
-    message.error(errorText(error, t('notifications.channels.notSaved')))
-  } finally {
-    saving.value = null
+/** The switch moves at once and goes back when the server did not take it. */
+async function save(change: PreferencesUpdate) {
+  await client.cancelQueries({ queryKey: key() })
+  const before = client.getQueryData<NotificationPreferences>(key())
+  if (before) {
+    const { categories = [], ...rest } = change
+    client.setQueryData<NotificationPreferences>(key(), {
+      ...before,
+      ...(rest as Partial<NotificationPreferences>),
+      categories: before.categories.map((c) => ({ ...c, ...(categories.find((n) => n.key === c.key) as Partial<CategoryPreference> | undefined) })),
+    })
   }
+  const saved = await attempt(savePreferences(workspaceId.value, change), t('notifications.settings.notSaved'))
+  client.setQueryData(key(), saved?.value ?? before)
+}
+
+const choose = (kind: Category, way: 'banner' | 'sound' | 'email', on: boolean) => save({ categories: [{ key: kind, [way]: on }] })
+const places = computed(() => [
+  { value: 'one', label: t('notifications.settings.onInUse') },
+  { value: 'all', label: t('notifications.settings.onAll') },
+])
+
+const canTry = computed(() => device.support === 'supported' && device.permission !== 'refused' && currentShell() !== 'mobile')
+
+async function tryOne() {
+  if ((await device.check()) === 'default') await device.request()
+  const sent = await systemNotifications.show({
+    id: 'test',
+    title: t('notifications.settings.testTitle'),
+    body: t('notifications.settings.testBody'),
+    sound: true,
+    link: '/w/-/settings/notifications',
+  })
+  if (sent) toastDone(t('notifications.settings.testSent'))
+  else toastError(t('notifications.settings.testFailed'))
 }
 </script>
 
 <template>
-  <div class="notifications">
-    <NCard :title="t('notifications.device.title')" size="small" data-testid="device-notifications">
-      <template #header-extra>
-        <NTag size="small" :bordered="false" type="info">
-          <template #icon><component :is="mobile ? IconDeviceMobile : IconDeviceDesktop" :size="14" /></template>
-          {{ t(`notifications.device.${desktop ? 'desktop' : mobile ? 'mobile' : 'browser'}`) }}
-        </NTag>
-      </template>
-      <p class="tp-muted intro">
-        {{ mobile ? t('notifications.device.introMobile') : desktop && os === 'mac' ? t('notifications.device.introMac') : t('notifications.device.intro') }}
-      </p>
+  <PageHead :title="t('notifications.title')">
+    <UiButton v-if="canTry" icon="bell" data-testid="notifications-test" @click="tryOne">{{ t('notifications.settings.test') }}</UiButton>
+  </PageHead>
+  <div class="tp-scroll">
+    <div class="page">
+      <SystemPermission />
+      <AsyncState :query="preferences" :what="t('notifications.settings.what')">
+        <KindRows :kinds="daily" :mail="mail" @change="choose" />
 
-      <!-- The phone apps say what they do in the intro; the browser advice does not apply to them. -->
-      <template v-if="mobile" />
-      <NAlert v-else-if="deviceState === 'unsupported'" type="default" :bordered="false">
-        {{ t('notifications.device.unsupported') }}
-      </NAlert>
-      <NAlert v-else-if="deviceState === 'insecure'" type="warning" :bordered="false">
-        <i18n-t keypath="notifications.device.insecure" scope="global">
-          <template #origin><code>{{ origin }}</code></template>
-        </i18n-t>
-      </NAlert>
-      <NAlert v-else-if="deviceState === 'denied'" type="warning" :bordered="false">
-        {{ desktop ? t('notifications.device.deniedDesktop', { place: systemSettings }) : t('notifications.device.deniedBrowser') }}
-      </NAlert>
-      <div v-else-if="deviceState === 'ask'" class="row">
-        <div>
-          <strong>{{ t('notifications.device.allow') }}</strong>
-          <span class="tp-muted small">{{ desktop ? t('notifications.device.allowDesktop') : t('notifications.device.allowBrowser') }}</span>
-        </div>
-        <NButton type="primary" data-testid="device-allow" @click="allow">{{ t('notifications.device.allowButton') }}</NButton>
-      </div>
-      <template v-else>
-        <div class="row">
-          <div>
-            <strong>{{ t('notifications.device.use') }}</strong>
-            <span class="tp-muted small">
-              {{
-                desktop
-                  ? t('notifications.device.useHintDesktop', { place: systemSettings })
-                  : t('notifications.device.useHintBrowser', { place: t('notifications.device.places.other') })
-              }}
-            </span>
-          </div>
-          <NSwitch :value="device.enabled" :aria-label="t('notifications.device.use')" data-testid="device-switch" @update:value="device.setEnabled" />
-        </div>
-        <div class="row">
-          <div>
-            <strong>{{ t('notifications.device.test') }}</strong>
-            <span class="tp-muted small">{{ t('notifications.device.testHint') }}</span>
-          </div>
-          <NButton secondary data-testid="device-test" @click="test">{{ t('notifications.device.testButton') }}</NButton>
-        </div>
-      </template>
-    </NCard>
+        <h2 class="tp-heading">{{ t('notifications.settings.quiet') }}</h2>
+        <SettingRow :title="t('notifications.settings.inFront')" :description="t('notifications.settings.inFrontHint')" icon="eye">
+          <UiSwitch
+            :model-value="preferences.data.value!.quiet_in_front"
+            :label="t('notifications.settings.inFront')"
+            @update:model-value="(on) => save({ quiet_in_front: on })"
+          />
+        </SettingRow>
+        <SettingRow :title="t('notifications.settings.focus')" :description="t('notifications.settings.focusHint')" icon="moon" />
+        <SettingRow :title="t('notifications.settings.where')" icon="pc">
+          <Segmented
+            :model-value="preferences.data.value!.everywhere ? 'all' : 'one'"
+            :options="places"
+            :label="t('notifications.settings.where')"
+            @update:model-value="(value) => save({ everywhere: value === 'all' })"
+          />
+        </SettingRow>
 
-    <NCard :title="t('notifications.channels.title')" size="small" data-testid="notification-preferences">
-      <template v-if="prefs.data.value">
-        <i18n-t keypath="notifications.channels.intro" tag="p" class="tp-muted intro" scope="global">
-          <template #email><strong>{{ prefs.data.value.email }}</strong></template>
-        </i18n-t>
-        <NAlert v-if="!prefs.data.value.mail_enabled" type="info" :bordered="false" class="alert">
-          {{ t('notifications.channels.noMail') }}
-          <RouterLink v-if="isAdmin" :to="{ name: 'settings-mail', params: { workspaceId } }">
-            {{ t('notifications.channels.setUpMail') }}
-          </RouterLink>
-          <template v-else>{{ t('notifications.channels.askAdmin') }}</template>
-        </NAlert>
-        <table class="matrix">
-          <thead>
-            <tr>
-              <th scope="col">{{ t('notifications.channels.category') }}</th>
-              <th scope="col">{{ t('notifications.channels.push') }}</th>
-              <th scope="col">{{ t('notifications.channels.email') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in categories" :key="c.key" data-testid="notification-category" :data-key="c.key">
-              <th scope="row">
-                <strong>{{ c.label }}</strong>
-                <span class="tp-muted small">{{ c.description }}</span>
-              </th>
-              <td>
-                <NSwitch
-                  v-if="c.channels.includes('push')"
-                  :value="c.push"
-                  :loading="saving === `${c.key}:push`"
-                  :aria-label="`${c.label} · ${t('notifications.channels.push')}`"
-                  @update:value="(v: boolean) => toggle(c.key, 'push', v)"
-                />
-                <span v-else class="tp-muted">—</span>
-              </td>
-              <td>
-                <NSwitch
-                  v-if="c.channels.includes('email')"
-                  :value="c.email"
-                  :loading="saving === `${c.key}:email`"
-                  :aria-label="`${c.label} · ${t('notifications.channels.email')}`"
-                  @update:value="(v: boolean) => toggle(c.key, 'email', v)"
-                />
-                <span v-else class="tp-muted" :title="t('notifications.channels.noEmail')">—</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </template>
-    </NCard>
+        <template v-if="others.length">
+          <h2 class="tp-heading">{{ t('notifications.settings.others') }}</h2>
+          <KindRows :kinds="others" :mail="mail" @change="choose" />
+        </template>
+      </AsyncState>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.notifications {
-  display: grid;
-  gap: 16px;
+.page {
+  max-width: 660px;
+  padding: 8px 6px 24px 4px;
 }
 
-.intro {
-  margin: 0 0 12px;
-  font-size: 13px;
-}
-
-.alert {
-  margin-bottom: 12px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 0;
-  border-top: 1px solid var(--tp-border);
-}
-
-.row div,
-.matrix th[scope='row'] {
-  display: grid;
-  gap: 2px;
-}
-
-.small {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.matrix {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.matrix th,
-.matrix td {
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--tp-border);
-  text-align: left;
-}
-
-.matrix thead th {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--tp-text-muted);
-}
-
-.matrix td,
-.matrix thead th:not(:first-child) {
-  width: 88px;
-  text-align: center;
-}
-
-.matrix tbody tr:last-child th,
-.matrix tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-code {
-  font-size: 12px;
+h2 {
+  margin: 24px 0 4px;
 }
 </style>

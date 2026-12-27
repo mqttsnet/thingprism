@@ -1,26 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { systemNotifications } from './notifications'
+import { systemNotifications, type NoticeClick } from './notifications'
 import { currentShell } from './platform'
 
 class FakeNotification {
   static permission: NotificationPermission = 'default'
   static requestPermission = vi.fn(async () => 'granted' as NotificationPermission)
-  static shown: { title: string; options?: NotificationOptions }[] = []
+  static shown: FakeNotification[] = []
   onclick: (() => void) | null = null
+  onclose: (() => void) | null = null
+  closed = false
   constructor(
     readonly title: string,
     readonly options?: NotificationOptions,
   ) {
-    FakeNotification.shown.push({ title, options })
+    FakeNotification.shown.push(this)
   }
-  close() {}
+  close() {
+    this.closed = true
+    this.onclose?.()
+  }
 }
 
-function install(secure: boolean, desktop = false) {
+function install(secure: boolean) {
   vi.stubGlobal('Notification', FakeNotification)
   vi.stubGlobal('isSecureContext', secure)
-  if (desktop) vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn(async () => null) })
+}
+
+function desktop(answers: Record<string, unknown>) {
+  const invoke = vi.fn(async (command: string) => {
+    if (!(command in answers)) throw new Error(`${command} not allowed`)
+    return answers[command]
+  })
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
+  return invoke
 }
 
 describe('system notifications', () => {
@@ -38,32 +51,77 @@ describe('system notifications', () => {
     expect(systemNotifications.support()).toBe('supported')
   })
 
-  it('go out only once allowed', async () => {
+  it('go out only once allowed, silent unless a sound is wanted', async () => {
     install(true)
-    expect(systemNotifications.show({ title: '发布失败' })).toBe(false)
+    expect(await systemNotifications.show({ id: 'n0', title: '代理连不上' })).toBe(false)
 
-    FakeNotification.permission = 'granted'
     expect(await systemNotifications.request()).toBe('granted')
-    expect(systemNotifications.show({ title: '发布失败', body: '小红书 · 登录已失效', tag: 'n1' })).toBe(true)
+    FakeNotification.permission = 'granted'
+    expect(await systemNotifications.show({ id: 'n1', title: '代理连不上', body: '2 个账号已暂停' })).toBe(true)
+    expect(await systemNotifications.show({ id: 'n2', title: '等你批准', sound: true })).toBe(true)
 
-    expect(FakeNotification.shown).toEqual([
-      { title: '发布失败', options: { body: '小红书 · 登录已失效', tag: 'n1', icon: '/favicon.svg' } },
+    expect(FakeNotification.shown.map((n) => [n.title, n.options])).toEqual([
+      ['代理连不上', { body: '2 个账号已暂停', tag: 'n1', icon: '/favicon.svg', silent: true }],
+      ['等你批准', { body: '', tag: 'n2', icon: '/favicon.svg', silent: false }],
     ])
   })
 
-  it('use the system in the desktop app, whatever the page address', async () => {
-    install(false, true)
+  it('are taken back, and say what was clicked', async () => {
+    install(true)
     FakeNotification.permission = 'granted'
+    vi.stubGlobal('focus', vi.fn())
+    const clicks: NoticeClick[] = []
+    const stop = systemNotifications.onClick((click) => clicks.push(click))
+    await systemNotifications.show({ id: 'n1', title: '一', link: '/w/1/proxies' })
+    await systemNotifications.show({ id: 'n2', title: '二' })
+    systemNotifications.close(['n2', 'unknown'])
+    expect(FakeNotification.shown.map((n) => n.closed)).toEqual([false, true])
+    FakeNotification.shown[0]!.onclick?.()
+    expect(clicks).toEqual([{ id: 'n1', link: '/w/1/proxies' }])
+    stop()
+    FakeNotification.shown[0]!.onclick?.()
+    expect(clicks).toHaveLength(1)
+  })
 
-    expect(currentShell()).toBe('desktop')
+  it('go through the shell in the desktop app, whatever the page address', async () => {
+    install(false)
+    const answers: Record<string, unknown> = {
+      notice_permission: 'granted',
+      notice_show: null,
+      notice_close: null,
+      notice_clicked: { id: 'n0', link: '/w/1/accounts' },
+      'plugin:window|set_badge_count': null,
+    }
+    const invoke = desktop(answers)
     expect(systemNotifications.support()).toBe('supported')
-    systemNotifications.show({ title: '账号需要重新登录', tag: 'n2' })
+    expect(await systemNotifications.show({ id: 'n1', title: '等你批准', sound: true, link: '/w/1/work' })).toBe(true)
+    expect(invoke).toHaveBeenCalledWith('notice_show', { notice: { id: 'n1', title: '等你批准', body: '', sound: true, link: '/w/1/work' } })
+    expect(FakeNotification.shown).toEqual([])
+    systemNotifications.close(['n1'])
+    expect(invoke).toHaveBeenCalledWith('notice_close', { ids: ['n1'] })
     await systemNotifications.setBadge(3)
+    expect(invoke).toHaveBeenCalledWith('plugin:window|set_badge_count', { label: 'main', value: 3 })
 
-    // The desktop plugin takes only what it understands: no tag or icon.
-    expect(FakeNotification.shown).toEqual([{ title: '账号需要重新登录', options: { body: undefined } }])
-    const tauri = (globalThis as unknown as { __TAURI_INTERNALS__: { invoke: ReturnType<typeof vi.fn> } }).__TAURI_INTERNALS__
-    expect(tauri.invoke).toHaveBeenCalledWith('plugin:window|set_badge_count', { label: 'main', value: 3 })
+    // One click started the app, the next comes while it runs.
+    const clicks: string[] = []
+    const stop = systemNotifications.onClick((click) => clicks.push(click.link))
+    await vi.waitFor(() => expect(clicks).toEqual(['/w/1/accounts']))
+    answers.notice_clicked = { id: 'n1', link: '/w/1/work' }
+    dispatchEvent(new Event('thingprism:notice'))
+    await vi.waitFor(() => expect(clicks).toEqual(['/w/1/accounts', '/w/1/work']))
+    answers.notice_clicked = null // another page took it
+    dispatchEvent(new Event('thingprism:notice'))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(clicks).toHaveLength(2)
+    stop()
+  })
+
+  it('say when the system refuses this copy of the app', async () => {
+    desktop({ notice_permission: 'refused' })
+    expect(await systemNotifications.permission()).toBe('refused')
+    expect(await systemNotifications.show({ id: 'n', title: 'x' })).toBe(false)
+    desktop({}) // a shell without these commands
+    expect(await systemNotifications.permission()).toBe('default')
   })
 
   it('are not offered in the phone apps yet, even where the web view has the API', async () => {
@@ -73,7 +131,7 @@ describe('system notifications', () => {
 
     expect(currentShell()).toBe('mobile')
     expect(systemNotifications.support()).toBe('unsupported')
-    expect(systemNotifications.permission()).toBe('default')
+    expect(await systemNotifications.permission()).toBe('default')
     expect(await systemNotifications.request()).toBe('default')
   })
 })

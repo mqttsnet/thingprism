@@ -1268,6 +1268,25 @@
     ],
     "text": "最早 {at} 恢复"
   },
+  "note_exported": {
+    "params": [
+      "count",
+      "name"
+    ],
+    "text": "{name} 导出了 {count} 个账号"
+  },
+  "note_exported_keys": {
+    "params": [
+      "accounts"
+    ],
+    "text": "{accounts}。文件里有 API Key"
+  },
+  "note_exported_names": {
+    "params": [
+      "accounts"
+    ],
+    "text": "{accounts}"
+  },
   "note_limit_near": {
     "params": [
       "percent"

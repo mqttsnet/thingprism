@@ -60,7 +60,7 @@ def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
         return []
     computers = {d.id: d for d in devices.listing(session, ctx)}
     found = []
-    for window in sorted(rows, key=lambda w: w.last_used_at or w.created_at):
+    for window in sorted(rows, key=lambda w: w.state_since or w.created_at):
         computer = computers.get(window.device_id) if window.device_id else None
         elsewhere = computer.name if computer is not None and not computer.is_this else None
         found.append(
@@ -77,7 +77,7 @@ def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
                 ),
                 provider=window.provider,
                 action="approve" if elsewhere is None else "look",
-                since=window.last_used_at,
+                since=window.state_since,
             )
         )
     return found
@@ -87,7 +87,7 @@ def _switches(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[T
     asked = [(p, p.suggestion) for p in pools.list_pools(session, ctx) if p.suggestion is not None]
     if not asked:
         return []
-    names = accounts.names(session, ctx.workspace_id)
+    names = accounts.names(session, ctx)
     return [
         TodoOut(
             id=f"switch:{pool.id}",

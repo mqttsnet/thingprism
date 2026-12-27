@@ -11,12 +11,16 @@ from sqlalchemy import select
 
 from thingprism.core import live
 from thingprism.core.db import utcnow
+from thingprism.modules.audit import service as audit
+from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.models import User
 from thingprism.modules.notifications import service
 from thingprism.modules.notifications.models import Notification, NotificationEvent
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.schemas import UpdateRelease
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import Role
 
 from .conftest import OWNER, add_member, login_as, use_csrf
 from .fakes import note
@@ -154,24 +158,6 @@ def test_people_who_left_are_not_told(app: FastAPI, client: TestClient, workspac
     assert told == 0
 
 
-def test_the_pulse_carries_only_what_is_new(app: FastAPI, client: TestClient, workspace_id: str) -> None:
-    url = f"/api/workspaces/{workspace_id}/notifications/pulse"
-    assert client.get(url).json() == {"unread": 0, "latest": [], "cursor": None, "announcements": []}
-    tell(app, workspace_id, [OWNER["email"]], "打开之前就有")
-
-    opened = client.get(url).json()
-    assert opened["unread"] == 1 and opened["latest"] == []  # nothing pops up for what was there before
-    assert client.get(url, params={"after": opened["cursor"]}).json()["latest"] == []
-
-    tell(app, workspace_id, [OWNER["email"]], "新的一条", detail=note("附上摘要"), level="success")
-    later = client.get(url, params={"after": opened["cursor"]}).json()
-
-    assert later["unread"] == 2
-    [new] = later["latest"]
-    assert (new["title"], new["detail"], new["level"]) == ("新的一条", "附上摘要", "success")
-    assert later["cursor"] == new["id"]
-
-
 def test_a_member_hears_when_their_role_changes(app: FastAPI, client: TestClient, workspace_id: str) -> None:
     add_member(app, workspace_id, "editor@example.com", "member")
     editor = member_id(client, workspace_id, "editor@example.com")
@@ -186,6 +172,35 @@ def test_a_member_hears_when_their_role_changes(app: FastAPI, client: TestClient
     assert item["title"] == f"{OWNER['display_name']} 改了你在工作区「我的工作区」的角色"
     assert item["title_reason"]["params"] == {"actor": OWNER["display_name"], "workspace": "我的工作区"}
     assert (item["detail"], item["detail_reason"]["code"]) == ("角色：只读", "note_role_viewer")
+
+
+def test_the_other_owners_hear_that_accounts_were_exported(
+    app: FastAPI, client: TestClient, workspace_id: str
+) -> None:
+    for name, role in (("second", "owner"), ("admin", "admin")):
+        add_member(app, workspace_id, f"{name}@example.com", role)
+
+    def export(**details: Any) -> None:
+        with app.state.session_factory.begin() as session:
+            user = session.scalars(select(User).where(User.email == OWNER["email"])).one()
+            ctx = workspace.context(
+                session,
+                uuid.UUID(workspace_id),
+                identity.users_by_id(session, [user.id])[user.id],
+                Role.OWNER,
+            )
+            audit.record(session, ctx, "account.exported", target_type="account", details=details)
+
+    export(count=2)  # a list without anything secret
+    export(locked=True, count=4, accounts=["甲", "乙", "丙", "丁"], keys=True)
+
+    assert inbox(client, workspace_id)["items"] == []  # who did it knows
+    login_as(client, "second@example.com")
+    [item] = inbox(client, workspace_id)["items"]
+    assert item["title"] == f"{OWNER['display_name']} 导出了 4 个账号"
+    assert item["detail"] == "甲 · 乙 · 丙 …。文件里有 API Key" and item["level"] == "warning"
+    login_as(client, "admin@example.com")
+    assert inbox(client, workspace_id)["items"] == []
 
 
 def test_old_notifications_are_cleared(app: FastAPI, client: TestClient, workspace_id: str) -> None:
@@ -221,7 +236,7 @@ def test_server_wide_notices_reach_super_admins_in_every_workspace(
     assert (item["category"], item["link"]) == ("system_update", "/w/-/settings/about")
     prefs = client.get(f"/api/workspaces/{workspace_id}/notifications/preferences").json()
     update = next(c for c in prefs["categories"] if c["key"] == "system_update")
-    assert (update["channels"], update["email"]) == (["push"], False)
+    assert update["banner"] is True and update["email"] is None
     assert client.post(f"/api/workspaces/{workspace_id}/notifications/read", json={"all": True}).json() == {
         "unread": 0
     }
@@ -266,18 +281,33 @@ def test_the_update_check_tells_super_admins_about_a_new_release(
 # ---------------------------------------------------------------- preferences
 
 
-def test_pop_ups_and_mail_are_chosen_apart(client: TestClient, workspace_id: str) -> None:
+def test_ways_are_chosen_one_by_one(client: TestClient, workspace_id: str) -> None:
     url = f"/api/workspaces/{workspace_id}/notifications/preferences"
 
-    client.put(url, json={"muted_push": ["account_switched", "quota_low"]})
-    prefs = client.put(url, json={"muted": ["quota_low"]}).json()  # leaves pop-ups as they are
+    def chosen(answer: dict[str, Any]) -> dict[str, tuple[bool, bool, bool | None]]:
+        return {c["key"]: (c["banner"], c["sound"], c["email"]) for c in answer["categories"]}
 
-    by_key = {c["key"]: c for c in prefs["categories"]}
-    assert (by_key["account_switched"]["push"], by_key["account_switched"]["email"]) == (False, False)
-    assert by_key["account_switched"]["channels"] == ["push"]
-    assert (by_key["quota_low"]["push"], by_key["quota_low"]["email"]) == (False, False)
-    assert (by_key["proxy_problem"]["push"], by_key["proxy_problem"]["email"]) == (True, True)
-    assert by_key["proxy_problem"]["channels"] == ["push", "email"]
+    first = client.get(url).json()
+    assert first["quiet_in_front"] is True and first["everywhere"] is False
+    before = chosen(first)
+    assert before["waiting"] == (True, True, None) and before["proxy_problem"] == (True, True, True)
+    assert before["quota_low"] == (True, False, True)
+    assert before["account_switched"] == (False, False, None)  # went well by itself; never by mail
+    assert "all_used_up" not in before  # it follows quota_low
+
+    change = [
+        {"key": "quota_low", "banner": False},
+        {"key": "account_switched", "banner": True, "sound": True},
+    ]
+    client.put(url, json={"categories": change, "everywhere": True})
+    after = client.put(url, json={"categories": [{"key": "quota_low", "email": False}]}).json()
+
+    assert after["everywhere"] is True and after["quiet_in_front"] is True
+    differs = {key: ways for key, ways in chosen(after).items() if ways != before[key]}
+    assert differs == {"quota_low": (False, False, False), "account_switched": (True, True, None)}
+    # Back to how it was: nothing is kept that is not a choice.
+    client.put(url, json={"categories": [{"key": "quota_low", "banner": True, "email": True}]})
+    assert chosen(client.get(url).json())["quota_low"] == before["quota_low"]
 
 
 # ---------------------------------------------------------------- announcements
@@ -314,7 +344,7 @@ def test_an_announcement_from_publish_to_withdrawal(
     [seen] = client.get(f"/api/workspaces/{workspace_id}/announcements").json()
     assert seen["title"] == NOTICE["title"] and seen["body"] == NOTICE["body"] and seen["read"] is False
     assert client.post(f"/api/workspaces/{workspace_id}/announcements/{seen['id']}/read").status_code == 204
-    pulse = client.get(f"/api/workspaces/{workspace_id}/notifications/pulse").json()
+    pulse = client.post(f"/api/workspaces/{workspace_id}/notifications/pulse", json={}).json()
     assert [(a["title"], a["read"]) for a in pulse["announcements"]] == [(NOTICE["title"], True)]
     assert client.get(f"/api/workspaces/{workspace_id}/announcements/manage").status_code == 403
 

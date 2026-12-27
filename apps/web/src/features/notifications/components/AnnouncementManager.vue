@@ -49,7 +49,7 @@ import { audienceText } from '../texts'
  */
 const props = defineProps<{ scope: AnnouncementScope; workspaceId: string }>()
 const message = useMessage()
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
 const dialog = useDialog()
 const queryClient = useQueryClient()
 const route = useRoute()
@@ -114,7 +114,7 @@ function meta(item: ManagedAnnouncement): string {
   const when = formatDateTimeIn(locale.value, item.starts_at)
   const until = item.ends_at ? t('notifications.until', { time: formatDateTimeIn(locale.value, item.ends_at) }) : ''
   return [
-    audienceText({ t, te }, item, memberNames.value),
+    audienceText({ t }, item, memberNames.value),
     item.author_name,
     until ? `${when} ${until}` : when,
     t('notifications.manager.readCount', { count: item.read_count }),

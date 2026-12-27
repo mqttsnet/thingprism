@@ -44,6 +44,9 @@ QUALITY_AGAIN = timedelta(hours=1)
 QUALITY_PAUSE = timedelta(hours=6)
 """After the daily limit was reached: no question about any address."""
 TELL_AGAIN = timedelta(hours=12)
+"""About an address with a poor reputation, which does not change by the hour."""
+FLAPPING = timedelta(hours=1)
+"""A proxy that comes and goes is told about once in this time; it stands in the to-dos anyway."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +123,8 @@ def record(session: Session, proxy_id: uuid.UUID, result: CheckResult, *, looked
     found = Exit(**asdict(result.exit)) if result.exit is not None else None
     verdict = judge(before, failed=result.error is not None, exit=found, hold=row.hold_on_country_change)
     showing.store(row, verdict.status)
+    if row.state == "ok":
+        _settle(session, row.workspace_id, row.id)
     row.checked_at = now
     row.latency_ms = result.latency_ms
     if result.error is not None:
@@ -176,7 +181,15 @@ def _tell(session: Session, row: Proxy, change: Change, country_before: str | No
     else:
         service.tell(session, row)
     if title is not None:
-        _notify(session, row, title, detail)
+        _notify(session, row, title, detail, matter=f"proxy:{row.id}", quiet_for=FLAPPING)
+
+
+@service.on_change
+def _settle(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> None:
+    """It works again, or its new exit was accepted: nobody has to do anything about it any more."""
+    row = session.get(Proxy, proxy_id)
+    if row is not None and row.state == "ok":
+        notifications.settle(session, workspace_id, f"proxy:{proxy_id}")
 
 
 def _accounts(session: Session, row: Proxy) -> int:
@@ -184,7 +197,15 @@ def _accounts(session: Session, row: Proxy) -> int:
     return users.count(session, row.workspace_id).get(row.id, 0) if users is not None else 0
 
 
-def _notify(session: Session, row: Proxy, title: Reason, detail: Reason | None) -> None:
+def _notify(
+    session: Session,
+    row: Proxy,
+    title: Reason,
+    detail: Reason | None,
+    *,
+    matter: str | None = None,
+    quiet_for: timedelta = TELL_AGAIN,
+) -> None:
     notifications.notify_admins(
         session,
         row.workspace_id,
@@ -194,7 +215,8 @@ def _notify(session: Session, row: Proxy, title: Reason, detail: Reason | None) 
         link=f"/w/{row.workspace_id}/proxies?id={row.id}",
         ref_id=row.id,
         level="warning",
-        quiet_for=TELL_AGAIN,
+        matter=matter,
+        quiet_for=quiet_for,
     )
 
 

@@ -2050,6 +2050,7 @@
           "computer_lost",
           "temporary_window",
           "member_limit",
+          "accounts_exported",
           "member_joined",
           "membership",
           "announcement",
@@ -2058,22 +2059,72 @@
         "title": "Category",
         "type": "string"
       },
+      "CategoryChoice": {
+        "description": "Only what is given changes.",
+        "properties": {
+          "banner": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "sound": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "CategoryChoice",
+        "type": "object"
+      },
       "CategoryPreference": {
         "properties": {
-          "channels": {
-            "items": {
-              "$ref": "#/components/schemas/NotificationChannel"
-            },
-            "title": "Channels",
-            "type": "array"
+          "banner": {
+            "title": "Banner",
+            "type": "boolean"
           },
           "description": {
             "title": "Description",
             "type": "string"
           },
           "email": {
-            "title": "Email",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "key": {
             "$ref": "#/components/schemas/Category"
@@ -2082,8 +2133,8 @@
             "title": "Label",
             "type": "string"
           },
-          "push": {
-            "title": "Push",
+          "sound": {
+            "title": "Sound",
             "type": "boolean"
           }
         },
@@ -2091,8 +2142,8 @@
           "key",
           "label",
           "description",
-          "channels",
-          "push",
+          "banner",
+          "sound",
           "email"
         ],
         "title": "CategoryPreference",
@@ -5903,15 +5954,6 @@
         "title": "NewWorkspaceIn",
         "type": "object"
       },
-      "NotificationChannel": {
-        "description": "How a notification reaches someone besides their inbox, which always gets it.",
-        "enum": [
-          "push",
-          "email"
-        ],
-        "title": "NotificationChannel",
-        "type": "string"
-      },
       "NotificationOut": {
         "properties": {
           "category": {
@@ -5955,6 +5997,17 @@
             "title": "Link",
             "type": "string"
           },
+          "matter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matter"
+          },
           "read": {
             "title": "Read",
             "type": "boolean"
@@ -5983,6 +6036,7 @@
           "detail",
           "detail_reason",
           "link",
+          "matter",
           "read",
           "created_at"
         ],
@@ -6028,15 +6082,25 @@
             "title": "Email",
             "type": "string"
           },
+          "everywhere": {
+            "title": "Everywhere",
+            "type": "boolean"
+          },
           "mail_enabled": {
             "title": "Mail Enabled",
+            "type": "boolean"
+          },
+          "quiet_in_front": {
+            "title": "Quiet In Front",
             "type": "boolean"
           }
         },
         "required": [
           "email",
           "mail_enabled",
-          "categories"
+          "categories",
+          "quiet_in_front",
+          "everywhere"
         ],
         "title": "NotificationPreferences",
         "type": "object"
@@ -6351,6 +6415,48 @@
           "account_id"
         ],
         "title": "PinIn",
+        "type": "object"
+      },
+      "PlaceIn": {
+        "description": "An open page or app, and whether somebody is there.",
+        "properties": {
+          "can_show": {
+            "title": "Can Show",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "idle_seconds": {
+            "maximum": 31536000.0,
+            "minimum": 0.0,
+            "title": "Idle Seconds",
+            "type": "integer"
+          },
+          "in_front": {
+            "title": "In Front",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "desktop",
+              "browser",
+              "phone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "idle_seconds",
+          "in_front",
+          "can_show"
+        ],
+        "title": "PlaceIn",
         "type": "object"
       },
       "PlatformRole": {
@@ -7038,37 +7144,138 @@
         "title": "PoolSuggestionOut",
         "type": "object"
       },
-      "PreferencesUpdate": {
+      "PopUp": {
+        "description": "One to show now, here. Nobody else is asked to show it, unless the person wants it everywhere.",
         "properties": {
-          "muted": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Category"
-                },
-                "maxItems": 15,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Muted"
+          "banner": {
+            "title": "Banner",
+            "type": "boolean"
           },
-          "muted_push": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "detail_reason": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/Category"
-                },
-                "maxItems": 15,
-                "type": "array"
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "info",
+              "success",
+              "warning",
+              "error"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "matter": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Muted Push"
+            "title": "Matter"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "sound": {
+            "title": "Sound",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "title_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "level",
+          "title",
+          "title_reason",
+          "detail",
+          "detail_reason",
+          "link",
+          "matter",
+          "read",
+          "created_at",
+          "banner",
+          "sound"
+        ],
+        "title": "PopUp",
+        "type": "object"
+      },
+      "PreferencesUpdate": {
+        "description": "Only what is given changes.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryChoice"
+            },
+            "maxItems": 16,
+            "title": "Categories",
+            "type": "array"
+          },
+          "everywhere": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everywhere"
+          },
+          "quiet_in_front": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet In Front"
           }
         },
         "title": "PreferencesUpdate",
@@ -8205,7 +8412,7 @@
         "type": "object"
       },
       "Pulse": {
-        "description": "What the app polls for: enough to update the bell and pop up what is new.",
+        "description": "What the app asks for when the live channel says that something changed: enough to update the\nbell and pop up what is new.",
         "properties": {
           "announcements": {
             "items": {
@@ -8226,11 +8433,19 @@
             ],
             "title": "Cursor"
           },
-          "latest": {
+          "pop_up": {
             "items": {
-              "$ref": "#/components/schemas/NotificationOut"
+              "$ref": "#/components/schemas/PopUp"
             },
-            "title": "Latest",
+            "title": "Pop Up",
+            "type": "array"
+          },
+          "settled": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Settled",
             "type": "array"
           },
           "unread": {
@@ -8240,11 +8455,40 @@
         },
         "required": [
           "unread",
-          "latest",
+          "pop_up",
+          "settled",
           "cursor",
           "announcements"
         ],
         "title": "Pulse",
+        "type": "object"
+      },
+      "PulseIn": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PulseIn",
         "type": "object"
       },
       "QualitySourceOut": {
@@ -33249,9 +33493,9 @@
       }
     },
     "/api/workspaces/{workspace_id}/notifications/pulse": {
-      "get": {
-        "description": "Polled by the app: unread count, notifications newer than ``after``, announcements in effect.",
-        "operationId": "getNotificationPulse",
+      "post": {
+        "description": "Say where I am, and hear what is new: unread count, what to pop up here, announcements in effect.\nAsked for when the live channel says so and once a minute.",
+        "operationId": "pulseNotifications",
         "parameters": [
           {
             "in": "path",
@@ -33262,25 +33506,18 @@
               "title": "Workspace Id",
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "after",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "After"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PulseIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -33383,7 +33620,7 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Get Notification Pulse",
+        "summary": "Pulse Notifications",
         "tags": [
           "notifications"
         ]
