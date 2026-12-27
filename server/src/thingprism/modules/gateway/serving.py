@@ -49,6 +49,8 @@ WRONG_KEYS = 20
 CLIENTS = 32
 AT_ONCE = 50
 """Requests of one application at the same time. More is a mistake, or meant to keep the others out."""
+AT_ONCE_PERSON = 100
+"""The same for all applications one person has connected: nobody limits how many those are."""
 CONNECTIONS = 400
 """To all vendors together that are reached in the same way."""
 COUNT_ON_SECONDS = 5.0
@@ -153,6 +155,10 @@ class Gateway:
         protocol = story.protocol
         if REQUESTS.of_app(story.caller.app_id) > AT_ONCE:
             return await self._refuse(story, reason("gateway_too_many_at_once", limit=AT_ONCE), 429, 2)
+        person = story.caller.user_id
+        if person is not None and REQUESTS.of_person(person) > AT_ONCE_PERSON:
+            why = reason("gateway_person_too_many_at_once", limit=AT_ONCE_PERSON)
+            return await self._refuse(story, why, 429, 2)
         try:
             answer = await running.unless_cut(self._ask(story, running, body, headers))
         except Refused as exc:

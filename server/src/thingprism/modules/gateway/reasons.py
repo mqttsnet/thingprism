@@ -14,6 +14,9 @@ register_reasons(
         "gateway_only_lan": "网关现在只接受同一个网络里的连接",
         "gateway_too_often": "请求太频繁，请过一会儿再试",
         "gateway_too_many_at_once": "这个应用同时进行的请求太多了（最多 {limit} 个），请等前面的结束",
+        "gateway_person_too_many_at_once": (
+            "同一个人连接的应用同时进行的请求太多了（一共最多 {limit} 个），请等前面的结束"
+        ),
         "gateway_limit_reached": "这个应用本月的用量到了上限（{limit} tokens）",
         "gateway_no_feature": "这个工作区没有开通网关",
         "gateway_pool_gone": "这个应用用的号池已经解散，请给它重新选一个",

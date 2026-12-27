@@ -195,6 +195,8 @@ export const REASONS_EN: Record<string, string> = {
   gateway_only_local: 'The gateway only takes connections from this computer now',
   gateway_own_pool_needed: 'Please choose a pool that was shared with you',
   gateway_person_disabled: 'Whoever connected this application has been disabled',
+  gateway_person_too_many_at_once:
+    'The applications one person has connected have too many requests running (at most {limit} together). Wait for the earlier ones to end',
   gateway_pool_gone: 'The pool of this app was deleted. Choose another one for it',
   gateway_pool_taken: 'The pool of this app is no longer shared with the person who connected it',
   gateway_port_busy: 'Another program uses port {port}; devices on the same network cannot connect for now',

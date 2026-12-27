@@ -848,6 +848,12 @@
     "params": [],
     "text": "连接这个应用的人已被停用"
   },
+  "gateway_person_too_many_at_once": {
+    "params": [
+      "limit"
+    ],
+    "text": "同一个人连接的应用同时进行的请求太多了（一共最多 {limit} 个），请等前面的结束"
+  },
   "gateway_pool_gone": {
     "params": [],
     "text": "这个应用用的号池已经解散，请给它重新选一个"

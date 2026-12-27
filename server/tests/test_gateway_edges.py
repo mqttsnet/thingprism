@@ -235,6 +235,30 @@ def test_one_application_does_not_take_all_the_room(desk: Desk, monkeypatch: pyt
     assert desk.ask(greedy["key"], model="deepseek-flash").status_code == 200
 
 
+def test_many_applications_of_one_person_do_not_either(team: Team, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nobody limits how many applications somebody connects: twelve of them once took every connection."""
+    monkeypatch.setattr(serving, "AT_ONCE_PERSON", 3)
+    desk = team.desk
+    members = team.app()
+    login_owner(team.hub.client)
+    keys = [desk.app(name=f"Mine {number}")["key"] for number in range(4)]
+    desk.vendors.script(OPENAI, *[Script([1.5, *chat_stream({"content": "x"})]) for _ in range(3)])
+    first = [threading.Thread(target=desk.ask, args=(key,)) for key in keys[:3]]
+    for thread in first:
+        thread.start()
+    deadline = time.monotonic() + 5
+    while len(desk.vendors.asked) < 3:
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    fourth = desk.ask(keys[3])
+    assert (fourth.status_code, fourth.json()["error"]["code"]) == (429, "gateway_person_too_many_at_once")
+    assert fourth.headers["retry-after"]
+    assert desk.ask(members["key"]).status_code == 200, "somebody else is not in the way of anybody"
+    for thread in first:
+        thread.join()
+    assert desk.ask(keys[3]).status_code == 200
+
+
 def test_no_room_here_is_not_the_accounts_fault(ready: tuple[Desk, dict[str, Any]]) -> None:
     desk, app = ready
     desk.vendors.script(OPENAI, Script(error=httpx2.PoolTimeout("full")))
