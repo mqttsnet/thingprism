@@ -19,7 +19,7 @@ from thingprism.modules.identity.models import User
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.transfer import comparing, environment
 
-from .conftest import add_member, login_as
+from .conftest import add_member, login_as, login_owner
 from .hub import GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
 
 PASSWORD = "correct horse"
@@ -423,16 +423,39 @@ def test_only_who_may_and_only_what_is_theirs(hub: Hub) -> None:
     ):
         assert hub.refused("POST", f"/transfer/{path}", json=data)["status"] == 403
 
-    add_member(hub.app, hub.workspace_id, "boss@example.com", "admin")
+    login_owner(hub.client)
     with hub.session() as session:
         owner_id = session.query(User).filter_by(email="owner@example.com").one().id
     private = hub.account("私人", computer=hub.computer("我的", owner_id=owner_id, embedded=False))
+    pool = {"name": "一起用", "provider": TOOL, "account_ids": [str(private)]}
+    hub.call("POST", "/pools", status=201, json=pool)
+    add_member(hub.app, hub.workspace_id, "boss@example.com", "owner")
     login_as(hub.client, "boss@example.com")
     mine = {"ids": [str(private)], "password": PASSWORD}
     error = hub.refused("POST", "/transfer/export", json=mine)
     assert error["code"] in ("transfer_not_yours", "account_not_found")
     gone = {"ids": [str(uuid.uuid4())], "password": PASSWORD}
     assert hub.refused("POST", "/transfer/export", json=gone)["code"] == "account_not_found"
+
+
+def test_only_owners_export_and_the_log_names_the_accounts(hub: Hub) -> None:
+    hub.serve_keys()
+    account = hub.account("公司", provider=KEY_PROVIDER)
+    hub.call("PATCH", f"/accounts/{account}", json={"api_key": GOOD_KEY})
+    file = export(hub, account, hub.account("海外"))
+    export(hub, hub.account("第三个"))
+    entries = [e for e in hub.call("GET", "/audit")["items"] if e["action"] == "account.exported"]
+    assert [e["details"] for e in entries] == [
+        {"locked": True, "count": 1, "accounts": ["第三个"], "keys": False},
+        {"locked": True, "count": 2, "accounts": ["公司", "海外"], "keys": True},
+    ]
+    assert entries[1]["target_label"] == "公司、海外" and entries[1]["actor_name"] == "Owner"
+
+    add_member(hub.app, hub.workspace_id, "boss@example.com", "admin")
+    login_as(hub.client, "boss@example.com")
+    body = {"ids": [str(account)], "password": PASSWORD}
+    assert hub.refused("POST", "/transfer/export", json=body)["status"] == 403
+    hub.call("POST", "/transfer/preview", json={"file": file, "password": PASSWORD})
 
 
 def test_no_secret_reaches_the_log(hub: Hub) -> None:

@@ -15,7 +15,6 @@ from thingprism.core.trace import Trace, trace
 from thingprism.integrations import bundle
 from thingprism.integrations.bundle import BundleError
 from thingprism.modules.audit import service as audit
-from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import collecting, comparing, content, restoring
@@ -46,18 +45,28 @@ def export(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transf
     ):
         t.step("collect", "收集账号、代理和号池")
         found = collecting.collect(session, ctx, box, data.ids)
-        if found.proxies:
-            workspace.require(ctx, "proxies.manage")
         t.step("lock", "用密码加密")
         out = bundle.write(bundle.create(password), found.dump())
-        audit.record(
-            session,
-            ctx,
-            "account.exported",
-            target_type="account",
-            details={"count": len(found.accounts), "locked": True},
-        )
+        _record(session, ctx, found)
     return out
+
+
+def _record(session: Session, ctx: WorkspaceContext, found: Content) -> None:
+    """Who took which accounts along, and whether with their keys. The other owners are told of it."""
+    names = [a.name for a in found.accounts]
+    audit.record(
+        session,
+        ctx,
+        "account.exported",
+        target_type="account",
+        target_label="、".join(names),
+        details={
+            "locked": True,
+            "count": len(names),
+            "accounts": names,
+            "keys": any(login.api_key for a in found.accounts for login in a.logins),
+        },
+    )
 
 
 def preview(session: Session, ctx: WorkspaceContext, box: SecretBox, data: LockedFile) -> TransferPreview:

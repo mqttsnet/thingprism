@@ -3142,7 +3142,8 @@ export interface paths {
         /**
          * Export To File
          * @description The accounts with their proxies, pools, API keys and settings, locked with the password. Without
-         *     their sign-ins: over there each is signed in once.
+         *     their sign-ins: over there each is signed in once. Whoever knows the password can read the keys, so
+         *     only owners may do it, and the other owners are told.
          */
         post: operations["exportToFile"];
         delete?: never;

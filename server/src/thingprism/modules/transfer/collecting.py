@@ -84,8 +84,10 @@ def _chosen(
     chosen = [g for g in groups.values() if wanted & {r.id for r in g}]
     if len(wanted) > sum(len(wanted & {r.id for r in g}) for g in chosen):
         raise accounts.AccountNotFound("账号不存在")
+    # Stricter than using it: a pool that was granted to somebody does not let them take it along.
+    open_to_me = devices.usable_by(session, ctx)
     for group in chosen:
-        if any(accounts.may_use(session, ctx, row) is not None for row in group):
+        if any(row.device_id is not None and row.device_id not in open_to_me for row in group):
             raise Forbidden.because(reason("transfer_not_yours", name=group[0].name))
     return chosen
 

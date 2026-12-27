@@ -39381,7 +39381,7 @@
     },
     "/api/workspaces/{workspace_id}/transfer/export": {
       "post": {
-        "description": "The accounts with their proxies, pools, API keys and settings, locked with the password. Without\ntheir sign-ins: over there each is signed in once.",
+        "description": "The accounts with their proxies, pools, API keys and settings, locked with the password. Without\ntheir sign-ins: over there each is signed in once. Whoever knows the password can read the keys, so\nonly owners may do it, and the other owners are told.",
         "operationId": "exportToFile",
         "parameters": [
           {

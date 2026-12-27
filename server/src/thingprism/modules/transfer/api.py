@@ -26,6 +26,7 @@ router = APIRouter(
     dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
 )
 Manager = Annotated[WorkspaceContext, Depends(require_permission("accounts.manage"))]
+Exporter = Annotated[WorkspaceContext, Depends(require_permission("accounts.export"))]
 
 
 def _box(request: Request) -> SecretBox:
@@ -41,9 +42,10 @@ Box = Annotated[SecretBox, Depends(_box)]
     response_class=Response,
     responses={200: {"content": {"application/octet-stream": {}}, "description": "A ``.tpx`` file, locked"}},
 )
-def export_to_file(data: TransferExport, ctx: Manager, session: DB, box: Box) -> Response:
+def export_to_file(data: TransferExport, ctx: Exporter, session: DB, box: Box) -> Response:
     """The accounts with their proxies, pools, API keys and settings, locked with the password. Without
-    their sign-ins: over there each is signed in once."""
+    their sign-ins: over there each is signed in once. Whoever knows the password can read the keys, so
+    only owners may do it, and the other owners are told."""
     return Response(
         service.export(session, ctx, box, data),
         media_type="application/octet-stream",

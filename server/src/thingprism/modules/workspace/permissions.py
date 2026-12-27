@@ -58,7 +58,9 @@ FEATURE_OF_DOMAIN: dict[str, Feature | None] = {
 PERMISSIONS: tuple[Permission, ...] = (
     Permission("accounts.read", "查看账号和剩余额度", Risk.READ, Role.VIEWER),
     Permission("accounts.use", "登录、刷新和使用账号，查看两步验证码", Risk.WRITE, Role.MEMBER),
-    Permission("accounts.manage", "添加、修改、导入、导出和删除账号", Risk.ADMIN, Role.ADMIN),
+    Permission("accounts.manage", "添加、修改、导入和删除账号", Risk.ADMIN, Role.ADMIN),
+    # The one way to read an API key back: whoever may export chooses the password of the file.
+    Permission("accounts.export", "把账号连同 API Key 和代理密码导出成加密文件", Risk.ADMIN, Role.OWNER),
     Permission("pools.read", "查看号池和换号记录", Risk.READ, Role.VIEWER),
     Permission("pools.manage", "新建和修改号池，固定账号，换回上一个账号", Risk.ADMIN, Role.ADMIN),
     Permission("instances.read", "查看工作窗口", Risk.READ, Role.VIEWER),
