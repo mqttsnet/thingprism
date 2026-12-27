@@ -175,6 +175,22 @@ def endpoint(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndp
     return endpoint_of(row, box)
 
 
+def way_out(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndpoint:
+    """As ``endpoint``, but the proxy itself when it cannot be used now: for a page the user wants open all
+    the same, and for a check that finds out what is wrong. What goes there fails or comes out somewhere
+    else; it never becomes a direct connection."""
+    row = session.get(Proxy, proxy_id)
+    if row is None:
+        raise ProxyNotFound("代理不存在")
+    return endpoint_of(_backup(session, row) or row, box)
+
+
+def exit_ip(session: Session, proxy_id: uuid.UUID) -> str | None:
+    """The address the proxy last came out at, as far as it is known and accepted."""
+    row = session.get(Proxy, proxy_id)
+    return row.exit_ip if row is not None else None
+
+
 def endpoint_of(row: Proxy, box: SecretBox) -> ProxyEndpoint:
     """The proxy as it is saved, whatever its state."""
     password = None
