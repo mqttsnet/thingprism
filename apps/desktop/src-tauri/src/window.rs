@@ -28,6 +28,12 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+/// The page has something to answer or to read, after a click in the tray for example.
+#[tauri::command]
+pub fn window_show(app: AppHandle) {
+    show(&app);
+}
+
 /// Hides the main window without ending what it does: its page stays alive and keeps the tray right.
 pub fn hide(app: &AppHandle) {
     if let Some(window) = main(app) {

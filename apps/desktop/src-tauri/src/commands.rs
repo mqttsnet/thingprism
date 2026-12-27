@@ -19,6 +19,7 @@ pub const COMMANDS: &[(&str, &[&str])] = &[
             "idle_seconds",
         ],
     ),
+    ("window", &["window_show"]),
     ("autostart", &["autostart_get", "autostart_set"]),
     ("tray", &["tray_get", "tray_set", "tray_fill"]),
     ("identity", &["identity_available", "identity_confirm"]),

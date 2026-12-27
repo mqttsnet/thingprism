@@ -9,11 +9,40 @@ export const autostart = {
   write: (enabled: boolean) => invokeDesktop('autostart_set', { enabled }),
 }
 
-/** Whether closing the window leaves the app running in the tray. */
+/** A line of the tray's menu; without an ID it only says something. */
+export interface TrayRow {
+  id: string | null
+  label: string
+}
+
+export interface TrayContent {
+  language: string
+  /** With a line between them. */
+  groups: TrayRow[][]
+  /** What to ask before quitting; null when nothing would be interrupted. */
+  quitting: { title: string; text: string; yes: string; no: string } | null
+}
+
+/** Whether closing the window leaves the app running in the tray, and what its menu says. */
 export const tray = {
   read: async () => ((await invokeDesktop('tray_get')) as { keepRunning: boolean }).keepRunning,
   write: (keepRunning: boolean) => invokeDesktop('tray_set', { keepRunning }),
+  fill: (content: TrayContent) => invokeDesktop('tray_fill', { content }),
 }
+
+/** Hears when the tray's menu opens and which of its rows was chosen. Returns the function that stops it. */
+export function onTray(handlers: { opened: () => void; chosen: (row: string) => void }): () => void {
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<{ opened?: unknown; row?: unknown } | null>).detail
+    if (detail?.opened === true) handlers.opened()
+    if (typeof detail?.row === 'string') handlers.chosen(detail.row)
+  }
+  globalThis.addEventListener('thingprism:tray', listener)
+  return () => globalThis.removeEventListener('thingprism:tray', listener)
+}
+
+/** Brings the app's window up, also from the tray. */
+export const showWindow = () => invokeDesktop('window_show')
 
 export interface IdentityCheck {
   available: boolean

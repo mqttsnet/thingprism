@@ -61,6 +61,7 @@ fn main() {
             notices::notice_clicked,
             notices::notice_settings,
             notices::idle_seconds,
+            window::window_show,
             autostart::autostart_get,
             autostart::autostart_set,
             tray::tray_get,
