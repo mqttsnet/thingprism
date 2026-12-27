@@ -19,6 +19,7 @@ from typing import Any
 import httpx2
 
 from thingprism import __version__
+from thingprism.core.child_env import child_env
 from thingprism.integrations.web import AddressRefused, AddressRule
 
 from .servers import Server
@@ -220,6 +221,7 @@ def _end(process: subprocess.Popen[bytes]) -> None:
         if sys.platform == "win32":
             subprocess.run(  # noqa: S603 - a fixed command with a number
                 ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607
+                env=child_env(),
                 capture_output=True,
                 check=False,
             )

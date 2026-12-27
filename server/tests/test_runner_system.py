@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Homes, Machine, OpenMode, ToolFailed
 from thingprism.integrations.providers.common.windows import quote_argument, shim_command
 from thingprism.integrations.providers.registry import registry
@@ -15,6 +16,7 @@ from thingprism.runner.instances.env import compose
 from thingprism.runner.instances.preparing import split_args
 from thingprism.runner.screens import terminal as in_a_terminal
 from thingprism.runner.terminals import ALL, available, choose
+from thingprism.runner.this_computer import this_machine
 
 HARD = [
     "two words",
@@ -60,6 +62,24 @@ def test_the_environment_is_the_users_own_minus_what_misleads() -> None:
     )
     assert env["HTTPS_PROXY"] == env["https_proxy"] == env["HTTP_PROXY"] == "http://127.0.0.1:9"
     assert env["NO_PROXY"] == "localhost,127.0.0.1,::1" and env["TZ"] == "Asia/Tokyo"
+
+
+@pytest.mark.parametrize("system", ["macos", "linux", "windows"])
+def test_no_program_learns_what_this_installation_is_locked_with(
+    monkeypatch: pytest.MonkeyPatch, system: str
+) -> None:
+    """Also where the login shell does not answer, and on Windows, where it is not asked: there the
+    environment of this very program is the start of every other one."""
+    ours = {"THINGPRISM_SECRET_KEY": "s" * 32, "Thingprism_Database_Url": "postgresql://u:p@db/x"}
+    monkeypatch.setattr(shellpath, "current_system", lambda: system)
+    monkeypatch.setattr(shellpath, "_ask", lambda *_: None)
+    there = this_machine({"PATH": "/bin", "EDITOR": "vi", "LOCALAPPDATA": "C:\\x", **ours}).environ
+    assert there["PATH"] == "/bin" and there["EDITOR"] == "vi"
+    assert not set(ours) & set(there)
+
+    monkeypatch.setenv("THINGPRISM_SECRET_KEY", "s" * 32)
+    monkeypatch.setenv("MINE", "1")
+    assert child_env()["MINE"] == "1" and "THINGPRISM_SECRET_KEY" not in child_env()
 
 
 def test_the_users_own_directory_keeps_its_exact_spelling() -> None:

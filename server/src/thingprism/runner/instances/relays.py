@@ -17,6 +17,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import ToolFailed
 
 from ..protocol import ProxySpec
@@ -58,6 +59,7 @@ def start(proxy: ProxySpec, folder: Path, *, secret: bool) -> tuple[RelayId, str
     try:
         started = subprocess.Popen(  # noqa: S603 - this program itself
             _command(config),
+            env=child_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 
+from thingprism.core.child_env import child_env
+
 from .connections import Connection, Connections, ConnectionState
 
 log = logging.getLogger("thingprism.runner")
@@ -89,6 +91,7 @@ class Workers:
         self._started[id] = time.monotonic()
         self._running[id] = subprocess.Popen(  # noqa: S603 - this very program, and an id we made
             [*command, "--exit-on-stdin-close"],
+            env=child_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=None,  # what goes wrong before it is connected belongs into our own log

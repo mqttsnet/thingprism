@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from thingprism.core.child_env import child_env
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Machine, OpenMode, Provider, ToolFailed
 from thingprism.integrations.providers.common.run import command
@@ -91,7 +92,7 @@ def store_app(name: str) -> str | None:
         return None
     ask = f"(Get-AppxPackage -Name '*{name}*' | Select-Object -First 1).PackageFamilyName"
     said = version_output(
-        Path("powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", ask], os.environ
+        Path("powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", ask], child_env()
     )
     return said.strip() or None if said else None
 

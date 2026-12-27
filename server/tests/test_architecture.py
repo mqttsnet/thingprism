@@ -4,8 +4,9 @@
 2. ``core`` and ``integrations`` never import ``modules``.
 3. ``runner`` never imports ``modules`` (it talks to the server through the runner protocol).
 
-Also: every route's database session commits before the response is sent, and every
-workspace-scoped route belongs to a workspace feature unless every workspace needs it.
+Also: every program is started with an environment that was chosen for it, every route's database
+session commits before the response is sent, and every workspace-scoped route belongs to a workspace
+feature unless every workspace needs it.
 """
 
 import ast
@@ -50,6 +51,39 @@ def _violations() -> list[str]:
 
 def test_module_boundaries() -> None:
     assert _violations() == []
+
+
+STARTS = {
+    "subprocess": {"Popen", "run", "call", "check_call", "check_output"},
+    "asyncio": {"create_subprocess_exec", "create_subprocess_shell"},
+}
+
+
+def _starts() -> list[tuple[str, ast.Call]]:
+    """Every place that starts a program: file, line and call."""
+    return [
+        (f"{path.relative_to(PACKAGE)}:{node.lineno}", node)
+        for path in sorted(PACKAGE.rglob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path)))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.attr in STARTS.get(node.func.value.id, ())
+    ]
+
+
+def test_no_program_inherits_our_settings() -> None:
+    """Without ``env=`` it would get the service key and the database's password (core/child_env.py)."""
+    starts = _starts()
+    assert len(starts) > 8
+    assert [where for where, call in starts if not any(k.arg == "env" for k in call.keywords)] == []
+    # And nobody passes on this program's own environment as it is.
+    whole = [
+        str(path.relative_to(PACKAGE))
+        for path in sorted(PACKAGE.rglob("*.py"))
+        if any(text in path.read_text() for text in ("**os.environ", "env=os.environ", "dict(os.environ)"))
+    ]
+    assert whole == []
 
 
 def _routes(app: FastAPI) -> list[RouteContext]:

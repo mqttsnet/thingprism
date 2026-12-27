@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Machine, ToolFailed
 
 from ..reasons import reason
@@ -50,6 +51,7 @@ def start(command: Sequence[str]) -> None:
     try:
         process = subprocess.Popen(  # noqa: S603 - built in this package
             command,
+            env=child_env(),
             stdin=quiet,
             stdout=quiet,
             stderr=subprocess.PIPE if helper else quiet,

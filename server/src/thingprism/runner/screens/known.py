@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 import json
-import os
 import re
 import secrets
 import subprocess
@@ -15,6 +14,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import ToolFailed
 from thingprism.integrations.providers.common.files import write_atomic
 
@@ -55,7 +55,7 @@ def start(command: Sequence[str], folder: Path, run_folder: Path, run_id: uuid.U
     content = {"command": list(command), "folder": str(folder), "token": token}
     write_atomic(config, json.dumps(content).encode(), mode=0o600)
     flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0
-    env = {**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "ThingPrism"}
+    env = child_env() | {"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "ThingPrism"}
     try:
         started = subprocess.Popen(  # noqa: S603 - this program itself
             _command(config),

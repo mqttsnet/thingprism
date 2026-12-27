@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Machine, ToolFailed
 
 from ..reasons import reason
@@ -194,7 +195,7 @@ def start_app(command: Sequence[str], env: Mapping[str, str] | None, folder: Pat
     try:
         process = subprocess.Popen(  # noqa: S603 - the official app the user installed
             command,
-            env=dict(env) if env is not None else None,
+            env=dict(env) if env is not None else child_env(),
             cwd=str(folder) if folder.is_dir() else None,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

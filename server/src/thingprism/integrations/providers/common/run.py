@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
 
+from thingprism.core.child_env import child_env
+
 from ..base import ToolCall, ToolFailed
 from ..reasons import reason
 from .windows import shim_command
@@ -71,6 +73,7 @@ def end_tree(process: subprocess.Popen[bytes], *, grace: float = KILL_AFTER_SECO
             with contextlib.suppress(OSError, subprocess.SubprocessError):
                 subprocess.run(  # noqa: S603
                     ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607
+                    env=child_env(),
                     capture_output=True,
                     timeout=10,
                     creationflags=subprocess.CREATE_NO_WINDOW,
