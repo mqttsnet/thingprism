@@ -5,7 +5,7 @@
   try {
     var theme = (JSON.parse(localStorage.getItem('thingprism.look')) || {}).theme
     if (theme === 'dark' || theme === 'light') dark = theme === 'dark'
-  } catch (_) {
+  } catch {
     // Nothing saved: as the system.
   }
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
