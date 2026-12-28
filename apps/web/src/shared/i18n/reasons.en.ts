@@ -588,6 +588,7 @@ export const REASONS_EN: Record<string, string> = {
   proxy_down: 'Proxy “{name}” cannot connect',
   proxy_exit_moved: 'The exit of proxy “{name}” moved from {before} to {after}. Confirm it before it is used again',
   proxy_in_use: '{count} accounts still use this proxy. Choose another exit for them first',
+  proxy_is_default: 'New accounts use this proxy by default. Choose another default first, then delete it',
   proxy_line_kind: 'Only HTTP, HTTPS and SOCKS5 are supported',
   proxy_line_known: 'This proxy is there already',
   proxy_line_unreadable: 'No address and port were found on this line',

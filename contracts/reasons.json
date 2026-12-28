@@ -2604,6 +2604,10 @@
     ],
     "text": "还有 {count} 个账号在用这个代理，先为它们选好新的出口"
   },
+  "proxy_is_default": {
+    "params": [],
+    "text": "新账号默认用这个代理，先把默认的换成别的，再删除它"
+  },
   "proxy_line_kind": {
     "params": [],
     "text": "只支持 HTTP、HTTPS 和 SOCKS5"
