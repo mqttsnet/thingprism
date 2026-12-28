@@ -16,6 +16,7 @@ from .known import ScreenId, connect, find
 
 KEPT_SECONDS = 600.0
 MOST_LINES = 40
+OURS = "[ThingPrism] "
 _COMMANDS = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 
 
@@ -56,4 +57,6 @@ def _read(screen: ScreenId) -> str:
     with contextlib.suppress(OSError):
         shown = asyncio.run(look())
     text = _COMMANDS.sub("", shown.decode("utf-8", "replace")).replace("\r", "")
-    return redact("\n".join([line.rstrip() for line in text.split("\n") if line.strip()][-MOST_LINES:]))
+    lines = [line.rstrip() for line in text.split("\n") if line.strip()]
+    # What our own script says there is for somebody in front of that terminal.
+    return redact("\n".join([line for line in lines if not line.startswith(OURS)][-MOST_LINES:]))

@@ -326,7 +326,7 @@ def test_why_a_window_did_not_open_is_told_and_not_kept(world: World) -> None:
     world.until(made["id"], lambda r: r["state"] == "failed")
     url = f"{world.url}/instances/{made['id']}"
     said = world.client.get(f"{url}/last-words").json()["text"]
-    assert "Error: something went wrong" in said
+    assert said == "Error: something went wrong", "without the line our script adds for whoever sits there"
     with world.app.state.session_factory() as session:
         for table in (DeviceCommand, LogEventRow):
             rows = session.execute(select(table)).mappings().all()
