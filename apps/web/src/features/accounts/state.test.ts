@@ -128,6 +128,7 @@ describe('who it is', () => {
 describe('why there is no newer reading of a quota', () => {
   it('is a hint where the tool tells it only while it is used, and a fault otherwise', () => {
     expect(isQuotaHint({ code: 'quota_when_used' })).toBe(true)
+    expect(isQuotaHint({ code: 'quota_when_asked' })).toBe(true)
     expect(isQuotaHint({ code: 'quota_way_off' })).toBe(true)
     expect(isQuotaHint({ code: 'vendor_unreachable' })).toBe(false)
   })
