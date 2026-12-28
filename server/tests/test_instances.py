@@ -23,6 +23,7 @@ from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.embedded import EmbeddedRunners
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
+from thingprism.modules.instances import results
 from thingprism.modules.instances.keeper import InstanceKeeper
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.notifications.models import Notification
@@ -61,7 +62,7 @@ class World:
     def account(self, provider: str, email: str, **more: Any) -> str:
         """An account that is signed in on this computer."""
         with self.app.state.session_factory.begin() as session:
-            device = session.scalars(select(Device)).first()
+            device = session.scalars(select(Device).where(Device.kind == "embedded")).one()
             row = Account(
                 workspace_id=uuid.UUID(self.workspace_id), provider=provider, kind="tool",
                 name=email.split("@")[0], share_history=True, email=email, device_id=device.id,
@@ -409,6 +410,22 @@ def test_a_window_whose_own_proxy_is_deleted_never_goes_another_way(world: World
     assert world.post(made["id"], "start").status_code == 409, "another change says nothing about the way"
     assert world.client.patch(url, json={"proxy_id": None}).status_code == 200
     assert world.post(made["id"], "start").status_code == 200
+    world.until(made["id"], running)
+
+
+def test_news_from_before_the_end_does_not_open_a_window_again(world: World) -> None:
+    """The computer looked at it just before it was closed, and that arrives after the answer to closing."""
+    made = world.create("codex", world.account("codex", "a@example.com"))
+    world.until(made["id"], lambda r: running(r) and r["conversation_id"])
+    seen = world.computer.supervisor.running(uuid.UUID(made["id"])).state()
+    assert seen.state == "running"
+    world.post(made["id"], "stop")
+    world.until(made["id"], lambda r: r["state"] == "stopped")
+    with world.app.state.session_factory.begin() as session:
+        device = session.scalars(select(Device).where(Device.kind == "embedded")).one()
+        results.noticed(session, device, [seen])
+    assert world.get(made["id"])["state"] == "stopped"
+    assert world.post(made["id"], "start").status_code == 200, "and it can be opened again at once"
     world.until(made["id"], running)
 
 

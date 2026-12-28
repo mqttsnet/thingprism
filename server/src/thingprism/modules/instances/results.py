@@ -231,6 +231,8 @@ def noticed(session: Session, device: Device, runs: list[RunState]) -> None:
             if now.state == "ended":
                 _end(run, now.reason, now.ended_at, now.exit_code)
             continue  # an action is going on, its own answer decides
+        if run.ended_at is not None and now.state != "ended":
+            continue  # seen just before it was closed, and told after that was answered
         was = telling.before(row)
         _update(session, row, run, now)
         telling.changed(session, row, was)
