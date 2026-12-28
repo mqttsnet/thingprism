@@ -1,5 +1,6 @@
 """What the pages ask for all the time costs as many queries with many rows as with few."""
 
+import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -22,7 +23,8 @@ def counted(hub: Hub) -> Iterator[list[str]]:
     said: list[str] = []
 
     def before(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
-        said.append(" ".join(statement.split()))
+        if threading.current_thread().name != "logs":  # writes what happened before, whenever it gets to it
+            said.append(" ".join(statement.split()))
 
     engine = hub.app.state.engine
     event.listen(engine, "before_cursor_execute", before)
