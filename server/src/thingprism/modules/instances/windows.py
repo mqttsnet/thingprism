@@ -173,6 +173,8 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
     if after["proxy_id"] == row.proxy_id:
         after["proxy_id"] = None  # it may stay when something else is changed; a start asks again
     check_binding(session, ctx, row.provider, **after)
+    if "proxy_id" in changed:  # somebody has said it, also when it is the account's
+        row.proxy_gone = False
     if "args" in changed:
         starting.check_args(session, ctx, row.provider, row.device_id, changed["args"] or "")
     for name, value in changed.items():
@@ -187,6 +189,8 @@ def duplicate(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -
     row = mine(session, ctx, instance_id)
     if row.account_id is None and row.pool_id is None:  # its account was deleted
         raise Conflict.because(reason("window_no_account"))
+    if row.proxy_gone:  # the copy would take the account's way without a word
+        raise Conflict.because(reason("window_proxy_gone"))
     data = InstanceCreate.model_validate(
         {
             "name": f"{row.name[:76]} 2",
@@ -242,3 +246,17 @@ def last_words(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) 
         return None
     text = devices.ask(session, row.device_id, Kind.LAST_WORDS, {"instance_id": str(row.id)}).get("text")
     return str(text) if text else None
+
+
+@proxies.on_move
+def _proxy_goes(
+    session: Session, ctx: WorkspaceContext, from_id: uuid.UUID, to_id: uuid.UUID | None, _pause: bool
+) -> None:
+    """Windows with this proxy of their own get the one that takes its place. Without any they stand still:
+    what was said for the accounts, such as going direct, was not said for them."""
+    rows = session.scalars(
+        select(Instance).where(Instance.workspace_id == ctx.workspace_id, Instance.proxy_id == from_id)
+    ).all()
+    for row in rows:
+        row.proxy_id, row.proxy_gone = to_id, to_id is None
+    session.flush()

@@ -45,6 +45,9 @@ class Instance(Timestamped, Base):
     """The account the window runs with. Changed only after a start with it has succeeded."""
     proxy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proxies.id", ondelete="SET NULL"))
     """None: the account's proxy."""
+    proxy_gone: Mapped[bool] = mapped_column(default=False)
+    """Its own proxy was deleted. It does not start before somebody has said what it takes instead: with
+    the account's, or none, it would go another way than it was set up for."""
     args: Mapped[str] = mapped_column(Text, default="")
     terminal: Mapped[str | None] = mapped_column(String(32))
     share: Mapped[bool] = mapped_column(default=True)

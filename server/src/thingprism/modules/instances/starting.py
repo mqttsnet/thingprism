@@ -87,6 +87,8 @@ def spec(
     """``person``: who starts it. A proxy of the window's own has to be shared with them still."""
     tool = accounts.tool_spec(session, box, account.id)
     proxy = tool.proxy
+    if row.proxy_gone:
+        raise Conflict.because(reason("window_proxy_gone"))
     if row.proxy_id is not None:  # the window's own proxy goes before the account's
         uses = [(person, row.proxy_id)] if person is not None else []
         for why in proxies.withheld(session, row.workspace_id, uses).values():

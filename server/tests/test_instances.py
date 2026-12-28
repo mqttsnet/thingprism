@@ -384,6 +384,33 @@ def member_id(world: World, email: str) -> uuid.UUID:
         return session.scalars(select(User.id).where(User.email == email)).one()
 
 
+def test_a_window_whose_own_proxy_is_deleted_never_goes_another_way(world: World) -> None:
+    """No account uses the proxy, so nobody is asked where to go instead; the window must not guess."""
+    account = world.account("codex", "a@example.com")
+    with world.app.state.session_factory.begin() as session:
+        both = [
+            Proxy(workspace_id=uuid.UUID(world.workspace_id), name=n, kind="http", host="127.0.0.1", port=1)
+            for n in ("first", "second")
+        ]
+        session.add_all(both)
+        session.flush()
+        first, second = (str(proxy.id) for proxy in both)
+    made = world.create("codex", account, start=False, proxy_id=first)
+    url = f"{world.url}/instances/{made['id']}"
+    assert world.client.delete(f"{world.url}/proxies/{first}?move_to={second}").status_code == 204
+    assert world.get(made["id"])["proxy_id"] == second
+    assert world.client.delete(f"{world.url}/proxies/{second}").status_code == 204
+    started = world.post(made["id"], "start")
+    assert (started.status_code, started.json()["error"]["code"]) == (409, "window_proxy_gone")
+    assert world.post(made["id"], "duplicate").json()["error"]["code"] == "window_proxy_gone"
+    assert world.computer.tools.started == []
+    world.client.patch(url, json={"name": "y"})
+    assert world.post(made["id"], "start").status_code == 409, "another change says nothing about the way"
+    assert world.client.patch(url, json={"proxy_id": None}).status_code == 200
+    assert world.post(made["id"], "start").status_code == 200
+    world.until(made["id"], running)
+
+
 def test_closing_the_window_by_hand_is_noticed(world: World) -> None:
     account = world.account("codex", "a@example.com")
     made = world.create("codex", account)

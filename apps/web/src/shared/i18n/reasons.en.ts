@@ -859,6 +859,7 @@ export const REASONS_EN: Record<string, string> = {
   window_not_shown: 'No window appeared. See whether the terminal or the system waits for you',
   window_not_temporary: 'This is not a temporary window; the folder is yours already',
   window_private: "This window is somebody else's; only they can look into it and use it",
+  window_proxy_gone: 'The proxy of this window was deleted. Choose another one, or the one of its account',
   window_unknown: 'It is not clear whether this window is still there, so it was left alone',
   window_wrong_tool: 'This account is not for {tool}. Choose another one',
   working_dir_missing: 'The folder is gone or cannot be opened. Choose another one',
