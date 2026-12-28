@@ -120,9 +120,12 @@ def spec(
 
 def _usual_terminal(session: Session, row: Instance) -> str | None:
     """Nobody sits in front of another computer, so a window there opens in ThingPrism. None: the first
-    terminal of the computer, and ThingPrism's own where there is none."""
+    terminal of the computer, as where it has told which ones it has and ours is not among them (Windows)."""
     device = session.get(Device, row.device_id) if row.device_id is not None else None
-    return OUR_TERMINAL.id if device is not None and device.kind != "embedded" else None
+    if device is None or device.kind == "embedded":
+        return None
+    told = {terminal.get("id") for terminal in device.terminals}
+    return OUR_TERMINAL.id if not told or OUR_TERMINAL.id in told else None
 
 
 def check_args(

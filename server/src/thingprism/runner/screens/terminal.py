@@ -1,5 +1,5 @@
-"""A pseudo terminal with a program in it: on macOS and Linux with the standard library, on Windows with
-ConPTY through ``pywinpty``, where that is installed."""
+"""A pseudo terminal with a program in it, on macOS and Linux with the standard library. Windows has its own
+kind (ConPTY); until somebody has tried it on a real one, windows open in its own terminals there."""
 
 import contextlib
 import os
@@ -29,25 +29,15 @@ class PseudoTerminal(Protocol):
 
 
 def available() -> bool:
-    if sys.platform != "win32":
-        return True
-    try:
-        import winpty  # type: ignore[import-not-found]  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return sys.platform != "win32"
 
 
-def shell(script: Path, machine: Machine) -> list[str]:
+def shell(script: Path, _machine: Machine) -> list[str]:
     """The command that runs a window's script (``instances.scripts``)."""
-    if machine.system == "windows":
-        return ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
     return ["/bin/sh", str(script)]
 
 
 def open_terminal(command: Sequence[str], folder: Path, size: Size) -> PseudoTerminal:
-    if sys.platform == "win32":
-        return _Windows(command, folder, size)
     return _Posix(command, folder, size)
 
 
@@ -90,29 +80,3 @@ class _Posix:
             os.close(self._fd)
         with contextlib.suppress(ChildProcessError):
             os.waitpid(self.pid, os.WNOHANG)
-
-
-class _Windows:  # pragma: no cover - needs Windows
-    def __init__(self, command: Sequence[str], folder: Path, size: Size) -> None:
-        import subprocess
-
-        from winpty import PtyProcess  # type: ignore[import-not-found]
-
-        line = subprocess.list2cmdline(list(command))
-        self._process = PtyProcess.spawn(line, cwd=str(folder), dimensions=(size.rows, size.cols))
-        self.pid = int(self._process.pid)
-
-    def read(self) -> bytes:
-        try:
-            return self._process.read(65536).encode("utf-8", "replace")
-        except EOFError:
-            return b""
-
-    def write(self, data: bytes) -> None:
-        self._process.write(data.decode("utf-8", "replace"))
-
-    def resize(self, size: Size) -> None:
-        self._process.setwinsize(size.rows, size.cols)
-
-    def close(self) -> None:
-        self._process.close(force=True)

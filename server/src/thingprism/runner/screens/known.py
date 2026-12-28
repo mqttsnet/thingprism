@@ -54,7 +54,6 @@ def start(command: Sequence[str], folder: Path, run_folder: Path, run_id: uuid.U
     config = run_folder / f"screen-{secrets.token_hex(6)}.json"
     content = {"command": list(command), "folder": str(folder), "token": token}
     write_atomic(config, json.dumps(content).encode(), mode=0o600)
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0
     env = child_env() | {"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "ThingPrism"}
     try:
         started = subprocess.Popen(  # noqa: S603 - this program itself
@@ -63,8 +62,7 @@ def start(command: Sequence[str], folder: Path, run_folder: Path, run_id: uuid.U
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            start_new_session=sys.platform != "win32",
-            creationflags=flags,
+            start_new_session=True,
         )
         port = _port(started)
         identity = processes.identify(started.pid)

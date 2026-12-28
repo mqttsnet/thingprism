@@ -85,16 +85,6 @@ class BadGateway(AppError):
     code = "upstream_error"
 
 
-class PayloadTooLarge(AppError):
-    status = 413
-    code = "payload_too_large"
-
-
-class UnsupportedMediaType(AppError):
-    status = 415
-    code = "unsupported_media_type"
-
-
 def _body(
     code: str,
     message: str,

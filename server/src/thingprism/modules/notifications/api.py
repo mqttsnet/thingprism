@@ -8,7 +8,7 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.service import WorkspaceContext, require_permission, require_role
 
 from . import service
 from .schemas import (
@@ -34,7 +34,7 @@ router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["notifications
 admin = APIRouter(prefix="/api/admin/announcements", tags=["notifications"], responses=ERROR_RESPONSES)
 
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
-Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
+Admin = Annotated[WorkspaceContext, Depends(require_permission("workspace.settings"))]
 
 
 def secret_box(request: Request) -> SecretBox:

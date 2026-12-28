@@ -21,7 +21,7 @@ from thingprism.runner.screens.wire import Size
 
 from .computer import Computer, wait_until
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="ConPTY is tried on Windows")
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="not offered on Windows")
 
 TOOL = """
 import os, sys, termios, tty, signal

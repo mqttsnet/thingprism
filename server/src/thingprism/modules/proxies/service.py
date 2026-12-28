@@ -40,9 +40,6 @@ from .schemas import (
 )
 from .state import Status, accept
 
-MAX_PER_WORKSPACE = 1000
-
-
 # Without the ID: members hear it as well, and not every proxy is theirs to know of.
 follow(Proxy, "proxies", permission="proxies.read", id=lambda _: None)
 

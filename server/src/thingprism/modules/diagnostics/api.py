@@ -4,13 +4,12 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
 from thingprism.core.db import DB
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.service import WorkspaceContext, require_permission
 
 from . import service
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["diagnostics"])
-Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
+Admin = Annotated[WorkspaceContext, Depends(require_permission("workspace.settings"))]
 
 
 @router.get(

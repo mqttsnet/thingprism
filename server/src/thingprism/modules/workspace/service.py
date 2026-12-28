@@ -53,8 +53,6 @@ from .schemas import (
     ordered_features,
 )
 
-ALL_FEATURES = frozenset(Feature)
-
 
 @dataclass(frozen=True, slots=True)
 class WorkspaceContext:
@@ -475,8 +473,6 @@ def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, actio
 
 
 # ---------------------------------------------------------------- invitations
-
-INVITE_PATH = "/invite/"
 
 
 def _invitation_status(session: Session, invitation: Invitation) -> str:

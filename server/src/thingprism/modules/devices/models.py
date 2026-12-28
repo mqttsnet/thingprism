@@ -62,8 +62,6 @@ class Device(Timestamped, Base):
     """What the last try of each way gave: ``{kind, latency_ms, reason}``."""
     route: Mapped[str | None] = mapped_column(String(16))
     """The way in use."""
-    route_wanted: Mapped[str | None] = mapped_column(String(16))
-    """The way the user chose; None: the fastest."""
 
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     """Whose computer it is. None: the server's own (``embedded``)."""

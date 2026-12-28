@@ -130,10 +130,6 @@ def is_active(session: Session, user_id: uuid.UUID) -> bool:
     return session.scalar(found) is not None
 
 
-def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
-    return session.scalar(select(User.id).where(User.email == normalize_email(email)))
-
-
 def email_exists(session: Session, email: str) -> bool:
     return bool(
         session.scalar(select(func.count()).select_from(User).where(User.email == normalize_email(email)))
