@@ -11,6 +11,7 @@ import uuid
 import webbrowser
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ from .carrying import Carrying
 from .environments import Environments
 from .environments.commands import PageCommands
 from .instances import tools
+from .instances.costly import CostlyReadings
 from .instances.preparing import Preparer
 from .instances.profiles import Profiles, window_key
 from .instances.records import Record
@@ -89,6 +91,7 @@ class Host:
         self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
         self.moves = Moves(self.supervisor)
         self.carrying = Carrying(self.supervisor)
+        self.costly = CostlyReadings(profiles.root)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
@@ -117,6 +120,7 @@ class Host:
             Kind.TOOLKIT_APPLY: self._toolkit,
             Kind.PROXY_CHECK: self._proxy_check,
             Kind.CUSTOM_CHECK: self._custom_check,
+            Kind.LAST_WORDS: self._last_words,
             **PageCommands(self.environments).all(),
             Kind.CONVERSATION_EXPECT: self.carrying.expect,
             Kind.CONVERSATION_PACK: self.carrying.pack,
@@ -144,7 +148,8 @@ class Host:
     def _broken(command: Command, reply: Reply, why: Reason) -> None:
         event(
             why.code, why.text, area="device", level="error", state="failed",
-            trace_id=command.trace_id, workspace_id=command.workspace_id, detail={"kind": command.kind},
+            params=why.params, trace_id=command.trace_id, workspace_id=command.workspace_id,
+            detail={"kind": command.kind},
         )  # fmt: skip
         reply(failure(why), ok=False, reason=why)
 
@@ -166,6 +171,7 @@ class Host:
     def begin(self) -> None:
         """After a start: what the last run left behind and nobody can look after any more."""
         self.environments.end_leftovers()
+        self.supervisor.tidy(older_than=5.0)
 
     def end(self) -> None:
         """Windows of official tools go on without us. Pages of accounts do not: their way out ends."""
@@ -243,9 +249,12 @@ class Host:
 
     # ------------------------------------------------------------ windows
 
+    def _last_words(self, command: Command, reply: Reply) -> None:
+        reply({"text": self.supervisor.last_words.of(_instance(command))})
+
     def _launch(self, command: Command, reply: Reply) -> None:
         spec = LaunchSpec.model_validate(command.payload)
-        with _trace(command, "instance.device", "在这台电脑上打开窗口"):
+        with _trace(command, "computer.window_open"):
             record = self.supervisor.start(
                 spec, lambda why: reply({"waiting": why.model_dump()}, final=False)
             )
@@ -257,13 +266,13 @@ class Host:
         paths = payload.pop("tool_paths", None) or {}
         spec = SwitchSpec.model_validate(payload)
         spec.to.tool_paths = spec.back.tool_paths = paths
-        with _trace(command, "instance.device", "在这台电脑上换账号"):
+        with _trace(command, "computer.window_switch"):
             done = self.supervisor.switch(spec)
         result = _run(done.record) | {"switched": done.account_changed}
         reply(result | ({"reason": done.reason.model_dump()} if done.reason else {}), reason=done.reason)
 
     def _stop(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.device", "在这台电脑上关闭窗口"):
+        with _trace(command, "computer.window_close"):
             state = self.supervisor.stop(_instance(command))
         reply({"run": state.model_dump(mode="json")}, ok=state.state == "ended", reason=state.reason)
 
@@ -284,8 +293,19 @@ class Host:
         provider = self.preparer.provider(spec.account.provider)
         if provider.quota is None:
             raise ToolFailed(reason("quota_not_reported", tool=provider.descriptor.name))
+        asked = bool(command.payload.get("asked"))
         with self.preparer.calling(spec, in_use=self.supervisor.in_use) as call:
-            reading = provider.quota.read(call, utcnow())
+            off = asked and self.costly.known(provider.id, call)
+            reading = provider.quota.read(replace(call, asked=asked and not off), utcnow())
+            if off:
+                why = reason("quota_way_off", tool=provider.descriptor.name)
+                reading = reading.model_copy(update={"error": why})
+            elif reading.asked_a_model:
+                self.costly.note(provider.id, call)
+                why = reason("quota_way_off", tool=provider.descriptor.name)
+                event(why.code, why.text, params=why.params, area="account", level="warn",
+                      trace_id=command.trace_id, workspace_id=command.workspace_id,
+                      refs={"account_id": spec.account.id})  # fmt: skip
         result = {"account_id": str(spec.account.id), **reading.model_dump(mode="json")}
         reply(result, ok=reading.error is None, reason=reading.error)
 
@@ -350,8 +370,7 @@ class Host:
             self.supervisor.close_all_of(home)
             if self.supervisor.in_use(home):
                 raise ToolFailed(reason("account_in_use"))
-        text = "删除这个账号在这台电脑上的目录"
-        with _trace(command, "account.forget", text):
+        with _trace(command, "computer.account_forget"):
             self.profiles.remove("account", account_id)
             for key in list(self.profiles.all("window")):
                 if key.endswith(window_key("", account_id)):
@@ -366,12 +385,12 @@ class Host:
         reply({"ok": True})
 
     def _keep_folder(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.keep", "把临时文件夹存到别处"):
+        with _trace(command, "computer.folder_keep"):
             kept = self.supervisor.keep_folder(_instance(command), str(command.payload["path"]))
         reply({"path": str(kept)})
 
     def _forget_folder(self, command: Command, reply: Reply) -> None:
-        with _trace(command, "instance.forget", "删除临时文件夹"):
+        with _trace(command, "computer.folder_forget"):
             self.supervisor.forget_folder(_instance(command))
         reply({"ok": True})
 
@@ -431,9 +450,9 @@ def _instance(command: Command) -> uuid.UUID:
     return uuid.UUID(str(command.payload["instance_id"]))
 
 
-def _trace(command: Command, name: str, text: str) -> AbstractContextManager[Trace]:
+def _trace(command: Command, name: str) -> AbstractContextManager[Trace]:
     """A part of the action the server began."""
-    return trace(name, text, trace_id=command.trace_id, workspace_id=command.workspace_id)
+    return trace(name, reason(name).text, trace_id=command.trace_id, workspace_id=command.workspace_id)
 
 
 def _run(record: Record) -> dict[str, Any]:

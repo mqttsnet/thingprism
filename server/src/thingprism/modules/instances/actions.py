@@ -23,7 +23,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind, SwitchSpec
 
-from . import starting, watching, windows
+from . import owning, starting, telling, watching, windows
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import InstanceUpdate, SwitchIn, Switching
@@ -56,7 +56,7 @@ def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str
     """Move to ``state`` if the window is in one of ``allowed`` and nobody else was faster."""
     if row.state not in allowed:
         raise Conflict.because(refusal)
-    seen = row.revision
+    seen, was = row.revision, telling.before(row)
     changed = session.scalars(
         update(Instance)
         .where(Instance.id == row.id, Instance.revision == seen, Instance.state.in_(allowed))
@@ -73,13 +73,16 @@ def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str
         raise Conflict.because(reason("window_busy"))
     session.refresh(row)
     watching.tell(session, row)
+    telling.changed(session, row, was)
 
 
-def _act(session: Session, row: Instance, name: str, text: str, do: Callable[[Trace], None]) -> None:
+def _act(session: Session, row: Instance, name: str, do: Callable[[Trace], None]) -> None:
     """One action, one trace: it goes on on the computer and ends in ``results.py``."""
     refs = {"instance_id": row.id, "device_id": row.device_id, "account_id": row.active_account_id}
-    said: dict[str, str | int] = {"name": row.name}
-    with trace(name, text, params=said, workspace_id=row.workspace_id, refs=refs, lasting=True) as t:
+    said = reason(name, name=owning.name_for_all(session, row))
+    with trace(
+        said.code, said.text, params=said.params, workspace_id=row.workspace_id, refs=refs, lasting=True
+    ) as t:
         do(t)
     session.flush()
 
@@ -97,6 +100,7 @@ def start(
 
     def begin(t: Trace) -> None:
         device_id = _reachable(session, row)
+        starting.check_args(session, ctx, row.provider, row.device_id, row.args)
         t.step("account", "选账号，看它能不能用")
         if account_id is not None:
             account = starting.check_account(session, ctx, row, account_id)
@@ -104,7 +108,7 @@ def start(
             account = starting.choose_account(session, ctx, row, utcnow())
         t.refer(account_id=account.id)
         run_id = uuid.uuid4()
-        spec = starting.spec(session, _secrets(), row, account, run_id, resume=resume)
+        spec = starting.spec(session, _secrets(), row, account, run_id, person=ctx.user.id, resume=resume)
         _claim(session, row, windows.AT_REST, "launching", reason("window_already_open"))
         row.run_id, row.verified, row.last_used_at = run_id, False, utcnow()
         session.add(
@@ -122,7 +126,7 @@ def start(
             session, device_id, Kind.LAUNCH, spec.model_dump(mode="json"), str(run_id), by=ctx.user.id
         )
 
-    _act(session, row, "instance.start", f"启动「{row.name}」", begin)
+    _act(session, row, "instance.start", begin)
     windows.record(session, ctx, "instance.started", row)
 
 
@@ -138,7 +142,7 @@ def stop_row(session: Session, row: Instance) -> None:
         _claim(session, row, (*OPEN, "unknown"), "stopping", reason("window_not_running"))
         devices.send(session, device_id, Kind.STOP, {"instance_id": str(row.id)}, str(row.run_id))
 
-    _act(session, row, "instance.stop", f"关闭「{row.name}」", begin)
+    _act(session, row, "instance.stop", begin)
 
 
 def stop_all(session: Session, ctx: WorkspaceContext) -> int:
@@ -200,7 +204,9 @@ def switch_row(
         old = accounts.get(session, row.workspace_id, row.active_account_id)
         run_id = uuid.uuid4()
         spec = SwitchSpec(
-            to=starting.spec(session, _secrets(), row, to, run_id),
+            to=starting.spec(
+                session, _secrets(), row, to, run_id, person=ctx.user.id if ctx else row.created_by
+            ),
             back=starting.spec(session, _secrets(), row, old, uuid.uuid4()),
             keep_conversation=keep,
         )
@@ -219,7 +225,7 @@ def switch_row(
         by = ctx.user.id if ctx else row.created_by  # a pool that switches does it for whoever opened it
         devices.send(session, device_id, Kind.SWITCH, spec.model_dump(mode="json"), str(run_id), by=by)
 
-    _act(session, row, "instance.switch", f"给「{row.name}」换账号", begin)
+    _act(session, row, "instance.switch", begin)
 
 
 def focus(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:

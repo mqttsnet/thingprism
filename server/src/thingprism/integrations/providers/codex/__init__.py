@@ -46,6 +46,7 @@ PROVIDER = Provider(
     launch=CodexLaunch(),
     conversations=CodexConversations(),
     carried=CodexMoving(),
+    opens_earlier=frozenset({"resume", "fork", "--last"}),
     quota=CodexQuota(),
     usage=CodexUsage(),
     hosts=("auth.openai.com", "chatgpt.com", "api.openai.com"),

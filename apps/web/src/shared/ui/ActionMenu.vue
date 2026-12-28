@@ -135,7 +135,7 @@ useOverlay(open, close)
   transform: none;
 }
 
-button {
+.menu button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -147,17 +147,20 @@ button {
   white-space: nowrap;
 }
 
-button svg {
+.menu svg {
   color: var(--tp-text-muted);
 }
 
-button:hover,
-button:focus-visible {
+.menu button:hover {
   background: var(--tp-soft);
-  outline: none;
 }
 
-button:active {
+.menu button:focus-visible {
+  background: var(--tp-soft);
+  outline-offset: -2px;
+}
+
+.menu button:active {
   background: var(--tp-soft-strong);
 }
 

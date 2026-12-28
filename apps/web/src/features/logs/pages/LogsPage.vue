@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { useSession } from '@/app/auth/session'
 import { useWorkspace } from '@/app/useWorkspace'
 import OperationLog from '@/features/audit/components/OperationLog.vue'
 import { t } from '@/shared/i18n/text'
@@ -15,17 +16,18 @@ import LogSettingsSheet from '../components/LogSettingsSheet.vue'
 import RunLog from '../components/RunLog.vue'
 import TechnicalLog from '../components/TechnicalLog.vue'
 import TraceDrawer from '../components/TraceDrawer.vue'
+import { tabsFor, type Tab } from '../tabs'
 import { useLogActions } from '../useLogActions'
 
 /** 日志: what happened (运行), who did what (操作记录), and the programs' own lines (技术日志). */
 const { isAdmin } = useWorkspace()
+const session = useSession()
 const now = useNow()
 const { exportLogs } = useLogActions()
 
-type Tab = 'run' | 'operations' | 'technical'
 const query = useQueryParam<Tab>('tab')
 const trace = useQueryParam('trace')
-const tabs = computed(() => (isAdmin.value ? (['run', 'operations', 'technical'] as const) : (['run'] as const)))
+const tabs = computed(() => tabsFor(isAdmin.value, session.user?.platform_role))
 const tab = computed<Tab>({
   get: () => tabs.value.find((x) => x === query.value) ?? 'run',
   set: (value) => (query.value = value === 'run' ? null : value),

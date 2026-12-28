@@ -81,9 +81,13 @@ def set_detailed(on: bool) -> None:
 
 
 def prune(data_dir: Path) -> None:
+    """Forget what is older than a week, but not the file this process writes to: after a quiet week, or when
+    the clock jumps, its lines would go into a deleted file until the next start."""
     oldest = time.time() - KEEP_SECONDS
+    handlers = [h for h in logging.getLogger().handlers if isinstance(h, logging.FileHandler)]
+    ours = {Path(h.baseFilename).resolve() for h in handlers}
     for path in (data_dir / FOLDER).glob("*.jsonl*"):
-        if path.stat().st_mtime < oldest:
+        if path.resolve() not in ours and path.stat().st_mtime < oldest:
             path.unlink(missing_ok=True)
 
 

@@ -37,8 +37,9 @@ from thingprism.integrations.providers.base import (
 from ..protocol import LaunchSpec, RunState, SwitchSpec, ToolSpec
 from ..reasons import reason
 from ..screens import known as screens
+from ..screens.last_words import LastWords
 from ..terminals import Run
-from . import opening, relays
+from . import opening, relays, scripts
 from . import process as processes
 from .locks import Busy, held
 from .opening import StartApp, Window
@@ -54,6 +55,7 @@ LOOK_SECONDS = 20.0
 """Longer than one look can take: it may have to close a window where somebody else has signed in."""
 STOP_SECONDS = 10.0
 CLOSE_ALL_SECONDS = 60.0
+TIDY_SECONDS = 600.0
 SURE_SECONDS = 5.0
 """How long a tool has to stay open after a switch before the old account is given up. Some look up the
 sign-in on the network first and end only then."""
@@ -81,6 +83,8 @@ class Supervisor:
         self.profiles.prepare()
         self.run_folder = self.profiles.run
         self.records = Records(self.run_folder)
+        self.last_words = LastWords()
+        self._tidied = time.monotonic()
         self.spaces = Spaces(self.profiles, self.records, preparer.registry)
         self.temporary = TemporaryFolders(self.profiles, self.works_in)
         self._open_terminal = open_terminal
@@ -92,7 +96,8 @@ class Supervisor:
     def start(self, spec: LaunchSpec, say: Say | None = None) -> Record:
         """Open a window. Raises ``ToolFailed``; then nothing of the attempt is left. ``say`` is told when
         the user has to do something first."""
-        with self._acting(spec.instance_id), _trace("instance.start", "打开窗口", spec) as t:
+        with self._acting(spec.instance_id), _trace("window.open", spec) as t:
+            self.tidy()
             t.step("check", "看看这个窗口是不是已经开着")
             self._not_open(spec.instance_id)
             spec = self._placed(spec)
@@ -107,14 +112,14 @@ class Supervisor:
             record = self.records.get(instance_id)
             if record is None:
                 raise ToolFailed(reason("window_not_found"))
-            with _trace("instance.stop", "关闭窗口", record.spec) as t:
+            with _trace("window.close", record.spec) as t:
                 t.step("stop", "让程序保存并退出")
                 return self._stop(record, grace)
 
     def switch(self, spec: SwitchSpec) -> Switched:
         """Go on with another account. Raises ``ToolFailed`` when the window was left as it was, or
         when it is gone and could not be opened again (``switch_lost``)."""
-        with self._acting(spec.to.instance_id), _trace("instance.switch", "换账号", spec.to) as t:
+        with self._acting(spec.to.instance_id), _trace("window.switch", spec.to) as t:
             record = self.running(spec.to.instance_id)
             spec = spec.model_copy(update={"to": self._placed(spec.to), "back": self._placed(spec.back)})
             ready = self._prepare(spec.to, t)
@@ -169,7 +174,7 @@ class Supervisor:
             ready = self._prepare(back, t)
             return Switched(self._open(back, ready, t), account_changed=False, reason=why)
         except ToolFailed as exc:
-            event("instance.switch", exc.reason.text, level="error", detail={"code": exc.reason.code})
+            event(exc.reason.code, exc.reason.text, params=exc.reason.params, level="error")
             raise ToolFailed(reason("switch_lost")) from exc
         finally:
             if ready is not None:
@@ -179,6 +184,9 @@ class Supervisor:
 
     def look(self) -> list[RunState]:
         """What changed since the last time: windows that were closed, conversations, activity."""
+        if time.monotonic() - self._tidied > TIDY_SECONDS:
+            self._tidied = time.monotonic()
+            self.tidy()
         changes: list[RunState] = []
         for record in self.records.all():
             try:
@@ -257,6 +265,10 @@ class Supervisor:
         """Whether a window works with this directory, or may."""
         return any(self._maybe_open(r) for r in self.records.all() if r.home == str(home))
 
+    def tidy(self, *, older_than: float = 60.0) -> None:
+        """What starts that never came about have left behind (``scripts.tidy``)."""
+        scripts.tidy(self.run_folder, {str(r.run_id) for r in self.records.all()}, older_than=older_than)
+
     def has_open(self, conversation: str) -> bool:
         """Whether a window goes on with this conversation, or may."""
         return any(self._maybe_open(r) for r in self.records.all() if r.conversation_id == conversation)
@@ -308,7 +320,7 @@ class Supervisor:
         self._ended(record)
 
     def _prepare(self, spec: LaunchSpec, t: Trace) -> Ready:
-        t.step("prepare", "找到程序，准备账号的目录和代理", open_mode=spec.open_mode, space=spec.space)
+        t.step("prepare", "找到程序，准备账号的文件夹和代理", open_mode=spec.open_mode, space=spec.space)
         provider = self.preparer.provider(spec.account.provider)
         if spec.open_mode not in provider.open_modes:
             raise ToolFailed(reason("mode_not_supported", tool=provider.descriptor.name))
@@ -397,6 +409,7 @@ class Supervisor:
             working_dir=Path(spec.working_dir),
         )
         t.step("launch", "打开窗口，等程序出现", terminal=spec.terminal, resume=bool(spec.resume))
+        self.last_words.forget(spec.instance_id)
         since = self._now()
         process = self._run(spec, ready, window, user_data, settle)
         record = Record(
@@ -434,7 +447,13 @@ class Supervisor:
         desktop = desktop_of(spec, ready)
         if desktop is None:
             return opening.in_terminal(
-                window, self.run_folder, ready.machine, spec.terminal, self._open_terminal, settle=settle
+                window,
+                self.run_folder,
+                ready.machine,
+                spec.terminal,
+                self._open_terminal,
+                settle=settle,
+                ended_at_once=lambda: self.last_words.take(spec.instance_id, self.run_folder, window.run_id),
             )
         argument = desktop.user_data_flag.format(path=user_data) if user_data else None
         added = {k: v for k, v in window.env.items() if ready.machine.environ.get(k) != v}
@@ -451,6 +470,9 @@ class Supervisor:
     def _conversation_to_keep(self, record: Record, ready: Ready, spec: SwitchSpec, t: Trace) -> str | None:
         if not spec.keep_conversation:
             return None
+        isolation = ready.provider.isolation
+        if isolation is None or not any(s.group == "history" for s in isolation.shared):
+            raise ToolFailed(reason("conversation_not_shared"))  # this tool keeps them apart
         shared = (record.share if record.managed else ["history"], ready.homes)
         if "history" not in shared[0] or (ready.homes.account and "history" not in ready.homes.share):
             raise ToolFailed(reason("conversation_not_shared"))
@@ -528,6 +550,6 @@ def _look_lock(instance_id: uuid.UUID) -> str:
     return f"look:{instance_id}"
 
 
-def _trace(name: str, text: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
+def _trace(name: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
     refs = {"instance_id": spec.instance_id, "account_id": spec.account.id}
-    return trace(name, text, area="instance", refs=refs)
+    return trace(name, reason(name).text, area="instance", refs=refs)

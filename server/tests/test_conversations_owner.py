@@ -8,13 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
-from thingprism.modules.instances.models import Conversation, InstanceRun
+from thingprism.modules.instances import owning
+from thingprism.modules.instances.models import Conversation, Instance, InstanceRun
 
 from .computer import wait_until
 from .conftest import OWNER, add_member, login_as, login_owner
@@ -116,14 +117,13 @@ def test_an_earlier_conversation_stays_private_while_it_goes_on_with_a_team_acco
     # Going on with it under an account of her own would show her all of it.
     mine = world.account("claude", "ann@example.com")
     switched = world.post(window["id"], "switch", account_id=mine, keep_conversation=True)
-    assert (switched.status_code, switched.json()["error"]["code"]) == (403, "device_is_servers_own")
+    assert (switched.status_code, switched.json()["error"]["code"]) == (403, "window_private")
     assert world.client.get(f"{world.url}/instances/{window['id']}/screen").status_code == 403
 
     login_owner(world.client)
     world.post(window["id"], "stop")
     world.until(window["id"], lambda r: r["state"] == "stopped")
     login_as(world.client, "ann@example.com")
-    assert not world.get(window["id"])["theirs"], "the window is the team's again, the conversation is not"
     assert conversations(world) == [] and SECRET not in json.dumps(world.get(window["id"]))
 
 
@@ -132,3 +132,83 @@ def test_what_begins_here_with_a_team_account_is_for_whoever_may_use_it(world: W
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
     login_as(world.client, "ann@example.com")
     assert [c["id"] for c in conversations(world)] == [row["id"]]
+
+
+def test_what_the_owner_opens_on_their_own_computer_is_theirs(
+    world: World, served: Served, another: Callable[..., Another]
+) -> None:
+    """Also with an account of the team: who lets others work on a computer is not watched by them."""
+    for name, role in (("ben", "member"), ("ada", "admin"), ("ann", "member")):
+        add_member(world.app, world.workspace_id, f"{name}@example.com", role)
+    study = another("ben@example.com")
+    team = study.account(world.app, world.workspace_id, "seat@example.com")
+    with world.app.state.session_factory.begin() as session:
+        session.get_one(Device, study.id).access = "workspace"
+    where = {"device_id": str(study.id), "working_dir": str(study.computer.project)}
+    made = {}
+    for person in ("ben", "ann"):
+        login_as(world.client, f"{person}@example.com")
+        made[person] = world.create("claude", team, name=f"von {person}", **where)["id"]
+        world.until(made[person], running)
+    ann = {row["id"]: row for row in world.client.get(f"{world.url}/instances").json()}
+    assert ann[made["ben"]]["theirs"] and "ben" not in json.dumps(ann[made["ben"]])
+    assert ann[made["ann"]]["mine"] and not ann[made["ann"]]["theirs"]
+    for method, what, body in (
+        ("GET", "screen", None),
+        ("POST", "screen/input", {"text": "x"}),
+        ("POST", "switch", {"account_id": team}),
+        ("POST", "stop", {}),
+    ):
+        url = f"{world.url}/instances/{made['ben']}/{what}"
+        assert world.client.request(method, url, json=body).status_code == 403, what
+    log = json.dumps(world.client.get(f"{world.url}/logs").json(), ensure_ascii=False)
+    assert "von ann" in log and "von ben" not in log
+    login_as(world.client, "ben@example.com")
+    assert not world.get(made["ann"])["theirs"], "what others do there with the team's account he may see"
+    login_as(world.client, "ada@example.com")
+    assert world.client.get(f"{world.url}/instances/{made['ben']}/screen").status_code == 403
+    assert world.post(made["ben"], "stop").status_code == 200, "who looks after the computers may close it"
+
+
+def test_only_the_owner_starts_a_tool_with_an_earlier_conversation(
+    world: World, served: Served, another: Callable[..., Another]
+) -> None:
+    for name in ("ben", "ann"):
+        add_member(world.app, world.workspace_id, f"{name}@example.com", "member")
+    study = another("ben@example.com")
+    team = study.account(world.app, world.workspace_id, "seat@example.com")
+    with world.app.state.session_factory.begin() as session:
+        session.get_one(Device, study.id).access = "workspace"
+    window = {"name": "x", "provider": "claude", "account_id": team, "start": False}
+    window |= {"device_id": str(study.id), "working_dir": str(study.computer.project)}
+    login_as(world.client, "ann@example.com")
+    for args in ("--continue", "--model opus -c", "--resume=1234", "'--resume' 1234", "-r1234"):
+        answer = world.client.post(f"{world.url}/instances", json=window | {"args": args})
+        assert (answer.status_code, answer.json()["error"]["code"]) == (403, "args_open_earlier"), args
+    harmless = world.client.post(f"{world.url}/instances", json=window | {"args": "--model opus"})
+    assert harmless.status_code == 201
+    url = f"{world.url}/instances/{harmless.json()['id']}"
+    assert world.client.patch(url, json={"args": "-r"}).status_code == 403
+    with world.app.state.session_factory.begin() as session:  # from before there was this rule
+        session.get_one(Instance, uuid.UUID(harmless.json()["id"])).args = "--continue"
+    assert world.client.post(f"{url}/start").json()["error"]["code"] == "args_open_earlier"
+    login_as(world.client, "ben@example.com")
+    assert (
+        world.client.post(f"{world.url}/instances", json=window | {"args": "--continue"}).status_code == 201
+    )
+
+
+def test_whose_many_windows_are_is_asked_at_once(world: World) -> None:
+    team = world.account("claude", "seat@example.com")
+    for number in range(12):
+        world.create("claude", team, name=f"w{number}", start=False)
+    with world.app.state.session_factory() as session:
+        rows = session.scalars(select(Instance)).all()
+        asked: list[str] = []
+        engine = session.get_bind()
+        event.listen(engine, "before_cursor_execute", lambda *a: asked.append(a[2]))
+        few = len(asked)
+        owning.owners_of(session, rows[:1])
+        one = len(asked) - few
+        owning.owners_of(session, rows)
+        assert len(asked) - few - one <= one

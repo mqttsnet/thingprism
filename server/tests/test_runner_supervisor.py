@@ -177,6 +177,27 @@ def test_an_account_that_is_not_signed_in_leaves_the_window_alone(computer: Comp
     assert processes.state(record.process) == "running"
 
 
+def test_a_tool_that_keeps_conversations_apart_is_not_closed_for_a_switch(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another account could not go on with it. Said before anything is touched."""
+    first = signed_in(computer, "claude", "a@example.com")
+    second = signed_in(computer, "claude", "b@example.com")
+    spec = computer.spec(first)
+    record = computer.supervisor.start(spec)
+    wait_until(
+        lambda: computer.supervisor.look() or computer.supervisor.running(spec.instance_id).conversation_id
+    )
+    isolation = computer.supervisor.preparer.provider("claude").isolation
+    assert isolation is not None
+    apart = tuple(shared for shared in isolation.shared if shared.group != "history")
+    monkeypatch.setattr(type(isolation), "shared", apart)
+    to = spec.model_copy(update={"account": second, "run_id": uuid.uuid4()})
+    why = failure(lambda: computer.supervisor.switch(SwitchSpec(to=to, back=spec, wait_seconds=5)))
+    assert why == "conversation_not_shared"
+    assert processes.state(record.process) == "running"
+
+
 @pytest.mark.parametrize("tool", TOOLS)
 def test_a_failed_switch_opens_the_old_account_again(computer: Computer, tool: str) -> None:
     first, second = signed_in(computer, tool, "a@example.com"), signed_in(computer, tool, "b@example.com")
@@ -300,3 +321,30 @@ def test_what_is_missing_is_named(computer: Computer, change: dict[str, str], co
     account = signed_in(computer, "codex")
     assert failure(lambda: computer.supervisor.start(computer.spec(account, **change))) == code
     assert computer.supervisor.records.all() == []
+
+
+def test_scripts_of_starts_that_never_came_about_do_not_stay(computer: Computer) -> None:
+    """Killed between writing and starting: the environment stands in them, with a password or a key."""
+    account = signed_in(computer, "claude", "a@example.com")
+    record = computer.supervisor.start(computer.spec(account, terminal="thingprism"))
+    run = computer.profiles.run
+    own = {path.name for path in run.iterdir() if path.name.startswith(str(record.run_id))}
+    assert own, "the screen of the open window"
+    dead, young = str(uuid.uuid4()), str(uuid.uuid4())
+    for name in (
+        f"{dead}.sh",
+        f"{dead}.command",
+        f"{dead}.pid",
+        f"{dead}.screen.json",
+        f".{dead}.sh.ab12.tp",
+        f"{young}.sh",
+    ):
+        (run / name).write_text("export KEY=secret")
+    (run / "something-else.sh").write_text("not ours")
+    for path in run.iterdir():
+        if not path.name.startswith(young):
+            os.utime(path, (1, 1))
+    computer.supervisor.tidy()
+    left = {path.name for path in run.iterdir()}
+    assert own <= left and {f"{young}.sh", "something-else.sh"} <= left
+    assert not [name for name in left if dead in name]

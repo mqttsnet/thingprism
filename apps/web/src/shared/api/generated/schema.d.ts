@@ -173,7 +173,8 @@ export interface paths {
         put?: never;
         /**
          * Create User
-         * @description Create an account with a password and its own workspace, whatever the sign-up settings.
+         * @description Create an account with its own workspace, whatever the sign-up settings. Without a password the
+         *     person gets a link by mail to choose one; giving one is for super admins.
          */
         post: operations["createUser"];
         delete?: never;
@@ -256,10 +257,32 @@ export interface paths {
         get?: never;
         /**
          * Set Password
-         * @description Set a new password for someone who lost theirs. They are signed out everywhere.
+         * @description Set a new password for someone who lost theirs. They are signed out everywhere, and told. Super admins
+         *     only, since whoever knows it can sign in as this person; other admins send a link.
          */
         put: operations["setUserPassword"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Password Link
+         * @description Mail someone who cannot sign in a link to choose a new password. It goes to the address they have and
+         *     is shown to nobody else. Until they use it, everything stays as it is.
+         */
+        post: operations["sendPasswordLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -440,8 +463,9 @@ export interface paths {
          * Login
          * @description Sign in with an address and password. For a user with two-step sign-in no session starts:
          *     the answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for
-         *     ``POST /api/auth/login/mfa``. Ten failures for an address (or fifty from one IP address) in 15
-         *     minutes answer 429 until the window passes.
+         *     ``POST /api/auth/login/mfa``. Ten failures for an address from one IP address, a hundred from
+         *     everywhere, or fifty for whatever address from one IP address in 15 minutes answer 429 until the window
+         *     passes.
          */
         post: operations["login"];
         delete?: never;
@@ -554,7 +578,7 @@ export interface paths {
         put?: never;
         /**
          * Reset Recovery Codes
-         * @description Ten new recovery codes; the old ones stop working.
+         * @description Ten new recovery codes; the old ones stop working. Needs the password and a code.
          */
         post: operations["resetRecoveryCodes"];
         delete?: never;
@@ -663,6 +687,48 @@ export interface paths {
          * @description Change the password; other sessions of this user are logged out.
          */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Password
+         * @description Choose a new password by a link from a mail. It works once, ends every session of the user and signs
+         *     nobody in; a second step stays as it is.
+         */
+        put: operations["choosePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-link/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look At Password Link
+         * @description Whose password a link from a mail is about. A request with a body, so that the link's secret is in no
+         *     address and in no log.
+         */
+        post: operations["lookAtPasswordLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1913,7 +1979,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Device */
+        /**
+         * Remove Device
+         * @description ``sign_out``: it also deletes the sign-ins made here for it, as soon as it is online.
+         */
         delete: operations["removeDevice"];
         options?: never;
         head?: never;
@@ -2416,6 +2485,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/instances/{instance_id}/last-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last Words
+         * @description What the program wrote before it ended right at its start in our own terminal. Kept in the memory of
+         *     its computer for ten minutes, or until the window is opened again.
+         */
+        get: operations["getLastWords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/instances/{instance_id}/screen": {
         parameters: {
             query?: never;
@@ -2709,7 +2799,8 @@ export interface paths {
         };
         /**
          * List Technical Logs
-         * @description The programs' own log files, newest first.
+         * @description The programs' own log files, newest first. They are those of the whole server, so they tell of every
+         *     workspace: only for whoever runs it.
          */
         get: operations["listTechnicalLogs"];
         put?: never;
@@ -4541,6 +4632,8 @@ export interface components {
             display_name: string;
             /** Email */
             email: string;
+            /** Has Password */
+            has_password: boolean;
             /**
              * Id
              * Format: uuid
@@ -5047,7 +5140,7 @@ export interface components {
          * Category
          * @enum {string}
          */
-        Category: "waiting" | "finished" | "quota_low" | "quota_back" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "computer_lost" | "temporary_window" | "member_limit" | "accounts_exported" | "member_joined" | "membership" | "announcement" | "system_update";
+        Category: "waiting" | "finished" | "quota_low" | "quota_back" | "account_switched" | "all_used_up" | "sign_in_needed" | "proxy_problem" | "computer_lost" | "temporary_window" | "member_limit" | "accounts_exported" | "member_joined" | "membership" | "your_sign_in" | "announcement" | "system_update";
         /**
          * CategoryChoice
          * @description Only what is given changes.
@@ -6240,7 +6333,7 @@ export interface components {
          * @description What a runner can be asked to do.
          * @enum {string}
          */
-        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "sign_in_pack" | "sign_in_drop" | "sign_in_back" | "sign_in_key" | "sign_in_unpack" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "conversation_expect" | "conversation_pack" | "conversation_place" | "conversation_away" | "screen_open" | "custom_check" | "page_open" | "page_act" | "page_check" | "page_forget";
+        Kind: "detect" | "candidates" | "sign_in" | "sign_in_paste" | "sign_in_cancel" | "sign_in_pack" | "sign_in_drop" | "sign_in_back" | "sign_in_key" | "sign_in_unpack" | "launch" | "switch" | "stop" | "focus" | "verify" | "quota" | "usage_read" | "conversations" | "action" | "forget_account" | "forget_window" | "keep_folder" | "forget_folder" | "toolkit_scan" | "toolkit_apply" | "proxy_check" | "conversation_expect" | "conversation_pack" | "conversation_place" | "conversation_away" | "screen_open" | "last_words" | "custom_check" | "page_open" | "page_act" | "page_check" | "page_forget";
         /** LastRestore */
         LastRestore: {
             /**
@@ -6254,6 +6347,11 @@ export interface components {
             ok: boolean;
             /** Text */
             text: string;
+        };
+        /** LastWords */
+        LastWords: {
+            /** Text */
+            text: string | null;
         };
         /**
          * LeftToDo
@@ -6545,13 +6643,6 @@ export interface components {
             /** Code */
             code: string;
         };
-        /** MfaDisableIn */
-        MfaDisableIn: {
-            /** Code */
-            code: string;
-            /** Password */
-            password: string;
-        };
         /** MfaStatus */
         MfaStatus: {
             /** Enabled */
@@ -6592,8 +6683,6 @@ export interface components {
         };
         /** MoveOut */
         MoveOut: {
-            /** Computer Off */
-            computer_off: boolean;
             /**
              * Id
              * Format: uuid
@@ -6620,6 +6709,8 @@ export interface components {
              * Format: date-time
              */
             use_until: string;
+            /** Waiting */
+            waiting: boolean;
         };
         /** MyShare */
         MyShare: {
@@ -6657,7 +6748,7 @@ export interface components {
             /** Email */
             email: string;
             /** Password */
-            password: string;
+            password?: string | null;
             /** @default user */
             platform_role: components["schemas"]["PlatformRole"];
         };
@@ -6829,6 +6920,13 @@ export interface components {
              */
             state: "waiting" | "used" | "over";
         };
+        /** PasswordByLink */
+        PasswordByLink: {
+            /** New Password */
+            new_password: string;
+            /** Token */
+            token: string;
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
@@ -6847,6 +6945,31 @@ export interface components {
         PasswordIn: {
             /** Password */
             password: string;
+        };
+        /** PasswordLinkIn */
+        PasswordLinkIn: {
+            /** Token */
+            token: string;
+        };
+        /** PasswordLinkOut */
+        PasswordLinkOut: {
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PasswordLinkSent */
+        PasswordLinkSent: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** PastedLine */
         PastedLine: {
@@ -7867,6 +7990,13 @@ export interface components {
             url: string | null;
             /** Vendor */
             vendor: string;
+        };
+        /** SecondStepIn */
+        SecondStepIn: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
         };
         /** SecurityEventOut */
         SecurityEventOut: {
@@ -11321,6 +11451,109 @@ export interface operations {
             };
         };
     };
+    sendPasswordLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordLinkSent"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     createUserWorkspace: {
         parameters: {
             query?: never;
@@ -12901,7 +13134,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MfaDisableIn"];
+                "application/json": components["schemas"]["SecondStepIn"];
             };
         };
         responses: {
@@ -13004,7 +13237,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordConfirm"];
+                "application/json": components["schemas"]["SecondStepIn"];
             };
         };
         responses: {
@@ -13541,6 +13774,214 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    choosePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordByLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lookAtPasswordLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordLinkOut"];
+                };
             };
             /** @description Bad Request */
             400: {
@@ -21509,7 +21950,9 @@ export interface operations {
     };
     removeDevice: {
         parameters: {
-            query?: never;
+            query?: {
+                sign_out?: boolean;
+            };
             header?: never;
             path: {
                 device_id: string;
@@ -25451,6 +25894,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getLastWords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastWords"];
                 };
             };
             /** @description Bad Request */

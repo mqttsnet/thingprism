@@ -27,7 +27,7 @@ ORIGINS = {
     "github": "GitHub",
     "team": "团队",
     "cc_switch": "CC Switch",
-    "shared": "公共技能目录",
+    "shared": "共用的技能文件夹",
     "builtin": "内置",
 }
 _KIND_ORDER = {"skill": 0, "mcp": 1, "rule": 2}

@@ -204,6 +204,8 @@ def _serve(args: argparse.Namespace) -> None:
     restarting.restore_if_wanted(settings)
     host = args.host or settings.host
     port = args.port or settings.port
+    # The app reads its settings by itself: it has to know where it really listens, for the gateway's address.
+    os.environ.update(THINGPRISM_HOST=host, THINGPRISM_PORT=str(port))
     # Held until the process ends: ``thingprism restore`` refuses to run under a live server.
     _lock = datalock.hold_shared(settings.data_dir)
     if args.reload:

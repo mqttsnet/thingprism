@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
+import { LEAST_PASSWORD } from '@/app/auth/newPassword'
 import { useSession } from '@/app/auth/session'
 import type { PlatformRole } from '@/app/navigation'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import type { MenuAction } from '@/shared/ui/ActionMenu.vue'
 import { askText, choose, confirm } from '@/shared/ui/dialogs'
+import { dateTimeText } from '@/shared/lib/time'
 import { toastDone } from '@/shared/ui/toast'
 
-import { approveUser, createUserWorkspace, rejectUser, resetUserMfa, setUserPassword, updateUser, type AdminUser } from './api'
+import { approveUser, createUserWorkspace, rejectUser, resetUserMfa, sendPasswordLink, setUserPassword, updateUser, useCanSendLinks, type AdminUser } from './api'
 
-export const LEAST_PASSWORD = 10
 export const PLATFORM_ROLES: readonly PlatformRole[] = ['user', 'admin', 'superadmin']
 
 /**
@@ -21,6 +22,7 @@ export const PLATFORM_ROLES: readonly PlatformRole[] = ['user', 'admin', 'supera
 export function useUserActions() {
   const session = useSession()
   const client = useQueryClient()
+  const canSendLinks = useCanSendLinks()
   const isSuperadmin = computed(() => session.user?.platform_role === 'superadmin')
 
   const manageable = (user: AdminUser) => user.id !== session.user?.id && (isSuperadmin.value || user.platform_role === 'user')
@@ -47,7 +49,37 @@ export function useUserActions() {
     if (sure) await run(updateUser(user.id, { status: 'disabled' }), t('admin.user.disabled', names(user)))
   }
 
+  /**
+   * The person chooses the password, by a link only they get: whoever knows somebody's password can be them.
+   * Only the super administrator, who runs the server, may also set one.
+   */
   async function resetPassword(user: AdminUser) {
+    if (!isSuperadmin.value) return canSendLinks.value ? askToSendLink(user) : explainNoLinks(user)
+    const way = canSendLinks.value ? await howToReset(user) : 'set'
+    if (way === 'link') await sendLink(user)
+    if (way === 'set') await setPassword(user)
+  }
+
+  const howToReset = (user: AdminUser) =>
+    choose({
+      title: t('admin.user.passwordTitle', names(user)),
+      options: (['link', 'set'] as const).map((value) => ({ value, label: t(`admin.user.passwordWay.${value}`), hint: t(`admin.user.passwordWayHint.${value}`) })),
+    })
+
+  async function askToSendLink(user: AdminUser) {
+    const sure = await confirm({ title: t('admin.user.passwordTitle', names(user)), description: t('admin.user.linkText'), action: t('admin.user.sendLink') })
+    if (sure) await sendLink(user)
+  }
+
+  const explainNoLinks = (user: AdminUser) =>
+    confirm({ title: t('admin.user.passwordTitle', names(user)), description: t('admin.user.noLinks'), action: t('admin.user.understood') })
+
+  async function sendLink(user: AdminUser) {
+    const sent = await attempt(sendPasswordLink(user.id), t('common.failed'))
+    if (sent) toastDone(t('admin.user.linkSent', { time: dateTimeText(sent.value.expires_at), ...names(user) }))
+  }
+
+  async function setPassword(user: AdminUser) {
     const password = await askText({
       title: t('admin.user.passwordTitle', names(user)),
       description: t('admin.user.passwordText'),
@@ -102,5 +134,5 @@ export function useUserActions() {
     ...(isSuperadmin.value ? [{ key: 'role', icon: 'team', label: t('admin.user.changeRole'), run: () => void changeRole(user) }] : []),
   ]
 
-  return { isSuperadmin, manageable, approve, reject, menu }
+  return { isSuperadmin, canSendLinks, manageable, approve, reject, menu }
 }

@@ -223,6 +223,8 @@ function act(row: Row) {
 }
 
 .more a {
+  display: inline-block;
+  padding: 4px 0;
   text-decoration: none;
 }
 

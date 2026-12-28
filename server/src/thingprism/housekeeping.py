@@ -22,6 +22,7 @@ EVERY = 15.0
 Job = Callable[[Session, datetime], None]
 JOBS: tuple[tuple[timedelta, Job], ...] = (
     (timedelta(0), computers.look),
+    (timedelta(minutes=1), usage.settle_twins),
     (timedelta(minutes=1), usage.tell),
     (timedelta(hours=1), pools.forget_old_bindings),
     (timedelta(hours=1), usage.forget_old),

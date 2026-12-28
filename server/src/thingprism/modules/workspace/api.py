@@ -95,12 +95,12 @@ def _limit(request: Request, kind: str) -> tuple[RateLimit, str]:
 def send_registration_code(body: CodeRequest, request: Request, session: DB) -> CodeSent:
     """Email a six-digit code to an address that may register."""
     limit, key = _limit(request, "code")
+    limit.hit(key)  # refused or not: a refusal tells who has a user here
     email = identity.registration_check(session, body.email, body.invite).email
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
         raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="sign_up_without_mail")
     code = identity.new_code(session, email)
-    limit.hit(key)
     try:
         mailer.send(identity.code_message(email, code))
     except MailError as exc:
@@ -123,7 +123,11 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
     platform admin's approval (``pending``): then the workspace comes with the approval."""
     limit, key = _limit(request, "register")
     settings: Settings = request.app.state.settings
-    user, pending = identity.register(session, body)
+    try:
+        user, pending = identity.register(session, body)
+    except Conflict:
+        limit.hit(key)  # it tells who has a user here
+        raise
     limit.hit(key)
     if not pending:
         service.create_workspace(session, user)

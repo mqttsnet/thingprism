@@ -34,6 +34,7 @@ export default defineMessages({
       requestFailed: '请求失败（{status}）',
     },
     ui: {
+      toContent: '跳到内容',
       copied: '已复制{name}',
       copyThis: '复制{name}',
       copyBlocked: '复制不了，请选中文字手动复制',
@@ -134,6 +135,7 @@ export default defineMessages({
       requestFailed: 'Request failed ({status})',
     },
     ui: {
+      toContent: 'Skip to content',
       copied: 'Copied: {name}',
       copyThis: 'Copy {name}',
       copyBlocked: 'Could not copy. Please select the text and copy it yourself',

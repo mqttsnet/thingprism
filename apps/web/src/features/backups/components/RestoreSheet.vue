@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 
 import OwnPassword from '@/features/account/components/OwnPassword.vue'
-import PasswordField from '@/features/transfer/components/PasswordField.vue'
 import { reportError } from '@/shared/api/attempt'
 import { ApiError, errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
@@ -10,6 +9,7 @@ import { dateTimeText } from '@/shared/lib/time'
 import Halo from '@/shared/ui/Halo.vue'
 import KeyValue from '@/shared/ui/KeyValue.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
+import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useBackupApi, type BackupContents } from '../api'
@@ -96,7 +96,7 @@ const restore = () =>
       :description="t(`backups.restoreSheet.${step}Hint`)"
     />
     <form v-else-if="step === 'locked'" id="backup-restore" @submit.prevent="unlock">
-      <PasswordField v-model="password" class="field" :label="t('backups.restoreSheet.locked')" :error="error" autofocus />
+      <TextField v-model="password" type="password" reveal maxlength="256" :label="t('backups.restoreSheet.locked')" :error="error" autofocus />
     </form>
     <form v-else-if="contents" id="backup-restore" @submit.prevent="restore">
       <dl class="field">

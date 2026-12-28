@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import { useNow } from '@/shared/lib/useNow'
@@ -58,7 +59,7 @@ const options = computed(() => [
             <td class="cell-nowrap"><b class="tp-strong">{{ event.actor_name }}</b></td>
             <td>
               {{ actionText(event) }}
-              <span v-if="event.target_label"> · {{ event.target_label }}</span>
+              <span v-if="event.target_label"> · {{ labelText(event.target_label) }}</span>
               <span class="tp-sub">
                 {{ [...detailTexts(event), ...(event.via_label ? [t('audit.via', { name: event.via_label })] : [])].join(' · ') }}
               </span>

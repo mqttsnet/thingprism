@@ -44,3 +44,8 @@ class ScreenEvent(BaseModel):
     rows: int | None = None
     data: str | None = None
     """For ``output``: bytes for the terminal, in base64. A character may be split between two events."""
+
+
+class LastWords(BaseModel):
+    text: str | None
+    """The last lines a program wrote that ended right at its start. None: there are none, or no more."""

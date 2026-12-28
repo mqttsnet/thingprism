@@ -109,7 +109,7 @@ def refresh(
             sign_ins.recheck_key(session, login, box, outbound=outbound)
         elif login.device_id is not None:
             devices.require_use(session, login.device_id, ctx.user.id, "view")
-            keeper.ask(session, login, box, utcnow())
+            keeper.ask(session, login, box, utcnow(), by_person=True)
 
 
 def _known_keys(session: Session, workspace_id: uuid.UUID, box: SecretBox) -> set[str]:

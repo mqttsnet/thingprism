@@ -29,7 +29,7 @@ from .schemas import (
     StoppedAll,
     SwitchIn,
 )
-from .screen_schemas import ScreenEvent, ScreenInput, ScreenSize
+from .screen_schemas import LastWords, ScreenEvent, ScreenInput, ScreenSize
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}",
@@ -158,6 +158,13 @@ def _looking(request: Request) -> Looking:
 
 
 Views = Annotated[Looking, Depends(_looking)]
+
+
+@router.get("/instances/{instance_id}/last-words", operation_id="getLastWords")
+def last_words(ctx: User, session: DB, instance_id: uuid.UUID) -> LastWords:
+    """What the program wrote before it ended right at its start in our own terminal. Kept in the memory of
+    its computer for ten minutes, or until the window is opened again."""
+    return LastWords(text=service.windows.last_words(session, ctx, instance_id))
 
 
 @router.get(

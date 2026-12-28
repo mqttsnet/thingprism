@@ -481,6 +481,18 @@ def test_only_what_is_due_is_checked_and_the_exit_not_every_time(
     assert client.put(f"{base}/proxy-settings", json=missing).status_code == 404
 
 
+def test_a_clock_that_is_set_back_puts_off_no_check(
+    app: FastAPI, client: TestClient, base: str, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = uuid.UUID(_add(client, base, "one.example:8000")["id"])
+    yesterday = utcnow() - timedelta(days=1)
+    monkeypatch.setattr(checks, "utcnow", lambda: yesterday)
+    with _session(app) as session:
+        assert checks.due(session, yesterday) == [proxy]
+        (task,) = checks.plan(session, app.state.secret_box, [proxy])
+        assert task.look_up_exit is True
+
+
 def _settle(monitor: ProxyMonitor) -> None:
     for future in list(monitor._running.values()):
         future.result(10)

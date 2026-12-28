@@ -33,13 +33,18 @@ def waiting(session: Session, device_id: uuid.UUID) -> list[DeviceCommand]:
     return list(session.scalars(query))
 
 
+def take(session: Session, row: Device) -> None:
+    """The whole computer, before anything about it is changed: it may be asking for work at this moment,
+    which takes the computer first and its commands second (``service.hold``). Whoever deletes it and has
+    begun with the commands would wait for that request, and it for them."""
+    session.refresh(row, with_for_update=True)
+
+
 @workspace.on_member_removed
 def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[LeftToDo]:
     """This person's computers go: when they leave, and when they may have none here any more. Asked after
     the accounts module, which has said by then what must be signed out where. With the commit the token is
     worth nothing, and a computer that is waiting for work hears so at once."""
-    from .service import MUST_HAPPEN, ring_after_commit
-
     left: list[LeftToDo] = []
     # The computer first and what it was asked second, as everywhere (``service.hold``): it may be asking for
     # work at this moment, and two that take them the other way round wait for each other.
@@ -50,22 +55,32 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
         .with_for_update()
     ).all()
     for row in rows:
-        ring_after_commit(session, row.id)
-        signed_in.ended(session, [row.id])
-        due = False
-        for command in waiting(session, row.id):
-            if command.kind in MUST_HAPPEN:
-                due = True
-            else:
-                command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""
-        if not due:
-            session.delete(row)
-            continue
+        name = row.label
+        if let_go(session, row):
+            left.append(LeftToDo(what=reason("device_leaving", name=name)))
+    return left
+
+
+def let_go(session: Session, row: Device) -> bool:
+    """Disconnect it. True: something still has to come off it, and it stays connected for that alone."""
+    from .service import MUST_HAPPEN, ring_after_commit
+
+    take(session, row)
+    ring_after_commit(session, row.id)  # it may be waiting for work: it hears so at once
+    signed_in.ended(session, [row.id])
+    due = False
+    for command in waiting(session, row.id):
+        if command.kind in MUST_HAPPEN:
+            due = True
+        else:
+            command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""
+    if due:
         row.leaving_at, row.access = utcnow(), "owner"
         row.allow_view = row.allow_run = row.allow_manage = False
-        left.append(LeftToDo(what=reason("device_leaving", name=row.name)))
+    else:
+        session.delete(row)
     session.flush()
-    return left
+    return due
 
 
 def finish(session: Session, row: Device | None) -> None:
@@ -76,7 +91,8 @@ def finish(session: Session, row: Device | None) -> None:
 
 
 def forget_lost(session: Session, now: datetime) -> None:
-    rows = session.scalars(select(Device).where(Device.leaving_at.is_not(None))).all()
+    leaving = select(Device).where(Device.leaving_at.is_not(None)).order_by(Device.id)
+    rows = session.scalars(leaving.with_for_update(skip_locked=True)).all()  # one at work comes next time
     for row in rows:
         if row.leaving_at is not None and (now - row.leaving_at > KEPT_FOR or not waiting(session, row.id)):
             session.delete(row)

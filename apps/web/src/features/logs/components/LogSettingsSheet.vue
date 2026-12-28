@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useSession } from '@/app/auth/session'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { confirm } from '@/shared/ui/dialogs'
@@ -12,11 +13,13 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useLogApi, useLogSettings, type LogSettings } from '../api'
+import { mayReadTechnical } from '../tabs'
 
 /** How long the log is kept, how much goes into it, and emptying it. */
 const open = defineModel<boolean>('open', { required: true })
 const settings = useLogSettings()
 const api = useLogApi()
+const session = useSession()
 
 const KEEP = [7, 30, 90]
 const save = (fields: Partial<LogSettings>) => {
@@ -37,7 +40,7 @@ async function clear() {
       <span class="label">{{ t('logs.keep') }}</span>
       <Segmented v-model="days" :label="t('logs.keep')" :options="KEEP.map((count) => ({ value: count, label: t('logs.days', { count }) }))" fill />
     </div>
-    <SettingRow :title="t('logs.detailed')" :description="t('logs.detailedHint')" class="gap"><UiSwitch v-model="detailed" :label="t('logs.detailed')" /></SettingRow>
+    <SettingRow v-if="mayReadTechnical(session.user?.platform_role)" :title="t('logs.detailed')" :description="t('logs.detailedHint')" class="gap"><UiSwitch v-model="detailed" :label="t('logs.detailed')" /></SettingRow>
     <SettingRow :title="t('logs.clearRun')" :description="t('logs.clearRunHint')"><UiButton size="s" @click="clear">{{ t('logs.clear') }}</UiButton></SettingRow>
     <template #footer><UiButton kind="primary" wide @click="open = false">{{ t('common.done') }}</UiButton></template>
   </Sheet>

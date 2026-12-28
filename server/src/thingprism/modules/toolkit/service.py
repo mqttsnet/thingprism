@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.crypto import SecretBox
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
@@ -415,10 +415,8 @@ def list_sources(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) 
 def save_sources(session: Session, ctx: WorkspaceContext, data: Sequence[ToolkitSourceIn]) -> None:
     """Which tools the page reads, for everybody in the workspace. So it is for admins."""
     workspace.require(ctx, "toolkit.share")
-    row = session.get(ToolkitSettings, ctx.workspace_id)
-    if row is None:
-        row = ToolkitSettings(workspace_id=ctx.workspace_id, sources_off=[])
-        session.add(row)
+    row = get_or_add(session, ToolkitSettings, ctx.workspace_id, sources_off=[])
+    row = hold_row(session, ToolkitSettings, ctx.workspace_id) or row  # one list for all: no change is lost
     off = set(row.sources_off)
     for source in data:
         (off.discard if source.enabled else off.add)(source.id)

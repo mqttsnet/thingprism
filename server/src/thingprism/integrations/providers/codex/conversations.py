@@ -53,10 +53,12 @@ def _conversation(item: dict[str, Any]) -> Conversation | None:
     if not isinstance(number, str) or not isinstance(at, int | float):
         return None
     title = " ".join(str(item.get("name") or item.get("preview") or "").split())
+    began = item.get("createdAt")
     return Conversation(
         id=number,
         title=title[:120],
         project=str(item.get("cwd") or ""),
+        began_at=datetime.fromtimestamp(began, UTC) if isinstance(began, int | float) else None,
         updated_at=datetime.fromtimestamp(at, UTC),
     )
 

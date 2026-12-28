@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 
 import OwnPassword from '@/features/account/components/OwnPassword.vue'
-import PasswordField from '@/features/transfer/components/PasswordField.vue'
 import { reportError } from '@/shared/api/attempt'
 import { ApiError, errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
@@ -10,6 +9,7 @@ import { saveFile } from '@/shared/lib/download'
 import { formatBytes } from '@/shared/lib/format'
 import { dateTimeText } from '@/shared/lib/time'
 import Sheet from '@/shared/ui/Sheet.vue'
+import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useBackupApi, type Backup } from '../api'
@@ -59,9 +59,11 @@ async function run() {
     :description="backup ? t('backups.downloadSheet.description', { date: dateTimeText(backup.at), size: formatBytes(backup.size) }) : undefined"
   >
     <form id="backup-download" @submit.prevent="run">
-      <PasswordField
+      <TextField
         v-model="password"
-        class="field"
+        type="password"
+        reveal
+        maxlength="256"
         :label="t('backups.downloadSheet.password')"
         :hint="t('backups.downloadSheet.passwordHint', { least: LEAST })"
         :error="error"

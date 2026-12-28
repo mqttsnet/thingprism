@@ -1,5 +1,6 @@
 """Users and login sessions. Other modules use ``current_user`` and the functions here, never the models."""
 
+import hashlib
 import math
 import secrets
 import uuid
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core import signed_in, totp
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import DB, utcnow
+from thingprism.core.db import DB, get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.security import (
@@ -31,7 +32,7 @@ from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
 from thingprism.modules.audit import service as audit
 
-from . import oauth
+from . import oauth, password_links
 from .models import (
     AuthSession,
     EmailCode,
@@ -48,8 +49,10 @@ from .schemas import (
     IdentityOut,
     Language,
     MfaStatus,
+    NewPerson,
     NewUser,
     PasswordChange,
+    PasswordLinkOut,
     PlatformRole,
     ProfileUpdate,
     RecoveryCodesOut,
@@ -127,10 +130,6 @@ def is_active(session: Session, user_id: uuid.UUID) -> bool:
     return session.scalar(found) is not None
 
 
-def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
-    return session.scalar(select(User.id).where(User.email == normalize_email(email)))
-
-
 def email_exists(session: Session, email: str) -> bool:
     return bool(
         session.scalar(select(func.count()).select_from(User).where(User.email == normalize_email(email)))
@@ -163,36 +162,39 @@ def change_password(session: Session, user: UserOut, data: PasswordChange, keep_
             raise AppError("写一个邮箱，以后用它登录", code="email_needed")
         if email_exists(session, email) and email != record.email:
             raise Conflict("该邮箱已被使用", code="email_in_use")
-        record.email = email
+        record.email, record.email_proven = email, False
         record.app_opens = True  # as it did before; the owner may change that
     else:
         record = _confirm_password(session, user.id, data.current_password or "")
-    record.password_hash = hash_password(data.new_password)
-    signed_out = _end_sessions(session, user.id, keep_token=keep_token)
+    signed_out = _give_password(session, record, data.new_password, keep_token=keep_token)
     _own_event(session, "auth.password_changed", record, details={"signed_out": signed_out})
     session.flush()
 
 
 def create_user(
     session: Session,
-    data: NewUser,
+    data: NewPerson,
     *,
     platform_role: PlatformRole = PlatformRole.USER,
     status: UserStatus = UserStatus.ACTIVE,
     signup_link_id: uuid.UUID | None = None,
+    email_proven: bool = False,
     actor: UserOut | None = None,
 ) -> UserOut:
-    """Create a user. ``actor`` is the platform admin creating it, recorded in the security log."""
+    """Create a user. ``actor`` is the platform admin creating it, recorded in the security log.
+    ``email_proven``: a code that was sent to the address came back. An invitation is no proof, since its
+    link is shown to whoever makes it."""
     email = normalize_email(data.email)
     if session.scalar(select(func.count()).select_from(User).where(User.email == email)):
         raise Conflict("该邮箱已被使用", code="email_in_use")
     user = User(
         email=email,
         display_name=data.display_name.strip(),
-        password_hash=hash_password(data.password),
+        password_hash=hash_password(data.password) if isinstance(data, NewUser) else "",
         platform_role=platform_role,
         status=status,
         signup_link_id=signup_link_id,
+        email_proven=email_proven,
     )
     session.add(user)
     session.flush()
@@ -321,6 +323,9 @@ def record_signup(session: Session, user: UserOut, method: str, **details: objec
 
 LOGIN_WINDOW = timedelta(minutes=15)
 LOGIN_FAILURES_PER_EMAIL = 10
+"""For one address from one network: whoever guesses there locks out themselves, not the person elsewhere."""
+LOGIN_FAILURES_EVERYWHERE = 100
+"""For one address from all networks together, against somebody who has many."""
 LOGIN_FAILURES_PER_IP = 50
 MFA_FAILURES = 5
 SEEN_EVERY = timedelta(minutes=5)
@@ -340,8 +345,8 @@ def password_login(session: Session, email: str, password: str) -> UserOut:
     if user is None:
         verify_password(_DUMMY_HASH, password)
         reason = "unknown_email"
-    elif not verify_password(user.password_hash, password):
-        reason = "wrong_password"
+    elif not verify_password(user.password_hash or _DUMMY_HASH, password) or not user.has_password:
+        reason = "wrong_password"  # who has none yet is not told apart from the others, by the time neither
     elif user.status == UserStatus.PENDING:
         reason = "pending"
     elif user.status != UserStatus.ACTIVE:
@@ -372,12 +377,13 @@ def _note_failure(session: Session, email: str, user: User | None, *, method: st
 
 def _check_login_limits(session: Session, email: str) -> None:
     since = utcnow() - LOGIN_WINDOW
-    by_email = audit.failure_times(
-        session, "auth.login_failed", since=since, email=email, limit=LOGIN_FAILURES_PER_EMAIL
-    )
-    if len(by_email) >= LOGIN_FAILURES_PER_EMAIL:
-        _too_many(by_email[-1], "login_locked")
     ip = current_client().ip
+    for where, most in ((ip, LOGIN_FAILURES_PER_EMAIL), (None, LOGIN_FAILURES_EVERYWHERE)):
+        by_email = audit.failure_times(
+            session, "auth.login_failed", since=since, email=email, ip=where, limit=most
+        )
+        if len(by_email) >= most:
+            _too_many(by_email[-1], "login_locked")
     if ip:
         by_ip = audit.failure_times(
             session, "auth.login_failed", since=since, ip=ip, limit=LOGIN_FAILURES_PER_IP
@@ -533,6 +539,7 @@ class OAuthRefused(Exception):
     """Why an external account cannot sign in or be linked. The web app shows a message per code:
 
     ``no_account``: no user has one of the account's verified addresses, and it is not linked.
+    ``link_first``: a user has such an address, but it was never proven here that it is theirs.
     ``no_verified_email``: the account has no verified address to match and is not linked.
     ``account_disabled``: the matching user is deactivated.
     ``account_pending``: the matching user signed up and waits for approval.
@@ -549,8 +556,9 @@ def user_for_profile(session: Session, provider: OAuthProvider, profile: Profile
     """The user an external account signs in as.
 
     A linked account signs in as its user. Otherwise the account is matched by its verified
-    addresses (primary first) to an existing user and linked to it. Users are never created here:
-    people sign up, are created by a platform admin, or accept an invitation.
+    addresses (primary first) to an existing user and linked to it, if the user has proven the address as
+    well: else somebody could register with another person's address and wait for them to walk in. Users are
+    never created here: people sign up, are created by a platform admin, or accept an invitation.
     """
     # Every refusal comes before the first write: the callback commits even when it refuses.
     identity = _identity(session, provider, profile.subject)
@@ -560,9 +568,11 @@ def user_for_profile(session: Session, provider: OAuthProvider, profile: Profile
         if not profile.emails:
             raise OAuthRefused("no_verified_email")
         found = {u.email: u for u in session.scalars(select(User).where(User.email.in_(profile.emails)))}
-        user = next((found[e] for e in profile.emails if e in found), None)
-        if user is None:
+        if not found:
             raise OAuthRefused("no_account")
+        user = next((found[e] for e in profile.emails if e in found and found[e].email_proven), None)
+        if user is None:
+            raise OAuthRefused("link_first")
     if user is not None and user.status == UserStatus.PENDING:
         raise OAuthRefused("account_pending")
     if user is None or user.status != UserStatus.ACTIVE:
@@ -601,6 +611,9 @@ def link_identity(session: Session, user: UserOut, provider: OAuthProvider, prof
             details={"provider": provider.value, "label": profile.label},
         )
     identity.label = profile.label
+    record = _user(session, user.id)
+    # Only the address the vendor has verified, which need not be the one this user has here.
+    record.email_proven = record.email_proven or record.email in profile.emails
     session.flush()
 
 
@@ -658,10 +671,7 @@ def registration_settings(session: Session) -> RegistrationSettings:
 
 
 def save_registration_settings(session: Session, actor: UserOut, data: RegistrationSettings) -> None:
-    row = session.get(SystemSettings, 1)
-    if row is None:
-        row = SystemSettings(id=1, updated_at=utcnow())
-        session.add(row)
+    row = get_or_add(session, SystemSettings, 1, updated_at=utcnow())
     row.registration_mode = data.mode
     row.email_verification = data.email_verification
     row.approval_required = data.approval_required
@@ -806,6 +816,7 @@ def register(session: Session, data: RegisterIn) -> tuple[UserOut, bool]:
         NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))),
         status=UserStatus.PENDING if signup.pending else UserStatus.ACTIVE,
         signup_link_id=signup.link_id,
+        email_proven=signup.email_verification,
     )
     record_signup(
         session,
@@ -945,6 +956,8 @@ def _use_code(session: Session, email: str, code: str) -> None:
         .order_by(EmailCode.created_at.desc())
         .limit(1)
     )
+    if row is not None:
+        row = hold_row(session, EmailCode, row.id)  # guesses at the same moment count one by one
     if row is None or row.attempts >= CODE_ATTEMPTS:
         raise AppError("验证码已失效，请重新获取", code="code_expired")
     if not tokens_match(row.code_digest, _code_digest(email, code)):
@@ -1038,6 +1051,11 @@ def on_disabled(handler: DisabledHandler) -> DisabledHandler:
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
     user = _user(session, user_id)
     if not (user.id == actor.id and data.status is None and data.platform_role is None):
+        for id in sorted({actor.id, user.id}):  # two who take the role from each other: one of them keeps it
+            hold_row(session, User, id)
+        me = _user(session, actor.id)
+        if me.status != UserStatus.ACTIVE or me.platform_role != actor.platform_role:
+            raise Conflict.because(reason("changed_meanwhile"))
         _check_manage(actor, user)  # renaming oneself is fine
     changes: dict[str, object] = {}
     if data.platform_role is not None and data.platform_role != user.platform_role:
@@ -1096,26 +1114,81 @@ def approval_message(user: UserOut, login_url: str | None) -> Mail:
     )
 
 
-def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password: str) -> None:
-    """Set another user's password and sign them out everywhere."""
+def _give_password(session: Session, user: User, password: str, *, keep_token: str | None = None) -> int:
+    """Whoever was in with the old one is out, and a link to choose one is used up. Returns how many
+    sessions ended."""
+    user.password_hash = hash_password(password)
+    password_links.forget(session, user.email)
+    return _end_sessions(session, user.id, keep_token=keep_token)
+
+
+def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password: str) -> UserOut:
+    """Set another user's password and sign them out everywhere. Whoever knows it can sign in as this person,
+    so this is for super admins, who run the server and could do so anyway. Platform admins send a link
+    (``new_password_link``)."""
+    if not at_least(actor, PlatformRole.SUPERADMIN):
+        raise Forbidden("需要超级管理员权限", code="superadmin_required")
     user = _user(session, user_id)
     _check_manage(actor, user)
-    user.password_hash = hash_password(password)
-    _end_sessions(session, user.id, keep_token=None)
+    _give_password(session, user, password)
     _admin_event(session, "admin.password_reset", actor, user)
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def new_password_link(session: Session, actor: UserOut, user_id: uuid.UUID) -> tuple[UserOut, str, datetime]:
+    """Help somebody who cannot sign in without becoming them: the secret of a link by which they choose
+    their password, and until when it works. The caller mails it to them and shows it to nobody."""
+    user = _user(session, user_id)
+    _check_manage(actor, user)
+    if user.status != UserStatus.ACTIVE:
+        raise Conflict("这个用户现在不能登录，请先启用或者通过审核", code="user_not_active")
+    token, until = password_links.new(session, user.email)
+    _admin_event(session, "admin.password_link_sent", actor, user)
+    session.flush()
+    return UserOut.model_validate(user), token, until
+
+
+class PasswordLinkGone(AppError):
+    status = 410
+    code = "password_link_gone"
+
+
+def by_password_link(session: Session, token: str) -> PasswordLinkOut:
+    """Whose link this is, for whoever has it. Looking does not use it up: mail programs do so too."""
+    user, until = _of_password_link(session, token)
+    return PasswordLinkOut(email=user.email, display_name=user.display_name, expires_at=until)
+
+
+def choose_password(session: Session, token: str, password: str) -> None:
+    """Signs nobody in: the new password does, together with the second step if there is one. The mail has
+    reached them, so the address is proven."""
+    user, _ = _of_password_link(session, token)
+    signed_out = _give_password(session, user, password)
+    user.email_proven = True
+    _own_event(session, "auth.password_chosen", user, details={"signed_out": signed_out})
     session.flush()
 
 
-def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
+def _of_password_link(session: Session, token: str) -> tuple[User, datetime]:
+    link = password_links.find(session, token)
+    user = session.scalar(select(User).where(User.email == link.email)) if link is not None else None
+    if link is None or user is None or user.status != UserStatus.ACTIVE:
+        raise PasswordLinkGone("这个链接已经用过或者过期了，请让管理员重新发一个")
+    return user, link.expires_at
+
+
+def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> UserOut:
     """Turn off someone's two-step sign-in (they lost their phone and recovery codes) and sign
     them out everywhere. They can sign in with their password and turn it on again."""
     user = _user(session, user_id)
     if user.id == actor.id:
-        raise Forbidden("不能在这里重置自己的两步验证，请到「账号安全」页操作", code="cannot_reset_own_mfa")
+        raise Forbidden("不能在这里重置自己的两步验证，请到「账户安全」里操作", code="cannot_reset_own_mfa")
     _remove_mfa(session, user)
     _end_sessions(session, user.id, keep_token=None)
     _admin_event(session, "admin.mfa_reset", actor, user)
     session.flush()
+    return UserOut.model_validate(user)
 
 
 def reset_mfa_by_email(session: Session, email: str) -> bool:
@@ -1146,9 +1219,8 @@ def reset_password(session: Session, email: str, password: str) -> UserOut:
             params={"email": user.email},
         )
     activated = user.status != UserStatus.ACTIVE
-    user.password_hash = hash_password(password)
     user.status = UserStatus.ACTIVE
-    _end_sessions(session, user.id, keep_token=None)
+    _give_password(session, user, password)
     _cli_event(session, "admin.password_reset", user, status="active" if activated else None)
     session.flush()
     return UserOut.model_validate(user)
@@ -1215,6 +1287,7 @@ def _summaries(session: Session, users: Collection[User]) -> list[UserSummary]:
             providers=linked.get(u.id, []),
             signup_link_id=u.signup_link_id,
             mfa_enabled=u.mfa_enabled,
+            has_password=u.has_password,
         )
         for u in users
     ]
@@ -1282,47 +1355,73 @@ def disable_mfa(session: Session, box: SecretBox, user: UserOut, password: str, 
     record = _confirm_password(session, user.id, password)
     if not record.mfa_enabled:
         raise Conflict("两步验证没有开启", code="mfa_not_enabled")
-    if _second_factor(session, box, record, code) is None:
-        raise Forbidden("验证码不正确", code="mfa_invalid")
+    _ask_second_step(session, box, record, code, Forbidden)
     _remove_mfa(session, record)
     _own_event(session, "auth.mfa_disabled", record)
     session.flush()
 
 
-def reset_recovery_codes(session: Session, user: UserOut, password: str) -> RecoveryCodesOut:
-    """Ten new recovery codes; the old ones stop working."""
+def reset_recovery_codes(
+    session: Session, box: SecretBox, user: UserOut, password: str, code: str
+) -> RecoveryCodesOut:
+    """Ten new recovery codes; the old ones stop working. Each of them is a second step, so the password
+    alone does not get them."""
     record = _confirm_password(session, user.id, password)
     if not record.mfa_enabled:
         raise Conflict("两步验证没有开启", code="mfa_not_enabled")
+    _ask_second_step(session, box, record, code, Forbidden)
     codes = _new_recovery_codes(session, user.id)
     _own_event(session, "auth.recovery_codes_reset", record)
     session.flush()
     return RecoveryCodesOut(codes=codes)
 
 
-def finish_mfa_login(session: Session, box: SecretBox, user_id: uuid.UUID, code: str) -> tuple[UserOut, str]:
-    """Check the second step of a sign-in. Returns the user and the factor used (``totp`` or
-    ``recovery``). Five wrong codes in 15 minutes lock the second step for this user."""
+def password_mark(session: Session, user_id: uuid.UUID) -> str:
+    """Says which password a user has, without saying anything about it. A first step remembers it, and is
+    worth nothing once the password is another one."""
+    return hashlib.sha256(_user(session, user_id).password_hash.encode()).hexdigest()[:32]
+
+
+def finish_mfa_login(
+    session: Session, box: SecretBox, user_id: uuid.UUID, mark: str, code: str
+) -> tuple[UserOut, str]:
+    """Check the second step of a sign-in whose first step was passed with ``mark`` (``password_mark``).
+    Returns the user and the factor used (``totp`` or ``recovery``)."""
+    record = session.get(User, user_id)
+    if (
+        record is None
+        or record.status != UserStatus.ACTIVE
+        or not record.mfa_enabled
+        or password_mark(session, user_id) != mark
+    ):
+        raise Unauthorized("登录已过期，请重新输入密码", code="mfa_expired")
+    factor = _ask_second_step(session, box, record, code, Unauthorized)
+    return UserOut.model_validate(record), factor
+
+
+def _ask_second_step(
+    session: Session, box: SecretBox, record: User, code: str, refusal: type[AppError]
+) -> str:
+    """The factor used. Every question for a code counts together, wherever it is asked: five wrong ones in
+    15 minutes lock the second step for this user."""
+    hold_row(session, User, record.id)  # one after the other, or as many are free as are sent at once
     failures = audit.failure_times(
-        session, "auth.mfa_failed", since=utcnow() - LOGIN_WINDOW, user_id=user_id, limit=MFA_FAILURES
+        session, "auth.mfa_failed", since=utcnow() - LOGIN_WINDOW, user_id=record.id, limit=MFA_FAILURES
     )
     if len(failures) >= MFA_FAILURES:
         _too_many(failures[-1], "mfa_locked")
-    record = session.get(User, user_id)
-    if record is None or record.status != UserStatus.ACTIVE or not record.mfa_enabled:
-        raise Unauthorized("登录已过期，请重新输入密码", code="mfa_expired")
     factor = _second_factor(session, box, record, code)
     if factor is None:
         _own_event(session, "auth.mfa_failed", record)
         session.commit()  # the request fails and rolls back: keep the failure, it counts
         left = MFA_FAILURES - len(failures) - 1
         why = reason("mfa_invalid_left", left=left) if left else reason("mfa_invalid_last")
-        raise Unauthorized.because(why, details={"attempts_left": left})
+        raise refusal.because(why, details={"attempts_left": left})
     if factor == "recovery":
         _own_event(
             session, "auth.recovery_code_used", record, details={"left": _recovery_left(session, record.id)}
         )
-    return UserOut.model_validate(record), factor
+    return factor
 
 
 def _second_factor(session: Session, box: SecretBox, user: User, code: str) -> str | None:

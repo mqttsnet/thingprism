@@ -110,7 +110,7 @@ def usage() -> None:
         },
     }
     write_json(profile(), doc)
-    print(json.dumps({"is_error": False, "result": "usage"}))
+    print(json.dumps({"is_error": False, "result": "usage", "num_turns": how.get("usage_turns", 0)}))
 
 
 def interactive(args: list[str]) -> None:

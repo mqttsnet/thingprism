@@ -108,6 +108,9 @@ async function vendors() {
   })
   const headers = { cookie: setCookies(made.headers).map((cookie) => cookie.split(';')[0]).join('; ') }
   const [workspace] = await (await send('/api/workspaces', { headers })).json()
+  // Other apps are given this address: it has to be where the server really listens.
+  const gateway = await (await send(`/api/workspaces/${workspace.id}/gateway`, { headers })).json()
+  if (gateway.addresses.local !== base) throw new Error(`the gateway names ${gateway.addresses.local}, the server is at ${base}`)
   const providers = await (await send(`/api/workspaces/${workspace.id}/providers`, { headers })).json()
   return providers.map((provider) => provider.id)
 }

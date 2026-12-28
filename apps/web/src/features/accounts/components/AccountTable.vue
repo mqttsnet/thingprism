@@ -52,7 +52,7 @@ function toggle(ids: readonly string[], on: boolean) {
         <th class="col-low">{{ t('accounts.column.proxy') }}</th>
         <th>{{ t('accounts.column.status') }}</th>
         <th class="col-low">{{ t('accounts.column.lastUsed') }}</th>
-        <th></th>
+        <th><span class="tp-visually-hidden">{{ t('common.more') }}</span></th>
       </tr>
     </thead>
     <tbody>

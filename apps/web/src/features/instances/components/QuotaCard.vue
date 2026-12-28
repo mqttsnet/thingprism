@@ -36,13 +36,13 @@ function details() {
 
 <template>
   <div class="card">
-    <header>
+    <div class="head">
       <Tile :icon="vendorIcon(entry.account.vendor_id)" />
       <span class="words">
         <b class="tp-strong">{{ entry.account.name }}</b>
         <span class="tp-sub">{{ [vendorLabel(entry.account.vendor_id), entry.login.plan].filter(Boolean).join(' · ') }}</span>
       </span>
-    </header>
+    </div>
     <div v-for="limit in limits" :key="`${limit.kind}/${limit.scope}`" class="limit">
       <span>{{ windowLabel(entry.login.provider, limit) }}</span>
       <Meter
@@ -72,14 +72,14 @@ function details() {
   padding: 12px;
 }
 
-header,
+.head,
 .window {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-header {
+.head {
   padding-bottom: 8px;
 }
 

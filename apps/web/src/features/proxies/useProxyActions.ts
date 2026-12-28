@@ -50,40 +50,68 @@ export function useProxyActions() {
     if (answer) toastDone(t('proxies.distributed', { count: answer.value.accounts }))
   }
 
+  /** Words the server knows as well (`move_to`). */
   const PAUSE = 'pause'
   const DIRECT = 'direct'
 
-  /** Accounts never fall back to the computer's own address by themselves: somebody says where they go. */
+  /**
+   * Accounts never fall back to the computer's own address by themselves: somebody says where they go, and
+   * what new accounts get when it was the default. All of it is asked before anything changes, and the server
+   * moves the accounts and deletes the proxy in one step.
+   */
   async function remove(proxy: Proxy): Promise<boolean> {
+    const current = settings.data.value
+    const isDefault = current?.default_proxy_id === proxy.id
     const users = usersOf(proxy)
-    if (!users.length) {
-      const restore = api.hide(proxy.id)
-      toastUndo(t('proxies.removed', { name: proxy.name }), {
-        commit: () => void attempt(api.remove(proxy.id), t('common.failed')),
-        undo: restore,
-      })
-      return true
+    if (!isDefault && !users.length) return removeUnused(proxy)
+
+    const next = isDefault ? await chooseNextDefault(proxy) : null
+    if (isDefault && next === null) return false
+    const target = users.length ? await chooseTarget(proxy, users.length) : undefined
+    if (target === null) return false
+
+    const work = async () => {
+      if (current && next !== null) await api.saveSettings({ ...current, default_proxy_id: next === DIRECT ? null : next })
+      await api.remove(proxy.id, target)
     }
-    const target = await choose({
-      title: t('proxies.moveTitle', { count: users.length }),
+    if (!(await attempt(work(), t('common.failed')))) return false
+    toastDone(target === undefined ? t('proxies.removed', { name: proxy.name }) : movedText(target, users.length))
+    return true
+  }
+
+  function removeUnused(proxy: Proxy): boolean {
+    const restore = api.hide(proxy.id)
+    toastUndo(t('proxies.removed', { name: proxy.name }), {
+      commit: () => void attempt(api.remove(proxy.id), t('common.failed')).then((done) => done || restore()),
+      undo: restore,
+    })
+    return true
+  }
+
+  const others = (proxy: Proxy) => substitutes(proxies.data.value ?? [], proxy).map((p) => asOption(p, proxy))
+
+  const chooseNextDefault = (proxy: Proxy) =>
+    choose({
+      title: t('proxies.nextDefaultTitle'),
+      description: t('proxies.nextDefaultHint', { name: proxy.name }),
+      options: [...others(proxy), { value: DIRECT, label: t('accounts.direct'), icon: 'laptop', hint: t('proxies.moveDirectHint') }],
+    })
+
+  const chooseTarget = (proxy: Proxy, count: number) =>
+    choose({
+      title: t('proxies.moveTitle', { count }),
       description: t('proxies.moveHint', { name: proxy.name }),
       options: [
-        ...substitutes(proxies.data.value ?? [], proxy).map((p) => asOption(p, proxy)),
+        ...others(proxy),
         { value: PAUSE, label: t('proxies.movePause'), icon: 'pause' },
         { value: DIRECT, label: t('proxies.moveDirect'), icon: 'laptop', hint: t('proxies.moveDirectHint') },
       ],
     })
-    if (target === null) return false
-    const ids = users.map((a) => a.id)
-    const moved = async () => {
-      if (target === PAUSE) await accountApi.batch({ ids, action: 'pause', value: null })
-      if (target === PAUSE || target === DIRECT) await accountApi.batch({ ids, action: 'set_proxy', value: null })
-      await api.remove(proxy.id, target === PAUSE || target === DIRECT ? undefined : target)
-    }
-    if (!(await attempt(moved(), t('common.failed')))) return false
-    const name = proxies.byId.value.get(target)?.name
-    toastDone(name ? t('proxies.movedTo', { count: users.length, name }) : t(target === PAUSE ? 'proxies.movedPause' : 'proxies.movedDirect', { count: users.length }))
-    return true
+
+  function movedText(target: string, count: number): string {
+    if (target === PAUSE) return t('proxies.movedPause', { count })
+    if (target === DIRECT) return t('proxies.movedDirect', { count })
+    return t('proxies.movedTo', { count, name: proxies.byId.value.get(target)?.name ?? '' })
   }
 
   async function rename(proxy: Proxy) {

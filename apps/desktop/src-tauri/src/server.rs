@@ -11,7 +11,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +20,10 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "linux")]
+use crate::appimage;
 use crate::line::{self, Line};
+use crate::{port, settings};
 
 /// A folder among the app's resources (`bundle.resources` in tauri.conf.json), and the program in it.
 const FOLDER: &str = "server";
@@ -66,6 +69,7 @@ pub fn start(app: &AppHandle) -> Result<(&Place, Arc<AtomicBool>), Box<dyn Error
         None => app.path().app_data_dir()?,
     };
     std::fs::create_dir_all(&data_dir)?;
+    settings::load(app, &data_dir);
     let log_dir = app.path().app_log_dir()?;
     std::fs::create_dir_all(&log_dir)?;
     let log_path = log_dir.join("server.log");
@@ -75,7 +79,13 @@ pub fn start(app: &AppHandle) -> Result<(&Place, Arc<AtomicBool>), Box<dyn Error
         .and_then(|p| p.parse().ok())
     {
         Some(port) => port,
-        None => free_port()?,
+        None => {
+            let port = port::choose(settings::get(app).port)?;
+            if let Err(error) = settings::change(app, |settings| settings.port = Some(port)) {
+                eprintln!("the port is not kept: {error}");
+            }
+            port
+        }
     };
     app.manage(Line::new(port)?);
     let place = app.state::<Server>().inner().place.get_or_init(|| Place {
@@ -119,6 +129,15 @@ fn spawn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(target_os = "linux")]
+    if let Some(image) = appimage::image() {
+        for (name, value) in image.environment(std::env::vars_os()) {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -182,7 +201,13 @@ fn start_again(app: &AppHandle, exited: Arc<AtomicBool>) -> Result<(), Box<dyn E
 /// Where the bundled server is, with `.exe` on Windows.
 fn program(app: &AppHandle) -> tauri::Result<PathBuf> {
     let name = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
-    Ok(app.path().resource_dir()?.join(FOLDER).join(name))
+    let folder = app.path().resource_dir()?.join(FOLDER);
+    #[cfg(target_os = "linux")]
+    if let Some(image) = appimage::image() {
+        let servers = app.path().app_local_data_dir()?.join("servers");
+        return Ok(image.beside(&folder, &servers)?.join(name));
+    }
+    Ok(folder.join(name))
 }
 
 /// How the log ends: what the server said last, without what this program and the packaging say about its end.
@@ -267,10 +292,6 @@ pub fn restart(app: &AppHandle) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(200));
     }
     Ok(())
-}
-
-fn free_port() -> std::io::Result<u16> {
-    Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
 }
 
 pub fn healthy(port: u16) -> bool {

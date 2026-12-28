@@ -21,6 +21,8 @@ pub struct Settings {
     pub language: Option<String>,
     /// Whether the interface is dark, when that was chosen; none follows the system.
     pub dark: Option<bool>,
+    /// Where the server listens, the same at every start (`port`).
+    pub port: Option<u16>,
     /// The app locks when nobody has touched the computer for a while.
     pub lock_away: bool,
     /// It is locked now, also after the app was opened again.
@@ -34,6 +36,7 @@ impl Default for Settings {
             told_where: false,
             language: None,
             dark: None,
+            port: None,
             lock_away: false,
             locked: false,
         }
@@ -103,6 +106,7 @@ mod tests {
             told_where: true,
             language: Some("en".to_owned()),
             dark: Some(true),
+            port: Some(18736),
             lock_away: true,
             locked: true,
         };

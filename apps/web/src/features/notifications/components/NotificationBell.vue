@@ -90,12 +90,12 @@ function pick(item: NotificationItem) {
     <StatusDot v-else-if="live.total" tone="warn" class="dot" />
   </span>
   <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')" :width="392">
-    <header>
+    <div class="head">
       <b>{{ t('notifications.title') }}</b>
       <UiButton v-if="live.unread" kind="link" data-testid="notifications-read-all" @click="live.markRead('all')">
         {{ t('notifications.bell.readAll') }}
       </UiButton>
-    </header>
+    </div>
 
     <AsyncState :query="todo" :what="t('notifications.todo.title')">
       <h3 class="tp-sub">
@@ -129,9 +129,9 @@ function pick(item: NotificationItem) {
         @click="pick(item)"
       />
     </AsyncState>
-    <footer v-if="recent.data.value?.items.length || news.length">
+    <div v-if="recent.data.value?.items.length || news.length" class="foot">
       <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
-    </footer>
+    </div>
   </Popover>
 </template>
 
@@ -164,7 +164,7 @@ function pick(item: NotificationItem) {
   pointer-events: none;
 }
 
-header {
+.head {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -172,7 +172,7 @@ header {
   padding: 6px 8px 4px 12px;
 }
 
-header b {
+.head b {
   flex: 1;
   font-weight: 600;
 }
@@ -187,7 +187,7 @@ h3 {
   padding: 8px 12px 12px;
 }
 
-footer {
+.foot {
   padding: 6px 12px 4px;
 }
 </style>

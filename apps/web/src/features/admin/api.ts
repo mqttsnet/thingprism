@@ -61,6 +61,9 @@ export const resetUserMfa = (userId: string) =>
 export const setUserPassword = (userId: string, password: string) =>
   unwrap(api.PUT('/api/admin/users/{user_id}/password', { ...user(userId), body: { password } }))
 
+/** Sends the person a link to choose the password with. Nobody else sees the link. */
+export const sendPasswordLink = (userId: string) => unwrap(api.POST('/api/admin/users/{user_id}/password-link', user(userId)))
+
 export const createUserWorkspace = (userId: string, name: string) =>
   unwrap(api.POST('/api/admin/users/{user_id}/workspaces', { ...user(userId), body: { name } }))
 
@@ -118,6 +121,12 @@ export const putWorkspaceDefaults = (body: WorkspacePlan) => unwrap(api.PUT('/ap
 
 export function useSystem() {
   return useQuery({ queryKey: ['admin-system'], queryFn: () => unwrap(api.GET('/api/admin/system')) })
+}
+
+/** Whether a link can be mailed: with mail, and with an address the link can lead to. False while not known. */
+export function useCanSendLinks() {
+  const system = useSystem()
+  return computed(() => !!system.data.value?.mail_configured && !!system.data.value.public_url)
 }
 
 export const putRegistration = (body: RegistrationSettings) =>

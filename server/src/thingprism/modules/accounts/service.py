@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
@@ -714,6 +714,7 @@ def update(
     if "proxy_id" in given:
         if data.proxy_id is not None and data.proxy_id != row.proxy_id:  # one that was taken back may stay
             proxies.visible(session, ctx, data.proxy_id)
+            proxies.hold(session, ctx.workspace_id, data.proxy_id)
         _set_all(group, "proxy_id", data.proxy_id)
     for field in given & {"name", "color", "tags", "note", "cli_timezone"}:
         if (value := getattr(data, field)) is not None:
@@ -798,6 +799,8 @@ def make_default(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID)
     row = get(session, ctx, account_id)
     if use_of(row) != Use.WORK:
         raise Conflict("只有工作用的账号可以设为默认", code="default_not_possible")
+    workspace.hold(session, ctx.workspace_id)
+    session.refresh(row)
     current = _default(session, row)
     if current is not row:
         if current is not None:
@@ -851,6 +854,10 @@ def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: s
 
 def remove(session: Session, row: Account) -> None:
     """Delete one login, here and on its computer."""
+    if row.device_id is not None:
+        devices.hold(session, row.device_id)
+    if hold_row(session, Account, row.id) is None:
+        return  # somebody else was faster
     for handler in _removed:
         handler(session, row)
     if row.device_id is not None and row.login_method != LoginMethod.EXISTING:
@@ -911,14 +918,10 @@ def get_settings(session: Session, ctx: WorkspaceContext) -> AccountSettingsIO:
 
 
 def save_settings(session: Session, ctx: WorkspaceContext, data: AccountSettingsIO) -> AccountSettingsIO:
-    row = session.get(AccountSettings, ctx.workspace_id)
-    if row is None:
-        row = AccountSettings(workspace_id=ctx.workspace_id, **data.model_dump())
-        session.add(row)
-    else:
-        row.quota_refresh_minutes = data.quota_refresh_minutes
-        row.low_quota_percent = data.low_quota_percent
-        row.updated_at = utcnow()
+    row = get_or_add(session, AccountSettings, ctx.workspace_id, **data.model_dump())
+    row.quota_refresh_minutes = data.quota_refresh_minutes
+    row.low_quota_percent = data.low_quota_percent
+    row.updated_at = utcnow()
     session.flush()
     return data
 
@@ -1010,6 +1013,10 @@ class _DeviceAccounts:
             Account.workspace_id == workspace_id, Account.provider == provider, Account.draft.is_(False)
         )
         return session.scalar(found.limit(1)) is not None
+
+    def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
+        for row in session.scalars(select(Account).where(Account.device_id == device_id)).all():
+            remove(session, row)
 
 
 proxies.connect_users(_ProxyUsers())

@@ -175,6 +175,12 @@
     ],
     "text": "{vendor} 没有给出明确的回答，没法确认这个 API Key"
   },
+  "args_open_earlier": {
+    "params": [
+      "argument"
+    ],
+    "text": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用"
+  },
   "args_unreadable": {
     "params": [],
     "text": "启动参数里的引号没有成对"
@@ -291,7 +297,11 @@
   },
   "cannot_reset_own_mfa": {
     "params": [],
-    "text": "不能在这里重置自己的两步验证，请到「账号安全」页操作"
+    "text": "不能在这里重置自己的两步验证，请到「账户安全」里操作"
+  },
+  "changed_meanwhile": {
+    "params": [],
+    "text": "刚好有人同时在改，这次没有改成，请再试一次"
   },
   "check_failed": {
     "params": [],
@@ -347,6 +357,30 @@
     "params": [],
     "text": "这台电脑读不懂这个操作，两边的版本可能不一样"
   },
+  "computer.account_forget": {
+    "params": [],
+    "text": "删除这个账号在这台电脑上的文件夹"
+  },
+  "computer.folder_forget": {
+    "params": [],
+    "text": "删除临时文件夹"
+  },
+  "computer.folder_keep": {
+    "params": [],
+    "text": "把临时文件夹存到别处"
+  },
+  "computer.window_close": {
+    "params": [],
+    "text": "在这台电脑上关闭窗口"
+  },
+  "computer.window_open": {
+    "params": [],
+    "text": "在这台电脑上打开窗口"
+  },
+  "computer.window_switch": {
+    "params": [],
+    "text": "在这台电脑上换账号"
+  },
   "computer_error": {
     "params": [],
     "text": "这台电脑上出了意外错误，请看日志"
@@ -361,10 +395,10 @@
   },
   "conversation.move": {
     "params": [
-      "name",
-      "to"
+      "to",
+      "tool"
     ],
-    "text": "把对话「{name}」移到「{to}」"
+    "text": "把一个 {tool} 对话移到「{to}」"
   },
   "conversation_gone": {
     "params": [],
@@ -373,6 +407,10 @@
   "conversation_is_there": {
     "params": [],
     "text": "这个对话就在这台电脑上"
+  },
+  "conversation_moving": {
+    "params": [],
+    "text": "这个对话正在搬到另一台电脑，请稍等"
   },
   "conversation_not_found": {
     "params": [],
@@ -1486,6 +1524,42 @@
     "params": [],
     "text": "正在用"
   },
+  "instance.changed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」换好了账号"
+  },
+  "instance.closed": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」关好了"
+  },
+  "instance.opened": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」打开了"
+  },
+  "instance.start": {
+    "params": [
+      "name"
+    ],
+    "text": "启动「{name}」"
+  },
+  "instance.stop": {
+    "params": [
+      "name"
+    ],
+    "text": "关闭「{name}」"
+  },
+  "instance.switch": {
+    "params": [
+      "name"
+    ],
+    "text": "给「{name}」换账号"
+  },
   "instance.temporary_gone": {
     "params": [
       "name"
@@ -1629,6 +1703,16 @@
   "least_low": {
     "params": [],
     "text": "都快用完了，它剩得最多"
+  },
+  "link_cooldown": {
+    "params": [
+      "seconds"
+    ],
+    "text": "刚发过一次，请 {seconds} 秒后再发"
+  },
+  "link_limit": {
+    "params": [],
+    "text": "一小时内已经发了很多次，请过一会儿再发"
   },
   "login_locked": {
     "params": [
@@ -1849,10 +1933,6 @@
     "params": [],
     "text": "登录已过期，请重新输入密码"
   },
-  "mfa_invalid": {
-    "params": [],
-    "text": "验证码不正确"
-  },
   "mfa_invalid_last": {
     "params": [],
     "text": "验证码不正确，请稍后重新登录"
@@ -1927,7 +2007,7 @@
     "params": [
       "tool"
     ],
-    "text": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次"
+    "text": "它用的是 {tool} 自己文件夹里的登录，搬不了，请到那边登录一次"
   },
   "move_other_person": {
     "params": [],
@@ -2006,6 +2086,12 @@
     ],
     "text": "最早 {at} 恢复"
   },
+  "note_computer_lost": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」连不上了"
+  },
   "note_exported": {
     "params": [
       "count",
@@ -2053,6 +2139,22 @@
       "name"
     ],
     "text": "{name} 这个月的用量用完了"
+  },
+  "note_not_you": {
+    "params": [],
+    "text": "如果这不是你要的，请马上联系管理员"
+  },
+  "note_password_link": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 给你发了一封邮件，里面有设置新密码的链接"
+  },
+  "note_password_reset": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 重置了你的密码"
   },
   "note_pool_stuck": {
     "params": [
@@ -2185,6 +2287,12 @@
     "params": [],
     "text": "想留下里面的文件，打开它的菜单，选「存到文件夹」"
   },
+  "note_two_step_off": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 关闭了你的两步验证"
+  },
   "note_update": {
     "params": [
       "version"
@@ -2194,6 +2302,18 @@
   "note_update_how": {
     "params": [],
     "text": "到「设置 → 关于」看更新内容和升级方法"
+  },
+  "note_window_finished": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」做完了"
+  },
+  "note_windows_there": {
+    "params": [
+      "count"
+    ],
+    "text": "上面还开着 {count} 个窗口"
   },
   "notification_not_found": {
     "params": [],
@@ -2288,6 +2408,26 @@
       "host"
     ],
     "text": "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次"
+  },
+  "password_is_theirs": {
+    "params": [],
+    "text": "密码由本人来设：留空就会给对方发一个设置密码的链接"
+  },
+  "password_link_gone": {
+    "params": [],
+    "text": "这个链接已经用过或者过期了，请让管理员重新发一个"
+  },
+  "password_link_no_address": {
+    "params": [],
+    "text": "这台服务器还没有设置自己的网址（THINGPRISM_PUBLIC_URL），邮件里写不出链接。请超级管理员设置网址，或者来重置密码"
+  },
+  "password_link_no_mail": {
+    "params": [],
+    "text": "这台服务器还不能发邮件，发不了链接。请超级管理员来重置密码，或者在服务器上运行 thingprism users reset-password"
+  },
+  "password_link_not_sent": {
+    "params": [],
+    "text": "邮件没有发出去，请稍后再试"
   },
   "password_needed": {
     "params": [],
@@ -2464,6 +2604,10 @@
     ],
     "text": "还有 {count} 个账号在用这个代理，先为它们选好新的出口"
   },
+  "proxy_is_default": {
+    "params": [],
+    "text": "新账号默认用这个代理，先把默认的换成别的，再删除它"
+  },
   "proxy_line_kind": {
     "params": [],
     "text": "只支持 HTTP、HTTPS 和 SOCKS5"
@@ -2570,6 +2714,24 @@
     "params": [],
     "text": "额度还没读到，先用它"
   },
+  "quota_way_off": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 查额度会动用模型，已经不再这样查；打开窗口用一次就会更新"
+  },
+  "quota_when_asked": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的额度只在你点「刷新」的时候读取"
+  },
+  "quota_when_used": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 只在用的时候报出额度：打开窗口用一次，或者点「刷新」问一次"
+  },
   "rate_limited": {
     "params": [],
     "text": "请求太频繁，对方暂时不回答"
@@ -2653,6 +2815,10 @@
       "places"
     ],
     "text": "「{name}」的 {places} 个席位都给出去了"
+  },
+  "server_busy": {
+    "params": [],
+    "text": "服务器现在太忙，请过几秒再试"
   },
   "server_certificate": {
     "params": [],
@@ -2795,7 +2961,7 @@
     "params": [
       "tool"
     ],
-    "text": "{tool} 说登录完成了，但这个账号的目录里没有找到登录"
+    "text": "{tool} 说登录完成了，但这个账号的文件夹里没有找到登录"
   },
   "sign_in_not_offered": {
     "params": [
@@ -2865,7 +3031,7 @@
   },
   "step/account_home": {
     "params": [],
-    "text": "准备这个账号的目录和代理"
+    "text": "准备这个账号的文件夹和代理"
   },
   "step/alone": {
     "params": [],
@@ -2949,7 +3115,7 @@
   },
   "step/prepare": {
     "params": [],
-    "text": "找到程序，准备账号的目录和代理"
+    "text": "找到程序，准备账号的文件夹和代理"
   },
   "step/queue": {
     "params": [],
@@ -2993,7 +3159,7 @@
   },
   "step/write": {
     "params": [],
-    "text": "写进这个账号自己的目录"
+    "text": "写进这个账号自己的文件夹"
   },
   "step_not_finished": {
     "params": [],
@@ -3051,6 +3217,10 @@
     "params": [],
     "text": "代理能连上，但经过它连不上外网"
   },
+  "technical_log_not_yours": {
+    "params": [],
+    "text": "程序自己的日志属于整台服务器，只有管理这台服务器的人能改"
+  },
   "temporary_empty": {
     "params": [],
     "text": "这个临时窗口还没有打开过，没有东西可以存"
@@ -3070,6 +3240,10 @@
   "terminal_not_opened": {
     "params": [],
     "text": "终端没有打开，请换一个终端再试"
+  },
+  "this_server": {
+    "params": [],
+    "text": "这台服务器"
   },
   "time_zone_unknown": {
     "params": [],
@@ -3370,7 +3544,7 @@
   },
   "toolkit_paste_unreadable": {
     "params": [],
-    "text": "没有认出内容，请粘贴地址、启动命令或配置"
+    "text": "没有认出内容，请粘贴地址、命令或一段设置"
   },
   "toolkit_public_docker": {
     "params": [],
@@ -3536,6 +3710,10 @@
     "params": [],
     "text": "用完了"
   },
+  "user_not_active": {
+    "params": [],
+    "text": "这个用户现在不能登录，请先启用或者通过审核"
+  },
   "user_not_found": {
     "params": [],
     "text": "用户不存在"
@@ -3582,6 +3760,18 @@
   "web.shell": {
     "params": [],
     "text": "软件里的页面没有打开"
+  },
+  "window.close": {
+    "params": [],
+    "text": "关闭窗口"
+  },
+  "window.open": {
+    "params": [],
+    "text": "打开窗口"
+  },
+  "window.switch": {
+    "params": [],
+    "text": "换账号"
   },
   "window_already_open": {
     "params": [],
@@ -3643,7 +3833,11 @@
   },
   "window_private": {
     "params": [],
-    "text": "这个窗口用的是别人自己的账号，只有本人能操作"
+    "text": "这个窗口是别人的，只有本人能看和操作"
+  },
+  "window_proxy_gone": {
+    "params": [],
+    "text": "这个窗口自己的代理已经删掉了，先为它另选一个，或者改用账号的代理"
   },
   "window_unknown": {
     "params": [],

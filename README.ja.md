@@ -36,6 +36,13 @@
 > [!NOTE]
 > 0.1 から、ThingPrism は AI アカウントのハブです。0.0.x のコンテンツ配信プラットフォームを置き換えます。アップグレードするとユーザーとワークスペースは残り、以前のコンテンツは削除されます。[0.0.x からのアップグレード](#00x-からのアップグレード)を参照してください。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="概要画面：どのツールがどのアカウントを使っているか、各クォータの残量が一目で分かります。画像はデモデータです。">
+</picture>
+
+<sub>概要画面：どのツールがどのアカウントを使っているか、各クォータの残量が一目で分かります。画像はデモデータです。</sub>
+
 ## 概要
 
 プリズムは一筋の光を多くの色に分けます。ThingPrism は多くの AI アカウントへの一つの入口です。OpenAI と Claude のサブスクリプション、および各社や互換 API の API キーに対応します。
@@ -47,8 +54,8 @@
 | | 作業 | チャット | ゲートウェイ |
 |---|---|---|---|
 | 用途 | コンピューター上の作業を AI に任せる：コード、文書、ファイル | 提供元のサイトと同じように質問や会話をする | ほかのアプリで AI を使う |
-| 方法 | 提供元のデスクトップアプリまたはコマンドラインを起動 | 提供元の公式サイトを、アカウントごとに分けた領域で開く | 一つのアドレスと一つのキー。OpenAI と Anthropic のプロトコルに対応 |
-| 対応 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
+| 方法 | 提供元のコマンドラインを起動。Codex はデスクトップアプリも可 | 提供元の公式サイトを、アカウントごとに分けた領域で開く | 一つのアドレスと一つのキー。OpenAI と Anthropic のプロトコルに対応 |
+| 対応 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode、GitHub Copilot、Antigravity | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
 
 サインインは常に公式のプログラムと公式サイトで行います。ThingPrism はサインイン情報をコンピューター間でコピーせず（自分のサインインを自分の別のコンピューターへ移すことはできます）、会話の内容も記録しません。
 

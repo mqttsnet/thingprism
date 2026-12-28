@@ -61,7 +61,10 @@ const action = (use: AccountUse) =>
   min-width: 0;
 }
 
-.offered .words,
+.offered b {
+  color: var(--tp-text-muted);
+}
+
 .offered :deep(.tile) {
   opacity: 0.75;
 }

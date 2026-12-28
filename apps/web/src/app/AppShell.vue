@@ -32,6 +32,7 @@ const current = computed(() => String(route.meta.settings ? 'settings' : (route.
 
 const searching = ref(false)
 const accountOpen = ref(false)
+const content = ref<HTMLElement | null>(null)
 
 function onKey(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -47,10 +48,11 @@ watch(() => route.fullPath, () => (searching.value = false))
 <template>
   <PhoneShell v-if="phone" :pages="pages" :current="current" @search="searching = true" @account="accountOpen = true" />
   <div v-else class="window tp-glass">
+    <a href="#content" class="skip" @click.prevent="content?.focus()">{{ t('ui.toContent') }}</a>
     <TopBar :workspace-id="workspaceId" @search="searching = true" @account="accountOpen = true" />
     <div class="body">
       <NavRail :pages="pages" :workspace-id="workspaceId" :current="current" />
-      <main class="pane tp-pane">
+      <main id="content" ref="content" tabindex="-1" class="pane tp-pane">
         <template v-if="workspace">
           <component :is="part.component" v-for="part in shellBanners" :key="part.id" :workspace-id="workspaceId" />
           <div :key="current" class="view"><RouterView /></div>
@@ -71,6 +73,27 @@ watch(() => route.fullPath, () => (searching.value = false))
 </template>
 
 <style scoped>
+/* For the keyboard: past the bar and the rail, seen only while it has the focus. */
+.skip {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: var(--tp-z-notice);
+  padding: 8px 14px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-pop-shadow);
+  translate: -50% -200%;
+}
+
+.skip:focus {
+  translate: -50% 0;
+}
+
+.pane:focus {
+  outline: none;
+}
+
 .window {
   display: flex;
   flex-direction: column;

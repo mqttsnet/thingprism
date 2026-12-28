@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import text
+from sqlalchemy import text, update
 
 from thingprism.core.config import Settings
 from thingprism.integrations.oauth import (
@@ -23,6 +23,7 @@ from thingprism.integrations.oauth import (
     fetch_profile,
 )
 from thingprism.integrations.web import Outbound
+from thingprism.modules.identity.models import User
 
 from .conftest import OWNER, SECRET_KEY, add_member, login_as, use_csrf
 
@@ -137,15 +138,24 @@ def start(client: TestClient, provider: str, **body: Any) -> str:
     return response.json()["url"]
 
 
+def prove(client: TestClient, proven: bool = True) -> None:
+    """The users here have shown that their addresses are theirs (test_who_gets_in.py)."""
+    with client.app.state.session_factory.begin() as session:  # type: ignore[attr-defined]
+        session.execute(update(User).values(email_proven=proven))
+
+
 def sign_in(
     client: TestClient,
     fake: FakeProviders,
     provider: str,
     account: Account,
     code: str = "code-1",
+    *,
+    proven: bool = True,
     **body: Any,
 ) -> httpx2.Response:
     """Start, approve at the provider, and follow the provider's redirect back to ThingPrism."""
+    prove(client, proven)
     state = fake.approve(start(client, provider, **body), account, code)
     return client.get(
         f"/api/auth/oauth/{provider}/callback", params={"code": code, "state": state}, follow_redirects=False
@@ -328,6 +338,7 @@ def test_the_callback_needs_the_state_from_this_browser(
     client: TestClient, owner: dict[str, str], providers: FakeProviders
 ) -> None:
     logged_out(client)
+    prove(client)
     account = owner_on_github((OWNER["email"], True))
     callback = "/api/auth/oauth/github/callback"
 

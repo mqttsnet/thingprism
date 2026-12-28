@@ -4,6 +4,7 @@ export default defineMessages({
   'zh-CN': {
     devices: {
       hint: '官方工具在这些电脑上运行，登录信息也留在那里',
+      thisServer: '这台服务器',
       emptyTitle: '还没有电脑',
       emptyHint: '连接你自己的电脑，就能在上面登录账号、开窗口',
       connect: {
@@ -78,15 +79,32 @@ export default defineMessages({
       sharedMeans: '团队成员能在这台电脑上做你能做的事：运行程序，打开和修改你的文件，也能碰到你已经登录的账号。只对你完全信任的人打开。',
       shareTitle: '让团队里的人用「{name}」？',
       shareYes: '打开',
+      sleep: '休眠',
+      awake: {
+        title: '有窗口在运行时不休眠',
+        hint: '只在 AI 干活、而且插着电源时。屏幕可以关',
+        holding: '有窗口在干活，正在保持唤醒',
+        battery: '现在用的是电池，不保持唤醒',
+        unavailable: '这台电脑的系统不支持，照常休眠',
+      },
       installed: '装了什么',
       notFound: '没有找到',
       disconnect: '断开',
       disconnected: '已断开「{name}」，它不能再连过来',
+      leave: {
+        text: '上面登录着账号，怎么处理',
+        keep: '只断开',
+        keepHint: '登录留在那台电脑上，重新连接后接着用',
+        signOut: '断开并退出账号',
+        signOutHint: '电脑卖掉或丢了时选。它一联网就删掉在 ThingPrism 里做的登录，这些账号也从这里移除。不能撤销。工具里原来就有的登录还在，要到各家官网退出',
+        signedOut: '已断开「{name}」，它一联网就退出账号',
+      },
     },
   },
   en: {
     devices: {
       hint: 'The official tools run on these computers, and sign-ins stay there',
+      thisServer: 'This server',
       emptyTitle: 'No computers yet',
       emptyHint: 'Connect your own computer to sign in to accounts and open windows on it',
       connect: {
@@ -168,10 +186,26 @@ export default defineMessages({
         'Members of the team can do on this computer what you can: run programs, open and change your files, and reach the accounts you are signed in to. Turn this on only for people you trust completely.',
       shareTitle: 'Let the team use “{name}”?',
       shareYes: 'Turn on',
+      sleep: 'Sleep',
+      awake: {
+        title: 'Stay awake while a window works',
+        hint: 'Only while AI is working and the computer is plugged in. The screen may go dark',
+        holding: 'A window is working; kept awake now',
+        battery: 'On battery now, so not kept awake',
+        unavailable: 'The system of this computer cannot do it; it sleeps as usual',
+      },
       installed: 'Installed tools',
       notFound: 'not found',
       disconnect: 'Disconnect',
       disconnected: 'Disconnected “{name}”; it cannot connect any more',
+      leave: {
+        text: 'Accounts are signed in on it. What about them?',
+        keep: 'Only disconnect',
+        keepHint: 'The sign-ins stay on that computer and work again once it is connected',
+        signOut: 'Disconnect and sign out',
+        signOutHint: 'For a computer that was sold or lost. As soon as it is online it deletes the sign-ins made in ThingPrism, and these accounts are removed here. It cannot be undone. Sign-ins the tools had before stay; end those on the websites of the vendors',
+        signedOut: '“{name}” is disconnected and signs out as soon as it is online',
+      },
     },
   },
 })

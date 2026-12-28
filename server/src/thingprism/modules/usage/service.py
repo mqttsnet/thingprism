@@ -20,10 +20,11 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from thingprism.core import live, live_rows
-from thingprism.core.db import utcnow
+from thingprism.core.db import add_unless_there, utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.schemas import TokenCount
 from thingprism.modules.accounts import service as accounts
@@ -39,6 +40,7 @@ from .team import Spent, spent, together
 
 QUARTER = 900
 KEEP = timedelta(days=400)
+TWINS_WITHIN = timedelta(hours=1)
 """Longer than any page looks back, so that a year can still be compared with the one before."""
 HOURS_PER_BAR = 4
 """Today is shown in bars of four hours."""
@@ -57,17 +59,46 @@ def record(session: Session, workspace_id: uuid.UUID, reports: Iterable[UsageRep
     if not latest:
         return 0
     known = _known(session, workspace_id, list(latest.values()))
-    new = 0
-    for key, report in latest.items():
-        row = known.get(key)
-        if row is None:
-            row = UsageRecord(workspace_id=workspace_id, source=key[0], provider=key[1], external_id=key[2])
-            session.add(row)
-            new += 1
-        _fill(row, report)
-    session.flush()
+    # In one order: two who bring the same ones in another would wait for each other.
+    rows = [(known.get(key), key, latest[key]) for key in sorted(latest)]
+    try:
+        with session.begin_nested():
+            new = sum(_put(session, workspace_id, *each) for each in rows)
+            session.flush()
+    except IntegrityError:  # somebody else brings some of them at this moment: one by one then
+        new = 0
+        for _, key, report in rows:
+            there = _known(session, workspace_id, [report]).get(key)
+            row = there or _new(workspace_id, key, report)
+            if there is None:
+                again = lambda key=key, report=report: _known(session, workspace_id, [report]).get(key)  # noqa: E731
+                row, is_new = add_unless_there(session, row, again)
+                new += is_new
+            _fill(row, report)
+        session.flush()
     _merge(session, workspace_id, {r.response_id or r.external_id for r in latest.values()})
     return new
+
+
+Key = tuple[str, str, str]
+"""Source, provider and the source's own number."""
+
+
+def _new(workspace_id: uuid.UUID, key: Key, report: UsageReport) -> UsageRecord:
+    row = UsageRecord(workspace_id=workspace_id, source=key[0], provider=key[1], external_id=key[2])
+    _fill(row, report)
+    return row
+
+
+def _put(
+    session: Session, workspace_id: uuid.UUID, row: UsageRecord | None, key: Key, report: UsageReport
+) -> bool:
+    """Whether it is new."""
+    if row is None:
+        session.add(_new(workspace_id, key, report))
+        return True
+    _fill(row, report)
+    return False
 
 
 def _known(
@@ -129,6 +160,23 @@ def _merge(session: Session, workspace_id: uuid.UUID, response_ids: set[str]) ->
             for name in FILLED_FROM_TOOL:
                 setattr(gateway, name, getattr(gateway, name) or getattr(tool, name))
     session.flush()
+
+
+def settle_twins(session: Session, now: datetime) -> None:
+    """The gateway and a tool may report the same answer at the same moment: neither sees the other's row
+    then, and it would count twice. So the latest ones are looked at once more."""
+    late = UsageRecord.recorded_at >= now - TWINS_WITHIN
+    gateway = select(UsageRecord.workspace_id, UsageRecord.response_id).where(
+        late, UsageRecord.source == "gateway"
+    )
+    tools = select(UsageRecord.workspace_id, UsageRecord.response_id).where(
+        late, UsageRecord.source == "tool", UsageRecord.superseded.is_(False)
+    )
+    found: dict[uuid.UUID, set[str]] = {}
+    for workspace_id, response_id in session.execute(tools.intersect(gateway)):
+        found.setdefault(workspace_id, set()).add(response_id)
+    for workspace_id, ids in found.items():
+        _merge(session, workspace_id, ids)
 
 
 def forget_old(session: Session, now: datetime) -> None:

@@ -9,7 +9,7 @@ import { sinceText, untilText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account } from '../../api'
-import { extraText, metered, resetText, windowLabel } from '../../quota'
+import { extraText, isQuotaHint, metered, resetText, windowLabel } from '../../quota'
 import { meterColor, tableWindows, type StateContext } from '../../state'
 import { isAdded } from '../../vendors'
 
@@ -55,7 +55,7 @@ const extra = computed(() => extraText(props.account))
     </p>
     <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
       <span v-if="extra">{{ extra }}</span>
-      <span v-if="account.quota?.error" class="tp-warn">{{ reasonText(account.quota.error) }}</span>
+      <span v-if="account.quota?.error" :class="{ 'tp-warn': !isQuotaHint(account.quota.error) }">{{ reasonText(account.quota.error) }}</span>
       <span v-if="account.quota?.stale && account.quota.observed_at">
         {{ t('accounts.drawer.readAt', { when: sinceText(account.quota.observed_at, context.now) }) }}
       </span>

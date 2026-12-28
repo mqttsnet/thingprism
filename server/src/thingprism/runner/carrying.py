@@ -144,8 +144,11 @@ def _unpacked(packed: bytes) -> dict[str, bytes]:
         for entry in entries:
             if entry.is_dir() or not _plain(entry.filename):
                 raise ValueError("a name that leads elsewhere")
-            with archive.open(entry) as handle:
-                content = b"".join(_chunks(handle, entry.file_size))
+            try:
+                with archive.open(entry) as handle:
+                    content = b"".join(_chunks(handle, entry.file_size))
+            except (RuntimeError, NotImplementedError) as exc:
+                raise ValueError("locked, or packed in a way we do not know") from exc
             files[entry.filename] = content
     return files
 

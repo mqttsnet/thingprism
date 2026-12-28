@@ -36,6 +36,13 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 > [!NOTE]
 > Since 0.1, ThingPrism is a hub for AI accounts. It replaces the content publishing platform of 0.0.x; upgrading keeps users and workspaces and removes the old content, see [Coming from 0.0.x](#coming-from-00x).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="The overview: which tool uses which account right now, and what is left of every quota. Demo data, Chinese interface; English is built in.">
+</picture>
+
+<sub>The overview: which tool uses which account right now, and what is left of every quota. Demo data, Chinese interface; English is built in.</sub>
+
 ## About
 
 A prism turns one beam of light into many colours. ThingPrism is one entrance to many AI accounts: subscriptions of OpenAI and Claude, and API keys of many vendors and of any compatible API.
@@ -47,8 +54,8 @@ Accounts are used in three ways:
 | | Work | Chat | Gateway |
 |---|---|---|---|
 | What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
-| How | Starts the vendor's own desktop app or command line | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
-| With | Codex, Claude Code, Kimi Code, Grok Build, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
+| How | Starts the vendor's own command line, for Codex also the desktop app | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
+| With | Codex, Claude Code, Kimi Code, Grok Build, OpenCode, GitHub Copilot, Antigravity | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
 Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers, though you can move one of your own to another of your computers, and does not record what you talk about.
 

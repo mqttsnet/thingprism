@@ -1,7 +1,9 @@
-from pydantic import BaseModel
+from datetime import datetime
+
+from pydantic import BaseModel, Field
 
 from thingprism.modules.identity.schemas import (
-    NewUser,
+    NewPerson,
     OAuthProviderOut,
     PlatformRole,
     RegistrationSettings,
@@ -10,9 +12,16 @@ from thingprism.modules.identity.schemas import (
 from thingprism.modules.workspace.schemas import WorkspaceOut
 
 
-class NewUserIn(NewUser):
+class NewUserIn(NewPerson):
+    password: str | None = Field(default=None, min_length=10, max_length=256)
+    """Super admins only, since whoever knows it can sign in as this person. Without one the person gets a
+    link by mail and chooses it themselves."""
     platform_role: PlatformRole = PlatformRole.USER
     """Super admins only may give another role."""
+
+
+class PasswordLinkSent(BaseModel):
+    expires_at: datetime
 
 
 class AdminUser(UserSummary):

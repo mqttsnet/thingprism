@@ -19,9 +19,11 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useDevices } from '../api'
+import { canStayAwake } from '../awake'
 import { may } from '../rights'
 import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
+import AwakeSetting from './AwakeSetting.vue'
 import DeviceAccounts from './DeviceAccounts.vue'
 
 /** One computer: what the team may do on it, and which tools it has. */
@@ -43,9 +45,8 @@ const manageable = computed(() => canEdit.value && !!device.value && may(device.
 const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
 const where = (path: string | null | undefined) => path || t('devices.notFound')
 
-function disconnect() {
-  if (device.value) actions.disconnect(device.value)
-  id.value = null
+async function disconnect() {
+  if (device.value && (await actions.disconnect(device.value))) id.value = null
 }
 </script>
 
@@ -60,6 +61,8 @@ function disconnect() {
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
       <DeviceWindows :device="device" :editable="canEdit" />
       <DeviceAccounts :device-id="device.id" />
+
+      <DrawerSection v-if="mine && canStayAwake(device)" :title="t('devices.sleep')"><AwakeSetting :device="device" dense /></DrawerSection>
 
       <!-- The computer the server runs on holds what belongs to everybody; it is never lent. -->
       <DrawerSection v-if="mine && device.kind !== 'embedded'" :title="t('nav.team')">

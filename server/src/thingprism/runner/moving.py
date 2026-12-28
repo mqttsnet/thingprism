@@ -204,7 +204,7 @@ class Moves:
                 raise ToolFailed(reason("account_in_use"))
             if any(_present(home / name) for name in movable.files):
                 raise ToolFailed(reason("move_signed_in_here"))
-            t.step("write", "写进这个账号自己的目录")
+            t.step("write", "写进这个账号自己的文件夹")
             try:
                 for name, data in files.items():
                     write_atomic(home / name, data, mode=0o600)

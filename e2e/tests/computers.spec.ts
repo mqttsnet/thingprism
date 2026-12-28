@@ -50,6 +50,8 @@ test("one's own computer: connected with the link from the page, windows run the
     await open(page, owner, 'settings/devices')
     await row.click()
     await page.getByRole('complementary').getByRole('button', { name: '断开' }).click()
+    // An account is signed in there, so what becomes of it is asked.
+    await dialog(page).getByRole('button', { name: /只断开/ }).click()
     await expect(row).toHaveCount(0)
     await expect.poll(connected, { timeout: 20_000 }).toBe(false)
     await expect.poll(() => desk.terminal(), { timeout: 60_000 }).toContain('这台电脑已经断开')

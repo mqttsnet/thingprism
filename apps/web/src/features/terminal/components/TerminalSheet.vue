@@ -23,6 +23,7 @@ import { forReader } from '../reader'
 import type { ScreenState } from '../stream'
 import type { ScreenKey } from '../typing'
 import { useTerminal } from '../useTerminal'
+import LastWords from './LastWords.vue'
 import SeenByNote from './SeenByNote.vue'
 import TerminalView from './TerminalView.vue'
 
@@ -65,6 +66,8 @@ const facts = computed(() => {
   return [providerName(w.provider), device?.name, account ? accounts.byId.value.get(account)?.name : undefined].filter(Boolean).join(' · ')
 })
 const TONES: Record<ScreenState, Tone> = { connecting: 'busy', open: 'ok', lost: 'warn', ended: 'off', refused: 'error' }
+/** It did not open at all: there is no screen, only what the program said about it. */
+const failed = computed(() => !begun.value && window.value?.state === 'failed')
 const shown = computed(() =>
   begun.value || !window.value
     ? { tone: TONES[state.value], text: t(`terminal.state.${state.value}`) }
@@ -108,19 +111,20 @@ const field = ref<InstanceType<typeof TextField> | null>(null)
       <template v-if="state === 'refused'" #action><UiButton size="s" @click="view?.again()">{{ t('common.retry') }}</UiButton></template>
     </Banner>
     <TerminalView v-if="id && begun" :key="id" ref="view" :workspace-id="workspaceId" :window-id="id" :name="window?.name ?? ''" class="view" @state="onState" @leave="field?.focus()" />
+    <LastWords v-else-if="id && failed" :key="`${id}/${window?.trace_id}`" :workspace-id="workspaceId" :window-id="id" />
     <div v-else class="view empty" />
 
-    <div class="keys">
+    <div v-if="!failed" class="keys">
       <div class="group" role="group" :aria-label="t('terminal.keys')">
         <UiButton v-for="{ key, name } in KEYS" :key="key" size="s" :disabled="!usable" @click="view?.key(key)">{{ name }}</UiButton>
       </div>
       <span class="tp-sub reader" :title="t('terminal.readerHint')">{{ t('terminal.reader') }}<UiSwitch v-model="forReader" :label="t('terminal.reader')" /></span>
     </div>
-    <form class="line" @submit.prevent="send">
+    <form v-if="!failed" class="line" @submit.prevent="send">
       <TextField ref="field" v-model="line" :label="t('terminal.say')" hide-label :placeholder="t('terminal.say')" />
       <UiButton type="submit" :disabled="!usable || !line">{{ t('terminal.send') }}</UiButton>
     </form>
-    <SeenByNote :workspace-id="workspaceId" :device="window?.device_id ? devices.byId.value.get(window.device_id) : undefined" />
+    <SeenByNote v-if="!failed" :workspace-id="workspaceId" :device="window?.device_id ? devices.byId.value.get(window.device_id) : undefined" />
   </Sheet>
 </template>
 

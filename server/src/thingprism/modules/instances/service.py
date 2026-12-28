@@ -51,10 +51,13 @@ class _Windows:
             )
         ).all()
         found: list[ActiveUse] = []
+        online = devices.online_among(
+            session, {row.device_id for row, _ in rows if row.device_id is not None}
+        )
         for row, since in rows:
             if row.active_account_id is None or row.device_id is None:
                 continue
-            if not devices.online(session, row.device_id):
+            if row.device_id not in online:
                 continue  # what it does now nobody knows, and it could not be moved
             found.append(
                 ActiveUse(

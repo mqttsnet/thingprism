@@ -23,7 +23,7 @@ from thingprism.runner.protocol import Kind
 from thingprism.runner.screens import wire
 from thingprism.runner.screens.wire import Size
 
-from . import windows
+from . import telling, windows
 from .actions import OPEN
 from .reasons import reason
 from .screen_schemas import ScreenEvent, ScreenInput
@@ -101,8 +101,9 @@ class Looking:
             async with self._line(place, watch=True) as line:
                 self._open[key] = line
                 try:
-                    async for event in self._events(ctx, instance_id, place, line):
-                        yield event
+                    with telling.in_front(*key):
+                        async for event in self._events(ctx, instance_id, place, line):
+                            yield event
                 finally:
                     if self._open.get(key) is line:
                         del self._open[key]

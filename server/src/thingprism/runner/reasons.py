@@ -8,6 +8,15 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "computer.window_open": "在这台电脑上打开窗口",
+        "computer.window_switch": "在这台电脑上换账号",
+        "computer.window_close": "在这台电脑上关闭窗口",
+        "computer.account_forget": "删除这个账号在这台电脑上的文件夹",
+        "computer.folder_keep": "把临时文件夹存到别处",
+        "computer.folder_forget": "删除临时文件夹",
+        "window.open": "打开窗口",
+        "window.close": "关闭窗口",
+        "window.switch": "换账号",
         "tool_path_missing": "这个位置没有文件",
         "tool_path_invalid": "这个位置的程序不是 {tool}",
         "tool_ended_early": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里",
@@ -49,7 +58,7 @@ register_reasons(
         "wrong_account": "现在登录的是 {found}，不是这个窗口该用的 {wanted}",
         "sign_in_moving": "这个账号的登录正在搬到另一台电脑",
         "move_not_offered": "{tool} 的登录搬不了，请到那边登录一次",
-        "move_original": "它用的是 {tool} 自己目录里的登录，搬不了，请到那边登录一次",
+        "move_original": "它用的是 {tool} 自己文件夹里的登录，搬不了，请到那边登录一次",
         "move_too_large": "这个登录的文件大得不正常，没有搬",
         "move_unreadable": "搬来的登录读不出来，请在这边登录一次",
         "move_signed_in_here": "这台电脑上已经登录了这个账号，没有动它",

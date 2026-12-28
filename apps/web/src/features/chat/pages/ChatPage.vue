@@ -97,6 +97,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AsyncState :query="accounts" :what="t('chat.accounts')">
+    <h1 v-if="rows.length === 0" class="tp-visually-hidden">{{ t('chat.title') }}</h1>
     <EmptyState v-if="rows.length === 0" icon="chat" :title="t('chat.emptyTitle')" :description="t('chat.emptyHint')">
       <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add', use: 'chat' })">{{ t('chat.addAccount') }}</UiButton>
     </EmptyState>

@@ -46,6 +46,7 @@ register_reasons(
             "代理「{name}」换了出口地址，还在同一个国家",
             "Proxy “{name}” has a new exit address in the same country",
         ),
+        "proxy_is_default": "新账号默认用这个代理，先把默认的换成别的，再删除它",
         "proxy_address_needs_password": "换到另一个地址，要把密码再填一次：密码只发给填它时的那个地址",
         "proxy_password_unreadable": "代理「{name}」的密码打不开（服务密钥可能换过），请重新填写",
         # What the exit check could not tell.

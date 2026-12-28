@@ -14,6 +14,12 @@ const props = withDefaults(
 )
 
 const known = computed(() => typeof props.value === 'number')
+/** A meter must have a value; without one it is a picture of not knowing. */
+const spoken = computed(() =>
+  known.value
+    ? { role: 'meter', 'aria-label': props.label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': props.value!, 'aria-valuetext': `${props.value}%` }
+    : { role: 'img', 'aria-label': `${props.label}: ${t('common.unknown')}` },
+)
 const width = computed(() => `${Math.min(100, Math.max(0, props.value ?? 0))}%`)
 </script>
 
@@ -21,12 +27,7 @@ const width = computed(() => `${Math.min(100, Math.max(0, props.value ?? 0))}%`)
   <span
     class="meter"
     :class="{ edge, unknown: !known }"
-    role="meter"
-    :aria-label="label"
-    aria-valuemin="0"
-    aria-valuemax="100"
-    :aria-valuenow="known ? value! : undefined"
-    :aria-valuetext="known ? `${value}%` : t('common.unknown')"
+    v-bind="spoken"
     :style="{ '--height': rem(height), '--color': color }"
   >
     <i :style="{ width }" />

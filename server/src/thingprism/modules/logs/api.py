@@ -15,6 +15,7 @@ from thingprism.core.signed_in import while_signed_in
 from thingprism.core.trace import LogArea, LogLevel
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
+from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission
 
 from . import files, service
@@ -127,13 +128,15 @@ def _event_id(value: str | None) -> uuid.UUID | None:
 @router.get("/logs/technical", operation_id="listTechnicalLogs")
 def list_technical_logs(
     _: Manager,
+    __: identity.SuperAdmin,
     request: Request,
     process: Annotated[str | None, Query(pattern=r"^[a-z\-]{1,20}$")] = None,
     q: Annotated[str, Query(max_length=200)] = "",
     before: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> TechnicalPage:
-    """The programs' own log files, newest first."""
+    """The programs' own log files, newest first. They are those of the whole server, so they tell of every
+    workspace: only for whoever runs it."""
     data_dir = request.app.state.settings.data_dir
     return files.read(data_dir, process=process, query=q.strip(), before=before, limit=limit)
 

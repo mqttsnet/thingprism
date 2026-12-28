@@ -16,8 +16,18 @@ export const LINKS = {
   thinglinks: 'https://github.com/mqttsnet/thinglinks',
 } as const
 
-/** From 0.1 back to 0.0.x, for both databases (docs/release-maintenance.md). */
-export const WAY_BACK = `${LINKS.repository}/blob/main/docs/release-maintenance.md#:~:text=%E4%BB%8E%200.0.x%20%E5%8D%87%E7%BA%A7%E5%88%B0%200.1`
+/**
+ * A document of the repository as it is for this version. Only a published one has a tag; a build of one's
+ * own, and the ones that still call themselves 0.0.x, read what stands on main.
+ */
+export function documentUrl(path: string, deployment: string, version = BUILD_VERSION): string {
+  const published = deployment !== 'source' && !version.startsWith('0.0.')
+  return `${LINKS.repository}/blob/${published ? `v${version}` : 'main'}/${path}`
+}
+
+/** From 0.1 back to 0.0.x, for both databases. */
+export const wayBack = (deployment: string) =>
+  documentUrl('docs/release-maintenance.md#:~:text=%E4%BB%8E%200.0.x%20%E5%8D%87%E7%BA%A7%E5%88%B0%200.1', deployment)
 
 export const COMMUNITY = {
   name: 'MqttsNet',

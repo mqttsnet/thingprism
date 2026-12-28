@@ -2,7 +2,9 @@
 
 import json
 import time
+import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,9 +13,11 @@ import pytest
 
 from thingprism.integrations.providers.claude.isolation import identify
 from thingprism.integrations.providers.claude.profile import without_other_service
+from thingprism.integrations.providers.claude.quota import ClaudeQuota, asked_a_model
 from thingprism.integrations.providers.codex import quota as codex_quota
 from thingprism.integrations.providers.registry import registry
-from thingprism.runner.protocol import AccountSpec
+from thingprism.runner.host import Host
+from thingprism.runner.protocol import AccountSpec, Command, Kind, ToolSpec
 
 from .computer import Computer, wait_until
 
@@ -27,10 +31,12 @@ def computer(tmp_path: Path) -> Iterator[Computer]:
     made.close()
 
 
-def read_quota(computer: Computer, account: AccountSpec, now: datetime = NOW, **more: Any):
+def read_quota(
+    computer: Computer, account: AccountSpec, now: datetime = NOW, *, asked: bool = False, **more: Any
+):
     provider = registry.get(account.provider)
     assert provider is not None and provider.quota is not None
-    return provider.quota.read(computer.call(account, **more), now)
+    return provider.quota.read(replace(computer.call(account, **more), asked=asked), now)
 
 
 # ------------------------------------------------------------------ quota
@@ -62,12 +68,12 @@ def test_codex_quota_of_models_with_their_own_limit() -> None:
 @pytest.mark.parametrize("tool", ["codex", "claude"])
 def test_not_knowing_is_never_zero(computer: Computer, tool: str) -> None:
     account = computer.account(tool)
-    reading = read_quota(computer, account)
+    reading = read_quota(computer, account, asked=True)
     assert reading.windows == [] and reading.error is not None
     assert reading.error.code == "sign_in_needed"
     computer.sign_in(account, "a@example.com")
     computer.tools.set(limits={"rateLimits": {"primary": None}}, usage=False)
-    reading = read_quota(computer, account)
+    reading = read_quota(computer, account, NOW + timedelta(minutes=10), asked=True)
     assert reading.windows == [] and reading.error is not None
     assert reading.error.code == "quota_not_reported"
 
@@ -82,16 +88,77 @@ def test_a_tool_that_does_not_answer(computer: Computer) -> None:
     assert time.monotonic() - started < 8
 
 
-def test_claude_quota_from_its_own_usage_command(computer: Computer) -> None:
+def test_claude_quota_from_its_own_usage_command_only_when_somebody_asks(computer: Computer) -> None:
     account = computer.account("claude")
     computer.sign_in(account, "a@example.com")
-    reading = read_quota(computer, account, datetime.now(UTC))
+    calls, now = len(computer.tools.calls), datetime.now(UTC)
+    by_itself = read_quota(computer, account, now)
+    assert by_itself.windows == [] and by_itself.error is not None
+    assert by_itself.error.code == "quota_when_used" and len(computer.tools.calls) == calls
+    reading = read_quota(computer, account, now, asked=True)
     assert [(w.kind, w.remaining) for w in reading.windows] == [("five_hour", 87), ("week", 40)]
-    assert reading.source == "claude_usage" and reading.error is None
-    calls = len(computer.tools.calls)
-    # Fresh enough: nothing is run again.
-    assert read_quota(computer, account, datetime.now(UTC)).windows == reading.windows
-    assert len(computer.tools.calls) == calls
+    assert reading.source == "claude_usage" and reading.error is None and not reading.asked_a_model
+    assert len(computer.tools.calls) == calls + 1
+    # Once in five minutes, however often somebody asks, and never by itself, however old it gets.
+    for later, asked in ((4, True), (300, False)):
+        again = read_quota(computer, account, now + timedelta(minutes=later), asked=asked)
+        assert again.windows == reading.windows and again.observed_at == reading.observed_at
+    assert len(computer.tools.calls) == calls + 1
+
+
+@pytest.mark.parametrize(
+    ("answer", "cost"),
+    [
+        ({"num_turns": 0, "total_cost_usd": 0, "usage": {"input_tokens": 0}, "modelUsage": {}}, False),
+        ({"result": "usage"}, False),
+        ({"num_turns": 1}, True),
+        ({"total_cost_usd": 0.0012}, True),
+        ({"usage": {"input_tokens": 0, "cache_read_input_tokens": 12}}, True),
+        ({"modelUsage": {"claude-x": {"inputTokens": 3}}}, True),
+        ([{"type": "system"}, {"type": "result", "num_turns": 1}], True),
+        ("not json", False),
+    ],
+)
+def test_whether_reading_it_has_cost_something(answer: Any, cost: bool) -> None:
+    assert asked_a_model(answer if isinstance(answer, str) else json.dumps(answer)) is cost
+
+
+def test_a_version_that_asks_a_model_is_not_asked_again(computer: Computer) -> None:
+    """After a restart as well, until there is another version. What it told is kept."""
+    account = computer.account("claude")
+    computer.sign_in(account, "a@example.com")
+
+    def ask() -> dict[str, Any]:
+        host = Host(computer.profiles, machine=computer.machine, supervisor=computer.supervisor)
+        spec = ToolSpec(account=account).model_dump(mode="json") | {"asked": True}
+        answers: list[dict[str, Any]] = []
+        host.handle(
+            Command(id=uuid.uuid4(), kind=Kind.QUOTA, payload=spec),
+            lambda result, **_more: answers.append(result),
+        )
+        return answers[-1]
+
+    computer.tools.set(usage_turns=1)
+    first = ask()
+    assert first["asked_a_model"] and len(first["windows"]) == 2
+    calls = len([c for c in computer.tools.calls if c.get("mode") == "usage"])
+    provider = registry.get("claude")
+    assert provider is not None and isinstance(provider.quota, ClaudeQuota)
+    provider.quota._asked.clear()
+    second = ask()
+    assert second["error"]["code"] == "quota_way_off" and second["windows"] == first["windows"]
+    computer.tools.set(usage_turns=0, version="9.9.9 (Claude Code)")
+    age_the_note(computer, account)
+    assert ask()["error"] is None
+    assert len([c for c in computer.tools.calls if c.get("mode") == "usage"]) == calls + 1
+
+
+def age_the_note(computer: Computer, account: AccountSpec) -> None:
+    home = computer.homes(account).account
+    assert home is not None
+    doc = json.loads((home / ".claude.json").read_text())
+    doc["cachedUsageUtilization"]["fetchedAtMs"] -= 3_600_000
+    (home / ".claude.json").write_text(json.dumps(doc))
 
 
 def test_claude_quota_from_a_running_window_costs_nothing(computer: Computer) -> None:
@@ -110,9 +177,9 @@ def test_claude_quota_from_a_running_window_costs_nothing(computer: Computer) ->
 def test_old_figures_stay_with_their_time_when_reading_fails(computer: Computer) -> None:
     account = computer.account("claude")
     computer.sign_in(account, "a@example.com")
-    first = read_quota(computer, account, datetime.now(UTC))
+    first = read_quota(computer, account, datetime.now(UTC), asked=True)
     computer.tools.set(usage=False)
-    later = read_quota(computer, account, datetime.now(UTC) + timedelta(hours=1))
+    later = read_quota(computer, account, datetime.now(UTC) + timedelta(hours=1), asked=True)
     assert later.windows == first.windows and later.observed_at == first.observed_at
     assert later.error is not None
 

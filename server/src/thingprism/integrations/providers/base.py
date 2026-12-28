@@ -304,6 +304,9 @@ class ToolCall:
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
     timeout: float = 45.0
+    asked: bool = False
+    """A person has just asked for this, for this one account. Only then may a quota be read in a way the
+    tool does not document for it: never in the background, for a pool, or because a page is opened."""
 
 
 # ------------------------------------------------------------------ signing in
@@ -418,6 +421,9 @@ class Conversation(BaseModel):
     id: str = Field(max_length=128)
     title: str = Field(default="", max_length=200)
     project: str = ""
+    began_at: datetime | None = None
+    """By its own file. It decides whose it is: one from before the window it goes on in was not made there.
+    None, not told, counts as before."""
     updated_at: datetime
 
 
@@ -491,12 +497,16 @@ class QuotaReading(BaseModel):
     observed_at: datetime
     plan: str | None = None
     error: Reason | None = None
+    asked_a_model: bool = False
+    """Reading it has used some of the plan, by the tool's own answer. With this version of the tool that
+    way is not taken again (``runner/instances/costly.py``)."""
 
 
 class Quota(Protocol):
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
-        """Remaining quota as the official program reports it. A failure is a reading with
-        ``error``, never zeros."""
+        """Remaining quota as the official program reports it: by a documented way, or from what it notes
+        down by itself. Any other way only when ``call.asked``. A failure is a reading with ``error``,
+        never zeros."""
         ...
 
 
@@ -629,6 +639,8 @@ class Provider:
     conversations: Conversations | None = None
     carried: Carried | None = None
     """None: its conversations stay on the computer they were led on."""
+    opens_earlier: frozenset[str] = frozenset()
+    """The start arguments with which the tool goes on with an earlier conversation, the short ones too."""
     quota: Quota | None = None
     usage: Usage | None = None
     toolkit: ToolFiles | None = None

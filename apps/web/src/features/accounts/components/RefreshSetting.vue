@@ -25,7 +25,7 @@ const minutes = computed({
 </script>
 
 <template>
-  <SettingRow v-if="minutes !== null" icon="refresh" :title="t('accounts.refreshEvery')">
+  <SettingRow v-if="minutes !== null" icon="refresh" :title="t('accounts.refreshEvery')" :description="t('accounts.refreshEveryHint')">
     <Segmented
       v-if="isAdmin"
       v-model="minutes"

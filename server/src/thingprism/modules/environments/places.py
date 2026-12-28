@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.db import add_unless_there
 from thingprism.modules.devices import service as devices
 from thingprism.runner.environments import Seen
 
@@ -33,9 +34,8 @@ def noted(
     """The same, written down when it is not yet."""
     row = place(session, workspace_id, device_id, identity_id)
     if row is None:
-        row = EnvironmentPlace(workspace_id=workspace_id, identity_id=identity_id, device_id=device_id)
-        session.add(row)
-        session.flush()
+        new = EnvironmentPlace(workspace_id=workspace_id, identity_id=identity_id, device_id=device_id)
+        row, _ = add_unless_there(session, new, lambda: place(session, workspace_id, device_id, identity_id))
     return row
 
 

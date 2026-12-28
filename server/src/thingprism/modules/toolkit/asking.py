@@ -43,7 +43,7 @@ def is_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> boo
 def require_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Device:
     row = devices.require_use(session, device_id, ctx.user.id, "run")
     if not is_own(session, ctx, device_id):
-        raise Forbidden.because(reason("toolkit_owner_only", name=row.name))
+        raise Forbidden.because(reason("toolkit_owner_only", name=row.label))
     return row
 
 
@@ -95,7 +95,7 @@ def ask(
         try:
             result = answers.get(timeout=seconds)
         except queue.Empty:
-            raise BadGateway.because(any_reason("device_silent", name=row.name)) from None
+            raise BadGateway.because(any_reason("device_silent", name=row.label)) from None
     finally:
         with _lock:
             _waiting.pop(ref, None)

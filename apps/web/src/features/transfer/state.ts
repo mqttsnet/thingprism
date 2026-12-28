@@ -69,6 +69,16 @@ export function stepOf(move: (Pick<Move, 'state' | 'may_come_back'> & { items: r
   return move.state === 'back' ? 'returned' : move.state
 }
 
+export type MoveWords = MoveStep | 'returning' | 'returnsLater' | 'deleting' | 'deletesLater'
+
+/** What to say about it. Nothing counts as done before the computer the sign-ins are on has said so. `late`: it
+ *  has not answered for some seconds, so it may be off. */
+export function wordsOf(step: MoveStep, waiting: boolean, late: boolean): MoveWords {
+  if (waiting && step === 'returned') return late ? 'returnsLater' : 'returning'
+  if (waiting && step === 'arrived') return late ? 'deletesLater' : 'deleting'
+  return step
+}
+
 /**
  * Whether the server runs on the computer this page is open on: always so in the desktop app. Anywhere
  * else the file and its password travel, and the person should know to whom.

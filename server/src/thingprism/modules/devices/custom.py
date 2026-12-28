@@ -85,7 +85,7 @@ def save(
     # The command itself is not written there: people do put keys into one.
     audit.record(
         session, ctx, "device.tool_saved", target_type="device", target_id=device_id,
-        target_label=device.name, details={"tool": tool.name},
+        target_label=device.label, details={"tool": tool.name},
     )  # fmt: skip
     return out(row)
 
@@ -109,7 +109,7 @@ def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, tool_i
     _nobody_uses(session, row)
     audit.record(
         session, ctx, "device.tool_removed", target_type="device", target_id=device_id,
-        target_label=device.name, details={"tool": row.name},
+        target_label=device.label, details={"tool": row.name},
     )  # fmt: skip
     session.delete(row)
     session.flush()

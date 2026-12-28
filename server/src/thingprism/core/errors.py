@@ -1,14 +1,28 @@
 """Uniform error responses: ``{"error": {"code", "message", "details", "params", "trace_id"}}``."""
 
+import logging
 from typing import Any, Self
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as NoConnection
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .db import collided, not_storable
+from .reasons import reason, register_reasons
 from .schemas import Reason
+
+log = logging.getLogger("thingprism.errors")
+register_reasons(
+    {
+        "changed_meanwhile": "刚好有人同时在改，这次没有改成，请再试一次",
+        "server_busy": "服务器现在太忙，请过几秒再试",
+    }
+)
+BUSY_SECONDS = 5
 
 
 class ErrorBody(BaseModel):
@@ -85,16 +99,6 @@ class BadGateway(AppError):
     code = "upstream_error"
 
 
-class PayloadTooLarge(AppError):
-    status = 413
-    code = "payload_too_large"
-
-
-class UnsupportedMediaType(AppError):
-    status = 415
-    code = "unsupported_media_type"
-
-
 def _body(
     code: str,
     message: str,
@@ -116,6 +120,26 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
         details = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return JSONResponse(_body("validation_error", "请求参数不正确", details), status_code=422)
+
+    @app.exception_handler(DBAPIError)
+    async def _collision(request: Request, exc: DBAPIError) -> JSONResponse:
+        """Two at the same moment, where nobody has thought of it: nothing was done, and once more works.
+        And a text with a NUL in it, which no person types: that is a wrong request, wherever it is found."""
+        if not_storable(exc):
+            details = [{"loc": ["body"], "msg": "NUL (0x00) in a text", "type": "nul_in_text"}]
+            return JSONResponse(_body("validation_error", "请求参数不正确", details), status_code=422)
+        if not collided(exc):
+            raise exc
+        log.error("two at the same moment: %s %s", request.method, request.url.path, exc_info=exc)
+        why = reason("changed_meanwhile")
+        return JSONResponse(_body(why.code, why.text), status_code=409)
+
+    @app.exception_handler(NoConnection)
+    async def _busy(request: Request, _exc: NoConnection) -> JSONResponse:
+        log.error("no connection to the database was free: %s %s", request.method, request.url.path)
+        why = reason("server_busy")
+        headers = {"Retry-After": str(BUSY_SECONDS)}
+        return JSONResponse(_body(why.code, why.text), status_code=503, headers=headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:

@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
-import { WAY_BACK } from '@/app/about'
+import { wayBack } from '@/app/about'
 import { useSession } from '@/app/auth/session'
 import { attempt } from '@/shared/api/attempt'
 import { api, unwrap } from '@/shared/api/client'
@@ -45,7 +45,7 @@ function done() {
     </template>
     <template #footer>
       <div class="buttons">
-        <UiButton @click="openExternal(WAY_BACK)">{{ t('backups.earlier.how') }}</UiButton>
+        <UiButton @click="openExternal(wayBack(found?.deployment ?? 'source'))">{{ t('backups.earlier.how') }}</UiButton>
         <UiButton kind="primary" data-testid="earlier-version-read" @click="open = false">{{ t('backups.earlier.ok') }}</UiButton>
       </div>
     </template>

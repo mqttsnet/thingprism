@@ -11,11 +11,10 @@ use serde::Deserialize;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
 use crate::line::{Line, Trouble};
-use crate::{autostart, grants, links, lock, server, settings, texts, tray, update, views, window};
+use crate::{autostart, grants, links, lock, server, texts, tray, update, views, window};
 
 pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let (place, exited) = server::start(app)?;
-    settings::load(app, &place.data_dir);
     let in_tray = match tray::setup(app, autostart::started_hidden()) {
         Ok(()) => true,
         Err(error) => {

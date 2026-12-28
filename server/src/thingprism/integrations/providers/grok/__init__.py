@@ -37,6 +37,9 @@ PROVIDER = Provider(
     tells_identity=False,
     sign_in=GrokSignIn(),
     launch=GrokLaunch(),
+    opens_earlier=frozenset(
+        {"-r", "--resume", "-c", "--continue", "--fork-session", "-s", "--session-id", "sessions", "export"}
+    ),
     hosts=("auth.x.ai", "cli-chat-proxy.grok.com", "api.x.ai"),
     toolkit=TOOLKIT,
 )

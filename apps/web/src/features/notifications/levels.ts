@@ -21,6 +21,7 @@ export const CATEGORY_ICONS: Record<Category, string> = {
   accounts_exported: 'key',
   member_joined: 'users',
   membership: 'team',
+  your_sign_in: 'key',
   announcement: 'file',
   system_update: 'up2',
 }

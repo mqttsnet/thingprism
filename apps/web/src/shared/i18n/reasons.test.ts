@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { reasonText } from './reasons'
+import '@/app/i18n'
+
+import { labelText, reasonText } from './reasons'
 import { REASONS_EN } from './reasons.en'
 import { applyLanguage } from './text'
 
@@ -32,6 +34,15 @@ describe("the server's reasons", () => {
     expect(reasonText({ code: 'from_a_newer_server', text: '新的原因' })).toBe('新的原因')
     expect(reasonText({ code: 'low_week', text: '本周额度快用完了', params: {} })).toBe('本周额度快用完了')
     expect(reasonText(null)).toBe('')
+  })
+
+  it('translate a value that is a code itself, and leave a name that only looks like one', () => {
+    const reason = { code: 'device_offline', text: contract.device_offline!.text.replace('{name}', '这台服务器'), params: { name: '@this_server' } }
+    applyLanguage('zh-CN')
+    expect(reasonText(reason)).toBe(reason.text)
+    applyLanguage('en')
+    expect(reasonText(reason)).toContain('This server')
+    expect([labelText('@this_server'), labelText('@home'), labelText('mac')]).toEqual(['This server', '@home', 'mac'])
   })
 
   it("say a moment in the reader's zone, in every language", () => {

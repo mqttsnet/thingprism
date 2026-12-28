@@ -36,6 +36,13 @@
 > [!NOTE]
 > 0.1부터 ThingPrism은 AI 계정 허브입니다. 0.0.x의 콘텐츠 발행 플랫폼을 대체합니다. 업그레이드하면 사용자와 워크스페이스는 남고 이전 콘텐츠는 삭제됩니다. [0.0.x에서 업그레이드](#00x에서-업그레이드)를 참고하세요.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.">
+</picture>
+
+<sub>개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.</sub>
+
 ## 소개
 
 프리즘은 한 줄기 빛을 여러 색으로 나눕니다. ThingPrism은 여러 AI 계정으로 들어가는 하나의 입구입니다. OpenAI와 Claude 구독 계정, 여러 제공사와 호환 API의 API 키를 지원합니다.
@@ -47,8 +54,8 @@
 | | 작업 | 대화 | 게이트웨이 |
 |---|---|---|---|
 | 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 제공사 사이트에서처럼 묻고 대화하기 | 다른 앱에서 AI 사용하기 |
-| 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
-| 지원 | Codex, Claude Code, Kimi Code, Grok Build, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
+| 방법 | 제공사의 명령줄 실행, Codex는 데스크톱 앱도 가능 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
+| 지원 | Codex, Claude Code, Kimi Code, Grok Build, OpenCode, GitHub Copilot, Antigravity | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
 
 로그인은 항상 공식 프로그램과 공식 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며(내 로그인을 내 다른 컴퓨터로 옮길 수는 있습니다) 대화 내용도 기록하지 않습니다.
 

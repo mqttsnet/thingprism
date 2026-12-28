@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.reasons import reason as say
@@ -25,7 +25,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy
 from .access import visible
-from .deciding import member_rows, members_of, rules_of
+from .deciding import member_rows, members_of, rules_of, states_of
 from .models import Pool, PoolEvent, PoolSuggestion
 from .policy import Change, Stuck
 from .ports import windows
@@ -53,8 +53,9 @@ def review(session: Session, workspace_id: uuid.UUID, now: datetime) -> None:
     if not pool_ids:
         return
     rows = member_rows(session, pool_ids)
+    states = states_of(session, workspace_id, [row for each in rows.values() for row in each], now)
     for pool in session.scalars(select(Pool).where(Pool.id.in_(pool_ids), Pool.workspace_id == workspace_id)):
-        members = members_of(session, pool, rows[pool.id], active, now)
+        members = members_of(pool, rows[pool.id], states, active, now)
         back = {m.account_id for m in members if m.left_at is None}
         for row in rows[pool.id]:
             if row.left_at is not None and row.account_id in back:
@@ -211,7 +212,7 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
 
 def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: bool) -> None:
     pool = visible(session, ctx, pool_id)
-    row = session.get(PoolSuggestion, pool.id)
+    row = hold_row(session, PoolSuggestion, pool.id)  # answered by two at once: the first counts
     if row is None or row.declined_at is not None:
         raise NotFound("这个建议已经过去了", code="pool_suggestion_gone")
     if not accept:
@@ -254,7 +255,8 @@ def record_switch(
         return
     now = utcnow()
     rows = {r.account_id: r for r in member_rows(session, [pool.id])[pool.id]}
-    members = members_of(session, pool, list(rows.values()), [], now)
+    states = states_of(session, workspace_id, rows.values(), now)
+    members = members_of(pool, list(rows.values()), states, [], now)
     left = {m.account_id: policy.remaining(m, now) for m in members}
     names = _names(session, pool)
     before = names.get(from_account_id, ("", ""))[0] if from_account_id else ""

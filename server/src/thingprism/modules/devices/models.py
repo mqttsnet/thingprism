@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.reasons import word
 
 
 class Device(Timestamped, Base):
@@ -61,8 +62,6 @@ class Device(Timestamped, Base):
     """What the last try of each way gave: ``{kind, latency_ms, reason}``."""
     route: Mapped[str | None] = mapped_column(String(16))
     """The way in use."""
-    route_wanted: Mapped[str | None] = mapped_column(String(16))
-    """The way the user chose; None: the fastest."""
 
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     """Whose computer it is. None: the server's own (``embedded``)."""
@@ -87,6 +86,12 @@ class Device(Timestamped, Base):
 
     last_seen_at: Mapped[datetime | None]
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    @property
+    def label(self) -> str:
+        """Its name in a sentence. The server's own computer has none until somebody gives it one: then it
+        is "this server", in the language of whoever reads it."""
+        return self.name or word("this_server")
 
 
 class DeviceCustomTool(Timestamped, Base):

@@ -41,6 +41,11 @@ class AlreadyTold(ToolFailed):
     """The answer has been given; raised only so that the trace ends as failed."""
 
 
+COMES_BACK = (LoginMethod.BROWSER, LoginMethod.LINK)
+"""The ways where the browser returns to an address on this computer, for which there may be one fixed port.
+With a code for another device nothing listens here, so nobody has to wait for anybody."""
+
+
 class SignIns:
     def __init__(
         self, supervisor: Supervisor, open_url: Callable[[str], object], environments: Environments
@@ -71,7 +76,7 @@ class SignIns:
             area="sign_in",
             refs=refs,
         ) as t:
-            t.step("account_home", "准备这个账号的目录和代理", method=spec.method)
+            t.step("account_home", "准备这个账号的文件夹和代理", method=spec.method)
             in_use = self._supervisor.in_use
             with hiding(spec.account.api_key), self._preparer.calling(spec, in_use=in_use) as call:
                 if existing:
@@ -100,7 +105,7 @@ class SignIns:
     def _official(
         self, spec: SignInSpec, sign_in: SignIn, call: ToolCall, reply: Reply, t: Trace
     ) -> SignInProgress:
-        with self._turn(sign_in.exclusive) as turn:
+        with self._turn(sign_in.exclusive if spec.method in COMES_BACK else "") as turn:
             if turn.locked_by_other:
                 t.step("queue", "另一个登录正在进行，排队等它结束")
                 queued = SignInProgress(reason=reason("sign_in_queued"))

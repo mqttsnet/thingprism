@@ -39,6 +39,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('./auth/LoginPage.vue'), meta: { public: true, title: 'nav.login' } },
   { path: '/setup', name: 'setup', component: () => import('./auth/SetupPage.vue'), meta: { public: true, title: 'nav.setup' } },
   { path: '/register', name: 'register', component: () => import('./auth/RegisterPage.vue'), meta: { public: true, title: 'nav.register' } },
+  { path: '/new-password', name: 'new-password', component: () => import('./auth/NewPasswordPage.vue'), meta: { open: true, title: 'nav.newPassword' } },
   ...openRoutes,
   {
     path: '/w/:workspaceId',

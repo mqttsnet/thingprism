@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -82,11 +82,6 @@ class DeviceUpdate(BaseModel):
     keep_awake: bool | None = None
 
 
-class RouteChoice(BaseModel):
-    kind: RouteKind | None = None
-    """None: the fastest."""
-
-
 class ToolPath(BaseModel):
     path: str | None = Field(default=None, max_length=1024)
     """None: find it again without help."""
@@ -121,15 +116,6 @@ class ExistingSignIn(BaseModel):
     email: str | None = None
     identity_hint: str | None = None
     plan: str | None = None
-
-
-class CommandInfo(BaseModel):
-    """A command on its way, for a page that waits for it."""
-
-    id: uuid.UUID
-    state: Literal["queued", "sent", "done", "failed", "expired"]
-    result: dict[str, Any] | None = None
-    reason: Reason | None = None
 
 
 class CustomToolIn(BaseModel):

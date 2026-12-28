@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.live_rows import follow
 from thingprism.core.redact import hiding
@@ -39,9 +39,6 @@ from .schemas import (
     ProxyUpdate,
 )
 from .state import Status, accept
-
-MAX_PER_WORKSPACE = 1000
-
 
 # Without the ID: members hear it as well, and not every proxy is theirs to know of.
 follow(Proxy, "proxies", permission="proxies.read", id=lambda _: None)
@@ -115,6 +112,14 @@ def tell(session: Session, row: Proxy) -> None:
 
 def get(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> Proxy:
     row = session.get(Proxy, proxy_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise ProxyNotFound("代理不存在")
+    return row
+
+
+def hold(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> Proxy:
+    """Before something is bound to it, and before it is deleted: one of the two comes first."""
+    row = hold_row(session, Proxy, proxy_id)
     if row is None or row.workspace_id != workspace_id:
         raise ProxyNotFound("代理不存在")
     return row
@@ -359,6 +364,14 @@ def _set_backup(
     row.on_down, row.backup_id = on_down, backup_id
 
 
+def _replace_backup(session: Session, row: Proxy, target: uuid.UUID | None) -> None:
+    """Proxies that ``row`` stands in for get the one that takes its place. Without any their accounts wait
+    while they are down, and the setting says so instead of naming a backup that is not there."""
+    for other in session.scalars(select(Proxy).where(Proxy.backup_id == row.id)):
+        found = target if target != other.id else None
+        other.on_down, other.backup_id = ("pause" if found is None else other.on_down), found
+
+
 def _audit(session: Session, ctx: WorkspaceContext, action: str, row: Proxy, **details: Any) -> None:
     audit.record(
         session,
@@ -472,8 +485,14 @@ def _change_address(
 
 
 def delete(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, move_to: str | None) -> None:
-    """``move_to``: another proxy's id, ``direct`` or ``pause``; needed while accounts use it."""
-    row = get(session, ctx.workspace_id, proxy_id)
+    """``move_to``: another proxy's id, ``direct`` or ``pause``; needed while accounts use it.
+
+    The one that new accounts get goes only when another takes its place. ``direct`` is said for the
+    accounts that are there: those added later would connect directly without anybody having said so."""
+    row = hold(session, ctx.workspace_id, proxy_id)
+    is_default = settings_of(session, ctx.workspace_id).default_proxy_id == row.id
+    if is_default and move_to in (None, "direct", "pause"):
+        raise Conflict.because(reason("proxy_is_default"))
     used = _users.count(session, ctx.workspace_id).get(row.id, 0) if _users is not None else 0
     if used and move_to is None:
         raise Conflict(
@@ -495,6 +514,9 @@ def delete(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, move_to
         _users.move(session, ctx, row.id, target, pause=pause)
     for mover in _movers:
         mover(session, ctx, row.id, target, pause)
+    if is_default:
+        get_or_add(session, ProxySettings, ctx.workspace_id).default_proxy_id = target
+    _replace_backup(session, row, target)
     _audit(session, ctx, "proxy.deleted", row, accounts=used, move_to=move_to)
     session.delete(row)
     session.flush()
@@ -550,11 +572,8 @@ def settings_of(session: Session, workspace_id: uuid.UUID) -> ProxySettingsIO:
 def save_settings(session: Session, ctx: WorkspaceContext, data: ProxySettingsIO) -> ProxySettingsIO:
     _source(data.quality_source)
     if data.default_proxy_id is not None:
-        get(session, ctx.workspace_id, data.default_proxy_id)
-    row = session.get(ProxySettings, ctx.workspace_id)
-    if row is None:
-        row = ProxySettings(workspace_id=ctx.workspace_id)
-        session.add(row)
+        hold(session, ctx.workspace_id, data.default_proxy_id)  # not while it is being deleted
+    row = get_or_add(session, ProxySettings, ctx.workspace_id)
     for name, value in data.model_dump().items():
         setattr(row, name, value)
     session.flush()

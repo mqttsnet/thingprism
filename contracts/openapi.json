@@ -1185,6 +1185,10 @@
             "title": "Email",
             "type": "string"
           },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1250,6 +1254,7 @@
           "providers",
           "signup_link_id",
           "mfa_enabled",
+          "has_password",
           "workspaces"
         ],
         "title": "AdminUser",
@@ -2417,6 +2422,7 @@
           "accounts_exported",
           "member_joined",
           "membership",
+          "your_sign_in",
           "announcement",
           "system_update"
         ],
@@ -3888,7 +3894,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 16,
+                "maxItems": 17,
                 "type": "array"
               },
               {
@@ -4023,7 +4029,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Category"
                 },
-                "maxItems": 16,
+                "maxItems": 17,
                 "type": "array"
               },
               {
@@ -5983,6 +5989,7 @@
           "conversation_place",
           "conversation_away",
           "screen_open",
+          "last_words",
           "custom_check",
           "page_open",
           "page_act",
@@ -6027,6 +6034,26 @@
           "text"
         ],
         "title": "LastRestore",
+        "type": "object"
+      },
+      "LastWords": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "LastWords",
         "type": "object"
       },
       "LeftToDo": {
@@ -6822,28 +6849,6 @@
         "title": "MfaCodeIn",
         "type": "object"
       },
-      "MfaDisableIn": {
-        "properties": {
-          "code": {
-            "maxLength": 32,
-            "minLength": 6,
-            "title": "Code",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 256,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "password",
-          "code"
-        ],
-        "title": "MfaDisableIn",
-        "type": "object"
-      },
       "MfaStatus": {
         "properties": {
           "enabled": {
@@ -6967,10 +6972,6 @@
       },
       "MoveOut": {
         "properties": {
-          "computer_off": {
-            "title": "Computer Off",
-            "type": "boolean"
-          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -7019,6 +7020,10 @@
             "format": "date-time",
             "title": "Use Until",
             "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
@@ -7028,7 +7033,7 @@
           "use_until",
           "may_come_back",
           "items",
-          "computer_off",
+          "waiting",
           "trace_id"
         ],
         "title": "MoveOut",
@@ -7154,10 +7159,17 @@
             "type": "string"
           },
           "password": {
-            "maxLength": 256,
-            "minLength": 10,
-            "title": "Password",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
           },
           "platform_role": {
             "$ref": "#/components/schemas/PlatformRole",
@@ -7166,8 +7178,7 @@
         },
         "required": [
           "email",
-          "display_name",
-          "password"
+          "display_name"
         ],
         "title": "NewUserIn",
         "type": "object"
@@ -7597,6 +7608,28 @@
         "title": "PairingState",
         "type": "object"
       },
+      "PasswordByLink": {
+        "properties": {
+          "new_password": {
+            "maxLength": 256,
+            "minLength": 10,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "PasswordByLink",
+        "type": "object"
+      },
       "PasswordChange": {
         "properties": {
           "current_password": {
@@ -7665,6 +7698,59 @@
           "password"
         ],
         "title": "PasswordIn",
+        "type": "object"
+      },
+      "PasswordLinkIn": {
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "PasswordLinkIn",
+        "type": "object"
+      },
+      "PasswordLinkOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "expires_at"
+        ],
+        "title": "PasswordLinkOut",
+        "type": "object"
+      },
+      "PasswordLinkSent": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "PasswordLinkSent",
         "type": "object"
       },
       "PastedLine": {
@@ -8626,7 +8712,7 @@
             "items": {
               "$ref": "#/components/schemas/CategoryChoice"
             },
-            "maxItems": 16,
+            "maxItems": 17,
             "title": "Categories",
             "type": "array"
           },
@@ -10888,6 +10974,28 @@
           "since"
         ],
         "title": "SeatToRemove",
+        "type": "object"
+      },
+      "SecondStepIn": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "SecondStepIn",
         "type": "object"
       },
       "SecurityEventOut": {
@@ -15420,7 +15528,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.0.9"
+    "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -17008,7 +17116,7 @@
         ]
       },
       "post": {
-        "description": "Create an account with a password and its own workspace, whatever the sign-up settings.",
+        "description": "Create an account with its own workspace, whatever the sign-up settings. Without a password the\nperson gets a link by mail to choose one; giving one is for super admins.",
         "operationId": "createUser",
         "requestBody": {
           "content": {
@@ -17619,7 +17727,7 @@
     },
     "/api/admin/users/{user_id}/password": {
       "put": {
-        "description": "Set a new password for someone who lost theirs. They are signed out everywhere.",
+        "description": "Set a new password for someone who lost theirs. They are signed out everywhere, and told. Super admins\nonly, since whoever knows it can sign in as this person; other admins send a link.",
         "operationId": "setUserPassword",
         "parameters": [
           {
@@ -17739,6 +17847,130 @@
           }
         },
         "summary": "Set Password",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/users/{user_id}/password-link": {
+      "post": {
+        "description": "Mail someone who cannot sign in a link to choose a new password. It goes to the address they have and\nis shown to nobody else. Until they use it, everything stays as it is.",
+        "operationId": "sendPasswordLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLinkSent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Send Password Link",
         "tags": [
           "admin"
         ]
@@ -18905,7 +19137,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "description": "Sign in with an address and password. For a user with two-step sign-in no session starts:\nthe answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for\n``POST /api/auth/login/mfa``. Ten failures for an address (or fifty from one IP address) in 15\nminutes answer 429 until the window passes.",
+        "description": "Sign in with an address and password. For a user with two-step sign-in no session starts:\nthe answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for\n``POST /api/auth/login/mfa``. Ten failures for an address from one IP address, a hundred from\neverywhere, or fifty for whatever address from one IP address in 15 minutes answer 429 until the window\npasses.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -19620,7 +19852,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MfaDisableIn"
+                "$ref": "#/components/schemas/SecondStepIn"
               }
             }
           },
@@ -19729,13 +19961,13 @@
     },
     "/api/auth/mfa/recovery-codes": {
       "post": {
-        "description": "Ten new recovery codes; the old ones stop working.",
+        "description": "Ten new recovery codes; the old ones stop working. Needs the password and a code.",
         "operationId": "resetRecoveryCodes",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordConfirm"
+                "$ref": "#/components/schemas/SecondStepIn"
               }
             }
           },
@@ -20498,6 +20730,243 @@
           }
         },
         "summary": "Change Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password-link": {
+      "put": {
+        "description": "Choose a new password by a link from a mail. It works once, ends every session of the user and signs\nnobody in; a second step stays as it is.",
+        "operationId": "choosePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordByLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Choose Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password-link/look": {
+      "post": {
+        "description": "Whose password a link from a mail is about. A request with a body, so that the link's secret is in no\naddress and in no log.",
+        "operationId": "lookAtPasswordLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Look At Password Link",
         "tags": [
           "auth"
         ]
@@ -30189,6 +30658,7 @@
     },
     "/api/workspaces/{workspace_id}/devices/{device_id}": {
       "delete": {
+        "description": "``sign_out``: it also deletes the sign-ins made here for it, as soon as it is online.",
         "operationId": "removeDevice",
         "parameters": [
           {
@@ -30209,6 +30679,16 @@
               "format": "uuid",
               "title": "Workspace Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sign_out",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Sign Out",
+              "type": "boolean"
             }
           }
         ],
@@ -35407,6 +35887,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/instances/{instance_id}/last-words": {
+      "get": {
+        "description": "What the program wrote before it ended right at its start in our own terminal. Kept in the memory of\nits computer for ten minutes, or until the window is opened again.",
+        "operationId": "getLastWords",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastWords"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Last Words",
+        "tags": [
+          "instances"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/instances/{instance_id}/screen": {
       "get": {
         "description": "The terminal of a window: what is there to see, then what is new. It passes through, and is kept\nnowhere. A connection that breaks is opened again and starts with a clean terminal.",
@@ -37854,7 +38468,7 @@
     },
     "/api/workspaces/{workspace_id}/logs/technical": {
       "get": {
-        "description": "The programs' own log files, newest first.",
+        "description": "The programs' own log files, newest first. They are those of the whole server, so they tell of every\nworkspace: only for whoever runs it.",
         "operationId": "listTechnicalLogs",
         "parameters": [
           {

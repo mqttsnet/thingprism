@@ -42,8 +42,13 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[InstanceOut]:
         select(Instance).where(Instance.workspace_id == ctx.workspace_id).order_by(Instance.created_at)
     )
     visible = [row for row in rows if row.device_id is None or row.device_id in usable]
-    goes, theirs = showing.until(session, visible), owning.others(session, ctx)
-    return [showing.out(row, known, usable, now, goes.get(row.id), theirs=theirs(row)) for row in visible]
+    goes, owners = showing.until(session, visible), owning.owners_of(session, visible)
+    return [
+        showing.out(
+            row, known, usable, now, goes.get(row.id), theirs=owners[row.id] not in (None, ctx.user.id)
+        )
+        for row in visible
+    ]
 
 
 def get(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
@@ -63,14 +68,15 @@ def mine(
     Everything that is done with a window goes through here. On a computer that several people use, a window
     that runs with somebody's own account is theirs: whoever could type into it would work with that
     person's subscription and read what they do. ``to_close``: who looks after the computer may still close
-    it, or it could never be switched off."""
+    it, or it could never be switched off, also on the server's own computer, where they start nothing."""
     row = get(session, ctx, instance_id)
-    if row.device_id is not None:
-        devices.require_run(session, ctx, row.device_id)
     if owning.owner_of(session, row) not in (None, ctx.user.id):
-        if not to_close:
+        if not to_close or row.device_id not in devices.usable_by(session, ctx):
             raise Forbidden.because(reason("window_private"))
         workspace.require(ctx, "devices.manage")
+        return row
+    if row.device_id is not None:
+        devices.require_run(session, ctx, row.device_id)
     return row
 
 
@@ -97,6 +103,7 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
         **data.model_dump(exclude={"start", "device_id", "open_mode"}),
     )
     check_binding(session, ctx, row.provider, row.account_id, row.pool_id, row.proxy_id)
+    starting.check_args(session, ctx, row.provider, row.device_id, row.args)
     if row.copy_from is not None:
         copied = get(session, ctx, row.copy_from)
         if copied.provider != row.provider or copied.device_id != row.device_id:
@@ -131,7 +138,7 @@ def check_binding(
     Takes the ids and not the row: looking them up writes a changed row to the database first, and an id
     that does not exist would fail there instead of being named here."""
     if proxy_id is not None:
-        proxies.get(session, ctx.workspace_id, proxy_id)
+        proxies.visible(session, ctx, proxy_id)
     if pool_id is not None:
         pool = pools.require_use(session, ctx, pool_id)
         if pool.use != "launch" or pool.provider != provider:
@@ -163,7 +170,13 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
         given["open_mode"] = data.open_mode.value
     changed = {name: value for name, value in given.items() if value is not None or name in NULLABLE}
     after = {name: changed.get(name, getattr(row, name)) for name in ("account_id", "pool_id", "proxy_id")}
+    if after["proxy_id"] == row.proxy_id:
+        after["proxy_id"] = None  # it may stay when something else is changed; a start asks again
     check_binding(session, ctx, row.provider, **after)
+    if "proxy_id" in changed:  # somebody has said it, also when it is the account's
+        row.proxy_gone = False
+    if "args" in changed:
+        starting.check_args(session, ctx, row.provider, row.device_id, changed["args"] or "")
     for name, value in changed.items():
         setattr(row, name, value)
     row.updated_at = utcnow()
@@ -174,6 +187,10 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
 def duplicate(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
     """The same settings once more. Not the original space: that can be open once only."""
     row = mine(session, ctx, instance_id)
+    if row.account_id is None and row.pool_id is None:  # its account was deleted
+        raise Conflict.because(reason("window_no_account"))
+    if row.proxy_gone:  # the copy would take the account's way without a word
+        raise Conflict.because(reason("window_proxy_gone"))
     data = InstanceCreate.model_validate(
         {
             "name": f"{row.name[:76]} 2",
@@ -219,3 +236,27 @@ def record(session: Session, ctx: WorkspaceContext, action: str, row: Instance) 
         account_id=None if private else row.active_account_id or row.account_id,
         details={"provider": row.provider},
     )
+
+
+def last_words(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> str | None:
+    """Why it did not open, in the program's own words. The computer has them in memory for a few minutes;
+    they pass through here and are written down nowhere."""
+    row = mine(session, ctx, instance_id)
+    if row.state != "failed" or row.device_id is None:
+        return None
+    text = devices.ask(session, row.device_id, Kind.LAST_WORDS, {"instance_id": str(row.id)}).get("text")
+    return str(text) if text else None
+
+
+@proxies.on_move
+def _proxy_goes(
+    session: Session, ctx: WorkspaceContext, from_id: uuid.UUID, to_id: uuid.UUID | None, _pause: bool
+) -> None:
+    """Windows with this proxy of their own get the one that takes its place. Without any they stand still:
+    what was said for the accounts, such as going direct, was not said for them."""
+    rows = session.scalars(
+        select(Instance).where(Instance.workspace_id == ctx.workspace_id, Instance.proxy_id == from_id)
+    ).all()
+    for row in rows:
+        row.proxy_id, row.proxy_gone = to_id, to_id is None
+    session.flush()

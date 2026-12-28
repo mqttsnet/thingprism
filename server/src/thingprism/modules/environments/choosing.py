@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, utcnow
 from thingprism.core.errors import AppError
 from thingprism.integrations.environment import EnvironmentSettings
 from thingprism.modules.proxies import service as proxies
@@ -81,12 +81,10 @@ def _save(
     changed = {name for name in FIELDS if getattr(before, name) != getattr(after, name)}
     if not changed:
         return changed
-    row = session.get(AccountEnvironment, identity_id)
-    if row is None:
-        row = AccountEnvironment(identity_id=identity_id, workspace_id=workspace_id)
-        session.add(row)
-    for name, value in after.model_dump(mode="json").items():
-        setattr(row, name, value)
+    whole = before.model_dump(mode="json")
+    row = get_or_add(session, AccountEnvironment, identity_id, workspace_id=workspace_id, **whole)
+    for name, value in after.model_dump(mode="json", include=changed).items():
+        setattr(row, name, value)  # only these: somebody else may be changing another one
     row.updated_at = utcnow()
     session.flush()
     if changed & REGION:

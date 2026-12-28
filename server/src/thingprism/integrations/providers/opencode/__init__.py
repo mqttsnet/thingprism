@@ -33,6 +33,22 @@ PROVIDER = Provider(
     isolation=OpenCodeIsolation(),
     tells_identity=False,
     launch=OpenCodeLaunch(),
+    opens_earlier=frozenset(
+        {
+            "--session",
+            "-s",
+            "--continue",
+            "-c",
+            "--fork",
+            "run",
+            "mini",
+            "attach",
+            "session",
+            "export",
+            "import",
+            "--server",
+        }
+    ),
     hosts=("opencode.ai",),
     toolkit=TOOLKIT,
 )

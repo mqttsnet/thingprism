@@ -7,7 +7,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, utcnow
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
 from thingprism.modules.accounts import service as accounts
@@ -121,10 +121,7 @@ def _loopback(host: str) -> bool:
 
 
 def save_settings(session: Session, ctx: WorkspaceContext, data: GatewaySettingsIn) -> None:
-    row = session.get(GatewaySettings, ctx.workspace_id)
-    if row is None:
-        row = GatewaySettings(workspace_id=ctx.workspace_id)
-        session.add(row)
+    row = get_or_add(session, GatewaySettings, ctx.workspace_id)
     row.enabled, row.scope = data.enabled, data.scope
     audit.record(session, ctx, "gateway.settings_changed", details=data.model_dump())
     session.flush()

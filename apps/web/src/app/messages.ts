@@ -27,6 +27,7 @@ export default defineMessages({
       login: '登录',
       setup: '初始化',
       register: '注册',
+      newPassword: '设置新密码',
     },
     shell: {
       search: '搜索（{keys}）',
@@ -46,7 +47,7 @@ export default defineMessages({
       password: '修改密码',
       twoStep: '两步验证',
       sessions: '登录设备',
-      external: '第三方登录',
+      external: '登录方式',
       signOut: '退出登录',
     },
     roles: { owner: '所有者', admin: '管理员', member: '成员', viewer: '只读' },
@@ -83,6 +84,7 @@ export default defineMessages({
       login: 'Sign in',
       setup: 'Setup',
       register: 'Sign up',
+      newPassword: 'New password',
     },
     shell: {
       search: 'Search ({keys})',
@@ -102,7 +104,7 @@ export default defineMessages({
       password: 'Change password',
       twoStep: 'Two-step verification',
       sessions: 'Signed-in devices',
-      external: 'Other ways to sign in',
+      external: 'Ways to sign in',
       signOut: 'Sign out',
     },
     roles: { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' },

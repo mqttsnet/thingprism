@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core import live
 from thingprism.core.crypto import SecretBox
-from thingprism.core.db import utcnow
+from thingprism.core.db import hold_row, utcnow
 from thingprism.core.errors import Conflict, Forbidden, NotFound
 from thingprism.core.live_rows import follow, follow_with
 from thingprism.core.schemas import Reason
@@ -130,11 +130,14 @@ def show(session: Session, ctx: WorkspaceContext, box: SecretBox, data: WebViewO
     provider, page = _site(account)
     if (why := accounts.may_use(session, ctx, account)) is not None:
         raise Forbidden.because(why)
+    owner = _owner(account)
+    device = environments.usable_device(session, ctx, owner, data.device_id)
+    devices.hold(session, device.id)
+    if hold_row(session, Account, account.id) is None:  # one page per login, however often it is asked for
+        raise NotFound("这个页面没有打开", code="page_not_open")
     row = session.scalar(select(WebView).where(WebView.account_id == account.id))
     if row is not None:
         _only_for(row, ctx)
-    owner = _owner(account)
-    device = environments.usable_device(session, ctx, owner, data.device_id)
     engine = environments.engine_of(session, owner, device, native=data.native)
     if row is not None and row.state in OPEN and row.device_id == device.id and row.engine == engine:
         if engine == "browser" and row.state != "opening":

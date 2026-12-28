@@ -52,7 +52,7 @@ from thingprism.runner.moving import about
 from thingprism.runner.protocol import Kind
 from thingprism.runner.sealing import seal
 
-from . import collecting
+from . import collecting, watching
 from .content import SealedSignIn
 from .models import SignInMove, SignInMoveItem, SignInTaken
 from .reasons import reason, said_plainly
@@ -64,6 +64,8 @@ FETCH_WITHIN = timedelta(hours=1)
 OPEN = ("packing", "ready", "away")
 FROM_HERE = ("packing", "ready")
 """Nothing has left yet."""
+DECIDED = (Kind.SIGN_IN_BACK, Kind.SIGN_IN_DROP)
+"""How it ends on the computer a sign-in is on."""
 
 
 # ---------------------------------------------------------------- beginning
@@ -241,11 +243,15 @@ def out(session: Session, move: SignInMove) -> MoveOut:
             )
             for i in move.items
         ],
-        computer_off=any(
-            i.device_id is not None and not devices.online(session, i.device_id) for i in _packed_ones(move)
-        ),
+        waiting=move.state in ("back", "arrived") and not _carried_out(session, move),
         trace_id=move.trace_id,
     )
+
+
+def _carried_out(session: Session, move: SignInMove) -> bool:
+    """Whether every computer has said that it did what was decided. That it is connected says nothing."""
+    states = devices.last_states(session, [str(i.id) for i in move.items], DECIDED)
+    return all(state == "done" for state in states.values())
 
 
 def may_come_back(move: SignInMove, now: datetime) -> bool:
@@ -311,7 +317,7 @@ def _return(session: Session, move: SignInMove) -> None:
 
 @devices.on_result(Kind.SIGN_IN_BACK)
 def _is_back(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
-    item = session.get(SignInMoveItem, uuid.UUID(ref)) if ref else None
+    item = _heard(session, ref, Kind.SIGN_IN_BACK, result)
     row = _row(session, item) if item is not None else None
     if row is None or not _waits_to_return(row):
         return  # removed, or signed in anew meanwhile
@@ -320,6 +326,24 @@ def _is_back(session: Session, _device: Any, ref: str | None, result: dict[str, 
     elif result.get("reason"):
         row.status_reason = Reason.model_validate(result["reason"])
     session.flush()
+
+
+@devices.on_result(Kind.SIGN_IN_DROP)
+def _is_deleted(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
+    _heard(session, ref, Kind.SIGN_IN_DROP, result)
+
+
+def _heard(session: Session, ref: str | None, kind: Kind, result: dict[str, Any]) -> SignInMoveItem | None:
+    """What this answer is about. ``None``: nothing any more, or no computer has answered at all: a command
+    is given up after some weeks, but the sign-in is still there, so it is asked once more."""
+    item = session.get(SignInMoveItem, uuid.UUID(ref)) if ref else None
+    if item is None:
+        return None
+    if (result.get("reason") or {}).get("code") == "device_silent":
+        _send(session, item, kind)
+        return None
+    watching.answered(session, session.get_one(SignInMove, item.move_id))
+    return item
 
 
 def _waits_to_return(row: accounts.Account) -> bool:
@@ -381,8 +405,7 @@ def tidy(session: Session, now: datetime) -> None:
             _end(session, move, "arrived")  # the accounts were removed, with all they had on their computers
     old = select(SignInMove).where(SignInMove.ended_at < now - timedelta(days=30))
     for move in session.scalars(old).all():
-        rows = [_row(session, i) for i in move.items]
-        if not any(r is not None and _waits_to_return(r) for r in rows):  # its computer may be off for long
+        if _carried_out(session, move):  # its computer may be off for long
             session.delete(move)
     # A file that is too old is refused for that.
     session.execute(delete(SignInTaken).where(SignInTaken.use_until < now))

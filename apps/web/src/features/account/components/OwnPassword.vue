@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 
 import { useSession } from '@/app/auth/session'
-import PasswordField from '@/features/transfer/components/PasswordField.vue'
 import { t } from '@/shared/i18n/text'
+import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import PasswordSheet from './PasswordSheet.vue'
@@ -20,7 +20,10 @@ const choosing = ref(false)
 </script>
 
 <template>
-  <PasswordField v-if="has" v-model="password" :label="label" :hint="hint" :error="error" />
+  <!-- In a box of its own: what the parent sets, such as a class, belongs around the field and not on its input. -->
+  <div v-if="has">
+    <TextField v-model="password" type="password" reveal maxlength="256" :label="label" :hint="hint" :error="error" />
+  </div>
   <div v-else class="none" data-testid="no-password">
     <span>
       <b>{{ t('account.password.needed') }}</b>

@@ -10,6 +10,13 @@ __all__ = ["fix_for", "reason"]
 
 register_reasons(
     {
+        "conversation.move": "把一个 {tool} 对话移到「{to}」",
+        "instance.start": "启动「{name}」",
+        "instance.opened": "「{name}」打开了",
+        "instance.stop": "关闭「{name}」",
+        "instance.closed": "「{name}」关好了",
+        "instance.switch": "给「{name}」换账号",
+        "instance.changed": "「{name}」换好了账号",
         "window_no_device": "这个窗口原来的电脑已经断开，请选一台电脑",
         "window_no_account": "这个窗口还没有选账号",
         "window_wrong_tool": "这个账号不是 {tool} 的，换一个",
@@ -27,9 +34,12 @@ register_reasons(
             "想留下里面的文件，打开它的菜单，选「存到文件夹」",
             "To keep its files, open its menu and choose “Save to a folder”",
         ),
-        "window_private": "这个窗口用的是别人自己的账号，只有本人能操作",
+        "window_private": "这个窗口是别人的，只有本人能看和操作",
         "conversation_not_your_computer": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬",
         "conversation_not_yours": "这个对话是别人开始的，只有本人能把它搬走",
+        "conversation_moving": "这个对话正在搬到另一台电脑，请稍等",
+        "args_open_earlier": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用",
+        "window_proxy_gone": "这个窗口自己的代理已经删掉了，先为它另选一个，或者改用账号的代理",
         "conversation_is_there": "这个对话就在这台电脑上",
         "no_account_there": "「{name}」上还没有登录 {tool} 的账号，请先在那里登录",
         "screen_not_reached": "没有连上这个窗口的画面，请再试一次",
@@ -48,6 +58,7 @@ register_hints(
 FIXES: dict[str, Fix] = {
     "tool_not_found": "tool_path",
     "tool_not_started": "tool_path",
+    "window_proxy_gone": "proxy",
     "tool_path_missing": "tool_path",
     "tool_path_invalid": "tool_path",
     "sign_in_missing": "sign_in",

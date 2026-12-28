@@ -8,7 +8,8 @@ Other modules find all they need here.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -21,13 +22,14 @@ from thingprism.core.live_rows import follow
 from thingprism.core.trace import register_hints
 from thingprism.integrations.providers.base import ProviderKind, Use
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import RestingModel
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy, switching
 from .access import admin, given, open_to, require_use, visible
-from .deciding import forget_old_bindings, get, member_rows, members_of, pick, rules_of
+from .deciding import forget_old_bindings, get, member_rows, members_of, pick, rules_of, states_of
 from .models import Pool, PoolEvent, PoolMemberRow, PoolSuggestion
 from .policy import Choice
 from .ports import Windows, connect_users, windows
@@ -104,25 +106,46 @@ def _outs(session: Session, workspace_id: uuid.UUID, pools: Sequence[Pool]) -> l
         PoolSuggestion.pool_id.in_(ids), PoolSuggestion.declined_at.is_(None)
     )
     suggestions = {s.pool_id: s for s in session.scalars(waiting)}
-    return [_out(session, p, rows[p.id], active, suggestions.get(p.id), now) for p in pools]
+    known = _known(session, workspace_id, [row for each in rows.values() for row in each], active, now)
+    return [_out(p, rows[p.id], known, suggestions.get(p.id)) for p in pools]
+
+
+@dataclass(frozen=True, slots=True)
+class _Known:
+    """What all pools that are shown together need to know, asked once."""
+
+    active: Sequence[ActiveUse]
+    tired: Mapping[uuid.UUID, list[RestingModel]]
+    states: Mapping[str, Mapping[uuid.UUID, accounts.AccountState]]
+    """By model. ``""``: whatever model is asked for."""
+    now: datetime
+
+
+def _known(
+    session: Session,
+    workspace_id: uuid.UUID,
+    rows: Sequence[PoolMemberRow],
+    active: Sequence[ActiveUse],
+    now: datetime,
+) -> _Known:
+    tired = accounts.resting_models(session, {r.account_id for r in rows}, now)
+    models = {"", *(rest.model for rests in tired.values() for rest in rests)}
+    states = {model: states_of(session, workspace_id, rows, now, model=model) for model in models}
+    return _Known(active, tired, states, now)
 
 
 def _out(
-    session: Session,
-    pool: Pool,
-    rows: Sequence[PoolMemberRow],
-    active: Sequence[ActiveUse],
-    suggestion: PoolSuggestion | None,
-    now: datetime,
+    pool: Pool, rows: Sequence[PoolMemberRow], known: _Known, suggestion: PoolSuggestion | None
 ) -> PoolOut:
-    rules = rules_of(pool)
-    members = members_of(session, pool, rows, active, now)
+    rules, active, now = rules_of(pool), known.active, known.now
+    members = members_of(pool, rows, known.states[""], active, now)
     choice = policy.choose(rules, members, now)
     told = policy.verdicts(rules, members, now)
-    tired = accounts.resting_models(session, [r.account_id for r in rows], now)
     for_models: list[PoolForModel] = []
-    for model in sorted({rest.model for rests in tired.values() for rest in rests}):
-        other = policy.choose(rules, members_of(session, pool, rows, active, now, model=model), now)
+    for model in sorted({rest.model for row in rows for rest in known.tired.get(row.account_id, ())}):
+        other = policy.choose(
+            rules, members_of(pool, rows, known.states[model], active, now, model=model), now
+        )
         if other.account_id != choice.account_id:
             for_models.append(PoolForModel(model=model, account_id=other.account_id, reason=other.reason))
     return PoolOut(
@@ -206,6 +229,7 @@ def create(session: Session, ctx: WorkspaceContext, data: PoolCreate) -> PoolOut
         found = accounts.provider(data.provider or "")
         if found.descriptor.use != Use.WORK:
             raise Conflict("只有工作用的账号可以放进号池", code="pool_provider_unsupported")
+    workspace.hold(session, ctx.workspace_id)  # an account is in one pool, whoever puts it where
     pool = Pool(
         workspace_id=ctx.workspace_id,
         owner_id=ctx.user.id if data.use == "launch" else None,
@@ -251,6 +275,7 @@ def set_members(
     session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, data: Sequence[PoolMemberIn]
 ) -> PoolOut:
     """The pool's accounts in their new order. An account that was in another pool moves here."""
+    workspace.hold(session, ctx.workspace_id)
     pool = visible(session, ctx, pool_id)
     wanted = {m.account_id for m in data}
     if len(wanted) != len(data):

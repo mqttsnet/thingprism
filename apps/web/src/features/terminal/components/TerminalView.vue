@@ -246,6 +246,6 @@ defineExpose({
 }
 
 .ground:focus-within {
-  box-shadow: 0 0 0 2px var(--tp-secondary);
+  box-shadow: 0 0 0 2px var(--tp-focus);
 }
 </style>

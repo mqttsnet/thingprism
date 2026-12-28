@@ -4,7 +4,8 @@ From its documentation (www.kimi.com/code/docs, December 2026):
 
 - ``KIMI_CODE_HOME`` moves everything it keeps, the sign-in included. So an account is a directory.
 - ``kimi login`` signs in with a code, ``kimi --session <id>`` takes up a conversation, and what is left of
-  the plan is asked of its own local server (``kimi web --json``).
+  the plan is asked of its own local server (``kimi web --json``). The page about that server is offline
+  now, so it is asked only when a person wants to know.
 
 Not documented, so not offered: who is signed in (only that somebody is), how many tokens an answer took,
 whether a running window works or waits, and going on with a conversation as another account.
@@ -36,6 +37,20 @@ PROVIDER = Provider(
     tells_identity=False,
     sign_in=KimiSignIn(),
     launch=KimiLaunch(),
+    opens_earlier=frozenset(
+        {
+            "--session",
+            "-S",
+            "--resume",
+            "-r",
+            "--continue",
+            "-c",
+            "export",
+            "vis",
+            "import-sessions",
+            "migrate",
+        }
+    ),
     conversations=KimiConversations(),
     quota=KimiQuota(),
     hosts=("www.kimi.com", "auth.kimi.com", "api.kimi.com"),

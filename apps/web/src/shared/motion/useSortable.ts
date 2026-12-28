@@ -65,7 +65,21 @@ export function useSortable(list: () => HTMLElement | null, onMove: (from: numbe
     if (!step) return
     event.preventDefault()
     const to = from + step
-    if (to >= 0 && to < rows().length) onMove(from, to)
+    if (to < 0 || to >= rows().length) return
+    onMove(from, to)
+    keepFocus(event.currentTarget as HTMLElement)
+  }
+
+  /** A row that is put elsewhere in the page loses the focus: it comes back, unless somebody has gone on. */
+  function keepFocus(handle: HTMLElement) {
+    let frames = 60
+    const look = () => {
+      const at = document.activeElement
+      if (!handle.isConnected || (at !== handle && at !== document.body)) return
+      if (at !== handle) handle.focus({ preventScroll: true })
+      if (--frames) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
   }
 
   /** The style of a row while something is dragged. */

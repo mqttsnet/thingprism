@@ -19,16 +19,19 @@ from .schemas import (
     LoginIn,
     LoginOut,
     MfaCodeIn,
-    MfaDisableIn,
     MfaStatus,
     OAuthProvider,
     OAuthProviderOut,
     OAuthStartIn,
     OAuthStartOut,
+    PasswordByLink,
     PasswordChange,
     PasswordConfirm,
+    PasswordLinkIn,
+    PasswordLinkOut,
     ProfileUpdate,
     RecoveryCodesOut,
+    SecondStepIn,
     SessionOut,
     TotpSetupOut,
     UserOut,
@@ -63,11 +66,13 @@ Clients = Annotated[dict[OAuthProvider, OAuthClient], Depends(oauth_clients)]
 def login(body: LoginIn, response: Response, session: DB, settings: AppSettings, box: Box) -> LoginOut:
     """Sign in with an address and password. For a user with two-step sign-in no session starts:
     the answer has ``mfa_required`` and the browser gets a five-minute challenge cookie for
-    ``POST /api/auth/login/mfa``. Ten failures for an address (or fifty from one IP address) in 15
-    minutes answer 429 until the window passes."""
+    ``POST /api/auth/login/mfa``. Ten failures for an address from one IP address, a hundred from
+    everywhere, or fifty for whatever address from one IP address in 15 minutes answer 429 until the window
+    passes."""
     user = service.password_login(session, body.email, body.password)
     if user.mfa_enabled:
-        mfa.set_cookie(response, mfa.Challenge.new(user.id, "password"), box, secure=settings.cookie_secure)
+        first = mfa.Challenge.new(user.id, "password", service.password_mark(session, user.id))
+        mfa.set_cookie(response, first, box, secure=settings.cookie_secure)
         return LoginOut(mfa_required=True, user=None)
     token = service.start_session(session, user, settings.session_days, method="password")
     service.set_session_cookies(response, token, days=settings.session_days, secure=settings.cookie_secure)
@@ -87,7 +92,7 @@ def login_mfa(
     challenge = mfa.Challenge.open(box, request.cookies.get(mfa.COOKIE))
     if challenge is None:
         raise Unauthorized("登录已过期，请重新输入密码", code="mfa_expired")
-    user, factor = service.finish_mfa_login(session, box, challenge.user_id, body.code)
+    user, factor = service.finish_mfa_login(session, box, challenge.user_id, challenge.password, body.code)
     token = service.start_session(
         session, user, settings.session_days, method=challenge.method, factor=factor
     )
@@ -118,6 +123,20 @@ def update_me(body: ProfileUpdate, user: service.CurrentUser, session: DB) -> Us
 def change_password(body: PasswordChange, request: Request, user: service.CurrentUser, session: DB) -> None:
     """Change the password; other sessions of this user are logged out."""
     service.change_password(session, user, body, request.cookies.get(SESSION_COOKIE))
+
+
+@router.post("/password-link/look", operation_id="lookAtPasswordLink")
+def look_at_password_link(body: PasswordLinkIn, session: DB) -> PasswordLinkOut:
+    """Whose password a link from a mail is about. A request with a body, so that the link's secret is in no
+    address and in no log."""
+    return service.by_password_link(session, body.token)
+
+
+@router.put("/password-link", status_code=204, operation_id="choosePassword")
+def choose_password(body: PasswordByLink, session: DB) -> None:
+    """Choose a new password by a link from a mail. It works once, ends every session of the user and signs
+    nobody in; a second step stays as it is."""
+    service.choose_password(session, body.token, body.new_password)
 
 
 @router.put("/app-start", operation_id="setAppStart")
@@ -151,15 +170,17 @@ def confirm_totp(
 
 
 @router.post("/mfa/disable", status_code=204, operation_id="disableMfa")
-def disable_mfa(body: MfaDisableIn, user: service.CurrentUser, session: DB, box: Box) -> None:
+def disable_mfa(body: SecondStepIn, user: service.CurrentUser, session: DB, box: Box) -> None:
     """Turn two-step sign-in off; needs the password and a code (or a recovery code)."""
     service.disable_mfa(session, box, user, body.password, body.code)
 
 
 @router.post("/mfa/recovery-codes", operation_id="resetRecoveryCodes")
-def reset_recovery_codes(body: PasswordConfirm, user: service.CurrentUser, session: DB) -> RecoveryCodesOut:
-    """Ten new recovery codes; the old ones stop working."""
-    return service.reset_recovery_codes(session, user, body.password)
+def reset_recovery_codes(
+    body: SecondStepIn, user: service.CurrentUser, session: DB, box: Box
+) -> RecoveryCodesOut:
+    """Ten new recovery codes; the old ones stop working. Needs the password and a code."""
+    return service.reset_recovery_codes(session, box, user, body.password, body.code)
 
 
 # ---------------------------------------------------------------- devices
@@ -311,9 +332,8 @@ def finish_oauth(
         # The second step happens on the login page, which then opens ``attempt.next``.
         params = {"mfa": "1"} | ({"redirect": attempt.next} if attempt.next != "/" else {})
         redirect = back(oauth.with_query("/login", **params))
-        mfa.set_cookie(
-            redirect, mfa.Challenge.new(user.id, provider.value), box, secure=settings.cookie_secure
-        )
+        first = mfa.Challenge.new(user.id, provider.value, service.password_mark(session, user.id))
+        mfa.set_cookie(redirect, first, box, secure=settings.cookie_secure)
         return redirect
     token = service.start_session(session, user, settings.session_days, method=provider.value)
     redirect = back(attempt.next)

@@ -33,6 +33,9 @@ PROVIDER = Provider(
     # Look again now and then: https://github.com/google-antigravity/antigravity-cli/issues/875
     keeps_to_proxy=False,
     launch=AntigravityLaunch(),
+    opens_earlier=frozenset(
+        {"-c", "--continue", "--conversation", "-r", "--resume", "conversations", "agentview"}
+    ),
     quota=AntigravityQuota(),
     hosts=("antigravity.google", "accounts.google.com"),
     toolkit=TOOLKIT,

@@ -89,7 +89,7 @@ const showWorkspaces = (user: AdminUser) =>
               <span v-for="p in user.providers" :key="p" role="img" :aria-label="PROVIDER_NAMES[p]" :title="PROVIDER_NAMES[p]"><Icon :name="p" :size="13" /></span>
             </div>
           </td>
-          <td class="cell-nowrap"><StatusDot :tone="TONES[user.status]" /> {{ t(`admin.user.status.${user.status}`) }}</td>
+          <td class="cell-nowrap"><StatusDot :tone="TONES[user.status]" /> {{ t(`admin.user.status.${user.status}`) }}<span v-if="!user.has_password && user.status !== 'pending'" class="tp-sub"> · {{ t('admin.user.noPassword') }}</span></td>
           <td class="col-mid">
             <button v-if="user.workspaces.length" type="button" class="spaces tp-sub" @click="showWorkspaces(user)">
               {{ user.workspaces.map((w) => w.name).join(' · ') }}

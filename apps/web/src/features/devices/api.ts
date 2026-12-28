@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useSession } from '@/app/auth/session'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { t } from '@/shared/i18n/text'
 import { rememberById } from '@/shared/lib/remember'
 
 import { belongsTo } from './rights'
@@ -31,7 +32,8 @@ export function useDevices() {
 export async function fetchDevices(workspaceId: string): Promise<Device[]> {
   const who = useSession().user
   const devices = await unwrap(api.GET('/api/workspaces/{workspace_id}/devices', { params: inWorkspace(workspaceId) }))
-  return devices.map((device) => ({ ...device, own: belongsTo(device, who) }))
+  // The server's own has no name until somebody gives it one.
+  return devices.map((device) => ({ ...device, name: device.name || t('devices.thisServer'), own: belongsTo(device, who) }))
 }
 
 export function useDeviceApi() {
@@ -49,7 +51,15 @@ export function useDeviceApi() {
   return {
     update: (id: string, body: Schemas['DeviceUpdate']) =>
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/devices/{device_id}', { ...at(id), body }))),
-    remove: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/devices/{device_id}', at(id)))),
+    /** `signOut`: it also deletes the sign-ins made here on it, as soon as it is online. */
+    remove: (id: string, signOut = false) =>
+      after(
+        unwrap(
+          api.DELETE('/api/workspaces/{workspace_id}/devices/{device_id}', {
+            params: { ...at(id).params, query: { sign_out: signOut } },
+          }),
+        ),
+      ),
     /** Take one out of the list without telling the server yet; answers how to put it back. */
     hide: (id: string) => {
       const key = ['devices', workspaceId.value]

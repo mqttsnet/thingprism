@@ -23,11 +23,13 @@ from thingprism.core.security import token_digest
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.audit.models import AuditEvent
 from thingprism.modules.devices import service as devices
-from thingprism.modules.devices.models import Device
+from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
+from thingprism.modules.logs.models import LogEventRow
 from thingprism.runner.agent import Agent, Watch
 from thingprism.runner.host import Host
 from thingprism.runner.link import DEVICE, HttpLink
+from thingprism.runner.screens import known as screens
 from thingprism.runner.screens.sealing import PROOF, Messages, NotForUs, prove, proven
 
 from .computer import Computer, wait_until
@@ -235,6 +237,8 @@ class Another:
     def close(self) -> None:
         self._stop.set()
         self._watch.stop()
+        for record in self.computer.supervisor.records.all():
+            screens.stop(self.computer.profiles.run, record.run_id)
         self.computer.close()
 
 
@@ -313,3 +317,21 @@ def test_without_https_every_message_is_good_for_its_place_only() -> None:
                 fresh.open(message)
     with pytest.raises(NotForUs):  # sent back to where it came from
         pair()[0].open(first)
+
+
+def test_why_a_window_did_not_open_is_told_and_not_kept(world: World) -> None:
+    account = world.account("claude", "a@example.com")
+    world.computer.tools.set(refuse="a@example.com")
+    made = world.create("claude", account, terminal="thingprism")
+    world.until(made["id"], lambda r: r["state"] == "failed")
+    url = f"{world.url}/instances/{made['id']}"
+    said = world.client.get(f"{url}/last-words").json()["text"]
+    assert said == "Error: something went wrong", "without the line our script adds for whoever sits there"
+    with world.app.state.session_factory() as session:
+        for table in (DeviceCommand, LogEventRow):
+            rows = session.execute(select(table)).mappings().all()
+            assert "something went wrong" not in str([dict(row) for row in rows])
+    world.computer.tools.set(refuse="")
+    world.post(made["id"], "start")
+    world.until(made["id"], running)
+    assert world.client.get(f"{url}/last-words").json() == {"text": None}

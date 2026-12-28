@@ -3,7 +3,8 @@ database from its own.
 
 The action that reports an event may still fail and roll back; its events must stay, above all then.
 So they never go through the action's transaction. They wait in memory for a moment and are written
-together. If writing fails they are dropped after a warning; an action is never held up by its log.
+together. An event the database does not take is dropped after a warning, and only that one; so are all
+that wait when there is no database to write to. An action is never held up by its log.
 """
 
 import json
@@ -16,9 +17,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import ColumnElement, and_, delete, or_, select, update
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session, sessionmaker
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import collided, utcnow
 from thingprism.core.ids import uuid7
 from thingprism.core.trace import LogEvent, set_receiver
 from thingprism.modules.workspace import service as workspace
@@ -37,6 +40,8 @@ TIDY_EVERY = timedelta(hours=1)
 ERRORS_KEPT = 3
 """Errors stay this many times longer."""
 DEFAULTS = LogSettingsIO()
+NO_DATABASE = (OperationalError, InterfaceError, PoolTimeout)
+"""Then no single event is at fault, and trying each would only take long."""
 
 
 class LogKeeper:
@@ -88,13 +93,29 @@ class LogKeeper:
             batch: list[tuple[uuid.UUID, LogEvent]] = []
             while self._waiting:
                 batch.append(self._waiting.popleft())
-            if not batch:
-                return
-            try:
-                with self._factory.begin() as session:
-                    self._write(session, batch)
-            except Exception:
+            if batch:
+                self._keep(batch)
+
+    def _keep(self, batch: list[tuple[uuid.UUID, LogEvent]]) -> None:
+        """Together if that works. Else each half for itself, down to the one event that is at fault: it may
+        come from a computer of one member, and the others' events have nothing to do with it."""
+        before = self._repeats
+        try:
+            with self._factory.begin() as session:
+                self._write(session, batch)
+        except Exception as exc:
+            self._repeats = before  # what was not written cannot be counted on
+            if isinstance(exc, NO_DATABASE) and not collided(exc):
                 log.exception("%d log events were not kept", len(batch))
+                return
+            if len(batch) == 1:
+                [(_, ev)] = batch
+                where = ev.refs.get("device_id", "this server")
+                log.warning("a log event was not kept: %r from %s (%s)", ev.code, where, type(exc).__name__)
+                return
+            half = len(batch) // 2
+            self._keep(batch[:half])
+            self._keep(batch[half:])
 
     def _write(self, session: Session, batch: list[tuple[uuid.UUID, LogEvent]]) -> None:
         known = set(workspace.workspace_ids(session))
@@ -137,7 +158,8 @@ class LogKeeper:
             return False
         why = ev.reason.code if ev.reason else None
         key = json.dumps([str(ev.workspace_id), ev.code, ev.text, why, sorted(ev.refs.items())])
-        self._repeats = {k: v for k, v in self._repeats.items() if ev.at - v[1] < SAME_WITHIN}
+        # A new dict each time, so that ``_keep`` can go back to the one before.
+        self._repeats = {k: v for k, v in self._repeats.items() if abs(ev.at - v[1]) < SAME_WITHIN}
         first = self._repeats.get(key)
         if first is None:
             self._repeats[key] = (event_id, ev.at)

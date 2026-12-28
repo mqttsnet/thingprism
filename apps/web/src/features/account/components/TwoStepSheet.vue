@@ -33,6 +33,8 @@ const refused = ref('')
 
 /** Keeps its words while the sheet leaves. */
 const shown = ref<TwoStepTask>('enable')
+/** What changes a second step that is on asks for it as well: the password alone would be one step. */
+const isOn = computed(() => shown.value !== 'enable')
 const open = computed({ get: () => task.value !== null, set: (is) => is || close() })
 watch(task, (next) => {
   if (!next) return
@@ -55,7 +57,7 @@ const ACTIONS: Record<TwoStepTask, () => Promise<unknown>> = {
     step.value = 'scan'
   },
   codes: async () => {
-    codes.value = (await api.newRecoveryCodes(password.value)).codes
+    codes.value = (await api.newRecoveryCodes(password.value, code.value.trim())).codes
     step.value = 'codes'
   },
   disable: async () => {
@@ -82,7 +84,7 @@ async function next() {
   }
 }
 
-const ready = computed(() => (step.value === 'scan' ? !!code.value.trim() : !!password.value && (shown.value !== 'disable' || !!code.value.trim())))
+const ready = computed(() => (step.value === 'scan' ? !!code.value.trim() : !!password.value && (!isOn.value || !!code.value.trim())))
 const action = computed(() => {
   if (step.value === 'scan') return t('account.twoStep.turnOn')
   return t(shown.value === 'disable' ? 'account.twoStep.turnOff' : 'account.twoStep.goOn')
@@ -111,12 +113,12 @@ const description = computed(() => {
         <p class="tp-sub secret">{{ t('account.twoStep.byHand') }} <code data-testid="totp-secret">{{ setup.secret }}</code></p>
       </template>
       <TextField
-        v-if="step === 'scan' || shown === 'disable'"
+        v-if="step === 'scan' || isOn"
         v-model="code"
-        :label="t(shown === 'disable' ? 'account.twoStep.eitherCode' : 'auth.code')"
+        :label="t(isOn ? 'account.twoStep.eitherCode' : 'auth.code')"
         :placeholder="t('auth.sixDigits')"
         autocomplete="one-time-code"
-        :inputmode="shown === 'disable' ? 'text' : 'numeric'"
+        :inputmode="isOn ? 'text' : 'numeric'"
       />
       <AuthNote v-if="refused">{{ refused }}</AuthNote>
     </form>
