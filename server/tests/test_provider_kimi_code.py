@@ -3,6 +3,7 @@ own directory, conversations, and the quota from its local server."""
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -32,9 +33,9 @@ def computer(tmp_path: Path) -> Iterator[Computer]:
     made.close()
 
 
-def read_quota(computer: Computer, account: AccountSpec, **more: Any):
+def read_quota(computer: Computer, account: AccountSpec, *, asked: bool = True, **more: Any):
     assert PROVIDER.quota is not None
-    return PROVIDER.quota.read(computer.call(account, **more), NOW)
+    return PROVIDER.quota.read(replace(computer.call(account, **more), asked=asked), NOW)
 
 
 # ------------------------------------------------------------------ signing in
@@ -135,6 +136,15 @@ def test_quota(computer: Computer) -> None:
     assert reading.windows[2].resets_at == datetime(2030, 2, 2, tzinfo=UTC)
     assert reading.error is None and "key-of-this-run" not in reading.model_dump_json()
     assert not alive(computer.tools.wait_for_call("kimi", mode="web")["pid"]), "the server is ended"
+
+
+def test_nothing_is_started_for_the_quota_until_a_person_asks(computer: Computer) -> None:
+    account = computer.account(TOOL)
+    computer.sign_in(account, "")
+    calls = len(computer.tools.calls)
+    reading = read_quota(computer, account, asked=False)
+    assert reading.windows == [] and reading.error is not None
+    assert reading.error.code == "quota_when_asked" and len(computer.tools.calls) == calls
 
 
 @pytest.mark.parametrize(

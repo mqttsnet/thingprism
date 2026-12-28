@@ -615,6 +615,7 @@ export const REASONS_EN: Record<string, string> = {
   quota_unknown_used: 'The quota is not known yet; it is used for now',
   quota_way_off:
     'This version of {tool} uses a model to tell its quota, so it is no longer asked. Open a window and use it once',
+  quota_when_asked: 'The quota of {tool} is read only when you press Refresh',
   quota_when_used:
     '{tool} tells its quota only while it is used. Open a window and use it once, or press Refresh to ask it once',
   rate_limited: 'Too many requests; no answers for now',

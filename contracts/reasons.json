@@ -2716,6 +2716,12 @@
     ],
     "text": "这个版本的 {tool} 查额度会动用模型，已经不再这样查；打开窗口用一次就会更新"
   },
+  "quota_when_asked": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的额度只在你点「刷新」的时候读取"
+  },
   "quota_when_used": {
     "params": [
       "tool"
