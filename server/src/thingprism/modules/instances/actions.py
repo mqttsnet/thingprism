@@ -23,7 +23,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind, SwitchSpec
 
-from . import starting, telling, watching, windows
+from . import owning, starting, telling, watching, windows
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import InstanceUpdate, SwitchIn, Switching
@@ -79,7 +79,7 @@ def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str
 def _act(session: Session, row: Instance, name: str, do: Callable[[Trace], None]) -> None:
     """One action, one trace: it goes on on the computer and ends in ``results.py``."""
     refs = {"instance_id": row.id, "device_id": row.device_id, "account_id": row.active_account_id}
-    said = reason(name, name=row.name)
+    said = reason(name, name=owning.name_for_all(session, row))
     with trace(
         said.code, said.text, params=said.params, workspace_id=row.workspace_id, refs=refs, lasting=True
     ) as t:

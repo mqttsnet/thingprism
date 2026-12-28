@@ -22,7 +22,7 @@ from thingprism.modules.folders import service as folders
 from thingprism.modules.pools import service as pools
 from thingprism.runner.protocol import Kind, RunState
 
-from . import counting, telling, watching
+from . import counting, owning, telling, watching
 from .models import Instance, InstanceRun
 from .reasons import reason
 from .schemas import Switching
@@ -98,7 +98,7 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
             return
         run.ended_at = run.end_code = None
         _opened(session, row, run, RunState.model_validate(result["run"]))
-        _tell(row, reason("instance.opened", name=row.name))
+        _tell(row, reason("instance.opened", name=owning.name_for_all(session, row)))
         return
     why = _why(result) or reason("computer_error")
     _end(run, why)
@@ -148,7 +148,7 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
         row.pool_id = plan.pool_id
         row.account_id = None if plan.pool_id is not None else plan.account_id
     watching.switched(session, row, from_account, plan.reason)
-    _tell(row, reason("instance.changed", name=row.name))
+    _tell(row, reason("instance.changed", name=owning.name_for_all(session, row)))
     if row.pool_id is not None:
         pools.record_switch(
             session,
@@ -193,7 +193,7 @@ def stopped(session: Session, _device: Device, ref: str | None, result: dict[str
     if ended or (why is not None and why.code == "window_not_found"):
         _end(run, reason("window_closed"))
         row.state, row.state_reason, row.verified = "stopped", None, False
-        _tell(row, reason("instance.closed", name=row.name))
+        _tell(row, reason("instance.closed", name=owning.name_for_all(session, row)))
         return
     row.state = "running"
     row.state_reason = why.model_dump() if why else None
@@ -265,7 +265,8 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
         row.state_reason = told if failed else None
         if row.trace_id:
             why = now.reason if failed else None
-            _tell(row, why or reason("instance.closed", name=row.name), failed=failed)
+            closed = reason("instance.closed", name=owning.name_for_all(session, row))
+            _tell(row, why or closed, failed=failed)
         return
     if now.state == "unknown":
         row.state, row.state_reason = "unknown", told

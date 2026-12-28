@@ -161,6 +161,8 @@ def test_what_the_owner_opens_on_their_own_computer_is_theirs(
     ):
         url = f"{world.url}/instances/{made['ben']}/{what}"
         assert world.client.request(method, url, json=body).status_code == 403, what
+    log = json.dumps(world.client.get(f"{world.url}/logs").json(), ensure_ascii=False)
+    assert "von ann" in log and "von ben" not in log
     login_as(world.client, "ben@example.com")
     assert not world.get(made["ann"])["theirs"], "what others do there with the team's account he may see"
     login_as(world.client, "ada@example.com")

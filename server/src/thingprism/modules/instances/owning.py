@@ -17,6 +17,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
@@ -69,6 +70,20 @@ def owners_of(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, u
         return (device.owner_id or started_by) if row.id in earlier else None
 
     return {row.id: owner(row) for row in rows}
+
+
+def name_for_all(session: Session, row: Instance) -> str:
+    """What the log may call it. The log is read by the whole workspace, except what is about somebody's own
+    account: that only they find there, so then its name can stand. Else a window of somebody's own is
+    called by its tool."""
+    if owner_of(session, row) is None:
+        return row.name
+    account_id = row.active_account_id or row.account_id
+    account = session.get(Account, account_id) if account_id is not None else None
+    if account is not None and account.owner_id is not None:
+        return row.name
+    provider = registry.get(row.provider)
+    return provider.descriptor.name if provider is not None else row.provider
 
 
 def _owners(
