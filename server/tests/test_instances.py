@@ -304,6 +304,15 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     world.until(made["id"], lambda r: r["state"] == "stopped")
 
 
+def test_a_window_whose_account_is_gone_says_so_when_it_is_copied(world: World) -> None:
+    account = world.account("codex", "a@example.com")
+    made = world.create("codex", account, start=False)
+    with world.app.state.session_factory.begin() as session:
+        session.delete(session.get_one(Account, uuid.UUID(account)))
+    copied = world.post(made["id"], "duplicate")
+    assert (copied.status_code, copied.json()["error"]["code"]) == (409, "window_no_account")
+
+
 def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
     runs_the_server(world.app, "ann@example.com")

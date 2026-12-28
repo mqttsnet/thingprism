@@ -108,6 +108,10 @@ class Accounts(Protocol):
         """Whether there are accounts of this provider. Its tool cannot be removed then."""
         ...
 
+    def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
+        """Every sign-in made here for this computer goes, there as well."""
+        ...
+
 
 ResultHandler = Callable[[Session, Device, str | None, dict[str, Any]], None]
 RunHandler = Callable[[Session, Device, list[RunState]], None]
@@ -492,17 +496,18 @@ def _require_owner(ctx: WorkspaceContext, row: Device, *, widening: bool) -> Non
     workspace.require(ctx, "devices.manage")
 
 
-def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> None:
-    """Disconnect a computer. Its token stops working at once; the sign-ins stay where they are."""
+def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, *, sign_out: bool = False) -> None:
+    """Disconnect a computer. Its token stops working at once, and the sign-ins stay where they are.
+    ``sign_out``: one that was sold or lost. It deletes them as soon as it is online, and is let in for
+    that alone (``leaving``)."""
     row = get(session, ctx.workspace_id, device_id)
     if row.kind == "embedded":
         raise Conflict.because(reason("device_is_server"))
-    ring_after_commit(session, device_id)  # it may be waiting for work: it hears so at once
-    signed_in.ended(session, [device_id])
     _require_owner(ctx, row, widening=False)
-    _audit(session, ctx, "device.removed", row, {})
-    session.delete(row)
-    session.flush()
+    _audit(session, ctx, "device.removed", row, {"sign_out": True} if sign_out else {})
+    if sign_out and _accounts is not None:
+        _accounts.sign_out(session, device_id)
+    leaving.let_go(session, row)
 
 
 def _audit(

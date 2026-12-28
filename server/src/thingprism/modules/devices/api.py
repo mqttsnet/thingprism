@@ -34,8 +34,9 @@ def update_device(ctx: User, session: DB, device_id: uuid.UUID, data: DeviceUpda
 
 
 @router.delete("/{device_id}", operation_id="removeDevice", status_code=status.HTTP_204_NO_CONTENT)
-def remove_device(ctx: User, session: DB, device_id: uuid.UUID) -> None:
-    service.remove(session, ctx, device_id)
+def remove_device(ctx: User, session: DB, device_id: uuid.UUID, sign_out: bool = False) -> None:
+    """``sign_out``: it also deletes the sign-ins made here for it, as soon as it is online."""
+    service.remove(session, ctx, device_id, sign_out=sign_out)
 
 
 @router.post("/{device_id}/scan", operation_id="scanDevice", status_code=status.HTTP_202_ACCEPTED)

@@ -38,8 +38,6 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
     """This person's computers go: when they leave, and when they may have none here any more. Asked after
     the accounts module, which has said by then what must be signed out where. With the commit the token is
     worth nothing, and a computer that is waiting for work hears so at once."""
-    from .service import MUST_HAPPEN, ring_after_commit
-
     left: list[LeftToDo] = []
     # The computer first and what it was asked second, as everywhere (``service.hold``): it may be asking for
     # work at this moment, and two that take them the other way round wait for each other.
@@ -50,22 +48,31 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
         .with_for_update()
     ).all()
     for row in rows:
-        ring_after_commit(session, row.id)
-        signed_in.ended(session, [row.id])
-        due = False
-        for command in waiting(session, row.id):
-            if command.kind in MUST_HAPPEN:
-                due = True
-            else:
-                command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""
-        if not due:
-            session.delete(row)
-            continue
+        name = row.label
+        if let_go(session, row):
+            left.append(LeftToDo(what=reason("device_leaving", name=name)))
+    return left
+
+
+def let_go(session: Session, row: Device) -> bool:
+    """Disconnect it. True: something still has to come off it, and it stays connected for that alone."""
+    from .service import MUST_HAPPEN, ring_after_commit
+
+    ring_after_commit(session, row.id)  # it may be waiting for work: it hears so at once
+    signed_in.ended(session, [row.id])
+    due = False
+    for command in waiting(session, row.id):
+        if command.kind in MUST_HAPPEN:
+            due = True
+        else:
+            command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""
+    if due:
         row.leaving_at, row.access = utcnow(), "owner"
         row.allow_view = row.allow_run = row.allow_manage = False
-        left.append(LeftToDo(what=reason("device_leaving", name=row.label)))
+    else:
+        session.delete(row)
     session.flush()
-    return left
+    return due
 
 
 def finish(session: Session, row: Device | None) -> None:

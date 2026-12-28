@@ -30658,6 +30658,7 @@
     },
     "/api/workspaces/{workspace_id}/devices/{device_id}": {
       "delete": {
+        "description": "``sign_out``: it also deletes the sign-ins made here for it, as soon as it is online.",
         "operationId": "removeDevice",
         "parameters": [
           {
@@ -30678,6 +30679,16 @@
               "format": "uuid",
               "title": "Workspace Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sign_out",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Sign Out",
+              "type": "boolean"
             }
           }
         ],

@@ -9,6 +9,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices import service
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.runner.link import STRANGER, HttpLink, LinkError
@@ -139,3 +140,23 @@ def test_who_leaves_and_who_works_do_not_wait_for_each_other(hub: Hub, mine: str
     assert failed == [] and not worker.is_alive() and not remover.is_alive()
     with hub.session() as session:
         assert session.get(Device, laptop.id) is None
+
+
+def test_a_lost_computer_signs_out_when_it_is_online_again(hub: Hub, server: str) -> None:
+    add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    login_as(hub.client, "ann@example.com")
+    joined = join(begin(hub, server))
+    mine = HttpLink(server, joined.token, device_id=joined.device_id)
+    mine.hello(Hello(**HELLO))
+    ours, before = hub.account("ours"), hub.account("was there before")
+    with hub.session() as session:
+        for number, method in ((ours, "link"), (before, "existing")):
+            row = session.get_one(Account, number)
+            row.device_id, row.login_method = joined.device_id, method
+    hub.call("DELETE", f"/devices/{joined.device_id}?sign_out=true", status=204)
+    assert joined.device_id not in {uuid.UUID(d["id"]) for d in hub.call("GET", "/devices")}
+    commands = mine.ask(Ask(wait_seconds=0)).commands
+    assert [(c.kind, c.payload["account_id"]) for c in commands] == [(Kind.FORGET_ACCOUNT, str(ours))]
+    mine.answer(CommandResult(id=commands[0].id, ok=True))
+    with pytest.raises(LinkError):
+        mine.ask(Ask(wait_seconds=0))

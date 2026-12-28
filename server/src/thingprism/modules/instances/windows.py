@@ -180,6 +180,8 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
 def duplicate(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:
     """The same settings once more. Not the original space: that can be open once only."""
     row = mine(session, ctx, instance_id)
+    if row.account_id is None and row.pool_id is None:  # its account was deleted
+        raise Conflict.because(reason("window_no_account"))
     data = InstanceCreate.model_validate(
         {
             "name": f"{row.name[:76]} 2",

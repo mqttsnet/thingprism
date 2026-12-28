@@ -1011,6 +1011,10 @@ class _DeviceAccounts:
         )
         return session.scalar(found.limit(1)) is not None
 
+    def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
+        for row in session.scalars(select(Account).where(Account.device_id == device_id)).all():
+            remove(session, row)
+
 
 proxies.connect_users(_ProxyUsers())
 devices.connect_accounts(_DeviceAccounts())

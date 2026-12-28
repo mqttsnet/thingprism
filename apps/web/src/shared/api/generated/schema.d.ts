@@ -1979,7 +1979,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Device */
+        /**
+         * Remove Device
+         * @description ``sign_out``: it also deletes the sign-ins made here for it, as soon as it is online.
+         */
         delete: operations["removeDevice"];
         options?: never;
         head?: never;
@@ -21947,7 +21950,9 @@ export interface operations {
     };
     removeDevice: {
         parameters: {
-            query?: never;
+            query?: {
+                sign_out?: boolean;
+            };
             header?: never;
             path: {
                 device_id: string;
