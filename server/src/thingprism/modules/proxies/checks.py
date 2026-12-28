@@ -49,6 +49,10 @@ FLAPPING = timedelta(hours=1)
 """A proxy that comes and goes is told about once in this time; it stands in the to-dos anyway."""
 
 
+CLOCK_SET = timedelta(minutes=1)
+"""Something noted that far ahead of now was noted before the clock was set back."""
+
+
 @dataclass(frozen=True, slots=True)
 class Task:
     """One check to make."""
@@ -81,10 +85,16 @@ def plan(
         except AppError as exc:  # its password cannot be opened any more
             row.error_code, row.checked_at = exc.code, now
             continue
-        stale = row.exit_checked_at is None or row.exit_checked_at < now - EXIT_EVERY or row.state != "ok"
+        stale = _longer_ago(row.exit_checked_at, EXIT_EVERY, now) or row.state != "ok"
         wanted = stale if look_up_exit is None else look_up_exit
         tasks.append(Task(row.id, endpoint, _elsewhere(session, row), wanted))
     return tasks
+
+
+def _longer_ago(at: datetime | None, wait: timedelta, now: datetime) -> bool:
+    """Also when it lies ahead: until the clock gets there again, nobody would notice a proxy that fails or
+    comes out somewhere else."""
+    return at is None or at <= now - wait or at > now + CLOCK_SET
 
 
 def _elsewhere(session: Session, row: Proxy) -> uuid.UUID | None:
@@ -105,7 +115,7 @@ def due(session: Session, now: datetime) -> list[uuid.UUID]:
         if workspace_id not in wait:
             wait[workspace_id] = service.settings_of(session, workspace_id).interval_minutes
         minutes = wait[workspace_id]
-        if minutes and (checked_at is None or checked_at <= now - timedelta(minutes=minutes)):
+        if minutes and _longer_ago(checked_at, timedelta(minutes=minutes), now):
             out.append(proxy_id)
     return out
 

@@ -1,6 +1,7 @@
 """What is kept of a request: which application asked for which model, who answered, how many tokens.
 Never what was said."""
 
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -50,6 +51,8 @@ class Story:
     conversation: str = ""
     streamed: bool = False
     at: datetime = field(default_factory=utcnow)
+    began: float = field(default_factory=time.monotonic)
+    """The same moment on a clock that nobody sets: how long it took is told from this one."""
     id: uuid.UUID = field(default_factory=uuid7)
     steps: list[Step] = field(default_factory=list)
     status: int = 200
@@ -63,7 +66,7 @@ class Story:
 def write(session: Session, story: Story) -> None:
     """Keep the request, count its tokens, and tell the log when something went wrong on the way."""
     now = utcnow()
-    duration_ms = round((now - story.at).total_seconds() * 1000)
+    duration_ms = round((time.monotonic() - story.began) * 1000)
     outcome = story.outcome
     tokens = outcome.tokens if outcome is not None else None
     answered = next((step for step in story.steps if step.left_because is None), None)

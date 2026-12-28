@@ -18,7 +18,8 @@ from sqlalchemy import select, update
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Cooldown
-from thingprism.modules.gateway import reading, serving
+from thingprism.modules.gateway import reading, records, serving
+from thingprism.modules.usage.models import UsageRecord
 
 from .conftest import login_owner
 from .llm_fakes import CHAT_USAGE, Script, chat_stream, messages_stream
@@ -427,3 +428,20 @@ def test_an_answer_without_end_is_not_kept(
     began = time.monotonic()
     assert desk.ask(key, model="m", stream=what == "one line of a stream").status_code == 502
     assert sent[0] < 120 * 2**20 and time.monotonic() - began < 10
+
+
+# ------------------------------------------------------------------ the clock
+
+
+def test_a_clock_that_is_set_back_loses_no_tokens(
+    ready: tuple[Desk, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Corrected by a day while the answer is on its way: the request ends before it began."""
+    desk, app = ready
+    monkeypatch.setattr(records, "utcnow", lambda: utcnow() - timedelta(days=1))
+    assert desk.ask(app["key"]).status_code == 200
+    (kept,) = desk.requests()
+    assert kept["tokens"] is not None and 0 <= kept["duration_ms"] < 60_000
+    with desk.hub.session() as session:
+        used = session.scalars(select(UsageRecord)).one()
+        assert used.duration_ms == kept["duration_ms"]
