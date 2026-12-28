@@ -10,8 +10,9 @@ import pytest
 from sqlalchemy import select
 
 from thingprism.modules.accounts.models import Account
-from thingprism.modules.devices import service
+from thingprism.modules.devices import pairing, service
 from thingprism.modules.devices.models import Device, DeviceCommand
+from thingprism.modules.workspace import service as workspace
 from thingprism.runner.link import STRANGER, HttpLink, LinkError
 from thingprism.runner.protocol import Ask, CommandResult, Hello, Kind
 
@@ -99,9 +100,10 @@ def test_who_may_do_more_keeps_the_computer(hub: Hub, server: str) -> None:
 
 
 @pytest.mark.parametrize("mine", ["ask", "answer"])
-def test_who_leaves_and_who_works_do_not_wait_for_each_other(hub: Hub, mine: str) -> None:
-    """The computer asks for work while its owner is being removed. Both change its commands, so both take
-    the computer first; the other way round PostgreSQL ended one of the two."""
+@pytest.mark.parametrize("how", ["owner removed", "disconnected", "lost", "on the computer"])
+def test_who_leaves_and_who_works_do_not_wait_for_each_other(hub: Hub, mine: str, how: str) -> None:
+    """The computer asks for work while it is being removed. Both change its commands, so both take the
+    computer first; the other way round PostgreSQL ended one of the two."""
     if hub.app.state.engine.dialect.name != "postgresql":
         pytest.skip("SQLite writes one at a time")
     add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
@@ -131,7 +133,23 @@ def test_who_leaves_and_who_works_do_not_wait_for_each_other(hub: Hub, mine: str
     worker = threading.Thread(target=work)
     worker.start()
     assert halfway.wait(5)
-    remover = threading.Thread(target=lambda: hub.call("DELETE", f"/members/{ann}"))
+
+    def remove() -> None:
+        try:
+            if how == "owner removed":
+                hub.call("DELETE", f"/members/{ann}")
+            elif how == "on the computer":
+                with hub.session() as session:
+                    pairing.leave(session, laptop.id)
+            else:
+                with hub.session() as session:
+                    ctx = workspace.member_context(session, hub.ws, uuid.UUID(ann))
+                    assert ctx is not None
+                    service.remove(session, ctx, laptop.id, sign_out=how == "lost")
+        except BaseException as exc:
+            failed.append(exc)
+
+    remover = threading.Thread(target=remove)
     remover.start()
     time.sleep(1)  # it has come as far as it can while the computer is at work
     go_on.set()

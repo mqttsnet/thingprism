@@ -498,6 +498,7 @@ def remove(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, *, sig
     if row.kind == "embedded":
         raise Conflict.because(reason("device_is_server"))
     _require_owner(ctx, row, widening=False)
+    leaving.take(session, row)
     _audit(session, ctx, "device.removed", row, {"sign_out": True} if sign_out else {})
     if sign_out and _accounts is not None:
         _accounts.sign_out(session, device_id)

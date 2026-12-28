@@ -151,7 +151,7 @@ def join(session: Session, box: SecretBox, data: joining.JoinAs) -> joining.Seal
 
 def leave(session: Session, device_id: uuid.UUID) -> None:
     """The computer was told to disconnect, on the computer itself."""
-    row = session.get(Device, device_id)
+    row = session.get(Device, device_id, with_for_update=True)
     if row is None:
         return
     ctx = workspace.member_context(session, row.workspace_id, row.owner_id)
