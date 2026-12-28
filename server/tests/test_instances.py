@@ -62,7 +62,7 @@ class World:
     def account(self, provider: str, email: str, **more: Any) -> str:
         """An account that is signed in on this computer."""
         with self.app.state.session_factory.begin() as session:
-            device = session.scalars(select(Device)).first()
+            device = session.scalars(select(Device).where(Device.kind == "embedded")).one()
             row = Account(
                 workspace_id=uuid.UUID(self.workspace_id), provider=provider, kind="tool",
                 name=email.split("@")[0], share_history=True, email=email, device_id=device.id,

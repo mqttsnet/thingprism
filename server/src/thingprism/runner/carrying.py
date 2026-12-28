@@ -12,6 +12,7 @@ Until the last step nothing has changed where it came from. Whatever goes wrong 
 
 import base64
 import io
+import threading
 import uuid
 import zipfile
 from collections.abc import Callable, Iterator
@@ -38,6 +39,8 @@ class Carrying:
         self._supervisor = supervisor
         self._preparer = supervisor.preparer
         self._offers = Offers()
+        self._writing = threading.Lock()
+        self._called_off: set[uuid.UUID] = set()
 
     # ------------------------------------------------------------ where it goes to
 
@@ -62,7 +65,10 @@ class Carrying:
         except (NotForUs, ValueError, zipfile.BadZipFile) as exc:
             raise ToolFailed(reason("conversation_not_opened")) from exc
         original = self._homes(provider)[0]
-        carried.place(original, conversation, files, Path(str(command.payload["working_dir"])))
+        with self._writing:
+            if number in self._called_off:
+                raise ToolFailed(reason("conversation_not_opened"))
+            carried.place(original, conversation, files, Path(str(command.payload["working_dir"])))
         reply({"ok": True})
 
     # ------------------------------------------------------------ where it comes from
@@ -81,11 +87,15 @@ class Carrying:
         reply({"sealed": base64.b64encode(sealed).decode()})
 
     def away(self, command: Command, reply: Reply) -> None:
+        """With a ``number``: what comes under it is not wanted any more, also when it is still on its way."""
         provider, carried, conversation = self._about(command)
-        for home in self._homes(provider):
-            if carried.find(home, conversation):
-                self._nobody_has(conversation)
-                carried.put_away(home, conversation)
+        with self._writing:
+            if number := command.payload.get("number"):
+                self._called_off.add(uuid.UUID(str(number)))
+            for home in self._homes(provider):
+                if carried.find(home, conversation):
+                    self._nobody_has(conversation)
+                    carried.put_away(home, conversation)
         reply({"ok": True, "provider": provider.id, "conversation": conversation})
 
     # ------------------------------------------------------------ what both need

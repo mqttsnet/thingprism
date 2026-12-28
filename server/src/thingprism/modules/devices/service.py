@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core import signed_in
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import step_again, utcnow
+from thingprism.core.db import NoConnection, only_waiting, step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import current_trace_id, deliver
@@ -622,18 +622,20 @@ def ask(
 ) -> dict[str, Any]:
     """Ask a computer and wait for its answer: a dialog is open and shows it at once. The answer is handed
     over in memory and written nowhere. What has to be written down goes into an ``on_result`` function all
-    the same, since the answer may come after nobody waits any longer; it has run when this returns."""
-    require_online(session, device_id)
+    the same, since the answer may come after nobody waits any longer; it has run when this returns.
+
+    It commits, and what was read before is old afterwards (``core.db.only_waiting``)."""
+    name = require_online(session, device_id).label
+    if len(_waiting) >= MOST_WAITING:
+        raise NoConnection("too many requests wait for computers")
     command_id = send(session, device_id, kind, payload, ref, by=by)
     answer = _waiting[command_id] = queue.SimpleQueue()
     try:
         session.commit()  # the computer sees the command only now
-        result = answer.get(timeout=seconds)
+        with only_waiting(session):
+            result = answer.get(timeout=seconds)
     except queue.Empty:
-        row = session.get(Device, device_id)
-        raise BadGateway.because(
-            reason("device_silent", name=row.label if row is not None else "?")
-        ) from None
+        raise BadGateway.because(reason("device_silent", name=name)) from None
     finally:
         del _waiting[command_id]
     if result.get("reason"):
@@ -850,3 +852,7 @@ def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
     for found in reported.events(news.log):
         refs = {**found.refs, "device_id": str(device_id)}
         deliver(found.model_copy(update={"workspace_id": row.workspace_id, "refs": refs}))
+
+
+MOST_WAITING = 200
+"""Each has a thread of its own that does nothing but wait."""

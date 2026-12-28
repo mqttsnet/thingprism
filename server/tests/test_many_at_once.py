@@ -1,16 +1,20 @@
 """Many requests at the very same moment: they wait for their turn, and not for each other."""
 
 import asyncio
+import threading
 import time
 
 import pytest
+from anyio import to_thread
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from thingprism.core import db
 from thingprism.core.db import DB
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.security import token_digest
+from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
 
 from .hub import Hub
@@ -115,3 +119,93 @@ def test_a_second_session_inside_the_first_locks_nobody_out(hub: Hub) -> None:
     with served(app) as port:
         got = asyncio.run(crowd(port))
     assert {status for status, _, _ in got} == {"200"} and max(took for _, _, took in got) < 20
+
+
+def test_who_waits_for_a_computer_holds_nobody_up(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As many as there are threads, and more than there are turns: dialogs that ask a computer which does
+    not answer. Somebody else is answered at once all the same."""
+
+    assert devices.ask.__kwdefaults__ is not None
+    monkeypatch.setitem(devices.ask.__kwdefaults__, "seconds", 6.0)
+    computer, cookies = hub.computer(), _cookies(hub)
+    base = f"/api/workspaces/{hub.workspace_id}"
+    path = f"{base}/devices/{computer.id}/tools/codex/candidates"
+
+    async def crowd(port: int) -> tuple[list[tuple[str, str, float]], list[float], float]:
+        waits = [asyncio.create_task(_ask(port, path, cookies)) for _ in range(40)]
+        await asyncio.sleep(2)
+        pages = await asyncio.gather(*(_ask(port, f"{base}/accounts", cookies) for _ in range(20)))
+        assert {status for status, _, _ in pages} == {"200"}
+        assert not any(wait.done() for wait in waits), "they are still waiting"
+        answers = await asyncio.gather(*waits)
+        limiter = to_thread.current_default_thread_limiter()
+        return answers, [took for _, _, took in pages], limiter.total_tokens
+
+    with served(hub.app) as port:
+        answers, pages, _threads = asyncio.run(crowd(port))
+    assert {status for status, _, _ in answers} == {"502"} and min(took for _, _, took in answers) > 5
+    assert max(pages) < 2, pages
+    assert devices._waiting == {}
+
+
+def test_after_waiting_a_request_takes_its_turn_again_and_not_without_end(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, held = _app_that_waits(hub), threading.Event()
+
+    @app.get("/holds")
+    def holds(session: DB) -> str:
+        held.set()
+        time.sleep(3)
+        return "held"
+
+    monkeypatch.setattr(db, "TURNS", 1)
+    monkeypatch.setattr(db, "WAIT_SECONDS", 1.0)
+
+    async def both(port: int) -> tuple[tuple[str, str, float], tuple[str, str, float], str]:
+        waits = asyncio.create_task(_ask(port, "/waits?seconds=1"))
+        await asyncio.sleep(0.4)
+        holding = asyncio.create_task(_ask(port, "/holds"))  # takes the only turn meanwhile
+        first, second = await waits, await holding
+        return first, second, (await _ask(port, "/waits?seconds=0"))[0]
+
+    with served(app) as port:
+        waited, holding, afterwards = asyncio.run(both(port))
+    assert held.is_set() and holding[0] == "200"
+    assert waited[0] == "503" and waited[2] < 3, "it does not wait for its turn without end"
+    assert afterwards == "200", "nothing was lost or given back twice"
+
+
+def test_what_was_read_before_waiting_is_read_again(hub: Hub) -> None:
+    computer = hub.computer()
+    app = _app_that_waits(hub)
+
+    @app.get("/names")
+    def names(session: DB) -> list[str]:
+        row = session.get_one(Device, computer.id)
+        before = row.name
+        with pytest.raises(RuntimeError), db.only_waiting(session):
+            pass
+        session.commit()
+        with db.only_waiting(session), hub.session() as other:
+            other.get_one(Device, computer.id).name = "renamed meanwhile"
+        return [before, row.name]
+
+    with TestClient(app) as client:
+        assert client.get("/names").json()[1] == "renamed meanwhile"
+
+
+def _app_that_waits(hub: Hub) -> FastAPI:
+    app = FastAPI()
+    app.state.session_factory = hub.app.state.session_factory
+    install_error_handlers(app)
+
+    @app.get("/waits")
+    def waits(session: DB, seconds: float) -> int:
+        session.execute(text("select 1"))
+        session.commit()
+        with db.only_waiting(session):
+            time.sleep(seconds)
+        return session.execute(text("select 1")).scalar_one()
+
+    return app

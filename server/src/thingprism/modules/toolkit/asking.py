@@ -16,7 +16,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import only_waiting, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden
 from thingprism.core.reasons import reason as any_reason
 from thingprism.core.schemas import Reason
@@ -80,7 +80,7 @@ def ask(
 ) -> dict[str, Any]:
     """Commits what was done so far, since the computer answers into the same database. Raises the
     computer's reason, or that it is silent."""
-    row = require_own(session, ctx, device_id)
+    name = require_own(session, ctx, device_id).label
     devices.require_online(session, device_id)
     ref = f"toolkit:{uuid.uuid4().hex}"
     answers: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
@@ -93,9 +93,10 @@ def ask(
         devices.send(session, device_id, kind, {**payload, "with_secrets": here}, ref, by=ctx.user.id)
         session.commit()
         try:
-            result = answers.get(timeout=seconds)
+            with only_waiting(session):
+                result = answers.get(timeout=seconds)
         except queue.Empty:
-            raise BadGateway.because(any_reason("device_silent", name=row.label)) from None
+            raise BadGateway.because(any_reason("device_silent", name=name)) from None
     finally:
         with _lock:
             _waiting.pop(ref, None)

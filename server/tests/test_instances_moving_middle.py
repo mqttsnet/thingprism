@@ -3,6 +3,7 @@
 # ruff: noqa: F401, F811
 
 import io
+import time
 import uuid
 import zipfile
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from thingprism.integrations.providers.claude.moving import ClaudeMoving, folder
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
+from thingprism.modules.instances import moving
 from thingprism.modules.instances.models import Conversation
 from thingprism.modules.workspace.models import Membership, Workspace
 from thingprism.modules.workspace.schemas import Role
@@ -240,3 +242,25 @@ def test_there_and_back(world: World, ready: Any) -> None:
     wait_until(lambda: all(n.endswith(".moved") for n in state(world, study, number)["here"]))
     back = move(world, conversation["id"], conversation["device_id"], world.computer.project)
     assert back.status_code == 200, back.text
+
+
+def test_the_second_computer_is_silent_while_it_writes(
+    world: World, ready: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody waits any longer, and then it arrives after all. It must not stay in two places."""
+    conversation, study, _, number = ready
+    unpacked = carrying._unpacked
+
+    def slowly(packed: bytes) -> dict[str, bytes]:
+        time.sleep(3)
+        return unpacked(packed)
+
+    monkeypatch.setattr(carrying, "_unpacked", slowly)
+    monkeypatch.setattr(moving, "CARRY_SECONDS", 1.0)
+    answer = move(world, conversation["id"], study.id, study.computer.project)
+    assert said(answer) == (502, "device_silent")
+    time.sleep(5)  # by now it has been unpacked there
+    assert state(world, study, number) == {"here": ["ID.jsonl"], "there": []}
+    monkeypatch.setattr(carrying, "_unpacked", unpacked)
+    monkeypatch.setattr(moving, "CARRY_SECONDS", 30.0)
+    assert move(world, conversation["id"], study.id, study.computer.project).status_code == 200
