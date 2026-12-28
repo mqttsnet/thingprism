@@ -299,6 +299,10 @@
     "params": [],
     "text": "不能在这里重置自己的两步验证，请到「账户安全」里操作"
   },
+  "changed_meanwhile": {
+    "params": [],
+    "text": "刚好有人同时在改，这次没有改成，请再试一次"
+  },
   "check_failed": {
     "params": [],
     "text": "检查没有做完，请再试一次"

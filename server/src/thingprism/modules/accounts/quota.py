@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.db import get_or_add
 from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
 
 from .models import QuotaState, QuotaWindowRow
@@ -157,12 +158,8 @@ def _jumped(before: Iterable[QuotaWindow], after: Iterable[QuotaWindow], now: da
 
 
 def _state(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> QuotaState:
-    state = session.get(QuotaState, account_id)
-    if state is None:
-        state = QuotaState(account_id=account_id, workspace_id=workspace_id, attempts=0, confirm=False)
-        session.add(state)
-        session.flush()
-    return state
+    about = {"workspace_id": workspace_id, "attempts": 0, "confirm": False}
+    return get_or_add(session, QuotaState, account_id, **about)
 
 
 def asked(

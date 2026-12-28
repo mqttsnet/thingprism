@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.reasons import reason as say
@@ -212,7 +212,7 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
 
 def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: bool) -> None:
     pool = visible(session, ctx, pool_id)
-    row = session.get(PoolSuggestion, pool.id)
+    row = hold_row(session, PoolSuggestion, pool.id)  # answered by two at once: the first counts
     if row is None or row.declined_at is not None:
         raise NotFound("这个建议已经过去了", code="pool_suggestion_gone")
     if not accept:

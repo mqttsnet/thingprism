@@ -17,6 +17,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Protocol
 
 from pydantic import ValidationError
@@ -26,7 +27,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core import signed_in
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import utcnow
+from thingprism.core.db import step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import LogEvent, current_trace_id, deliver
@@ -749,8 +750,7 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
         _after_commit(session, lambda: waiting.put(content))
     for handler in _results.get(row.kind, ()):
         try:
-            with session.begin_nested():
-                handler(session, device, row.ref, content)
+            step_again(session, partial(handler, session, device, row.ref, content))
         except Exception:
             # One module's mistake must not make the computer send its answer for ever.
             log.exception("handling the answer to %s failed", row.kind)
@@ -827,8 +827,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
             _tell(session, command, CommandResult(id=command.id, ok=False, reason=why))
     happened(session, device_id, Happened(runs=hello.runs))
     for handler in _greetings if row.leaving_at is None else ():
-        with session.begin_nested():
-            handler(session, row, hello.runs)
+        step_again(session, partial(handler, session, row, hello.runs))
     return row
 
 
@@ -844,8 +843,7 @@ def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
     if news.runs:
         for handler in _runs:
             try:
-                with session.begin_nested():
-                    handler(session, row, news.runs)
+                step_again(session, partial(handler, session, row, news.runs))
             except Exception:
                 log.exception("handling the windows of %s failed", device_id)
     for line in news.log:

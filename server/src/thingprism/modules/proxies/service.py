@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox, SecretUnreadable, key_hint
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.live_rows import follow
 from thingprism.core.redact import hiding
@@ -112,6 +112,14 @@ def tell(session: Session, row: Proxy) -> None:
 
 def get(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> Proxy:
     row = session.get(Proxy, proxy_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise ProxyNotFound("代理不存在")
+    return row
+
+
+def hold(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUID) -> Proxy:
+    """Before something is bound to it, and before it is deleted: one of the two comes first."""
+    row = hold_row(session, Proxy, proxy_id)
     if row is None or row.workspace_id != workspace_id:
         raise ProxyNotFound("代理不存在")
     return row
@@ -470,7 +478,7 @@ def _change_address(
 
 def delete(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, move_to: str | None) -> None:
     """``move_to``: another proxy's id, ``direct`` or ``pause``; needed while accounts use it."""
-    row = get(session, ctx.workspace_id, proxy_id)
+    row = hold(session, ctx.workspace_id, proxy_id)
     used = _users.count(session, ctx.workspace_id).get(row.id, 0) if _users is not None else 0
     if used and move_to is None:
         raise Conflict(
@@ -548,10 +556,7 @@ def save_settings(session: Session, ctx: WorkspaceContext, data: ProxySettingsIO
     _source(data.quality_source)
     if data.default_proxy_id is not None:
         get(session, ctx.workspace_id, data.default_proxy_id)
-    row = session.get(ProxySettings, ctx.workspace_id)
-    if row is None:
-        row = ProxySettings(workspace_id=ctx.workspace_id)
-        session.add(row)
+    row = get_or_add(session, ProxySettings, ctx.workspace_id)
     for name, value in data.model_dump().items():
         setattr(row, name, value)
     session.flush()

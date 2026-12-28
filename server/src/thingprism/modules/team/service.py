@@ -185,6 +185,7 @@ def mine(session: Session, ctx: WorkspaceContext) -> MyTeam:
 
 
 def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
+    workspace.hold(session, ctx.workspace_id)  # one after the other: places are counted before one is given
     person = _member(session, ctx, data.user_id)
     ref = ShareRef(kind=data.kind, target_id=data.target_id)
     if data.shared:
@@ -353,6 +354,7 @@ def add_seats(session: Session, ctx: WorkspaceContext, data: SeatPlanIn) -> Seat
 def change_seats(
     session: Session, ctx: WorkspaceContext, plan_id: uuid.UUID, data: SeatPlanUpdate
 ) -> SeatPlanOut:
+    workspace.hold(session, ctx.workspace_id)
     sharing.change_seat_plan(session, ctx.workspace_id, plan_id, data)
     return _seats_changed(session, ctx, plan_id)
 

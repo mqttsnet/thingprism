@@ -72,6 +72,8 @@ export const REASONS_EN: Record<string, string> = {
   bundle_too_large: 'Too much for one file; the most is {limit} MB',
   cannot_change_self: 'You cannot change your own state, role or password here',
   cannot_reset_own_mfa: 'You cannot reset your own two-step verification here. Go to Account security',
+  changed_meanwhile:
+    'Somebody was changing this at the same moment, so nothing was changed. Please try again',
   check_failed: 'The check was not finished. Try again',
   check_not_here: 'The environment cannot be checked on this computer yet',
   claude_desktop_unproven: 'Several desktop windows of Claude are built but not yet tested on real machines; they open once they are',
@@ -151,7 +153,7 @@ export const REASONS_EN: Record<string, string> = {
   'environment.check': 'Check the environment',
   environment_ended: 'ThingPrism was stopped, and this window closed with it',
   environment_invalid: 'The settings of the environment are not correct',
-  environment_ip_changed: 'The exit changed from {before} to {after}. Confirm it before a page opens',
+  environment_ip_changed: 'The address changed from {before} to {after}. Confirm it before a page opens',
   environment_no_device: 'Choose a computer first: the page opens on it',
   environment_no_engine: 'This computer cannot open pages the way this account is set',
   environment_not_measured:
@@ -205,7 +207,7 @@ export const REASONS_EN: Record<string, string> = {
   gateway_own_pool_needed: 'Please choose a pool that was shared with you',
   gateway_person_disabled: 'The account of whoever connected this app is turned off',
   gateway_person_too_many_at_once:
-    'The apps one person has connected have too many requests running (at most {limit} together). Wait for the earlier ones to end',
+    'The applications one person has connected have too many requests running (at most {limit} together). Wait for the earlier ones to end',
   gateway_pool_gone: 'The pool of this app was deleted. Choose another one for it',
   gateway_pool_taken: 'The pool of this app is no longer shared with the person who connected it',
   gateway_port_busy: 'Another program uses port {port}; devices on the same network cannot connect for now',

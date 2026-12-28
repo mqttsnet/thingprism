@@ -1,12 +1,25 @@
 """Database engine, session factory and declarative base shared by all modules."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar
 
 from fastapi import Depends, Request
-from sqlalchemy import JSON, Connection, DateTime, Dialect, Engine, MetaData, create_engine, event
+from sqlalchemy import (
+    JSON,
+    Connection,
+    DateTime,
+    Dialect,
+    Engine,
+    MetaData,
+    create_engine,
+    event,
+    inspect,
+    update,
+)
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm.util import identity_key
 from sqlalchemy.types import TypeDecorator
 
 from .schemas import Reason
@@ -114,6 +127,103 @@ def get_session(request: Request) -> Iterator[Session]:
         except Exception:
             session.rollback()
             raise
+
+
+# ------------------------------------------------------------------ two at the same moment
+#
+# Whoever looks and then writes may have looked at the same time as somebody else: both find the seat free,
+# and both take it. SQLite lets one write after the other, but does not ask the second to look again.
+# ``tests/together.py`` makes two meet at exactly that point.
+#
+# Who needs several rows takes them in one order, or two would wait for each other and PostgreSQL would end
+# one of them: the workspace, the computer, the proxy, the account, then what hangs on it.
+
+
+def hold_row[T: DeclarativeBase](session: Session, model: type[T], key: Any) -> T | None:
+    """Take a row before looking at what hangs on it, until the transaction ends. Whoever comes second waits,
+    and then sees what the first has done. ``None``: it is gone.
+
+    Nothing is changed. It does not get in the way of rows that only point to this one."""
+    names = _key_names(model, key)
+    one = [getattr(model, name) == part for name, part in names.items()]
+    itself = {name: getattr(model, name) for name in list(names)[:1]}
+    ask = update(model).where(*one).values(itself).returning(*(getattr(model, name) for name in names))
+    if session.execute(ask.execution_options(synchronize_session=False)).first() is not None:
+        return session.get(model, key, populate_existing=True)
+    # Gone. What this session has read of it before must not be taken for the row.
+    known = session.identity_map.get(identity_key(model, tuple(names.values())))
+    if known is not None:
+        session.expunge(known)
+    return None
+
+
+def _key_names(model: type[DeclarativeBase], key: Any) -> dict[str, Any]:
+    names = [str(column.key) for column in inspect(model).primary_key]
+    return dict(zip(names, key if isinstance(key, tuple) else (key,), strict=True))
+
+
+def add_unless_there[T](session: Session, row: T, find: Callable[[], T | None]) -> tuple[T, bool]:
+    """Add a row, or take the one that somebody else has added at this moment (``find``). Also returns
+    whether it is new."""
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+    except IntegrityError:
+        there = find()
+        if there is None:  # it was something else
+            raise
+        return there, False
+    return row, True
+
+
+def get_or_add[T: DeclarativeBase](session: Session, model: type[T], key: Any, **values: Any) -> T:
+    """The row with this key; made with ``values`` when there is none. For what exists once and is made when
+    it is needed first: settings, counters."""
+    row = session.get(model, key)
+    if row is not None:
+        return row
+    new = model(**_key_names(model, key), **values)
+    return add_unless_there(session, new, lambda: session.get(model, key, populate_existing=True))[0]
+
+
+def collided(exc: BaseException) -> bool:
+    """Whether a statement failed because of somebody else at the same moment, and not because it is wrong:
+    a row was added twice, what it points to has just gone, or two transactions waited for each other."""
+    state = getattr(getattr(exc, "orig", None), "sqlstate", None)
+    if state is not None:
+        return state in ("23505", "23503", "40001", "40P01")
+    return isinstance(exc, IntegrityError) and any(
+        words in str(exc.orig) for words in ("UNIQUE constraint failed", "FOREIGN KEY constraint failed")
+    )
+
+
+TRIES = 3
+
+
+def step_again[T](session: Session, work: Callable[[], T]) -> T:
+    """Part of a transaction, once more when somebody else was in the way at this moment. For what nobody
+    would send again: the report of a computer."""
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            with session.begin_nested():
+                return work()
+        except DBAPIError as exc:
+            if not left or not collided(exc):
+                raise
+    raise AssertionError("unreachable")
+
+
+def transaction_again[T](factory: sessionmaker[Session], work: Callable[[Session], T]) -> T:
+    """The same for a whole transaction, for work that no request of the web app waits for."""
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            with factory.begin() as session:
+                return work(session)
+        except DBAPIError as exc:
+            if not left or not collided(exc):
+                raise
+    raise AssertionError("unreachable")
 
 
 DB = Annotated[Session, Depends(get_session, scope="function")]

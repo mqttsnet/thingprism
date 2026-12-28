@@ -19,7 +19,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, object_session
 
 from thingprism.core.crypto import SecretBox
-from thingprism.core.db import utcnow
+from thingprism.core.db import hold_row, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.redact import hiding
@@ -231,21 +231,28 @@ def _only_one_uses_the_original(
     it is, so nobody else makes an account of it, however far the computer is opened to them."""
     if device_id is not None:
         devices.require_own(session, ctx, device_id)
-    other = session.scalar(
-        select(Account).where(
-            Account.workspace_id == ctx.workspace_id,
-            Account.provider == found.id,
-            Account.device_id == device_id,
-            Account.login_method == LoginMethod.EXISTING.value,
-            Account.draft.is_(False),
-        )
-    )
+    other = _of_the_original(session, ctx.workspace_id, found.id, device_id)
     if other is not None and other.owner_id not in (None, ctx.user.id):
         raise Conflict("这台电脑上现有的登录是别人在用", code="existing_of_somebody_else")
     if other is not None and other is not row:
         raise Conflict(
             f"这台电脑上现有的登录已经是「{other.name}」", code="existing_in_use", params={"name": other.name}
         )
+
+
+def _of_the_original(
+    session: Session, workspace_id: uuid.UUID, provider: str, device_id: uuid.UUID | None
+) -> Account | None:
+    """The account that works with the sign-in the computer had before."""
+    return session.scalar(
+        select(Account).where(
+            Account.workspace_id == workspace_id,
+            Account.provider == provider,
+            Account.device_id == device_id,
+            Account.login_method == LoginMethod.EXISTING.value,
+            Account.draft.is_(False),
+        )
+    )
 
 
 def _holds_a_port(row: Account, method: LoginMethod) -> bool:
@@ -535,6 +542,14 @@ def _done(
 ) -> None:
     message: Reason | None = None
     first = row.draft
+    if first and row.device_id is not None:
+        # One after the other: of two that end at the same moment, both would find that nobody has it.
+        hold_row(session, devices.Device, row.device_id)
+        if sign_in.method == LoginMethod.EXISTING.value and _of_the_original(
+            session, row.workspace_id, row.provider, row.device_id
+        ):
+            _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
+            return
     if identity is not None:
         if first and _same_person(session, row, identity) is not None:
             _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))

@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core import signed_in
-from thingprism.core.db import DB, utcnow
+from thingprism.core.db import DB, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.live_rows import follow
 from thingprism.core.security import new_token, token_digest, tokens_match
@@ -361,6 +361,11 @@ def _can_manage(own: Role, role: Role) -> bool:
     if own == Role.OWNER:
         return True
     return own == Role.ADMIN and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+
+
+def hold(session: Session, workspace_id: uuid.UUID) -> None:
+    """Before counting or changing what a workspace has only so much of. See ``core.db.hold_row``."""
+    hold_row(session, Workspace, workspace_id)
 
 
 def _owner_count(session: Session, workspace_id: uuid.UUID) -> int:

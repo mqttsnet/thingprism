@@ -229,6 +229,7 @@ def create(session: Session, ctx: WorkspaceContext, data: PoolCreate) -> PoolOut
         found = accounts.provider(data.provider or "")
         if found.descriptor.use != Use.WORK:
             raise Conflict("只有工作用的账号可以放进号池", code="pool_provider_unsupported")
+    workspace.hold(session, ctx.workspace_id)  # an account is in one pool, whoever puts it where
     pool = Pool(
         workspace_id=ctx.workspace_id,
         owner_id=ctx.user.id if data.use == "launch" else None,
@@ -274,6 +275,7 @@ def set_members(
     session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, data: Sequence[PoolMemberIn]
 ) -> PoolOut:
     """The pool's accounts in their new order. An account that was in another pool moves here."""
+    workspace.hold(session, ctx.workspace_id)
     pool = visible(session, ctx, pool_id)
     wanted = {m.account_id for m in data}
     if len(wanted) != len(data):

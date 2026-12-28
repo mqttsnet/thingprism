@@ -19,7 +19,7 @@ import httpx2
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.crypto import SecretBox
-from thingprism.core.db import utcnow
+from thingprism.core.db import transaction_again, utcnow
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.schemas import Reason
 from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure, send
@@ -294,11 +294,7 @@ class Gateway:
     # -------------------------------------------------------------- database and connections
 
     async def _with_session[T](self, work: Callable[[Session], T]) -> T:
-        def run() -> T:
-            with self._factory.begin() as session:
-                return work(session)
-
-        return await anyio.to_thread.run_sync(run)
+        return await anyio.to_thread.run_sync(lambda: transaction_again(self._factory, work))
 
     async def _write(self, story: Story) -> None:
         """Keeping records must not cost the application its answer."""

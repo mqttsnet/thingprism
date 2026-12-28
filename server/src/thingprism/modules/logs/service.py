@@ -12,7 +12,7 @@ from sqlalchemy import ColumnElement, String, cast, delete, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism import __version__
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, utcnow
 from thingprism.core.errors import Forbidden
 from thingprism.core.redact import redact
 from thingprism.core.trace import LogArea, LogLevel
@@ -164,10 +164,7 @@ def get_settings(session: Session, ctx: WorkspaceContext) -> LogSettingsIO:
 
 
 def save_settings(session: Session, ctx: WorkspaceContext, data: LogSettingsIO) -> LogSettingsIO:
-    row = session.get(LogSettings, ctx.workspace_id)
-    if row is None:
-        row = LogSettings(workspace_id=ctx.workspace_id, keep_days=data.keep_days)
-        session.add(row)
+    row = get_or_add(session, LogSettings, ctx.workspace_id, keep_days=data.keep_days)
     now = utcnow()
     on = data.technical == "detailed"
     changed = data.technical != get_settings(session, ctx).technical

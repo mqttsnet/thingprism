@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.db import get_or_add
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
@@ -56,10 +57,7 @@ def settings_of(session: Session, workspace_id: uuid.UUID) -> UsageSettingsIO:
 
 
 def save_settings(session: Session, workspace_id: uuid.UUID, data: UsageSettingsIO) -> None:
-    row = session.get(UsageSettings, workspace_id)
-    if row is None:
-        row = UsageSettings(workspace_id=workspace_id)
-        session.add(row)
+    row = get_or_add(session, UsageSettings, workspace_id)
     row.member_tokens, row.at_limit = data.member_tokens, data.at_limit
     session.flush()
 
@@ -149,12 +147,7 @@ def _tell_one(
 
 
 def _row(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> MemberLimit:
-    row = session.get(MemberLimit, (workspace_id, user_id))
-    if row is None:
-        row = MemberLimit(workspace_id=workspace_id, user_id=user_id, own=False, told_percent=0)
-        session.add(row)
-        session.flush()
-    return row
+    return get_or_add(session, MemberLimit, (workspace_id, user_id), own=False, told_percent=0)
 
 
 @workspace.on_member_removed

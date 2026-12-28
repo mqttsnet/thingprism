@@ -1,14 +1,21 @@
 """Uniform error responses: ``{"error": {"code", "message", "details", "params", "trace_id"}}``."""
 
+import logging
 from typing import Any, Self
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .db import collided
+from .reasons import reason, register_reasons
 from .schemas import Reason
+
+log = logging.getLogger("thingprism.errors")
+register_reasons({"changed_meanwhile": "刚好有人同时在改，这次没有改成，请再试一次"})
 
 
 class ErrorBody(BaseModel):
@@ -106,6 +113,15 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
         details = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return JSONResponse(_body("validation_error", "请求参数不正确", details), status_code=422)
+
+    @app.exception_handler(DBAPIError)
+    async def _collision(request: Request, exc: DBAPIError) -> JSONResponse:
+        """Two at the same moment, where nobody has thought of it: nothing was done, and once more works."""
+        if not collided(exc):
+            raise exc
+        log.error("two at the same moment: %s %s", request.method, request.url.path, exc_info=exc)
+        why = reason("changed_meanwhile")
+        return JSONResponse(_body(why.code, why.text), status_code=409)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:

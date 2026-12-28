@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event, register_hints
@@ -280,7 +280,11 @@ def failed(
     """Something went wrong while using the account. Returns until when it rests; ``None``: go on with
     it, trying again is enough."""
     account = session.get(Account, account_id)
-    row = _cooldown(session, account_id, scope) if account is not None else None
+    row = None
+    while account is not None and row is None and _cooldown(session, account_id, scope) is not None:
+        # Many requests may fail at once, and every one counts. ``None``: at this moment another one has
+        # worked, which begins the count anew.
+        row = hold_row(session, Cooldown, (account_id, scope))
     if row is None or account is None:
         return None
     kind = ErrorKind(kind)
@@ -321,9 +325,6 @@ def _cooldown(session: Session, account_id: uuid.UUID, scope: str) -> Cooldown |
         account = session.get(Account, account_id)
         if account is None:
             return None
-        row = Cooldown(
-            account_id=account_id, scope=scope, workspace_id=account.workspace_id, streak=0, kind=""
-        )
-        session.add(row)
-        session.flush()
+        about = {"workspace_id": account.workspace_id, "streak": 0, "kind": ""}
+        row = get_or_add(session, Cooldown, (account_id, scope), **about)
     return row
