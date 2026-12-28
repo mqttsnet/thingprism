@@ -3159,6 +3159,10 @@
     "params": [],
     "text": "终端没有打开，请换一个终端再试"
   },
+  "this_server": {
+    "params": [],
+    "text": "这台服务器"
+  },
   "time_zone_unknown": {
     "params": [],
     "text": "没有这个时区"

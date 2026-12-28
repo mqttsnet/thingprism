@@ -36,6 +36,22 @@ def register_reasons(texts: Mapping[str, str | tuple[str, str]]) -> None:
             _english[code] = english
 
 
+def word(code: str) -> str:
+    """For a value of a sentence that has to be translated itself, such as what the server is called while
+    nobody has named it. It is sent as ``@code``, and every reader sees it in their language."""
+    if code not in _texts:
+        raise KeyError(f"reason {code!r} is not registered (core.reasons.register_reasons)")
+    return f"@{code}"
+
+
+def _said(params: Mapping[str, str | int], texts: Mapping[str, str]) -> dict[str, str | int]:
+    """The values with every ``@code`` as its text. Anything else stays: a name may begin with @."""
+    return {
+        name: texts.get(value[1:], value) if isinstance(value, str) and value.startswith("@") else value
+        for name, value in params.items()
+    }
+
+
 def reason(code: str, **params: str | int) -> Reason:
     text = _texts.get(code)
     if text is None:
@@ -43,7 +59,7 @@ def reason(code: str, **params: str | int) -> Reason:
     wanted = set(parameters(text))
     if wanted != params.keys():
         raise TypeError(f"reason {code!r} takes {sorted(wanted)}, got {sorted(params)}")
-    return Reason(code=code, text=text.format(**params)[:300], params=params)
+    return Reason(code=code, text=text.format(**_said(params, _texts))[:300], params=params)
 
 
 def in_language(given: Reason, language: str) -> str:
@@ -51,8 +67,9 @@ def in_language(given: Reason, language: str) -> str:
     by an older version may lack a parameter or its code may be gone: then it stays as it was written."""
     template = _english.get(given.code) if language == "en" else None
     template = template or _texts.get(given.code)
+    words = {**_texts, **_english} if language == "en" else _texts
     try:
-        return template.format(**given.params) if template else given.text
+        return template.format(**_said(given.params, words)) if template else given.text
     except KeyError:
         return given.text
 

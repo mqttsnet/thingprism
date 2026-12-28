@@ -52,7 +52,7 @@ def move(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, da
         raise Conflict.because(reason("conversation_stays", tool=tool))
     account_id = data.account_id or history.usual_account(session, ctx, row.provider, target.id)
     if account_id is None:  # asked before anything is moved to where nobody could go on with it
-        raise Conflict.because(reason("no_account_there", tool=tool, name=target.name))
+        raise Conflict.because(reason("no_account_there", tool=tool, name=target.label))
     starting.check_account_on(session, ctx, row.provider, target.id, account_id)
     with history.being_moved(row.id):
         return _move(session, ctx, _Journey(row, source, target, tool, account_id, data.working_dir))
@@ -73,9 +73,9 @@ def _move(session: Session, ctx: WorkspaceContext, way: _Journey) -> uuid.UUID:
     about: dict[str, Any] = {"provider": row.provider, "conversation": row.external_id}
     number = {"number": str(uuid.uuid4())}
     # Not its title: that is mostly the first thing somebody asked, and the log has no conversations.
+    said = reason("conversation.move", tool=way.tool, to=target.label)
     with trace(
-        "conversation.move", f"把一个 {way.tool} 对话移到「{target.name}」",
-        params={"tool": way.tool, "to": target.name},
+        said.code, said.text, params=said.params,
         area="instance", workspace_id=ctx.workspace_id,
         refs={"device_id": target.id, "account_id": way.account_id},
     ) as t:  # fmt: skip
@@ -104,7 +104,7 @@ def _move(session: Session, ctx: WorkspaceContext, way: _Journey) -> uuid.UUID:
         _hand_over(session, ctx, way, about)
         audit.record(
             session, ctx, "conversation.moved", target_type="device", target_id=target.id,
-            target_label=target.name, details={"tool": way.tool, "from": source.name},
+            target_label=target.label, details={"tool": way.tool, "from": source.label},
         )  # fmt: skip
         # It has arrived, and that stands whatever becomes of the window.
         session.commit()
@@ -177,7 +177,7 @@ def _require_theirs(
     """It goes to a computer of one's own only: it lies in the tool's own folder there, for its owner to
     read. And who may use a colleague's computer does not take along what somebody else led there."""
     if not devices.belongs_to(target, ctx.user):
-        raise Forbidden.because(reason("conversation_not_your_computer", name=target.name))
+        raise Forbidden.because(reason("conversation_not_your_computer", name=target.label))
     if devices.belongs_to(source, ctx.user):
         return
     account = session.get(Account, row.account_id) if row.account_id is not None else None

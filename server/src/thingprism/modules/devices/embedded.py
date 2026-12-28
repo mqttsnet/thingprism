@@ -7,6 +7,7 @@ are started as they appear.
 
 import logging
 import platform
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -69,18 +70,31 @@ def runner_folder(settings: Settings) -> Path:
     return settings.runner_dir or Path.home() / ".thingprism"
 
 
+CONTAINER = re.compile(r"[0-9a-f]{12}")
+"""What a container is called when nobody has named it: the number tells people nothing, and the next one
+has another. ``Device.label`` says what stands there instead."""
+
+
+def _own_name() -> str:
+    node = platform.node().removesuffix(".local")
+    return "" if CONTAINER.fullmatch(node) else node[:80]
+
+
 def ensure(session: Session) -> list[uuid.UUID]:
     """A device for this computer in every workspace. New ones are scanned for tools right away."""
     have = {
         row.workspace_id: row.id
         for row in session.execute(select(Device.id, Device.workspace_id).where(Device.kind == "embedded"))
     }
+    for row in session.scalars(select(Device).where(Device.kind == "embedded")):
+        if CONTAINER.fullmatch(row.name):  # from before this was looked at
+            row.name = _own_name()
     for workspace_id in workspace.workspace_ids(session):
         if workspace_id in have:
             continue
         row = Device(
             workspace_id=workspace_id,
-            name=(platform.node().removesuffix(".local") or "这台电脑")[:80],
+            name=_own_name(),
             kind="embedded",
             access="workspace",
             allow_manage=True,

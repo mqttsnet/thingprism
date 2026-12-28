@@ -63,7 +63,7 @@ def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) ->
             continue
         row.leaving_at, row.access = utcnow(), "owner"
         row.allow_view = row.allow_run = row.allow_manage = False
-        left.append(LeftToDo(what=reason("device_leaving", name=row.name)))
+        left.append(LeftToDo(what=reason("device_leaving", name=row.label)))
     session.flush()
     return left
 

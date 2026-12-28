@@ -15,7 +15,9 @@ export function useDeviceActions() {
   }
 
   async function rename(device: Device) {
-    const name = await askText({ title: t('common.rename'), value: device.name })
+    const unnamed = t('devices.thisServer')
+    const value = device.name === unnamed ? '' : device.name
+    const name = await askText({ title: t('common.rename'), value, placeholder: unnamed })
     if (name) await attempt(api.update(device.id, { name }), t('common.failed'))
   }
 

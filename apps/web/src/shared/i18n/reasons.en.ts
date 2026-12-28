@@ -718,6 +718,7 @@ export const REASONS_EN: Record<string, string> = {
   temporary_open: 'A window still uses this temporary folder. Close it first',
   terminal_not_allowed: 'The system does not let ThingPrism control this terminal',
   terminal_not_opened: 'The terminal did not open. Try another one',
+  this_server: 'This server',
   time_zone_unknown: 'There is no such time zone',
   todo_expired: '“{name}” has expired',
   todo_expires_in: '“{name}” expires in {days} days',

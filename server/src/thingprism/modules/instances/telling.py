@@ -150,7 +150,7 @@ def lost_computers(session: Session, now: datetime) -> None:
                 device.workspace_id,
                 [person],
                 Category.COMPUTER_LOST,
-                title=reason("note_computer_lost", name=device.name),
+                title=reason("note_computer_lost", name=device.label),
                 detail=reason("note_windows_there", count=len(theirs)),
                 link=f"/w/{device.workspace_id}/devices?id={device.id}",
                 ref_id=device.id,

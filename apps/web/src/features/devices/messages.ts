@@ -4,6 +4,7 @@ export default defineMessages({
   'zh-CN': {
     devices: {
       hint: '官方工具在这些电脑上运行，登录信息也留在那里',
+      thisServer: '这台服务器',
       emptyTitle: '还没有电脑',
       emptyHint: '连接你自己的电脑，就能在上面登录账号、开窗口',
       connect: {
@@ -95,6 +96,7 @@ export default defineMessages({
   en: {
     devices: {
       hint: 'The official tools run on these computers, and sign-ins stay there',
+      thisServer: 'This server',
       emptyTitle: 'No computers yet',
       emptyHint: 'Connect your own computer to sign in to accounts and open windows on it',
       connect: {

@@ -13,8 +13,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from thingprism.core.db import utcnow
+from thingprism.core.reasons import in_language, reason
+from thingprism.core.schemas import Reason
 from thingprism.core.security import token_digest
-from thingprism.modules.devices import service
+from thingprism.modules.devices import embedded, service
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
 from thingprism.modules.workspace.models import Membership
@@ -316,3 +318,29 @@ def test_a_computer_goes_with_its_owner_once_it_is_clean(
 def member_id(app: FastAPI, email: str) -> uuid.UUID:
     with app.state.session_factory() as session:
         return session.scalars(select(User.id).where(User.email == email)).one()
+
+
+# ------------------------------------------------------------------ the server's own computer
+
+
+@pytest.mark.parametrize(
+    ("node", "name"), [("10fa7a30896a", ""), ("", ""), ("mac-mini.local", "mac-mini"), ("decade", "decade")]
+)
+def test_a_server_is_not_called_by_the_number_of_its_container(
+    app: FastAPI, workspace_id: str, monkeypatch: pytest.MonkeyPatch, node: str, name: str
+) -> None:
+    monkeypatch.setattr(embedded.platform, "node", lambda: node)
+    with app.state.session_factory.begin() as session:
+        embedded.ensure(session)
+        row = service.local(session, uuid.UUID(workspace_id))
+        assert row is not None
+        row.name = "10fa7a30896a"
+        session.flush()
+        embedded.ensure(session)
+        assert row.name == name
+        said = reason("device_offline", name=row.label)
+        assert (name or "这台服务器") in said.text and "@" not in said.text
+        assert (name or "This server") in in_language(Reason(**said.model_dump()), "en") or name == ""
+        row.name = "书房的服务器"
+        embedded.ensure(session)
+        assert row.name == row.label == "书房的服务器"

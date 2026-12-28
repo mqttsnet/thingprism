@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useSession } from '@/app/auth/session'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
+import { t } from '@/shared/i18n/text'
 import { rememberById } from '@/shared/lib/remember'
 
 import { belongsTo } from './rights'
@@ -31,7 +32,8 @@ export function useDevices() {
 export async function fetchDevices(workspaceId: string): Promise<Device[]> {
   const who = useSession().user
   const devices = await unwrap(api.GET('/api/workspaces/{workspace_id}/devices', { params: inWorkspace(workspaceId) }))
-  return devices.map((device) => ({ ...device, own: belongsTo(device, who) }))
+  // The server's own has no name until somebody gives it one.
+  return devices.map((device) => ({ ...device, name: device.name || t('devices.thisServer'), own: belongsTo(device, who) }))
 }
 
 export function useDeviceApi() {

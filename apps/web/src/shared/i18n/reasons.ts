@@ -1,6 +1,6 @@
 import { stampText } from '../lib/time'
 import { REASONS_EN } from './reasons.en'
-import { locale } from './text'
+import { locale, t } from './text'
 
 /** A server's `Reason`; an API error is one too, and so is an event of the log. */
 export interface ReasonLike {
@@ -9,10 +9,17 @@ export interface ReasonLike {
   params?: Record<string, unknown> | null
 }
 
+/** Values that are a word of ours themselves: `@this_server` for a computer nobody has named. */
+const WORDS: Record<string, string> = { '@this_server': 'devices.thisServer' }
+export function labelText(value: string): string {
+  const key = WORDS[value]
+  return key ? t(key) : value
+}
+
 /** A moment is sent in UTC; it is said in the reader's zone. */
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 function shown(value: unknown): string {
-  const text = String(value)
+  const text = labelText(String(value))
   return MOMENT.test(text) ? stampText(text, new Date()) : text
 }
 

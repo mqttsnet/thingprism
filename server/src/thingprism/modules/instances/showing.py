@@ -56,7 +56,7 @@ def out(
     why = Reason.model_validate(row.state_reason) if row.state_reason else None
     if state not in SETTLED and (device is None or not is_online(device, now)):
         # What it does now nobody knows. The stored state stays: it is right again when the computer is back.
-        state, why = "unknown", reason("device_offline", name=device.name if device else "?")
+        state, why = "unknown", reason("device_offline", name=device.label if device else "?")
     return InstanceOut(
         id=row.id,
         name="" if theirs else row.name,

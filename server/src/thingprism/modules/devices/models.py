@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.reasons import word
 
 
 class Device(Timestamped, Base):
@@ -87,6 +88,12 @@ class Device(Timestamped, Base):
 
     last_seen_at: Mapped[datetime | None]
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    @property
+    def label(self) -> str:
+        """Its name in a sentence. The server's own computer has none until somebody gives it one: then it
+        is "this server", in the language of whoever reads it."""
+        return self.name or word("this_server")
 
 
 class DeviceCustomTool(Timestamped, Base):

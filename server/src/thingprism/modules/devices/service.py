@@ -282,9 +282,9 @@ def require_use(session: Session, device_id: uuid.UUID, user_id: uuid.UUID | Non
     if what != "view":
         _keep_the_server(session, row, user_id)
     if not _is_open_to(row, user_id):
-        raise Forbidden.because(reason("device_private", name=row.name))
+        raise Forbidden.because(reason("device_private", name=row.label))
     if not _allows(row, what):
-        raise Forbidden.because(reason("device_not_allowed", name=row.name))
+        raise Forbidden.because(reason("device_not_allowed", name=row.label))
     return row
 
 
@@ -324,7 +324,7 @@ def require_online(session: Session, device_id: uuid.UUID) -> Device:
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
     if not is_online(row, utcnow()):
-        why = other_version(row.protocol, row.name) or reason("device_offline", name=row.name)
+        why = other_version(row.protocol, row.label) or reason("device_offline", name=row.label)
         raise Conflict.because(why)
     return row
 
@@ -392,7 +392,7 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         version=row.version if mine else "",
         is_this=this,
         container=this and _container and not row.tools,
-        problem=other_version(row.protocol, row.name) if mine else None,
+        problem=other_version(row.protocol, row.label) if mine else None,
         clock=clocks.note(row.clock_ahead) if mine else None,
         online=is_online(row, now),
         last_seen_at=row.last_seen_at if mine else None,
@@ -488,7 +488,7 @@ def _require_owner(ctx: WorkspaceContext, row: Device, *, widening: bool) -> Non
     if row.owner_id is not None and row.owner_id == ctx.user.id:
         return
     if widening and row.kind != "embedded":
-        raise Forbidden.because(reason("device_private", name=row.name))
+        raise Forbidden.because(reason("device_private", name=row.label))
     workspace.require(ctx, "devices.manage")
 
 
@@ -509,7 +509,7 @@ def _audit(
     session: Session, ctx: WorkspaceContext, action: str, row: Device, details: dict[str, Any]
 ) -> None:
     audit.record(
-        session, ctx, action, target_type="device", target_id=row.id, target_label=row.name, details=details
+        session, ctx, action, target_type="device", target_id=row.id, target_label=row.label, details=details
     )
 
 
@@ -631,7 +631,9 @@ def ask(
         result = answer.get(timeout=seconds)
     except queue.Empty:
         row = session.get(Device, device_id)
-        raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?")) from None
+        raise BadGateway.because(
+            reason("device_silent", name=row.label if row is not None else "?")
+        ) from None
     finally:
         del _waiting[command_id]
     if result.get("reason"):
@@ -791,7 +793,7 @@ def sweep(session: Session, now: datetime) -> int:
     for row in late:
         device = session.get(Device, row.device_id)
         row.state, row.finished_at, row.payload_sealed = "expired", now, ""
-        why = reason("device_silent", name=device.name if device else "?")
+        why = reason("device_silent", name=device.label if device else "?")
         _tell(session, row, CommandResult(id=row.id, ok=False, reason=why))
     old = select(DeviceCommand.id).where(DeviceCommand.finished_at < now - timedelta(days=1))
     for command_id in session.scalars(old).all():
@@ -823,7 +825,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
                 command.state = "queued"
                 continue
             command.state, command.finished_at, command.payload_sealed = "failed", utcnow(), ""
-            why = reason("device_restarted", name=row.name)
+            why = reason("device_restarted", name=row.label)
             _tell(session, command, CommandResult(id=command.id, ok=False, reason=why))
     happened(session, device_id, Happened(runs=hello.runs))
     for handler in _greetings if row.leaving_at is None else ():

@@ -10,6 +10,7 @@ __all__ = ["fix_for", "reason"]
 
 register_reasons(
     {
+        "conversation.move": "把一个 {tool} 对话移到「{to}」",
         "instance.start": "启动「{name}」",
         "instance.opened": "「{name}」打开了",
         "instance.stop": "关闭「{name}」",
