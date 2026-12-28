@@ -80,6 +80,11 @@ class Device(Timestamped, Base):
     granted: Mapped[dict[str, bool]] = mapped_column(JSON, default=dict)
     """For a peer: what we may do there, as it told us. It checks for itself all the same."""
 
+    keep_awake: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    """Whether it stays awake while a window works there. Never on battery."""
+    awake: Mapped[str | None] = mapped_column(String(16))
+    """What it says about that itself (``runner/awake.py``)."""
+
     last_seen_at: Mapped[datetime | None]
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 

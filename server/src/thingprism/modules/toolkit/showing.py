@@ -123,8 +123,11 @@ def _kind(row: ToolkitItem) -> ToolkitKind:
     return "mcp" if row.kind == "mcp" else "rule" if row.kind == "rule" else "skill"
 
 
-def detail(session: Session, row: ToolkitItem, text: str | None) -> ToolkitItemDetail:
-    """``text``: a skill's SKILL.md, read from the computer just now."""
+def detail(
+    session: Session, row: ToolkitItem, text: str | None, *, private: bool = False
+) -> ToolkitItemDetail:
+    """``text``: a skill's SKILL.md, read from the computer just now. ``private``: it is on somebody else's
+    computer, so commands, addresses and texts are left out. They name folders and say what one works on."""
     spec = row.spec or {}
     remote = spec.get("transport") in ("http", "sse")
     address = spec.get("url") if remote else " ".join([spec.get("command", ""), *(spec.get("args") or [])])
@@ -132,9 +135,9 @@ def detail(session: Session, row: ToolkitItem, text: str | None) -> ToolkitItemD
     return ToolkitItemDetail(
         **items(session, [row])[0].model_dump(),
         transport=("remote" if remote else "local") if spec else None,
-        address=address or None,
+        address=None if private else address or None,
         secret_label="、".join(secrets) or None,
-        content=row.content if row.kind == "rule" else text,
+        content=None if private else row.content if row.kind == "rule" else text,
         files=row.files,
         script_files=row.script_files,
     )

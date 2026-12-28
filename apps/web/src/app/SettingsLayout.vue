@@ -32,7 +32,8 @@ const heading = computed(() => {
 <template>
   <div class="settings">
     <nav class="menu" :aria-label="t('nav.settings')">
-      <h1>{{ t('nav.settings') }}</h1>
+      <!-- Each page has the heading; this only says where one is. -->
+      <p class="where">{{ t('nav.settings') }}</p>
       <template v-for="(group, i) in groups" :key="group.key">
         <hr v-if="i > 0" />
         <p v-if="group.label" class="tp-heading">{{ t(group.label) }}</p>
@@ -69,7 +70,7 @@ const heading = computed(() => {
   border-right: 1px solid var(--tp-border);
 }
 
-h1 {
+.where {
   margin: 6px 0 12px 10px;
   font-size: 19px;
   font-weight: 650;

@@ -19,6 +19,12 @@ pub struct Settings {
     pub told_where: bool,
     /// The interface's language as the page last said it: `zh-CN` or `en`.
     pub language: Option<String>,
+    /// Whether the interface is dark, when that was chosen; none follows the system.
+    pub dark: Option<bool>,
+    /// The app locks when nobody has touched the computer for a while.
+    pub lock_away: bool,
+    /// It is locked now, also after the app was opened again.
+    pub locked: bool,
 }
 
 impl Default for Settings {
@@ -27,6 +33,9 @@ impl Default for Settings {
             keep_running: true,
             told_where: false,
             language: None,
+            dark: None,
+            lock_away: false,
+            locked: false,
         }
     }
 }
@@ -93,6 +102,9 @@ mod tests {
             keep_running: false,
             told_where: true,
             language: Some("en".to_owned()),
+            dark: Some(true),
+            lock_away: true,
+            locked: true,
         };
         write(&path, &chosen).unwrap();
         assert_eq!(read(&path), chosen);

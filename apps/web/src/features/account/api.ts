@@ -33,6 +33,8 @@ export function useSecurityApi() {
     /** On one's own computer nobody was asked for one so far. */
     firstPassword: (email: string, next: string) =>
       after(unwrap(api.POST('/api/auth/password', { body: { email, new_password: next } }))),
+    /** Whether the desktop app asks for the sign-in when it opens; to stop it one's own password is needed. */
+    askAtStart: (asks: boolean, my_password?: string) => unwrap(api.PUT('/api/auth/app-start', { body: { asks, my_password } })),
     beginTwoStep: (password: string) => unwrap(api.POST('/api/auth/mfa/totp', { body: { password } })),
     confirmTwoStep: (code: string) => after(unwrap(api.POST('/api/auth/mfa/totp/confirm', { body: { code } }))),
     newRecoveryCodes: (password: string) => after(unwrap(api.POST('/api/auth/mfa/recovery-codes', { body: { password } }))),

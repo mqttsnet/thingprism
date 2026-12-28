@@ -38,7 +38,10 @@ class GatewayApp(Timestamped, Base):
     key_digest: Mapped[str] = mapped_column(String(64), unique=True)
     key_hint: Mapped[str] = mapped_column(String(16))
     pool_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pools.id", ondelete="SET NULL"))
-    """``NULL``: every API key account of the workspace."""
+    """The keys it may use. ``NULL`` when it has every one, and when its pool was dissolved: ``every_key``
+    tells the two apart, so that nobody gets more because something was deleted."""
+    every_key: Mapped[bool] = mapped_column(default=False)
+    """Every API key account of the workspace."""
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     used_month: Mapped[str | None] = mapped_column(String(7))
     """The month (UTC, ``2026-12``) that ``used_tokens`` counts."""

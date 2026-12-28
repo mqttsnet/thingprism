@@ -28,13 +28,22 @@ PAGE = """<!doctype html>
 <script>
   document.getElementById('ua').textContent =
     'SERVER PAGE ' + (navigator.userAgent.includes('ThingPrismApp') ? 'IN APP' : 'NOT IN APP')
-  setTimeout(() => { location.href = 'https://localhost/index.html?switch=1' }, 6000)
+  // Stays until the test has seen it, however slow the emulator is.
+  setInterval(async () => {
+    if ((await (await fetch('/seen')).text()) === 'yes') location.href = 'https://localhost/index.html?switch=1'
+  }, 500)
 </script>
 """
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    seen = 'no'
+
     def do_GET(self):
-        if self.path.startswith('/api/health'):
+        if self.path == '/seen/yes':
+            Handler.seen = 'yes'
+        if self.path.startswith('/seen'):
+            body, kind = Handler.seen.encode(), 'text/plain'
+        elif self.path.startswith('/api/health'):
             body, kind = json.dumps({'status': 'ok', 'version': 'stand-in'}).encode(), 'application/json'
         else:
             body, kind = PAGE.encode(), 'text/html; charset=utf-8'
@@ -71,6 +80,7 @@ wait_for() {
   done
   adb exec-out screencap -p > "$out/$name.png" || true
   echo "::error::$name: the screen never showed: $*"
+  echo "it showed: $(grep -o 'text="[^"]\+"' "$out/$name.xml" 2>/dev/null | sort -u | head -12 | tr '\n' ' ')"
   return 1
 }
 
@@ -111,6 +121,7 @@ adb shell input text "10.0.2.2:$port"
 adb shell input keyevent 66
 
 wait_for 2-server 'SERVER PAGE IN APP'
+curl -fsS "http://127.0.0.1:$port/seen/yes" >/dev/null
 wait_for 3-switch '最近连接' "10.0.2.2:$port"
 
 # Only this app's crashes count. uiautomator, which reads the screen above, runs as a process of

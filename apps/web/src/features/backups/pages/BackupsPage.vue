@@ -17,6 +17,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useBackupApi, useBackups, type Backup } from '../api'
+import CommandSheet from '../components/CommandSheet.vue'
 import DownloadSheet from '../components/DownloadSheet.vue'
 import RestoreSheet from '../components/RestoreSheet.vue'
 
@@ -39,6 +40,7 @@ async function make() {
 
 const downloading = ref<Backup | null>(null)
 const restoring = ref<{ name: string; locked: boolean } | null>(null)
+const byCommand = ref<Backup | null>(null)
 
 const input = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
@@ -68,6 +70,9 @@ function menu(item: Backup): MenuAction[] {
     ...(readable ? [{ key: 'download', icon: 'down2', label: t('backups.download'), run: () => (downloading.value = item) }] : []),
     ...(readable && data.value?.can_restore
       ? [{ key: 'restore', icon: 'back', label: t('backups.restore'), run: () => (restoring.value = { name: item.name, locked: false }) }]
+      : []),
+    ...(readable && data.value?.restore_by_command.length
+      ? [{ key: 'restore', icon: 'back', label: t('backups.restore'), run: () => (byCommand.value = item) }]
       : []),
     { key: 'remove', icon: 'trash', label: t('backups.remove'), run: () => void remove(item) },
   ]
@@ -120,6 +125,7 @@ function menu(item: Backup): MenuAction[] {
   </AsyncState>
   <DownloadSheet v-model="downloading" />
   <RestoreSheet v-model="restoring" />
+  <CommandSheet v-if="data" v-model="byCommand" :folder="data.folder" :lines="data.restore_by_command" />
 </template>
 
 <style scoped>

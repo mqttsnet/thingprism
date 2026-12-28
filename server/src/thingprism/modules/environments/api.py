@@ -15,6 +15,7 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
 from . import checking, choosing, opening, places
+from . import watching as watching  # tells open pages
 from .opening import Owner
 from .schemas import EnvironmentCheckIn, EnvironmentOut, EnvironmentUpdate
 
@@ -36,6 +37,9 @@ def _owner(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> Ow
 def _out(
     session: Session, ctx: WorkspaceContext, owner: Owner, device_id: uuid.UUID | None = None
 ) -> EnvironmentOut:
+    if device_id is not None:
+        devices.get(session, ctx.workspace_id, device_id)
+        devices.require_use(session, device_id, ctx.user.id, "view")
     device_id = device_id or places.device_of(session, ctx.workspace_id, owner.identity_id)
     device = devices.get(session, ctx.workspace_id, device_id) if device_id else None
     return checking.out(session, owner, device)

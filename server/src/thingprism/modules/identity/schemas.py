@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from thingprism.integrations.oauth import OAuthProvider
 
@@ -53,7 +53,9 @@ class UserOut(BaseModel):
     mfa_enabled: bool = False
     """Two-step sign-in is on."""
     has_password: bool = True
-    """Without one the desktop app lets its owner in by itself."""
+    """The owner of a desktop installation may have none."""
+    app_asks: bool = True
+    """The desktop app asks for the sign-in when it opens."""
     language: Language = "auto"
     """``auto``: as the browser."""
 
@@ -135,6 +137,13 @@ class ProfileUpdate(BaseModel):
 
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     language: Language | None = None
+
+
+class AppStart(BaseModel):
+    asks: bool
+    """Whether the desktop app asks for the sign-in when it opens."""
+    my_password: SecretStr | None = Field(default=None, max_length=256)
+    """To let it open without asking."""
 
 
 class PasswordChange(BaseModel):

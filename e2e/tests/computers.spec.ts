@@ -32,13 +32,13 @@ test("one's own computer: connected with the link from the page, windows run the
 
   await test.step('an account signed in there opens its window there, not on the server', async () => {
     const devices = await owner.api.get<{ id: string; name: string }[]>(`${ws}/devices`)
-    await signInToCodex(owner, desk.tools, 'desk@example.com', 'pro', '我的电脑', devices.find((d) => d.name === 'desk')!.id)
+    await signInToCodex(owner, { id: devices.find((d) => d.name === 'desk')!.id, tools: desk.tools }, 'desk@example.com', 'pro', '我的电脑')
     const windows = (of: typeof tools) => of.calls('codex').filter((c) => c.mode === 'interactive').length
     const [here, there] = [windows(tools), windows(desk.tools)]
     await open(page, owner, 'work')
     await page.getByRole('button', { name: '新建窗口' }).first().click()
     await dialog(page).getByLabel('名字').fill('在我的电脑上')
-    await dialog(page).getByLabel('工作目录').fill('/data')
+    await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
     await dialog(page).getByRole('button', { name: '创建并启动' }).click()
     await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => windows(desk.tools), { timeout: 30_000 }).toBe(there + 1)

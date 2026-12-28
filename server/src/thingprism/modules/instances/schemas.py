@@ -145,6 +145,15 @@ class StoppedAll(BaseModel):
     stopping: int
 
 
+class MoveIn(BaseModel):
+    device_id: uuid.UUID
+    """The computer to go on with. The tool has to be signed in there."""
+    working_dir: str = Field(min_length=1, max_length=1024)
+    """The folder with the code there. The code itself is not taken along."""
+    account_id: uuid.UUID | None = None
+    """None: the usual one on that computer."""
+
+
 class ConversationOut(BaseModel):
     id: uuid.UUID
     title: str

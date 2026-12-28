@@ -22,7 +22,7 @@ FAILURE_WAIT_MAX = timedelta(minutes=5)
 
 register_reasons(
     {
-        "rate_limited": "请求太频繁，被限流了",
+        "rate_limited": "请求太频繁，对方暂时不回答",
         "quota_exhausted": "额度用完了，等它重置",
         "forbidden": "被拒绝访问，先停用一会儿",
         "upstream_failing": "对方连续出错，先停用一会儿",

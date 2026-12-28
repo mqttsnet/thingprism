@@ -48,7 +48,7 @@
 |---|---|---|---|
 | 用途 | コンピューター上の作業を AI に任せる：コード、文書、ファイル | 提供元のサイトと同じように質問や会話をする | ほかのアプリで AI を使う |
 | 方法 | 提供元のデスクトップアプリまたはコマンドラインを起動 | 提供元の公式サイトを、アカウントごとに分けた領域で開く | 一つのアドレスと一つのキー。OpenAI と Anthropic のプロトコルに対応 |
-| 対応 | Codex、Claude Code、Kimi Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
+| 対応 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、Doubao、Qwen、Kimi、DeepSeek など | OpenAI、Claude、Google、Grok、DeepSeek、Qwen、Kimi、Zhipu、Doubao、MiniMax、Mistral、OpenRouter、Ollama とその他の互換 API の API キー |
 
 サインインは常に公式のプログラムと公式サイトで行います。ThingPrism はサインイン情報をコンピューター間でコピーせず（自分のサインインを自分の別のコンピューターへ移すことはできます）、会話の内容も記録しません。
 
@@ -89,7 +89,7 @@ flowchart LR
 |------|------|
 | **アカウント** | 提供元ごとに整理し、利用枠、リセット時刻、プラン、タグ、状態を一覧で表示。提供元が対応する方法でサインイン：ブラウザー、リンクのコピー、デバイスコード、API キー、このコンピューターの既存のサインイン |
 | **プール** | 自分の複数のアカウントをまとめて使用。四つの選択方法、枠が尽きる前の切り替え、エラー後の待機、選択理由の表示 |
-| **作業** | 同じツールを複数のウィンドウで開き、それぞれ別のアカウントを使用。新規、既存のコピー、元の環境から選択。切り替え後も同じ会話を継続 |
+| **作業** | 同じツールを複数のウィンドウで開き、それぞれ別のアカウントを使用。新規、既存のコピー、元の環境から選択。切り替え後も同じ会話を継続。ThingPrism 自身のターミナルで動かし、別のコンピューターのウィンドウもページから操作可能 |
 | **プロキシ** | アカウントごとに一つの出口。国、遅延の履歴、IP の品質を表示。接続できない場合や国が変わった場合はアカウントを一時停止し、直接接続には切り替えません |
 | **チャット** | 提供元の公式サイトをアカウントごとに別々のサインインで表示。デスクトップ版の中、または Chrome や Edge の専用ウィンドウで開きます |
 | **専用の領域** | アカウントごとに専用のディレクトリ、ブラウザーデータ、設定。タイムゾーンと言語はプロキシに合わせ、変更も可能。サイトから何が見えるかも確認できます |
@@ -98,6 +98,7 @@ flowchart LR
 | **スキルと MCP** | Codex、Claude Code などで共通の一覧。どのツールで使うかを項目ごとに選択 |
 | **使用量** | アカウント、プロジェクト、モデル別のトークン数。入力、キャッシュ、出力、推論を分けて集計 |
 | **ログ** | 一つの操作を一件で記録：各手順、失敗した箇所、理由、解決ボタン。キー、パスワード、会話は記録しません |
+| **バックアップ** | 毎日の自動バックアップ、ページからの復元（PostgreSQL ではコマンド）、パスワードで保護したダウンロード。サブスクリプションのサインイン情報は含みません |
 | **チーム** | 一台のサーバーを複数人で共有：所有者、管理者、メンバー、閲覧者の役割、招待、プールとプロキシの共有、会社が購入した席の割り当て、月ごとの上限。会話とメンバー個人のアカウントは見えません |
 | **言語** | 英語と簡体字中国語 |
 
@@ -188,7 +189,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先にデータベースを `/data/backups/` へバックアップします。PostgreSQL の場合は、アップグレード前に `pg_dump` または `thingprism backup`（下記）でバックアップしてください。マイグレーションはすべて完了するか、何も変更しないかのどちらかです。途中で失敗したり電源が切れたりしてもデータベースは元のままで、理由と対処がログに出ます。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、公開したすべてのイメージからのアップグレードを SQLite と PostgreSQL で検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
+新しいバージョンの起動時にマイグレーションが実行されます。SQLite では先にデータベースを `/data/backups/` へバックアップします。0.0.x からの PostgreSQL も同様です。PostgreSQL の以降のアップグレードでは、事前に `pg_dump` または `thingprism backup`（下記）でバックアップしてください。マイグレーションはすべて完了するか、何も変更しないかのどちらかです。途中で失敗したり電源が切れたりしてもデータベースは元のままで、理由と対処がログに出ます。`docker run` で動かしている場合は、イメージを取得して同じボリュームでコンテナを作り直します。ダウングレードはサポートしていません。新しいバージョンや別ブランチのビルドがマイグレーションしたデータベースでは、サーバーは起動せず、どのビルドがマイグレーションしたかと最新のバックアップの場所をログに出して終了します。各リリースの前に、公開したすべてのイメージからのアップグレードを SQLite と PostgreSQL で検証しています。詳しくは[リリースと保守](docs/release-maintenance.md)を参照してください。
 
 **バックアップと復元**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` で、サーバーを止めずにデータベースと自動生成されたサービスキーを 1 つのファイルに書き出します（SQLite と PostgreSQL のどちらでも使え、互いに復元できます）。データのないインストールに復元するには、`docker compose stop thingprism` のあと `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz` を実行し、`docker compose up -d` で起動します。サブスクリプションのログインは含まれません。各コンピューターにしかないため、別の PC に移したら一度ログインし直してください。このファイルで保存済みのキーやパスワードを開けるため、大切に保管してください。詳しくは[リリースと保守](docs/release-maintenance.md)の「备份与恢复」を参照してください。
 
@@ -196,7 +197,7 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 [最新のリリース](https://github.com/mqttsnet/thingprism/releases/latest)からお使いのシステム向けのインストーラーをダウンロードしてください。macOS は `.dmg`（Apple シリコンまたは Intel）、Windows x64 は `-setup.exe` または `.msi`、Linux x64 と arm64 は `.deb`・`.rpm`・`.AppImage` です。ダウンロードしたファイルはリリースの `SHA256SUMS.txt` で検証できます。インストーラーにはまだコード署名がないため、初回はシステムに一度止められます。
 
-- **macOS**：ThingPrism を「アプリケーション」にドラッグして開きます。検証できないというメッセージが出たら「完了」を選び、「システム設定 → プライバシーとセキュリティ」で ThingPrism の横の「このまま開く」を選んでください。ターミナルで `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` を一度実行しても構いません。初回の起動は macOS がアプリを検査するため、最大 1 分ほどかかることがあります。
+- **macOS**：ThingPrism を「アプリケーション」にドラッグして開きます。検証できないというメッセージが出たら「完了」を選び、「システム設定 → プライバシーとセキュリティ」を下にスクロールして ThingPrism の横の「このまま開く」を選び、もう一度メッセージが出たら「開く」を選んでください。必要なのは最初の一度だけです。ターミナルで `xattr -dr com.apple.quarantine /Applications/ThingPrism.app` を一度実行しても構いません。初回の起動は macOS がアプリを検査するため、最大 1 分ほどかかることがあります。
 - **Windows**：SmartScreen の警告で「詳細情報 → 実行」を選んでください。
 - **Linux**：`.AppImage` には FUSE 2（Ubuntu 24.04 は `libfuse2t64`、Ubuntu 22.04 と Debian は `libfuse2`、Fedora は `fuse-libs`）と実行権限（`chmod +x`）が必要です。`.deb` と `.rpm` は必要なものを一緒にインストールします。
 

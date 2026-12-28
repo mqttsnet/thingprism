@@ -18,6 +18,7 @@ from thingprism.core.security import token_digest
 from thingprism.integrations.proxies import is_local
 from thingprism.modules.activity.schemas import ActivitySource, SourceEvent
 from thingprism.modules.audit import service as audit
+from thingprism.modules.identity import service as identity
 from thingprism.modules.pools import service as pools
 from thingprism.modules.usage import service as usage
 from thingprism.modules.workspace import service as workspace
@@ -61,6 +62,10 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
     check_place(session, row.workspace_id, client_ip)
+    if row.created_by is not None and not identity.is_active(session, row.created_by):
+        raise Refused(reason("gateway_person_disabled"), 403)
+    if pool_gone(row):
+        raise Refused(reason("gateway_pool_gone"), 403)
     return Caller(
         app_id=row.id,
         workspace_id=row.workspace_id,
@@ -72,6 +77,10 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         user_id=row.created_by,
         by_admin=_is_admin(session, row.workspace_id, row.created_by),
     )
+
+
+def pool_gone(row: GatewayApp) -> bool:
+    return row.pool_id is None and not row.every_key
 
 
 def _is_admin(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None) -> bool:
@@ -152,8 +161,10 @@ def used_this_month(row: GatewayApp, now: datetime) -> int:
 
 
 def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> None:
-    """Add an answer's tokens. The row is locked, since an application asks many things at once."""
-    row = session.get(GatewayApp, app_id, with_for_update=True, populate_existing=True)
+    """Add an answer's tokens. The row is locked, since an application asks many things at once. Not in
+    full: the request that was just written refers to it, which holds it a little already, and two that hold
+    it and want it whole would wait for each other for ever (PostgreSQL)."""
+    row = session.get(GatewayApp, app_id, with_for_update={"key_share": True}, populate_existing=True)
     if row is not None:
         row.used_tokens = used_this_month(row, now) + tokens
         row.used_month = month(now)
@@ -194,6 +205,7 @@ def out(row: GatewayApp) -> GatewayAppOut:
         icon=row.icon,
         key_hint=row.key_hint,
         pool_id=row.pool_id,
+        pool_gone=pool_gone(row),
         monthly_token_limit=row.monthly_token_limit,
         used_tokens=used_this_month(row, utcnow()),
         models=row.models,
@@ -213,6 +225,7 @@ def _new_key(row: GatewayApp) -> str:
 def create(session: Session, ctx: WorkspaceContext, data: GatewayAppIn) -> GatewayAppCreated:
     _check_pool(session, ctx, data.pool_id)
     row = GatewayApp(workspace_id=ctx.workspace_id, created_by=ctx.user.id, **_values(data.model_dump()))
+    row.every_key = data.pool_id is None
     key = _new_key(row)
     session.add(row)
     session.flush()
@@ -227,6 +240,7 @@ def update(
     sent = data.model_dump(exclude_unset=True)
     if "pool_id" in sent:
         _check_pool(session, ctx, data.pool_id)
+        row.every_key = data.pool_id is None
     for name, value in _values(sent).items():
         if value is not None or name in ("pool_id", "monthly_token_limit", "models"):
             setattr(row, name, value)
@@ -309,6 +323,13 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
         lambda c: (c.workspace_id, c.user_id) == (workspace_id, user_id),
         reason("gateway_member_removed"),
     )
+
+
+@identity.on_disabled
+def _person_disabled(session: Session, user_id: uuid.UUID) -> None:
+    """Their applications are refused from now on (``authenticate``) and are as before when the person is
+    let in again. What is being answered at this moment ends."""
+    REQUESTS.stop_after_commit(session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"))
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

@@ -28,7 +28,8 @@ const titleOf = ({ hour, tokens, state }: Hour) =>
 .bars {
   display: flex;
   align-items: stretch;
-  height: 64px;
+  flex: 1;
+  min-height: 64px;
   border-bottom: 1px solid var(--tp-border);
 }
 

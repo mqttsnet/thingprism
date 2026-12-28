@@ -7,6 +7,7 @@ import { useSession } from '@/app/auth/session'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { dayText } from '@/shared/lib/time'
+import { inDesktopApp } from '@/shared/native/desktop'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import { confirm } from '@/shared/ui/dialogs'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
@@ -14,8 +15,10 @@ import Pager from '@/shared/ui/Pager.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
+import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { ACTIVITY_PAGE, useActivityLog, useSecurityApi, useSignedIn, useTwoStep } from '../api'
+import AppStartSheet from '../components/AppStartSheet.vue'
 import DeviceList from '../components/DeviceList.vue'
 import PasswordSheet from '../components/PasswordSheet.vue'
 import TwoStepSheet, { type TwoStepTask } from '../components/TwoStepSheet.vue'
@@ -43,6 +46,12 @@ const session = useSession()
 const hasPassword = computed(() => session.user?.has_password !== false)
 const others = computed(() => (devices.data.value ?? []).filter((d) => !d.current).length)
 
+const stopping = ref(false)
+async function askAtStart(asks: boolean) {
+  if (!asks) stopping.value = true
+  else if (await attempt(api.askAtStart(true), t('common.failed'))) await session.load()
+}
+
 async function signOutOthers() {
   const sure = await confirm({ title: t('account.devices.othersTitle'), description: t('account.devices.othersText', { count: others.value }), action: t('me.signOut') })
   if (sure && (await attempt(api.signOutOthers(), t('common.failed')))) toastDone(t('account.devices.othersEnded'))
@@ -62,6 +71,9 @@ onMounted(() => route.hash && document.querySelector(route.hash)?.scrollIntoView
       data-testid="password-card"
     >
       <UiButton data-testid="change-password" @click="changing = true">{{ t(hasPassword ? 'me.password' : 'account.password.first') }}</UiButton>
+    </SettingRow>
+    <SettingRow v-if="hasPassword && inDesktopApp()" icon="lock" :title="t('account.appStart.title')" :description="t('account.appStart.about')">
+      <UiSwitch :model-value="session.user?.app_asks ?? true" :label="t('account.appStart.title')" @update:model-value="askAtStart" />
     </SettingRow>
     <SettingRow v-if="hasPassword" id="two-step" icon="lock" :title="t(state?.enabled ? 'account.twoStep.on' : 'account.twoStep.off')" data-testid="mfa-card">
       <template #description>
@@ -89,6 +101,7 @@ onMounted(() => route.hash && document.querySelector(route.hash)?.scrollIntoView
     </DrawerSection>
   </div>
   <PasswordSheet v-model:open="changing" />
+  <AppStartSheet v-model:open="stopping" />
   <TwoStepSheet v-model:task="task" />
 </template>
 

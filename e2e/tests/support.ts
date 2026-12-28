@@ -30,6 +30,9 @@ export interface Person extends User {
 interface PerTest {
   /** Somebody new with an empty workspace of their own, already signed in on `page`. */
   owner: Person
+  /** `desk` as the owner's own computer, connected to their workspace: official tools run there. Only a
+   * super admin may start anything on the server's own computer. */
+  computer: { id: string; tools: OfficialTools }
   /** A user nobody has signed in as. */
   newUser: (name?: string) => Promise<User>
 }
@@ -83,6 +86,11 @@ export const test = base.extend<PerTest, PerWorker>({
     },
     { scope: 'worker' },
   ],
+  computer: async ({ owner, desk }, use) => {
+    const id = await desk.connect(owner)
+    await use({ id, tools: desk.tools })
+    await owner.api.call('DELETE', `/workspaces/${owner.workspace}/devices/${id}`).catch(() => undefined)
+  },
   newUser: async ({ admin }, use) => {
     await use(async (name = 'E2E 用户') => {
       const user = { email: `user-${randomBytes(4).toString('hex')}@e2e.test`, name, password: 'e2e-user-pass-1' }

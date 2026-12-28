@@ -82,6 +82,9 @@ class Mailer:
             except mail.MailError as exc:
                 error = exc
                 log.warning("mail %s not sent: %s %s", mail_id, exc.code, exc.detail)
+            except Exception:  # one that cannot be written must not keep the others from leaving
+                error = mail.MailError("send_failed")
+                log.exception("mail %s not sent", mail_id)
             with self._factory() as session:
                 service.finish(session, mail_id, error, utcnow())
                 session.commit()

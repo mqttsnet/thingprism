@@ -102,7 +102,7 @@ docker compose pull && docker compose up -d
 
 然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
 
-- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。团队模式（PostgreSQL）的服务不自动备份，升级前用 `pg_dump` 或 `thingprism backup` 备份（见「备份与恢复」）。
+- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。团队模式（PostgreSQL）从 0.0.x 升级时也自动备份，写成 `/data/backups/<时间>-<旧 schema>.tar.gz`（`backup.before_upgrade`），因为那次升级会清除内容；以后的升级不自动备份，请先用 `pg_dump` 或 `thingprism backup`（见「备份与恢复」）。备份写不进去（磁盘满、文件夹不可写）时不升级：服务说明原因，以退出码 3 停止，数据库没有变。
 - **迁移是一个整体。** 所有待执行的迁移在一个事务里完成。中途失败、被强制结束或断电，数据库都和升级前一样：服务输出原因、该怎么做和备份的位置，以退出码 3 停止；原因消除后再启动，会从头执行。旧版本也仍能直接打开它。
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
 - **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
@@ -120,7 +120,9 @@ docker compose pull && docker compose up -d
 
 ### 备份与恢复
 
-`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
+超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复只支持 SQLite：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据移到 `backups/before-restore-<时间>/`，所有人要重新登录。没有设置自动重启的容器要手动启动。
+
+命令行做同样的备份。`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
 
 - **包括**：数据库的全部表，从同一时刻的快照读出（SQLite 先用备份 API 复制一份，PostgreSQL 用可重复读的只读事务）；服务在数据目录里生成的服务密钥（`/data/secret-key`）。
 - **不包括**：订阅账号的登录。登录由官方程序保存在各台电脑上、每个账号自己的目录里，只有一份；复制出去再各自续期，两边都会退出。换电脑后在「账号」里重新登录一次。通过 `THINGPRISM_SECRET_KEY` 或 `THINGPRISM_SECRET_KEY_FILE` 提供的密钥（和部署配置一起保管）、迁移前的自动备份和日志也不在里面。
@@ -150,9 +152,18 @@ docker compose up -d
 - **先停服务。** 服务运行时持有数据目录里的 `server.lock`，恢复会拒绝执行；恢复期间启动的服务会等它结束。Windows 上没有这把锁，桌面版要先退出应用。
 - **先核对再动手。** 备份的格式、来自哪个版本、结构版本这个程序认不认识（比它新或来自别的开发分支的备份会被拒绝，并说明用哪个版本恢复）、服务密钥对不对，都在写入任何东西之前检查。
 - **读完再替换。** 先按备份时的结构版本建表，载入全部数据，核对每张表的行数，之后才替换：SQLite 写进旁边的新文件，最后改名；PostgreSQL 在一个事务里完成。备份文件不完整（没下载完、被截断）时什么都不改。之后像普通升级一样迁移到当前版本，所以 0.1 起的备份可以直接恢复到更新的版本。0.0.x 的备份里是内容发布平台的数据，用做备份的那个版本恢复。
-- **已有数据时。** 个人模式（SQLite）加 `--replace`：现有的数据库先挪到 `backups/before-restore-<时间>/`，不删除。PostgreSQL 上只恢复到没有数据的数据库：新建一个，把 `THINGPRISM_DATABASE_URL` 指向它。
+- **已有数据时。** 个人模式（SQLite）加 `--replace`：现有的数据库先挪到 `backups/before-restore-<时间>/`，不删除。PostgreSQL 也一样，现有的数据先备份成 `backups/before-restore-<时间>.tar.gz`，再在一个事务里换掉；只动 ThingPrism 自己的表。
+- **回到旧版本。** 加 `--no-upgrade`：数据库停在备份时的结构，给做出它的那个版本用。不加的话恢复之后像平常一样升级到当前版本。
+- **恢复后所有人要重新登录**，命令行和页面上都是：备份里的登录会话不带回来，否则之后退出过的会话会重新有效。
 - **服务密钥。** 备份带着密钥、部署又没有另外配置时，密钥恢复到 `/data/secret-key`。配置了密钥（环境变量或密钥文件）时，它必须和备份时的一致，否则拒绝恢复并说明原因。确实要换密钥恢复时加 `--ignore-secret-key`：之后 API Key、代理和邮件密码要重新填写，两步验证要重新开启（恢复码仍可用），其他数据不受影响。
 - **桌面版。** 退出应用，用安装包里的服务程序执行同样的命令（macOS 是 `ThingPrism.app/Contents/MacOS/thingprism-server`），`THINGPRISM_DATA_DIR` 设为应用的数据目录（见 [apps/desktop/README.md](../apps/desktop/README.md)）。
+
+**设置 → 备份**（超级管理员，`modules/backups`）是同一份备份的页面：
+
+- **每天一份。** 默认开启：服务器时间 03:30，那时没开着就在之后第一次启动时，写到数据目录的 `backups/daily/`，保留 14 天；迁移前的自动备份也列出来，不算在内。写之前先看磁盘有没有数据库三倍大的空间；写完从头读到尾，读得通才算数，之后才删旧的。没成功时页面写明原因。
+- **下载的文件是锁着的**：`.tpb`，用下载时设的密码加密（Argon2id、AES-256-GCM），下载和恢复前都要再输一次自己的密码。`thingprism restore` 不认这种文件，在页面上「从文件恢复」。
+- **恢复要重启服务。** 页面核对备份后写下 `restore.json`，服务以退出码 86 结束，下次启动时在打开数据库之前恢复（`restarting.py`）。桌面版看到 86 会自己再启动；Docker 靠重启策略（compose 和 README 里的命令都有 `restart: unless-stopped`），没有重启策略或手动运行的，要自己再启动一次。中途被结束会在下次启动时重来，两次都没完成就放回原来的数据。
+- PostgreSQL 上页面只备份，恢复用上面的命令。
 
 ### 更新检查与提醒
 
@@ -188,7 +199,7 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 发现待执行的迁移时，服务在开始接受请求之前依次做：
 
-1. 备份：SQLite 用备份 API 写到 `/data/backups/<时间>-<schema>.sqlite3`；PostgreSQL 由部署者事先用 `pg_dump` 备份。
+1. 备份：SQLite 用备份 API 写到 `/data/backups/<时间>-<schema>.sqlite3`；PostgreSQL 从 0.0.x 升级时写成 `/data/backups/<时间>-<schema>.tar.gz`，其他升级由部署者事先用 `pg_dump` 备份。
 2. 在一个事务里执行全部 Alembic 迁移（只向前），SQLite 之后检查外键。
 3. 记录执行过的迁移和版本，然后才启动。
 
@@ -206,7 +217,15 @@ A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3
 
 **从 0.0.x 升级到 0.1。** 0.0.x 是另一个产品（内容创作与发布）。升级到 0.1 时，迁移 0025 保留用户和登录方式、工作区、成员、邀请和邮件服务器设置（「运营」和「编辑」变成「成员」），清除其余内容：作品、素材、平台账号、发布记录、模型配置、AI 任务，以及和它们有关的通知、操作记录和访问令牌。清除之前照例备份数据库。
 
-- 要取回原来的内容，用备份恢复到 0.0.9：停止服务，把 `/data/backups/<时间>-0023.sqlite3` 复制成 `/data/thingprism.db`（删掉旁边的 `thingprism.db-wal` 和 `thingprism.db-shm`），用 `mqttsnet/thingprism:0.0.9` 启动。PostgreSQL 用升级前的 `pg_dump` 恢复。升级演练每次都会这样走一遍。
+- 要取回原来的内容，用备份恢复到 0.0.9：停止服务，把 `/data/backups/<时间>-0023.sqlite3` 复制成 `/data/thingprism.db`（删掉旁边的 `thingprism.db-wal` 和 `thingprism.db-shm`），用 `mqttsnet/thingprism:0.0.9` 启动。PostgreSQL 停止服务以后执行：
+
+  ```bash
+  docker compose -f compose.team.yaml run --rm thingprism \
+    thingprism restore --replace --no-upgrade /data/backups/<时间>-0023.tar.gz
+  THINGPRISM_IMAGE=mqttsnet/thingprism:0.0.9 docker compose -f compose.team.yaml up -d
+  ```
+
+  两种都要把镜像固定在 0.0.9，否则下一次更新又会升上来。升级演练每次都会这样走一遍。
 - 素材文件（`/data/blobs/`）和平台账号的浏览器资料（`/data/environments/`，含登录状态）不会被删除，恢复到 0.0.9 要用到它们。确定不再需要后可以手动删除这两个目录。
 
 **登录预览版的数据库。** 2026 年 12 月曾有一版 0.0.1 镜像（修订 9a21c910）只带了第三方登录和注册，它把自己的两个迁移编为 0004、0005，与主线的 0004、0005 同号不同义。主线把它们改为 0012、0013。服务启动迁移时，修订号是 0004 或 0005 且已有 `user_identities` 表的数据库就是那一版建的：先退回 0003，再补上主线的 0004–0011；0012、0013 发现表已存在就跳过（`core/migrate.py` 的 `_adopt_sign_in_preview`，`server/tests/test_system.py` 覆盖两种修订）。
@@ -223,7 +242,7 @@ A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3
 ### 回退
 
 - 数据兼容时（未执行迁移，或迁移声明了向后兼容），直接换回旧镜像 digest。
-- 迁移改变了旧版无法读取的数据时，换回旧镜像并恢复升级前的备份：SQLite 用 `/data/backups/` 里最近的一份替换 `/data/thingprism.db`（连同 `-wal`、`-shm` 一起删掉再复制），PostgreSQL 用 `pg_dump` 的文件恢复到空的数据库。升级之后写入的数据不在备份里。
+- 迁移改变了旧版无法读取的数据时，换回旧镜像并恢复升级前的备份：SQLite 用 `/data/backups/` 里最近的一份替换 `/data/thingprism.db`（连同 `-wal`、`-shm` 一起删掉再复制），PostgreSQL 用 `pg_dump` 的文件恢复到空的数据库，或者用 `thingprism restore --replace --no-upgrade` 恢复自动备份。升级之后写入的数据不在备份里。
 - 启动时遇到超出读取能力的 schema，服务拒绝启动，并给出上次迁移它的版本和最新的备份位置（见「启动时的 schema 检查」）。
 
 ### 日常迭代

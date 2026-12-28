@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
+import NeedsComputer from '@/features/devices/components/NeedsComputer.vue'
+import { useConnectFlow } from '@/features/devices/connectFlow'
+import { useComputers } from '@/features/devices/useComputers'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
@@ -24,6 +27,10 @@ const windows = useInstances()
 const now = useNow()
 const form = useWindowForm()
 const actions = useWindowActions()
+const connect = useConnectFlow()
+const { lacks } = useComputers('run')
+/** Somebody who has not connected a computer yet: that comes before a window. */
+const starts = computed(() => canEdit.value && lacks.value === 'computer')
 
 const list = computed(() => (windows.data.value ?? []).filter(isWorthShowing))
 const mine = computed(() => list.value.filter((w) => w.mine))
@@ -43,20 +50,25 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
     />
     <template v-if="canEdit">
       <UiButton v-if="mine.some(isLive)" icon="stop" @click="actions.stopAll">{{ t('windows.stopAll') }}</UiButton>
-      <UiButton kind="primary" icon="plus" @click="form.create()">{{ t('windows.create') }}</UiButton>
+      <UiButton v-if="!starts" kind="primary" icon="plus" @click="form.create()">{{ t('windows.create') }}</UiButton>
     </template>
   </PageHead>
   <ConversationTable v-if="tab === 'history'" :now="now" :editable="canEdit" />
   <AsyncState v-else :query="windows" :what="t('windows.window')">
-    <EmptyState v-if="list.length === 0" icon="run" :title="t('windows.emptyTitle')" :description="t('windows.createHint')" />
-    <div v-else class="tp-scroll tp-table-box list">
+    <NeedsComputer v-if="starts && list.length" class="needs" />
+    <EmptyState v-if="list.length === 0 && starts" icon="pc" :title="t('devices.connect.title')" :description="t('devices.connect.hint')">
+      <UiButton kind="primary" icon="plus" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
+    </EmptyState>
+    <EmptyState v-else-if="list.length === 0" icon="run" :title="t('windows.emptyTitle')" :description="t('windows.createHint')" />
+    <div v-else class="tp-scroll tp-table-box">
       <WindowTable :windows="list" :now="now" :editable="canEdit" @edit="form.edit" />
     </div>
   </AsyncState>
 </template>
 
 <style scoped>
-.list {
-  margin-top: 10px;
+.needs {
+  flex: none;
+  margin-bottom: 10px;
 }
 </style>

@@ -13,7 +13,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account, LoginMethod } from '../../api'
 import { methodOf, METHOD_ICONS, otherMethods, type SignInForm } from '../../signInForm'
-import type { Provider, VendorInfo } from '../../vendors'
+import { ignoresProxy, ignoresProxyText, type Provider, type VendorInfo } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
 import EnvironmentLine from './EnvironmentLine.vue'
 import UseChoice from './UseChoice.vue'
@@ -44,9 +44,19 @@ const { ready, lacks } = useComputers('manage')
 
 const isKey = computed(() => props.provider.kind === 'api')
 const method = computed({ get: () => methodOf(form.value, props.provider), set: (value: LoginMethod) => (form.value.method = value) })
+/** Asked only when there is a choice; the server takes this computer otherwise. */
+const computers = computed(() => (isKey.value ? [] : ready.value))
+const chosenComputer = computed(() => computers.value.find((d) => d.id === form.value.deviceId) ?? computers.value[0])
+const device = computed({
+  get: () => chosenComputer.value?.id ?? '',
+  set: (id) => {
+    form.value.deviceId = id
+    if (form.value.method === 'existing' && !chosenComputer.value?.own) form.value.method = ''
+  },
+})
 const byBrowser = computed(() => props.provider.login_methods.includes('browser'))
 const others = computed(() =>
-  otherMethods(props.provider, props.seat).map((value) => ({
+  otherMethods(props.provider, { seat: props.seat, own: chosenComputer.value?.own ?? true }).map((value) => ({
     value,
     label: t(`signIn.method.${value}.label`),
     hint: t(`signIn.method.${value}.hint`),
@@ -70,9 +80,8 @@ const proxy = computed(() => {
   const id = props.account ? props.account.proxy_id : form.value.proxyId
   return id ? proxies.byId.value.get(id) : undefined
 })
-/** Asked only when there is a choice; the server takes this computer otherwise. */
-const computers = computed(() => (isKey.value ? [] : ready.value))
-const device = computed({ get: () => form.value.deviceId || (computers.value[0]?.id ?? ''), set: (id) => (form.value.deviceId = id) })
+/** The tool of this account that would not keep to the proxy. */
+const deaf = computed(() => [props.provider, form.value.uses.work ? props.vendor?.work : undefined].find(ignoresProxy))
 </script>
 
 <template>
@@ -85,6 +94,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
       <SelectField v-model="form.proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
     </div>
     <EnvironmentLine v-if="!isKey" :proxy="proxy" />
+    <p v-if="proxy && deaf" class="tp-sub tp-warn hint">{{ ignoresProxyText(deaf) }}</p>
     <SelectField v-if="isKey" v-model="form.poolId" :label="t('signIn.pool')" :options="poolOptions" />
   </template>
   <UseChoice v-if="!account && !seat && !isKey && vendor?.work && vendor.chat" v-model="form.uses" :vendor="vendor" />
@@ -99,7 +109,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
   <UiButton v-if="byBrowser && others.length" kind="link" :icon="opened ? 'down' : 'next'" :aria-expanded="opened" class="more" @click="opened = !opened">
     {{ t('signIn.others') }}
   </UiButton>
-  <RadioList v-if="showOthers" v-model="method" :options="others" :label="t('signIn.how')" :hide-label="byBrowser" />
+  <RadioList v-if="showOthers" v-model="method" :options="others" :label="t(byBrowser ? 'signIn.others' : 'signIn.how')" :hide-label="byBrowser" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
 
   <TextField
@@ -120,7 +130,7 @@ const device = computed({ get: () => form.value.deviceId || (computers.value[0]?
     mono
     reveal
   />
-  <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'signIn.connectFirst' : 'signIn.noComputer') }}</p>
+  <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'devices.connect.first' : 'signIn.noComputer') }}</p>
 </template>
 
 <style scoped>

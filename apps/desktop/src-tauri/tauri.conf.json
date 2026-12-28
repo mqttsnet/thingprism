@@ -19,7 +19,8 @@
         "minWidth": 960,
         "minHeight": 640,
         "center": true,
-        "backgroundThrottling": "disabled"
+        "backgroundThrottling": "disabled",
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -44,7 +45,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/thingprism-server"],
+    "resources": {
+      "binaries/server/": "server/"
+    },
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-",
@@ -52,7 +55,8 @@
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "linux": {

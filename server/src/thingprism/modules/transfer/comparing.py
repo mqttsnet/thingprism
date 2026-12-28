@@ -140,8 +140,17 @@ def _login(opened: Opened, login: Login) -> TransferLogin:
         use=found.descriptor.use if found else None,
         email=login.email,
         plan=login.plan,
-        sign_in="carried" if opened.carried(login, utcnow()) else "key" if login.api_key else "needed",
+        sign_in=_sign_in(opened, login),
     )
+
+
+def _sign_in(opened: Opened, login: Login) -> Literal["carried", "key", "needed", "used"]:
+    now = utcnow()
+    if opened.carried(login, now):
+        return "carried"
+    if login.api_key:
+        return "key"
+    return "used" if opened.used(login, now) else "needed"
 
 
 def _region(account: Account, exit: ProxyExit | None, seen: Seen) -> tuple[str | None, str | None]:
@@ -196,8 +205,8 @@ def plan(
             ways[key] = _own(by_key[key])
     else:
         way = _here(session, ctx, box, data.proxy)
-    local = devices.local(session, ctx.workspace_id) if data.device_id is None else None
-    device_id = local.id if local is not None else data.device_id
+    usual = devices.usual(session, ctx) if data.device_id is None else None
+    device_id = usual.id if usual is not None else data.device_id
     seen = environment.seen(session, ctx.workspace_id, device_id, None)
     return Plan(chosen, ways, way, by_key, Seen.model_validate(seen))
 

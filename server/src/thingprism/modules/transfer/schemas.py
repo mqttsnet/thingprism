@@ -19,13 +19,12 @@ class TransferExport(BaseModel):
     """Any login of an account stands for the whole account."""
     password: SecretStr = Field(max_length=1024)
     """Locks the file. Nobody can open it without."""
+    my_password: SecretStr = Field(max_length=256)
+    """The member's own password: keys, proxy passwords and sign-ins leave only when they are really there."""
 
 
 class TransferMove(TransferExport):
     """As an export, and the sign-ins go along: afterwards this computer has none of them."""
-
-    my_password: SecretStr = Field(max_length=256)
-    """The member's own password: a sign-in leaves only when its owner is really there."""
 
 
 class MoveItemOut(BaseModel):
@@ -35,6 +34,8 @@ class MoveItemOut(BaseModel):
     state: Literal["waiting", "packed", "failed"]
     """``failed``: it stays where it is, and is signed in once over there."""
     reason: Reason | None
+    taken: bool
+    """It works on another computer of this server already."""
 
 
 class MoveOut(BaseModel):
@@ -44,11 +45,11 @@ class MoveOut(BaseModel):
     started_at: datetime
     use_until: datetime
     """The other computer takes the sign-ins in until then."""
-    kept_until: datetime
-    """From ``use_until`` to then they can return; afterwards what was set aside here is deleted."""
     may_come_back: bool
-    """The sign-ins can return to where they were."""
+    """The sign-ins can return to where they were: before the file was fetched, and once it is too old."""
     items: list[MoveItemOut]
+    computer_off: bool
+    """The computer the sign-ins are on is not connected. What was decided happens once it is."""
     trace_id: str | None
 
 
@@ -66,7 +67,8 @@ class TransferLogin(BaseModel):
     """``None``: this version does not know the provider."""
     email: str | None
     plan: str | None
-    sign_in: Literal["carried", "key", "needed"]
+    sign_in: Literal["carried", "key", "needed", "used"]
+    """``used``: it came along, and this server has taken it in before."""
     """``carried``: works at once. ``key``: its API key comes along. ``needed``: sign in once here."""
 
 

@@ -42,7 +42,7 @@ register_reasons(
         # Why an account cannot be used.
         "account_paused": ("已停用", "Paused"),
         "member_paused": ("这个号池暂停使用它", "Paused in this pool"),
-        "cooling_down": ("冷却中", "Resting"),
+        "cooling_down": ("过一会儿再用", "Resting"),
         "used_up": ("用完了", "Used up"),
         "low_five_hour": (
             "5 小时额度剩 {left}%，低于 {limit}%",
@@ -73,7 +73,7 @@ register_reasons(
         "its_turn": ("轮到它了", "Its turn"),
         "backup_used": ("主力都不够了，用备用的", "The main accounts are not enough, so a backup is used"),
         "quota_unknown_used": ("额度还没读到，先用它", "Its quota is not known yet; it is used for now"),
-        "least_low": ("都低于门槛，它剩得最多", "All are below their limits; it has the most left"),
+        "least_low": ("都快用完了，它剩得最多", "All are running low; it has the most left"),
         # Why none is.
         "pool_empty": ("号池里还没有账号", "There is no account in the pool"),
         "pinned_missing": ("固定的账号不在号池里了", "The pinned account is no longer in the pool"),

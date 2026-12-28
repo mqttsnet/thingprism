@@ -22,6 +22,7 @@ import { useDevices } from '../api'
 import { may } from '../rights'
 import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
+import DeviceAccounts from './DeviceAccounts.vue'
 
 /** One computer: what the team may do on it, and which tools it has. */
 const id = defineModel<string | null>('id', { required: true })
@@ -36,7 +37,7 @@ const device = useLast(() => current.value)
 
 const RIGHTS = ['view', 'run', 'manage'] as const
 /** Only its owner decides about it. */
-const mine = computed(() => canEdit.value && (device.value?.mine ?? false))
+const mine = computed(() => canEdit.value && (device.value?.own ?? false))
 const manageable = computed(() => canEdit.value && !!device.value && may(device.value, 'manage'))
 /** Another version, or a clock that is wrong. */
 const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
@@ -58,9 +59,11 @@ function disconnect() {
     <template v-if="device">
       <p v-for="fault in faults" :key="fault" class="tp-sub tp-warn note">{{ fault }}</p>
       <DeviceWindows :device="device" :editable="canEdit" />
+      <DeviceAccounts :device-id="device.id" />
 
-      <DrawerSection v-if="mine" :title="t('nav.team')">
-        <SettingRow :title="t('devices.shared')" :description="t('devices.sharedHint')" dense>
+      <!-- The computer the server runs on holds what belongs to everybody; it is never lent. -->
+      <DrawerSection v-if="mine && device.kind !== 'embedded'" :title="t('nav.team')">
+        <SettingRow :title="t('devices.shared')" :description="t(device.access === 'workspace' ? 'devices.sharedMeans' : 'devices.sharedHint')" dense>
           <UiSwitch :model-value="device.access === 'workspace'" :label="t('devices.shared')" @update:model-value="(on) => device && actions.share(device, on)" />
         </SettingRow>
         <template v-if="device.access === 'workspace'">

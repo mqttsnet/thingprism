@@ -178,10 +178,19 @@ class Opened:
 
     content: Content
     parts: list[bytes] = dataclass_field(repr=False)
+    taken: set[bytes] = dataclass_field(default_factory=set, repr=False)
+    """The parts this server has taken in already."""
 
     def carried(self, login: Login, now: datetime) -> bytes | None:
         """The login's sign-in, still sealed. ``None``: it did not come along, or came too late: by now it
-        may be back on its computer, and it must not be in two places."""
+        may be back on its computer, and it must not be in two places. Neither may it be taken in twice."""
+        part = self._part(login, now)
+        return None if part in self.taken else part
+
+    def used(self, login: Login, now: datetime) -> bool:
+        return self._part(login, now) in self.taken
+
+    def _part(self, login: Login, now: datetime) -> bytes | None:
         until = self.content.made.sign_ins_until
         if login.sign_in is None or until is None or until <= now:
             return None

@@ -104,7 +104,7 @@ const lines = computed<Line[]>(() => {
       item: 'sign_in',
       before: t(keyOnly ? 'transfer.check.withKey' : 'transfer.check.signedIn'),
       here: t(`transfer.signIn.${signIn}`),
-      verdict: signIn === 'needed' || signIn === 'some' ? 'none' : 'same',
+      verdict: signIn === 'carried' || signIn === 'key' ? 'same' : 'none',
     },
   ]
 })

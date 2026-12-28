@@ -82,6 +82,13 @@ def test_a_window_waits_for_approval(hub: Hub) -> None:
     assert hub.call("GET", "/todo") == []
 
 
+def test_a_window_elsewhere_is_approved_from_here_when_its_screen_can_be_seen(hub: Hub) -> None:
+    there = hub.computer("公司 Mac", embedded=False)
+    window(hub, there, "桌面版")
+    window(hub, there, "命令行", screen=True, state_since=utcnow() + timedelta(minutes=1))
+    assert [item["action"] for item in hub.call("GET", "/todo")] == ["look", "approve"]
+
+
 def test_other_peoples_computers_are_not_told_about(hub: Hub) -> None:
     add_member(hub.app, hub.workspace_id, "member@example.com", "member")
     members = hub.call("GET", "/members")
@@ -200,8 +207,10 @@ def test_a_sign_in_that_was_moved_waits_for_its_owner(hub: Hub) -> None:
             return row.id
 
     one = move("away", first)
-    move("ready", first)  # the file was not fetched yet
-    [item] = hub.call("GET", "/todo")
+    waiting = move("ready", first)  # the file was not fetched yet
+    item, still = hub.call("GET", "/todo")
+    assert still["title"]["text"] == "「账号 0」的登录收好了，还没有搬走" and still["action"] == "finish_move"
+    assert still["detail"]["code"] == "todo_moving_ends" and still["refs"]["move_id"] == str(waiting)
     assert item["title"]["text"] == "「账号 0」的登录搬走了，那边能用了吗" and item["action"] == "finish_move"
     assert item["detail"]["code"] == "todo_moved_until" and item["refs"]["move_id"] == str(one)
     move("away", first, second, until=timedelta(hours=-1))
@@ -251,3 +260,28 @@ def test_only_what_the_person_can_do_something_about(hub: Hub) -> None:
         login_as(hub.client, f"{role}@example.com")
         assert len(hub.call("GET", "/todo")) == count
     login_owner(hub.client)
+
+
+def test_a_seat_waits_until_somebody_says_it_was_removed_at_the_vendor(hub: Hub) -> None:
+    add_member(hub.app, hub.workspace_id, "member@example.com", "member")
+    [member] = [m for m in hub.call("GET", "/members") if m["email"] == "member@example.com"]
+    seat = hub.call("POST", "/team/seats", status=201, json={"provider": TOOL, "name": "Team", "places": 3})
+    given = {"kind": "seat", "target_id": seat["id"], "user_id": member["user_id"], "shared": True}
+    hub.call("PUT", "/team/shares", status=204, json=given)
+    assert hub.call("GET", "/todo") == []
+    hub.call("DELETE", f"/members/{member['user_id']}")
+
+    [item] = hub.call("GET", "/todo")
+
+    assert item["title"]["code"] == "todo_seat" and "OpenAI" in item["title"]["text"]
+    assert item["detail"]["params"] == {"email": "member@example.com"}
+    assert (item["kind"], item["action"]) == ("seat", "done") and item["url"].startswith("https://")
+    removal = item["refs"]["removal_id"]
+    assert item["id"] == f"seat:{removal}"
+    add_member(hub.app, hub.workspace_id, "admin@example.com", "admin")
+    add_member(hub.app, hub.workspace_id, "other@example.com", "member")
+    login_as(hub.client, "other@example.com")
+    assert hub.call("GET", "/todo") == [], "not a matter for somebody who does not look after the team"
+    login_as(hub.client, "admin@example.com")
+    hub.call("POST", f"/team/seats/removed/{removal}", status=204)
+    assert hub.call("GET", "/todo") == []

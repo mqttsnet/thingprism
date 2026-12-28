@@ -4,7 +4,8 @@ Before touching a database, ``upgrade`` checks that this build knows it: its rev
 this build's migrations, and every migration recorded in it must be the one this build has under that
 number, file for file. A database from another line of development or a newer build is refused with a
 message that says what to do, before anything is written or backed up. SQLite is backed up before it
-is upgraded; an unchanged database is not backed up twice.
+is upgraded; an unchanged database is not backed up twice. For PostgreSQL the caller brings what writes
+the copy (``thingprism.backup.before_upgrade``).
 
 Which migration each revision was is recorded in ``thingprism_migrations`` (revision, file name, the
 file's SHA-256, the build that recorded it). Alembic itself keeps only the current revision number,
@@ -15,6 +16,7 @@ import contextlib
 import hashlib
 import logging
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -91,8 +93,15 @@ def _migration(script: Script) -> Migration:
     return Migration(path.stem, hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
 
 
-def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None = None) -> str | None:
-    """Upgrade to head. Returns the path of the backup taken (SQLite) before upgrading, if any.
+Dump = Callable[[Engine, str], Path | None]
+"""Copies the database, which is at this revision, and says where to; ``None``: there is no need."""
+
+
+def upgrade(
+    engine: Engine, backup_dir: Path | None = None, *, build: str | None = None, dump: Dump | None = None
+) -> str | None:
+    """Upgrade to head. Returns the path of the backup taken before upgrading, if any: SQLite into
+    ``backup_dir``, any other database by ``dump``. Without the backup there is no upgrade.
 
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
     cannot read the database can say which image migrated it. All migrations are one transaction: when
@@ -112,9 +121,10 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
             with engine.begin() as connection:
                 _record(connection, scripts, ours, recorded, build)
         return None
-    backup: str | None = None
-    if current is not None and engine.dialect.name == "sqlite" and backup_dir is not None:
-        backup = str(_backup_sqlite(url, backup_dir, current))
+    try:
+        backup = _back_up(engine, url, current, backup_dir, dump)
+    except Exception as exc:
+        raise MigrationFailed(_no_backup(exc, current, head, recorded, backup_dir)) from exc
     log.info("Migrating schema %s -> %s", current or "(empty)", head)
     with engine.connect() as connection:
         sqlite = connection.dialect.name == "sqlite"
@@ -151,6 +161,45 @@ def upgrade(engine: Engine, backup_dir: Path | None = None, *, build: str | None
     return backup
 
 
+def _back_up(
+    engine: Engine, url: str, current: str | None, backup_dir: Path | None, dump: Dump | None
+) -> str | None:
+    if current is None:
+        return None
+    if engine.dialect.name == "sqlite":
+        return str(_backup_sqlite(url, backup_dir, current)) if backup_dir is not None else None
+    copy = dump(engine, current) if dump is not None else None
+    if copy is None:
+        return None
+    log.info("Database backed up before the upgrade: %s", copy)
+    return str(copy)
+
+
+def _no_backup(
+    exc: Exception,
+    current: str | None,
+    head: str | None,
+    recorded: dict[str, _Applied],
+    backup_dir: Path | None,
+) -> str:
+    cause = str(exc).strip().splitlines()
+    where = f" ({backup_dir})" if backup_dir is not None else ""
+    return "\n".join(
+        [
+            f"The database could not be backed up, so it is not upgraded from schema {current} to {head}: "
+            f"{cause[0] if cause else type(exc).__name__}",
+            "Nothing was changed. ThingPrism is not starting. Either:",
+            f"  - make room for the backup and its folder writable{where}, and start it again; or",
+            f"  - go on with {_before(recorded)}, which still reads the database.",
+        ]
+    )
+
+
+def _before(recorded: dict[str, _Applied]) -> str:
+    last = recorded[max(recorded)].by if recorded else None
+    return f"ThingPrism {last}" if last else "the version you had before"
+
+
 def _failure(
     exc: Exception, current: str | None, head: str | None, recorded: dict[str, _Applied], backup: str | None
 ) -> str:
@@ -161,9 +210,7 @@ def _failure(
         "The database is as it was before. ThingPrism is not starting. Either:",
         "  - remove the cause, such as a full disk, and start it again; or",
     ]
-    last = recorded[max(recorded)].by if recorded else None
-    known = f"ThingPrism {last}" if last else "the version you had before"
-    lines.append(f"  - go on with {known}, which still reads it.")
+    lines.append(f"  - go on with {_before(recorded)}, which still reads it.")
     if backup:
         lines.append(f"A copy from before the upgrade is in {backup}.")
     lines.append("If it happens again, please report it: https://github.com/mqttsnet/thingprism/issues")

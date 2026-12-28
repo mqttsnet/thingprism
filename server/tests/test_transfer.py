@@ -22,7 +22,7 @@ from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import SeatPlan, Share
 from thingprism.modules.transfer import comparing
 
-from .conftest import add_member, login_as, login_owner
+from .conftest import MEMBER_PASSWORD, OWNER, add_member, login_as, login_owner
 from .hub import GOOD_KEY, KEY_PROVIDER, OTHER_TOOL, TOOL, Hub
 
 PASSWORD = "correct horse"
@@ -61,7 +61,7 @@ def proxy(hub: Hub, name: str = "新加坡", exit: ExitInfo | None = SINGAPORE, 
 
 
 def export(hub: Hub, *ids: Any, password: str = PASSWORD) -> str:
-    body = {"ids": [str(i) for i in ids], "password": password}
+    body = {"ids": [str(i) for i in ids], "password": password, "my_password": OWNER["password"]}
     response = hub.call("POST", "/transfer/export", json=body)
     assert response.headers["cache-control"] == "no-store"
     assert ".tpx" in response.headers["content-disposition"]
@@ -367,7 +367,7 @@ def test_every_way_a_file_can_be_wrong_has_its_reason(hub: Hub) -> None:
         "file": file, "password": "wrong horse", "accounts": [{"key": "a1"}],
     })  # fmt: skip
     assert error["code"] == "bundle_password_wrong" and error["trace_id"]
-    short = {"ids": [str(hub.account())], "password": "short"}
+    short = {"ids": [str(hub.account())], "password": "short", "my_password": OWNER["password"]}
     assert hub.refused("POST", "/transfer/export", json=short)["code"] == "bundle_password_length"
 
 
@@ -420,7 +420,7 @@ def test_only_who_may_and_only_what_is_theirs(hub: Hub) -> None:
     login_as(hub.client, "member@example.com")
     body = {"file": file, "password": PASSWORD}
     for path, data in (
-        ("export", {"ids": [str(account)], "password": PASSWORD}),
+        ("export", {"ids": [str(account)], "password": PASSWORD, "my_password": OWNER["password"]}),
         ("preview", body),
         ("check", {**body, "accounts": ["a1"]}),
         ("import", {**body, "accounts": [{"key": "a1"}]}),
@@ -434,10 +434,10 @@ def test_only_who_may_and_only_what_is_theirs(hub: Hub) -> None:
     private = hub.account("私人", computer=computer, owner_id=owner_id)
     add_member(hub.app, hub.workspace_id, "boss@example.com", "owner")
     login_as(hub.client, "boss@example.com")
-    mine = {"ids": [str(private)], "password": PASSWORD}
+    mine = {"ids": [str(private)], "password": PASSWORD, "my_password": MEMBER_PASSWORD}
     error = hub.refused("POST", "/transfer/export", json=mine)
     assert error["code"] == "account_not_found", "another person's login is not there at all"
-    gone = {"ids": [str(uuid.uuid4())], "password": PASSWORD}
+    gone = {"ids": [str(uuid.uuid4())], "password": PASSWORD, "my_password": MEMBER_PASSWORD}
     assert hub.refused("POST", "/transfer/export", json=gone)["code"] == "account_not_found"
 
 
@@ -451,9 +451,17 @@ def test_a_seat_stays_with_the_team(hub: Hub) -> None:
         share = Share(workspace_id=hub.ws, user_id=owner_id, kind="seat", seat_plan_id=plan.id)
         share.account_id = account
         session.add(share)
-    body = {"ids": [str(account)], "password": PASSWORD}
+    body = {"ids": [str(account)], "password": PASSWORD, "my_password": OWNER["password"]}
     error = hub.refused("POST", "/transfer/export", json=body)
     assert error["code"] == "transfer_seat" and error["params"] == {"name": "公司的席位"}
+
+
+def test_keys_leave_only_with_ones_own_password(hub: Hub) -> None:
+    """A browser that was left signed in is not enough to take every key along."""
+    body = {"ids": [str(hub.account())], "password": PASSWORD}
+    assert hub.refused("POST", "/transfer/export", json=body)["status"] == 422
+    wrong = {**body, "my_password": "not my password"}
+    assert hub.refused("POST", "/transfer/export", json=wrong)["code"] == "wrong_password"
 
 
 def test_only_owners_export_and_the_log_names_the_accounts(hub: Hub) -> None:
@@ -471,7 +479,7 @@ def test_only_owners_export_and_the_log_names_the_accounts(hub: Hub) -> None:
 
     add_member(hub.app, hub.workspace_id, "boss@example.com", "admin")
     login_as(hub.client, "boss@example.com")
-    body = {"ids": [str(account)], "password": PASSWORD}
+    body = {"ids": [str(account)], "password": PASSWORD, "my_password": OWNER["password"]}
     assert hub.refused("POST", "/transfer/export", json=body)["status"] == 403
     hub.call("POST", "/transfer/preview", json={"file": file, "password": PASSWORD})
 

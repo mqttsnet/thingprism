@@ -5,6 +5,8 @@ One question to an IP information service (``ipinfo.io``-style JSON: ``ip``, ``c
 the tools will take. Nothing about the user or the account is sent.
 """
 
+import ipaddress
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +19,7 @@ from .relay import Relay
 
 DEFAULT_CHECK_URL = "https://ipinfo.io/json"
 TIMEOUT = 12.0
+LONGEST = 256 * 1024
 
 _ASN = re.compile(r"^AS\d+\s+")
 
@@ -50,21 +53,28 @@ def find_exit(
     # The address of the service comes from the server's settings, so a local one is allowed.
     with Relay(endpoint, allow_local=True, connect_timeout=timeout) as relay:
         try:
-            with httpx2.Client(
-                proxy=relay.url, timeout=timeout, follow_redirects=False, trust_env=False
-            ) as client:
-                response = client.get(check_url, headers={"Accept": "application/json"})
+            with (
+                httpx2.Client(
+                    proxy=relay.url, timeout=timeout, follow_redirects=False, trust_env=False
+                ) as client,
+                client.stream("GET", check_url, headers={"Accept": "application/json"}) as response,
+            ):
+                status, raw = response.status_code, bytearray()
+                for piece in response.iter_bytes():
+                    raw += piece
+                    if len(raw) > LONGEST:  # it comes through the proxy, which may be anybody's
+                        break
         except httpx2.TimeoutException:
             raise relay.last_error or ProxyError("target_unreachable", "经过代理访问外网超时") from None
         except httpx2.HTTPError:
             raise relay.last_error or ProxyError("target_unreachable", "经过代理连不上外网") from None
         if relay.last_error is not None:  # a plain HTTP request gets the relay's own 502
             raise relay.last_error
-    if response.status_code >= 400:
-        raise ExitServiceError(f"查询出口的网站返回 {response.status_code}")
+    if status >= 400:
+        raise ExitServiceError(f"查询出口的网站返回 {status}")
     try:
-        return read_exit(response.json())
-    except ValueError:
+        return read_exit(json.loads(bytes(raw)))
+    except (ValueError, RecursionError):
         raise ExitServiceError("查询出口的网站的回复看不懂") from None
 
 
@@ -72,7 +82,9 @@ def read_exit(data: Any) -> ExitInfo:
     """The service's answer in our terms. Raises ``ValueError`` when there is no address in it."""
     if not isinstance(data, dict) or not (ip := _text(data.get("ip"), 64)):
         raise ValueError("no address in the answer")
-    country = (_text(data.get("country"), 2) or "").upper() or None
+    ip = str(ipaddress.ip_address(ip))
+    given = (_text(data.get("country"), 2) or "").upper()
+    country = given if re.fullmatch(r"[A-Z]{2}", given) else None
     organisation = _text(data.get("org"), 120)
     return ExitInfo(
         ip=ip,
@@ -85,4 +97,7 @@ def read_exit(data: Any) -> ExitInfo:
 
 
 def _text(value: Any, limit: int) -> str | None:
-    return (value.strip()[:limit] or None) if isinstance(value, str) else None
+    """Without anything invisible: PostgreSQL takes no zero byte, and no page shows one."""
+    if not isinstance(value, str):
+        return None
+    return "".join(c for c in value[: limit * 4] if c.isprintable()).strip()[:limit] or None

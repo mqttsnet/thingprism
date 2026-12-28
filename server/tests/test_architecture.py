@@ -119,8 +119,6 @@ def test_schema_names_are_unique(app: FastAPI) -> None:
 
 # Every workspace has these, whatever features it was given.
 BASE_TAGS = {"workspace", "audit", "notifications", "diagnostics", "logs", "live"}
-# Authenticated with a personal access token; ``mcp.service.authenticate`` checks the gateway feature.
-TOKEN_ROUTES = {"/api/workspaces/{workspace_id}/mcp"}
 
 
 def test_workspace_routes_declare_their_feature(app: FastAPI) -> None:
@@ -134,6 +132,6 @@ def test_workspace_routes_declare_their_feature(app: FastAPI) -> None:
             getattr(sub.call, "__qualname__", "") == "requires_feature.<locals>.dependency"
             for sub in route.dependant.dependencies
         )
-        if not gated and not BASE_TAGS & set(map(str, route.tags)) and route.path not in TOKEN_ROUTES:
+        if not gated and not BASE_TAGS & set(map(str, route.tags)):
             ungated.append(f"{sorted(route.methods or ())} {route.path}")
     assert ungated == []

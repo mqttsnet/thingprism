@@ -111,7 +111,6 @@ def restore_if_wanted(settings: Settings) -> None:
             settings,
             Path(wanted["archive"]),
             replace=True,
-            end_sessions=True,
             stamp=stamp,
             progress=_Teller(),
         )

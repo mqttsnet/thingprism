@@ -30,6 +30,11 @@ pub async fn identity_available() -> Check {
         .unwrap_or_default()
 }
 
+/// Asks the system, which may take a moment. Not on the main thread.
+pub fn is_available() -> bool {
+    system::available().available
+}
+
 /// Whether the owner confirmed it. False when they closed the dialog or could not; an error when the system
 /// could not ask at all. Either way nothing is shown.
 #[tauri::command]

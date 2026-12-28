@@ -3,7 +3,7 @@
 import math
 import secrets
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, NoReturn
@@ -44,6 +44,7 @@ from .models import (
 )
 from .schemas import (
     PLATFORM_ROLE_RANK,
+    AppStart,
     IdentityOut,
     Language,
     MfaStatus,
@@ -100,11 +101,30 @@ def superadmin_ids(session: Session) -> list[uuid.UUID]:
     )
 
 
+def runs_the_server(session: Session, user_id: uuid.UUID | None) -> bool:
+    """Whether this person answers for the installation itself (superadmin), as the database says now.
+    A workspace's owner need not: everybody who signs up may have a workspace of their own."""
+    if user_id is None:
+        return False
+    found = select(User.id).where(
+        User.id == user_id,
+        User.platform_role == PlatformRole.SUPERADMIN,
+        User.status == UserStatus.ACTIVE,
+    )
+    return session.scalar(found) is not None
+
+
 def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, UserOut]:
     wanted = set(user_ids)
     if not wanted:
         return {}
     return {u.id: UserOut.model_validate(u) for u in session.scalars(select(User).where(User.id.in_(wanted)))}
+
+
+def is_active(session: Session, user_id: uuid.UUID) -> bool:
+    """Whether this person may use the installation now."""
+    found = select(User.id).where(User.id == user_id, User.status == UserStatus.ACTIVE)
+    return session.scalar(found) is not None
 
 
 def user_id_by_email(session: Session, email: str) -> uuid.UUID | None:
@@ -144,6 +164,7 @@ def change_password(session: Session, user: UserOut, data: PasswordChange, keep_
         if email_exists(session, email) and email != record.email:
             raise Conflict("该邮箱已被使用", code="email_in_use")
         record.email = email
+        record.app_opens = True  # as it did before; the owner may change that
     else:
         record = _confirm_password(session, user.id, data.current_password or "")
     record.password_hash = hash_password(data.new_password)
@@ -233,11 +254,24 @@ def create_owner_without_password(session: Session, display_name: str, language:
     return UserOut.model_validate(user)
 
 
-def without_password(session: Session) -> UserOut | None:
-    """The one user of this installation, if there is only one and they have no password."""
+def let_in_by_the_app(session: Session) -> UserOut | None:
+    """The one user of this installation, if there is only one and the app shall not ask them."""
     users = session.scalars(select(User).limit(2)).all()
-    alone = len(users) == 1 and not users[0].has_password and users[0].status == UserStatus.ACTIVE
+    alone = len(users) == 1 and not users[0].app_asks and users[0].status == UserStatus.ACTIVE
     return UserOut.model_validate(users[0]) if alone else None
+
+
+def ask_at_app_start(session: Session, user: UserOut, data: AppStart) -> UserOut:
+    if not data.asks:
+        confirm_password(session, user.id, data.my_password.get_secret_value() if data.my_password else "")
+    record = session.get_one(User, user.id)
+    if not record.has_password:
+        raise Forbidden("先设置一个密码，才能做这件事", code="password_needed")
+    if record.app_opens == data.asks:
+        record.app_opens = not data.asks
+        _own_event(session, "auth.app_start_asks" if data.asks else "auth.app_start_open", record)
+        session.flush()
+    return UserOut.model_validate(record)
 
 
 def start_desktop_session(session: Session, user: UserOut, days: int) -> str:
@@ -314,21 +348,26 @@ def password_login(session: Session, email: str, password: str) -> UserOut:
         reason = "disabled"
     else:
         return UserOut.model_validate(user)
-    audit.record_security(
-        session,
-        "auth.login_failed",
-        user_id=user.id if user else None,
-        email=email,
-        details={"method": "password", "reason": reason},
-    )
-    # The request fails, which rolls the session back: commit first so the failure counts.
-    session.commit()
+    _note_failure(session, email, user, method="password", reason=reason)
     # Only someone who knows the password learns that the account waits or is disabled.
     if reason == "pending":
         raise AccountUnavailable("账号正在等待管理员审核，通过后就可以登录", code="account_pending")
     if reason == "disabled":
         raise AccountUnavailable("账号已停用，请联系管理员", code="account_disabled")
     raise Unauthorized("邮箱或密码不正确", code="invalid_credentials")
+
+
+def _note_failure(session: Session, email: str, user: User | None, *, method: str, reason: str) -> None:
+    """In the security log, which is also what the limits count."""
+    audit.record_security(
+        session,
+        "auth.login_failed",
+        user_id=user.id if user else None,
+        email=email,
+        details={"method": method, "reason": reason},
+    )
+    # The request fails, which rolls the session back: commit first so the failure counts.
+    session.commit()
 
 
 def _check_login_limits(session: Session, email: str) -> None:
@@ -476,6 +515,11 @@ def require_superadmin(user: CurrentUser) -> UserOut:
     if not at_least(user, PlatformRole.SUPERADMIN):
         raise Forbidden("需要超级管理员权限", code="superadmin_required")
     return user
+
+
+def member_since(session: Session, user_id: uuid.UUID) -> datetime:
+    """When the user was created here."""
+    return session.execute(select(User.created_at).where(User.id == user_id)).scalar_one()
 
 
 PlatformAdmin = Annotated[UserOut, Depends(require_platform_admin)]
@@ -980,6 +1024,17 @@ def check_new_user_role(actor: UserOut, role: PlatformRole) -> None:
         raise Forbidden("需要超级管理员权限", code="superadmin_required")
 
 
+DisabledHandler = Callable[[Session, uuid.UUID], None]
+_disabled: list[DisabledHandler] = []
+
+
+def on_disabled(handler: DisabledHandler) -> DisabledHandler:
+    """``handler(session, user_id)`` when somebody may not use this installation any more, in that
+    transaction: what goes on without a sign-in has to end too, in every workspace."""
+    _disabled.append(handler)
+    return handler
+
+
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
     user = _user(session, user_id)
     if not (user.id == actor.id and data.status is None and data.platform_role is None):
@@ -996,6 +1051,8 @@ def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: User
         user.status = data.status
         if data.status == UserStatus.DISABLED:
             _end_sessions(session, user.id, keep_token=None)
+            for handler in _disabled:
+                handler(session, user.id)
     if data.display_name is not None and data.display_name.strip() != user.display_name:
         changes["display_name"] = data.display_name.strip()
         user.display_name = data.display_name.strip()
@@ -1405,13 +1462,21 @@ def _mark_current_session(session: Session, token: str | None) -> None:
 
 
 def confirm_password(session: Session, user_id: uuid.UUID, password: str) -> None:
-    """Before something that only the person themselves may do. Raises ``Forbidden``."""
+    """Before something that only the person themselves may do. Raises ``Forbidden``. The owner of a desktop
+    installation without a password has to choose one first: an app that was left open is no proof."""
+    if not session.get_one(User, user_id).has_password:
+        raise Forbidden("先设置一个密码，才能做这件事", code="password_needed")
     _confirm_password(session, user_id, password)
 
 
 def _confirm_password(session: Session, user_id: uuid.UUID, password: str) -> User:
-    record = session.get(User, user_id)
-    if record is None or not verify_password(record.password_hash, password):
+    """Every question for one's own password. A wrong one counts like one at the sign-in, together with
+    those: a session that was left open is no place to go on guessing."""
+    record = session.get_one(User, user_id)
+    _check_login_limits(session, record.email)
+    if not verify_password(record.password_hash, password):
+        session.rollback()  # what the request had begun does not happen; only the failure is kept
+        _note_failure(session, record.email, record, method="confirm", reason="wrong_password")
         raise Forbidden("当前密码不正确", code="wrong_password")
     return record
 

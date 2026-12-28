@@ -138,7 +138,7 @@ def show(session: Session, ctx: WorkspaceContext, box: SecretBox, data: WebViewO
     engine = environments.engine_of(session, owner, device, native=data.native)
     if row is not None and row.state in OPEN and row.device_id == device.id and row.engine == engine:
         if engine == "browser" and row.state != "opening":
-            _act(session, account, row, "focus")
+            act(session, account, row, "focus")
         row.shown_at = utcnow()
         return out(session, row)
     with trace(
@@ -152,12 +152,14 @@ def show(session: Session, ctx: WorkspaceContext, box: SecretBox, data: WebViewO
             row = WebView(workspace_id=ctx.workspace_id, account_id=account.id, engine=engine)
             session.add(row)
         elif row.state in OPEN:
-            _act(session, account, row, "close")  # it moves to another window or computer
+            act(session, account, row, "close")  # it moves to another window or computer
         row.state, row.reason, row.device_id = "opening", None, device.id
         row.opened_by, row.shown_at, row.engine = ctx.user.id, utcnow(), engine
         session.flush()
         if engine == "browser":
-            devices.send(session, device.id, "page_open", spec.model_dump(mode="json"), str(row.id))
+            devices.send(
+                session, device.id, "page_open", spec.model_dump(mode="json"), str(row.id), by=ctx.user.id
+            )
         else:
             row.in_app = True  # the shell asks for the rest itself, see ``for_shell``
             _close_oldest(session, ctx)
@@ -169,7 +171,7 @@ def close(session: Session, ctx: WorkspaceContext, view_id: uuid.UUID) -> None:
     row = get(session, ctx, view_id)
     account = session.get(Account, row.account_id)
     if account is not None and row.state in OPEN:
-        _act(session, account, row, "close")
+        act(session, account, row, "close")
 
 
 def _close_oldest(session: Session, ctx: WorkspaceContext) -> None:
@@ -189,7 +191,7 @@ def _end(row: WebView) -> None:
     row.state, row.reason = "closed", None
 
 
-def _act(session: Session, account: Account, row: WebView, action: str, text: str = "") -> None:
+def act(session: Session, account: Account, row: WebView, action: str, text: str = "") -> None:
     if row.engine == "embedded":
         if action == "close":
             _end(row)
@@ -199,7 +201,7 @@ def _act(session: Session, account: Account, row: WebView, action: str, text: st
             exits.resume(row.id)
     elif row.device_id is not None:
         payload = {"identity_id": str(account.identity_id), "action": action, "text": text}
-        devices.send(session, row.device_id, "page_act", payload, str(row.id))
+        devices.send(session, row.device_id, "page_act", payload, str(row.id), by=row.opened_by)
 
 
 @devices.on_result("page_open")
@@ -273,10 +275,10 @@ def _proxy_changed(session: Session, workspace_id: uuid.UUID, proxy_id: uuid.UUI
     for row, account in rows:
         why = environments.blocked_now(session, _owner(account))
         if why is not None:
-            _act(session, account, row, "hold", why.text)
+            act(session, account, row, "hold", why.text)
             row.state, row.reason = "cut", why
         elif row.state == "cut":
-            _act(session, account, row, "resume")
+            act(session, account, row, "resume")
             row.state, row.reason = "open", None
 
 

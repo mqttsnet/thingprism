@@ -13,7 +13,7 @@ export type Days = 1 | 7 | 30
 /** Days are split where the reader is, not where the server is. */
 export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
-export function useUsage(days: Readonly<Ref<Days>>, accountId?: Readonly<Ref<string | undefined>>) {
+export function useUsage(days: Readonly<Ref<Days>>, accountId?: Readonly<Ref<string | undefined>>, wanted?: Readonly<Ref<boolean>>) {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['usage', workspaceId, days, accountId ?? null],
@@ -23,7 +23,7 @@ export function useUsage(days: Readonly<Ref<Days>>, accountId?: Readonly<Ref<str
           params: { ...inWorkspace(workspaceId.value), query: { days: String(days.value) as `${Days}`, account_id: accountId?.value, tz: timeZone() } },
         }),
       ),
-    enabled: computed(() => !accountId || !!accountId.value),
+    enabled: computed(() => (!accountId || !!accountId.value) && wanted?.value !== false),
     placeholderData: accountId ? undefined : keepPreviousData,
     refetchInterval: 60_000,
   })

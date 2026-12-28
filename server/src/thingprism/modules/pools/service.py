@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden
@@ -422,11 +422,24 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
 
 accounts.connect_pools(_Pools())
 
+
+def _pool_of(row: Pool | PoolMemberRow | PoolSuggestion | PoolEvent) -> Pool | None:
+    session = object_session(row)
+    return row if isinstance(row, Pool) else session.get(Pool, row.pool_id) if session else None
+
+
+def _owner_of(row: Pool | PoolMemberRow | PoolSuggestion | PoolEvent) -> uuid.UUID | None:
+    pool = _pool_of(row)
+    return pool.owner_id if pool is not None else None
+
+
 for _table in (Pool, PoolMemberRow, PoolSuggestion, PoolEvent):
     follow(
         _table,
         "pools",
         permission="pools.read",
         id=lambda row: row.id if isinstance(row, Pool) else row.pool_id,
+        user_id=_owner_of,  # one's own pools are in nobody else's list
+        when=lambda row: _pool_of(row) is not None,  # else it goes with its pool, which is told
         quiet={"last_picked_at", "left_at"},
     )

@@ -14,5 +14,7 @@ export function useComputers(right: keyof DeviceAllow) {
     if (!all || ready.value.length) return null
     return ownComputers(all).length ? 'online' : 'computer'
   })
-  return { ready, lacks }
+  /** Whether one of them is this person's: what programs a computer runs only its owner decides. */
+  const own = computed(() => ownComputers(devices.data.value ?? []).length > 0)
+  return { ready, lacks, own }
 }

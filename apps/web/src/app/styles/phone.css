@@ -16,11 +16,7 @@
   /* iOS zooms into any field with text under 16px when it gets focus. */
   input,
   textarea,
-  select,
-  .n-input .n-input__input-el,
-  .n-input .n-input__textarea-el,
-  .n-input .n-input__placeholder,
-  .n-base-selection .n-base-selection-label {
+  select {
     font-size: 16px !important;
   }
 

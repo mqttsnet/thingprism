@@ -6,6 +6,7 @@
 //! menu has two rows, open and quit.
 
 use std::error::Error;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +15,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, CloseRequestApi, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::{settings, texts, window};
+use crate::{lock, settings, texts, window};
 
 const TRAY: &str = "main";
 const OPEN: &str = "shell:open";
@@ -124,7 +125,13 @@ fn menu(app: &AppHandle, content: &Content) -> tauri::Result<Menu<Wry>> {
     let mut menu = MenuBuilder::new(app)
         .item(&MenuItemBuilder::with_id(OPEN, texts.open).build(app)?)
         .separator();
-    for group in rows(content) {
+    // Whose accounts are here is nobody's business while the app is locked.
+    let groups = if lock::is_locked(app) {
+        Vec::new()
+    } else {
+        rows(content)
+    };
+    for group in groups {
         for (id, label) in group {
             let item = match id {
                 Some(id) => MenuItemBuilder::with_id(id, label).build(app)?,
@@ -188,16 +195,25 @@ pub fn quit(app: &AppHandle) {
         app.exit(0);
         return;
     };
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return; // the question is there already
+    }
     let ending = app.clone();
-    app.dialog()
+    let mut dialog = app
+        .dialog()
         .message(question.text)
         .title(question.title)
-        .buttons(MessageDialogButtons::OkCancelCustom(question.yes, question.no))
-        .show(move |yes| {
-            if yes {
-                ending.exit(0);
-            }
-        });
+        .buttons(MessageDialogButtons::OkCancelCustom(question.yes, question.no));
+    if let Some(window) = window::main(app).filter(|window| window.is_visible().unwrap_or(false)) {
+        dialog = dialog.parent(&window);
+    }
+    dialog.show(move |yes| {
+        ASKING.store(false, Ordering::SeqCst);
+        if yes {
+            ending.exit(0);
+        }
+    });
 }
 
 /// The main window is to be closed: it only hides when the app stays in the tray, and quits otherwise.
@@ -225,13 +241,28 @@ pub fn closing(app: &AppHandle, api: &CloseRequestApi) {
 
 #[tauri::command]
 pub fn tray_fill(app: AppHandle, content: Content) -> Result<(), String> {
-    settings::change(&app, |settings| settings.language = Some(content.language.clone()))?;
-    if let Some(tray) = app.tray_by_id(TRAY) {
-        let menu = menu(&app, &content).map_err(|error| error.to_string())?;
-        tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
+    if settings::get(&app).language.as_deref() != Some(content.language.as_str()) {
+        settings::change(&app, |settings| settings.language = Some(content.language.clone()))?;
+        #[cfg(target_os = "macos")]
+        crate::menu::set(&app);
     }
     *app.state::<Shown>().0.lock().unwrap() = content;
-    Ok(())
+    fill(&app).map_err(|error| error.to_string())
+}
+
+/// The menu says something else since the app was locked or opened.
+pub fn again(app: &AppHandle) {
+    if let Err(error) = fill(app) {
+        eprintln!("the tray's menu could not be made: {error}");
+    }
+}
+
+fn fill(app: &AppHandle) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY) else {
+        return Ok(());
+    };
+    let content = app.state::<Shown>().0.lock().unwrap().clone();
+    tray.set_menu(Some(menu(app, &content)?))
 }
 
 /// An error where there is no tray (some Linux desktops): the page then leaves the setting out.

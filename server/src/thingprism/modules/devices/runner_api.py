@@ -44,7 +44,7 @@ def _by_token(session: Session, authorization: str) -> uuid.UUID:
         device_id = session.scalar(select(Device.id).where(Device.token_digest == digest))
         if device_id is not None:
             return device_id
-    raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+    raise Unauthorized("这台电脑已经断开，请重新连接", code="invalid_runner_token")
 
 
 DeviceID = Annotated[uuid.UUID, Depends(current_device)]
@@ -72,11 +72,13 @@ async def ask(device_id: DeviceID, data: Ask, request: Request) -> Work:
             return service.next_commands(session, device_id, data)
 
     deadline = time.monotonic() + data.wait_seconds
+    keep_awake: bool | None = None
     while True:
         rung = service.bell.count(device_id)
         work = await run_in_threadpool(look)
-        if work.commands:
+        if work.commands or (keep_awake is not None and work.keep_awake != keep_awake):
             return work
+        keep_awake = work.keep_awake
         while service.bell.count(device_id) == rung:
             if time.monotonic() >= deadline:
                 return work

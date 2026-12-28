@@ -195,7 +195,7 @@ def check_now(session: Session, ctx: Context) -> UpdateStatus:
     """检查更新: ask GitHub now, whatever the interval."""
     if not ctx.enabled:
         raise Conflict(
-            "部署者关闭了更新检查（THINGPRISM_UPDATE_CHECK=false），请到 Release 页面查看新版本",
+            "这台服务器关闭了更新检查，请到发布页面看有没有新版本",
             code="update_check_disabled",
         )
     row = _row(session)

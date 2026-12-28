@@ -8,7 +8,8 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
   page,
   owner,
   standIns,
-  tools,
+  computer,
+  desk,
   newUser,
   browser,
 }, info) => {
@@ -20,7 +21,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     name: '洛杉矶一号',
     address: newProxyUser(standIns.proxy, EXITS.losAngeles).address,
   })
-  const tool = await signInToCodex(owner, tools, 'moving@example.com', 'pro', '公司')
+  const tool = await signInToCodex(owner, computer, 'moving@example.com', 'pro', '公司')
   await owner.api.call('PATCH', `${ws}/accounts/${tool}`, { proxy_id: proxy })
   await addKeyAccount(owner, '备用', newKey(standIns.ai, { models: ['gpt-e2e'] }))
 
@@ -34,16 +35,26 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await sheet.getByLabel('给文件设一个密码').fill(lock)
     await sheet.getByLabel('你在 ThingPrism 的密码').fill(owner.password)
     await sheet.getByRole('button', { name: '搬走并导出文件' }).click()
+    await expect(sheet.getByRole('button', { name: '保存文件' })).toBeVisible({ timeout: 30_000 })
+  })
+
+  await test.step('interrupted before the file is saved, it is not used here and the bell leads back', async () => {
+    await page.reload()
+    await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
+    await page.getByTestId('notification-bell').click()
+    await expect(page.getByText('「公司」的登录收好了，还没有搬走')).toBeVisible()
+    await page.getByRole('button', { name: '去确认' }).click()
+    await expect(page.getByRole('dialog', { name: '通知' })).toHaveCount(0) // it leaves with a movement
     const saved = page.waitForEvent('download')
-    await sheet.getByRole('button', { name: '保存文件' }).click({ timeout: 30_000 })
+    await dialog(page).getByRole('button', { name: '保存文件' }).click()
     await (await saved).saveAs(file)
-    await expect(sheet).toContainText('登录已经搬走')
+    await expect(dialog(page)).toContainText('登录已经搬走')
   })
 
   await test.step('here it is gone, and the bell asks how it went', async () => {
     await open(page, owner, 'accounts')
     await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
-    await page.getByRole('button', { name: /^通知/ }).click()
+    await page.getByTestId('notification-bell').click()
     await expect(page.getByText('「公司」的登录搬走了，那边能用了吗')).toBeVisible()
   })
 
@@ -51,6 +62,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
   const theirs = await there.newPage()
   await test.step('over there: the wrong password opens nothing, the right one brings all of it', async () => {
     const other = await signInQuietly(theirs, await newUser('另一台电脑'))
+    await desk.connect(other)
     await open(theirs, other, 'accounts')
     await theirs.getByRole('button', { name: '导入', exact: true }).first().click()
     await dialog(theirs).getByRole('button', { name: /文件/ }).click()
@@ -79,7 +91,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await page.getByRole('button', { name: '去确认' }).click()
     await expect(page.getByRole('dialog', { name: '通知' })).toHaveCount(0) // it leaves with a movement
     await dialog(page).getByRole('button', { name: '那边能用了' }).click()
-    await expect(dialog(page)).toContainText('这台电脑上的登录已经删掉')
+    await expect(dialog(page)).toContainText('电脑上的登录已经删掉')
     await dialog(page).getByRole('button', { name: '完成' }).click()
     await expect.poll(async () => (await owner.api.get<unknown[]>(`${ws}/transfer/moves`)).length).toBe(0)
   })

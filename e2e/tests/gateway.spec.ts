@@ -100,7 +100,7 @@ test('when one key has reached its limit the next one answers, and the record sa
   // The older one went through both keys and says why, the newer one only through the second.
   await expect(rows.first().getByRole('img')).toHaveCount(1)
   await expect(rows.last().getByRole('img')).toHaveCount(2)
-  await expect(rows.last().locator('[title*="被限流了"]')).toHaveCount(1)
+  await expect(rows.last().locator('[title*="请求太频繁"]')).toHaveCount(1)
   await expect(rows.last()).toContainText('用完的 没有回答，改由 有余量的 回答')
   await app.dispose()
 })

@@ -19,7 +19,7 @@ from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import ColumnElement, Select, case, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from thingprism.core import live, live_rows
@@ -190,6 +190,8 @@ class Hidden:
     devices: frozenset[uuid.UUID] = frozenset()
     projects_but_of: uuid.UUID | None = None
     """Only this member's folders are named; what others did counts without one. ``None``: name all."""
+    own_devices: frozenset[uuid.UUID] = frozenset()
+    """What was done there without ThingPrism names nobody, and is this member's all the same."""
 
     def conditions(self) -> list[ColumnElement[bool]]:
         columns = (UsageRecord.account_id, self.accounts), (UsageRecord.device_id, self.devices)
@@ -198,7 +200,8 @@ class Hidden:
     def project(self) -> ColumnElement[str]:
         if self.projects_but_of is None:
             return UsageRecord.project.label("project")
-        own = or_(UsageRecord.user_id.is_(None), UsageRecord.user_id == self.projects_but_of)
+        nobody = and_(UsageRecord.user_id.is_(None), UsageRecord.device_id.in_(self.own_devices))
+        own = or_(nobody, UsageRecord.user_id == self.projects_but_of)
         return case((own, UsageRecord.project), else_="").label("project")
 
 
@@ -209,6 +212,7 @@ def hidden_from(session: Session, ctx: WorkspaceContext) -> Hidden:
         accounts=frozenset(accounts.hidden_from(session, ctx)),
         devices=frozenset(d.id for d in devices.listing(session, ctx) if not d.mine),
         projects_but_of=None if alone else ctx.user.id,
+        own_devices=frozenset(devices.owned_by(session, ctx)),
     )
 
 
@@ -235,16 +239,14 @@ def since(session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidd
     return Since(tokens=int(tokens), requests=requests)
 
 
-def by_window(
+def answers_since(
     session: Session, ctx: WorkspaceContext, start: datetime, hidden: Hidden
-) -> dict[uuid.UUID, int]:
-    """Window -> its tokens since ``start``."""
+) -> list[tuple[uuid.UUID | None, datetime, int]]:
+    """Each answer since ``start``: its window, if it had one, its moment and its tokens."""
     rows = session.execute(
-        select(UsageRecord.instance_id, func.sum(UsageRecord.total))
-        .where(*_from(ctx, start, hidden), UsageRecord.instance_id.is_not(None))
-        .group_by(UsageRecord.instance_id)
+        select(UsageRecord.instance_id, UsageRecord.at, UsageRecord.total).where(*_from(ctx, start, hidden))
     )
-    return {window: int(tokens) for window, tokens in rows if window is not None}
+    return [(window, at, int(tokens)) for window, at, tokens in rows]
 
 
 def _from(ctx: WorkspaceContext, start: datetime, hidden: Hidden) -> list[ColumnElement[bool]]:
@@ -525,7 +527,7 @@ __all__ = [
     "Names",
     "Since",
     "Spent",
-    "by_window",
+    "answers_since",
     "cell",
     "export",
     "forget_old",

@@ -10,8 +10,16 @@
     <main>
       <img src="mark.svg" alt="" width="72" height="72" />
       <h1>ThingPrism</h1>
-      <p id="status">正在启动…</p>
-      <p id="detail" hidden></p>
+      <p id="status"></p>
+      <div id="failed" hidden>
+        <p id="why"></p>
+        <pre id="reason"></pre>
+        <p class="actions">
+          <a class="first" id="again" href="thingprism-shell:again"></a>
+          <a id="log" href="thingprism-shell:log"></a>
+          <a id="quit" href="thingprism-shell:quit"></a>
+        </p>
+      </div>
     </main>
     <script src="splash.js"></script>
   </body>

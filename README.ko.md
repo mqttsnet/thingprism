@@ -48,7 +48,7 @@
 |---|---|---|---|
 | 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 제공사 사이트에서처럼 묻고 대화하기 | 다른 앱에서 AI 사용하기 |
 | 방법 | 제공사의 데스크톱 앱이나 명령줄 실행 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
-| 지원 | Codex, Claude Code, Kimi Code, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
+| 지원 | Codex, Claude Code, Kimi Code, Grok Build, OpenCode | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
 
 로그인은 항상 공식 프로그램과 공식 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며(내 로그인을 내 다른 컴퓨터로 옮길 수는 있습니다) 대화 내용도 기록하지 않습니다.
 
@@ -89,7 +89,7 @@ flowchart LR
 |------|------|
 | **계정** | 제공사별로 정리하고 한도, 초기화 시각, 요금제, 태그, 상태를 한 목록에 표시. 제공사가 지원하는 방식으로 로그인: 브라우저, 링크 복사, 기기 코드, API 키, 이 컴퓨터의 기존 로그인 |
 | **풀** | 내 계정 여러 개를 묶어 사용. 네 가지 선택 방식, 한도가 바닥나기 전 전환, 오류 후 대기, 선택 이유 표시 |
-| **작업** | 같은 도구를 여러 창으로 열고 창마다 다른 계정 사용. 새로 시작, 기존 설정 복사, 원래 환경 중 선택. 계정을 바꿔도 같은 대화를 계속 |
+| **작업** | 같은 도구를 여러 창으로 열고 창마다 다른 계정 사용. 새로 시작, 기존 설정 복사, 원래 환경 중 선택. 계정을 바꿔도 같은 대화를 계속. ThingPrism 자체 터미널에서 실행하고, 다른 컴퓨터의 창도 페이지에서 사용 |
 | **프록시** | 계정마다 출구 하나. 국가, 지연 기록, IP 품질 표시. 연결되지 않거나 국가가 바뀌면 계정을 일시 중지하며 직접 연결로 바꾸지 않습니다 |
 | **대화** | 제공사의 공식 사이트를 계정마다 따로 로그인해 사용. 데스크톱 앱 안에서 보거나 Chrome, Edge의 별도 창으로 열기 |
 | **전용 공간** | 계정마다 전용 디렉터리, 브라우저 데이터, 설정. 시간대와 언어는 프록시를 따르며 변경 가능. 사이트에 무엇이 보이는지도 확인 |
@@ -98,6 +98,7 @@ flowchart LR
 | **스킬과 MCP** | Codex, Claude Code 등이 함께 쓰는 목록. 항목마다 어떤 도구에서 쓸지 선택 |
 | **사용량** | 계정, 프로젝트, 모델별 토큰. 입력, 캐시, 출력, 추론을 따로 집계 |
 | **로그** | 작업 하나에 기록 하나: 각 단계, 실패한 곳, 이유, 해결 버튼. 키, 비밀번호, 대화는 기록하지 않습니다 |
+| **백업** | 매일 자동 백업, 페이지에서 복원(PostgreSQL은 명령으로), 비밀번호로 잠근 다운로드. 구독 로그인은 백업에 들어가지 않습니다 |
 | **팀** | 서버 한 대를 여러 명이 함께 사용: 소유자, 관리자, 멤버, 읽기 전용 역할, 초대, 풀과 프록시 공유, 회사가 구매한 좌석 배정, 월 한도. 대화와 멤버 개인의 계정은 보이지 않습니다 |
 | **언어** | 영어와 중국어 간체 |
 
@@ -188,7 +189,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. PostgreSQL을 쓴다면 업그레이드 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. 0.0.x에서 올라오는 PostgreSQL도 마찬가지입니다. PostgreSQL의 이후 업그레이드는 그 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 **백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스와 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 구독 계정의 로그인은 들어 있지 않습니다. 각 컴퓨터에만 있으므로 다른 컴퓨터로 옮기면 한 번 다시 로그인하세요. 이 파일로 저장된 키와 비밀번호를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
 
@@ -196,7 +197,7 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 [최신 릴리스](https://github.com/mqttsnet/thingprism/releases/latest)에서 사용하는 시스템에 맞는 설치 파일을 내려받으세요. macOS는 `.dmg`(Apple 실리콘 또는 Intel), Windows x64는 `-setup.exe` 또는 `.msi`, Linux x64와 arm64는 `.deb`, `.rpm`, `.AppImage`입니다. 내려받은 파일은 릴리스의 `SHA256SUMS.txt`로 검증할 수 있습니다. 설치 파일은 아직 코드 서명이 되어 있지 않아 처음 열 때 시스템이 한 번 막습니다.
 
-- **macOS**: ThingPrism을 「응용 프로그램」으로 끌어다 놓고 엽니다. 앱을 확인할 수 없다는 메시지가 나오면 「완료」를 누르고, 「시스템 설정 → 개인정보 보호 및 보안」에서 ThingPrism 옆의 「확인 없이 열기」를 선택하세요. 터미널에서 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`를 한 번 실행해도 됩니다. 처음 시작할 때는 macOS가 앱을 검사하느라 최대 1분 정도 걸릴 수 있습니다.
+- **macOS**: ThingPrism을 「응용 프로그램」으로 끌어다 놓고 엽니다. 앱을 확인할 수 없다는 메시지가 나오면 「완료」를 누르고, 「시스템 설정 → 개인정보 보호 및 보안」에서 아래로 내려 ThingPrism 옆의 「확인 없이 열기」를 선택하고, 메시지가 다시 나오면 「열기」를 누르세요. 처음 한 번만 필요합니다. 터미널에서 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`를 한 번 실행해도 됩니다. 처음 시작할 때는 macOS가 앱을 검사하느라 최대 1분 정도 걸릴 수 있습니다.
 - **Windows**: SmartScreen 경고에서 「추가 정보 → 실행」을 선택하세요.
 - **Linux**: `.AppImage`에는 FUSE 2(Ubuntu 24.04는 `libfuse2t64`, Ubuntu 22.04와 Debian은 `libfuse2`, Fedora는 `fuse-libs`)와 실행 권한(`chmod +x`)이 필요합니다. `.deb`와 `.rpm`은 필요한 것을 함께 설치합니다.
 

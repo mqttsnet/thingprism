@@ -490,7 +490,9 @@ def test_a_member_signs_in_again_but_puts_nothing_in_its_place(hub: Hub) -> None
     before = hub.row(key).secret_sealed
     add_member(hub.app, hub.workspace_id, "member@example.com", "member")
     people = {m["email"]: m["user_id"] for m in hub.call("GET", "/members")}
-    own = str(hub.account("自己的", owner_id=uuid.UUID(people["member@example.com"])))
+    member = uuid.UUID(people["member@example.com"])
+    laptop = hub.computer("laptop", owner_id=member, embedded=False)
+    own = str(hub.account("自己的", owner_id=member, computer=laptop))
     theirs = str(hub.account("所有者的", owner_id=uuid.UUID(people[OWNER["email"]])))
     login_as(hub.client, "member@example.com")
 

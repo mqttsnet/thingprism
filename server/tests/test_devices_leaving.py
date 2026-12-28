@@ -12,7 +12,7 @@ from sqlalchemy import select
 from thingprism.modules.devices import service
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.runner.link import STRANGER, HttpLink, LinkError
-from thingprism.runner.protocol import Ask, Hello, Kind
+from thingprism.runner.protocol import Ask, CommandResult, Hello, Kind
 
 from .conftest import add_member, login_as, login_owner
 from .hub import Hub
@@ -95,3 +95,47 @@ def test_who_may_do_more_keeps_the_computer(hub: Hub, server: str) -> None:
     login_owner(hub.client)
     hub.call("PATCH", f"/members/{ann}", json={"role": "admin"})
     assert mine.hello(Hello(**HELLO)).device_id == joined.device_id
+
+
+@pytest.mark.parametrize("mine", ["ask", "answer"])
+def test_who_leaves_and_who_works_do_not_wait_for_each_other(hub: Hub, mine: str) -> None:
+    """The computer asks for work while its owner is being removed. Both change its commands, so both take
+    the computer first; the other way round PostgreSQL ended one of the two."""
+    if hub.app.state.engine.dialect.name != "postgresql":
+        pytest.skip("SQLite writes one at a time")
+    add_member(hub.app, hub.workspace_id, "ann@example.com", "member")
+    ann = next(m for m in hub.call("GET", "/members") if m["email"] == "ann@example.com")["user_id"]
+    laptop = hub.computer("laptop", owner_id=uuid.UUID(ann), embedded=False)
+    with hub.session() as session:
+        for _ in range(3):
+            service.send(session, laptop.id, Kind.DETECT, {}, None)
+        first = session.scalars(select(DeviceCommand.id).order_by(DeviceCommand.id)).first()
+    assert first is not None
+    failed: list[BaseException] = []
+    halfway, go_on = threading.Event(), threading.Event()
+
+    def work() -> None:
+        try:
+            with hub.session() as session:
+                service.seen(session, laptop.id)
+                halfway.set()
+                go_on.wait(5)
+                if mine == "ask":
+                    service.next_commands(session, laptop.id, Ask(wait_seconds=0))
+                else:
+                    service.answer(session, laptop.id, CommandResult(id=first, result={"tools": []}))
+        except BaseException as exc:
+            failed.append(exc)
+
+    worker = threading.Thread(target=work)
+    worker.start()
+    assert halfway.wait(5)
+    remover = threading.Thread(target=lambda: hub.call("DELETE", f"/members/{ann}"))
+    remover.start()
+    time.sleep(1)  # it has come as far as it can while the computer is at work
+    go_on.set()
+    worker.join(15)
+    remover.join(15)
+    assert failed == [] and not worker.is_alive() and not remover.is_alive()
+    with hub.session() as session:
+        assert session.get(Device, laptop.id) is None

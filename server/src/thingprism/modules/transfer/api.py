@@ -29,6 +29,9 @@ router = APIRouter(
     dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
 )
 Manager = Annotated[WorkspaceContext, Depends(require_permission("accounts.manage"))]
+Starter = Annotated[WorkspaceContext, Depends(require_permission("accounts.read"))]
+"""``moving.get`` asks who began it. That is enough also when they may export nothing any more: their own
+sign-in must not get lost for it. The file is another matter: it has the keys of the workspace in it."""
 Exporter = Annotated[WorkspaceContext, Depends(require_permission("accounts.export"))]
 
 
@@ -65,18 +68,18 @@ def _file(content: bytes) -> Response:
 def start_move(data: TransferMove, ctx: Exporter, session: DB, box: Box) -> MoveOut:
     """As an export, and the sign-ins go along. Their computers set them aside at once, so from now on they
     are used nowhere; the file is there when the state is ``ready``."""
-    return moving.out(moving.start(session, ctx, box, data))
+    return moving.out(session, moving.start(session, ctx, box, data))
 
 
 @router.get("/moves", operation_id="listMoves")
-def list_moves(ctx: Exporter, session: DB) -> list[MoveOut]:
+def list_moves(ctx: Starter, session: DB) -> list[MoveOut]:
     """The member's own moves that are not over."""
     return moving.open_ones(session, ctx)
 
 
 @router.get("/moves/{move_id}", operation_id="getMove")
-def get_move(move_id: uuid.UUID, ctx: Exporter, session: DB) -> MoveOut:
-    return moving.out(moving.get(session, ctx, move_id))
+def get_move(move_id: uuid.UUID, ctx: Starter, session: DB) -> MoveOut:
+    return moving.out(session, moving.get(session, ctx, move_id))
 
 
 @router.post("/moves/{move_id}/file", operation_id="fetchMove", response_class=Response, responses=TPX)
@@ -86,13 +89,13 @@ def fetch_move(move_id: uuid.UUID, ctx: Exporter, session: DB) -> Response:
 
 
 @router.post("/moves/{move_id}/arrived", operation_id="finishMove")
-def finish_move(move_id: uuid.UUID, ctx: Exporter, session: DB) -> MoveOut:
+def finish_move(move_id: uuid.UUID, ctx: Starter, session: DB) -> MoveOut:
     """It works over there: what was set aside on the old computer is deleted. Cannot be undone."""
     return moving.arrived(session, ctx, move_id)
 
 
 @router.post("/moves/{move_id}/back", operation_id="takeMoveBack")
-def take_move_back(move_id: uuid.UUID, ctx: Exporter, session: DB) -> MoveOut:
+def take_move_back(move_id: uuid.UUID, ctx: Starter, session: DB) -> MoveOut:
     """The sign-ins return to where they were: before the file was fetched, or once it is too old."""
     return moving.back(session, ctx, move_id)
 

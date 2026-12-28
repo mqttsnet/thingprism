@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import OwnPassword from '@/features/account/components/OwnPassword.vue'
 import PasswordField from '@/features/transfer/components/PasswordField.vue'
 import { reportError } from '@/shared/api/attempt'
 import { ApiError, errorText } from '@/shared/api/client'
@@ -67,7 +68,7 @@ async function run() {
         autocomplete="new-password"
         autofocus
       />
-      <PasswordField v-model="myPassword" class="field" :label="t('backups.myPassword')" :hint="t('backups.myPasswordHint')" :error="myError" />
+      <OwnPassword v-model="myPassword" class="field" :label="t('backups.myPassword')" :hint="t('backups.myPasswordHint')" :error="myError" />
       <p class="tp-sub field">{{ t('backups.downloadSheet.warning') }}</p>
     </form>
     <template #footer>

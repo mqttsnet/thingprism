@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import type { Provider } from '@/features/accounts/vendors'
+import { useComputers } from '@/features/devices/useComputers'
 import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
@@ -27,7 +28,11 @@ import ItemState from './ItemState.vue'
 const props = defineProps<{ items: readonly ToolkitItem[]; tools: readonly Provider[] }>()
 const id = defineModel<string | null>('id', { required: true })
 
-const { canEdit, allowed } = useWorkspace()
+const workspace = useWorkspace()
+const { allowed } = workspace
+const { own } = useComputers('view')
+/** As on the page: a program runs only on a computer of one's own. */
+const canEdit = computed(() => workspace.canEdit.value && own.value)
 const rights = computed(() => ({ edit: canEdit.value, share: allowed('toolkit.share') }))
 const actions = useToolkitActions()
 

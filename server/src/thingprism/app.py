@@ -15,8 +15,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
-from thingprism import __version__
-from thingprism.core import health, logbuffer, migrate
+from thingprism import __version__, backup
+from thingprism.core import health, logbuffer
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
@@ -103,7 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     logbuffer.install()
     engine = create_db_engine(settings.resolved_database_url)
     if settings.auto_migrate:
-        migrate.upgrade(engine, backup_dir=settings.data_dir / "backups", build=settings.build)
+        backup.upgrade(settings, engine)
     session_factory = create_session_factory(engine)
 
     @asynccontextmanager
@@ -246,8 +246,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_api.admin)
     app.include_router(forwarding_api.router)
     app.include_router(todo_api.router)
-    app.include_router(mcp_api.router)
-    app.include_router(mcp_api.protocol)
     app.include_router(mcp_api.door)
     app.include_router(updates_api.router)
     app.include_router(backups_api.router)

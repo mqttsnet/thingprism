@@ -290,10 +290,10 @@ def test_changing_a_proxy(app: FastAPI, client: TestClient, base: str, world: Wo
     renamed = client.patch(url, json={"name": "办公室", "expires_on": "2027-01-31"}).json()
     assert (renamed["name"], renamed["expires_on"]) == ("办公室", "2027-01-31")
     assert len(world.asked) == checked  # nothing to check about a name
-    client.patch(url, json={"port": 8001})
+    client.patch(url, json={"kind": "socks5"})
+    assert (world.asked[-1].kind, world.asked[-1].password) == ("socks5", SECRET)
+    client.patch(url, json={"port": 8001, "password": SECRET})
     assert (world.asked[-1].port, world.asked[-1].password) == (8001, SECRET)
-    client.patch(url, json={"address": "socks5://u1@other.example:1080"})
-    assert (world.asked[-1].host, world.asked[-1].password) == ("other.example", SECRET)
     client.patch(url, json={"address": "other.example:1081:u2:new"})
     assert (world.asked[-1].username, world.asked[-1].password) == ("u2", "new")
     gone = client.patch(url, json={"password": ""}).json()

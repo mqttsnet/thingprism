@@ -1,11 +1,9 @@
-"""ThingPrism's own tools: what a connected program can ask about accounts, and the little it can do.
+"""ThingPrism's own tools: what a connected program can ask about accounts. They only look.
 
 Names and descriptions are English in every interface language; they are written for a model. Answers
 leave out what a model does not need and a stranger should not have: e-mail addresses, exit addresses,
 proxy hosts and whole folder paths. What belongs to another member is left out as on the pages: every
 question to another module is asked as the caller (``ctx``), never as the workspace.
-
-What changes something is offered only to a program on this computer, with a token that was made for it.
 """
 
 import uuid
@@ -18,13 +16,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from thingprism.core.errors import Conflict
 from thingprism.core.schemas import Reason
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountOut
-from thingprism.modules.devices import service as devices
 from thingprism.modules.instances import service as instances
-from thingprism.modules.instances.schemas import InstanceOut, SwitchIn
+from thingprism.modules.instances.schemas import InstanceOut
 from thingprism.modules.pools import service as pools
 from thingprism.modules.pools.schemas import PoolOut
 from thingprism.modules.proxies import service as proxies
@@ -32,10 +28,6 @@ from thingprism.modules.usage import service as usage
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
-
-from .callers import Caller
-from .reasons import reason
-from .schemas import Access
 
 
 class _Arguments(BaseModel):
@@ -59,15 +51,6 @@ class WhichUsage(_Arguments):
     timezone: str = Field(default="UTC", description="IANA time zone in which a day begins.")
 
 
-class WhichWindow(_Arguments):
-    window_id: uuid.UUID = Field(description="The window's id from list_windows.")
-
-
-class SwitchTo(WhichWindow):
-    account_id: uuid.UUID = Field(description="The account's id from list_accounts.")
-    keep_conversation: bool = Field(default=True, description="Go on with the current conversation.")
-
-
 @dataclass(frozen=True, slots=True)
 class Tool:
     name: str
@@ -76,7 +59,6 @@ class Tool:
     permission: str
     arguments: type[_Arguments]
     run: Callable[[Session, WorkspaceContext, Any], dict[str, Any]]
-    changes: bool = False
     feature: Feature = Feature.ACCOUNTS
     """The same one that ``permission`` belongs to."""
 
@@ -90,26 +72,13 @@ class Tool:
             "title": self.title,
             "description": self.description,
             "inputSchema": schema,
-            "annotations": {"readOnlyHint": not self.changes, "openWorldHint": False},
+            "annotations": {"readOnlyHint": True, "openWorldHint": False},
         }
 
 
-def why_not(tool: Tool, caller: Caller) -> Reason | None:
-    """Why this caller cannot use the tool, apart from the member's role."""
-    if not tool.changes:
-        return None
-    if caller.is_app or not caller.here:
-        return reason("mcp_only_here")
-    return None if caller.access is Access.WRITE else reason("mcp_read_only")
-
-
-def offered(caller: Caller) -> list[Tool]:
-    held = workspace.permissions_of(caller.ctx)
-    return [
-        tool
-        for tool in TOOLS
-        if tool.feature in caller.ctx.features and tool.permission in held and why_not(tool, caller) is None
-    ]
+def offered(ctx: WorkspaceContext) -> list[Tool]:
+    held = workspace.permissions_of(ctx)
+    return [tool for tool in TOOLS if tool.feature in ctx.features and tool.permission in held]
 
 
 # ------------------------------------------------------------------ looking
@@ -247,34 +216,6 @@ def _window(window: InstanceOut, names: Mapping[uuid.UUID, str]) -> dict[str, An
 # ------------------------------------------------------------------ changing
 
 
-def _start_window(session: Session, ctx: WorkspaceContext, asked: WhichWindow) -> dict[str, Any]:
-    _on_this_computer(session, ctx, asked.window_id)
-    instances.start(session, ctx, asked.window_id)
-    return _now(session, ctx, asked.window_id)
-
-
-def _switch_account(session: Session, ctx: WorkspaceContext, asked: SwitchTo) -> dict[str, Any]:
-    _on_this_computer(session, ctx, asked.window_id)
-    accounts.get(session, ctx, asked.account_id)
-    target = SwitchIn(account_id=asked.account_id, keep_conversation=asked.keep_conversation)
-    instances.switch(session, ctx, asked.window_id, target)
-    return _now(session, ctx, asked.window_id)
-
-
-def _on_this_computer(session: Session, ctx: WorkspaceContext, window_id: uuid.UUID) -> None:
-    """A program here does not get to open windows on somebody's other computer."""
-    window = instances.windows.mine(session, ctx, window_id)
-    here = devices.local(session, ctx.workspace_id)
-    if here is None or window.device_id != here.id:
-        raise Conflict.because(reason("mcp_only_here"))
-
-
-def _now(session: Session, ctx: WorkspaceContext, window_id: uuid.UUID) -> dict[str, Any]:
-    session.flush()
-    names = {id: name for id, (name, _) in accounts.names(session, ctx).items()}
-    return {"window": _window(instances.windows.read(session, ctx, window_id), names)}
-
-
 # ------------------------------------------------------------------ small things
 
 
@@ -333,24 +274,6 @@ TOOLS: tuple[Tool, ...] = (
         "instances.read",
         Nothing,
         _list_windows,
-    ),
-    Tool(
-        "start_window",
-        "Start a window",
-        "Open a work window on this computer. It starts in the background; list_windows shows its state.",
-        "instances.use",
-        WhichWindow,
-        _start_window,
-        changes=True,
-    ),
-    Tool(
-        "switch_account",
-        "Switch the account of a window",
-        "Let a work window on this computer go on with another account.",
-        "instances.use",
-        SwitchTo,
-        _switch_account,
-        changes=True,
     ),
 )
 BY_NAME = {tool.name: tool for tool in TOOLS}

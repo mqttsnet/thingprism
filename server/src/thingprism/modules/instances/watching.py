@@ -6,7 +6,7 @@ between a tool and its vendor nobody here sees; its tokens come from the tool's 
 """
 
 import uuid
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import inspect, select
@@ -18,7 +18,7 @@ from thingprism.core.live_rows import follow, follow_with
 from thingprism.core.schemas import Reason
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.activity import service as activity
-from thingprism.modules.activity.schemas import ActivitySource, SourceEvent, SourceState, SwitchedEvent
+from thingprism.modules.activity.schemas import ActivitySource, SourceEvent, SourceState, Spent, SwitchedEvent
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.proxies import service as proxies
@@ -48,7 +48,7 @@ def state_of(row: Instance) -> SourceState:
 
 
 def _seen(
-    row: Instance, cut: Mapping[uuid.UUID, Reason], proxy_id: uuid.UUID | None, tokens: int = 0
+    row: Instance, cut: Mapping[uuid.UUID, Reason], proxy_id: uuid.UUID | None, minute: Sequence[Spent] = ()
 ) -> ActivitySource:
     state, why = state_of(row), Reason.model_validate(row.state_reason) if row.state_reason else None
     if state != "gone" and proxy_id is not None and proxy_id in cut:
@@ -62,7 +62,7 @@ def _seen(
         pool_id=row.pool_id,
         state=state,
         reason=why,
-        minute_tokens=tokens,
+        minute=list(minute),
     )
 
 
@@ -163,10 +163,10 @@ def _sources(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
         )
         .order_by(Instance.started_at)
     ).all()
-    behind, tokens = _behind(session, rows), activity.minute_tokens(session, ctx)
+    behind, minutes = _behind(session, rows), activity.minute_of_windows(session, ctx)
     rows = [row for row in rows if behind[row.id].owner_id in (None, ctx.user.id)]
     cut = proxies.blocked_many(session, {b.proxy_id for b in behind.values() if b.proxy_id is not None})
-    return [_seen(row, cut, behind[row.id].proxy_id, tokens.get(row.id, 0)) for row in rows]
+    return [_seen(row, cut, behind[row.id].proxy_id, minutes.get(row.id, ())) for row in rows]
 
 
 @proxies.on_change

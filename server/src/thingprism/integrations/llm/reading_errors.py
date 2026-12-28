@@ -15,6 +15,7 @@ _QUOTA = re.compile(
 )
 _PARALLEL = re.compile(r"concurren|parallel|simultaneous|并发", re.I)
 _BAD_KEY = re.compile(r"api.?key.{0,30}(invalid|not valid|incorrect|expired)|invalid.{0,12}api.?key", re.I)
+_ONE_MODEL = re.compile(r"access.{0,20}model|model.{0,80}(access|permission|not allowed|not enabled)", re.I)
 _CLIENTS_FAULT = re.compile(r"invalid.?request|bad.?request|invalid.?argument", re.I)
 
 _BAD_REQUESTS: tuple[tuple[re.Pattern[str], FailureKind], ...] = (
@@ -67,6 +68,11 @@ def classify(status: int | None, words: str) -> FailureKind:
     return "bad_request"
 
 
+def is_about_model(words: str) -> bool:
+    """For a refusal: whether it is this one model that the account may not use."""
+    return _ONE_MODEL.search(words) is not None
+
+
 def error_words(error: Any) -> str:
     """The codes and the message of an error, in one line. Services nest them differently."""
     if isinstance(error, bytes | str):
@@ -92,10 +98,10 @@ def _words(error: Any, depth: int = 0) -> Iterator[str]:
 
 def retry_after(headers: Mapping[str, str]) -> float | None:
     """Seconds to wait, as the service says: a number, or a date."""
-    if (exact := headers.get("retry-after-ms", "")).isdigit():
+    if re.fullmatch(r"[0-9]{1,15}", exact := headers.get("retry-after-ms", "")):
         return int(exact) / 1000
     value = headers.get("retry-after", "").strip()
-    if re.fullmatch(r"\d+(\.\d+)?", value):
+    if re.fullmatch(r"[0-9]{1,15}(\.[0-9]{1,9})?", value):
         return float(value)
     try:
         until = email.utils.parsedate_to_datetime(value)

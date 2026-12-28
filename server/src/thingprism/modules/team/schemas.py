@@ -18,6 +18,21 @@ class TeamSeat(BaseModel):
     """Percent left of what is tightest; ``None``: not known, or not signed in yet."""
 
 
+class SeatToRemove(BaseModel):
+    """Taken back here, and still paid for at the vendor until it is removed there."""
+
+    id: uuid.UUID
+    name: str
+    provider: str
+    vendor: str
+    person: str
+    email: str | None
+    """By which the vendor's page most likely lists them."""
+    url: str | None
+    """That page, or the vendor's instructions for it."""
+    since: datetime
+
+
 class TeamMember(BaseModel):
     user_id: uuid.UUID
     display_name: str

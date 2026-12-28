@@ -11,6 +11,10 @@ import { paint } from './paint'
  */
 /** Sleep between two frames, so that a screen of 120 or 165 Hz does not make the page work for each one. */
 const REST_MS = 11
+/** Half as many frames are enough for the light of windows at work, which goes on for hours. */
+const CALM_REST_MS = 28
+/** Room at the right for the soft light around the last point. */
+const MARGIN = 12
 /** At most this much time passes in one step, so nothing jumps after a pause. */
 const LONGEST_STEP = 0.05
 const SHARPEST = 2
@@ -47,7 +51,7 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     resting = setTimeout(() => {
       resting = undefined
       wake()
-    }, REST_MS)
+    }, engine.calm ? CALM_REST_MS : REST_MS)
   }
 
   function draw(now: number) {
@@ -71,8 +75,9 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
       return
     }
     ratio = Math.min(SHARPEST, globalThis.devicePixelRatio || 1)
-    const [width, height] = [Math.round(box.width), Math.round(box.height)]
-    if (element.width !== width * ratio || element.height !== height * ratio) {
+    const [width, height] = [Math.round(box.width) + MARGIN, Math.round(box.height)]
+    const resized = element.width !== width * ratio || element.height !== height * ratio
+    if (resized) {
       element.width = width * ratio
       element.height = height * ratio
     }
@@ -82,8 +87,10 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
       places.set(row.dataset.flow!, at.top + at.height / 2 - box.top)
     }
     const at = (keys: readonly string[]) => new Map(keys.flatMap((key) => (places.has(key) ? [[key, places.get(key)!] as const] : [])))
-    engine.layout(stageOf(width, height), at(view.value.sources.map((s) => s.id)), at(view.value.targets.map((t) => t.key)))
+    engine.layout(stageOf(width - MARGIN, height), at(view.value.sources.map((s) => s.id)), at(view.value.targets.map((t) => t.key)))
     root.value.style.setProperty('--prism-scale', String(engine.stage!.scale))
+    // A canvas of a new size is empty: not even for one frame.
+    if (resized && context) paint(context, ratio, engine, { ...view.value, widths, gradients }, performance.now())
   }
 
   function show() {

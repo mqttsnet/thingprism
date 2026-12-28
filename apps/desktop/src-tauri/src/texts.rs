@@ -5,8 +5,37 @@ use tauri::AppHandle;
 
 use crate::settings;
 
+/// The words of the menu at the top of the screen (macOS).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuTexts {
+    pub about: &'static str,
+    pub settings: &'static str,
+    pub services: &'static str,
+    pub hide: &'static str,
+    pub hide_others: &'static str,
+    pub show_all: &'static str,
+    pub quit: &'static str,
+    pub edit: &'static str,
+    pub undo: &'static str,
+    pub redo: &'static str,
+    pub cut: &'static str,
+    pub copy: &'static str,
+    pub paste: &'static str,
+    pub select_all: &'static str,
+    pub view: &'static str,
+    pub reload: &'static str,
+    pub larger: &'static str,
+    pub smaller: &'static str,
+    pub normal: &'static str,
+    pub full_screen: &'static str,
+    pub window: &'static str,
+    pub minimize: &'static str,
+    pub close: &'static str,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Texts {
+    pub menu: MenuTexts,
     pub open: &'static str,
     pub quit: &'static str,
     pub still_running: &'static str,
@@ -15,6 +44,31 @@ pub struct Texts {
 }
 
 const CHINESE: Texts = Texts {
+    menu: MenuTexts {
+        about: "关于 ThingPrism",
+        settings: "设置…",
+        services: "服务",
+        hide: "隐藏 ThingPrism",
+        hide_others: "隐藏其他",
+        show_all: "全部显示",
+        quit: "退出 ThingPrism",
+        edit: "编辑",
+        undo: "撤销",
+        redo: "重做",
+        cut: "剪切",
+        copy: "拷贝",
+        paste: "粘贴",
+        select_all: "全选",
+        view: "显示",
+        reload: "重新载入",
+        larger: "放大",
+        smaller: "缩小",
+        normal: "实际大小",
+        full_screen: "进入或退出全屏",
+        window: "窗口",
+        minimize: "最小化",
+        close: "关闭窗口",
+    },
     open: "打开 ThingPrism",
     quit: "退出",
     still_running: "ThingPrism 还在运行",
@@ -27,6 +81,31 @@ const CHINESE: Texts = Texts {
 };
 
 const ENGLISH: Texts = Texts {
+    menu: MenuTexts {
+        about: "About ThingPrism",
+        settings: "Settings…",
+        services: "Services",
+        hide: "Hide ThingPrism",
+        hide_others: "Hide Others",
+        show_all: "Show All",
+        quit: "Quit ThingPrism",
+        edit: "Edit",
+        undo: "Undo",
+        redo: "Redo",
+        cut: "Cut",
+        copy: "Copy",
+        paste: "Paste",
+        select_all: "Select All",
+        view: "View",
+        reload: "Reload",
+        larger: "Zoom In",
+        smaller: "Zoom Out",
+        normal: "Actual Size",
+        full_screen: "Toggle Full Screen",
+        window: "Window",
+        minimize: "Minimize",
+        close: "Close Window",
+    },
     open: "Open ThingPrism",
     quit: "Quit",
     still_running: "ThingPrism is still running",
@@ -40,6 +119,15 @@ const ENGLISH: Texts = Texts {
 
 pub fn of(app: &AppHandle) -> Texts {
     in_language(settings::get(app).language.as_deref().unwrap_or(&system()))
+}
+
+/// The language of [`of`], as the pages name it.
+pub fn language(app: &AppHandle) -> &'static str {
+    if of(app) == CHINESE {
+        "zh-CN"
+    } else {
+        "en"
+    }
 }
 
 /// Chinese for every kind of Chinese, English for everybody else: the languages the interface has.

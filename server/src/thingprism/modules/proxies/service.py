@@ -446,14 +446,19 @@ def _change_address(
     )
     if data.address and data.address.strip():
         new, _ = _address(data)
-        if new.password is None and new.username == old.username:
+        kept = new.password is None and new.username == old.username
+        if kept:
             new = ProxyEndpoint(new.kind, new.host, new.port, new.username, old.password)
     else:
         username = (data.username or None) if "username" in data.model_fields_set else old.username
         host = (data.host or old.host).strip().strip("[]").lower()
         new = ProxyEndpoint(data.kind or old.kind, host, data.port or old.port, username, old.password)
+        kept = data.password is None
     if new == old and data.password is None:
         return False
+    if kept and new.password is not None and (new.host, new.port) != (old.host, old.port):
+        # Whoever changes the address may be somebody who does not know the password.
+        raise Conflict.because(reason("proxy_address_needs_password"))
     other = _known(session, ctx.workspace_id, new)
     if other is not None and other.id != row.id:
         raise Conflict.because(reason("proxy_line_known"))

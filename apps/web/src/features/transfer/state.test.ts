@@ -13,6 +13,8 @@ describe('how ready an account is', () => {
     expect(arrives(account('a1', ['key']))).toBe('key')
     expect(arrives(account('a1', ['needed', 'needed']))).toBe('needed')
     expect(arrives(account('a1', ['carried', 'needed']))).toBe('some')
+    expect(arrives(account('a1', ['used', 'used']))).toBe('used')
+    expect(arrives(account('a1', ['key', 'used']))).toBe('some')
   })
 })
 
@@ -47,11 +49,16 @@ describe('the note below the table', () => {
 })
 
 it('knows where a move is', () => {
+  const there = { state: 'packed' as const, taken: false }
   expect(stepOf(undefined)).toBe('packing')
-  expect(stepOf({ state: 'ready', may_come_back: true })).toBe('ready')
-  expect(stepOf({ state: 'away', may_come_back: false })).toBe('away')
-  expect(stepOf({ state: 'away', may_come_back: true })).toBe('tooOld')
-  expect(stepOf({ state: 'back', may_come_back: false })).toBe('returned')
+  expect(stepOf({ state: 'ready', may_come_back: true, items: [there] })).toBe('ready')
+  expect(stepOf({ state: 'away', may_come_back: false, items: [there] })).toBe('away')
+  expect(stepOf({ state: 'away', may_come_back: true, items: [there] })).toBe('tooOld')
+  // One that stayed says nothing about the others.
+  const works = [{ ...there, taken: true }, { state: 'failed' as const, taken: false }]
+  expect(stepOf({ state: 'away', may_come_back: false, items: works })).toBe('works')
+  expect(stepOf({ state: 'away', may_come_back: true, items: [...works, there] })).toBe('tooOld')
+  expect(stepOf({ state: 'back', may_come_back: false, items: [there] })).toBe('returned')
 })
 
 it('knows a server on this computer from any other', () => {

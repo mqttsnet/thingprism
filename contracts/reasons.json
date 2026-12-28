@@ -179,6 +179,10 @@
     "params": [],
     "text": "启动参数里的引号没有成对"
   },
+  "backup_before_the_hub": {
+    "params": [],
+    "text": "这是 0.0.x 的数据，在这里恢复会清掉其中的作品，请按升级说明用命令恢复"
+  },
   "backup_failed": {
     "params": [
       "why"
@@ -202,7 +206,7 @@
   },
   "backup_not_readable": {
     "params": [],
-    "text": "这是升级时自动留下的数据库文件，要按升级说明手动恢复"
+    "text": "这是升级时自动留下的文件，要按升级说明手动恢复"
   },
   "backup_running": {
     "params": [],
@@ -355,17 +359,64 @@
     "params": [],
     "text": "这台电脑上的 ThingPrism 比服务器旧，请先更新它"
   },
+  "conversation.move": {
+    "params": [
+      "name",
+      "to"
+    ],
+    "text": "把对话「{name}」移到「{to}」"
+  },
   "conversation_gone": {
     "params": [],
+    "text": "这台电脑上找不到这个对话"
+  },
+  "conversation_is_there": {
+    "params": [],
+    "text": "这个对话就在这台电脑上"
+  },
+  "conversation_not_found": {
+    "params": [],
     "text": "这个对话不存在"
+  },
+  "conversation_not_opened": {
+    "params": [],
+    "text": "对话传过去后打不开，原来的还在，请再试一次"
   },
   "conversation_not_shared": {
     "params": [],
     "text": "这两个账号没有共用历史，接不上之前的对话"
   },
+  "conversation_not_written": {
+    "params": [],
+    "text": "对话没有写到那台电脑上，可能是空间不够；原来的还在"
+  },
+  "conversation_not_your_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬"
+  },
+  "conversation_not_yours": {
+    "params": [],
+    "text": "这个对话是别人开始的，只有本人能把它搬走"
+  },
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"
+  },
+  "conversation_stays": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的对话还不能换电脑"
+  },
+  "conversation_there": {
+    "params": [],
+    "text": "那台电脑上已经有这个对话了"
+  },
+  "conversation_too_large": {
+    "params": [],
+    "text": "这个对话太大了，传不过去"
   },
   "conversation_unknown": {
     "params": [],
@@ -373,7 +424,7 @@
   },
   "cooling_down": {
     "params": [],
-    "text": "冷却中"
+    "text": "过一会儿再用"
   },
   "copy_other_tool": {
     "params": [],
@@ -400,10 +451,6 @@
   "custom_not_absolute": {
     "params": [],
     "text": "请写程序的名字，或者从头写完整的路径"
-  },
-  "custom_owner_only": {
-    "params": [],
-    "text": "只有这台电脑的主人能添加或修改自定义工具"
   },
   "custom_too_many": {
     "params": [
@@ -443,9 +490,9 @@
     "params": [],
     "text": "这台就是服务器自己，不能断开"
   },
-  "device_is_shared": {
+  "device_is_servers_own": {
     "params": [],
-    "text": "这台就是服务器自己，整个工作区共用"
+    "text": "这台就是服务器自己，只有管理这台服务器的人能在上面运行程序。请连接一台你自己的电脑"
   },
   "device_leaving": {
     "params": [
@@ -480,6 +527,10 @@
       "name"
     ],
     "text": "「{name}」上的 ThingPrism 是旧版本，请更新它"
+  },
+  "device_owner_only": {
+    "params": [],
+    "text": "这台电脑运行哪些程序，只有它的主人能决定"
   },
   "device_private": {
     "params": [
@@ -797,6 +848,20 @@
     "params": [],
     "text": "请选一个共享给你的号池"
   },
+  "gateway_person_disabled": {
+    "params": [],
+    "text": "连接这个应用的人已被停用"
+  },
+  "gateway_person_too_many_at_once": {
+    "params": [
+      "limit"
+    ],
+    "text": "同一个人连接的应用同时进行的请求太多了（一共最多 {limit} 个），请等前面的结束"
+  },
+  "gateway_pool_gone": {
+    "params": [],
+    "text": "这个应用用的号池已经删除，请给它重新选一个"
+  },
   "gateway_pool_taken": {
     "params": [],
     "text": "这个应用用的号池不再共享给连接它的人"
@@ -820,6 +885,12 @@
   "gateway_stopped": {
     "params": [],
     "text": "这个应用已经断开，回答没有写完"
+  },
+  "gateway_too_many_at_once": {
+    "params": [
+      "limit"
+    ],
+    "text": "这个应用同时进行的请求太多了（最多 {limit} 个），请等前面的结束"
   },
   "gateway_too_often": {
     "params": [],
@@ -861,7 +932,7 @@
   },
   "hint/account_private": {
     "params": [],
-    "text": "请对方把它放进授权给你的号池"
+    "text": "换一个账号"
   },
   "hint/all_used_up": {
     "params": [],
@@ -965,7 +1036,7 @@
   },
   "hint/device_private": {
     "params": [],
-    "text": "请它的主人在「电脑」里改成工作区可用"
+    "text": "请它的主人在「电脑」里打开「团队里的人也能用」"
   },
   "hint/device_restarted": {
     "params": [],
@@ -1019,6 +1090,10 @@
     "params": [],
     "text": "在账号里添加一个 API Key"
   },
+  "hint/gateway_pool_gone": {
+    "params": [],
+    "text": "在网关里给这个应用选一个号池"
+  },
   "hint/gateway_port_busy": {
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
@@ -1071,10 +1146,6 @@
     "params": [],
     "text": "在终端里运行同一条命令，看看缺少什么"
   },
-  "hint/mcp_read_only": {
-    "params": [],
-    "text": "新建一个可修改的令牌"
-  },
   "hint/mcp_server_failed": {
     "params": [],
     "text": "在技能 · MCP 页面里测试它"
@@ -1090,6 +1161,10 @@
   "hint/move_unreadable": {
     "params": [],
     "text": "在这台电脑上登录这个账号"
+  },
+  "hint/moving_away": {
+    "params": [],
+    "text": "在通知里保存文件，或者选不搬了"
   },
   "hint/needs_login": {
     "params": [],
@@ -1218,6 +1293,10 @@
   "hint/sign_in_timeout": {
     "params": [],
     "text": "重新开始登录"
+  },
+  "hint/sign_in_used": {
+    "params": [],
+    "text": "在这台电脑上重新登录一次"
   },
   "hint/sign_in_window_closed": {
     "params": [],
@@ -1373,7 +1452,7 @@
   },
   "hint/wrong_account": {
     "params": [],
-    "text": "用绑定的账号重新登录"
+    "text": "用这个窗口的账号重新登录"
   },
   "identity_not_found": {
     "params": [],
@@ -1399,6 +1478,10 @@
     "params": [],
     "text": "看不出是哪一家，请在前面写上名字"
   },
+  "import_unreadable": {
+    "params": [],
+    "text": "从这一行起读不懂，请检查它是不是完整的 CSV"
+  },
   "in_use": {
     "params": [],
     "text": "正在用"
@@ -1419,7 +1502,7 @@
   },
   "invalid_runner_token": {
     "params": [],
-    "text": "这台电脑已经断开，请重新配对"
+    "text": "这台电脑已经断开，请重新连接"
   },
   "invalid_setup_token": {
     "params": [],
@@ -1545,7 +1628,7 @@
   },
   "least_low": {
     "params": [],
-    "text": "都低于门槛，它剩得最多"
+    "text": "都快用完了，它剩得最多"
   },
   "login_locked": {
     "params": [
@@ -1593,6 +1676,10 @@
       "limit"
     ],
     "text": "本周额度剩 {left}%，低于 {limit}%"
+  },
+  "mail_address_needs_password": {
+    "params": [],
+    "text": "换到另一个邮件服务器或去掉加密，要把密码再填一次：密码只发给填它时的那个服务器"
   },
   "mail_auth_failed": {
     "params": [],
@@ -1691,14 +1778,6 @@
   "mcp_old_transport": {
     "params": [],
     "text": "它用的是旧的 SSE 连接方式，这里没法检查，工具里也许能用"
-  },
-  "mcp_only_here": {
-    "params": [],
-    "text": "会改动东西的操作只能在运行 ThingPrism 的这台电脑上使用"
-  },
-  "mcp_read_only": {
-    "params": [],
-    "text": "这个令牌只能查看，不能改动"
   },
   "mcp_refused": {
     "params": [
@@ -1872,6 +1951,14 @@
     "params": [],
     "text": "搬来的登录读不出来，请在这边登录一次"
   },
+  "moving_away": {
+    "params": [],
+    "text": "登录已经收好，等着搬去另一台电脑"
+  },
+  "moving_back": {
+    "params": [],
+    "text": "等原来的电脑连上，就把登录放回去"
+  },
   "needs_login": {
     "params": [],
     "text": "需要登录"
@@ -1879,6 +1966,13 @@
   "never_signed_in": {
     "params": [],
     "text": "还没有登录"
+  },
+  "no_account_there": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "「{name}」上还没有登录 {tool} 的账号，请先在那里登录"
   },
   "no_screen": {
     "params": [],
@@ -2119,10 +2213,6 @@
     "params": [],
     "text": "这些设置不正确"
   },
-  "origin_refused": {
-    "params": [],
-    "text": "不接受来自其他网站的请求"
-  },
   "original_in_use": {
     "params": [
       "name"
@@ -2198,6 +2288,10 @@
       "host"
     ],
     "text": "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次"
+  },
+  "password_needed": {
+    "params": [],
+    "text": "先设置一个密码，才能做这件事"
   },
   "paste_code_refused": {
     "params": [],
@@ -2331,6 +2425,10 @@
   "provider_not_found": {
     "params": [],
     "text": "这个版本里没有这一家的支持"
+  },
+  "proxy_address_needs_password": {
+    "params": [],
+    "text": "换到另一个地址，要把密码再填一次：密码只发给填它时的那个地址"
   },
   "proxy_auth": {
     "params": [],
@@ -2474,7 +2572,7 @@
   },
   "rate_limited": {
     "params": [],
-    "text": "请求太频繁，被限流了"
+    "text": "请求太频繁，对方暂时不回答"
   },
   "registration_closed": {
     "params": [],
@@ -2502,7 +2600,7 @@
   },
   "restore_needs_command": {
     "params": [],
-    "text": "用的是 PostgreSQL，要在服务器上用命令恢复到一个空的数据库"
+    "text": "用的是 PostgreSQL，要在服务器上用命令恢复，命令在下面每个备份的菜单里"
   },
   "role_not_allowed": {
     "params": [],
@@ -2729,6 +2827,10 @@
     "params": [],
     "text": "太久没有完成登录，请重新开始"
   },
+  "sign_in_used": {
+    "params": [],
+    "text": "这份文件里的登录已经在这里用过一次，一份登录只能搬到一台电脑"
+  },
   "sign_in_window_closed": {
     "params": [],
     "text": "登录窗口关掉了，还没有登录完"
@@ -2777,6 +2879,10 @@
     "params": [],
     "text": "请电脑收起登录并加密"
   },
+  "step/away": {
+    "params": [],
+    "text": "原来的电脑上收起这个对话"
+  },
   "step/check": {
     "params": [],
     "text": "看看这个窗口是不是已经开着"
@@ -2792,6 +2898,10 @@
   "step/device": {
     "params": [],
     "text": "交给这台电脑上的官方程序"
+  },
+  "step/expect": {
+    "params": [],
+    "text": "看看那台电脑能不能接着做"
   },
   "step/identity": {
     "params": [],
@@ -2821,9 +2931,21 @@
     "params": [],
     "text": "用密码打开文件"
   },
+  "step/open_there": {
+    "params": [],
+    "text": "在那台电脑上打开"
+  },
+  "step/pack": {
+    "params": [],
+    "text": "把对话加密打包"
+  },
   "step/page": {
     "params": [],
     "text": "等你在官方网页上登录"
+  },
+  "step/place": {
+    "params": [],
+    "text": "传到那台电脑"
   },
   "step/prepare": {
     "params": [],
@@ -2985,10 +3107,8 @@
     "text": "「{name}」的登录搬走了，那边能用了吗"
   },
   "todo_moved_back": {
-    "params": [
-      "until"
-    ],
-    "text": "{until} 之前可以放回来，之后会删掉"
+    "params": [],
+    "text": "文件过期了。那边没用上就放回来，用上了就确认一下"
   },
   "todo_moved_several": {
     "params": [
@@ -3002,33 +3122,51 @@
     ],
     "text": "文件到 {until} 之前能用"
   },
+  "todo_moved_works": {
+    "params": [],
+    "text": "那边已经登录好了，确认后删掉这边收起来的"
+  },
+  "todo_moving": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的登录收好了，还没有搬走"
+  },
+  "todo_moving_ends": {
+    "params": [],
+    "text": "保存文件才算搬走。一小时内没有保存，就放回原处"
+  },
+  "todo_moving_several": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 个登录收好了，还没有搬走"
+  },
   "todo_on_computer": {
     "params": [
       "device"
     ],
     "text": "在「{device}」上"
   },
+  "todo_seat": {
+    "params": [
+      "name",
+      "person",
+      "vendor"
+    ],
+    "text": "在 {vendor} 里移除「{person}」的席位「{name}」"
+  },
+  "todo_seat_email": {
+    "params": [
+      "email"
+    ],
+    "text": "在那边的邮箱是 {email}"
+  },
   "todo_waiting": {
     "params": [
       "name"
     ],
     "text": "「{name}」等你批准"
-  },
-  "token_invalid": {
-    "params": [],
-    "text": "令牌无效、已过期或已撤销"
-  },
-  "token_member_gone": {
-    "params": [],
-    "text": "令牌的主人已不是这个工作区的成员"
-  },
-  "token_not_found": {
-    "params": [],
-    "text": "令牌不存在"
-  },
-  "token_required": {
-    "params": [],
-    "text": "需要个人访问令牌：在「设置 → MCP 与令牌」里创建"
   },
   "too_many_requests": {
     "params": [],
@@ -3224,6 +3362,12 @@
     "params": [],
     "text": "这个工具不支持这类内容"
   },
+  "toolkit_owner_only": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是别人的电脑，这些会以主人的身份运行，只有主人能添加、修改和检查"
+  },
   "toolkit_paste_unreadable": {
     "params": [],
     "text": "没有认出内容，请粘贴地址、启动命令或配置"
@@ -3254,7 +3398,7 @@
   },
   "toolkit_shared_skill": {
     "params": [],
-    "text": "它在公共技能目录里，不能只为一个工具关闭"
+    "text": "它在共用的技能文件夹里，不能只为一个工具停用"
   },
   "toolkit_sign_in_local": {
     "params": [],
@@ -3326,7 +3470,7 @@
   },
   "update_check_disabled": {
     "params": [],
-    "text": "部署者关闭了更新检查（THINGPRISM_UPDATE_CHECK=false），请到 Release 页面查看新版本"
+    "text": "这台服务器关闭了更新检查，请到发布页面看有没有新版本"
   },
   "upstream_address_refused": {
     "params": [],
@@ -3356,6 +3500,10 @@
     "params": [],
     "text": "这家没有这个模型"
   },
+  "upstream_no_room": {
+    "params": [],
+    "text": "这台服务器同时进行的请求太多，请过一会儿再试"
+  },
   "upstream_proxy_down": {
     "params": [],
     "text": "账号的代理连不上"
@@ -3366,7 +3514,7 @@
   },
   "upstream_rate_limited": {
     "params": [],
-    "text": "请求太频繁，被限流了"
+    "text": "请求太频繁，对方暂时不回答"
   },
   "upstream_too_long": {
     "params": [],
@@ -3463,7 +3611,7 @@
   },
   "window_no_account": {
     "params": [],
-    "text": "这个窗口还没有绑定账号"
+    "text": "这个窗口还没有选账号"
   },
   "window_no_device": {
     "params": [],
@@ -3509,7 +3657,11 @@
   },
   "working_dir_missing": {
     "params": [],
-    "text": "工作目录不在了或打不开，请换个文件夹"
+    "text": "文件夹不在了或打不开，请换一个"
+  },
+  "working_dir_too_long": {
+    "params": [],
+    "text": "这个文件夹的路径太长，请换一个短一点的"
   },
   "workspace_not_found": {
     "params": [],
@@ -3520,7 +3672,7 @@
       "found",
       "wanted"
     ],
-    "text": "现在登录的是 {found}，不是这个窗口绑定的 {wanted}"
+    "text": "现在登录的是 {found}，不是这个窗口该用的 {wanted}"
   },
   "wrong_password": {
     "params": [],

@@ -38,11 +38,21 @@ class BackupsOut(BaseModel):
     can_restore: bool
     """The page can do it. Otherwise ``restore_problem`` says how it is done."""
     restore_problem: Reason | None
+    restore_by_command: list[str]
+    """What to type on the server where the page cannot restore, with ``{file}`` for the backup. Empty where
+    the page does it."""
     last_restore: LastRestore | None
 
 
 class BackupSettingsIn(BaseModel):
     automatic: bool
+
+
+class BackupSuperadmin(BaseModel):
+    email: str
+    since: datetime
+    here: bool
+    """The same person is a super admin here now. ``False`` also for the same address on another account."""
 
 
 class BackupContents(BaseModel):
@@ -53,6 +63,8 @@ class BackupContents(BaseModel):
     workspaces: int
     accounts: int
     proxies: int
+    superadmins: list[BackupSuperadmin]
+    """Who may do everything once this is restored, with the passwords of that time."""
 
 
 class BackupUpload(BaseModel):
@@ -74,3 +86,13 @@ class BackupDownload(BaseModel):
 
 class BackupRestore(BaseModel):
     my_password: SecretStr = Field(max_length=256)
+
+
+class EarlierVersion(BaseModel):
+    """This installation was ThingPrism 0.0.x, another product, until the upgrade at ``upgraded_at``."""
+
+    upgraded_at: datetime
+    backup: str
+    """The whole path of the database as it was before."""
+    deployment: Literal["docker", "desktop", "source"]
+    """Going back is another way for each."""

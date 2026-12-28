@@ -11,6 +11,7 @@ _ = _library  # its codes come from the computers and are shown here
 register_reasons(
     {
         "toolkit_no_device": "还没有可以用的电脑，请先在一台电脑上打开 ThingPrism",
+        "toolkit_owner_only": "「{name}」是别人的电脑，这些会以主人的身份运行，只有主人能添加、修改和检查",
         "toolkit_managed": "它由 {program} 管理，这里只能启用和停用",
         "toolkit_exists": "已经有叫「{name}」的内容",
         "toolkit_many_found": "这里有 {count} 个，请选一个",

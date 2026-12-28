@@ -11,7 +11,7 @@ __all__ = ["fix_for", "reason"]
 register_reasons(
     {
         "window_no_device": "这个窗口原来的电脑已经断开，请选一台电脑",
-        "window_no_account": "这个窗口还没有绑定账号",
+        "window_no_account": "这个窗口还没有选账号",
         "window_wrong_tool": "这个账号不是 {tool} 的，换一个",
         "account_elsewhere": "「{name}」登录在另一台电脑上，请先在这台电脑上登录",
         "window_not_running": "这个窗口没有开着",
@@ -28,6 +28,10 @@ register_reasons(
             "To keep its files, open its menu and choose “Save to a folder”",
         ),
         "window_private": "这个窗口用的是别人自己的账号，只有本人能操作",
+        "conversation_not_your_computer": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬",
+        "conversation_not_yours": "这个对话是别人开始的，只有本人能把它搬走",
+        "conversation_is_there": "这个对话就在这台电脑上",
+        "no_account_there": "「{name}」上还没有登录 {tool} 的账号，请先在那里登录",
         "screen_not_reached": "没有连上这个窗口的画面，请再试一次",
         "switch_by_hand": "你手动换的",
         "switch_same_account": "现在用的就是这个账号",

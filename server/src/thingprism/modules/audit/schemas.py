@@ -23,8 +23,8 @@ class AuditGroup(enum.StrEnum):
 
 
 class AuditSource(enum.StrEnum):
-    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an MCP client
-    acting for them."""
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an
+    application that asks over MCP."""
 
     MEMBER = "member"
     MCP = "mcp"
@@ -41,6 +41,7 @@ ACTION_LABELS: dict[str, str] = {
     "team.unshared": "收回共享",
     "team.limit_changed": "修改成员用量上限",
     "team.seats_changed": "修改席位",
+    "team.seat_removed": "在厂商后台移除了席位",
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",
@@ -70,6 +71,7 @@ ACTION_LABELS: dict[str, str] = {
     "instance.switched": "窗口换号",
     "instance.kept": "保留临时文件夹",
     "instance.typed": "在窗口里输入",
+    "conversation.moved": "把对话移到另一台电脑",
     "device.paired": "添加电脑",
     "device.updated": "修改电脑",
     "device.removed": "断开电脑",
@@ -92,8 +94,6 @@ ACTION_LABELS: dict[str, str] = {
     "gateway.key_rotated": "更换网关密钥",
     "gateway.models_changed": "修改网关模型",
     "settings.mail_changed": "修改邮件服务",
-    "mcp.token_created": "创建 MCP 令牌",
-    "mcp.token_revoked": "撤销 MCP 令牌",
     "announcement.published": "发布公告",
     "announcement.updated": "修改公告",
     "announcement.withdrawn": "撤回公告",
@@ -133,7 +133,7 @@ class AuditEventOut(BaseModel):
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
     via: str | None
-    """``mcp:<token>``; empty when a member acted on a page."""
+    """``mcp:<application>``; empty when a member acted on a page."""
     via_label: str | None
     """「MCP · 我的电脑」…"""
     created_at: datetime
@@ -161,6 +161,8 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "auth.mfa_failed": "两步验证失败",
     "auth.recovery_code_used": "使用恢复码",
     "auth.password_changed": "修改密码",
+    "auth.app_start_asks": "打开应用时要登录",
+    "auth.app_start_open": "打开应用时不再要登录",
     "auth.mfa_enabled": "开启两步验证",
     "auth.mfa_disabled": "关闭两步验证",
     "auth.recovery_codes_reset": "重新生成恢复码",

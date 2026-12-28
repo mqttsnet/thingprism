@@ -6,6 +6,7 @@ import signal
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ from thingprism.modules.workspace.models import Workspace
 from thingprism.runner.host import Host
 
 from .computer import Computer, wait_until
-from .conftest import add_member, login_as, login_owner
+from .conftest import add_member, login_as, login_owner, runs_the_server
 from .fake_tools import SECRET, alive
 
 
@@ -230,10 +231,27 @@ def test_only_what_the_workspace_owns_can_be_used(world: World, field: str) -> N
         )
 
 
+@contextmanager
+def lent_by(world: World, user_id: uuid.UUID, device_id: uuid.UUID) -> Iterator[None]:
+    """As if the server's own computer were this person's, opened to the team."""
+    with world.app.state.session_factory.begin() as session:
+        device = session.get_one(Device, device_id)
+        before = {name: getattr(device, name) for name in ("kind", "owner_id", "access", "allow_run")}
+        device.kind, device.owner_id, device.access, device.allow_run = "runner", user_id, "workspace", True
+    try:
+        yield
+    finally:
+        with world.app.state.session_factory.begin() as session:
+            device = session.get_one(Device, device_id)
+            for name, value in before.items():
+                setattr(device, name, value)
+
+
 def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
-    """On the server's own computer, which everybody in the workspace may use."""
+    """On the server's own computer, which everybody in the workspace sees."""
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
     add_member(world.app, world.workspace_id, "bob@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = uuid.UUID(world.client.get("/api/auth/me").json()["id"])
     account = world.account("codex", "ann@private.example", owner_id=ann)
@@ -252,11 +270,19 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     for secret in (account, row["conversation_id"], world.computer.project.name, "ann@private", "我的窗口"):
         assert secret not in told
     url = f"{world.url}/instances/{made['id']}"
-    attempts = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
-    attempts += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
-    attempts += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
-    assert {answer.json()["error"]["code"] for answer in attempts} == {"window_private", "permission_denied"}
-    assert attempts[1].json()["error"]["code"] == "permission_denied", "closing is for who looks after it"
+
+    def attempts() -> list[str]:
+        answers = [world.post(made["id"], what) for what in ("start", "stop", "focus", "duplicate", "verify")]
+        answers += [world.client.patch(url, json={"name": "x"}), world.client.delete(url)]
+        answers += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
+        return [answer.json()["error"]["code"] for answer in answers]
+
+    assert set(attempts()) == {"device_is_servers_own"}
+    # The same window on a computer of hers that she has opened to the team: it is still hers alone.
+    with lent_by(world, ann, uuid.UUID(row["device_id"])):
+        refused = attempts()
+    assert set(refused) == {"window_private", "permission_denied"}
+    assert refused[1] == "permission_denied", "closing is for who looks after it"
     assert world.client.get(f"{world.url}/conversations").json() == []
     resumed = world.client.post(f"{world.url}/conversations/{talked['id']}/resume", json={})
     assert resumed.status_code == 404
@@ -278,6 +304,7 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
 
 def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = world.client.get("/api/auth/me").json()["id"]
     account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
@@ -294,6 +321,7 @@ def test_what_a_viewer_had_open_is_closed_and_stays_theirs(world: World) -> None
 
 def test_who_leaves_takes_their_windows_and_sign_ins_along(world: World) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     login_as(world.client, "ann@example.com")
     ann = world.client.get("/api/auth/me").json()["id"]
     account = world.account("codex", "ann@private.example", owner_id=uuid.UUID(ann))
@@ -617,7 +645,7 @@ def test_only_the_owner_of_a_computer_adds_programs(world: World) -> None:
     assert own_tool(world).status_code == 201
     add_member(world.app, world.workspace_id, "admin@example.com", "admin")
     login_as(world.client, "admin@example.com")
-    assert own_tool(world).json()["error"]["code"] == "custom_owner_only"
+    assert own_tool(world).json()["error"]["code"] == "device_is_servers_own"
 
 
 def custom_account(world: World, provider: str, name: str) -> str:

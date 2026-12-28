@@ -9,13 +9,17 @@ defineProps<{ title: string; count?: number; description?: string }>()
       <h1>{{ title }}<small v-if="count !== undefined">{{ count }}</small></h1>
       <div v-if="$slots.default" class="actions"><slot /></div>
     </div>
-    <p v-if="description" class="tp-sub">{{ description }}</p>
+    <p v-if="description" class="tp-sub about">{{ description }}</p>
   </header>
 </template>
 
 <style scoped>
 .page-head {
   flex: none;
+}
+
+.about {
+  margin-bottom: 10px;
 }
 
 .line {
@@ -49,6 +53,10 @@ small {
 @media (max-width: 760px) {
   .line {
     flex-wrap: wrap;
+  }
+
+  .about {
+    margin-top: 8px;
   }
 
   h1 {

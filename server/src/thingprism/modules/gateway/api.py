@@ -1,9 +1,8 @@
 """Two routers: managing the gateway (signed-in members), and what applications call with a key."""
 
-import json
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated
 
 import anyio.to_thread
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -23,6 +22,7 @@ from .apps import key_of
 from .callers import Caller, Refused
 from .listener import GatewayListener
 from .origin import came_from
+from .reading import read_json
 from .schemas import (
     GatewayAliasIn,
     GatewayAppCreated,
@@ -156,7 +156,6 @@ def list_requests(
 # ------------------------------------------------------------------ what applications call
 
 protocol = APIRouter(tags=["gateway"], include_in_schema=False)
-MAX_BODY = 64 * 1024 * 1024
 
 
 def _refused(refused: Refused, speaks: Protocol) -> JSONResponse:
@@ -165,27 +164,14 @@ def _refused(refused: Refused, speaks: Protocol) -> JSONResponse:
     return JSONResponse(body, status_code=refused.status, headers=headers)
 
 
-async def _body(request: Request) -> dict[str, Any] | None:
-    raw = b""
-    async for chunk in request.stream():
-        raw += chunk
-        if len(raw) > MAX_BODY:
-            return None
-    try:
-        body = json.loads(raw)
-    except ValueError:
-        return None
-    return body if isinstance(body, dict) else None
-
-
 async def _answer(request: Request, speaks: Protocol) -> Response:
     gateway: Gateway = request.app.state.gateway
     try:
         caller = await gateway.caller(key_of(request), came_from(request))
     except Refused as exc:
         return _refused(exc, speaks)
-    body = await _body(request)
-    if body is None:
+    body = await read_json(request)
+    if not isinstance(body, dict):
         error = CODECS[speaks].write_error(
             400, "The request body has to be a JSON object.", "invalid_request"
         )

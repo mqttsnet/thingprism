@@ -27,6 +27,7 @@ _FORMULA = ("=", "+", "-", "@", "\t", "\r")
 register_reasons(
     {
         "import_no_key": "这一行没有 API Key",
+        "import_unreadable": "从这一行起读不懂，请检查它是不是完整的 CSV",
         "import_unknown_provider": "看不出是哪一家，请在前面写上名字",
         "import_needs_sign_in": "这一家要登录，不能用文字导入",
         "import_twice": "这个 Key 已经在列表里了",
@@ -57,7 +58,14 @@ def read(text: str, providers: Sequence[Provider]) -> list[Row]:
 def _csv_rows(text: str, header: list[str], providers: Sequence[Provider]) -> Iterator[Row]:
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")), fieldnames=header)
     next(reader)  # the header itself
-    for cells in reader:
+    while True:
+        try:
+            cells = next(reader, None)
+        except csv.Error:  # a cell without end, or a line break in the middle of one
+            yield Row(line=reader.line_num + 1, problem=reason("import_unreadable"))
+            return
+        if cells is None:
+            return
         cell = {k: (v or "").strip().removeprefix("'") for k, v in cells.items() if isinstance(k, str)}
         if not any(cell.values()):
             continue
@@ -93,6 +101,8 @@ def _free_rows(lines: list[str], providers: Sequence[Provider]) -> Iterator[Row]
 
 
 def _checked(row: Row) -> Row:
+    if row.problem is not None:
+        return row
     if row.provider is None:
         row.problem = reason("import_unknown_provider")
     elif LoginMethod.API_KEY not in row.provider.descriptor.login_methods or (

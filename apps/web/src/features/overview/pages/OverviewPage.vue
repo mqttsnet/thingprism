@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { usePreferences } from '@/app/preferences'
-import { useAccountApi, useAccounts } from '@/features/accounts/api'
+import { useAccountApi, useAccounts, type Account } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { usable } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
@@ -15,7 +15,9 @@ import { useUsage, type Days } from '@/features/usage/api'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
+import { rem } from '@/shared/lib/rem'
 import { sinceText } from '@/shared/lib/time'
+import { useBox } from '@/shared/lib/useBox'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -27,14 +29,17 @@ import { minuteOf, nowOf, shownSources, todayOf } from '../activity'
 import FlowPanel from '../components/FlowPanel.vue'
 import KeyNumbers from '../components/KeyNumbers.vue'
 import TodayPanel from '../components/TodayPanel.vue'
-import { accountRows, poolRows, type Row } from '../rows'
+import { accountRows, MOST_ROWS, poolRows, type Row } from '../rows'
+import { ACCOUNT_ROW, fit, SOURCE_ROW, wished } from '../room'
 import { comparison } from '../statistics'
 import { useActivity } from '../useActivity'
 import { useMinute } from '../useMinute'
 
 /** 总览: the numbers of today, who uses which account at this moment, and how the day has been. */
 const MOST_SOURCES = 6
-const NOTHING = nowOf({ sources: [], minute_tokens: 0, today: { tokens: 0, requests: 0 } }, 0)
+/** Below this width there is no picture, only two lists that take the height they need. */
+const NARROW = 43 * 16
+const NOTHING = nowOf({ sources: [], minute: [], today: { tokens: 0, requests: 0 } }, 0)
 
 const router = useRouter()
 const workspaceId = useWorkspaceId()
@@ -50,7 +55,8 @@ const windowForm = useWindowForm()
 const { launchAccount, launchPool } = useLaunch()
 
 const panel = ref<InstanceType<typeof FlowPanel> | null>(null)
-const activity = useActivity((event) => panel.value?.hear(event))
+// After the lists have changed: the light needs the row it goes to.
+const activity = useActivity((event) => void nextTick(() => panel.value?.hear(event)))
 const { at, samples } = useMinute(activity.now)
 const now = computed(() => activity.now.value ?? NOTHING)
 const today = computed(() => todayOf(now.value))
@@ -59,12 +65,31 @@ const extra = computed(() => now.value.answers.filter((a) => a.at > usage.dataUp
 
 const list = computed(() => accounts.data.value ?? [])
 const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
-const sources = computed(() => shownSources(now.value.sources, MOST_SOURCES))
-const rows = computed<Row[]>(() =>
+const sheet = ref<HTMLElement | null>(null)
+const pageBox = useBox(() => sheet.value)
+const flowBox = useBox(() => panel.value?.$el as HTMLElement | undefined)
+const room = computed(() => ((pageBox.value?.width ?? 0) >= NARROW ? flowBox.value?.height : undefined))
+
+const sourceFit = computed(() => (room.value ? fit(now.value.sources.length, room.value, SOURCE_ROW) : { rows: MOST_SOURCES, height: SOURCE_ROW.least }))
+const sources = computed(() => shownSources(now.value.sources, sourceFit.value.rows))
+const rowsFor = (most: number): Row[] =>
   preferences.overviewBy === 'pool'
-    ? poolRows(list.value, accounts.byId.value, pools.data.value ?? [], sources.value, context.value)
-    : accountRows(list.value, pools.data.value ?? [], sources.value, context.value),
-)
+    ? poolRows(list.value, accounts.byId.value, pools.data.value ?? [], sources.value, context.value, most)
+    : accountRows(list.value, pools.data.value ?? [], sources.value, context.value, most)
+const everyRow = computed(() => rowsFor(Infinity).length)
+const accountFit = computed(() => (room.value ? fit(everyRow.value, room.value, ACCOUNT_ROW) : { rows: MOST_ROWS, height: ACCOUNT_ROW.least }))
+const rows = computed(() => rowsFor(accountFit.value.rows))
+const sizes = computed(() => ({
+  '--wished': rem(wished(everyRow.value, now.value.sources.length)),
+  '--account-row': rem(accountFit.value.height),
+  '--source-row': rem(sourceFit.value.height),
+}))
+/** Of today, with what was heard since the usage was asked for. */
+const tokensOf = (account: Account) => {
+  const known = (usage.data.value?.by_account ?? []).filter((row) => account.logins.some((l) => l.account_id === row.id))
+  const since = now.value.answers.filter((a) => a.at > usage.dataUpdatedAt.value && account.logins.some((l) => l.account_id === a.account))
+  return usage.data.value && [...known.map((row) => row.total.total), ...since.map((a) => a.tokens)].reduce((sum, n) => sum + n, 0)
+}
 const hidden = computed(() => (preferences.overviewBy === 'account' ? on.value.length - rows.value.length : 0))
 const page = (name: string, query?: Record<string, string>) => ({ name, params: { workspaceId: workspaceId.value }, query })
 
@@ -97,7 +122,7 @@ function act(row: Row) {
     <EmptyState v-if="list.length === 0" icon="users" :title="t('overview.emptyTitle')" :description="t('overview.emptyHint')">
       <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
     </EmptyState>
-    <div v-else class="tp-scroll page">
+    <div v-else ref="sheet" class="tp-scroll page" :style="sizes">
       <KeyNumbers
         :tokens="today.tokens"
         :requests="today.requests"
@@ -120,12 +145,15 @@ function act(row: Row) {
           ]"
         />
       </div>
-      <FlowPanel ref="panel" :now="now" :at="at" :sources="sources" :rows="rows" :proxies="proxies.byId.value" :context="context" @act="act">
+      <FlowPanel ref="panel" :now="now" :at="at" :sources="sources" :rows="rows" :proxies="proxies.byId.value" :context="context" :today="tokensOf" @act="act">
         <template #nothing>
           <div class="nothing">
             <p class="tp-sub">{{ t(activity.isError.value ? 'overview.unknownNow' : 'overview.nobody') }}</p>
             <UiButton icon="plus" @click="windowForm.create()">{{ t('windows.create') }}</UiButton>
           </div>
+        </template>
+        <template #moreSources>
+          <p v-if="now.sources.length > sources.length" class="more left"><RouterLink :to="page('instances')" class="tp-sub">{{ t('overview.moreSources', { count: now.sources.length - sources.length }) }}</RouterLink></p>
         </template>
         <template #more>
           <li v-if="hidden > 0" class="more"><RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink></li>
@@ -190,6 +218,10 @@ function act(row: Row) {
   margin-left: 31px;
 }
 
+.more.left {
+  margin-left: 42px;
+}
+
 .more a {
   text-decoration: none;
 }
@@ -200,11 +232,11 @@ function act(row: Row) {
 
 @container page (max-width: 68rem) {
   .page {
-    --flow-columns: 170px minmax(0, 1fr) minmax(280px, 46%);
+    --flow-columns: 176px minmax(0, 1fr) minmax(262px, 45%);
   }
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .heads {
     grid-template-columns: 1fr auto;
   }

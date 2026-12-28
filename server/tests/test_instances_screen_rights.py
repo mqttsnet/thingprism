@@ -21,7 +21,7 @@ from thingprism.modules.workspace.schemas import Role
 from thingprism.runner.screens import known
 
 from .computer import wait_until
-from .conftest import add_member, login_as, login_owner
+from .conftest import add_member, login_as, login_owner, runs_the_server
 from .test_instances import World, running, world
 from .test_instances_screen import Another, Page, Served, another, served
 
@@ -59,6 +59,7 @@ def as_ann(world: World, served: Served, window: str) -> Page:
 @pytest.mark.parametrize("how", ["viewer", "removed"])
 def test_who_loses_the_right_sees_and_types_no_more(world: World, served: Served, how: str) -> None:
     add_member(world.app, world.workspace_id, "ann@example.com", "member")
+    runs_the_server(world.app, "ann@example.com")
     made, _ = opened(world, served)
     page = as_ann(world, served, made["id"])
     base = f"/api/workspaces/{world.workspace_id}/members/{person(world, 'ann@example.com')}"

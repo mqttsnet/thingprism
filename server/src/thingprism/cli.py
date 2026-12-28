@@ -124,7 +124,12 @@ def main(argv: list[str] | None = None) -> None:
     restore.add_argument(
         "--replace",
         action="store_true",
-        help="move the SQLite database already here to <data folder>/backups/before-restore-<time>/ first",
+        help="put the data already here into <data folder>/backups/before-restore-<time> first",
+    )
+    restore.add_argument(
+        "--no-upgrade",
+        action="store_true",
+        help="leave the database as the version that made it left it, to go back to that version",
     )
     restore.add_argument(
         "--ignore-secret-key",
@@ -168,15 +173,12 @@ def _run(args: argparse.Namespace) -> None:
 
         sys.exit(attaching.run((args.folder or Path.home() / ".thingprism") / "run", args.window))
     elif args.command == "migrate":
+        from thingprism import backup
+
         settings = Settings()
         settings.ensure_data_dir()
-        backup = migrate.upgrade(
-            create_db_engine(settings.resolved_database_url),
-            settings.data_dir / "backups",
-            build=settings.build,
-        )
-        if backup:
-            print(f"backup: {backup}")
+        if copy := backup.upgrade(settings, create_db_engine(settings.resolved_database_url)):
+            print(f"backup: {copy}")
         print("schema is up to date")
     elif args.command == "openapi":
         _write_openapi(args.output, args.reasons)
@@ -316,6 +318,7 @@ def _when_stdin_closes(stop: threading.Event) -> None:
 def _users(args: argparse.Namespace) -> None:
     import secrets
 
+    from thingprism import backup
     from thingprism.core.db import create_session_factory
     from thingprism.core.errors import AppError
     from thingprism.modules.identity import service as identity
@@ -324,7 +327,7 @@ def _users(args: argparse.Namespace) -> None:
     settings = Settings()
     settings.ensure_data_dir()
     engine = create_db_engine(settings.resolved_database_url)
-    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
+    backup.upgrade(settings, engine)
     with create_session_factory(engine)() as session:
         try:
             if args.action == "list":
@@ -400,7 +403,11 @@ def _restore(args: argparse.Namespace) -> None:
     source = sys.stdin.buffer if args.archive == "-" else Path(args.archive)
     try:
         report = backup.restore(
-            settings, source, replace=args.replace, ignore_secret_key=args.ignore_secret_key
+            settings,
+            source,
+            replace=args.replace,
+            ignore_secret_key=args.ignore_secret_key,
+            no_upgrade=args.no_upgrade,
         )
     except backup.BackupError as exc:
         raise SystemExit(str(exc)) from None
@@ -408,6 +415,9 @@ def _restore(args: argparse.Namespace) -> None:
     print(f"数据库：{report.tables} 张表，{report.rows} 行")
     if report.migrated_to:
         print(f"数据库结构已从 {report.revision} 升级到 {report.migrated_to}。")
+        if report.revision < backup.CLEARED_BY:
+            print("作品、素材和平台账号只有 0.0.x 才有，已经不在里面了。")
+            print("要回到原来的版本，加 --replace --no-upgrade 再恢复一次。")
     if report.key is backup.KeyOutcome.RESTORED:
         print(f"服务密钥：已从备份恢复到 {settings.data_dir / 'secret-key'}。")
     elif report.key is backup.KeyOutcome.IGNORED:
@@ -415,7 +425,12 @@ def _restore(args: argparse.Namespace) -> None:
     if report.moved_aside is not None:
         print(f"原来的数据已挪到 {report.moved_aside}。")
     print("订阅账号的登录不在备份里：换了电脑的话，在账号页重新登录一次。")
-    print("现在可以启动 ThingPrism。")
+    if args.no_upgrade:
+        version = f"ThingPrism {report.belongs_to.split(',')[0]}" if report.belongs_to else "原来那个版本"
+        print(f"数据库保持在 {report.revision}。请用 {version} 启动。")
+        print("用这个版本启动的话会再次升级。")
+    else:
+        print("现在可以启动 ThingPrism。所有人要重新登录一次。")
 
 
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:

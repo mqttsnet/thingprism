@@ -34,7 +34,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>拍照或录像，上传到素材库。</string>
+	<string>选择要上传的文件时，可以直接拍照或录像。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接局域网里的 ThingPrism 服务器。</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -42,7 +42,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>把图片保存到相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>从相册选取图片和视频，上传到素材库。</string>
+	<string>选择要上传的文件时，可以从相册里选。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

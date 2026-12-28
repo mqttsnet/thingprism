@@ -63,8 +63,11 @@ describe('accountState', () => {
     expect(code(account({ status: 'paused', proxy_id: 'down' }))).toBe('paused')
     expect(code(account({ status: 'needs_login', proxy_id: 'down' }))).toBe('needs_login')
     expect(code(account({ proxy_id: 'down' }))).toBe('proxy_down')
+    // Withdrawn by an admin: the member no longer has the proxy in the list, and is not told "direct".
+    const withdrawn = account({ status: 'unknown', proxy_id: 'gone', status_reason: { code: 'proxy_not_shared', text: '', params: {} } })
+    expect([code(withdrawn), needsAttention(withdrawn, context)]).toEqual(['proxy_gone', true])
     expect(stateText(accountState(account({ proxy_id: 'moved' }), context))).toBe('出口变了')
-    expect(stateText(accountState(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context))).toBe('冷却 12 分')
+    expect(stateText(accountState(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context))).toBe('12 分钟后再用')
     expect(code(account({ cooldown_until: '2026-12-27T09:59:00Z' }))).toBe('ok')
   })
 
@@ -90,6 +93,12 @@ describe('accountState', () => {
     const moved = account({ status: 'needs_login', status_reason: { code: 'signed_in_elsewhere', text: '搬走了', params: {} } })
     expect(needsAttention(moved, context)).toBe(false)
     expect(stateText(accountState(moved, context), moved)).toBe('搬走了')
+    // Packed for it, or about to be put back: nothing starts with it either.
+    for (const code of ['moving_away', 'moving_back']) {
+      const packed = account({ status: 'needs_login', status_reason: { code, text: '等着搬', params: {} } })
+      expect(accountState(packed, context).code).toBe('moved')
+      expect(usable(packed, context)).toBe(false)
+    }
     expect(needsAttention(account({ expires_on: '2026-12-29' }), context)).toBe(true)
     expect(needsAttention(account({ cooldown_until: '2026-12-27T10:11:30Z' }), context)).toBe(false)
   })

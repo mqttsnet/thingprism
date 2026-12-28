@@ -23,6 +23,7 @@ import { forReader } from '../reader'
 import type { ScreenState } from '../stream'
 import type { ScreenKey } from '../typing'
 import { useTerminal } from '../useTerminal'
+import SeenByNote from './SeenByNote.vue'
 import TerminalView from './TerminalView.vue'
 
 /** 看画面: the terminal of a window with a few keys and a line to write, for a phone or an input method. */
@@ -119,7 +120,7 @@ const field = ref<InstanceType<typeof TextField> | null>(null)
       <TextField ref="field" v-model="line" :label="t('terminal.say')" hide-label :placeholder="t('terminal.say')" />
       <UiButton type="submit" :disabled="!usable || !line">{{ t('terminal.send') }}</UiButton>
     </form>
-    <p class="tp-sub">{{ t('terminal.notKept') }}</p>
+    <SeenByNote :workspace-id="workspaceId" :device="window?.device_id ? devices.byId.value.get(window.device_id) : undefined" />
   </Sheet>
 </template>
 

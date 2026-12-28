@@ -1,5 +1,5 @@
 """What waits for a person: a window for their approval, a pool for an answer, a proxy that is down, an
-account to sign in again or about to end, a sign-in that was moved.
+account to sign in again or about to end, a sign-in that was moved, a seat to remove at its vendor.
 
 Nothing is stored. Every look asks the modules that know, through their lists for this member, so an
 entry is only about what they may see, and it disappears by itself when the matter is settled. Only what
@@ -21,6 +21,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.instances import service as instances
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.team import service as team
 from thingprism.modules.transfer import service as transfer
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -34,6 +35,18 @@ register_reasons(
     {
         "todo_waiting": ("「{name}」等你批准", "“{name}” waits for your approval"),
         "todo_on_computer": ("在「{device}」上", "On “{device}”"),
+        "todo_moving": (
+            "「{name}」的登录收好了，还没有搬走",
+            "The sign-in of “{name}” is packed but has not left yet",
+        ),
+        "todo_moving_several": (
+            "{count} 个登录收好了，还没有搬走",
+            "{count} sign-ins are packed but have not left yet",
+        ),
+        "todo_moving_ends": (
+            "保存文件才算搬走。一小时内没有保存，就放回原处",
+            "Nothing leaves until you save the file. Without that, everything is put back after an hour",
+        ),
         "todo_moved": (
             "「{name}」的登录搬走了，那边能用了吗",
             "The sign-in of “{name}” was moved. Does it work over there?",
@@ -44,8 +57,12 @@ register_reasons(
         ),
         "todo_moved_until": ("文件到 {until} 之前能用", "The file can be used until {until}"),
         "todo_moved_back": (
-            "{until} 之前可以放回来，之后会删掉",
-            "It can be put back until {until}, then it is deleted",
+            "文件过期了。那边没用上就放回来，用上了就确认一下",
+            "The file has expired. Put it back if it was not used over there, or confirm that it was",
+        ),
+        "todo_moved_works": (
+            "那边已经登录好了，确认后删掉这边收起来的",
+            "It is signed in over there. Confirm, and what was set aside here is deleted",
         ),
         "todo_expires_in": ("「{name}」{days} 天后到期", "“{name}” expires in {days} days"),
         "todo_expires_tomorrow": ("「{name}」明天到期", "“{name}” expires tomorrow"),
@@ -90,7 +107,7 @@ def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
                     pool_id=window.pool_id,
                 ),
                 provider=window.provider,
-                action="approve" if elsewhere is None else "look",
+                action="approve" if elsewhere is None or window.screen else "look",
                 since=window.state_since,
             )
         )
@@ -182,8 +199,9 @@ def _sign_ins(rows: Sequence[AccountOut]) -> list[TodoOut]:
 
 
 def _moved_away(why: Reason | None) -> bool:
-    """It is signed in on another computer now, as its owner wanted: nothing to do here."""
-    return why is not None and why.code == "signed_in_elsewhere"
+    """It is signed in on another computer now or on its way there, as its owner wanted: that is told by the
+    move itself (``_moves``)."""
+    return why is not None and why.code in ("signed_in_elsewhere", "moving_away", "moving_back")
 
 
 def _says_more(why: Reason | None) -> bool:
@@ -205,21 +223,24 @@ def _moves(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[Todo
     """Sign-ins on their way to another computer: only their owner can say whether they have arrived."""
     found = []
     for move in transfer.open_moves(session, ctx):
-        gone = [item for item in move.items if item.state == "packed"]  # the others have stayed
-        if move.state != "away" or not gone:
+        going = [item for item in move.items if item.state != "failed"]  # those have stayed
+        if not going:
             continue
-        first, several = gone[0], len(gone) > 1
-        until = move.kept_until if move.may_come_back else move.use_until
+        first, several, gone = going[0], len(going) > 1, move.state == "away"
+        if not gone:
+            detail = reason("todo_moving_ends")
+        elif all(item.taken for item in going):
+            detail = reason("todo_moved_works")
+        elif move.may_come_back:
+            detail = reason("todo_moved_back")
+        else:
+            detail = reason("todo_moved_until", until=move.use_until.isoformat())
         found.append(
             TodoOut(
                 id=f"moved:{move.id}",
                 kind="moved",
-                title=reason("todo_moved_several", count=len(gone))
-                if several
-                else reason("todo_moved", name=first.name),
-                detail=reason(
-                    "todo_moved_back" if move.may_come_back else "todo_moved_until", until=until.isoformat()
-                ),
+                title=_moving(gone, first.name, len(going)),
+                detail=detail,
                 refs=TodoRefs(move_id=move.id, account_id=None if several else first.account_id),
                 provider=None if several else first.provider,
                 action="finish_move",
@@ -227,6 +248,30 @@ def _moves(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[Todo
             )
         )
     return found
+
+
+def _moving(gone: bool, name: str, count: int) -> Reason:
+    if count > 1:
+        return reason("todo_moved_several" if gone else "todo_moving_several", count=count)
+    return reason("todo_moved" if gone else "todo_moving", name=name)
+
+
+def _seats(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    """Taken back here and still charged for over there. Nobody but a person can say that it is gone."""
+    return [
+        TodoOut(
+            id=f"seat:{seat.id}",
+            kind="seat",
+            title=reason("todo_seat", vendor=seat.vendor, person=seat.person, name=seat.name),
+            detail=reason("todo_seat_email", email=seat.email) if seat.email else None,
+            refs=TodoRefs(removal_id=seat.id),
+            provider=seat.provider,
+            action="done",
+            url=seat.url,
+            since=seat.since,
+        )
+        for seat in team.seats_to_remove(session, ctx)
+    ]
 
 
 def _days_left(ends: date | None, now: datetime) -> int | None:
@@ -257,6 +302,7 @@ _SOURCES: tuple[tuple[str, Source], ...] = (
     ("instances.use", _waiting),
     ("pools.manage", _switches),
     ("proxies.manage", _proxies),
-    ("accounts.export", _moves),
+    ("accounts.read", _moves),  # only their own
     ("accounts.use", _accounts),
+    ("team.manage", _seats),
 )

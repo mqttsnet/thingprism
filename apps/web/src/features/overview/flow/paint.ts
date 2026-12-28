@@ -76,7 +76,7 @@ export function paint(c: CanvasRenderingContext2D, ratio: number, engine: FlowEn
   const { stage } = engine
   if (!stage) return false
   c.setTransform(ratio, 0, 0, ratio, 0, 0)
-  c.clearRect(0, 0, stage.width, stage.height)
+  c.clearRect(0, 0, stage.width + 20, stage.height)
   c.lineCap = c.lineJoin = 'round'
 
   let easing = false
@@ -198,9 +198,11 @@ const GLOW = 11
 function beam(c: CanvasRenderingContext2D, { dark, gradients }: PaintOptions, path: Way, at: number, color: string, alpha: number) {
   const tail = Math.min(74, 20 + at * 0.4)
   const white = mix(color, WHITE, dark ? 0.6 : 0.12)
+  // Round ends would lie on each other and look like the dots of an answer.
+  c.lineCap = 'butt'
   for (let i = 0; i < SEGMENTS; i++) {
     const from = at - tail * (1 - i / SEGMENTS)
-    const to = from + tail / SEGMENTS + 0.6
+    const to = from + tail / SEGMENTS + 0.25
     if (to < 0) continue
     c.strokeStyle = from < path.prism ? white : color
     c.globalAlpha = ((i + 1) / SEGMENTS) ** 1.7 * alpha
@@ -210,6 +212,7 @@ function beam(c: CanvasRenderingContext2D, { dark, gradients }: PaintOptions, pa
     c.lineTo(...pointAt(path, to))
     c.stroke()
   }
+  c.lineCap = 'round'
   const head = pointAt(path, at)
   c.translate(...head)
   c.fillStyle = halo(c, gradients, GLOW, at < path.prism ? white : color)

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { mainWindows, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
+import { mainWindows, metered, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { meterColor, type StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
 import { useWorkspaceId } from '@/shared/api/workspace'
@@ -54,7 +54,7 @@ function details() {
       <b class="tp-number">{{ windowValue(limit) }}</b>
       <span class="tp-sub">{{ resetText(limit, context.now) }}</span>
     </div>
-    <p v-if="!limits.length" class="tp-sub unknown">{{ t('quota.unknown') }}</p>
+    <p v-if="!limits.length" class="tp-sub unknown">{{ t(metered({ kind: entry.account.kind, quota: entry.login.quota }) ? 'quota.metered' : 'quota.unknown') }}</p>
     <hr />
     <div v-for="window in entry.windows" :key="window.id" class="window">
       <span class="words">

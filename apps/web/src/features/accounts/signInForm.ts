@@ -82,10 +82,13 @@ export function whereOf(form: SignInForm, provider: Provider): Where | null {
   return method === 'browser' ? form.place : method === 'link' ? 'link' : null
 }
 
-/** The ways that have no card. A seat is a person's sign-in, never a key. */
-export function otherMethods(provider: Provider, seat = false): LoginMethod[] {
+/**
+ * The ways that have no card. A seat is a person's sign-in, never a key; and the sign-in that is on a
+ * computer already is taken only from one's own.
+ */
+export function otherMethods(provider: Provider, { seat = false, own = true } = {}): LoginMethod[] {
   const cards: LoginMethod[] = provider.login_methods.includes('browser') ? ['browser', 'link'] : []
-  return provider.login_methods.filter((m) => !cards.includes(m) && !(seat && m === 'api_key'))
+  return provider.login_methods.filter((m) => !cards.includes(m) && !(seat && m === 'api_key') && !(!own && m === 'existing'))
 }
 
 /** What is still missing before it can start; null when nothing is. */

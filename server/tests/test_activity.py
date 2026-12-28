@@ -42,9 +42,9 @@ def test_what_is_in_use_and_what_it_used(hub: Hub, monkeypatch: pytest.MonkeyPat
     account = hub.account("工作")
 
     def windows(session: Any, ctx: Any) -> list[ActivitySource]:
-        spent = activity.minute_tokens(session, ctx)
+        spent = activity.minute_of_windows(session, ctx)
         shared: Any = {"tool": TOOL, "account_id": account, "pool_id": None, "state": "busy"}
-        return [ActivitySource(id=window, kind="window", name="商城", minute_tokens=spent[window], **shared)]
+        return [ActivitySource(id=window, kind="window", name="商城", minute=spent[window], **shared)]
 
     monkeypatch.setattr(activity, "_sources", [windows])
     reports = [
@@ -58,8 +58,11 @@ def test_what_is_in_use_and_what_it_used(hub: Hub, monkeypatch: pytest.MonkeyPat
     out = hub.call("GET", "/activity", params={"tz": "UTC"})
 
     [source] = out["sources"]
-    assert (source["name"], source["state"], source["minute_tokens"]) == ("商城", "busy", 100)
-    assert out["minute_tokens"] == 130
+    assert (source["name"], source["state"]) == ("商城", "busy")
+    # When each answer ended, not only how much: a minute later it is out of the minute, and not before.
+    [spent] = source["minute"]
+    assert spent["tokens"] == 100 and 20 <= spent["ago"] <= 25
+    assert [one["tokens"] for one in out["minute"]] == [30, 100]
     assert out["today"]["tokens"] >= 130 and out["today"]["tokens"] < 5000
     assert hub.refused("GET", "/activity", params={"tz": "Mars/Base"})["code"] == "time_zone_unknown"
 

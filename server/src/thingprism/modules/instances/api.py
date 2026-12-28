@@ -24,6 +24,7 @@ from .schemas import (
     InstanceOut,
     InstanceUpdate,
     KeepIn,
+    MoveIn,
     ResumeIn,
     StoppedAll,
     SwitchIn,
@@ -135,6 +136,14 @@ def resume_conversation(
 ) -> InstanceOut:
     """Go on with it. The answer is the window it opens in, or is open in already."""
     instance_id = service.history.resume(session, ctx, conversation_id, data or ResumeIn())
+    return service.windows.read(session, ctx, instance_id)
+
+
+@router.post("/conversations/{conversation_id}/move", operation_id="moveConversation")
+def move_conversation(ctx: User, session: DB, conversation_id: uuid.UUID, data: MoveIn) -> InstanceOut:
+    """Go on with it on another computer. The conversation goes there, sealed so that the server cannot read
+    it; the code does not. The answer is the window that opens there."""
+    instance_id = service.moving.move(session, ctx, conversation_id, data)
     return service.windows.read(session, ctx, instance_id)
 
 

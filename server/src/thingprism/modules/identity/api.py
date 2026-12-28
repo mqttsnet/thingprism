@@ -14,6 +14,7 @@ from thingprism.integrations.oauth import OAuthClient, OAuthError, authorize_url
 
 from . import mfa, oauth, service
 from .schemas import (
+    AppStart,
     IdentityOut,
     LoginIn,
     LoginOut,
@@ -117,6 +118,12 @@ def update_me(body: ProfileUpdate, user: service.CurrentUser, session: DB) -> Us
 def change_password(body: PasswordChange, request: Request, user: service.CurrentUser, session: DB) -> None:
     """Change the password; other sessions of this user are logged out."""
     service.change_password(session, user, body, request.cookies.get(SESSION_COOKIE))
+
+
+@router.put("/app-start", operation_id="setAppStart")
+def set_app_start(body: AppStart, user: service.CurrentUser, session: DB) -> UserOut:
+    """Whether the desktop app asks its owner for the sign-in when it opens."""
+    return service.ask_at_app_start(session, user, body)
 
 
 # ---------------------------------------------------------------- two-step sign-in

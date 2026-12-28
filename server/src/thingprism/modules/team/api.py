@@ -13,7 +13,17 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
 from . import service, worked
-from .schemas import LimitIn, MyTeam, Removal, ShareChange, SharedThing, TeamMember, TeamUsage, UsageBy
+from .schemas import (
+    LimitIn,
+    MyTeam,
+    Removal,
+    SeatToRemove,
+    ShareChange,
+    SharedThing,
+    TeamMember,
+    TeamUsage,
+    UsageBy,
+)
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}/team",
@@ -89,6 +99,18 @@ def update_seats(seat_id: uuid.UUID, data: SeatPlanUpdate, ctx: Manager, session
 @router.delete("/seats/{seat_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteSeats")
 def delete_seats(seat_id: uuid.UUID, ctx: Manager, session: DB) -> None:
     service.delete_seats(session, ctx, seat_id)
+
+
+@router.get("/seats/removed", operation_id="listSeatsToRemove")
+def list_seats_to_remove(ctx: Manager, session: DB) -> list[SeatToRemove]:
+    """Seats that were taken back here and still have to be removed at the vendor, who charges for them."""
+    return service.seats_to_remove(session, ctx)
+
+
+@router.post("/seats/removed/{id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="seatWasRemoved")
+def seat_was_removed(id: uuid.UUID, ctx: Manager, session: DB) -> None:
+    """It was removed at the vendor. Also right when somebody else has said so already."""
+    service.seat_was_removed(session, ctx, id)
 
 
 # ---------------------------------------------------------------- usage

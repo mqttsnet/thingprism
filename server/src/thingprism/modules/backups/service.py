@@ -5,6 +5,7 @@
         thingprism-<time>-<schema>.tar.gz            made by hand, here or on the command line
         uploaded/<time>.tar.gz, .tpb                 brought from elsewhere
         <time>-<schema>.sqlite3                      made by an upgrade, in SQLite's own format
+        <time>-<schema>.tar.gz                       made by an upgrade on PostgreSQL
         before-restore-<time>/                       the data a restore has moved aside
 
 A new one is read from its beginning to its end before it counts, and only then older ones go.
@@ -34,9 +35,18 @@ from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
 
-from .models import BackupState
+from .models import BackupState, EarlierVersionTold
 from .reasons import reason
-from .schemas import BackupContents, BackupItem, BackupKind, BackupsOut, BackupUpload, LastRestore
+from .schemas import (
+    BackupContents,
+    BackupItem,
+    BackupKind,
+    BackupsOut,
+    BackupSuperadmin,
+    BackupUpload,
+    EarlierVersion,
+    LastRestore,
+)
 
 log = logging.getLogger("thingprism.backup")
 
@@ -49,7 +59,7 @@ AGAIN = timedelta(hours=1)
 KEEP_UPLOADS = timedelta(days=2)
 _NAME = re.compile(r"thingprism-(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.tar\.gz")
 _UPLOAD = re.compile(r"(\d{8}T\d{6}Z)\.(tar\.gz|tpb)")
-_BY_UPGRADE = re.compile(r"(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.sqlite3")
+_BY_UPGRADE = re.compile(r"(\d{8}T\d{6}Z)-[0-9a-z]{1,32}\.(sqlite3|tar\.gz)")
 _one_at_a_time = threading.Lock()
 
 
@@ -106,8 +116,21 @@ def show(session: Session, settings: Settings) -> BackupsOut:
         problem=state.problem,
         can_restore=problem is None,
         restore_problem=problem,
+        restore_by_command=_by_command(settings),
         last_restore=LastRestore.model_validate(last) if last else None,
     )
+
+
+def _by_command(settings: Settings) -> list[str]:
+    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. The page cannot
+    do it on PostgreSQL: the server would have to take its own tables away while it runs."""
+    if settings.is_sqlite:
+        return []
+    restore = "thingprism restore --replace {file}"
+    if settings.deployment != "docker":
+        return [restore]
+    compose = "docker compose -f compose.team.yaml"
+    return [f"{compose} stop thingprism", f"{compose} run --rm thingprism {restore}", f"{compose} up -d"]
 
 
 def _why_not_here(settings: Settings) -> Reason | None:
@@ -247,7 +270,7 @@ def delete(session: Session, settings: Settings, actor: UserOut, name: str) -> N
 # ---------------------------------------------------------------- looking into one, and bringing one
 
 
-def look_into(settings: Settings, name: str) -> BackupContents:
+def look_into(session: Session, settings: Settings, name: str) -> BackupContents:
     item, path = _find(settings, name)
     if item.kind == "before_upgrade" or path.name.endswith(stream.SUFFIX):
         raise Conflict.because(reason("backup_not_readable"))
@@ -255,6 +278,11 @@ def look_into(settings: Settings, name: str) -> BackupContents:
         found = backup.inspect_archive(path)
     except backup.BackupError as exc:
         raise AppError.because(reason("backup_unreadable", why=str(exc)[:200])) from None
+    if found.revision < backup.CLEARED_BY:
+        # Restored here it would be upgraded at once, which removes what somebody wants back.
+        raise Conflict.because(reason("backup_before_the_hub"))
+    now = identity.users_by_id(session, identity.superadmin_ids(session)).values()
+    here = {(str(u.id), u.email) for u in now}
     rows = found.rows
     return BackupContents(
         name=item.name,
@@ -264,6 +292,12 @@ def look_into(settings: Settings, name: str) -> BackupContents:
         workspaces=rows.get("workspaces", 0),
         accounts=rows.get("accounts", 0),
         proxies=rows.get("proxies", 0),
+        superadmins=[
+            BackupSuperadmin(
+                email=a.email, since=datetime.fromisoformat(a.since), here=(a.id, a.email) in here
+            )
+            for a in found.superadmins
+        ],
     )
 
 
@@ -343,7 +377,7 @@ def put_back(
     identity.confirm_password(session, actor.id, my_password)
     if (problem := _why_not_here(settings)) is not None:
         raise Conflict.because(problem)
-    found = look_into(settings, name)
+    found = look_into(session, settings, name)
     _, path = _find(settings, name)
     _check_versions(settings, path)
     engine = create_db_engine(settings.resolved_database_url)
@@ -361,3 +395,40 @@ def _check_versions(settings: Settings, path: Path) -> None:
         backup.check_restorable(settings, path)
     except backup.BackupError as exc:
         raise Conflict.because(reason("backup_unreadable", why=str(exc)[:200])) from None
+
+
+# ---------------------------------------------------------------- from 0.0.x, another product
+
+
+def _of_earlier_version(settings: Settings) -> tuple[BackupItem, Path] | None:
+    """The copy the upgrade from 0.0.x left. The first tries may have left one each; the newest counts."""
+    found = [
+        (item, path)
+        for item, path in _files(settings)
+        if item.kind == "before_upgrade" and item.name.split("-")[1].split(".")[0] < backup.CLEARED_BY
+    ]
+    return max(found, key=lambda one: one[0].at, default=None)
+
+
+def earlier_version(session: Session, settings: Settings, user: UserOut) -> EarlierVersion | None:
+    """For an administrator who knew this installation before and has not been told yet."""
+    found = _of_earlier_version(settings)
+    if found is None or identity.member_since(session, user.id) > found[0].at:
+        return None
+    told = session.get(EarlierVersionTold, user.id)
+    if told is not None and told.backup == found[0].name:
+        return None
+    return EarlierVersion(
+        upgraded_at=found[0].at, backup=str(found[1].absolute()), deployment=settings.deployment
+    )
+
+
+def earlier_version_told(session: Session, settings: Settings, user: UserOut) -> None:
+    found = _of_earlier_version(settings)
+    if found is None:
+        return
+    row = session.get(EarlierVersionTold, user.id)
+    if row is None:
+        session.add(EarlierVersionTold(user_id=user.id, backup=found[0].name))
+    else:
+        row.backup, row.at = found[0].name, utcnow()

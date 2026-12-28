@@ -4,6 +4,16 @@ export default defineMessages({
   'zh-CN': {
     backups: {
       title: '备份',
+      earlier: {
+        title: 'ThingPrism 换成了一个新产品',
+        now: '它现在帮你管理 AI 账号：看额度、组号池、配代理，在电脑上开工作窗口，打开官网对话，也给其他应用当网关',
+        gone: '旧版的作品、素材记录、平台账号和发布记录已经不在了。用户、登录方式、工作区和成员都保留着。清除之前自动备份了一份：',
+        copy: '备份',
+        backDocker: '想回到旧版：恢复这份备份，并把镜像固定在 0.0.9，否则下次更新又会升上来。',
+        back: '想回到旧版：恢复这份备份，用 0.0.9 打开，并且不再更新。',
+        how: '怎么回到旧版',
+        ok: '知道了',
+      },
       what: '账号、代理、号池、设置和密钥都在里面。订阅账号的登录不在：换电脑后各登录一次',
       automatic: '每天自动备份',
       automaticHint: '{hour} 备份，保留 {days} 天',
@@ -38,6 +48,12 @@ export default defineMessages({
         warning: '备份能解开保存的所有 API Key 和密码，下载的文件会用这个密码加密。不要发给别人',
         run: '下载',
       },
+      command: {
+        title: '用命令恢复',
+        name: '命令',
+        hint: '在服务器上、compose 文件所在的文件夹里运行。现在的数据会先备份，不会丢。恢复后所有人要重新登录',
+        hintPlain: '先停下服务，在服务器上运行，再启动。现在的数据会先备份，不会丢。恢复后所有人要重新登录',
+      },
       restoreSheet: {
         title: '用备份恢复',
         reading: '正在检查备份',
@@ -47,8 +63,12 @@ export default defineMessages({
         version: '版本',
         holds: '里面有',
         counts: '{accounts} 个账号，{proxies} 个代理，{users} 位用户',
+        superadmins: '超级管理员',
+        superadmin: '{email}（{date} 加入）',
+        comma: '、',
+        strangers: '{who} 现在不是这里的超级管理员，恢复后能管理整个服务。只恢复你信任的备份',
         then: '恢复以后',
-        thenText: '这之后改过的内容都会回到备份时的样子。现在的数据会先挪到备份文件夹，不删除。服务会重启，所有人要重新登录',
+        thenText: '这之后改过的内容都会回到备份时的样子。现在的数据会先挪到备份文件夹，不删除。服务会重启，所有人要用备份时的密码重新登录',
         run: '恢复并重启',
         restarting: '正在恢复',
         restartingHint: '服务正在重启，数据多的话要几分钟。不要关掉它，好了会自动打开',
@@ -62,6 +82,16 @@ export default defineMessages({
   en: {
     backups: {
       title: 'Backups',
+      earlier: {
+        title: 'ThingPrism is a new product now',
+        now: 'It looks after your AI accounts: their quotas, pools and proxies, windows of the official tools on your computers, the official chats, and a gateway for other apps',
+        gone: 'The works, material records, platform accounts and publishing records of the old version are gone. Users, sign-ins, workspaces and members are still here. A backup was made before anything was removed:',
+        copy: 'Backup',
+        backDocker: 'To go back, restore this backup and keep the image at 0.0.9. Otherwise the next update brings you here again.',
+        back: 'To go back, restore this backup, open it with 0.0.9, and do not update any more.',
+        how: 'How to go back',
+        ok: 'Got it',
+      },
       what: 'Accounts, proxies, pools, settings and keys are in it. Sign-ins of subscriptions are not: on another computer, sign in once to each',
       automatic: 'Back up every day',
       automaticHint: 'At {hour}, kept for {days} days',
@@ -96,6 +126,12 @@ export default defineMessages({
         warning: 'A backup opens every saved API key and password, so the downloaded file is encrypted with this password. Do not send it to others',
         run: 'Download',
       },
+      command: {
+        title: 'Restore with the command',
+        name: 'Commands',
+        hintPlain: 'Stop the service, run this on the server, then start it again. What is there now is backed up first and not lost. Everybody signs in again afterwards',
+        hint: 'Run them on the server, in the folder of the compose file. What is there now is backed up first and not lost. Everybody signs in again afterwards',
+      },
       restoreSheet: {
         title: 'Restore a backup',
         reading: 'Checking the backup',
@@ -105,9 +141,13 @@ export default defineMessages({
         version: 'Version',
         holds: 'Holds',
         counts: 'Accounts: {accounts}, proxies: {proxies}, users: {users}',
+        superadmins: 'Super admins',
+        superadmin: '{email} (since {date})',
+        comma: ', ',
+        strangers: 'Not a super admin here now, but able to run this whole server after the restore: {who}. Restore only a backup you trust',
         then: 'What happens then',
         thenText:
-          'Everything changed since goes back to how it was. The present data is moved to the backup folder first and not deleted. The server restarts, and everybody has to sign in again',
+          'Everything changed since goes back to how it was. The present data is moved to the backup folder first and not deleted. The server restarts, and everybody has to sign in again with the password of that time',
         run: 'Restore and restart',
         restarting: 'Restoring',
         restartingHint: 'The server is restarting. With much data this takes some minutes. Leave it running; this page opens again by itself',

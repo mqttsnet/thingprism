@@ -138,6 +138,8 @@ def add(
 ) -> ToolkitItemOut:
     if data.share:
         workspace.require(ctx, "toolkit.share")
+    if not data.share or data.enabled_for:
+        asking.require_own(session, ctx, device_id)
     for provider in data.enabled_for:
         require_support(provider, data.kind)
     make = {"mcp": _new_server, "skill": _new_skill, "rule": _new_rule}[data.kind]

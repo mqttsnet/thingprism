@@ -10,30 +10,30 @@ from thingprism.core.config import Settings
 from thingprism.core.db import utcnow
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.activity import service as activity
 from thingprism.modules.activity.schemas import ActivitySource
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from .apps import PREFIX, authenticate, check_place, key_of, scope_of, seen_by
+from .apps import key_of, scope_of, seen_by
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
 from .models import GatewayApp, GatewayModel, GatewaySettings
 from .origin import came_from
+from .reading import read_json
 from .reasons import reason
 from .running import REQUESTS
 from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
 from .telling import TELLING
 
 __all__ = [
-    "PREFIX",
     "Caller",
     "Refused",
-    "authenticate",
     "came_from",
-    "check_place",
     "key_of",
+    "read_json",
     "read_settings",
     "save_settings",
 ]
@@ -59,6 +59,7 @@ def _at_work(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
     if Feature.GATEWAY not in ctx.features:
         return []
     asking = {now.app_id: now.account_id for now in REQUESTS.now(ctx.workspace_id)}
+    hidden = accounts.hidden_from(session, ctx)
     rows = session.scalars(
         seen_by(ctx)
         .where(
@@ -73,10 +74,12 @@ def _at_work(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
             kind="app",
             name=row.name,
             tool=row.icon or None,
-            account_id=asking.get(row.id),
+            account_id=used
+            if (used := asking.get(row.id) or TELLING.account_of(row.id)) not in hidden
+            else None,
             pool_id=row.pool_id,
             state="busy" if row.id in asking else "idle",
-            minute_tokens=TELLING.minute_tokens(row.id),
+            minute=TELLING.minute(row.id),
         )
         for row in rows
     ]

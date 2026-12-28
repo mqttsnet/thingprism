@@ -118,7 +118,9 @@ def start(
             )
         )
         t.step("send", "交给电脑去做")
-        devices.send(session, device_id, Kind.LAUNCH, spec.model_dump(mode="json"), str(run_id))
+        devices.send(
+            session, device_id, Kind.LAUNCH, spec.model_dump(mode="json"), str(run_id), by=ctx.user.id
+        )
 
     _act(session, row, "instance.start", f"启动「{row.name}」", begin)
     windows.record(session, ctx, "instance.started", row)
@@ -214,7 +216,8 @@ def switch_row(
             )
         )
         t.step("send", "交给电脑去做")
-        devices.send(session, device_id, Kind.SWITCH, spec.model_dump(mode="json"), str(run_id))
+        by = ctx.user.id if ctx else row.created_by  # a pool that switches does it for whoever opened it
+        devices.send(session, device_id, Kind.SWITCH, spec.model_dump(mode="json"), str(run_id), by=by)
 
     _act(session, row, "instance.switch", f"给「{row.name}」换账号", begin)
 
@@ -223,7 +226,8 @@ def focus(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> No
     row = windows.mine(session, ctx, instance_id)
     if row.state in windows.AT_REST:
         raise Conflict.because(reason("window_not_running"))
-    devices.send(session, _reachable(session, row), Kind.FOCUS, {"instance_id": str(row.id)}, str(row.run_id))
+    about = {"instance_id": str(row.id)}
+    devices.send(session, _reachable(session, row), Kind.FOCUS, about, str(row.run_id), by=ctx.user.id)
 
 
 def verify(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> None:
@@ -234,4 +238,6 @@ def verify(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> N
     account = accounts.get(session, row.workspace_id, row.active_account_id)
     spec = starting.spec(session, _secrets(), row, account, row.run_id)
     device_id = _reachable(session, row)
-    devices.send(session, device_id, Kind.VERIFY, spec.model_dump(mode="json"), str(row.run_id))
+    devices.send(
+        session, device_id, Kind.VERIFY, spec.model_dump(mode="json"), str(row.run_id), by=ctx.user.id
+    )

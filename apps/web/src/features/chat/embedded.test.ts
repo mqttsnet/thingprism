@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createEmbedded, nextZoom, rectangleOf, whyNot } from './embedded'
 
@@ -27,8 +27,64 @@ describe('pages inside the desktop app', () => {
 
   it('do what was asked in the order it was asked', async () => {
     const { asked, views } = shell()
-    await Promise.all([views.show('a', AT), views.hide('a'), views.show('b', AT), views.move('b', AT)])
-    expect(asked).toEqual(['open a', 'show a', 'hide a', 'open b', 'show b', 'bounds b'])
+    for (const id of ['a', 'b']) views.heard({ type: 'state', id, loading: true })
+    await Promise.all([views.show('a', AT), views.move('a', AT), views.show('b', AT), views.move('b', AT)])
+    // By the time the first is open, the second is wanted.
+    expect(asked).toEqual(['open a', 'hide a', 'bounds a', 'open b', 'show b', 'bounds b'])
+  })
+
+  it('are seen when something of them has come, and not white before', async () => {
+    const { asked, views } = shell()
+    await views.show('a', AT)
+    expect([views.arrival('a'), asked]).toEqual(['waiting', ['open a', 'hide']])
+    views.heard({ type: 'state', id: 'a', loading: true })
+    await views.show('a', AT)
+    expect([views.arrival('a'), asked.at(-1)]).toEqual(['here', 'show a'])
+  })
+
+  it('take the place of each other without ours in between', async () => {
+    const { asked, views } = shell()
+    for (const id of ['a', 'b']) {
+      views.heard({ type: 'state', id, loading: false })
+      await views.show(id, AT)
+    }
+    asked.length = 0
+    views.leave('b')
+    await views.show('a', AT)
+    await new Promise((done) => setTimeout(done, 5))
+    expect(asked).toEqual(['open a', 'show a'])
+    views.leave('a')
+    asked.length = 0
+    await views.show('c', AT)
+    expect(asked, 'nothing of it is there yet, so the other one goes first').toEqual(['hide', 'open c', 'hide'])
+  })
+
+  it('say when nothing comes, also after trying again and while another one is looked at', async () => {
+    vi.useFakeTimers()
+    const { asked, views } = shell()
+    views.heard({ type: 'state', id: 'a', loading: false, failed: true })
+    expect(views.arrival('a')).toBe('silent')
+    void views.retry('a')
+    expect(views.arrival('a')).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect([views.arrival('a'), asked]).toEqual(['silent', ['go a']])
+    vi.useRealTimers()
+    views.heard({ type: 'state', id: 'b', loading: true })
+    views.heard({ type: 'state', id: 'b', loading: false, failed: true })
+    expect(views.arrival('b'), 'it had shown something').toBe('here')
+  })
+
+  it('are still known after our own page was loaded again', async () => {
+    let kept: string[] = []
+    const memory = { read: () => kept, write: (ids: string[]) => void (kept = ids) }
+    const first = createEmbedded(async () => undefined, () => true, memory)
+    first.heard({ type: 'state', id: 'a', loading: true })
+    await first.show('a', AT)
+    const again = createEmbedded(async () => undefined, () => true, memory)
+    expect(again.arrival('a')).toBe('here')
+    await again.show('a', AT)
+    await again.keepOnly(new Set())
+    expect([again.arrival('a'), kept]).toEqual(['waiting', []])
   })
 
   it('go when the server has closed them, and are asked nothing any more', async () => {

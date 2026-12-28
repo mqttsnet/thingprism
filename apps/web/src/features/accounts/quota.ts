@@ -25,6 +25,12 @@ export function leadWindow(account: WithQuota): QuotaWindow | undefined {
   return windows.find((w) => w.remaining != null) ?? windows[0]
 }
 
+/**
+ * An API key: its vendor sets no quota and answers for as long as it is paid. That is no missing number, so
+ * what it used today stands where the others say what is left. One whose vendor reports a balance has that.
+ */
+export const metered = (account: Pick<Account, 'kind' | 'quota'>): boolean => account.kind === 'api' && !mainWindows(account).length
+
 /** The tightest known window, which decides whether the account can still be used. */
 export function tightest(account: WithQuota): number | null {
   const known = mainWindows(account).flatMap((w) => (w.remaining == null ? [] : [w.remaining]))

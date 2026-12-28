@@ -35,7 +35,7 @@ register_reasons(
         "needs_login": ("需要登录", "Needs to sign in"),
         "never_signed_in": ("还没有登录", "Never signed in"),
         "subscription_ended": ("订阅已经在 {date} 到期", "The subscription ended on {date}"),
-        "cooling_down": ("冷却中", "Resting"),
+        "cooling_down": ("过一会儿再用", "Resting"),
         "used_up": ("用完了", "Used up"),
         "account_private": (
             "它登录在别人的电脑上，只有本人能用",
@@ -54,7 +54,7 @@ register_hints(
         "subscription_ended": ("续订之后，在账号里改一下到期日", None),
         "cooling_down": ("等它恢复，或者换一个账号", "switch_account"),
         "used_up": ("等额度重置，或者换一个账号", "switch_account"),
-        "account_private": ("请对方把它放进授权给你的号池", None),
+        "account_private": ("换一个账号", None),
         "key_rejected": ("换一个 API Key", "relogin"),
         "forbidden": ("检查这个账号和代理，过一会儿会再试", None),
     }

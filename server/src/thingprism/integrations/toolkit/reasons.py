@@ -20,7 +20,7 @@ register_reasons(
         "toolkit_bad_address": "地址不完整，要以 http:// 或 https:// 开头",
         "toolkit_bad_name": "名字里只能用字母、数字、点、横线和下划线",
         "toolkit_paste_unreadable": "没有认出内容，请粘贴地址、启动命令或配置",
-        "toolkit_shared_skill": "它在公共技能目录里，不能只为一个工具关闭",
+        "toolkit_shared_skill": "它在共用的技能文件夹里，不能只为一个工具停用",
         "toolkit_name_taken": "这个工具里已经有同名的内容",
         "toolkit_skill_unreadable": "技能里没有可以读的 SKILL.md",
         "toolkit_skill_too_big": "技能的文件太多或太大",

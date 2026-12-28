@@ -9,7 +9,6 @@ __all__ = ["reason"]
 register_reasons(
     {
         "device_is_server": "这台就是服务器自己，不能断开",
-        "device_is_shared": "这台就是服务器自己，整个工作区共用",
         "device_offline": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism",
         "device_silent": "「{name}」一直没有回应",
         "device_restarted": "「{name}」上的 ThingPrism 重启了，这个操作没有做完",
@@ -47,7 +46,15 @@ register_reasons(
             "它的时间慢了 {minutes} 分钟，请在那台电脑上打开自动对时",
             "Its clock is {minutes} minutes behind. Turn on automatic time on that computer",
         ),
-        "custom_owner_only": "只有这台电脑的主人能添加或修改自定义工具",
+        "device_owner_only": (
+            "这台电脑运行哪些程序，只有它的主人能决定",
+            "Only the person whose computer this is decides which programs it runs",
+        ),
+        "device_is_servers_own": (
+            "这台就是服务器自己，只有管理这台服务器的人能在上面运行程序。请连接一台你自己的电脑",
+            "This is the server itself. Only whoever runs the server can run programs on it. "
+            "Connect a computer of your own",
+        ),
         "custom_too_many": "一台电脑最多 {limit} 个自定义工具",
         "custom_in_use": "还有账号在用「{name}」，先删除这些账号",
     }
@@ -57,7 +64,7 @@ register_hints(
         "device_offline": ("在那台电脑上打开 ThingPrism，然后再试", None),
         "device_silent": ("看看那台电脑是不是睡着了，然后再试", None),
         "device_restarted": ("再试一次", None),
-        "device_private": ("请它的主人在「电脑」里改成工作区可用", None),
+        "device_private": ("请它的主人在「电脑」里打开「团队里的人也能用」", None),
         "device_not_allowed": ("在那台电脑的 ThingPrism 里打开这项允许", None),
         "device_newer": ("在服务器上更新 ThingPrism", "open_settings"),
         "device_older": ("在那台电脑上更新 ThingPrism", None),

@@ -53,6 +53,11 @@ class Kind(enum.StrEnum):
     TOOLKIT_SCAN = "toolkit_scan"
     TOOLKIT_APPLY = "toolkit_apply"
     PROXY_CHECK = "proxy_check"
+    CONVERSATION_EXPECT = "conversation_expect"
+    CONVERSATION_PACK = "conversation_pack"
+    CONVERSATION_PLACE = "conversation_place"
+    CONVERSATION_AWAY = "conversation_away"
+    """Taking one to another computer, see ``carrying``."""
     SCREEN_OPEN = "screen_open"
     """Somebody wants to see a window: connect its screen to the server under the given number."""
     CUSTOM_CHECK = "custom_check"
@@ -192,10 +197,14 @@ class Ask(BaseModel):
     wait_seconds: float = Field(default=20, ge=0, le=30)
     working: list[uuid.UUID] = Field(default_factory=list, max_length=1000)
     """Commands it has and has not finished telling about. Others it was given are given again."""
+    awake: str | None = Field(default=None, max_length=16)
+    """Whether it is being kept awake for a window, see ``awake.py``."""
 
 
 class Work(BaseModel):
     commands: list[Command] = Field(default_factory=list)
+    keep_awake: bool | None = None
+    """Whether it may be kept awake while a window works, as its owner has set. ``None``: not told."""
 
 
 class Happened(BaseModel):

@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 
 import { useLook } from '@/app/look'
 import { FLOW } from '@/app/theme'
-import { useAccounts } from '@/features/accounts/api'
+import { useAccounts, type Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
 import type { StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
@@ -12,7 +12,7 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 
 import { minuteOf, type Now, type Source } from '../activity'
-import type { FlowSource, FlowTarget } from '../flow/engine'
+import type { Aim, FlowSource, FlowTarget } from '../flow/engine'
 import { useFlow, type FlowView } from '../flow/useFlow'
 import { rowOf, type Row } from '../rows'
 import type { ActivityEvent } from '../useActivity'
@@ -34,6 +34,8 @@ const props = defineProps<{
   rows: readonly Row[]
   proxies: ReadonlyMap<string, Proxy>
   context: StateContext
+  /** Tokens of an account since midnight. */
+  today: (account: Account) => number | undefined
 }>()
 const emit = defineEmits<{ act: [row: Row] }>()
 
@@ -63,6 +65,7 @@ const flowSources = computed(() =>
     tokens: minuteOf(props.now, props.at, s),
     // Official tools do not tell each request; the gateway does.
     repeats: s.kind === 'window',
+    roams: s.kind === 'app',
   })),
 )
 const flowTargets = computed(() =>
@@ -95,19 +98,33 @@ onScopeDispose(() => clearTimeout(quiet))
 
 const caption = computed(() => {
   if (happened.value) return happened.value
-  const source = props.sources.find((s) => s.pool_id && nameOf(s.account_id)) ?? props.sources.find((s) => nameOf(s.account_id))
+  const named = props.sources.filter((s) => nameOf(s.account_id))
+  const source = named.find((s) => s.state === 'busy') ?? named.find((s) => s.pool_id) ?? named[0]
   return source ? t('overview.caption.uses', { name: source.name, account: nameOf(source.account_id)! }) : ''
 })
 
+/** The row where a request of this source to this account ends: the account, or the pool it was taken from. */
+function aimOf(sourceId: string, accountId: string | null | undefined): Aim | undefined {
+  const source = props.sources.find((s) => s.id === sourceId)
+  const account_id = accountId ?? source?.account_id ?? null
+  const row = source && rowOf(props.rows, { account_id, pool_id: source.pool_id })
+  return row && { target: row.key, color: colorOf(account_id) }
+}
+
 function hear(event: ActivityEvent) {
   const now = performance.now()
-  if (event.kind === 'activity.request') engine.request(event.source_id, now)
-  if (event.kind === 'activity.first_output') engine.firstOutput(event.source_id, now)
-  if (event.kind === 'activity.answer') engine.answer(event.source_id, event.tokens?.total ?? 0, now)
+  const aim = 'account_id' in event ? aimOf(event.source_id, event.account_id) : undefined
+  const id = ('request_id' in event && event.request_id) || undefined
+  if (event.kind === 'activity.request' && aim) engine.request(event.source_id, aim, now, id)
+  if (event.kind === 'activity.first_output' && aim) engine.firstOutput(event.source_id, aim, now, id)
+  if (event.kind === 'activity.answer' && aim) {
+    if (event.ok === false && !event.tokens?.total) engine.failed(event.source_id, aim, now, id)
+    else engine.answer(event.source_id, aim, event.tokens?.total ?? 0, now, id)
+  }
   if (event.kind === 'activity.rerouted') {
     const [from, to] = [nameOf(event.from_account_id), nameOf(event.to_account_id)]
-    const row = rowOf(props.rows, { account_id: event.to_account_id, pool_id: null })
-    if (row) engine.rerouted(event.source_id, { target: row.key, color: colorOf(event.to_account_id) }, now)
+    const [refused, next] = [aimOf(event.source_id, event.from_account_id), aimOf(event.source_id, event.to_account_id)]
+    if (refused && next) engine.rerouted(event.source_id, refused.target, next, now, id)
     if (from && to) say(t('overview.caption.rerouted', { from, to, reason: reasonText(event.reason) }))
   }
   if (event.kind === 'activity.switched') {
@@ -144,6 +161,7 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
         :to="linkOf(source)"
       />
       <slot v-if="!sources.length" name="nothing" />
+      <slot name="moreSources" />
     </div>
     <div class="middle" aria-hidden="true">
       <canvas ref="canvas" />
@@ -153,13 +171,14 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
     </div>
     <ul class="targets">
       <template v-for="row in rows" :key="row.key">
-        <PoolLine v-if="row.kind === 'pool'" :row="row" @act="emit('act', row)" />
+        <PoolLine v-if="row.kind === 'pool'" :row="row" :today="today" @act="emit('act', row)" />
         <AccountLine
           v-else
           :row="row"
           :color="hex(row.account.color)"
           :proxy="row.account.proxy_id ? proxies.get(row.account.proxy_id) : undefined"
           :context="context"
+          :today="today(row.account)"
           @act="emit('act', row)"
         />
       </template>
@@ -172,8 +191,9 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
 .flow {
   display: grid;
   grid-template-columns: var(--flow-columns);
-  flex: none;
-  min-height: 320px;
+  flex: 8 1 236px;
+  min-height: 236px;
+  max-height: calc(var(--wished) * 1.15);
 }
 
 .sources,
@@ -196,7 +216,7 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
 canvas {
   position: absolute;
   inset: 0;
-  width: 100%;
+  width: calc(100% + 12px);
   height: 100%;
 }
 
@@ -249,10 +269,12 @@ canvas {
   transform: translateY(4px);
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .flow {
     display: block;
+    flex: none;
     min-height: 0;
+    max-height: none;
   }
 
   .middle {
@@ -267,7 +289,9 @@ canvas {
 @media (max-width: 760px) {
   .flow {
     display: block;
+    flex: none;
     min-height: 0;
+    max-height: none;
   }
 
   .middle {

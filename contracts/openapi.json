@@ -1,14 +1,6 @@
 {
   "components": {
     "schemas": {
-      "Access": {
-        "enum": [
-          "read",
-          "write"
-        ],
-        "title": "Access",
-        "type": "string"
-      },
       "AccountBatch": {
         "properties": {
           "action": {
@@ -1035,9 +1027,12 @@
       },
       "ActivityOut": {
         "properties": {
-          "minute_tokens": {
-            "title": "Minute Tokens",
-            "type": "integer"
+          "minute": {
+            "items": {
+              "$ref": "#/components/schemas/Spent"
+            },
+            "title": "Minute",
+            "type": "array"
           },
           "sources": {
             "items": {
@@ -1052,7 +1047,7 @@
         },
         "required": [
           "sources",
-          "minute_tokens",
+          "minute",
           "today"
         ],
         "title": "ActivityOut",
@@ -1086,11 +1081,12 @@
             "title": "Kind",
             "type": "string"
           },
-          "minute_tokens": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Minute Tokens",
-            "type": "integer"
+          "minute": {
+            "items": {
+              "$ref": "#/components/schemas/Spent"
+            },
+            "title": "Minute",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -1854,6 +1850,33 @@
         "title": "AnswerEvent",
         "type": "object"
       },
+      "AppStart": {
+        "properties": {
+          "asks": {
+            "title": "Asks",
+            "type": "boolean"
+          },
+          "my_password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 256,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Password"
+          }
+        },
+        "required": [
+          "asks"
+        ],
+        "title": "AppStart",
+        "type": "object"
+      },
       "Applies": {
         "description": "Which settings reach the page. For the others the computer's own count, and the interface says so.",
         "properties": {
@@ -1898,6 +1921,18 @@
       },
       "Ask": {
         "properties": {
+          "awake": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Awake"
+          },
           "wait_seconds": {
             "default": 20,
             "maximum": 30.0,
@@ -2078,7 +2113,7 @@
         "type": "object"
       },
       "AuditSource": {
-        "description": "Who an event came through (``thingprism.core.invocation``): a member on a page, or an MCP client\nacting for them.",
+        "description": "Who an event came through (``thingprism.core.invocation``): a member on a page, or an\napplication that asks over MCP.",
         "enum": [
           "member",
           "mcp"
@@ -2105,6 +2140,13 @@
             "title": "Proxies",
             "type": "integer"
           },
+          "superadmins": {
+            "items": {
+              "$ref": "#/components/schemas/BackupSuperadmin"
+            },
+            "title": "Superadmins",
+            "type": "array"
+          },
           "users": {
             "title": "Users",
             "type": "integer"
@@ -2125,7 +2167,8 @@
           "users",
           "workspaces",
           "accounts",
-          "proxies"
+          "proxies",
+          "superadmins"
         ],
         "title": "BackupContents",
         "type": "object"
@@ -2218,6 +2261,30 @@
         "title": "BackupSettingsIn",
         "type": "object"
       },
+      "BackupSuperadmin": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "here": {
+            "title": "Here",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "since",
+          "here"
+        ],
+        "title": "BackupSuperadmin",
+        "type": "object"
+      },
       "BackupUnlock": {
         "properties": {
           "password": {
@@ -2301,6 +2368,13 @@
               }
             ]
           },
+          "restore_by_command": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Restore By Command",
+            "type": "array"
+          },
           "restore_problem": {
             "anyOf": [
               {
@@ -2321,6 +2395,7 @@
           "problem",
           "can_restore",
           "restore_problem",
+          "restore_by_command",
           "last_restore"
         ],
         "title": "BackupsOut",
@@ -2863,6 +2938,24 @@
           "allow": {
             "$ref": "#/components/schemas/DeviceAllow"
           },
+          "awake": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "idle",
+                  "battery",
+                  "holding",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Awake"
+          },
           "clock": {
             "anyOf": [
               {
@@ -2895,6 +2988,10 @@
           },
           "is_this": {
             "title": "Is This",
+            "type": "boolean"
+          },
+          "keep_awake": {
+            "title": "Keep Awake",
             "type": "boolean"
           },
           "kind": {
@@ -3017,7 +3114,9 @@
           "terminals",
           "accounts",
           "allow",
-          "granted"
+          "granted",
+          "keep_awake",
+          "awake"
         ],
         "title": "DeviceOut",
         "type": "object"
@@ -3147,6 +3246,17 @@
               }
             ]
           },
+          "keep_awake": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Awake"
+          },
           "name": {
             "anyOf": [
               {
@@ -3162,6 +3272,36 @@
           }
         },
         "title": "DeviceUpdate",
+        "type": "object"
+      },
+      "EarlierVersion": {
+        "description": "This installation was ThingPrism 0.0.x, another product, until the upgrade at ``upgraded_at``.",
+        "properties": {
+          "backup": {
+            "title": "Backup",
+            "type": "string"
+          },
+          "deployment": {
+            "enum": [
+              "docker",
+              "desktop",
+              "source"
+            ],
+            "title": "Deployment",
+            "type": "string"
+          },
+          "upgraded_at": {
+            "format": "date-time",
+            "title": "Upgraded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upgraded_at",
+          "backup",
+          "deployment"
+        ],
+        "title": "EarlierVersion",
         "type": "object"
       },
       "EnvironmentCheck": {
@@ -4041,6 +4181,10 @@
             "title": "Name",
             "type": "string"
           },
+          "pool_gone": {
+            "title": "Pool Gone",
+            "type": "boolean"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -4064,6 +4208,7 @@
           "icon",
           "key_hint",
           "pool_id",
+          "pool_gone",
           "monthly_token_limit",
           "used_tokens",
           "models",
@@ -4210,6 +4355,10 @@
             "title": "Name",
             "type": "string"
           },
+          "pool_gone": {
+            "title": "Pool Gone",
+            "type": "boolean"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -4233,6 +4382,7 @@
           "icon",
           "key_hint",
           "pool_id",
+          "pool_gone",
           "monthly_token_limit",
           "used_tokens",
           "models",
@@ -5828,6 +5978,10 @@
           "toolkit_scan",
           "toolkit_apply",
           "proxy_check",
+          "conversation_expect",
+          "conversation_pack",
+          "conversation_place",
+          "conversation_away",
           "screen_open",
           "custom_check",
           "page_open",
@@ -6591,33 +6745,6 @@
         "title": "MarkRead",
         "type": "object"
       },
-      "McpInfo": {
-        "description": "What a member needs to connect a client.",
-        "properties": {
-          "path": {
-            "title": "Path",
-            "type": "string"
-          },
-          "protocol_versions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Protocol Versions",
-            "type": "array"
-          },
-          "server_name": {
-            "title": "Server Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "protocol_versions",
-          "server_name"
-        ],
-        "title": "McpInfo",
-        "type": "object"
-      },
       "MemberOut": {
         "properties": {
           "display_name": {
@@ -6748,6 +6875,39 @@
         "title": "MfaStatus",
         "type": "object"
       },
+      "MoveIn": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "working_dir": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Working Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "working_dir"
+        ],
+        "title": "MoveIn",
+        "type": "object"
+      },
       "MoveItemOut": {
         "properties": {
           "account_id": {
@@ -6788,6 +6948,10 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "taken": {
+            "title": "Taken",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6795,13 +6959,18 @@
           "name",
           "provider",
           "state",
-          "reason"
+          "reason",
+          "taken"
         ],
         "title": "MoveItemOut",
         "type": "object"
       },
       "MoveOut": {
         "properties": {
+          "computer_off": {
+            "title": "Computer Off",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6813,11 +6982,6 @@
             },
             "title": "Items",
             "type": "array"
-          },
-          "kept_until": {
-            "format": "date-time",
-            "title": "Kept Until",
-            "type": "string"
           },
           "may_come_back": {
             "title": "May Come Back",
@@ -6862,9 +7026,9 @@
           "state",
           "started_at",
           "use_until",
-          "kept_until",
           "may_come_back",
           "items",
+          "computer_off",
           "trace_id"
         ],
         "title": "MoveOut",
@@ -10661,6 +10825,71 @@
         "title": "SeatPlanUpdate",
         "type": "object"
       },
+      "SeatToRemove": {
+        "description": "Taken back here, and still paid for at the vendor until it is removed there.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person": {
+            "title": "Person",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "vendor": {
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "vendor",
+          "person",
+          "email",
+          "url",
+          "since"
+        ],
+        "title": "SeatToRemove",
+        "type": "object"
+      },
       "SecurityEventOut": {
         "properties": {
           "action": {
@@ -11797,6 +12026,25 @@
         "title": "SourceEvent",
         "type": "object"
       },
+      "Spent": {
+        "description": "Tokens of answers that ended in one second of the last minute.",
+        "properties": {
+          "ago": {
+            "title": "Ago",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ago",
+          "tokens"
+        ],
+        "title": "Spent",
+        "type": "object"
+      },
       "StoppedAll": {
         "properties": {
           "stopping": {
@@ -12386,6 +12634,7 @@
               "change_proxy",
               "relogin",
               "finish_move",
+              "done",
               "look"
             ],
             "title": "Action",
@@ -12412,6 +12661,7 @@
               "proxy",
               "sign_in",
               "moved",
+              "seat",
               "expiring"
             ],
             "title": "Kind",
@@ -12445,6 +12695,17 @@
           },
           "title": {
             "$ref": "#/components/schemas/Reason"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -12531,6 +12792,18 @@
               }
             ],
             "title": "Proxy Id"
+          },
+          "removal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removal Id"
           }
         },
         "title": "TodoRefs",
@@ -12583,232 +12856,6 @@
           }
         },
         "title": "TokenCount",
-        "type": "object"
-      },
-      "TokenCreate": {
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access",
-            "default": "read"
-          },
-          "expires_in_days": {
-            "anyOf": [
-              {
-                "maximum": 3650.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 90,
-            "title": "Expires In Days"
-          },
-          "name": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "TokenCreate",
-        "type": "object"
-      },
-      "TokenCreated": {
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access"
-          },
-          "access_label": {
-            "title": "Access Label",
-            "type": "string"
-          },
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "hint": {
-            "title": "Hint",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "revoked_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revoked At"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          },
-          "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
-          },
-          "user_name": {
-            "title": "User Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "hint",
-          "access",
-          "access_label",
-          "user_id",
-          "user_name",
-          "created_at",
-          "expires_at",
-          "last_used_at",
-          "revoked_at",
-          "active",
-          "token"
-        ],
-        "title": "TokenCreated",
-        "type": "object"
-      },
-      "TokenOut": {
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Access"
-          },
-          "access_label": {
-            "title": "Access Label",
-            "type": "string"
-          },
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "hint": {
-            "title": "Hint",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "revoked_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revoked At"
-          },
-          "user_id": {
-            "format": "uuid",
-            "title": "User Id",
-            "type": "string"
-          },
-          "user_name": {
-            "title": "User Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "hint",
-          "access",
-          "access_label",
-          "user_id",
-          "user_name",
-          "created_at",
-          "expires_at",
-          "last_used_at",
-          "revoked_at",
-          "active"
-        ],
-        "title": "TokenOut",
         "type": "object"
       },
       "ToolPath": {
@@ -13963,6 +14010,13 @@
             "title": "Ids",
             "type": "array"
           },
+          "my_password": {
+            "format": "password",
+            "maxLength": 256,
+            "title": "My Password",
+            "type": "string",
+            "writeOnly": true
+          },
           "password": {
             "format": "password",
             "maxLength": 1024,
@@ -13973,7 +14027,8 @@
         },
         "required": [
           "ids",
-          "password"
+          "password",
+          "my_password"
         ],
         "title": "TransferExport",
         "type": "object"
@@ -14138,7 +14193,8 @@
             "enum": [
               "carried",
               "key",
-              "needed"
+              "needed",
+              "used"
             ],
             "title": "Sign In",
             "type": "string"
@@ -14860,6 +14916,11 @@
       },
       "UserOut": {
         "properties": {
+          "app_asks": {
+            "default": true,
+            "title": "App Asks",
+            "type": "boolean"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -15257,6 +15318,17 @@
             },
             "title": "Commands",
             "type": "array"
+          },
+          "keep_awake": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Awake"
           }
         },
         "title": "Work",
@@ -18479,6 +18551,128 @@
         ]
       }
     },
+    "/api/auth/app-start": {
+      "put": {
+        "description": "Whether the desktop app asks its owner for the sign-in when it opens.",
+        "operationId": "setAppStart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Set App Start",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/identities": {
       "get": {
         "description": "Google and GitHub accounts linked to the current user.",
@@ -20982,6 +21176,230 @@
         ]
       }
     },
+    "/api/backups/earlier-version": {
+      "get": {
+        "description": "What an administrator is told once after the upgrade from 0.0.x, which was another product.",
+        "operationId": "getEarlierVersion",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EarlierVersion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getearlierversion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Earlier Version",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/api/backups/earlier-version/told": {
+      "post": {
+        "operationId": "earlierVersionTold",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Earlier Version Told",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
     "/api/backups/settings": {
       "put": {
         "operationId": "putBackupSettings",
@@ -21461,7 +21879,7 @@
     },
     "/api/backups/{name}/look": {
       "post": {
-        "description": "Read it from the beginning to the end: when it was made, and how much is in it.",
+        "description": "Read it from the beginning to the end: when it was made, how much is in it, and who may do everything\nonce it is restored.",
         "operationId": "lookIntoBackup",
         "parameters": [
           {
@@ -28961,6 +29379,150 @@
           }
         },
         "summary": "List Conversations",
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/conversations/{conversation_id}/move": {
+      "post": {
+        "description": "Go on with it on another computer. The conversation goes there, sealed so that the server cannot read\nit; the code does not. The answer is the window that opens there.",
+        "operationId": "moveConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Move Conversation",
         "tags": [
           "instances"
         ]
@@ -38125,521 +38687,6 @@
         ]
       }
     },
-    "/api/workspaces/{workspace_id}/mcp/info": {
-      "get": {
-        "operationId": "getMcpInfo",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/McpInfo"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          }
-        },
-        "summary": "Get Info",
-        "tags": [
-          "mcp"
-        ]
-      }
-    },
-    "/api/workspaces/{workspace_id}/mcp/tokens": {
-      "get": {
-        "operationId": "listAccessTokens",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/TokenOut"
-                  },
-                  "title": "Response Listaccesstokens",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          }
-        },
-        "summary": "List Tokens",
-        "tags": [
-          "mcp"
-        ]
-      },
-      "post": {
-        "description": "The token is shown once. It acts as you, with your role, up to the access chosen here.",
-        "operationId": "createAccessToken",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TokenCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenCreated"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          }
-        },
-        "summary": "Create Token",
-        "tags": [
-          "mcp"
-        ]
-      }
-    },
-    "/api/workspaces/{workspace_id}/mcp/tokens/{token_id}/revoke": {
-      "post": {
-        "operationId": "revokeAccessToken",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "token_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Token Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TokenOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          }
-        },
-        "summary": "Revoke Token",
-        "tags": [
-          "mcp"
-        ]
-      }
-    },
     "/api/workspaces/{workspace_id}/members": {
       "get": {
         "operationId": "listMembers",
@@ -44556,6 +44603,261 @@
           }
         },
         "summary": "Add Seats",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/team/seats/removed": {
+      "get": {
+        "description": "Seats that were taken back here and still have to be removed at the vendor, who charges for them.",
+        "operationId": "listSeatsToRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeatToRemove"
+                  },
+                  "title": "Response Listseatstoremove",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "List Seats To Remove",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/team/seats/removed/{id}": {
+      "post": {
+        "description": "It was removed at the vendor. Also right when somebody else has said so already.",
+        "operationId": "seatWasRemoved",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Seat Was Removed",
         "tags": [
           "team"
         ]

@@ -48,7 +48,7 @@
 |---|---|---|---|
 | 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 提问和聊天，和在官网上一样 | 把 AI 接给你的其他应用 |
 | 怎么用 | 打开厂商自己的桌面版或命令行 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
-| 支持 | Codex、Claude Code、Kimi Code、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
+| 支持 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
 登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息（你可以把自己的登录搬到自己的另一台电脑），也不记录你聊了什么。
 
@@ -89,7 +89,7 @@ flowchart LR
 |------|------|
 | **账号** | 按厂商归类，额度、重置时间、套餐、标签和状态都在一个列表里。厂商支持什么登录方式就提供什么：浏览器、复制链接、设备码、API Key，或者直接用这台电脑上已有的登录 |
 | **号池** | 把你自己的几个账号放在一起。四种选号方式，额度快用完前提前换，出错后自动冷却，每次选了谁、为什么都看得到 |
-| **工作** | 同一个工具同时开几个窗口，各用各的账号。可以全新开始、复制现有的，或者用原来的那份。换号后接着同一段对话继续 |
+| **工作** | 同一个工具同时开几个窗口，各用各的账号。可以全新开始、复制现有的，或者用原来的那份。换号后接着同一段对话继续。窗口也可以在 ThingPrism 自己的终端里运行，在页面上看画面、打字，不管它在这台还是另一台电脑上 |
 | **代理** | 每个账号固定一个出口，显示国家、延迟记录和 IP 质量。代理连不上或换了国家，用它的账号会先暂停，绝不改成直连 |
 | **对话** | 打开厂商自己的网站，每个账号各自登录、互不影响；在桌面版里直接显示，或者用你的 Chrome、Edge 打开单独的窗口 |
 | **独立空间** | 每个账号有自己的目录、浏览器数据和设置。时区和语言跟着代理走，也可以自己改；检查一次就能看到网站会看到什么 |
@@ -98,6 +98,7 @@ flowchart LR
 | **技能与 MCP** | Codex、Claude Code 等工具共用一份清单：在别处装的这里也能看到，每一项给谁用由你决定 |
 | **用量** | 按账号、项目和模型统计 token，输入、缓存、输出和思考分开计 |
 | **日志** | 一次操作一条记录：每一步、哪里失败、为什么，旁边就是解决按钮。密钥、密码和对话内容从不写入 |
+| **备份** | 每天自动备份，在页面上恢复（PostgreSQL 用命令恢复），下载的文件用密码锁住。订阅账号的登录不会放进备份 |
 | **团队** | 多人共用一台服务器：所有者、管理员、成员、只读四种角色，邀请，共享号池和代理，分配公司买的席位，每月上限。对话内容和成员自己的账号别人看不到 |
 | **语言** | 简体中文和英文 |
 
@@ -181,7 +182,7 @@ OpenAI 和 Claude 的账号留在各人自己的电脑上，不在容器里：
 
 ### 从 0.0.x 升级
 
-0.0.x 是另一个产品（内容创作与发布）。升级后，用户、工作区、成员、邀请和邮件服务器设置都在；作品、素材、平台账号、发布记录和模型配置会清除，清除前自动备份数据库（PostgreSQL 请先自己备份）。想继续使用原来的产品，请固定镜像 `mqttsnet/thingprism:0.0.9`；已经升级的，可以用备份回到 0.0.9，步骤见[更新与维护](docs/release-maintenance.md)。
+0.0.x 是另一个产品（内容创作与发布）。升级后，用户、工作区、成员、邀请和邮件服务器设置都在；作品、素材、平台账号、发布记录和模型配置会清除，清除前自动备份数据库。想继续使用原来的产品，请固定镜像 `mqttsnet/thingprism:0.0.9`；已经升级的，可以用备份回到 0.0.9，步骤见[更新与维护](docs/release-maintenance.md)。
 
 ### 升级
 
@@ -190,7 +191,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`；PostgreSQL 请在升级前用 `pg_dump` 或 `thingprism backup`（见下）备份。迁移要么全部完成，要么什么都没改：中途失败或断电时数据库和原来一样，日志会说明原因和处理办法。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会从所有发布过的镜像升级一遍，SQLite 和 PostgreSQL 都演练。详见[更新与维护](docs/release-maintenance.md)。
+新版本启动时执行数据库迁移。SQLite 会先把数据库备份到 `/data/backups/`，从 0.0.x 升级的 PostgreSQL 也一样；PostgreSQL 以后的升级，请自己先用 `pg_dump` 或 `thingprism backup`（见下）备份。迁移要么全部完成，要么什么都没改：中途失败或断电时数据库和原来一样，日志会说明原因和处理办法。用 `docker run` 部署的，拉取新镜像后用同一个数据卷重建容器。不支持降级：数据库如果被更新的版本或其他分支的构建迁移过，服务不会启动，只在日志里说明是哪个版本迁移的、最新的备份在哪，然后退出。每次发布前都会从所有发布过的镜像升级一遍，SQLite 和 PostgreSQL 都演练。详见[更新与维护](docs/release-maintenance.md)。
 
 **备份与恢复**：`docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` 在服务运行时把数据库和自动生成的服务密钥写进一个文件（SQLite 和 PostgreSQL 都适用，两者之间也能互相恢复）。恢复到一个没有数据的安装：先 `docker compose stop thingprism`，再 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`，然后 `docker compose up -d`。订阅账号的登录不在里面：它们只存在于各台电脑上，换电脑后重新登录一次。这个文件能解开保存的密钥和密码，请妥善保管。详见[更新与维护](docs/release-maintenance.md)的「备份与恢复」。
 
@@ -198,7 +199,7 @@ docker compose -f deploy/compose/compose.yaml up -d
 
 从[最新的 Release](https://github.com/mqttsnet/thingprism/releases/latest) 下载对应系统的安装包：macOS 用 `.dmg`（Apple 芯片或 Intel），Windows x64 用 `-setup.exe` 或 `.msi`，Linux x64 与 arm64 用 `.deb`、`.rpm` 或 `.AppImage`。可以用 Release 里的 `SHA256SUMS.txt` 校验下载的文件。安装包暂未签名，第一次打开时系统会拦一下：
 
-- **macOS**：把 ThingPrism 拖进「应用程序」再打开。系统提示无法验证时点「完成」，然后到「系统设置 → 隐私与安全性」，在 ThingPrism 旁边点「仍要打开」。也可以在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动时系统要检查应用，最长可能需要一分钟。
+- **macOS**：把 ThingPrism 拖进「应用程序」再打开。系统提示无法验证时点「完成」，然后到「系统设置 → 隐私与安全性」，往下找到 ThingPrism，点旁边的「仍要打开」，提示再次出现时点「打开」。只需要这一次。也可以在终端执行一次 `xattr -dr com.apple.quarantine /Applications/ThingPrism.app`。第一次启动时系统要检查应用，最长可能需要一分钟。
 - **Windows**：出现 SmartScreen 提示时选「更多信息 → 仍要运行」。
 - **Linux**：`.AppImage` 需要 FUSE 2（Ubuntu 24.04 装 `libfuse2t64`，Ubuntu 22.04 和 Debian 装 `libfuse2`，Fedora 装 `fuse-libs`），并加上执行权限（`chmod +x`）。`.deb` 和 `.rpm` 会自动装好依赖。
 

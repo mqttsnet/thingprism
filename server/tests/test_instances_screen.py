@@ -221,15 +221,15 @@ class Another:
         self._stop = threading.Event()
         threading.Thread(target=agent.run, args=(self._stop,), daemon=True).start()
 
-    def account(self, app: FastAPI, workspace_id: str, email: str) -> str:
+    def account(self, app: FastAPI, workspace_id: str, email: str, tool: str = "claude") -> str:
         number = uuid.uuid4()
         with app.state.session_factory.begin() as session:
             session.add(
                 Account(id=number, identity_id=number, workspace_id=uuid.UUID(workspace_id),
-                        provider="claude", kind="tool", name="书房", share_history=True, email=email,
+                        provider=tool, kind="tool", name="书房", share_history=True, email=email,
                         device_id=self.id, login_method="link")
             )  # fmt: skip
-        self.computer.sign_in(self.computer.account("claude").model_copy(update={"id": number}), email)
+        self.computer.sign_in(self.computer.account(tool).model_copy(update={"id": number}), email)
         return str(number)
 
     def close(self) -> None:

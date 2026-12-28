@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { computed, defineComponent, onScopeDispose, watch } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
-import { useGateway } from '@/features/gateway/api'
+import { useGateway, useGatewayApps } from '@/features/gateway/api'
 import { useInstanceApi, useInstances } from '@/features/instances/api'
 import { useLaunch } from '@/features/instances/useLaunch'
 import { bindingOf, sameBinding } from '@/features/instances/windowForm'
@@ -28,6 +28,7 @@ export default defineComponent({
     const accounts = useAccounts()
     const pools = usePools()
     const gateway = useGateway()
+    const apps = useGatewayApps(60_000)
     const api = useInstanceApi()
     const todos = useTodoActions()
     const { launchPool } = useLaunch()
@@ -40,7 +41,8 @@ export default defineComponent({
         windows: windows.data.value,
         accounts: accounts.byId.value,
         pools: pools.data.value,
-        gateway: gateway.data.value?.enabled ?? false,
+        // It is on from the beginning; quitting matters once an app really uses it.
+        gateway: !!gateway.data.value?.enabled && !!apps.data.value?.some((app) => app.connected),
       })
     })
     watch(

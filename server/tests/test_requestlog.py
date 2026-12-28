@@ -78,7 +78,7 @@ def test_a_real_server_keeps_them_to_itself(server: tuple[str, Path, Path]) -> N
         client.get(f"/invite/{invited}")
         for back in ("/api/auth/oauth/google/callback", "/api/toolkit/sign-in"):
             client.get(back, params={"code": code, "state": state})
-        key = client.post(f"{base}/mcp/tokens", json={"name": "x"}).json()["token"]
+        key = client.post(f"{base}/gateway/apps", json={"name": "x", "mcp": True}).json()["key"]
         ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
         assert client.post("/mcp", json=ping, headers={"authorization": f"Bearer {key}"}).status_code == 200
         client.post("/mcp", json=ping, params={"key": key})

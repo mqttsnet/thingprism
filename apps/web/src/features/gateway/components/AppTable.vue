@@ -45,7 +45,9 @@ const may = (app: GatewayApp) => [t(app.models ? 'gateway.someModels' : 'gateway
         </td>
         <td class="col-mid tp-sub">
           {{ may(app) }}
-          <div>{{ app.pool_id ? (pools.byId.value.get(app.pool_id)?.name ?? '…') : t('gateway.everyKey') }}</div>
+          <!-- Without its pool it gets nothing; that is not the same as every key. -->
+          <div v-if="app.pool_gone" class="tp-warn">{{ t('gateway.poolGone') }}</div>
+          <div v-else>{{ app.pool_id ? (pools.byId.value.get(app.pool_id)?.name ?? '…') : t('gateway.everyKey') }}</div>
         </td>
         <td class="month">
           <span class="tp-sub tp-number">

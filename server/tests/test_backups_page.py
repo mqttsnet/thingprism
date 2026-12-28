@@ -1,15 +1,18 @@
 """Backups on the page (modules/backups) and the restore at the next start (restarting)."""
 
 import io
+import json
 import os
 import shutil
 import signal
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from copy import copy
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -91,7 +94,9 @@ def test_todays_is_made_once_and_only_a_good_one_drives_out_the_old(
     now = utcnow()
     for days in (1, 13, 15, 30):
         (daily / f"thingprism-{now - timedelta(days=days):%Y%m%dT%H%M%SZ}-0025.tar.gz").write_bytes(b"old")
-    (clean / "20260101T000000Z-0024.sqlite3").write_bytes(b"by an upgrade")
+    by_upgrades = ("20260101T000000Z-0024.sqlite3", "20260102T000000Z-0024.tar.gz")
+    for name in by_upgrades:
+        (clean / name).write_bytes(b"by an upgrade")
     engine = app.state.engine
 
     monkeypatch.setattr(
@@ -106,7 +111,8 @@ def test_todays_is_made_once_and_only_a_good_one_drives_out_the_old(
     ages = [now - i.at for i, _ in service._files(settings) if i.kind == "daily"]
     kept = sorted(round(age / timedelta(days=1)) for age in ages)
     assert kept == [0, 1, 13]
-    assert (clean / "20260101T000000Z-0024.sqlite3").exists(), "not counted among the fourteen"
+    left = {i.name for i, _ in service._files(settings) if i.kind == "before_upgrade"}
+    assert left == set(by_upgrades), "not counted among the fourteen"
 
 
 def test_when_todays_is_due(app: FastAPI, owner: Any, settings: Settings, clean: Path) -> None:
@@ -222,6 +228,90 @@ def test_asking_for_a_restore_ends_the_server(
     assert not ended and not restarting.asked()
     assert client.post(path, json=body).status_code == 202
     assert ended == [True] and restarting.asked()
+
+
+def test_on_postgresql_the_page_says_the_command(settings: Settings) -> None:
+    def installed(deployment: Any, url: str | None = "postgresql+psycopg://a@b/c") -> Settings:
+        return Settings(data_dir=settings.data_dir, database_url=url, deployment=deployment)
+
+    stop, restore, start = service._by_command(installed("docker"))
+    assert stop.endswith("stop thingprism") and start.endswith("up -d")
+    assert restore.endswith("run --rm thingprism thingprism restore --replace {file}")
+    assert service._by_command(installed("source")) == ["thingprism restore --replace {file}"]
+    assert service._by_command(installed("docker", url=None)) == [], "the page does it"
+
+
+def test_what_an_upgrade_would_clear_is_not_restored_here(
+    client: TestClient, workspace_id: str, settings: Settings, clean: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A backup of 0.0.x: this version would remove its works in the same moment."""
+    name = made(client)
+    found = backup.inspect_archive(clean / name)
+    monkeypatch.setattr(backup, "inspect_archive", lambda _path: replace(found, revision="0023"))
+    restarting.on_restart(lambda: pytest.fail("it must not restart"))
+    looked = client.post(f"/api/backups/{name}/look")
+    asked = client.post(f"/api/backups/{name}/restore", json={"my_password": OWNER["password"]})
+    assert [a.status_code for a in (looked, asked)] == [409, 409]
+    assert looked.json()["error"]["code"] == "backup_before_the_hub"
+    here = service._why_not_here(settings)  # on PostgreSQL the page restores nothing at all
+    assert asked.json()["error"]["code"] == (here.code if here else "backup_before_the_hub")
+
+
+def _with(archive: Path, change: Callable[[str, list[str], bytes], bytes]) -> bytes:
+    """The archive with other content. ``change`` hears a name, the columns of users and the bytes."""
+    out = io.BytesIO()
+    with tarfile.open(archive) as old, tarfile.open(fileobj=out, mode="w:gz") as new:
+
+        def read(member: Any) -> bytes:
+            stream = old.extractfile(member)
+            assert stream is not None
+            return stream.read()
+
+        tables = json.loads(read("manifest.json"))["tables"]
+        [columns] = [[name for name, _ in t["columns"]] for t in tables if t["name"] == "users"]
+        for member in old.getmembers():
+            data = change(member.name, columns, read(member))
+            member.size = len(data)
+            new.addfile(member, io.BytesIO(data))
+    return out.getvalue()
+
+
+def test_it_says_who_may_do_everything_afterwards(client: TestClient, workspace_id: str, clean: Path) -> None:
+    """A file from somebody else may bring a super admin along, or the address of one here with another
+    password: only the very same person counts as being here."""
+    name = made(client)
+    [me] = client.post(f"/api/backups/{name}/look").json()["superadmins"]
+    assert (me["email"], me["here"]) == (OWNER["email"], True)
+
+    def with_strangers(member: str, columns: list[str], data: bytes) -> bytes:
+        if member == "database/users.jsonl":
+            row = json.loads(data.splitlines()[0])
+            for email in ("mallory@example.com", OWNER["email"]):
+                row[columns.index("id")], row[columns.index("email")] = str(uuid7()), email
+                data += json.dumps(row).encode() + b"\n"
+        if member == "contents.json":
+            contents = json.loads(data)
+            contents["rows"]["users"] += 2
+            data = json.dumps(contents).encode()
+        return data
+
+    sent = client.post("/api/backups/upload", content=_with(clean / name, with_strangers)).json()["name"]
+    seen = client.post(f"/api/backups/{sent}/look").json()["superadmins"]
+    assert [(a["email"], a["here"]) for a in seen] == [
+        (OWNER["email"], True), ("mallory@example.com", False), (OWNER["email"], False),
+    ]  # fmt: skip
+
+
+def test_a_description_that_is_far_too_large_is_not_read(
+    client: TestClient, workspace_id: str, clean: Path
+) -> None:
+    name = made(client)
+    spaces = b" " * (17 * 2**20)
+    large = _with(clean / name, lambda member, _, data: spaces + data if member == "manifest.json" else data)
+    answer = client.post("/api/backups/upload", content=large)
+    if answer.is_success:
+        answer = client.post(f"/api/backups/{answer.json()['name']}/look")
+    assert answer.json()["error"]["code"] == "backup_unreadable"
 
 
 # ---------------------------------------------------------------- at the next start
@@ -430,3 +520,41 @@ def test_the_process_ends_with_the_number_that_means_again(
     with pytest.raises(SystemExit) as ended:
         cli.main(["api"])
     assert ended.value.code == restarting.RESTART == 86
+
+
+# ---------------------------------------------------------------- from 0.0.x, another product
+
+
+def test_administrators_are_told_once_what_became_of_the_earlier_version(
+    app: FastAPI, client: TestClient, workspace_id: str, clean: Path
+) -> None:
+    def told() -> Any:
+        response = client.get("/api/backups/earlier-version")
+        assert response.status_code == 200
+        return response.json()
+
+    def leave(name: str) -> str:
+        clean.mkdir(parents=True, exist_ok=True)
+        (clean / name).write_bytes(b"x")
+        return str(clean / name)
+
+    later = f"{datetime.now(UTC) + timedelta(minutes=1):%Y%m%dT%H%M%SZ}"
+    assert told() is None, "a new installation"
+    leave(f"{later}-0040.sqlite3")
+    leave("20200101T000000Z-0023.sqlite3")
+    assert told() is None, "of a later upgrade, and from before this administrator was here"
+    path = leave(f"{later}-0023.sqlite3")
+    seen = told()
+    assert Path(seen["backup"]) == Path(path).absolute() and seen["deployment"] == "source"
+    assert client.post("/api/backups/earlier-version/told").status_code == 204
+    assert client.post("/api/backups/earlier-version/told").status_code == 204
+    assert told() is None
+
+    # Somebody went back and upgraded again: there is another copy now.
+    again = f"{datetime.now(UTC) + timedelta(minutes=2):%Y%m%dT%H%M%SZ}"
+    leave(f"{again}-0023.tar.gz")
+    assert told()["backup"].endswith(f"{again}-0023.tar.gz")
+
+    add_member(app, workspace_id, "member@example.com", "admin")
+    login_as(client, "member@example.com")
+    assert client.get("/api/backups/earlier-version").status_code == 403, "not a matter of a workspace"

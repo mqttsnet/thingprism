@@ -122,13 +122,17 @@ class SmtpMailer:
         send(self.server, mail)
 
 
+def _head(text: str) -> str:
+    """One line for the head of a mail: names people choose go into it, and a line break would end it."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
 def build(server: Server, mail: Mail) -> EmailMessage:
     message = EmailMessage()
-    message["From"] = (
-        formataddr((server.from_name, server.from_address)) if server.from_name else server.from_address
-    )
-    message["To"] = mail.to
-    message["Subject"] = mail.subject
+    name, address = _head(server.from_name), _head(server.from_address)
+    message["From"] = formataddr((name, address)) if name else address
+    message["To"] = _head(mail.to)
+    message["Subject"] = _head(mail.subject)
     message["Date"] = formatdate(usegmt=True)
     message["Message-ID"] = make_msgid(domain=server.from_address.rpartition("@")[2] or None)
     message.set_content(mail.text)

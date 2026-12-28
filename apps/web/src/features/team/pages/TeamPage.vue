@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { t } from '@/shared/i18n/text'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
+import IconButton from '@/shared/ui/IconButton.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -34,6 +35,8 @@ const tab = computed<Tab | null>({
 })
 const current = useQueryParam('id')
 
+/** What a member sees of the team, for whoever sets it up. */
+const asMember = ref(false)
 const inviting = ref(false)
 const removing = ref<TeamMember | null>(null)
 function askToRemove(member: TeamMember) {
@@ -45,11 +48,12 @@ function askToRemove(member: TeamMember) {
 <template>
   <PageHead :title="t('nav.team')" :description="workspace?.name">
     <template v-if="isAdmin">
-      <Segmented v-model="tab" :label="t('team.tabs')" :options="TABS.map((value) => ({ value, label: t(`team.tab.${value}`) }))" />
-      <UiButton kind="primary" icon="plus" data-testid="invite-member" @click="inviting = true">{{ t('team.invite') }}</UiButton>
+      <IconButton icon="eye" :label="t('team.asMember')" :pressed="asMember" @click="asMember = !asMember" />
+      <Segmented v-if="!asMember" v-model="tab" :label="t('team.tabs')" :options="TABS.map((value) => ({ value, label: t(`team.tab.${value}`) }))" />
+      <UiButton v-if="!asMember" kind="primary" icon="plus" data-testid="invite-member" @click="inviting = true">{{ t('team.invite') }}</UiButton>
     </template>
   </PageHead>
-  <div v-if="!isAdmin" class="tp-scroll"><MyTeam :team="workspace?.name ?? ''" /></div>
+  <div v-if="!isAdmin || asMember" class="tp-scroll"><MyTeam :team="workspace?.name ?? ''" :preview="asMember" /></div>
   <template v-else>
     <div :key="tab ?? ''" class="tp-scroll tp-table-box">
       <template v-if="tab === 'members'">

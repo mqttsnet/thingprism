@@ -2,14 +2,23 @@
 
 ``start`` writes the file's content with a private key for every sign-in and locks it with the user's
 password in the same moment. Only then the computers are asked for the sign-ins, sealed for the public
-halves. So this server has nothing to open them with. On the other side the person types the password into
+halves, and forgets the private ones. On the other side the person types the password into
 the server that takes the file in; it hands the keys on, sealed for the computer, and keeps none either.
 
 A sign-in is set aside on its computer before it is sealed, and stays aside until the user says how it
 went: it works over there (``arrived``: deleted here), or it was not needed (``back``). As long as the
 file can be used, it cannot come back, or it would be in two places; that is what the date in the file is
-for. When nobody says anything, it is deleted a day after that. A computer that is off is told when it is
-on again, however long that takes.
+for. When nobody says anything it stays aside, unusable, for as long as it takes: silence is no handover,
+and nothing is deleted for it. A computer that is off is told when it is on again, however long that takes.
+
+So nothing this server keeps or passes on can be opened by it, as long as it runs this program unchanged. It
+is no protection from whoever changes it: the password and the keys go through its memory at the start and at
+the import, and it could hand over a key of its own instead of the other computer's. The page says so before
+a sign-in is moved over a server that is not the person's own computer.
+
+This server takes a sign-in in once (``SignInTaken``), whoever brings the file and to whichever computer. It
+cannot know what happens on another server: the same file brought to two of them would put the sign-in on
+both, until the vendor ends one of the two. That is not prevented, and nothing may promise that it is.
 """
 
 import base64
@@ -18,9 +27,10 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from hashlib import sha256
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
@@ -44,13 +54,11 @@ from thingprism.runner.sealing import seal
 
 from . import collecting
 from .content import SealedSignIn
-from .models import SignInMove, SignInMoveItem
+from .models import SignInMove, SignInMoveItem, SignInTaken
 from .reasons import reason, said_plainly
 from .schemas import MoveItemOut, MoveOut, TransferMove
 
 USE_FOR = timedelta(days=6)
-KEEP_FOR = timedelta(days=7)
-"""What was set aside is deleted then. The last day is for putting it back when the file was not used."""
 FETCH_WITHIN = timedelta(hours=1)
 """A file nobody fetched is given up, and the sign-ins return."""
 OPEN = ("packing", "ready", "away")
@@ -72,6 +80,10 @@ def start(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transfe
     ):
         t.step("collect", "收集账号、代理和号池")
         found, rows = collecting.collect(session, ctx, box, data.ids)
+        # Nobody else begins with the same accounts until this is decided: two files would have one sign-in.
+        ids = sorted(row.id for _, row in rows)
+        session.execute(select(accounts.Account.id).where(accounts.Account.id.in_(ids)).with_for_update())
+        _not_twice(session, [row for _, row in rows], FROM_HERE)
         moving = [(login, row) for login, row in rows if can_move(row)]
         if not moving:
             raise Conflict.because(reason("move_nothing"))
@@ -107,7 +119,7 @@ def start(session: Session, ctx: WorkspaceContext, box: SecretBox, data: Transfe
         collecting.record(session, ctx, found, sign_ins=[row.name for _, row in moving])
         t.step("ask", "请电脑收起登录并加密")
         for item, public in zip(move.items, publics, strict=True):
-            _send(session, item, Kind.SIGN_IN_PACK, public=base64.b64encode(public).decode())
+            _send(session, item, Kind.SIGN_IN_PACK, by=ctx.user.id, public=base64.b64encode(public).decode())
     return move
 
 
@@ -123,11 +135,8 @@ def can_move(row: accounts.Account) -> bool:
 
 
 def _check(session: Session, ctx: WorkspaceContext, rows: Sequence[accounts.Account]) -> None:
-    going = select(SignInMoveItem.account_id).join(SignInMove).where(SignInMove.state.in_(OPEN))
-    away = set(session.scalars(going))
+    _not_twice(session, rows, OPEN)
     for row in rows:
-        if row.id in away:
-            raise Conflict.because(reason("move_going_on", name=row.name))
         assert row.device_id is not None  # noqa: S101 - can_move
         device = devices.require_use(session, row.device_id, ctx.user.id, "manage")
         if not _own(device, ctx):
@@ -135,17 +144,26 @@ def _check(session: Session, ctx: WorkspaceContext, rows: Sequence[accounts.Acco
         devices.require_online(session, row.device_id)
 
 
+def _not_twice(session: Session, rows: Sequence[accounts.Account], states: Sequence[str]) -> None:
+    going = select(SignInMoveItem.account_id).join(SignInMove).where(SignInMove.state.in_(states))
+    away = set(session.scalars(going))
+    for row in rows:
+        if row.id in away:
+            raise Conflict.because(reason("move_going_on", name=row.name))
+
+
 def _own(device: devices.Device, ctx: WorkspaceContext) -> bool:
-    """A sign-in goes only from and to a computer of the person themselves; the server's own counts as one
-    for the owners, who are the only ones to move anything."""
-    return device.owner_id is None or device.owner_id == ctx.user.id
+    """A sign-in goes only from and to a computer of the person themselves."""
+    return devices.belongs_to(device, ctx.user)
 
 
-def _send(session: Session, item: SignInMoveItem, kind: Kind, **more: Any) -> None:
+def _send(
+    session: Session, item: SignInMoveItem, kind: Kind, *, by: uuid.UUID | None = None, **more: Any
+) -> None:
     if item.device_id is None or item.account_id is None:
         return  # the computer was disconnected or the account removed, with all it had there
     payload = {"provider": item.provider, "account_id": str(item.account_id), **more}
-    devices.send(session, item.device_id, kind, payload, str(item.id))
+    devices.send(session, item.device_id, kind, payload, str(item.id), by=by)
 
 
 @devices.on_result(Kind.SIGN_IN_PACK)
@@ -153,10 +171,14 @@ def _packed(session: Session, _device: Any, ref: str | None, result: dict[str, A
     item = session.get(SignInMoveItem, uuid.UUID(ref)) if ref else None
     if item is None or item.state != "waiting":
         return
-    move = session.get_one(SignInMove, item.move_id)
+    move = _locked(session, item.move_id)
+    assert move is not None  # noqa: S101 - the item is part of it
     sealed = str(result.get("sealed") or "")
     if result.get("ok") and sealed and move.state == "packing":
         item.state, item.sealed = "packed", sealed
+        row = _row(session, item)
+        if row is not None:
+            accounts.set_aside(session, row, reason("moving_away"))
     else:
         # Also when the move was given up meanwhile, or nobody knows how far the computer got.
         item.state = "failed"
@@ -173,12 +195,19 @@ def _packed(session: Session, _device: Any, ref: str | None, result: dict[str, A
 # ---------------------------------------------------------------- how it goes on
 
 
-def get(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> SignInMove:
-    """Only who began it goes on with it."""
-    row = session.get(SignInMove, move_id)
+def get(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID, *, lock: bool = False) -> SignInMove:
+    """Only who began it goes on with it, whatever role they have by now: it is their own sign-in. ``lock``:
+    before deciding anything about it."""
+    row = _locked(session, move_id) if lock else session.get(SignInMove, move_id)
     if row is None or row.workspace_id != ctx.workspace_id or row.started_by != ctx.user.id:
         raise NotFound("没有这次搬家", code="move_gone")
     return row
+
+
+def _locked(session: Session, move_id: uuid.UUID) -> SignInMove | None:
+    """As it is now, and nobody else changes it until the end of the transaction: fetching the file and
+    taking the sign-ins back at once would otherwise both succeed."""
+    return session.get(SignInMove, move_id, with_for_update=True, populate_existing=True)
 
 
 def open_ones(session: Session, ctx: WorkspaceContext) -> list[MoveOut]:
@@ -191,16 +220,15 @@ def open_ones(session: Session, ctx: WorkspaceContext) -> list[MoveOut]:
         )
         .order_by(SignInMove.id)
     )
-    return [out(r) for r in rows]
+    return [out(session, r) for r in rows]
 
 
-def out(move: SignInMove) -> MoveOut:
+def out(session: Session, move: SignInMove) -> MoveOut:
     return MoveOut(
         id=move.id,
         state=move.state,  # type: ignore[arg-type]
         started_at=move.created_at,
         use_until=move.use_until,
-        kept_until=move.use_until + (KEEP_FOR - USE_FOR),
         may_come_back=may_come_back(move, utcnow()),
         items=[
             MoveItemOut(
@@ -209,26 +237,32 @@ def out(move: SignInMove) -> MoveOut:
                 provider=i.provider,
                 state=i.state,  # type: ignore[arg-type]
                 reason=i.reason,
+                taken=i.taken,
             )
             for i in move.items
         ],
+        computer_off=any(
+            i.device_id is not None and not devices.online(session, i.device_id) for i in _packed_ones(move)
+        ),
         trace_id=move.trace_id,
     )
 
 
 def may_come_back(move: SignInMove, now: datetime) -> bool:
-    return move.state in FROM_HERE or (move.state == "away" and move.use_until <= now)
+    if move.state != "away":
+        return move.state in FROM_HERE
+    return move.use_until <= now and any(not i.taken for i in _packed_ones(move))
 
 
 def fetch(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> bytes:
     """The file. From the first time on the sign-ins count as gone from here; it can be fetched again as
     long as it can be used, in case it was lost."""
-    move = get(session, ctx, move_id)
+    move = get(session, ctx, move_id, lock=True)
     if move.state not in ("ready", "away") or move.use_until <= utcnow():
         raise Conflict.because(reason("move_not_ready"))
     if move.state == "ready":
         move.state = "away"
-        why = reason("signed_in_elsewhere", date=utcnow().date().isoformat())
+        why = reason("signed_in_elsewhere", date=utcnow().isoformat())
         for item in _packed_ones(move):
             row = _row(session, item)
             if row is not None:
@@ -240,39 +274,57 @@ def fetch(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> bytes:
 
 def arrived(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> MoveOut:
     """It works on the other computer: what was set aside here is deleted."""
-    move = get(session, ctx, move_id)
+    move = get(session, ctx, move_id, lock=True)
     if move.state != "away":
         raise Conflict.because(reason("move_not_ready"))
-    _delete_here(session, move)
-    return out(move)
-
-
-def _delete_here(session: Session, move: SignInMove) -> None:
     for item in _packed_ones(move):
         _send(session, item, Kind.SIGN_IN_DROP)
     _end(session, move, "arrived")
+    return out(session, move)
 
 
 def back(session: Session, ctx: WorkspaceContext, move_id: uuid.UUID) -> MoveOut:
-    """The sign-ins return to where they were: nothing has left yet, or the file is too old to be used."""
-    move = get(session, ctx, move_id)
+    """The sign-ins return to where they were: nothing has left yet, or the file is too old to be used. What
+    this server has taken in from the file stays where it is now, and is deleted here."""
+    move = get(session, ctx, move_id, lock=True)
     if move.state not in OPEN:
         raise Conflict.because(reason("move_not_ready"))
     if not may_come_back(move, utcnow()):
-        raise Conflict.because(reason("move_still_usable", date=move.use_until.date().isoformat()))
+        raise Conflict.because(reason("move_still_usable", date=move.use_until.isoformat()))
     _return(session, move)
-    return out(move)
+    return out(session, move)
 
 
 def _return(session: Session, move: SignInMove) -> None:
     for item in move.items:
         if item.state == "failed":
             continue
+        if item.taken:
+            _send(session, item, Kind.SIGN_IN_DROP)
+            continue
         _send(session, item, Kind.SIGN_IN_BACK)
         row = _row(session, item)
-        if row is not None and move.state == "away" and row.status == AccountStatus.NEEDS_LOGIN:
-            accounts.set_status(session, row, AccountStatus.OK)
+        if row is not None and row.status == AccountStatus.NEEDS_LOGIN:
+            accounts.set_aside(session, row, reason("moving_back"))  # until its computer says that it is
     _end(session, move, "back")
+
+
+@devices.on_result(Kind.SIGN_IN_BACK)
+def _is_back(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
+    item = session.get(SignInMoveItem, uuid.UUID(ref)) if ref else None
+    row = _row(session, item) if item is not None else None
+    if row is None or not _waits_to_return(row):
+        return  # removed, or signed in anew meanwhile
+    if result.get("ok"):
+        accounts.set_status(session, row, AccountStatus.OK)
+    elif result.get("reason"):
+        row.status_reason = Reason.model_validate(result["reason"])
+    session.flush()
+
+
+def _waits_to_return(row: accounts.Account) -> bool:
+    why = row.status_reason
+    return row.status == AccountStatus.NEEDS_LOGIN and why is not None and why.code == "moving_back"
 
 
 def _end(session: Session, move: SignInMove, state: str) -> None:
@@ -317,20 +369,23 @@ def _account_removed(session: Session, row: accounts.Account) -> None:
 
 
 def tidy(session: Session, now: datetime) -> None:
-    """Give up what nobody went on with, and forget what is over."""
+    """Take back what nobody fetched, and forget what is over. What was fetched waits for its owner's word."""
     late = select(SignInMove).where(
         SignInMove.state.in_(FROM_HERE), SignInMove.created_at < now - FETCH_WITHIN
     )
-    for move in session.scalars(late).all():
+    for move in session.scalars(late.with_for_update(skip_locked=True)).all():
         _return(session, move)
-    handed_over = select(SignInMove).where(
-        SignInMove.state == "away", SignInMove.use_until < now - (KEEP_FOR - USE_FOR)
-    )
-    for move in session.scalars(handed_over).all():
-        _delete_here(session, move)
+    away = select(SignInMove).where(SignInMove.state == "away")
+    for move in session.scalars(away.with_for_update(skip_locked=True)).all():
+        if all(i.account_id is None for i in _packed_ones(move)):
+            _end(session, move, "arrived")  # the accounts were removed, with all they had on their computers
     old = select(SignInMove).where(SignInMove.ended_at < now - timedelta(days=30))
     for move in session.scalars(old).all():
-        session.delete(move)
+        rows = [_row(session, i) for i in move.items]
+        if not any(r is not None and _waits_to_return(r) for r in rows):  # its computer may be off for long
+            session.delete(move)
+    # A file that is too old is refused for that.
+    session.execute(delete(SignInTaken).where(SignInTaken.use_until < now))
 
 
 # ---------------------------------------------------------------- on the computer it comes to
@@ -343,6 +398,8 @@ class Door:
 
     device_id: uuid.UUID
     keys: dict[uuid.UUID, bytes]
+    by: uuid.UUID
+    """Whose sign-ins they are."""
 
 
 def open_door(
@@ -354,19 +411,38 @@ def open_door(
         return None
     numbers = [str(uuid7()) for _ in range(number)]
     try:
-        answer = devices.ask(session, device_id, Kind.SIGN_IN_KEY, {"numbers": numbers})
+        answer = devices.ask(session, device_id, Kind.SIGN_IN_KEY, {"numbers": numbers}, by=ctx.user.id)
         keys = {uuid.UUID(n): base64.b64decode(answer["keys"][n], validate=True) for n in numbers}
     except (AppError, KeyError, TypeError, binascii.Error):
         return None
-    return Door(device_id, keys)
+    return Door(device_id, keys, ctx.user.id)
+
+
+def _digest(sealed: bytes) -> str:
+    return sha256(sealed).hexdigest()
+
+
+def taken_in(session: Session, parts: Sequence[bytes]) -> set[bytes]:
+    """Which of these sign-ins this server has taken in already, or is about to."""
+    by_digest = {_digest(p): p for p in parts if p}
+    known = select(SignInTaken.digest).where(SignInTaken.digest.in_(by_digest))
+    return {by_digest[d] for d in session.scalars(known)}
 
 
 def take_in(
-    session: Session, box: SecretBox, door: Door, row: accounts.Account, sign_in: SealedSignIn, sealed: bytes
+    session: Session,
+    box: SecretBox,
+    door: Door,
+    row: accounts.Account,
+    sign_in: SealedSignIn,
+    sealed: bytes,
+    *,
+    use_until: datetime,
 ) -> bool:
     """Hand a sign-in to the computer the account is on now, with the key for it sealed to that computer:
     what waits in the database meanwhile can be opened by nobody else. The official program there says
-    whether it takes the sign-in; until then the account waits."""
+    whether it takes the sign-in; until then the account waits. Raises ``IntegrityError`` when somebody else
+    is taking in the same one at this moment."""
     found = registry.get(row.provider)
     if found is None or found.movable is None:
         return False
@@ -379,13 +455,17 @@ def take_in(
         "key": base64.b64encode(seal(public, private, about(row.provider, row.id))).decode(),
         "sealed": base64.b64encode(sealed).decode(),
     }
-    devices.send(session, door.device_id, Kind.SIGN_IN_UNPACK, payload, str(row.id))
+    session.add(SignInTaken(digest=_digest(sealed), account_id=row.id, use_until=use_until))
+    session.flush()
+    devices.send(session, door.device_id, Kind.SIGN_IN_UNPACK, payload, str(row.id), by=door.by)
     row.status_reason = reason("sign_in_arriving")
     return True
 
 
 @devices.on_result(Kind.SIGN_IN_UNPACK)
 def _unpacked(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
+    if ref:
+        _taken_or_not(session, uuid.UUID(ref), bool(result.get("ok")))
     row = session.get(accounts.Account, uuid.UUID(ref)) if ref else None
     if row is None or row.status != AccountStatus.NEEDS_LOGIN:
         return  # removed, or signed in by hand meanwhile
@@ -393,4 +473,20 @@ def _unpacked(session: Session, _device: Any, ref: str | None, result: dict[str,
         accounts.signed_in_again(session, row, result.get("identity") or {})
         return
     row.status_reason = Reason.model_validate(result["reason"]) if result.get("reason") else None
+    session.flush()
+
+
+def _taken_or_not(session: Session, account_id: uuid.UUID, ok: bool) -> None:
+    """It is over there: the move it came from, if that began on this server, knows it from now on. Or it is
+    not, whatever went wrong: then the file may be tried again."""
+    notes = select(SignInTaken).where(SignInTaken.account_id == account_id, SignInTaken.arrived.is_(False))
+    for note in session.scalars(notes).all():
+        if not ok:
+            session.delete(note)
+            continue
+        note.arrived = True
+        going = select(SignInMoveItem).join(SignInMove).where(SignInMove.state == "away")
+        for item in session.scalars(going.where(SignInMoveItem.state == "packed")):
+            if _digest(base64.b64decode(item.sealed)) == note.digest:
+                item.taken = True
     session.flush()

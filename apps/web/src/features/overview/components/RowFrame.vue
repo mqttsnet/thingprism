@@ -38,7 +38,7 @@ const emit = defineEmits<{ act: [] }>()
   grid-template-columns: minmax(0, 1fr) 34px;
   align-items: center;
   gap: 4px;
-  height: 42px;
+  height: var(--account-row, 42px);
 }
 
 a {

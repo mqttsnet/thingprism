@@ -31,6 +31,8 @@ from thingprism.integrations.providers.common.custom_tool import CommandUnclear,
 from thingprism.integrations.providers.common.files import read_json, write_json
 from thingprism.integrations.providers.registry import Registry, registry
 
+from .awake import Awake
+from .carrying import Carrying
 from .environments import Environments
 from .environments.commands import PageCommands
 from .instances import tools
@@ -83,8 +85,10 @@ class Host:
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
         self.preparer = self.supervisor.preparer
         self.environments = environments or Environments(profiles, self.machine)
+        self.awake = Awake(self.machine)
         self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
         self.moves = Moves(self.supervisor)
+        self.carrying = Carrying(self.supervisor)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
@@ -114,6 +118,10 @@ class Host:
             Kind.PROXY_CHECK: self._proxy_check,
             Kind.CUSTOM_CHECK: self._custom_check,
             **PageCommands(self.environments).all(),
+            Kind.CONVERSATION_EXPECT: self.carrying.expect,
+            Kind.CONVERSATION_PACK: self.carrying.pack,
+            Kind.CONVERSATION_PLACE: self.carrying.place,
+            Kind.CONVERSATION_AWAY: self.carrying.away,
         }
 
     def handle(self, command: Command, reply: Reply) -> None:
@@ -162,6 +170,11 @@ class Host:
     def end(self) -> None:
         """Windows of official tools go on without us. Pages of accounts do not: their way out ends."""
         self.environments.stop()
+        self.awake.stop()
+
+    def stay_awake(self) -> None:
+        """After every look at the windows: hold this computer while one of them works, or let it go."""
+        self.awake.look(self.supervisor.busiest())
 
     # ------------------------------------------------------------ what is here
 

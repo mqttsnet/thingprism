@@ -7,6 +7,7 @@ import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { inDesktopApp, pickFolder } from '@/shared/native/desktop'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import OptionList from '@/shared/ui/OptionList.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
@@ -69,6 +70,12 @@ async function add() {
   toastDone(t('toolkit.added', { name: answer.value.name }))
 }
 
+/** A folder of this computer, chosen in the system's dialog. */
+async function pick() {
+  const folder = await pickFolder(t('toolkit.pickFolder')).catch(() => null)
+  if (folder) await check(folder)
+}
+
 const setFor = (id: string, on: boolean) => (enabledFor.value = on ? [...enabledFor.value, id] : enabledFor.value.filter((x) => x !== id))
 const description = computed(() => {
   const p = preview.value
@@ -87,6 +94,7 @@ const rule = computed(() => props.kind === 'rule')
       <TextField v-if="rule" v-model="name" :label="t('common.name')" :placeholder="t('toolkit.add.rule.nameExample')" autofocus />
       <TextField v-model="text" :label="t(rule ? 'toolkit.content' : 'toolkit.where')" :placeholder="t(`toolkit.add.${kind}.example`)" :rows="5" mono :autofocus="!rule" autocomplete="off" />
     </form>
+    <UiButton v-if="step === 'paste' && kind === 'skill' && inDesktopApp()" kind="link" icon="folder" @click="pick">{{ t('toolkit.pickFolder') }}</UiButton>
     <OptionList v-else-if="step === 'choose'" :options="choices" :label="t('toolkit.chooseOne')" @choose="check" />
     <template v-else-if="preview">
       <p v-if="preview.problem" class="tp-sub tp-warn gap">{{ t('toolkit.addAnyway') }}</p>

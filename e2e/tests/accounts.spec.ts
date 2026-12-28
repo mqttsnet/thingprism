@@ -80,9 +80,9 @@ test('an account can be turned off and removed, and removing can be taken back',
   await expect(page.getByText('还没有账号')).toBeVisible()
 })
 
-test('signing in to an official tool: its own link, pasted back', async ({ page, owner, tools }) => {
+test('signing in to an official tool: its own link, pasted back', async ({ page, owner, computer }) => {
   test.setTimeout(120_000)
-  tools.set({ email: 'work@example.com', plan: 'pro' })
+  computer.tools.set({ email: 'work@example.com', plan: 'pro' })
   await open(page, owner, 'accounts')
   await page.getByRole('button', { name: '添加账号' }).click()
   await dialog(page).getByRole('button', { name: /OpenAI/ }).click()
@@ -111,8 +111,8 @@ test('signing in to an official tool: its own link, pasted back', async ({ page,
   await expect(row).toContainText('work@example.com')
 })
 
-test('signing in with a code on another device', async ({ page, owner, tools }) => {
-  tools.set({ email: 'home@example.com', plan: 'plus', consent: false })
+test('signing in with a code on another device', async ({ page, owner, computer }) => {
+  computer.tools.set({ email: 'home@example.com', plan: 'plus', consent: false })
   await open(page, owner, 'accounts')
   await page.getByRole('button', { name: '添加账号' }).click()
   await dialog(page).getByRole('button', { name: /OpenAI/ }).click()
@@ -120,14 +120,14 @@ test('signing in with a code on another device', async ({ page, owner, tools }) 
   await dialog(page).getByRole('radio', { name: /设备码/ }).click()
   await dialog(page).getByRole('button', { name: '获取设备码' }).click()
   await expect(dialog(page).getByText('K7QD-M2XPW')).toBeVisible({ timeout: 20_000 })
-  tools.set({ email: 'home@example.com', plan: 'plus', consent: true })
+  computer.tools.set({ email: 'home@example.com', plan: 'plus', consent: true })
   await expect(dialog(page).getByText('添加好了')).toBeVisible({ timeout: 30_000 })
   await dialog(page).getByRole('button', { name: '完成' }).click()
   await expect(page.getByTestId('account-row')).toContainText('Plus')
 })
 
-test('two-step codes of an account are shown here', async ({ page, owner, tools }) => {
-  await signInToCodex(owner, tools, 'code@example.com')
+test('two-step codes of an account are shown here', async ({ page, owner, computer }) => {
+  await signInToCodex(owner, computer, 'code@example.com')
   await open(page, owner, 'accounts')
   await page.getByTestId('account-row').getByRole('button').first().click()
   const details = page.getByRole('complementary')

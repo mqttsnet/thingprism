@@ -61,6 +61,21 @@ export class OtherComputer {
     renameSync(join(this.folder, 'line.part'), join(this.folder, 'line'))
   }
 
+  /** Connects it to the person's workspace with a link. Returns its id there, once its tools are known. */
+  async connect(person: Person): Promise<string> {
+    const devices = `/workspaces/${person.workspace}/devices`
+    const { link } = await person.api.post<{ link: string }>(`${devices}/pairing`, {})
+    this.run(`thingprism runner --join '${link}'`)
+    let id = ''
+    await expect
+      .poll(async () => (id = (await person.api.get<{ id: string; name: string; tools: unknown[] }[]>(devices)).find((d) => d.name === 'desk' && d.tools.length)?.id ?? ''), {
+        timeout: 30_000,
+        message: 'the computer is connected and has said what is installed',
+      })
+      .not.toBe('')
+    return id
+  }
+
   /** What its terminals have shown. */
   terminal(): string {
     try {
@@ -71,22 +86,22 @@ export class OtherComputer {
   }
 }
 
-/** An account of the stand-in Codex, signed in through the API with a code. Returns its id. */
+/** An account of the stand-in Codex on this computer, signed in through the API with a code. Returns its id. */
 export async function signInToCodex(
   person: Person,
-  tools: OfficialTools,
+  computer: { id: string; tools: OfficialTools },
   email: string,
   plan = 'plus',
   name = '',
-  device_id?: string,
 ): Promise<string> {
-  tools.set({ email, plan, consent: true })
+  computer.tools.set({ email, plan, consent: true })
   const path = `/workspaces/${person.workspace}/sign-ins`
-  // The computer is there a moment after the workspace.
-  await expect
-    .poll(async () => (await person.api.get<{ tools: unknown[] }[]>(`/workspaces/${person.workspace}/devices`))[0]?.tools.length ?? 0, { timeout: 20_000 })
-    .toBeGreaterThan(0)
-  const { id, account_id } = await person.api.post<{ id: string; account_id: string }>(path, { provider: 'codex', method: 'device_code', name, device_id })
+  const { id, account_id } = await person.api.post<{ id: string; account_id: string }>(path, {
+    provider: 'codex',
+    method: 'device_code',
+    name,
+    device_id: computer.id,
+  })
   await expect.poll(async () => (await person.api.get<{ state: string }>(`${path}/${id}`)).state, { timeout: 30_000 }).toBe('done')
   return account_id
 }

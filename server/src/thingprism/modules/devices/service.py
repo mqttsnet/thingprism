@@ -11,8 +11,8 @@ do something on it, and every action goes through it. The computer checks once m
 
 import base64
 import logging
+import queue
 import threading
-import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
@@ -34,6 +34,8 @@ from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.providers.common.custom_tool import provider_id
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
+from thingprism.modules.identity import service as identity
+from thingprism.modules.identity.schemas import PlatformRole, UserOut
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import (
@@ -78,16 +80,17 @@ MUST_HAPPEN = (
     Kind.PAGE_FORGET,
     Kind.SIGN_IN_DROP,
     Kind.SIGN_IN_BACK,
+    Kind.CONVERSATION_AWAY,
 )
 """Whenever the computer is next switched on. What is asked for is gone from here already."""
-AWAITED = (Kind.CANDIDATES, Kind.KEEP_FOLDER, Kind.CUSTOM_CHECK, Kind.SIGN_IN_KEY)
-"""Somebody waits for the answer, see ``ask``."""
 ASK_SECONDS = 25.0
 WAITS: dict[str, timedelta] = {
     **dict.fromkeys(MUST_HAPPEN, LONG),
     Kind.PAGE_OPEN: LONG,  # answers again when the page is closed
     Kind.SWITCH: timedelta(minutes=20),  # waits for the step the tool is in
     Kind.SIGN_IN: timedelta(minutes=15),
+    Kind.CONVERSATION_PACK: timedelta(minutes=5),
+    Kind.CONVERSATION_PLACE: timedelta(minutes=5),
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first
 }
 """How long a command may take, from asking to the last answer."""
@@ -216,6 +219,38 @@ def count_remote(session: Session) -> int:
 # ------------------------------------------------------------------ who may use one
 
 
+LOOKS = frozenset(
+    {
+        Kind.DETECT,
+        Kind.QUOTA,
+        Kind.USAGE_READ,
+        Kind.CONVERSATIONS,
+        Kind.TOOLKIT_SCAN,
+        Kind.PROXY_CHECK,
+        Kind.STOP,
+        Kind.SIGN_IN_CANCEL,
+        Kind.SIGN_IN_DROP,
+        Kind.SIGN_IN_BACK,
+        Kind.FORGET_ACCOUNT,
+        Kind.FORGET_WINDOW,
+        Kind.FORGET_FOLDER,
+        Kind.PAGE_FORGET,
+    }
+)
+"""What the server asks by itself: to look, to end something, to clean up."""
+RUNS = frozenset(Kind) - LOOKS
+"""Everything else is done for a person, and ``send`` wants to know for whom. A new kind is among these
+until it is put above."""
+
+
+def _only_looks(kind: str, payload: dict[str, Any]) -> bool:
+    if kind == Kind.TOOLKIT_SCAN:
+        return "check" not in payload  # with it an MCP server is started, to see whether it answers
+    if kind == Kind.PAGE_ACT:
+        return payload.get("action") == "close"
+    return kind in LOOKS
+
+
 def _is_open_to(row: Device, user_id: uuid.UUID | None) -> bool:
     return row.access == "workspace" or (row.owner_id is not None and row.owner_id == user_id)
 
@@ -228,14 +263,46 @@ def _allows(row: Device, what: Use) -> bool:
 
 def require_use(session: Session, device_id: uuid.UUID, user_id: uuid.UUID | None, what: Use) -> Device:
     """Raises ``Forbidden`` unless this person may do ``what`` on the computer: it is theirs or opened to
-    the workspace, and it allows that. The member's role is checked by the route."""
+    the workspace, and it allows that. The member's role is checked by the route.
+
+    The server's own computer is looked at by everybody, and used only by whoever runs the server: what is
+    started there runs with everything the server has, the data of every workspace included. No setting
+    and no role in a workspace opens it."""
     row = session.get(Device, device_id)
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
+    if what != "view":
+        _keep_the_server(session, row, user_id)
     if not _is_open_to(row, user_id):
         raise Forbidden.because(reason("device_private", name=row.name))
     if not _allows(row, what):
         raise Forbidden.because(reason("device_not_allowed", name=row.name))
+    return row
+
+
+def _keep_the_server(session: Session, row: Device, user_id: uuid.UUID | None) -> None:
+    if row.kind == "embedded" and not identity.runs_the_server(session, user_id):
+        raise Forbidden.because(reason("device_is_servers_own"))
+
+
+def usual(session: Session, ctx: WorkspaceContext) -> Device | None:
+    """Where this member works when no computer is named: the server's own for whoever runs the server,
+    else one of theirs, the one that was there last. ``None``: they have to connect one first."""
+    here = local(session, ctx.workspace_id)
+    if here is not None and belongs_to(here, ctx.user):
+        return here
+    mine = select(Device).where(Device.workspace_id == ctx.workspace_id, Device.owner_id == ctx.user.id)
+    return max(session.scalars(mine), key=lambda d: d.last_seen_at or d.created_at, default=None)
+
+
+def require_own(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Device:
+    """For deciding which programs a computer runs. That is up to the person whose computer it is, however
+    far they opened it to others: a program put in the place of a tool would run as them, in their windows
+    too."""
+    row = get(session, ctx.workspace_id, device_id)
+    require_use(session, device_id, ctx.user.id, "manage")
+    if not belongs_to(row, ctx.user):
+        raise Forbidden.because(reason("device_owner_only"))
     return row
 
 
@@ -264,6 +331,19 @@ def usable_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
         )
     )
     return {row.id for row in rows}
+
+
+def belongs_to(row: Device, user: UserOut) -> bool:
+    """Whose computer it is, which is more than being allowed to use it. The one the server runs on is that
+    of the super administrator: in the desktop app it is their own, with all that was on it before."""
+    if row.owner_id is not None:
+        return row.owner_id == user.id
+    return row.kind == "embedded" and user.platform_role is PlatformRole.SUPERADMIN
+
+
+def owned_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
+    rows = session.scalars(select(Device).where(Device.workspace_id == ctx.workspace_id))
+    return {row.id for row in rows if belongs_to(row, ctx.user)}
 
 
 # ------------------------------------------------------------------ the list
@@ -309,9 +389,17 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         tools=[DeviceTool.model_validate(t) for t in row.tools] if mine else [],
         terminals=[DeviceTerminal.model_validate(t) for t in row.terminals] if mine else [],
         accounts=accounts if mine else 0,
-        allow=DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage),
+        allow=_allowed(row, ctx),
         granted=_granted(row) if row.kind == "peer" and mine else None,
+        keep_awake=row.keep_awake and mine,
+        awake=row.awake if mine else None,  # type: ignore[arg-type]
     )
+
+
+def _allowed(row: Device, ctx: WorkspaceContext) -> DeviceAllow:
+    if row.kind == "embedded" and not belongs_to(row, ctx.user):
+        return DeviceAllow(view=row.allow_view, run=False, manage=False)
+    return DeviceAllow(view=row.allow_view, run=row.allow_run, manage=row.allow_manage)
 
 
 def other_version(protocol: int | None, name: str = "") -> Reason | None:
@@ -352,16 +440,25 @@ def _granted(row: Device) -> DeviceAllow:
 
 def change(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, data: DeviceUpdate) -> DeviceOut:
     row = get(session, ctx.workspace_id, device_id)
-    _require_owner(ctx, row, widening=data.access is not None or data.allow is not None)
+    owners = data.access is not None or data.allow is not None or data.keep_awake is not None
+    _require_owner(ctx, row, widening=owners)
     changed = data.model_dump(exclude_none=True)
+    if row.kind == "embedded" and (data.access is not None or data.allow is not None):
+        raise Conflict.because(reason("device_is_servers_own"))
     if data.name is not None:
         row.name = data.name.strip()
     if data.access is not None:
-        if row.kind == "embedded":
-            raise Conflict.because(reason("device_is_shared"))
+        if data.access == "workspace" and row.access != "workspace" and data.allow is None:
+            # Opened is opened for using it. Accounts on it are another matter, and another yes.
+            row.allow_manage = False
         row.access = data.access
     if data.allow is not None:
         row.allow_view, row.allow_run, row.allow_manage = data.allow.view, data.allow.run, data.allow.manage
+    if data.keep_awake is not None:
+        same = Device.kind == "embedded" if row.kind == "embedded" else Device.id == row.id
+        for each in session.scalars(select(Device).where(same)):  # one computer, a row in every workspace
+            each.keep_awake = data.keep_awake
+            ring_after_commit(session, each.id)
     if data.access is not None or data.allow is not None:
         signed_in.ended(session, [device_id])  # who looks into a window there is asked again
     row.updated_at = utcnow()
@@ -444,12 +541,19 @@ def send(
     payload: dict[str, Any],
     ref: str | None,
     *,
+    by: uuid.UUID | None = None,
     origin: tuple[uuid.UUID, uuid.UUID] | None = None,
 ) -> uuid.UUID:
-    """Ask a computer to do something. The answer comes to the ``on_result`` functions of ``kind``."""
+    """Ask a computer to do something. The answer comes to the ``on_result`` functions of ``kind``.
+
+    ``by``: the person it is done for, also when it is done later or by a rule of theirs. Everything that
+    reaches a computer goes through here, so this is where the server's own computer is kept: what is not
+    in ``LOOKS`` and names nobody is refused there, whatever was checked or forgotten before."""
     row = session.get(Device, device_id)
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
+    if not _only_looks(kind, payload):
+        _keep_the_server(session, row, by)
     command = DeviceCommand(
         workspace_id=row.workspace_id,
         device_id=device_id,
@@ -492,51 +596,60 @@ def custom_providers(session: Session, ctx: WorkspaceContext) -> list[Provider]:
 
 
 def ask(
-    session: Session, device_id: uuid.UUID, kind: Kind, payload: dict[str, Any], ref: str | None = None
+    session: Session,
+    device_id: uuid.UUID,
+    kind: Kind,
+    payload: dict[str, Any],
+    ref: str | None = None,
+    *,
+    by: uuid.UUID | None = None,
+    seconds: float = ASK_SECONDS,
 ) -> dict[str, Any]:
-    """Ask a computer and wait for its answer: a dialog is open and shows it at once. Only for kinds in
-    ``AWAITED``, and only for what takes a moment. What has to be written down goes into an ``on_result``
-    function all the same, since the answer may come after nobody waits any longer."""
+    """Ask a computer and wait for its answer: a dialog is open and shows it at once. The answer is handed
+    over in memory and written nowhere. What has to be written down goes into an ``on_result`` function all
+    the same, since the answer may come after nobody waits any longer; it has run when this returns."""
     require_online(session, device_id)
-    command_id = send(session, device_id, kind, payload, ref)
-    session.commit()  # the computer sees the command only now
-    deadline = time.monotonic() + ASK_SECONDS
-    while time.monotonic() < deadline:
-        time.sleep(0.1)
-        command = session.get(DeviceCommand, command_id, populate_existing=True)
-        if command is None:
-            break
-        if command.finished_at is not None and command.answers:
-            result = command.answers[-1]
-            session.commit()
-            if result.get("reason"):
-                raise AppError.because(Reason.model_validate(result["reason"]))
-            return result
-        session.commit()  # SQLite: do not hold on to an old view of the data
-    row = session.get(Device, device_id)
-    raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?"))
+    command_id = send(session, device_id, kind, payload, ref, by=by)
+    answer = _waiting[command_id] = queue.SimpleQueue()
+    try:
+        session.commit()  # the computer sees the command only now
+        result = answer.get(timeout=seconds)
+    except queue.Empty:
+        row = session.get(Device, device_id)
+        raise BadGateway.because(reason("device_silent", name=row.name if row is not None else "?")) from None
+    finally:
+        del _waiting[command_id]
+    if result.get("reason"):
+        raise AppError.because(Reason.model_validate(result["reason"]))
+    return result
 
 
-_TO_RING = "thingprism.devices.ring"
+_waiting: dict[uuid.UUID, "queue.SimpleQueue[dict[str, Any]]"] = {}
+"""Who waits in ``ask``. In this process, which is the only one."""
+_THEN = "thingprism.devices.then"
 
 
 def ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
-    session.info.setdefault(_TO_RING, set()).add(device_id)
+    _after_commit(session, lambda: bell.ring(device_id))
+
+
+def _after_commit(session: Session, do: Callable[[], None]) -> None:
+    session.info.setdefault(_THEN, []).append(do)
 
 
 @db_events.listens_for(Session, "after_commit")
 def _committed(session: Session) -> None:
-    """The end of a savepoint is told in the same way. Then nobody else sees the command yet: a computer
+    """The end of a savepoint is told in the same way. Then nobody else sees the change yet: a computer
     that is woken finds nothing, and sleeps until its next look."""
     if session.get_nested_transaction() is None:
-        for device_id in session.info.pop(_TO_RING, ()):
-            bell.ring(device_id)
+        for do in session.info.pop(_THEN, ()):
+            do()
 
 
 @db_events.listens_for(Session, "after_transaction_end")
 def _ended(session: Session, transaction: SessionTransaction) -> None:
     if transaction.parent is None:
-        session.info.pop(_TO_RING, None)
+        session.info.pop(_THEN, None)
 
 
 def _seal(command: Command, command_id: uuid.UUID) -> str:
@@ -554,11 +667,22 @@ def _open(row: DeviceCommand) -> Command | None:
         return None
 
 
+def hold(session: Session, device_id: uuid.UUID) -> Device | None:
+    """The computer, which nobody removes until this transaction ends. Whoever changes commands takes the
+    computer first: one transaction that begins with the commands and one that begins with the computer
+    would wait for each other, and PostgreSQL would end one of them. SQLite writes one at a time anyway."""
+    lock = {"read": True, "key_share": True}
+    return session.get(Device, device_id, with_for_update=lock, populate_existing=True)
+
+
 def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     """What the computer should do now. What it was given before and does not know of is given again:
     the answer that carried it was lost."""
-    if session.get(Device, device_id) is None:  # disconnected while it was waiting
-        raise Unauthorized("这台电脑已经断开，请重新配对", code="invalid_runner_token")
+    device = hold(session, device_id)
+    if device is None:  # disconnected while it was waiting
+        raise Unauthorized("这台电脑已经断开，请重新连接", code="invalid_runner_token")
+    if ask.awake != device.awake:
+        device.awake = ask.awake
     known = set(ask.working)
     rows = session.scalars(
         select(DeviceCommand)
@@ -576,18 +700,18 @@ def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
             continue
         row.state, row.sent_at = "sent", utcnow()
         commands.append(command)
-    return Work(commands=commands[:BATCH])
+    return Work(commands=commands[:BATCH], keep_awake=device.keep_awake)
 
 
 def answer(session: Session, device_id: uuid.UUID, result: CommandResult) -> None:
     """An answer of a computer. Late and repeated ones change nothing."""
+    device = hold(session, device_id)
     row = session.get(DeviceCommand, result.id)
     if row is None or row.device_id != device_id or row.state not in ("queued", "sent"):
         return
     if result.final:
         row.state, row.finished_at = "done" if result.ok else "failed", utcnow()
         row.payload_sealed = ""  # it may have held a password; it is not needed any more
-    device = session.get(Device, device_id)
     if device is None or device.leaving_at is not None:
         session.flush()
         leaving.finish(session, device)  # nobody here waits for the answer
@@ -606,8 +730,8 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
     if device is None:
         return
     content = result.result or _failed_shape(row.kind, result.reason)
-    if row.kind in AWAITED:
-        row.answers = [content]
+    if (waiting := _waiting.get(row.id)) is not None:
+        _after_commit(session, lambda: waiting.put(content))
     for handler in _results.get(row.kind, ()):
         try:
             with session.begin_nested():

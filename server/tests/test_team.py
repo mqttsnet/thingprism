@@ -143,7 +143,7 @@ def test_nobody_learns_of_an_account_that_belongs_to_somebody_else(hub: Hub, adm
 
 
 def test_an_account_belongs_to_whoever_signs_it_in(hub: Hub, admin: Person) -> None:
-    hub.computer()
+    hub.computer("laptop", owner_id=admin.id, embedded=False)
     body = {"provider": TOOL, "method": "browser", "name": "甲"}
     begun = admin.call("POST", "/sign-ins", status=201, json=body)
     assert hub.refused("GET", f"/sign-ins/{begun['id']}")["status"] == 404, "its link and code are theirs too"
@@ -163,6 +163,7 @@ def test_an_account_belongs_to_whoever_signs_it_in(hub: Hub, admin: Person) -> N
 def test_two_people_may_have_the_same_account_without_knowing_it(hub: Hub, admin: Person) -> None:
     """Both have a login of one tool under one account of the workspace's: neither takes the other's."""
     hub.computer()
+    hub.computer("laptop", owner_id=admin.id, embedded=False)
     key = hub.account("公司", provider=KEY_PROVIDER)
     first = {"provider": TOOL, "method": "browser", "account_id": str(key)}
     mine = hub.call("POST", "/sign-ins", status=201, json=first)["account_id"]
@@ -384,6 +385,34 @@ def test_everything_is_taken_back_when_a_member_goes(hub: Hub, member: Person) -
     assert {c.payload["account_id"] for c in server.commands()} == {str(on_server)}
     assert hub.client.get("/api/workspaces").status_code == 200
     assert member.client.get(f"/api/workspaces/{hub.workspace_id}/pools").status_code == 404
+
+
+def test_a_seat_stays_a_task_until_it_is_removed_at_the_vendor(hub: Hub, member: Person) -> None:
+    """The vendor goes on charging for it, and only somebody who was there can say that it is gone."""
+    body = {"provider": TOOL, "name": "Team", "places": 3}
+    seat = hub.call("POST", "/team/seats", status=201, json=body)["id"]
+    share(hub, member, "seat", seat)
+    assert hub.call("GET", "/team/seats/removed") == []
+    share(hub, member, "seat", seat, shared=False)
+    share(hub, member, "seat", seat)
+    assert hub.call("GET", "/team/seats/removed") == [], "it was given back, so it must not go over there"
+
+    hub.call("DELETE", f"/members/{member.id}")
+    [left] = hub.call("GET", "/team/seats/removed")
+    assert (left["name"], left["person"], left["email"]) == ("Team", "member", member.email)
+    assert left["vendor"] == "OpenAI" and left["url"].startswith("https://")
+    hub.call("DELETE", f"/team/seats/{seat}", status=204)
+    assert len(hub.call("GET", "/team/seats/removed")) == 1, "the plan may be gone from here"
+
+    colleague = Person(hub, "colleague", "member")
+    done = f"/team/seats/removed/{left['id']}"
+    assert colleague.refused("GET", "/team/seats/removed")["code"] == "permission_denied"
+    assert colleague.refused("POST", done)["code"] == "permission_denied"
+    hub.call("POST", done, status=204)
+    hub.call("POST", done, status=204)  # another administrator was a moment later
+    assert hub.call("GET", "/team/seats/removed") == []
+    said = [e for e in hub.call("GET", "/audit")["items"] if e["action"] == "team.seat_removed"]
+    assert [(e["target_label"], e["details"]["member"]) for e in said] == [("Team", "member")]
 
 
 def test_half_a_removal_does_not_happen(hub: Hub, member: Person, monkeypatch: pytest.MonkeyPatch) -> None:

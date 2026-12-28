@@ -52,7 +52,9 @@ export default defineMessages({
         none: '没有要处理的',
         waited: '等了 {time}',
         switching: '正在换号',
-        actions: { approve: '去批准', accept_switch: '换号', change_proxy: '去处理', relogin: '重新登录', finish_move: '去确认', look: '查看' },
+        actions: { approve: '去批准', accept_switch: '换号', change_proxy: '去处理', relogin: '重新登录', finish_move: '去确认', done: '已移除', look: '查看' },
+        thePage: '打开那边的网页',
+        tickedOff: '好，这个席位不再提醒',
       },
       relay: {
         newAnnouncement: '新公告：{title}',
@@ -294,7 +296,9 @@ export default defineMessages({
         none: 'Nothing to do',
         waited: 'waiting for {time}',
         switching: 'Switching accounts',
-        actions: { approve: 'Approve', accept_switch: 'Switch', change_proxy: 'Fix', relogin: 'Sign in', finish_move: 'Confirm', look: 'View' },
+        actions: { approve: 'Approve', accept_switch: 'Switch', change_proxy: 'Fix', relogin: 'Sign in', finish_move: 'Confirm', done: 'Removed', look: 'View' },
+        thePage: 'Open the page for it',
+        tickedOff: 'You will not be reminded of this seat again',
       },
       relay: {
         newAnnouncement: 'New announcement: {title}',

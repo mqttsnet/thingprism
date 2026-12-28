@@ -4,6 +4,8 @@ import { computed, ref } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
+import NeedsComputer from '@/features/devices/components/NeedsComputer.vue'
+import { useComputers } from '@/features/devices/useComputers'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
@@ -22,7 +24,10 @@ import { costOf, KINDS, toolsFor } from '../kinds'
 import { useToolkitActions } from '../useToolkitActions'
 
 /** 技能·MCP: set up once, given to every tool. */
-const { canEdit } = useWorkspace()
+const workspace = useWorkspace()
+const { own, lacks } = useComputers('view')
+/** Skills and servers are programs that run on a computer, so only on one's own. */
+const canEdit = computed(() => workspace.canEdit.value && own.value)
 const toolkit = useToolkit()
 const sources = useToolkitSources()
 const accounts = useAccounts()
@@ -51,7 +56,7 @@ async function testAll() {
 </script>
 
 <template>
-  <PageHead :title="t('toolkit.title')">
+  <PageHead :title="t('toolkit.title')" :description="t('toolkit.about')">
     <Segmented
       v-model="kind"
       :label="t('toolkit.title')"
@@ -60,7 +65,8 @@ async function testAll() {
     />
     <UiButton v-if="canEdit" kind="primary" icon="plus" @click="adding = true">{{ t('common.add') }}</UiButton>
   </PageHead>
-  <AsyncState :query="toolkit" :what="t('toolkit.title')">
+  <NeedsComputer v-if="workspace.canEdit.value && lacks === 'computer'" class="needs" />
+  <AsyncState v-if="!(toolkit.isError.value && lacks === 'computer')" :query="toolkit" :what="t('toolkit.title')">
     <div class="bar">
       <UiButton kind="link" icon="swap" :disabled="!canEdit" @click="linking = true">
         {{ linked ? t('toolkit.inStep', { count: linked }) : t('toolkit.notInStep') }}
@@ -83,6 +89,11 @@ async function testAll() {
 </template>
 
 <style scoped>
+.needs {
+  flex: none;
+  margin: 8px 0;
+}
+
 .bar {
   display: flex;
   flex: none;

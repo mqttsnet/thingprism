@@ -4,6 +4,7 @@ export default defineMessages({
   'zh-CN': {
     team: {
       tabs: '团队的内容',
+      asMember: '看看成员看到的样子',
       tab: { members: '成员', usage: '用量', shares: '共享', settings: '设置' },
       give: '给他们这些',
       usedOf: '{name} 本月用掉的上限',
@@ -25,7 +26,7 @@ export default defineMessages({
         untimed: '{count} 次回答没有时长',
         emptyTitle: '还没有人用过共享的账号',
         emptyHint: '在「共享」里把号池或席位分给成员，用量会出现在这里',
-        note: '只统计团队共享的账号，不含成员自己的。工作时长是 AI 实际在运行的时间，窗口开着不动不算。',
+        note: '只统计团队共享的账号。工作时长是 AI 真正在运行的时间',
       },
       share: {
         toolkit: '团队技能和 MCP',
@@ -40,13 +41,13 @@ export default defineMessages({
         takeSeatText: '对方电脑上的这个登录会退出，席位可以给别人',
         hint: {
           pool: '通过网关使用，成员看不到密钥',
-          proxy: '给账号绑定时可以选，看不到地址和密码',
+          proxy: '给账号选代理时可以用。成员的电脑会知道它的地址和密码',
           toolkit: '加入后自动出现',
           seat: '公司买的，{count} 个里给出了 {taken} 个，每个只给一个人',
         },
         emptyTitle: '还没有可以共享的',
         emptyHint: '用 API Key 建一个网关号池，或者添加公司买的席位',
-        personal: '个人买的订阅不能放进来：各家都规定一个人的订阅只能自己用。公司按席位买的可以，由拿到席位的人自己登录。',
+        personal: '个人买的订阅不能共享，各家都规定只能本人用。公司按席位买的可以。',
       },
       seat: {
         add: '添加公司买的席位',
@@ -89,7 +90,7 @@ export default defineMessages({
       },
       removal: {
         itself: '自动完成',
-        keys: '停用对方的网关密钥，正在进行的请求也会断开',
+        keys: '停用对方的密钥，正在进行的请求也会断开',
         shares: '收回 {count} 项共享',
         seats: '退出 {count} 个席位的登录',
         yours: '还要你去做',
@@ -176,6 +177,7 @@ export default defineMessages({
   en: {
     team: {
       tabs: 'Parts of the team',
+      asMember: 'See it as a member',
       tab: { members: 'Members', usage: 'Usage', shares: 'Shared', settings: 'Settings' },
       give: 'Give them these',
       usedOf: 'What {name} used of this month’s limit',
@@ -197,7 +199,7 @@ export default defineMessages({
         untimed: '{count} answer without a time | {count} answers without a time',
         emptyTitle: 'Nobody has used what is shared',
         emptyHint: 'Give members a pool or a seat under Shared, and their usage appears here',
-        note: 'Only accounts the team shares, never those of a member. Time worked is the time AI was running, not how long a window was open.',
+        note: 'Only accounts the team shares. Time worked is the time AI was really running',
       },
       share: {
         toolkit: 'Skills and MCP of the team',
@@ -212,13 +214,13 @@ export default defineMessages({
         takeSeatText: 'It is signed out on their computer and can go to somebody else',
         hint: {
           pool: 'Used through the gateway; members do not see the keys',
-          proxy: 'Can be chosen for an account; members do not see address or password',
+          proxy: 'Can be chosen for an account. The computers of members get to know its address and password',
           toolkit: 'Appears by itself for members',
           seat: 'Bought by the company; {taken} of {count} given, each to one person',
         },
         emptyTitle: 'Nothing to share yet',
         emptyHint: 'Make a gateway pool of API keys, or add seats the company bought',
-        personal: 'Subscriptions people bought for themselves cannot be shared: every vendor allows one person only. Seats a company bought can, and whoever gets one signs in themselves.',
+        personal: 'Personal subscriptions cannot be shared: every vendor allows one person only. Seats a company bought can.',
       },
       seat: {
         add: 'Add seats the company bought',
@@ -264,7 +266,7 @@ export default defineMessages({
       },
       removal: {
         itself: 'Happens by itself',
-        keys: 'Their gateway keys stop, also for requests under way',
+        keys: 'Their keys stop, also for requests under way',
         shares: '{count} share is taken back | {count} shares are taken back',
         seats: '{count} seat is signed out | {count} seats are signed out',
         yours: 'Left for you to do',

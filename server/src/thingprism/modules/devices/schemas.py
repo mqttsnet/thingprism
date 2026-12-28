@@ -68,12 +68,18 @@ class DeviceOut(BaseModel):
     """For a paired computer: what it may do here. For a plain runner: what may be done on it."""
     granted: DeviceAllow | None
     """For a paired computer: what may be done there from here. It is set there, not here."""
+    keep_awake: bool
+    """Whether it stays awake while a window works there. The screen may go dark, and never on battery."""
+    awake: Literal["off", "idle", "battery", "holding", "unavailable"] | None
+    """What it is doing about that now: ``holding`` keeps it awake, ``battery`` would, if it were plugged in,
+    ``unavailable``: its system has no way. ``None``: it has not said."""
 
 
 class DeviceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     access: Literal["owner", "workspace"] | None = None
     allow: DeviceAllow | None = None
+    keep_awake: bool | None = None
 
 
 class RouteChoice(BaseModel):

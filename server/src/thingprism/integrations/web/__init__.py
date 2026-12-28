@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 import httpx2
 
-from .addresses import AddressRefused, AddressRule
+from .addresses import AddressRefused, AddressRule, no_cookies
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,4 +16,4 @@ class Outbound:
     """Which addresses may be reached that a user has typed in."""
 
 
-__all__ = ["AddressRefused", "AddressRule", "Outbound"]
+__all__ = ["AddressRefused", "AddressRule", "Outbound", "no_cookies"]

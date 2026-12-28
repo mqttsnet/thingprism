@@ -10,6 +10,7 @@ from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
+from . import leaving as leaving  # hears when a member goes
 from . import service
 from .schemas import WebViewOpen, WebViewOut, WebViewZoom
 

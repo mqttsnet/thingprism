@@ -17,7 +17,7 @@ from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import asking, merging, packages, showing
+from . import asking, merging, packages, showing, sign_ins
 from .models import ToolkitItem
 from .reasons import reason
 from .schemas import ToolkitItemOut, ToolkitTool
@@ -78,6 +78,11 @@ def apply_each(
 
 
 def probe(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, server: Server) -> dict[str, Any]:
+    """Whether it works and what it can do. A program is started on the member's own computer. One at an
+    address can be looked at without having a computer."""
+    if server.transport != "stdio" and not asking.is_own(session, ctx, device_id):
+        session.commit()  # it may take its time
+        return sign_ins.look_from_here(server)
     payload = {"check": {"server": server.as_dict(), "name": "x"}}
     found = asking.ask(session, ctx, device_id, "toolkit_scan", payload).get("found") or [{}]
     return found[0]

@@ -11,7 +11,7 @@ import asyncio
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 
 from thingprism.core import live
@@ -25,6 +25,7 @@ from thingprism.modules.activity.schemas import (
     ReroutedEvent,
     SourceEvent,
     SourceState,
+    Spent,
 )
 
 from .callers import Caller
@@ -101,6 +102,8 @@ class _App:
     for the network was closed), so it is asked for again."""
     spent: deque[tuple[float, int]] = field(default_factory=deque)
     """Tokens of the last minute."""
+    account_id: uuid.UUID | None = None
+    """Where its last request went."""
 
 
 class Telling:
@@ -121,10 +124,11 @@ class Telling:
             shown = self._has_room(app, OF_A_REQUEST)
             wakes, app.busy = not app.busy, True
         if wakes:
-            self._tell(caller, SourceEvent(source=source(caller, "busy", self.minute_tokens(caller.app_id))))
+            self._tell(caller, SourceEvent(source=self._source(caller, "busy")))
         return shown
 
     def asks(self, caller: Caller, request_id: uuid.UUID, account_id: uuid.UUID) -> None:
+        self._uses(caller, account_id)
         self._tell(
             caller,
             RequestEvent(source_id=caller.app_id, request_id=request_id, account_id=account_id, at=utcnow()),
@@ -134,6 +138,7 @@ class Telling:
         self, caller: Caller, request_id: uuid.UUID, before: uuid.UUID, account_id: uuid.UUID, why: str
     ) -> None:
         """Rare, and what people want to see: told on top of the room that was taken for the request."""
+        self._uses(caller, account_id)
         self._tell(
             caller,
             ReroutedEvent(
@@ -183,16 +188,26 @@ class Telling:
 
     # -------------------------------------------------------------- what is so now
 
-    def minute_tokens(self, app_id: uuid.UUID) -> int:
+    def minute(self, app_id: uuid.UUID) -> list[Spent]:
         """From memory, so after a restart it takes a minute to be complete."""
         with self._lock:
             app = self._apps.get(app_id)
             if app is None:
-                return 0
-            limit = time.monotonic() - MINUTE
+                return []
+            now = time.monotonic()
+            limit = now - MINUTE
             while app.spent and app.spent[0][0] < limit:
                 app.spent.popleft()
-            return sum(tokens for _, tokens in app.spent)
+            sums = Counter[int]()
+            for at, tokens in app.spent:
+                sums[int(now - at)] += tokens
+            return [Spent(ago=ago, tokens=sums[ago]) for ago in sorted(sums, reverse=True)]
+
+    def account_of(self, app_id: uuid.UUID) -> uuid.UUID | None:
+        """Which account it used last, also between two requests. From memory: not known after a restart."""
+        with self._lock:
+            app = self._apps.get(app_id)
+            return app.account_id if app is not None else None
 
     def forget(self, app_id: uuid.UUID) -> None:
         """It is disconnected."""
@@ -200,6 +215,22 @@ class Telling:
             self._apps.pop(app_id, None)
 
     # -------------------------------------------------------------- inside
+
+    def _uses(self, caller: Caller, account_id: uuid.UUID) -> None:
+        with self._lock:
+            self._apps.setdefault(caller.app_id, _App(caller)).account_id = account_id
+
+    def _source(self, caller: Caller, state: SourceState) -> ActivitySource:
+        return ActivitySource(
+            id=caller.app_id,
+            kind="app",
+            name=caller.name,
+            tool=caller.icon or None,
+            account_id=self.account_of(caller.app_id),
+            pool_id=caller.pool_id,
+            state=state,
+            minute=self.minute(caller.app_id),
+        )
 
     def _has_room(self, app: _App, events: int) -> bool:
         """Takes the room if there is some. Call it with the lock held."""
@@ -226,7 +257,7 @@ class Telling:
         for account_id, added in _few(waiting):
             self._answer(caller, account_id, added, None)
         if rests:
-            self._tell(caller, SourceEvent(source=source(caller, "idle", self.minute_tokens(app_id))))
+            self._tell(caller, SourceEvent(source=self._source(caller, "idle")))
 
     def _answer(
         self, caller: Caller, account_id: uuid.UUID | None, added: _Sum, request_id: uuid.UUID | None
@@ -253,19 +284,6 @@ class Telling:
 def who_hears(user_id: uuid.UUID | None, by_admin: bool) -> list[tuple[str, uuid.UUID | None]]:
     """The admins, and the member who has connected the application. Other members have their own."""
     return [(MANAGE, None)] if by_admin or user_id is None else [(MANAGE, None), (READ, user_id)]
-
-
-def source(caller: Caller, state: SourceState, minute_tokens: int = 0) -> ActivitySource:
-    return ActivitySource(
-        id=caller.app_id,
-        kind="app",
-        name=caller.name,
-        tool=caller.icon or None,
-        account_id=None,
-        pool_id=caller.pool_id,
-        state=state,
-        minute_tokens=minute_tokens,
-    )
 
 
 TELLING = Telling()

@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import Segmented from '@/shared/ui/Segmented.vue'
+import { toastInfo } from '@/shared/ui/toast'
 
 import type { Gateway } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
@@ -13,7 +14,13 @@ const props = defineProps<{ gateway: Gateway; editable: boolean }>()
 const actions = useGatewayActions()
 const SCOPES = ['local', 'lan', 'server'] as const
 
-const scope = computed({ get: () => props.gateway.scope, set: (value) => value && void actions.configure(props.gateway, { scope: value }) })
+/** The address in the network is known once it is open to it; the one on the internet has to be set first. */
+function choose(value: Gateway['scope'] | null) {
+  if (!value) return
+  if (value === 'server' && !props.gateway.addresses.server) toastInfo(t('gateway.addressFirst'))
+  else void actions.configure(props.gateway, { scope: value })
+}
+const scope = computed({ get: () => props.gateway.scope, set: choose })
 </script>
 
 <template>
@@ -23,7 +30,7 @@ const scope = computed({ get: () => props.gateway.scope, set: (value) => value &
       v-if="editable"
       v-model="scope"
       :label="t('gateway.who')"
-      :options="SCOPES.map((value) => ({ value, label: t(`gateway.scope.${value}.name`), disabled: value !== 'local' && !gateway.addresses[value] }))"
+      :options="SCOPES.map((value) => ({ value, label: t(`gateway.scope.${value}.name`) }))"
     />
     <b v-else class="tp-strong">{{ t(`gateway.scope.${gateway.scope}.name`) }}</b>
     <span v-if="gateway.problem" class="tp-sub tp-warn">{{ reasonText(gateway.problem) }}</span>

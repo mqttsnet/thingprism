@@ -4,6 +4,7 @@ from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Movable,
 from .conversations import CodexConversations
 from .isolation import CodexIsolation
 from .launch import CodexLaunch
+from .moving import CodexMoving
 from .quota import CodexQuota
 from .sign_in import CodexSignIn
 from .toolkit import TOOLKIT
@@ -44,6 +45,7 @@ PROVIDER = Provider(
     movable=Movable(files=("auth.json",)),
     launch=CodexLaunch(),
     conversations=CodexConversations(),
+    carried=CodexMoving(),
     quota=CodexQuota(),
     usage=CodexUsage(),
     hosts=("auth.openai.com", "chatgpt.com", "api.openai.com"),

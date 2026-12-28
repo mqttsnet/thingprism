@@ -1,4 +1,7 @@
-"""Pointing ThingPrism at a tool it did not find. The computer itself says what is there."""
+"""Pointing ThingPrism at a tool it did not find. The computer itself says what is there.
+
+A program that is chosen runs at once, to be asked for its version, and from then on for everybody who opens
+the tool there. So only the person whose computer it is chooses one (``service.require_own``)."""
 
 import uuid
 from typing import Any
@@ -24,7 +27,7 @@ def choose(
 ) -> DeviceOut:
     if data.path is not None:
         _ask(session, ctx, device_id, {"provider": provider, "mode": data.mode, "path": data.path})
-    row = service.require_run(session, ctx, device_id)
+    row = service.require_own(session, ctx, device_id)
     session.refresh(row)
     key = f"{provider}:{data.mode}"
     paths = {name: path for name, path in row.tool_paths.items() if name != key}
@@ -37,5 +40,5 @@ def choose(
 def _ask(
     session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, payload: dict[str, Any]
 ) -> dict[str, Any]:
-    service.require_run(session, ctx, device_id)
-    return service.ask(session, device_id, Kind.CANDIDATES, payload)
+    service.require_own(session, ctx, device_id)
+    return service.ask(session, device_id, Kind.CANDIDATES, payload, by=ctx.user.id)

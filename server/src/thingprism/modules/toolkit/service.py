@@ -24,7 +24,6 @@ from thingprism.integrations.toolkit import github
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.integrations.web import AddressRule
-from thingprism.modules.devices import service as devices
 from thingprism.modules.identity import service as identity
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
@@ -101,6 +100,17 @@ def get(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitI
     return row
 
 
+def _to_change(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItem:
+    """What everybody uses is for admins; what is on a computer, for the person it belongs to. Asked before
+    anything is written: some changes are only noted here and never reach the computer."""
+    row = get(session, ctx, item_id)
+    if row.device_id is None:
+        workspace.require(ctx, "toolkit.share")
+    else:
+        asking.require_own(session, ctx, row.device_id)
+    return row
+
+
 def list_items(
     session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, kind: Any = None
 ) -> list[ToolkitItemOut]:
@@ -115,7 +125,8 @@ def read(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> Toolkit
     text: str | None = None
     if row.kind == "skill":
         text = _skill_text(session, ctx, row)
-    return showing.detail(session, row, text)
+    own = row.device_id is None or asking.is_own(session, ctx, row.device_id)
+    return showing.detail(session, row, text, private=not own)
 
 
 def _skill_text(session: Session, ctx: WorkspaceContext, row: ToolkitItem) -> str | None:
@@ -168,7 +179,9 @@ def switch(
     if row.device_id is None:
         if not data.enabled:
             return applying.shown(session, row)
-        row = applying.on_this_computer(session, ctx, row, asking.device_for(session, ctx, device_id))
+        place = asking.device_for(session, ctx, device_id)
+        asking.require_own(session, ctx, place)
+        row = applying.on_this_computer(session, ctx, row, place)
     applying.switch(session, ctx, row, {data.provider: data.enabled})
     return applying.shown(session, session.get_one(ToolkitItem, row.id))
 
@@ -204,10 +217,8 @@ def switch_column(
 def update(
     session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, data: ToolkitItemUpdate
 ) -> ToolkitItemOut:
-    row = get(session, ctx, item_id)
+    row = _to_change(session, ctx, item_id)
     sent = data.model_fields_set
-    if row.device_id is None:
-        workspace.require(ctx, "toolkit.share")
     if row.managed_by and sent - {"public", "tools"}:
         raise Conflict.because(reason("toolkit_managed", program=showing.origin(row.managed_by).text))
     if data.public is not None:
@@ -240,11 +251,9 @@ def _change_rule(session: Session, ctx: WorkspaceContext, row: ToolkitItem, data
 
 def delete(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> None:
     """From every tool of its computer. The files' old content stays in the backups there."""
-    row = get(session, ctx, item_id)
+    row = _to_change(session, ctx, item_id)
     if row.managed_by:
         raise Conflict.because(reason("toolkit_managed", program=showing.origin(row.managed_by).text))
-    if row.device_id is None:
-        workspace.require(ctx, "toolkit.share")
     applying.audit_change(session, ctx, "toolkit.removed", row)
     if row.device_id is not None:
         change = {"op": "remove", "kind": row.kind, "name": row.name, "id": str(row.id)}
@@ -282,6 +291,8 @@ def test(
     row = get(session, ctx, item_id)
     if row.kind != "mcp":
         return applying.shown(session, row)
+    if row.device_id is not None:
+        asking.require_own(session, ctx, row.device_id)
     kept = merging.unseal(row)
     server = Server.from_dict(kept) if kept is not None else None
     on, name = row.device_id or device_id, row.name
@@ -326,12 +337,9 @@ def sign_out(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> Too
 
 
 def _to_sign_in(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID) -> ToolkitItem:
-    """What everybody uses is for admins; what is on a computer, for those who may run things there."""
-    row = get(session, ctx, item_id)
-    if row.device_id is None or row.public:
+    row = _to_change(session, ctx, item_id)
+    if row.public:
         workspace.require(ctx, "toolkit.share")
-    if row.device_id is not None:
-        devices.require_use(session, row.device_id, ctx.user.id, "run")
     return row
 
 
@@ -368,9 +376,7 @@ def _look_at(factory: sessionmaker[Session], item_id: uuid.UUID, user_id: uuid.U
 
 def renew(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, transport: Any) -> ToolkitItemOut:
     """Bring a skill from GitHub to its newest version. The old one stays in the backups."""
-    row = get(session, ctx, item_id)
-    if row.device_id is None:
-        workspace.require(ctx, "toolkit.share")
+    row = _to_change(session, ctx, item_id)
     if row.kind != "skill" or not row.origin:
         raise Conflict.because(reason("toolkit_not_from_github"))
     origin = dict(row.origin)
@@ -407,6 +413,8 @@ def list_sources(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) 
 
 
 def save_sources(session: Session, ctx: WorkspaceContext, data: Sequence[ToolkitSourceIn]) -> None:
+    """Which tools the page reads, for everybody in the workspace. So it is for admins."""
+    workspace.require(ctx, "toolkit.share")
     row = session.get(ToolkitSettings, ctx.workspace_id)
     if row is None:
         row = ToolkitSettings(workspace_id=ctx.workspace_id, sources_off=[])

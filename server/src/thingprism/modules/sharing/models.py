@@ -70,3 +70,22 @@ class Share(Base):
     """A seat: the login its holder made with it; ``None``: they have not signed in yet."""
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class SeatRemoval(Timestamped, Base):
+    """A seat that was taken back here and is still somebody's at the vendor, who goes on charging for it.
+    It stays until an administrator says that it was removed there; nobody else can know."""
+
+    __tablename__ = "seat_removals"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    seat_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("seat_plans.id", ondelete="SET NULL"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(80))
+    """Of the seat, and below of who had it, as they were then: both may be gone from here."""
+    person: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str | None] = mapped_column(String(254))

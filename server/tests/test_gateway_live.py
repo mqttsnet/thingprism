@@ -81,7 +81,10 @@ def test_the_steps_of_a_request(desk: Desk, told: list[live.Told]) -> None:
     assert asks.account_id == speaks.account_id == ends.account_id == account
     assert asks.request_id == speaks.request_id == ends.request_id is not None
     assert asks.at <= speaks.at <= ends.at and ends.tokens.total == 120 and ends.ok and ends.answers == 1
-    assert (rests.source.state, rests.source.minute_tokens) == ("idle", 120)
+    assert (rests.source.state, [s.tokens for s in rests.source.minute]) == ("idle", [120])
+    assert (begins.source.account_id, rests.source.account_id) == (None, account)
+    (seen,) = desk.hub.call("GET", "/activity", params={"tz": "UTC"})["sources"]
+    assert (seen["state"], seen["account_id"]) == ("idle", str(account)), "its line stays when it rests"
     assert {(one.permission, one.workspace_id) for one in told if one.event in events} == {
         (MANAGE, desk.hub.ws)
     }
@@ -99,6 +102,7 @@ def test_another_account_takes_over(desk: Desk, told: list[live.Told]) -> None:
     assert (reroutes.from_account_id, reroutes.to_account_id) == (first, second)
     assert reroutes.reason.code == "upstream_rate_limited"
     assert speaks.account_id == ends.account_id == second
+    assert _events(told, "source")[-1].source.account_id == second
 
 
 def test_an_answer_that_breaks_off_says_so(desk: Desk, told: list[live.Told]) -> None:
@@ -191,7 +195,7 @@ def test_the_applications_at_work(desk: Desk, told: list[live.Told]) -> None:
     (name,) = sources()
     source = sources()[name]
     assert (name, source["kind"], source["tool"], source["state"]) == ("Used", "app", "cherrystudio", "idle")
-    assert source["minute_tokens"] == 120 and source["id"] == used["id"]
+    assert [s["tokens"] for s in source["minute"]] == [120] and source["id"] == used["id"]
     told.clear()
     desk.hub.call("DELETE", f"/gateway/apps/{used['id']}", status=204)
     assert sources() == {} and unused["id"]

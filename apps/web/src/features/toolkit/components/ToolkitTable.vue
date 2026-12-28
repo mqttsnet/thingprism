@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Provider } from '@/features/accounts/vendors'
+import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -23,6 +23,7 @@ const markText = (item: ToolkitItem, tool: Provider) => {
   if (isFixed(item, tool)) return t('toolkit.markFixed', { tool: tool.name })
   return t(isOn(item, tool) ? 'toolkit.markOn' : 'toolkit.markOff', { tool: tool.name })
 }
+const { providerIcon } = useVendors()
 </script>
 
 <template>
@@ -34,7 +35,7 @@ const markText = (item: ToolkitItem, tool: Provider) => {
         <th class="col-mid"><span class="tp-visually-hidden">{{ t('toolkit.state') }}</span></th>
         <th v-for="tool in tools" :key="tool.id" class="mark">
           <button type="button" :disabled="!editable" :title="t('toolkit.column', { tool: tool.name })" :aria-label="t('toolkit.column', { tool: tool.name })" @click="actions.enableColumn(kind, tool, !allOn(tool))">
-            <Icon :name="tool.icon" :size="17" />
+            <Icon :name="providerIcon(tool.id)" :size="17" />
           </button>
         </th>
         <th><span class="tp-visually-hidden">{{ t('common.details') }}</span></th>

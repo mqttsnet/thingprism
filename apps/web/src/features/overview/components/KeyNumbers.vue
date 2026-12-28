@@ -33,7 +33,7 @@ const against = computed(() => props.compared && t(`overview.compared.${props.co
     </RouterLink>
     <div>
       <b>
-        {{ formatTokens(minute) }}
+        {{ formatTokens(minute, true) }}
         <svg viewBox="0 0 76 24" aria-hidden="true"><path :d="curve" /></svg>
       </b>
       <span class="tp-sub">{{ t('overview.lastMinute') }}</span>
@@ -110,7 +110,7 @@ path {
   stroke-linejoin: round;
 }
 
-@container page (max-width: 54rem) {
+@container page (max-width: 43rem) {
   .numbers {
     grid-template-columns: 1fr 1fr;
   }

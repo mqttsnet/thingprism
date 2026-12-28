@@ -24,7 +24,6 @@ from . import tools
 from .callers import Caller
 from .public import PublicServers, ServerFailed, ToolGone
 from .reasons import reason
-from .schemas import Access
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
@@ -93,7 +92,7 @@ class Conversation:
             case "ping":
                 return {}
             case "tools/list":
-                return {"tools": [t.describe() for t in tools.offered(self._caller)] + self._others()}
+                return {"tools": [t.describe() for t in tools.offered(self._caller.ctx)] + self._others()}
             case "tools/call":
                 return self._call(params)
             case _:
@@ -109,19 +108,17 @@ class Conversation:
         return self._call_public(name, given) if tool is None else self._call_own(tool, given)
 
     def _call_own(self, tool: tools.Tool, given: dict[str, Any]) -> dict[str, Any]:
-        if why := tools.why_not(tool, self._caller):
-            return _failure(why)
         try:
             asked = tool.arguments.model_validate(given)
         except ValidationError as exc:
             # Without the values: they do not belong in an error, and the program knows them.
             wrong = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
             raise RPCError(-32602, f"Invalid arguments: {wrong}"[:500]) from None
-        kind = "应用" if self._caller.is_app else "MCP"
-        via = Via(ViaKind.MCP, self._caller.ref_id, f"{kind} · {self._caller.name}")
+        via = Via(ViaKind.MCP, self._caller.app_id, f"应用 · {self._caller.name}")
         try:
             workspace.require(self._caller.ctx, tool.permission)
-            # What a tool changed before it failed is taken back, as it would be for a page.
+            # The tools only look. Should one write something down, it says through whom, and what was
+            # written before it failed is taken back.
             with acting_via(via), self._session.begin_nested():
                 found = tool.run(self._session, self._caller.ctx, asked)
         except AppError as exc:
@@ -131,15 +128,14 @@ class Conversation:
 
     def _others(self) -> list[dict[str, Any]]:
         servers = self._published()
-        found = self._public.tools(self._caller.ctx.workspace_id, servers) if servers else []
-        return [tool for tool in found if self._may_call(tool)]
+        return self._public.tools(self._caller.ctx.workspace_id, servers) if servers else []
 
     def _call_public(self, name: str, given: dict[str, Any]) -> dict[str, Any]:
+        """All of its tools, those that change something too: an admin has decided that by publishing the
+        server and by allowing the application MCP."""
         here = self._caller.ctx.workspace_id
         try:
             server, tool = self._public.find(here, self._published(), name)
-            if not self._may_call(tool):
-                return _failure(reason("mcp_read_only"))
             return self._public.call(here, server, str(tool["name"]), given)
         except ToolGone:
             raise RPCError(-32602, f"Unknown tool: {name[:100]}") from None
@@ -147,14 +143,6 @@ class Conversation:
             return _failure(reason("mcp_server_failed", name=exc.server))
         except RefusedCall as exc:
             raise RPCError(-32000, exc.message or "The server refused the call") from None
-
-    def _may_call(self, tool: dict[str, Any]) -> bool:
-        """A token that only looks gets only the tools whose server says that they only look. For an
-        application an admin has decided, by publishing the server and by allowing it MCP."""
-        if self._caller.is_app or self._caller.access is Access.WRITE:
-            return True
-        notes = tool.get("annotations")
-        return isinstance(notes, dict) and notes.get("readOnlyHint") is True
 
     def _published(self) -> Sequence[PublicServer]:
         if self._servers is None:

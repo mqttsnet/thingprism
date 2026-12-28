@@ -34,18 +34,20 @@ export function seenLines(environment: Shown, exitIp: string | null | undefined,
   const dates = differs('dates') && seen?.dates ? t('environment.datesIn', { language: languageText(seen.dates) }) : ''
   const system = [seen?.system, seen?.browser].filter(Boolean).join(' · ')
   const graphics = [seen?.webgl_renderer && shortRenderer(seen.webgl_renderer), seen?.webgl_hash].filter(Boolean).join(' · ')
+  /** After a check, a line it could not read says so and is not left out. */
+  const unknown = seen ? t('common.unknown') : ''
   const line = (key: string, value: string, good: boolean | null): SeenLine => ({ key, name: t(`environment.seen.${key}`), value, good })
 
   return [
     line('exit', seen?.exit_ip ?? exitIp ?? t(proxied ? 'common.unknown' : 'environment.computerAddress'), verdict(seen?.exit_ip, 'exit_ip')),
     line('timezone', zone ? zoneText(zone, now) : computer, verdict(seen?.timezone, 'timezone')),
     line('locale', [language ? languageText(language) : computer, dates].filter(Boolean).join(' · '), verdict(seen?.locale, 'locale', 'dates')),
-    line('webrtc', t(`environment.${webrtc}`), proxied ? verdict(seen?.webrtc, 'webrtc') : null),
+    line('webrtc', (proxied && seen?.webrtc == null && unknown) || t(`environment.${webrtc}`), proxied ? verdict(seen?.webrtc, 'webrtc') : null),
     line('geolocation', t(`environment.geo.${environment.geolocation}`), null),
     line('storage', t('environment.storage'), null),
     ...(system ? [line('system', system, null)] : []),
-    ...(graphics ? [line('webgl', graphics, null)] : []),
-    ...(seen?.canvas_hash ? [line('canvas', seen.canvas_hash, null)] : []),
+    ...(graphics || unknown ? [line('webgl', graphics || unknown, null)] : []),
+    ...(seen ? [line('canvas', seen.canvas_hash ?? unknown, null)] : []),
   ]
 }
 

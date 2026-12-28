@@ -9,13 +9,14 @@ import Icon from '@/shared/ui/Icon.vue'
 import StackMeter from '@/shared/ui/StackMeter.vue'
 
 import type { Pool } from '../api'
-import { poolShares } from '../members'
+import { meteredPool, poolShares } from '../members'
 
 /** A pool in the list at the left: what it still has altogether. */
 const props = defineProps<{ pool: Pool; current: boolean }>()
 const accounts = useAccounts()
 const { providerIcon } = useVendors()
 const hex = useAccountColors()
+const byUse = computed(() => meteredPool(props.pool, accounts.byId.value))
 const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
 </script>
 
@@ -24,9 +25,9 @@ const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
     <span class="head">
       <Icon :name="providerIcon(pool.provider) ?? 'key'" :size="17" />
       <b class="tp-ellipsis">{{ pool.name }}</b>
-      <span class="tp-sub tp-number">{{ pool.remaining === null ? t('common.unknown') : `${pool.remaining}%` }}</span>
+      <span class="tp-sub tp-number">{{ byUse ? t('quota.metered') : pool.remaining === null ? t('common.unknown') : `${pool.remaining}%` }}</span>
     </span>
-    <StackMeter :shares="shares" :label="t('pools.left', { name: pool.name })" />
+    <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" />
     <span class="tp-sub">{{ t('accounts.accountsCount', { count: pool.members.length }) }} · {{ t(`pools.use.${pool.use}`) }}</span>
   </button>
 </template>

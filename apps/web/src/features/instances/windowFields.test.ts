@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Provider } from '@/features/accounts/vendors'
 
 import type { Instance } from './api'
-import { createBody, fieldsFor, nameFrom, openModes, problemOf, updateBody } from './windowFields'
+import { createBody, fieldsFor, nameFrom, openModes, problemOf, updateBody, usualTerminal } from './windowFields'
 
 const window = {
   id: 'w1',
@@ -82,5 +82,12 @@ describe('ways to open a tool', () => {
     expect(openModes(provider, { tools: [tool('cli')] })[0]?.mode).toBe('cli')
     expect(openModes(provider, { tools: [tool('cli'), tool('desktop')] })[0]?.mode).toBe('desktop')
     expect(openModes(provider, { tools: [] })[0]?.mode).toBe('desktop')
+  })
+})
+
+describe('the usual terminal', () => {
+  it('is taken only where the computer has it', () => {
+    const mac = { terminals: [{ id: 'iterm', name: 'iTerm' }] }
+    expect([usualTerminal(mac, 'iterm'), usualTerminal(mac, 'wezterm'), usualTerminal(undefined, 'iterm')]).toEqual(['iterm', '', ''])
   })
 })

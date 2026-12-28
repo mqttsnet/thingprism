@@ -111,6 +111,11 @@ pub async fn notice_settings(app: AppHandle) -> Result<(), String> {
     away(move || system::open_settings(&app_id)).await?
 }
 
+/// Not on the main thread: on Linux another program answers.
+pub fn idle() -> Option<f64> {
+    system::idle_seconds()
+}
+
 #[tauri::command]
 pub async fn idle_seconds() -> Result<Option<f64>, String> {
     away(system::idle_seconds).await

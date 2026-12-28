@@ -129,6 +129,13 @@ def _rows(url: str) -> dict[str, list[list[Any]]]:
         engine.dispose()
 
 
+def _assert_restored(target: Settings, source: Settings) -> None:
+    """Everything is there again but the sessions: everybody signs in anew."""
+    before, after = _rows(source.resolved_database_url), _rows(target.resolved_database_url)
+    assert before.pop("auth_sessions") and after.pop("auth_sessions") == []
+    assert after == before
+
+
 @contextlib.contextmanager
 def _signed_in(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as client:
@@ -154,7 +161,7 @@ def test_a_restored_installation_has_everything_back(
 
     assert restored.key is backup.KeyOutcome.MATCHES
     assert restored.rows == made.rows
-    assert _rows(target.resolved_database_url) == _rows(settings.resolved_database_url)
+    _assert_restored(target, settings)
     assert _api_key(target, populated) == API_KEY
     with _signed_in(create_app(target)) as client:
         assert [w["name"] for w in client.get("/api/workspaces").json()] == ["我的工作区"]
@@ -226,18 +233,17 @@ def test_an_installation_with_data_is_only_replaced_when_asked(
     target = _settings(tmp_path / "restored", new_database())
     backup.restore(target, made.path)
 
-    if not target.is_sqlite:
-        with pytest.raises(backup.BackupError, match="新建一个数据库"):
-            backup.restore(target, made.path, replace=True)
-        return
     with pytest.raises(backup.BackupError, match="--replace"):
         backup.restore(target, made.path)
 
     again = backup.restore(target, made.path, replace=True)
 
     assert again.moved_aside is not None
-    assert (again.moved_aside / "thingprism.db").is_file()
-    assert _rows(target.resolved_database_url) == _rows(settings.resolved_database_url)
+    if target.is_sqlite:
+        assert (again.moved_aside / "thingprism.db").is_file()
+    else:
+        assert backup.inspect_archive(again.moved_aside).rows["users"] == 1
+    _assert_restored(target, settings)
 
 
 def test_a_fresh_installation_counts_as_empty(
@@ -255,7 +261,7 @@ def test_a_fresh_installation_counts_as_empty(
 
     assert restored.moved_aside is None
     assert not (target.data_dir / "setup-token").exists()
-    assert _rows(target.resolved_database_url) == _rows(settings.resolved_database_url)
+    _assert_restored(target, settings)
 
 
 def test_nothing_changes_when_the_archive_is_cut_short(
@@ -383,14 +389,14 @@ def test_postgresql_and_sqlite_trade_places(
     assert made.path is not None
     in_sqlite = _settings(tmp_path / "sqlite", None)
     backup.restore(in_sqlite, made.path)
-    assert _rows(in_sqlite.resolved_database_url) == _rows(settings.resolved_database_url)
+    _assert_restored(in_sqlite, settings)
 
     second = backup.create(in_sqlite, tmp_path / "two.tar.gz")
     assert second.path is not None
     in_postgresql = _settings(tmp_path / "postgresql", url)
     backup.restore(in_postgresql, second.path)
 
-    assert _rows(in_postgresql.resolved_database_url) == _rows(settings.resolved_database_url)
+    _assert_restored(in_postgresql, settings)
 
 
 def test_the_commands_stream_through_standard_output_and_input(
@@ -424,4 +430,4 @@ def test_the_commands_stream_through_standard_output_and_input(
 
     assert "现在可以启动 ThingPrism" in capsys.readouterr().out
     restored = _settings(tmp_path / "restored", url)
-    assert _rows(restored.resolved_database_url) == _rows(settings.resolved_database_url)
+    _assert_restored(restored, settings)

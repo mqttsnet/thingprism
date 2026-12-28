@@ -96,6 +96,9 @@ const shared = (f: WindowFields) => ({
   share: f.share,
 })
 
+/** The terminal somebody usually wants, where the computer has it; empty: that computer's own. */
+export const usualTerminal = (computer: Pick<Device, 'terminals'> | undefined, wanted: string) => (computer?.terminals.some((x) => x.id === wanted) ? wanted : '')
+
 export function createBody(f: WindowFields, fallbackName: string): InstanceCreate {
   return {
     ...shared(f),

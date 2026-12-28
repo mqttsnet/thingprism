@@ -105,7 +105,7 @@ def test_only_admins_see_the_mail_settings(app: FastAPI, client: TestClient, wor
 
 def test_a_test_mail_uses_the_form_as_it_is(client: TestClient, workspace_id: str, mailbox: Mailbox) -> None:
     configure(client, workspace_id)
-    form = MAIL | {"host": "smtp.other.example.com", "password": None}
+    form = MAIL | {"from_name": "公司", "password": None}
 
     response = client.post(
         f"/api/workspaces/{workspace_id}/mail/test", json={"settings": form, "to": "me@example.com"}
@@ -113,9 +113,61 @@ def test_a_test_mail_uses_the_form_as_it_is(client: TestClient, workspace_id: st
 
     assert response.status_code == 200, response.text
     server, message = mailbox.sent[0]
-    assert server.host == "smtp.other.example.com"
+    assert server.from_name == "公司"
     assert server.password == "app-password-1"  # the saved one, since the form left it out
     assert message.to == "me@example.com" and "测试邮件" in message.subject
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"host": "smtp.other.example.com"}, {"port": 25}, {"security": "none"}],
+    ids=lambda c: next(iter(c)),
+)
+def test_the_saved_password_goes_to_no_other_server(
+    client: TestClient, workspace_id: str, mailbox: Mailbox, change: dict[str, Any]
+) -> None:
+    configure(client, workspace_id)
+    url, form = f"/api/workspaces/{workspace_id}/mail", MAIL | change
+    asked = {"settings": form | {"password": None}, "to": "me@example.com"}
+
+    for answer in (client.post(f"{url}/test", json=asked), client.put(url, json=form | {"password": None})):
+        assert answer.status_code == 409
+        assert answer.json()["error"]["code"] == "mail_address_needs_password"
+    assert not mailbox.sent
+    # Without a sign-in none is needed, and the old one is not kept for later.
+    assert configure(client, workspace_id, **change, password=None, username="")["password_set"] is False
+    assert configure(client, workspace_id, **change)["password_set"] is True
+
+
+def test_a_name_cannot_write_into_the_head_of_a_mail() -> None:
+    server = mail.Server("h", 25, "none", "", None, "a@example.com", "Thing\nPrism")
+    built = mail.build(server, mail.Mail("b@example.com", "Ann\r\nBcc: everybody@example.com 邀请你", "text"))
+    assert built["Bcc"] is None and built["To"] == "b@example.com"
+    assert built["Subject"] == "Ann Bcc: everybody@example.com 邀请你" and "Thing Prism" in built["From"]
+
+
+def test_a_mail_that_cannot_be_written_does_not_hold_up_the_others(
+    app: FastAPI, client: TestClient, workspace_id: str, mailbox: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configure(client, workspace_id)
+    for name in ("first", "second"):
+        body = {"role": "member", "email": f"{name}@example.com", "send_email": True}
+        client.post(f"/api/workspaces/{workspace_id}/invitations", json=body)
+    send = mailbox.send
+
+    def sometimes(server: mail.Server, message: mail.Mail, **more: Any) -> None:
+        if message.to == "first@example.com":
+            raise ValueError("not a mail")
+        send(server, message, **more)
+
+    monkeypatch.setattr(mail, "send", sometimes)
+    assert app.state.mailer.tick() == 1
+    assert len(mailbox.to("second@example.com")) == 1
+    with app.state.session_factory() as session:
+        rows = session.scalars(select(OutboundMail).where(OutboundMail.to_address == "first@example.com"))
+        assert [(row.status, row.error and row.error.code) for row in rows] == [
+            ("queued", "mail_send_failed")
+        ]
 
 
 def test_a_failed_test_mail_says_why(client: TestClient, workspace_id: str, mailbox: Mailbox) -> None:

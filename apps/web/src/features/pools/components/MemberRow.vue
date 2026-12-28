@@ -3,12 +3,14 @@ import { computed } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
-import { mainWindows, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
+import { mainWindows, metered, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
 import { useProxies } from '@/features/proxies/api'
+import { useTokensToday } from '@/features/usage/today'
 import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
+import { formatTokens } from '@/shared/lib/format'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
@@ -33,6 +35,8 @@ const hex = useAccountColors()
 const login = computed(() => props.account?.logins.find((l) => l.account_id === props.member.account_id))
 const quota = computed(() => ({ quota: login.value?.quota ?? null }))
 const windows = computed(() => mainWindows(quota.value).slice(0, 2))
+const byUse = computed(() => !!props.account && metered(props.account))
+const today = useTokensToday(byUse)
 const country = computed(() => {
   const proxy = props.account?.proxy_id ? proxies.byId.value.get(props.account.proxy_id) : undefined
   return (proxy?.pending_exit ?? proxy?.exit)?.country
@@ -50,7 +54,9 @@ const facts = computed(() =>
     .join(' · '),
 )
 const active = computed(() => props.member.state === 'using' || props.member.state === 'next')
-const state = computed(() => (active.value ? t(`pools.state.${props.member.state}`) : reasonText(props.member.reason) || t('pools.state.idle')))
+/** An API key has no quota to be read, so waiting for one is no reason. */
+const why = computed(() => (byUse.value && props.member.reason?.code === 'quota_unknown' ? '' : reasonText(props.member.reason)))
+const state = computed(() => (active.value ? t(`pools.state.${props.member.state}`) : why.value || t('pools.state.idle')))
 
 const menu = computed<MenuAction[]>(() => {
   const { pool, member } = props
@@ -97,7 +103,8 @@ function signInAgain() {
       </span>
       <span class="tp-sub tp-ellipsis">{{ facts || '—' }}</span>
     </span>
-    <span class="windows fades">
+    <span v-if="byUse && account" class="by-use fades" :title="t('quota.meteredHint')"><span class="tp-sub">{{ t('quota.meteredToday') }}</span><b class="tp-number">{{ formatTokens(today(account) ?? 0) }}</b></span>
+    <span v-else class="windows fades">
       <span v-for="window in windows" :key="window.kind" class="window">
         <span class="tp-sub">{{ windowLabel(login?.provider ?? '', window) }}</span>
         <Meter :value="window.remaining" :label="windowLabel(login?.provider ?? '', window, 'long')" :color="hex(account?.color)" :height="5" />
@@ -174,6 +181,17 @@ function signInAgain() {
 .windows {
   display: grid;
   gap: 4px;
+}
+
+.by-use {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.by-use b {
+  font-weight: 500;
 }
 
 .window {

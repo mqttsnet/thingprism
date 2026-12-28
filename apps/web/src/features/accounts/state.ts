@@ -10,7 +10,7 @@ import { isAdded } from './vendors'
 
 /** How an account is doing, worked out from everything known about it, in one place for all pages. */
 export interface AccountState {
-  code: 'ok' | 'inside' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
+  code: 'ok' | 'inside' | 'paused' | 'moved' | 'needs_login' | 'proxy_down' | 'proxy_gone' | 'exit_changed' | 'cooldown' | 'used_up' | 'low' | 'unknown'
   tone: Tone
   /** Minutes until it can be used again. */
   minutes?: number
@@ -28,14 +28,19 @@ export interface StateContext {
   now: Date
 }
 
+/** Why an account has no sign-in here although nobody lost it. */
+const ON_THE_MOVE = new Set(['signed_in_elsewhere', 'moving_away', 'moving_back'])
+
 /** Warn about a subscription this many days before it ends. */
 export const EXPIRY_WARN_DAYS = 3
 
 export function accountState(account: Account, { proxies, lowPercent, now }: StateContext): AccountState {
   if (account.status === 'paused') return { code: 'paused', tone: 'off' }
-  // Its sign-in was taken to another computer on purpose: nothing here waits for anybody.
-  if (account.status_reason?.code === 'signed_in_elsewhere') return { code: 'moved', tone: 'off' }
+  // Its sign-in was taken to another computer on purpose, or is about to be: nothing here waits for anybody.
+  if (ON_THE_MOVE.has(account.status_reason?.code ?? '')) return { code: 'moved', tone: 'off' }
   if (account.status === 'needs_login') return { code: 'needs_login', tone: 'warn' }
+  // An admin took its proxy back. Nothing starts until its person chooses another one.
+  if (account.status_reason?.code === 'proxy_not_shared') return { code: 'proxy_gone', tone: 'warn' }
   const proxy = account.proxy_id ? proxies.get(account.proxy_id) : undefined
   if (proxy?.state === 'down') return { code: 'proxy_down', tone: 'warn' }
   if (proxy?.state === 'changed') return { code: 'exit_changed', tone: 'warn' }
@@ -60,7 +65,7 @@ export function expiresSoon(account: Pick<Account, 'expires_on'>, now: Date): bo
   return days !== null && days <= EXPIRY_WARN_DAYS
 }
 
-const PRESSING: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 'exit_changed', 'used_up', 'low']
+const PRESSING: readonly AccountState['code'][] = ['needs_login', 'proxy_down', 'proxy_gone', 'exit_changed', 'used_up', 'low']
 
 /** Whether somebody should look at it: the number on the rail and the filter 需处理. */
 export function needsAttention(account: Account, context: StateContext): boolean {

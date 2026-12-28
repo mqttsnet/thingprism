@@ -3,6 +3,7 @@ tools and this server in between. The server must never have anything to open a 
 
 import base64
 import json
+import os
 import threading
 import uuid
 from collections.abc import Iterator
@@ -14,20 +15,25 @@ import pytest
 from sqlalchemy import select
 
 from thingprism.core.db import utcnow
+from thingprism.core.errors import AppError
 from thingprism.integrations import bundle
 from thingprism.integrations.bundle import Cost
 from thingprism.models import Base
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device, DeviceCommand
+from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.models import User
+from thingprism.modules.sharing.models import SeatPlan, Share
 from thingprism.modules.transfer import moving
 from thingprism.modules.transfer.models import SignInMove, SignInMoveItem
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import Role
 from thingprism.runner.host import Host
 from thingprism.runner.protocol import AccountSpec, Command, CommandResult, Kind
 
 from .computer import Computer, wait_until
-from .conftest import OWNER, add_member, login_as
+from .conftest import OWNER, add_member, login_as, login_owner
 from .fake_tools import SECRET
 from .hub import OTHER_TOOL, TOOL, Hub
 from .hub import Computer as Shown
@@ -108,9 +114,17 @@ def old(hub: Hub, tmp_path: Path) -> Iterator[Machine]:
 
 @pytest.fixture
 def new(hub: Hub, tmp_path: Path) -> Iterator[Machine]:
-    machine = Machine(hub, tmp_path / "new", "公司的 MacBook", embedded=False)
+    with hub.session() as session:
+        person = session.scalars(select(User.id).where(User.email == OWNER["email"])).one()
+    machine = Machine(hub, tmp_path / "new", "公司的 MacBook", embedded=False, owner_id=person)
     yield machine
     machine.close()
+
+
+@pytest.fixture
+def me(hub: Hub) -> uuid.UUID:
+    with hub.session() as session:
+        return session.scalars(select(User.id)).one()
 
 
 def begin(hub: Hub, *ids: Any) -> dict[str, Any]:
@@ -169,7 +183,8 @@ def test_a_sign_in_moves(hub: Hub, old: Machine, new: Machine) -> None:
     move = packed(hub, source)
     assert (move["state"], [i["state"] for i in move["items"]]) == ("ready", ["packed"])
     assert not old.signed_in(source), "set aside before anything was sealed"
-    assert account(hub, source)["status"] == "ok", "the file has not left yet"
+    packed_one = account(hub, source)["status_reason"]
+    assert packed_one["code"] == "moving_away", "set aside, though the file has not left yet"
 
     file = fetch(hub, move)
     here = account(hub, source)
@@ -236,9 +251,15 @@ def test_given_up_before_it_left(hub: Hub, old: Machine) -> None:
     source = old.account()
     move = packed(hub, source)
     assert move["may_come_back"] is True
+    # Reloading the page must not leave it looking as if nothing were going on.
+    here = account(hub, source)
+    assert (here["status"], here["status_reason"]["code"]) == ("needs_login", "moving_away")
+    [todo] = hub.call("GET", "/todo")
+    assert (todo["title"]["code"], todo["action"]) == ("todo_moving", "finish_move")
+    assert todo["refs"]["move_id"] == move["id"]
     assert hub.call("POST", f"/transfer/moves/{move['id']}/back")["state"] == "back"
-    wait_until(lambda: old.signed_in(source))
-    assert account(hub, source)["status"] == "ok"
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source) and hub.call("GET", "/todo") == []
     assert hub.refused("POST", f"/transfer/moves/{move['id']}/file")["code"] == "move_not_ready"
 
 
@@ -266,8 +287,30 @@ def test_a_lost_file_can_be_fetched_again_and_comes_back_only_when_it_is_too_old
     assert hub.call("GET", "/transfer/moves")[0]["may_come_back"] is True
     assert hub.refused("POST", f"/transfer/moves/{move['id']}/file")["code"] == "move_not_ready"
     hub.call("POST", f"/transfer/moves/{move['id']}/back")
-    wait_until(lambda: old.signed_in(source))
-    assert account(hub, source)["status"] == "ok"
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source)
+
+
+def test_it_is_back_when_its_computer_says_so(hub: Hub, old: Machine) -> None:
+    """The computer is off when somebody decides, and stays off for longer than a move is remembered."""
+    source = old.account()
+    move = packed(hub, source)
+    old.off.set()
+    with hub.session() as session:
+        session.get_one(Device, old.shown.id).last_seen_at = utcnow() - timedelta(days=8)
+    done = hub.call("POST", f"/transfer/moves/{move['id']}/back")
+    assert (done["state"], done["computer_off"]) == ("back", True)
+    here = account(hub, source)
+    assert (here["status"], here["status_reason"]["code"]) == ("needs_login", "moving_back")
+    assert hub.call("GET", "/todo") == [], "nothing is left to decide"
+    with hub.session() as session:
+        moving.tidy(session, utcnow() + timedelta(days=90))
+    old.off.clear()
+    wait_until(lambda: account(hub, source)["status"] == "ok")
+    assert old.signed_in(source)
+    with hub.session() as session:
+        moving.tidy(session, utcnow() + timedelta(days=90))
+    assert hub.refused("GET", f"/transfer/moves/{move['id']}")["code"] == "move_gone"
 
 
 def test_too_late_it_is_signed_in_by_hand(
@@ -296,11 +339,111 @@ def test_what_nobody_goes_on_with(hub: Hub, old: Machine) -> None:
 
     assert later(minutes=30) == ["ready", "away"]
     assert later(hours=2) == ["back", "away"]
-    wait_until(lambda: old.signed_in(first))
-    assert later(days=6, hours=12) == ["back", "away"], "the day for putting it back"
-    assert later(days=7, minutes=1) == ["back", "arrived"], "handed over a week ago: deleted here"
-    wait_until(lambda: not (old.folder(second) / ".tp" / "moving").exists())
-    assert not old.signed_in(second)
+    wait_until(lambda: account(hub, first)["status"] == "ok")
+    assert old.signed_in(first) and account(hub, second)["status"] == "needs_login"
+    assert later(days=8) == ["back", "away"]
+    with hub.session() as session:
+        moving.tidy(session, utcnow() + timedelta(days=400))
+    assert now(hub, away)["state"] == "away", "nobody said that it arrived: nothing is deleted"
+    assert not old.signed_in(second) and old.holds_a_sign_in()
+    with hub.session() as session:
+        session.get_one(SignInMove, uuid.UUID(away["id"])).use_until = utcnow() - timedelta(days=30)
+    [todo] = hub.call("GET", "/todo")
+    assert todo["detail"]["code"] == "todo_moved_back" and todo["refs"]["move_id"] == away["id"]
+    hub.call("POST", f"/transfer/moves/{away['id']}/back")
+    wait_until(lambda: old.signed_in(second))
+
+
+def test_a_move_of_accounts_that_are_gone_is_over(hub: Hub, old: Machine) -> None:
+    source = old.account()
+    move = packed(hub, source)
+    fetch(hub, move)
+    hub.call("DELETE", f"/accounts/{source}", status=204)
+    with hub.session() as session:
+        moving.tidy(session, utcnow())
+    assert now(hub, move)["state"] == "arrived" and hub.call("GET", "/todo") == []
+
+
+# ---------------------------------------------------------------- in one place only
+
+
+def test_a_sign_in_is_taken_in_once(hub: Hub, old: Machine, new: Machine, tmp_path: Path) -> None:
+    move = packed(hub, old.account())
+    file = fetch(hub, move)
+    new.real.tools.set(signed_out=True)
+    [target] = bring(hub, file, new)["arriving"]
+    assert signs(hub, file) == ["used"], "on its way to that computer"
+    wait_until(lambda: account(hub, target)["status_reason"]["code"] == "move_not_accepted")
+    assert signs(hub, file) == ["carried"], "it did not arrive: nothing is lost, and it may be tried again"
+
+    new.real.tools.set(signed_out=False)
+    [target] = bring(hub, file, new)["arriving"]
+    wait_until(lambda: account(hub, target)["status"] == "ok")
+    assert signs(hub, file) == ["used"]
+    third = Machine(hub, tmp_path / "third", "第三台", embedded=False)
+    try:
+        done = bring(hub, file, third)
+        assert done["arriving"] == []
+        [by_hand] = done["to_sign_in"]
+        assert account(hub, by_hand)["status_reason"]["code"] == "sign_in_used"
+        assert not third.holds_a_sign_in()
+    finally:
+        third.close()
+    assert now(hub, move)["items"][0]["taken"] is True
+    assert hub.call("GET", "/todo")[0]["detail"]["code"] == "todo_moved_works"
+
+
+def test_what_works_over_there_does_not_come_back(hub: Hub, old: Machine, new: Machine) -> None:
+    """Of two, one was brought to another computer. When the file is too old, only the other returns."""
+    first, second = old.account("用上了"), old.account("没用上")
+    move = packed(hub, first, second)
+    [target] = bring(hub, fetch(hub, move), new)["arriving"]
+    wait_until(lambda: account(hub, target)["status"] == "ok")
+    with hub.session() as session:
+        session.get_one(SignInMove, uuid.UUID(move["id"])).use_until = utcnow() - timedelta(minutes=1)
+    hub.call("POST", f"/transfer/moves/{move['id']}/back")
+    wait_until(lambda: old.signed_in(second))
+    wait_until(lambda: not (old.folder(first) / ".tp" / "moving").exists())
+    assert not old.signed_in(first) and new.holds_a_sign_in()
+    wait_until(lambda: account(hub, second)["status"] == "ok")
+    assert account(hub, first)["status"] == "needs_login"
+
+
+@pytest.mark.skipif(not os.environ.get("THINGPRISM_TEST_DATABASE_URL"), reason="SQLite has no row locks")
+@pytest.mark.parametrize("fetch_first", [True, False])
+def test_fetching_and_taking_back_at_once(hub: Hub, old: Machine, fetch_first: bool) -> None:
+    """One of them wins, and the other hears it: never a file outside and the sign-in back at once."""
+    move = uuid.UUID(packed(hub, old.account())["id"])
+    first, second = (moving.fetch, moving.back) if fetch_first else (moving.back, moving.fetch)
+    one, other = hub.app.state.session_factory(), hub.app.state.session_factory()
+    refused: list[str] = []
+    try:
+        ctxs = []
+        for session in (one, other):
+            me = session.scalars(select(User.id)).one()
+            user = identity.users_by_id(session, [me])[me]
+            ctxs.append(workspace.context(session, hub.ws, user, Role.OWNER))
+            moving.get(session, ctxs[-1], move)  # both have seen it while nothing was decided
+
+        def later() -> None:
+            try:
+                second(other, ctxs[1], move)
+                other.commit()
+            except AppError as exc:
+                refused.append(exc.code)
+                other.rollback()
+
+        first(one, ctxs[0], move)
+        thread = threading.Thread(target=later)
+        thread.start()
+        thread.join(0.7)
+        assert thread.is_alive(), "it waits until the first is through"
+        one.commit()
+        thread.join(10)
+        assert refused == ["move_still_usable" if fetch_first else "move_not_ready"]
+    finally:
+        one.close()
+        other.close()
 
 
 def test_one_that_cannot_go_stays_and_the_others_go(hub: Hub, old: Machine) -> None:
@@ -331,6 +474,52 @@ def test_the_vendor_does_not_accept_it_over_there(hub: Hub, old: Machine, new: M
 
 
 # ---------------------------------------------------------------- who may, and what
+
+
+def joins(hub: Hub, email: str, role: str) -> None:
+    add_member(hub.app, hub.workspace_id, email, role)
+
+
+def test_who_exports_nothing_any_more_still_gets_their_sign_in_back(
+    hub: Hub, tmp_path: Path, me: uuid.UUID
+) -> None:
+    old = Machine(hub, tmp_path / "old", "自己的", embedded=False, owner_id=me)
+    try:
+        source = old.account(owner_id=me)
+        move = packed(hub, source)
+        fetch(hub, move)
+        joins(hub, "second@example.com", "owner")
+        login_as(hub.client, "second@example.com")
+        hub.call("PATCH", f"/members/{me}", json={"role": "member"})
+        assert hub.refused("GET", f"/transfer/moves/{move['id']}")["code"] == "move_gone", "not theirs"
+        login_owner(hub.client)
+        file = hub.refused("POST", f"/transfer/moves/{move['id']}/file")
+        assert file["code"] == "permission_denied", "the keys of the workspace are in it"
+        with hub.session() as session:
+            session.scalars(select(SignInMove)).one().use_until = utcnow() - timedelta(minutes=1)
+        assert hub.call("GET", "/todo")[0]["refs"]["move_id"] == move["id"]
+        assert hub.call("POST", f"/transfer/moves/{move['id']}/back")["state"] == "back"
+        wait_until(lambda: old.signed_in(source))
+    finally:
+        old.close()
+
+
+@pytest.mark.parametrize("off", [False, True])
+def test_who_leaves_in_the_middle_gets_it_back(hub: Hub, tmp_path: Path, me: uuid.UUID, off: bool) -> None:
+    old = Machine(hub, tmp_path / "old", "自己的", embedded=False, owner_id=me)
+    try:
+        source = old.account(owner_id=me)
+        packed(hub, source)
+        assert not old.signed_in(source)
+        joins(hub, "second@example.com", "owner")
+        if off:
+            old.off.set()
+        login_as(hub.client, "second@example.com")
+        hub.call("DELETE", f"/members/{me}")
+        old.off.clear()
+        wait_until(lambda: old.signed_in(source))
+    finally:
+        old.close()
 
 
 def test_only_the_person_themselves(hub: Hub, old: Machine) -> None:
@@ -368,6 +557,21 @@ def test_what_is_not_offered(hub: Hub, old: Machine) -> None:
     packed(hub, source)
     again = hub.refused("POST", "/transfer/moves", json={**body, "ids": [str(source)]})
     assert again["code"] == "move_going_on"
+
+
+def test_a_seat_of_the_team_is_not_moved(hub: Hub, old: Machine) -> None:
+    seat = old.account("公司的席位")
+    with hub.session() as session:
+        plan = SeatPlan(workspace_id=hub.ws, name="Team", provider=TOOL, places=3)
+        session.add(plan)
+        session.flush()
+        me = session.scalars(select(User.id)).one()
+        share = Share(workspace_id=hub.ws, user_id=me, kind="seat", seat_plan_id=plan.id)
+        share.account_id = seat
+        session.add(share)
+    body = {"ids": [str(seat)], "password": PASSWORD, "my_password": OWNER["password"]}
+    assert hub.refused("POST", "/transfer/moves", json=body)["code"] == "transfer_seat"
+    assert old.signed_in(seat) and "sign_in_pack" not in old.asked, "its computer was not even asked"
 
 
 def test_an_account_that_is_removed_meanwhile(hub: Hub, old: Machine) -> None:

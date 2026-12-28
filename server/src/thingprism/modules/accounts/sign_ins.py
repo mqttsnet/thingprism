@@ -211,10 +211,10 @@ def _home_of(session: Session, ctx: WorkspaceContext, found: Provider) -> uuid.U
 
 def _device(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> uuid.UUID:
     if device_id is None:
-        local = devices.local(session, ctx.workspace_id)
-        if local is None:
+        usual = devices.usual(session, ctx)
+        if usual is None:
             raise Conflict("先选一台电脑：登录在那台电脑上进行", code="device_required")
-        device_id = local.id
+        device_id = usual.id
     devices.require_use(session, device_id, ctx.user.id, "manage")
     devices.require_online(session, device_id)
     return device_id
@@ -227,7 +227,10 @@ def _only_one_uses_the_original(
     device_id: uuid.UUID | None,
     row: Account | None,
 ) -> None:
-    """``existing`` uses the tool's own directory, which holds one sign-in."""
+    """``existing`` uses the tool's own directory, which holds one sign-in: that of the person whose computer
+    it is, so nobody else makes an account of it, however far the computer is opened to them."""
+    if device_id is not None:
+        devices.require_own(session, ctx, device_id)
     other = session.scalar(
         select(Account).where(
             Account.workspace_id == ctx.workspace_id,
@@ -285,7 +288,7 @@ def _send(session: Session, sign_in: SignIn, row: Account, data: SignInCreate, b
     }
     if data.method == LoginMethod.BROWSER:
         payload["place"] = _place(session, row, data, box).model_dump(mode="json")
-    devices.send(session, row.device_id, "sign_in", payload, str(sign_in.id))
+    devices.send(session, row.device_id, "sign_in", payload, str(sign_in.id), by=sign_in.started_by)
 
 
 def _place(session: Session, row: Account, data: SignInCreate, box: SecretBox) -> SignInPlace:
@@ -418,9 +421,8 @@ def paste(session: Session, ctx: WorkspaceContext, sign_in_id: uuid.UUID, text: 
     if row.state in _OVER or row.device_id is None:
         raise Conflict.because(reason("sign_in_not_waiting"))
     devices.require_use(session, row.device_id, ctx.user.id, "manage")
-    devices.send(
-        session, row.device_id, "sign_in_paste", {"sign_in_id": str(row.id), "text": text}, str(row.id)
-    )
+    payload = {"sign_in_id": str(row.id), "text": text}
+    devices.send(session, row.device_id, "sign_in_paste", payload, str(row.id), by=ctx.user.id)
     row.state, row.message = SignInState.CHECKING.value, None
     session.flush()
     return _out(row)
@@ -629,14 +631,15 @@ def sweep(session: Session, now: datetime) -> None:
 
 
 def existing(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID | None) -> list[ExistingSignInOut]:
-    """Sign-ins that are already on the member's computers, and the accounts that use them."""
+    """Sign-ins that are already on this member's own computers, and the accounts that use them. Whoever may
+    only use a computer is not told who its person is at the vendors."""
     used = select(Account).where(
         Account.workspace_id == ctx.workspace_id,
         Account.login_method == LoginMethod.EXISTING.value,
         Account.draft.is_(False),
     )
     known = {(r.provider, r.device_id): r.identity_id for r in session.scalars(used)}
-    mine = devices.usable_by(session, ctx)
+    mine = devices.owned_by(session, ctx)
     return [
         ExistingSignInOut(
             device_id=s.device_id,

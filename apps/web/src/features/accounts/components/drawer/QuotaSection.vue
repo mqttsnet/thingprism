@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useTokensToday } from '@/features/usage/today'
 import { t } from '@/shared/i18n/text'
 import { reasonText } from '@/shared/i18n/reasons'
+import { formatTokens } from '@/shared/lib/format'
 import { sinceText, untilText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account } from '../../api'
-import { extraText, resetText, windowLabel } from '../../quota'
+import { extraText, metered, resetText, windowLabel } from '../../quota'
 import { meterColor, tableWindows, type StateContext } from '../../state'
 import { isAdded } from '../../vendors'
 
 /** What is left, in large numbers: the first thing people open an account for. */
 const props = defineProps<{ account: Account; context: StateContext }>()
 const windows = computed(() => tableWindows(props.account))
+const byUse = computed(() => metered(props.account))
+const today = useTokensToday(byUse)
 const extra = computed(() => extraText(props.account))
 </script>
 
@@ -37,6 +41,12 @@ const extra = computed(() => extraText(props.account))
           :color="meterColor(account, window.remaining ?? null, context.lowPercent)"
         />
         <span class="tp-sub">{{ resetText(window, context.now) }}</span>
+      </div>
+    </div>
+    <div v-else-if="byUse" class="windows single" :title="t('quota.meteredHint')">
+      <div>
+        <span class="tp-sub">{{ t('quota.meteredToday') }}</span>
+        <p class="number">{{ formatTokens(today(account) ?? 0) }}</p>
       </div>
     </div>
     <p v-else class="tp-sub none">{{ t(isAdded(account.provider) ? 'customTool.noQuota' : 'quota.unknown') }}</p>

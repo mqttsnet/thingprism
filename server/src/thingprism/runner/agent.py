@@ -61,6 +61,7 @@ class Watch:
         while not self._stop.wait(self._every):
             try:
                 changes = self._host.look()
+                self._host.stay_awake()
             except Exception:
                 log.exception("looking at the windows failed")
                 continue
@@ -110,8 +111,11 @@ class Agent:
                     self._told(None)
                 with self._lock:
                     working = sorted(self._working)
-                work = self.link.ask(Ask(wait_seconds=ASK_SECONDS, working=working))
+                awake = self.host.awake
+                work = self.link.ask(Ask(wait_seconds=ASK_SECONDS, working=working, awake=awake.state))
                 wait = 1.0
+                if work.keep_awake is not None and self.welcome is not None:
+                    awake.want(str(self.welcome.device_id), work.keep_awake)
                 for command in work.commands:
                     self._take(command)
             except LinkError as exc:

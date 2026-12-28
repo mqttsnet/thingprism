@@ -26,6 +26,8 @@ export interface Vendor {
   signInHints?: Partial<Record<LoginMethod, string>>
   /** What to paste back after signing in through a copied link, when it is not the address. */
   paste?: { question: string; placeholder: string }
+  /** Other names people look for it by: what it was called before, or what a part of it is called. */
+  alsoCalled?: readonly string[]
   /** The official page that says how its program is installed. */
   installGuide?: string
   /** Its own words for a quota window. */

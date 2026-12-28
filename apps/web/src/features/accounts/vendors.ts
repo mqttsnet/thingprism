@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { vendor as vendorExtras } from '@/providers/registry'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { hasText, t } from '@/shared/i18n/text'
@@ -71,6 +72,19 @@ const grouped = remember((vendors: readonly Schemas['VendorOut'][] | undefined, 
 )
 const vendorsById = rememberById<VendorInfo>()
 const providersById = rememberById<Provider>()
+
+/** Whether a vendor is meant by what somebody types: its name, that of its tool or site, or an older one. */
+export function calledSo(vendor: VendorInfo, words: string): boolean {
+  const wanted = words.trim().toLowerCase()
+  const products = [vendor.work, vendor.chat].filter((p) => !!p)
+  const names = [vendorName(vendor), vendor.name, vendor.id, ...products.flatMap((p) => [p.name, ...(vendorExtras(p.id).alsoCalled ?? [])])]
+  return names.some((name) => name.toLowerCase().includes(wanted))
+}
+
+/** A tool that connects directly whatever it is told, so an account with a proxy cannot be used with it. */
+export const ignoresProxy = (provider: Pick<Provider, 'kind' | 'supports'> | undefined) => provider?.kind === 'tool' && !provider.supports.includes('proxy')
+/** Said where a proxy is chosen, before a start is refused for it. */
+export const ignoresProxyText = (provider: Pick<Provider, 'name'>) => t('accounts.ignoresProxy', { tool: provider.name })
 
 export function useVendors() {
   // The chat page is a part of its own; without it nothing offers to chat.

@@ -55,10 +55,15 @@ async function detach() {
   await embedded.detach(inApp.value.id, `${current.value.account.name} · ${inApp.value.title}`)
   isDetached.value = true
 }
-// The server closes the one that was shown longest ago, or whose account is gone; its view goes then.
+// Closed here, or by the server: the one that was shown longest ago, or whose account is gone. Its view goes then.
 watch(
   () => pages.views.data.value,
-  (list) => list && void embedded.keepOnly(new Set(list.filter((v) => v.engine === 'embedded' && v.state !== 'closed').map((v) => v.id))),
+  (list) => {
+    if (!list) return
+    const inside = new Set(list.filter((v) => v.engine === 'embedded' && v.state !== 'closed').map((v) => v.id))
+    void embedded.keepOnly(inside)
+    detached.value = new Set([...detached.value].filter((id) => inside.has(id)))
+  },
 )
 
 /** Choosing an account means wanting its page: it opens, or comes to the front. */
@@ -115,6 +120,7 @@ onBeforeUnmount(() => {
               {{ inApp.zoom }}%
             </UiButton>
             <IconButton v-if="!isDetached" icon="open" :label="t('chat.detach')" @click="detach" />
+            <IconButton icon="x" :label="t('chat.closePage')" :disabled="pages.busy.value" @click="pages.close(inApp)" />
           </template>
         </ChatBar>
         <EmbeddedStage v-if="inApp" :key="inApp.id" v-model:detached="isDetached" :view="inApp" :icon="icon" @outside="current && pages.openOutside(current.login.account_id)" />

@@ -32,6 +32,8 @@ BASE = "http://127.0.0.1:8736"
 STATE = Path("/data/upgrade-check.json")
 KEY = "sk-upgrade-check-0001"
 PNG = b"\x89PNG\r\n\x1a\n" + b"upgrade-check" + b"\x00" * 64
+CLEARED_BY = "0025"
+"""The migration that removes what belonged to writing and publishing."""
 WORK = "升级前的作品"
 OLD_TABLES = {"works", "documents", "revisions", "assets", "platform_accounts", "ai_providers"}
 ROLES = {"operator": "member", "editor": "member"}
@@ -193,10 +195,17 @@ def _coming() -> str | None:
     return max(Base.metadata.tables.keys() - _tables(), default=None)
 
 
+def _saved() -> list[str]:
+    """What the server saved before an upgrade, newest last."""
+    names = (p.name for p in Path("/data/backups").glob("[0-9]*Z-*"))
+    return sorted(name for name in names if name.endswith((".sqlite3", ".tar.gz")))
+
+
 def kill() -> None:
     from sqlalchemy import event
 
-    from thingprism.core import migrate
+    from thingprism import backup
+    from thingprism.core.config import Settings
 
     engine, table = _database(), _coming()
     if table is None:
@@ -208,7 +217,7 @@ def kill() -> None:
             os.kill(os.getpid(), signal.SIGKILL)
 
     event.listen(engine, "before_cursor_execute", stop)
-    migrate.upgrade(engine, Path("/data/backups"))
+    backup.upgrade(Settings(), engine)
     sys.exit("upgrade check failed: the migrations went through without being killed")
 
 
@@ -230,9 +239,7 @@ def block() -> None:
 
 def unblock() -> None:
     state = json.loads(STATE.read_text())
-    backups = [p.name for p in Path("/data/backups").glob("*.sqlite3")]
-    if _database().dialect.name == "sqlite":
-        check(len(backups) <= 2, "the attempts did not leave a backup each")
+    check(len(_saved()) <= 2, "the attempts did not leave a backup each")
     with _database().begin() as connection:
         connection.exec_driver_sql(f'DROP TABLE "{state["blocked"]}"')
     check(sorted(_tables()) == state["tables"], "the failed attempts changed nothing in the database")
@@ -246,18 +253,19 @@ def verify() -> None:
     health = Browser().call("GET", "/api/health")
     current = health["status"] == "ok" and health["schema_revision"] == health["schema_head"]
     check(current, f"schema {state['schema']} → {health['schema_revision']}")
-    backups = list(Path("/data/backups").glob("*.sqlite3"))
+    backups = _saved()
     if state["schema"] == health["schema_revision"]:
         check(not backups, "the schema did not change, so no backup was made")
-    elif health["database"] == "sqlite":
+    elif health["database"] == "sqlite" or state["schema"] < CLEARED_BY:
         # Another one when the database was changed after a failed attempt (block, unblock).
-        check(any(f"-{state['schema']}." in p.name for p in backups), "the database was saved before migrating")
+        check(any(f"-{state['schema']}." in name for name in backups), "the database was saved before migrating")
         check(len(backups) <= 3, "and not over and over")
     else:
-        print("ok: PostgreSQL is saved by its operator (pg_dump), not by the server")
+        print("ok: PostgreSQL is saved by its operator (pg_dump): no upgrade since 0.1 removes anything")
 
     me = Browser().sign_in(state["owner"])
     print("ok: the old password still works")
+    _verify_notice(me, state, backups)
     [workspace] = me.call("GET", "/api/workspaces")
     kept = {k: workspace[k] for k in ("id", "name")}
     check(kept == state["workspace"] and workspace["role"] == "owner", "the workspace and its owner are there")
@@ -273,6 +281,21 @@ def verify() -> None:
     check(me.call("GET", f"{ws}/usage?days=30")["requests"] == 0, "usage can be read")
     done = {e["action"] for e in me.call("GET", f"{ws}/audit")["items"]}
     check("pool.created" in done, "what was done is on record")
+
+
+def _verify_notice(me: Browser, state: dict[str, Any], backups: list[str]) -> None:
+    """Whoever is updated by itself finds another product. The administrator is told once what it is and
+    where the old content went."""
+    path = "/api/backups/earlier-version"
+    if not me.offered(path):
+        return
+    notice = me.call("GET", path)
+    if state["schema"] >= CLEARED_BY:
+        check(notice is None, "nothing was removed, so there is nothing to tell")
+        return
+    check(notice is not None and Path(notice["backup"]).name == backups[-1], "the administrator is told where the backup is")
+    me.call("POST", f"{path}/told")
+    check(me.call("GET", path) is None, "and told once")
 
 
 def _verify_people(me: Browser, ws: str, state: dict[str, Any]) -> None:
