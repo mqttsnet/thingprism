@@ -639,6 +639,7 @@ export const REASONS_EN: Record<string, string> = {
   seat_plan_gone: 'This seat is gone',
   seats_in_use: '{count} are given away. Take them back first',
   seats_taken: 'All {places} seats of “{name}” are given away',
+  server_busy: 'The server is too busy right now. Try again in a few seconds',
   server_certificate: 'This computer does not trust its certificate, which may have expired. It keeps trying',
   server_not_connected: 'There is no such connection',
   server_older: 'ThingPrism on the server is older than on this computer. Update the server first',

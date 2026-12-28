@@ -1,8 +1,10 @@
 """Database engine, session factory and declarative base shared by all modules."""
 
-from collections.abc import Callable, Iterator
+import asyncio
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar
+from weakref import WeakKeyDictionary
 
 from fastapi import Depends, Request
 from sqlalchemy import (
@@ -18,6 +20,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
+from sqlalchemy.exc import TimeoutError as NoConnection
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.orm.util import identity_key
 from sqlalchemy.types import TypeDecorator
@@ -80,8 +83,22 @@ class Timestamped:
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+CONNECTIONS = 40
+"""As many as there are threads. PostgreSQL allows 100 unless somebody has set something else."""
+TURNS = 32
+"""How many requests may have a connection at once. A request keeps its own while it waits for a thread for
+the next step, and in the threads others wait for a connection: if the requests had them all, nobody would get
+on. The rest is for whoever opens a session inside a thread and closes it there: the background work, live
+streams, computers, the gateway, and a request that needs a second one for a moment."""
+WAIT_SECONDS = 30.0
+"""For a turn, and for a connection. Afterwards it is a 503 (``core.errors``)."""
+
+
 def create_db_engine(url: str) -> Engine:
+    half = CONNECTIONS // 2
     kwargs: dict[str, Any] = {}
+    if url != "sqlite://":  # that one is in memory, and has one connection
+        kwargs = {"pool_size": half, "max_overflow": half, "pool_timeout": WAIT_SECONDS}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
     engine = create_engine(url, **kwargs)
@@ -117,7 +134,26 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(engine, expire_on_commit=False)
 
 
-def get_session(request: Request) -> Iterator[Session]:
+_turns: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
+
+
+async def wait_for_a_turn() -> AsyncIterator[None]:
+    """Whoever is one too many waits here, where that takes neither a thread nor a connection."""
+    turns = _turns.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(TURNS))
+    try:
+        async with asyncio.timeout(WAIT_SECONDS):
+            await turns.acquire()
+    except TimeoutError:
+        raise NoConnection("no request has given its connection back") from None
+    try:
+        yield
+    finally:
+        turns.release()
+
+
+def get_session(
+    request: Request, _: Annotated[None, Depends(wait_for_a_turn, scope="function")]
+) -> Iterator[Session]:
     """One session per request, committed on success. Depend on it through ``DB``."""
     factory: sessionmaker[Session] = request.app.state.session_factory
     with factory() as session:

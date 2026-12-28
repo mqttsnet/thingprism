@@ -30,11 +30,15 @@ BELL_SECONDS = 0.2
 router = APIRouter(prefix="/api/runner", tags=["runner"], responses=ERROR_RESPONSES)
 
 
-def current_device(session: DB, request: Request, authorization: Annotated[str, Header()] = "") -> uuid.UUID:
+def current_device(request: Request, authorization: Annotated[str, Header()] = "") -> uuid.UUID:
+    """Not with the session of the request: a computer that waits for work would keep it, and with it the
+    turn of somebody else (``core.db.TURNS``)."""
     sealed: uuid.UUID | None = getattr(request.state, "sealed_device", None)
     if sealed is not None:  # its messages have proven who it is (sealed_requests.py)
         return sealed
-    return _by_token(session, authorization)
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    with factory() as session:
+        return _by_token(session, authorization)
 
 
 def _by_token(session: Session, authorization: str) -> uuid.UUID:

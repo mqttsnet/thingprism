@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as NoConnection
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .db import collided, not_storable
@@ -15,7 +16,13 @@ from .reasons import reason, register_reasons
 from .schemas import Reason
 
 log = logging.getLogger("thingprism.errors")
-register_reasons({"changed_meanwhile": "刚好有人同时在改，这次没有改成，请再试一次"})
+register_reasons(
+    {
+        "changed_meanwhile": "刚好有人同时在改，这次没有改成，请再试一次",
+        "server_busy": "服务器现在太忙，请过几秒再试",
+    }
+)
+BUSY_SECONDS = 5
 
 
 class ErrorBody(BaseModel):
@@ -126,6 +133,13 @@ def install_error_handlers(app: FastAPI) -> None:
         log.error("two at the same moment: %s %s", request.method, request.url.path, exc_info=exc)
         why = reason("changed_meanwhile")
         return JSONResponse(_body(why.code, why.text), status_code=409)
+
+    @app.exception_handler(NoConnection)
+    async def _busy(request: Request, _exc: NoConnection) -> JSONResponse:
+        log.error("no connection to the database was free: %s %s", request.method, request.url.path)
+        why = reason("server_busy")
+        headers = {"Retry-After": str(BUSY_SECONDS)}
+        return JSONResponse(_body(why.code, why.text), status_code=503, headers=headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:

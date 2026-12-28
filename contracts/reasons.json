@@ -2816,6 +2816,10 @@
     ],
     "text": "「{name}」的 {places} 个席位都给出去了"
   },
+  "server_busy": {
+    "params": [],
+    "text": "服务器现在太忙，请过几秒再试"
+  },
   "server_certificate": {
     "params": [],
     "text": "这台电脑不信任它的证书，可能过期了，会一直重试"
