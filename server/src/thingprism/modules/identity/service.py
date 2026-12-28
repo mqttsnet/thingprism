@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core import signed_in, totp
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import DB, utcnow
+from thingprism.core.db import DB, get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound, TooManyRequests, Unauthorized
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.security import (
@@ -671,10 +671,7 @@ def registration_settings(session: Session) -> RegistrationSettings:
 
 
 def save_registration_settings(session: Session, actor: UserOut, data: RegistrationSettings) -> None:
-    row = session.get(SystemSettings, 1)
-    if row is None:
-        row = SystemSettings(id=1, updated_at=utcnow())
-        session.add(row)
+    row = get_or_add(session, SystemSettings, 1, updated_at=utcnow())
     row.registration_mode = data.mode
     row.email_verification = data.email_verification
     row.approval_required = data.approval_required
@@ -959,6 +956,8 @@ def _use_code(session: Session, email: str, code: str) -> None:
         .order_by(EmailCode.created_at.desc())
         .limit(1)
     )
+    if row is not None:
+        row = hold_row(session, EmailCode, row.id)  # guesses at the same moment count one by one
     if row is None or row.attempts >= CODE_ATTEMPTS:
         raise AppError("验证码已失效，请重新获取", code="code_expired")
     if not tokens_match(row.code_digest, _code_digest(email, code)):
@@ -1052,6 +1051,11 @@ def on_disabled(handler: DisabledHandler) -> DisabledHandler:
 def update_user(session: Session, actor: UserOut, user_id: uuid.UUID, data: UserUpdate) -> UserSummary:
     user = _user(session, user_id)
     if not (user.id == actor.id and data.status is None and data.platform_role is None):
+        for id in sorted({actor.id, user.id}):  # two who take the role from each other: one of them keeps it
+            hold_row(session, User, id)
+        me = _user(session, actor.id)
+        if me.status != UserStatus.ACTIVE or me.platform_role != actor.platform_role:
+            raise Conflict.because(reason("changed_meanwhile"))
         _check_manage(actor, user)  # renaming oneself is fine
     changes: dict[str, object] = {}
     if data.platform_role is not None and data.platform_role != user.platform_role:
@@ -1400,6 +1404,7 @@ def _ask_second_step(
 ) -> str:
     """The factor used. Every question for a code counts together, wherever it is asked: five wrong ones in
     15 minutes lock the second step for this user."""
+    hold_row(session, User, record.id)  # one after the other, or as many are free as are sent at once
     failures = audit.failure_times(
         session, "auth.mfa_failed", since=utcnow() - LOGIN_WINDOW, user_id=record.id, limit=MFA_FAILURES
     )

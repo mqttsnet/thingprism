@@ -22,16 +22,19 @@ from thingprism.modules.accounts.models import Account, Cooldown
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
+from thingprism.modules.identity.schemas import PlatformRole
 from thingprism.modules.pools.models import PoolMemberRow, PoolSuggestion
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import Share
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.models import UsageRecord
 from thingprism.modules.usage.schemas import UsageReport
+from thingprism.modules.workspace.models import Membership
+from thingprism.modules.workspace.schemas import Role
 from thingprism.runner.protocol import CommandResult, Kind
 
 from .chat_site import FAKE
-from .conftest import add_member
+from .conftest import add_member, runs_the_server
 from .hub import TOOL, Hub
 from .llm_fakes import CHAT_USAGE, Script, chat_stream
 from .test_gateway import OPENAI, ROUTER, Desk, desk, vendors
@@ -57,6 +60,58 @@ def members(hub: Hub, *names: str) -> list[str]:
     with hub.session() as session:
         ids = {email: str(id) for id, email in session.execute(select(User.id, User.email))}
     return [ids[f"{name}@example.com"] for name in names]
+
+
+# ------------------------------------------------------------------ who may what
+
+
+def test_one_link_lets_one_person_in(hub: Hub) -> None:
+    link = hub.call("POST", "/invitations", status=201, json={"role": "admin"})
+
+    def join(name: str) -> httpx2.Response:
+        body = {"email": f"{name}@example.com", "display_name": name, "password": "correct horse battery"}
+        return TestClient(hub.app).post(f"/api/invitations/{link['token']}/accept", json=body)
+
+    with meeting(hub.app, at="memberships"):
+        answers = at_once(lambda: join("ann"), lambda: join("bob"))
+    assert statuses(answers) == [200, 410]
+    assert len(hub.call("GET", "/members")) == 2
+
+
+def test_two_owners_who_take_the_role_from_each_other_leave_one(hub: Hub) -> None:
+    add_member(hub.app, hub.workspace_id, "second@example.com", "owner")
+    ids = {member["email"]: member["user_id"] for member in hub.call("GET", "/members")}
+    second, first = ids.pop("second@example.com"), ids.popitem()[1]
+    ways = [(person(hub.app), second), (person(hub.app, "second@example.com"), first)]
+    base = f"/api/workspaces/{hub.workspace_id}/members"
+    with meeting(hub.app, at="memberships"):
+        answers = at_once(
+            *[lambda c=c, id=id: c.patch(f"{base}/{id}", json={"role": "member"}) for c, id in ways]
+        )
+    assert statuses(answers) == [200, 409]
+    with hub.session() as session:
+        left = select(func.count()).select_from(Membership).where(Membership.role == Role.OWNER)
+        assert session.scalar(left) == 1
+
+
+def test_two_super_admins_who_do_the_same_leave_one(hub: Hub) -> None:
+    add_member(hub.app, hub.workspace_id, "second@example.com", "member")
+    runs_the_server(hub.app, "second@example.com")
+    with hub.session() as session:
+        ids = {email: str(id) for id, email in session.execute(select(User.id, User.email))}
+    second, first = ids.pop("second@example.com"), ids.popitem()[1]
+    ways = [(person(hub.app), second), (person(hub.app, "second@example.com"), first)]
+    with meeting(hub.app, at="users"):
+        answers = at_once(
+            *[
+                lambda c=c, id=id: c.patch(f"/api/admin/users/{id}", json={"platform_role": "user"})
+                for c, id in ways
+            ]
+        )
+    assert statuses(answers) == [200, 409]
+    with hub.session() as session:
+        left = select(func.count()).select_from(User).where(User.platform_role == PlatformRole.SUPERADMIN)
+        assert session.scalar(left) == 1
 
 
 # ------------------------------------------------------------------ what there is only so much of

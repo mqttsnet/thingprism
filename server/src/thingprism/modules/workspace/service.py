@@ -18,6 +18,7 @@ from thingprism.core import signed_in
 from thingprism.core.db import DB, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
 from thingprism.core.live_rows import follow
+from thingprism.core.reasons import reason
 from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
@@ -380,7 +381,12 @@ def _owner_count(session: Session, workspace_id: uuid.UUID) -> int:
 
 
 def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> Membership:
-    member = session.get(Membership, (ctx.workspace_id, user_id))
+    """To change it. One change of the members at a time: two owners who take the role from each other would
+    both still count two."""
+    hold(session, ctx.workspace_id)
+    if role_of(session, ctx.workspace_id, ctx.user.id) != ctx.role:
+        raise Conflict.because(reason("changed_meanwhile"))  # somebody has just changed theirs
+    member = session.get(Membership, (ctx.workspace_id, user_id), populate_existing=True)
     if member is None:
         raise NotFound("成员不存在", code="member_not_found")
     return member
@@ -601,6 +607,8 @@ def accept_invitation(
     Returns the member, the workspace and whether a new account was created (to start a session).
     """
     invitation = _by_token(session, token)
+    hold(session, invitation.workspace_id)  # for its number of members, and so that a link is used once
+    session.refresh(invitation)
     status = _invitation_status(session, invitation)
     if status != "pending":
         messages = {
