@@ -51,7 +51,15 @@ export function useDeviceApi() {
   return {
     update: (id: string, body: Schemas['DeviceUpdate']) =>
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/devices/{device_id}', { ...at(id), body }))),
-    remove: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/devices/{device_id}', at(id)))),
+    /** `signOut`: it also deletes the sign-ins made here on it, as soon as it is online. */
+    remove: (id: string, signOut = false) =>
+      after(
+        unwrap(
+          api.DELETE('/api/workspaces/{workspace_id}/devices/{device_id}', {
+            params: { ...at(id).params, query: { sign_out: signOut } },
+          }),
+        ),
+      ),
     /** Take one out of the list without telling the server yet; answers how to put it back. */
     hide: (id: string) => {
       const key = ['devices', workspaceId.value]

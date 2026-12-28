@@ -91,6 +91,14 @@ export default defineMessages({
       notFound: '没有找到',
       disconnect: '断开',
       disconnected: '已断开「{name}」，它不能再连过来',
+      leave: {
+        text: '上面登录着账号，怎么处理',
+        keep: '只断开',
+        keepHint: '登录留在那台电脑上，重新连接后接着用',
+        signOut: '断开并退出账号',
+        signOutHint: '电脑卖掉或丢了时选。它一联网就删掉在 ThingPrism 里做的登录，这些账号也从这里移除。不能撤销。工具里原来就有的登录还在，要到各家官网退出',
+        signedOut: '已断开「{name}」，它一联网就退出账号',
+      },
     },
   },
   en: {
@@ -190,6 +198,14 @@ export default defineMessages({
       notFound: 'not found',
       disconnect: 'Disconnect',
       disconnected: 'Disconnected “{name}”; it cannot connect any more',
+      leave: {
+        text: 'Accounts are signed in on it. What about them?',
+        keep: 'Only disconnect',
+        keepHint: 'The sign-ins stay on that computer and work again once it is connected',
+        signOut: 'Disconnect and sign out',
+        signOutHint: 'For a computer that was sold or lost. As soon as it is online it deletes the sign-ins made in ThingPrism, and these accounts are removed here. It cannot be undone. Sign-ins the tools had before stay; end those on the websites of the vendors',
+        signedOut: '“{name}” is disconnected and signs out as soon as it is online',
+      },
     },
   },
 })

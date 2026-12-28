@@ -45,9 +45,8 @@ const manageable = computed(() => canEdit.value && !!device.value && may(device.
 const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
 const where = (path: string | null | undefined) => path || t('devices.notFound')
 
-function disconnect() {
-  if (device.value) actions.disconnect(device.value)
-  id.value = null
+async function disconnect() {
+  if (device.value && (await actions.disconnect(device.value))) id.value = null
 }
 </script>
 
