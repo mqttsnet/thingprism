@@ -135,8 +135,9 @@ def due_accounts(session: Session, now: datetime, limit: int) -> list[Account]:
     return due
 
 
-def ask(session: Session, row: Account, box: SecretBox, now: datetime) -> bool:
-    """Have the account read now. False: that is not possible at the moment."""
+def ask(session: Session, row: Account, box: SecretBox, now: datetime, *, by_person: bool = False) -> bool:
+    """Have the account read now. False: that is not possible at the moment. ``by_person``: somebody has
+    pressed 刷新 for this account; only then does its computer ask in a way the tool does not document."""
     if row.device_id is None or not readable(session, row):
         return False
     quota.asked(session, row.workspace_id, row.id, now, now + ANSWER_WITHIN)
@@ -145,7 +146,8 @@ def ask(session: Session, row: Account, box: SecretBox, now: datetime) -> bool:
     except AppError as exc:  # its proxy is down, for example: the numbers stay as they are
         log.info("quota of %s not read: %s", row.id, exc.code)
         return False
-    devices.send(session, row.device_id, "quota", spec.model_dump(mode="json"), str(row.id))
+    payload = spec.model_dump(mode="json") | {"asked": by_person}
+    devices.send(session, row.device_id, "quota", payload, str(row.id))
     return True
 
 

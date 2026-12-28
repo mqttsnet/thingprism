@@ -2706,6 +2706,18 @@
     "params": [],
     "text": "额度还没读到，先用它"
   },
+  "quota_way_off": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 查额度会动用模型，已经不再这样查；打开窗口用一次就会更新"
+  },
+  "quota_when_used": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 只在用的时候报出额度：打开窗口用一次，或者点「刷新」问一次"
+  },
   "rate_limited": {
     "params": [],
     "text": "请求太频繁，对方暂时不回答"

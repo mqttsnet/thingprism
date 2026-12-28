@@ -1,14 +1,22 @@
 """What is left of a Claude plan, as Claude Code itself reports it.
 
-Two places, the newer one counts: what a running window writes down through its status line, and
-Claude Code's own note of its last ``/usage``. When both are old, ``claude -p /usage`` is run: Claude
-Code answers that itself, without a model and without using quota, and renews its sign-in if it has
-to. Nothing here reads a token.
+By itself only from what is documented or already there, the newer one counts: the ``rate_limits`` that a
+running window hands to its status line (https://code.claude.com/docs/en/statusline), and Claude Code's
+own note of its last ``/usage``. Nothing is started for it, so an account nobody uses keeps its last
+reading, with its age.
 
-The ``/usage`` call is adapted from CC Switch (MIT, farion1231/cc-switch,
+When a person asks for it (``call.asked``), ``claude -p /usage`` is run, at most once in five minutes.
+That is not documented: https://code.claude.com/docs/en/commands marks the commands that work with ``-p``,
+and /usage is not among them. Versions known so far answer it themselves, without a model. One that does
+not know it would send "/usage" to a model as a question, and since June 2026 ``claude -p`` is paid for
+apart from the plan (https://code.claude.com/docs/en/headless). So the answer is looked at: if it says
+that a model was asked, this way is over for that version on this computer.
+
+Nothing here reads a token. The call is adapted from CC Switch (MIT, farion1231/cc-switch,
 ``services/claude_account/usage.rs``).
 """
 
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,6 +34,7 @@ from .profile import profile_of
 STATUS_LINE = "claude_status_line"
 USAGE = "claude_usage"
 FRESH = timedelta(minutes=3)
+ASKED_EVERY = timedelta(minutes=5)
 ARGS = (
     "-p", "/usage", "--output-format", "json", "--tools", "", "--strict-mcp-config",
     "--setting-sources", "", "--no-session-persistence",
@@ -46,11 +55,23 @@ WINDOWS: tuple[tuple[str, Kind, str], ...] = (
 
 
 class ClaudeQuota:
+    def __init__(self) -> None:
+        self._asked: dict[Path, datetime] = {}
+
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
         known = self._known(call)
         if known is not None and now - known.observed_at < FRESH:
             return known
+        before = self._asked.get(call.homes.used)
+        if not call.asked or (before is not None and now - before < ASKED_EVERY):
+            why = reason("quota_when_used", tool=call.tool)
+            return known or QuotaReading(source=USAGE, observed_at=now, error=why)
+        self._asked[call.homes.used] = now
+        return self._ask(call, now, known)
+
+    def _ask(self, call: ToolCall, now: datetime, known: QuotaReading | None) -> QuotaReading:
         error: Reason | None = None
+        cost = False
         try:
             env = {k: v for k, v in call.env.items() if k != "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}
             done = run(
@@ -60,16 +81,16 @@ class ClaudeQuota:
                 ),
                 ARGS,
             )  # fmt: skip
-            error = _said(done.out + done.err)
+            error, cost = _said(done.out + done.err), asked_a_model(done.out)
         except ToolFailed as exc:
             error = exc.reason
         newer = self._known(call)
         if newer is not None and (known is None or newer.observed_at > known.observed_at):
-            return newer
+            return newer.model_copy(update={"asked_a_model": cost})
         error = error or reason("quota_not_reported", tool="Claude Code")
         if known is None:
-            return QuotaReading(source=USAGE, observed_at=now, error=error)
-        return known.model_copy(update={"error": error})
+            return QuotaReading(source=USAGE, observed_at=now, error=error, asked_a_model=cost)
+        return known.model_copy(update={"error": error, "asked_a_model": cost})
 
     @staticmethod
     def _known(call: ToolCall) -> QuotaReading | None:
@@ -145,3 +166,19 @@ def _said(output: str) -> Reason | None:
     if "enotfound" in text or "econnrefused" in text or "etimedout" in text or "fetch failed" in text:
         return reason("vendor_unreachable", vendor="Anthropic")
     return None
+
+
+def asked_a_model(output: str) -> bool:
+    """Whether the answer of ``claude -p`` says that it cost something: a turn, a token, money."""
+    try:
+        answer = json.loads(output)
+    except ValueError:
+        return False
+    if isinstance(answer, list):  # every message, the result last
+        answer = answer[-1] if answer else None
+    if not isinstance(answer, dict):
+        return False
+    usage = answer.get("usage")
+    counts = [answer.get("num_turns"), answer.get("total_cost_usd")]
+    counts += [usage.get(k) for k in usage if str(k).endswith("tokens")] if isinstance(usage, dict) else []
+    return bool(answer.get("modelUsage")) or any(isinstance(n, int | float) and n > 0 for n in counts)

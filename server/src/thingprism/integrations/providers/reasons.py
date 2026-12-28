@@ -29,6 +29,8 @@ register_reasons(
         "vendor_unreachable": "连不上 {vendor}，请检查网络或这个账号的代理",
         "vendor_busy": "{vendor} 暂时不能用，请稍后再试",
         "quota_not_reported": "{tool} 这次没有给出额度",
+        "quota_when_used": "{tool} 只在用的时候报出额度：打开窗口用一次，或者点「刷新」问一次",
+        "quota_way_off": "这个版本的 {tool} 查额度会动用模型，已经不再这样查；打开窗口用一次就会更新",
         "quota_too_often": "读得太频繁，过一会儿再试",
         "sign_in_needed": "{tool} 的登录已经失效，请重新登录",
         "sign_in_failed": "{tool} 没有完成登录，请看日志里它的输出",

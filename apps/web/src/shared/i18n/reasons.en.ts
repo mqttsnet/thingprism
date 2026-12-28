@@ -611,6 +611,10 @@ export const REASONS_EN: Record<string, string> = {
   quota_too_often: 'Read too often. Try again in a while',
   quota_unknown: 'The quota is not known yet',
   quota_unknown_used: 'The quota is not known yet; it is used for now',
+  quota_way_off:
+    'This version of {tool} uses a model to tell its quota, so it is no longer asked. Open a window and use it once',
+  quota_when_used:
+    '{tool} tells its quota only while it is used. Open a window and use it once, or press Refresh to ask it once',
   rate_limited: 'Too many requests; no answers for now',
   registration_closed: 'Sign-up is closed. Contact the administrator',
   relay_ended: 'The proxy of this window broke off. Open the window again',

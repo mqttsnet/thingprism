@@ -11,6 +11,7 @@ import uuid
 import webbrowser
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ from .carrying import Carrying
 from .environments import Environments
 from .environments.commands import PageCommands
 from .instances import tools
+from .instances.costly import CostlyReadings
 from .instances.preparing import Preparer
 from .instances.profiles import Profiles, window_key
 from .instances.records import Record
@@ -89,6 +91,7 @@ class Host:
         self.sign_ins = SignIns(self.supervisor, open_url, self.environments)
         self.moves = Moves(self.supervisor)
         self.carrying = Carrying(self.supervisor)
+        self.costly = CostlyReadings(profiles.root)
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
@@ -289,8 +292,19 @@ class Host:
         provider = self.preparer.provider(spec.account.provider)
         if provider.quota is None:
             raise ToolFailed(reason("quota_not_reported", tool=provider.descriptor.name))
+        asked = bool(command.payload.get("asked"))
         with self.preparer.calling(spec, in_use=self.supervisor.in_use) as call:
-            reading = provider.quota.read(call, utcnow())
+            off = asked and self.costly.known(provider.id, call)
+            reading = provider.quota.read(replace(call, asked=asked and not off), utcnow())
+            if off:
+                why = reason("quota_way_off", tool=provider.descriptor.name)
+                reading = reading.model_copy(update={"error": why})
+            elif reading.asked_a_model:
+                self.costly.note(provider.id, call)
+                why = reason("quota_way_off", tool=provider.descriptor.name)
+                event(why.code, why.text, params=why.params, area="account", level="warn",
+                      trace_id=command.trace_id, workspace_id=command.workspace_id,
+                      refs={"account_id": spec.account.id})  # fmt: skip
         result = {"account_id": str(spec.account.id), **reading.model_dump(mode="json")}
         reply(result, ok=reading.error is None, reason=reading.error)
 
