@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import AuthNote from '@/app/auth/AuthNote.vue'
+import { newPasswordProblem } from '@/app/auth/newPassword'
 import { useSession } from '@/app/auth/session'
 import { errorText } from '@/shared/api/client'
 import { t } from '@/shared/i18n/text'
@@ -16,7 +17,6 @@ import { useSecurityApi } from '../api'
  * Another password for oneself; every other device is signed out with it. Or the first one, with the address to
  * sign in with: on one's own computer nobody was asked for either.
  */
-const LEAST = 10
 const open = defineModel<boolean>('open', { required: true })
 const api = useSecurityApi()
 const session = useSession()
@@ -26,10 +26,7 @@ const form = reactive({ email: '', current: '', next: '', repeat: '' })
 const busy = ref(false)
 const refused = ref('')
 
-const problem = computed(() => {
-  if (form.next && form.next.length < LEAST) return t('account.password.tooShort', { count: LEAST })
-  return form.repeat && form.repeat !== form.next ? t('account.password.different') : ''
-})
+const problem = computed(() => newPasswordProblem(form.next, form.repeat))
 const ready = computed(() => !!(first.value ? form.email.trim() : form.current) && !!form.next && !!form.repeat && !problem.value)
 
 watch(open, (is) => is && Object.assign(form, { email: '', current: '', next: '', repeat: '' }))

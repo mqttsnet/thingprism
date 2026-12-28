@@ -10,6 +10,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import AuthLayout from './AuthLayout.vue'
 import AuthNote from './AuthNote.vue'
+import { LEAST_PASSWORD } from './newPassword'
 import { useRegistration } from './oauth'
 import { useSession } from './session'
 
@@ -18,7 +19,6 @@ import { useSession } from './session'
  * open (possibly waiting for approval; a valid code skips the wait). With a mail server the address is
  * confirmed with an emailed code. A sign-up link opens this page as /register?invite=<code>.
  */
-const LEAST_PASSWORD = 10
 const session = useSession()
 const route = useRoute()
 const router = useRouter()

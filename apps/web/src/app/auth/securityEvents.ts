@@ -46,6 +46,7 @@ const PIECES: Record<string, (d: Details) => unknown[]> = {
   'auth.login_failed': (d) => [word('reason', d.reason)],
   'auth.recovery_code_used': (d) => [say('codesLeft', { count: Number(d.left) })],
   'auth.password_changed': (d) => [othersOut(d)],
+  'auth.password_chosen': (d) => [othersOut(d)],
   'auth.mfa_enabled': (d) => [othersOut(d)],
   'auth.session_revoked': (d) => [
     d.others ? say('signedOutOthers', { count: Number(d.count) }) : say('signedOut', { device: describeUserAgent(text(d.user_agent)) }),

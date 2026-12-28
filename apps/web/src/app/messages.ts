@@ -27,6 +27,7 @@ export default defineMessages({
       login: '登录',
       setup: '初始化',
       register: '注册',
+      newPassword: '设置新密码',
     },
     shell: {
       search: '搜索（{keys}）',
@@ -83,6 +84,7 @@ export default defineMessages({
       login: 'Sign in',
       setup: 'Setup',
       register: 'Sign up',
+      newPassword: 'New password',
     },
     shell: {
       search: 'Search ({keys})',
