@@ -28,6 +28,7 @@ from .schemas import (
     InvitationInfo,
     InvitationOut,
     MemberOut,
+    MemberRemoved,
     MemberUpdate,
     PermissionOut,
     Role,
@@ -94,17 +95,17 @@ def _limit(request: Request, kind: str) -> tuple[RateLimit, str]:
 def send_registration_code(body: CodeRequest, request: Request, session: DB) -> CodeSent:
     """Email a six-digit code to an address that may register."""
     limit, key = _limit(request, "code")
+    limit.hit(key)  # refused or not: a refusal tells who has a user here
     email = identity.registration_check(session, body.email, body.invite).email
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
-        raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="mail_not_configured")
+        raise Conflict("管理员还没有配置发信服务，暂时无法注册", code="sign_up_without_mail")
     code = identity.new_code(session, email)
-    limit.hit(key)
     try:
         mailer.send(identity.code_message(email, code))
     except MailError as exc:
         log.warning("Sending a registration code failed (%s): %s", exc.code, exc.detail)
-        raise BadGateway("验证码邮件没有发出去，请稍后重试", code="mail_failed") from None
+        raise BadGateway("验证码邮件没有发出去，请稍后重试", code="code_not_sent") from None
     identity.store_code(session, email, code)
     return CodeSent(
         resend_after=int(identity.CODE_RESEND.total_seconds()),
@@ -122,7 +123,11 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
     platform admin's approval (``pending``): then the workspace comes with the approval."""
     limit, key = _limit(request, "register")
     settings: Settings = request.app.state.settings
-    user, pending = identity.register(session, body)
+    try:
+        user, pending = identity.register(session, body)
+    except Conflict:
+        limit.hit(key)  # it tells who has a user here
+        raise
     limit.hit(key)
     if not pending:
         service.create_workspace(session, user)
@@ -135,7 +140,7 @@ def register(body: RegisterIn, request: Request, response: Response, session: DB
 
 @router.get("/roles", operation_id="listPermissions")
 def list_permissions(_: identity.CurrentUser) -> list[PermissionOut]:
-    """What each workspace role may do (the permission catalogue and the five presets)."""
+    """What each workspace role may do (the permission catalogue and the four presets)."""
     return [
         PermissionOut(
             key=p.key,
@@ -174,9 +179,16 @@ def update_member(user_id: uuid.UUID, body: MemberUpdate, ctx: Admin, session: D
     return service.update_member_role(session, ctx, user_id, body.role)
 
 
-@router.delete("/workspaces/{workspace_id}/members/{user_id}", status_code=204, operation_id="removeMember")
-def remove_member(user_id: uuid.UUID, ctx: Admin, session: DB) -> None:
-    service.remove_member(session, ctx, user_id)
+@router.delete("/workspaces/{workspace_id}/members/{user_id}", operation_id="removeMember")
+def remove_member(user_id: uuid.UUID, ctx: Admin, session: DB) -> MemberRemoved:
+    """Takes back keys, shares and sign-ins at once; cannot be undone. Their own accounts, computers and
+    files are not touched. The answer lists what an admin still has to do at the vendors."""
+    return MemberRemoved(left_to_do=service.remove_member(session, ctx, user_id))
+
+
+@router.post("/workspaces/{workspace_id}/leave", status_code=204, operation_id="leaveWorkspace")
+def leave_workspace(ctx: Viewer, session: DB) -> None:
+    service.leave(session, ctx)
 
 
 @router.get("/workspaces/{workspace_id}/invitations", operation_id="listInvitations")

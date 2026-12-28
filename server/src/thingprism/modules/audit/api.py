@@ -6,15 +6,14 @@ from fastapi import APIRouter, Depends, Query
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity import service as identity
-from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.service import WorkspaceContext, require_permission
 
 from . import service
 from .schemas import AuditGroup, AuditPage, AuditSource, SecurityEventPage, SecurityGroup
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["audit"])
 security = APIRouter(tags=["security"], responses=ERROR_RESPONSES)
-Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
+Admin = Annotated[WorkspaceContext, Depends(require_permission("audit.read"))]
 
 
 @router.get("/audit", operation_id="listAuditEvents")
@@ -29,7 +28,7 @@ def list_events(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AuditPage:
     """The workspace's audit log, newest first. Admins only. ``source`` keeps what members did on the
-    pages (``member``) or what was done through the AI assistant, a schedule or MCP."""
+    pages (``member``) or what was done through MCP."""
     return service.list_events(
         session,
         ctx,

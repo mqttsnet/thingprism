@@ -1,8 +1,9 @@
 """The thread that turns waiting events into digests and sends queued mail (see ``service``). It also
-looks for runners gone offline and clears old notifications."""
+clears old notifications."""
 
 import logging
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.integrations import mail
+from thingprism.integrations.web import AddressRule
 
 from . import service
 
@@ -24,9 +26,12 @@ class Mailer:
         box: SecretBox,
         *,
         delay: timedelta,
+        rule: Callable[[], AddressRule],
         every: float = 5.0,
     ) -> None:
+        """``rule``: which addresses this installation may reach that a user has typed in."""
         self._factory = factory
+        self._rule = rule
         self._box = box
         self.delay = delay
         """How long a member's events wait before their digest goes out."""
@@ -50,7 +55,7 @@ class Mailer:
                 log.exception("mail round failed")
 
     def tick(self) -> int:
-        """One round: runner checks, digests, then every mail that is due. Returns how many were sent."""
+        """One round: digests, then every mail that is due. Returns how many were sent."""
         with self._lock:
             return self._round()
 
@@ -61,7 +66,6 @@ class Mailer:
             if self._pruned_at is None or now - self._pruned_at > PRUNE_EVERY:
                 service.prune(session, now)
                 self._pruned_at = now
-            service.check_runners(session, now)
             service.compose_digests(session, now, self.delay)
             due = service.claim_due(session, now)
             session.commit()
@@ -74,10 +78,13 @@ class Mailer:
                 continue
             error: mail.MailError | None = None
             try:
-                mail.send(*work)
+                mail.send(*work, rule=self._rule())
             except mail.MailError as exc:
                 error = exc
                 log.warning("mail %s not sent: %s %s", mail_id, exc.code, exc.detail)
+            except Exception:  # one that cannot be written must not keep the others from leaving
+                error = mail.MailError("send_failed")
+                log.exception("mail %s not sent", mail_id)
             with self._factory() as session:
                 service.finish(session, mail_id, error, utcnow())
                 session.commit()

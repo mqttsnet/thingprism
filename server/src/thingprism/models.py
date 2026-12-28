@@ -5,38 +5,48 @@ Add a line here when a module gains a ``models.py``.
 
 from thingprism.core.db import Base
 from thingprism.modules.accounts import models as accounts_models
-from thingprism.modules.agent import models as agent_models
-from thingprism.modules.ai import models as ai_models
 from thingprism.modules.audit import models as audit_models
-from thingprism.modules.channels import models as channels_models
-from thingprism.modules.content import models as content_models
+from thingprism.modules.backups import models as backups_models
+from thingprism.modules.devices import models as devices_models
+from thingprism.modules.environments import models as environments_models
+from thingprism.modules.folders import models as folders_models
+from thingprism.modules.forwarding import models as forwarding_models
+from thingprism.modules.gateway import models as gateway_models
 from thingprism.modules.identity import models as identity_models
-from thingprism.modules.legacy import models as legacy_models
-from thingprism.modules.mcp import models as mcp_models
-from thingprism.modules.media import models as media_models
-from thingprism.modules.metrics import models as metrics_models
+from thingprism.modules.instances import models as instances_models
+from thingprism.modules.logs import models as logs_models
 from thingprism.modules.notifications import models as notifications_models
-from thingprism.modules.publishing import models as publishing_models
-from thingprism.modules.research import models as research_models
+from thingprism.modules.pools import models as pools_models
+from thingprism.modules.proxies import models as proxies_models
+from thingprism.modules.sharing import models as sharing_models
+from thingprism.modules.toolkit import models as toolkit_models
+from thingprism.modules.transfer import models as transfer_models
 from thingprism.modules.updates import models as updates_models
+from thingprism.modules.usage import models as usage_models
+from thingprism.modules.webviews import models as webviews_models
 from thingprism.modules.workspace import models as workspace_models
 
 __all__ = [
     "Base",
     "accounts_models",
-    "agent_models",
-    "ai_models",
     "audit_models",
-    "channels_models",
-    "content_models",
+    "backups_models",
+    "devices_models",
+    "environments_models",
+    "folders_models",
+    "forwarding_models",
+    "gateway_models",
     "identity_models",
-    "legacy_models",
-    "mcp_models",
-    "media_models",
-    "metrics_models",
+    "instances_models",
+    "logs_models",
     "notifications_models",
-    "publishing_models",
-    "research_models",
+    "pools_models",
+    "proxies_models",
+    "sharing_models",
+    "toolkit_models",
+    "transfer_models",
     "updates_models",
+    "usage_models",
+    "webviews_models",
     "workspace_models",
 ]

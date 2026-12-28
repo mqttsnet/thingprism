@@ -1,153 +1,127 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import {
-  NAlert,
-  NButton,
-  NCard,
-  NForm,
-  NFormItem,
-  NInput,
-  NInputNumber,
-  NRadioButton,
-  NRadioGroup,
-  NSwitch,
-  NTag,
-  useMessage,
-} from 'naive-ui'
 import { computed, reactive, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import { useSession } from '@/app/auth/session'
-import { useWorkspace } from '@/app/useWorkspace'
-import { ApiError } from '@/shared/api/client'
-import { formatDateTimeIn } from '@/shared/lib/format'
+import { ApiError, errorText } from '@/shared/api/client'
+import { attempt } from '@/shared/api/attempt'
+import { useWorkspaceId } from '@/shared/api/workspace'
+import { t } from '@/shared/i18n/text'
+import AsyncState from '@/shared/ui/AsyncState.vue'
+import Banner from '@/shared/ui/Banner.vue'
+import PillFilter from '@/shared/ui/PillFilter.vue'
+import Segmented from '@/shared/ui/Segmented.vue'
+import SettingRow from '@/shared/ui/SettingRow.vue'
+import TextField from '@/shared/ui/TextField.vue'
+import { toastDone } from '@/shared/ui/toast'
+import UiButton from '@/shared/ui/UiButton.vue'
+import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import {
-  DELIVERY_STATUS,
-  MAIL_PRESETS,
-  saveMailSettings,
-  sendTestMail,
-  useMailSettings,
-  useOutbox,
-  type MailSettingsIn,
-} from '../api'
+import { MAIL_PRESETS, saveMailSettings, sendTestMail, useMailSettings, type MailSettingsIn } from '../api'
+import MailOutbox from '../components/MailOutbox.vue'
 
 /**
  * The workspace's outgoing mail server. Admins fill it in once; invitations and the notification
  * digests then go out through it. A test mail uses the form as it is, before saving.
  */
-const { workspaceId } = useWorkspace()
+const workspaceId = useWorkspaceId()
 const session = useSession()
-const message = useMessage()
-const { t, te, locale } = useI18n()
-const queryClient = useQueryClient()
+const client = useQueryClient()
 const settings = useMailSettings(workspaceId)
-const outbox = useOutbox(workspaceId)
+
+/** The usual port of each kind of encryption. */
+const PORTS: Record<MailSettingsIn['security'], string> = { ssl: '465', starttls: '587', none: '25' }
+const OTHER = 'other'
 
 const form = reactive({
   enabled: true,
   host: '',
-  port: 465,
+  port: PORTS.ssl,
   security: 'ssl' as MailSettingsIn['security'],
   username: '',
   password: '',
   from_address: '',
   from_name: 'ThingPrism',
-  site_url: window.location.origin,
+  site_url: globalThis.location.origin,
 })
 const testTo = ref('')
 const saving = ref(false)
 const testing = ref(false)
-const testResult = ref<{ ok: boolean; text: string; detail?: string } | null>(null)
+const result = ref<{ ok: boolean; text: string; detail?: string } | null>(null)
 
 watch(
   () => settings.data.value,
-  (value) => {
-    if (!value) return
-    if (value.configured) {
-      Object.assign(form, {
-        enabled: value.enabled,
-        host: value.host,
-        port: value.port,
-        security: value.security,
-        username: value.username,
-        from_address: value.from_address,
-        from_name: value.from_name,
-        site_url: value.site_url || window.location.origin,
-      })
-    }
+  (saved) => {
     form.password = ''
+    if (!saved?.configured) return
+    const { enabled, host, security, username, from_address, from_name } = saved
+    Object.assign(form, { enabled, host, security, username, from_address, from_name, port: String(saved.port), site_url: saved.site_url || form.site_url })
   },
   { immediate: true },
 )
-watch(
-  () => session.user?.email,
-  (email) => {
-    if (email && !testTo.value) testTo.value = email
+watch(() => session.user?.email, (email) => (testTo.value ||= email ?? ''), { immediate: true })
+
+const presets = computed(() => [
+  ...MAIL_PRESETS.map((p) => ({ value: p.key as string, label: t(`notifications.mail.presets.${p.key}.label`) })),
+  { value: OTHER, label: t('notifications.mail.presetOther') },
+])
+const preset = computed<string>({
+  get: () => MAIL_PRESETS.find((p) => p.host === form.host)?.key ?? OTHER,
+  set: (key) => {
+    const chosen = MAIL_PRESETS.find((p) => p.key === key)
+    Object.assign(form, chosen ? { host: chosen.host, port: String(chosen.port), security: chosen.security } : { host: '' })
   },
-  { immediate: true },
-)
+})
+const security = computed({
+  get: () => form.security,
+  set: (value) => {
+    // The usual port for each, unless the admin typed another one.
+    if (Object.values(PORTS).includes(form.port)) form.port = PORTS[value]
+    form.security = value
+  },
+})
+const securities = computed(() => [
+  { value: 'ssl' as const, label: 'SSL/TLS' },
+  { value: 'starttls' as const, label: 'STARTTLS' },
+  { value: 'none' as const, label: t('notifications.mail.securityNone') },
+])
 
-const preset = computed(() => MAIL_PRESETS.find((p) => p.host === form.host))
-const passwordSet = computed(() => settings.data.value?.password_set ?? false)
+const port = computed(() => (/^\d{1,5}$/.test(form.port.trim()) ? Number(form.port) : 0))
+const portError = computed(() => (port.value >= 1 && port.value <= 65535 ? null : t('notifications.mail.badPort')))
+const complete = computed(() => !!form.host.trim() && !!form.from_address.trim() && !portError.value)
 
-function usePreset(key: string) {
-  const p = MAIL_PRESETS.find((x) => x.key === key)
-  if (!p) return
-  form.host = p.host
-  form.port = p.port
-  form.security = p.security
-}
-
-function setSecurity(value: MailSettingsIn['security']) {
-  form.security = value
-  // The usual port for each, unless the admin typed another one.
-  if ([25, 465, 587].includes(form.port)) form.port = value === 'ssl' ? 465 : value === 'starttls' ? 587 : 25
-}
-
-function body(): MailSettingsIn {
-  return {
-    enabled: form.enabled,
-    host: form.host.trim(),
-    port: form.port,
-    security: form.security,
-    username: form.username.trim(),
-    // Empty keeps the saved password; there is no way to clear it by accident.
-    password: form.password ? form.password : null,
-    from_address: form.from_address.trim(),
-    from_name: form.from_name.trim(),
-    site_url: form.site_url.trim(),
-  }
-}
-
-function problem(error: unknown, fallback: string) {
-  if (!(error instanceof ApiError)) return { text: fallback }
-  const details = error.details as { detail?: string } | undefined
-  return { text: error.message, detail: details?.detail || undefined }
-}
+const body = (): MailSettingsIn => ({
+  enabled: form.enabled,
+  host: form.host.trim(),
+  port: port.value,
+  security: form.security,
+  username: form.username.trim(),
+  // Empty keeps the saved password; there is no way to clear it by accident.
+  password: form.password || null,
+  from_address: form.from_address.trim(),
+  from_name: form.from_name.trim(),
+  site_url: form.site_url.trim(),
+})
 
 async function save() {
   saving.value = true
-  try {
-    const saved = await saveMailSettings(workspaceId.value, body())
-    queryClient.setQueryData(['mail-settings', workspaceId.value], saved)
-    form.password = ''
-    message.success(saved.enabled ? t('notifications.mail.savedOn') : t('notifications.mail.savedOff'))
-  } catch (error) {
-    message.error(problem(error, t('notifications.mail.notSaved')).text)
-  } finally {
-    saving.value = false
-  }
+  const saved = await attempt(saveMailSettings(workspaceId.value, body()), t('notifications.mail.notSaved'))
+  saving.value = false
+  if (!saved) return
+  client.setQueryData(['mail-settings', workspaceId.value], saved.value)
+  toastDone(t(saved.value.enabled ? 'notifications.mail.savedOn' : 'notifications.mail.savedOff'))
 }
 
+/** What the mail server answered stays on the page: it has to be read next to the form. */
 async function test() {
   testing.value = true
-  testResult.value = null
+  result.value = null
   try {
-    const result = await sendTestMail(workspaceId.value, body(), testTo.value.trim())
-    testResult.value = { ok: true, text: t('notifications.mail.test.sent', { to: result.sent_to }) }
+    const { sent_to: to } = await sendTestMail(workspaceId.value, body(), testTo.value.trim())
+    result.value = { ok: true, text: t('notifications.mail.test.sent', { to }) }
   } catch (error) {
-    testResult.value = { ok: false, ...problem(error, t('notifications.mail.test.failed')) }
+    const details = error instanceof ApiError ? (error.details as { detail?: string } | null) : null
+    result.value = { ok: false, text: errorText(error, t('notifications.mail.test.failed')), detail: details?.detail || undefined }
   } finally {
     testing.value = false
   }
@@ -155,215 +129,104 @@ async function test() {
 </script>
 
 <template>
-  <div class="page">
-    <NCard data-testid="mail-settings">
-      <p class="tp-muted intro">
-        {{ t('notifications.mail.intro') }}
-      </p>
-      <NForm label-placement="top" class="form" @submit.prevent="save">
-        <NFormItem :label="t('notifications.mail.presetsLabel')">
-          <div class="presets">
-            <NButton
-              v-for="p in MAIL_PRESETS"
-              :key="p.key"
-              size="small"
-              :type="preset?.key === p.key ? 'primary' : 'default'"
-              secondary
-              @click="usePreset(p.key)"
-            >
-              {{ t(`notifications.mail.presets.${p.key}.label`) }}
-            </NButton>
-          </div>
-        </NFormItem>
-        <NAlert v-if="preset" type="info" :bordered="false" class="alert">
-          {{ t(`notifications.mail.presets.${preset.key}.hint`) }}
-        </NAlert>
-        <div class="row">
-          <NFormItem :label="t('notifications.mail.host')" class="grow">
-            <NInput v-model:value="form.host" placeholder="smtp.example.com" :input-props="{ 'aria-label': t('notifications.mail.host') }" />
-          </NFormItem>
-          <NFormItem :label="t('notifications.mail.port')">
-            <NInputNumber v-model:value="form.port" :min="1" :max="65535" :show-button="false" :input-props="{ 'aria-label': t('notifications.mail.port') }" />
-          </NFormItem>
+  <div class="mail" data-testid="mail-settings">
+    <AsyncState :query="settings" :what="t('notifications.mail.title')">
+      <p class="tp-sub">{{ t('notifications.mail.intro') }}</p>
+      <form @submit.prevent="save">
+        <PillFilter v-model="preset" :options="presets" :label="t('notifications.mail.presetsLabel')" />
+        <p v-if="preset !== OTHER" class="tp-sub">{{ t(`notifications.mail.presets.${preset}.hint`) }}</p>
+        <div class="line">
+          <TextField v-model="form.host" :label="t('notifications.mail.host')" placeholder="smtp.example.com" mono class="wide" />
+          <TextField v-model="form.port" :label="t('notifications.mail.port')" :error="portError" inputmode="numeric" mono />
         </div>
-        <NFormItem :label="t('notifications.mail.security')">
-          <NRadioGroup :value="form.security" name="security" @update:value="setSecurity">
-            <NRadioButton value="ssl">SSL/TLS</NRadioButton>
-            <NRadioButton value="starttls">STARTTLS</NRadioButton>
-            <NRadioButton value="none">{{ t('notifications.mail.securityNone') }}</NRadioButton>
-          </NRadioGroup>
-        </NFormItem>
-        <div class="row">
-          <NFormItem :label="t('notifications.mail.username')" class="grow">
-            <NInput
-              v-model:value="form.username" :placeholder="t('notifications.mail.usernamePlaceholder')"
-              :input-props="{ 'aria-label': t('notifications.mail.username') }"
-            />
-          </NFormItem>
-          <NFormItem :label="t('notifications.mail.password')" class="grow">
-            <NInput
-              v-model:value="form.password"
-              type="password"
-              show-password-on="click"
-              :placeholder="passwordSet ? t('notifications.mail.passwordKept') : t('notifications.mail.passwordHint')"
-              :input-props="{ 'aria-label': t('notifications.mail.password'), autocomplete: 'new-password' }"
-            />
-          </NFormItem>
+        <Segmented v-model="security" :options="securities" :label="t('notifications.mail.security')" />
+        <div class="line">
+          <TextField v-model="form.username" :label="t('notifications.mail.username')" :placeholder="t('notifications.mail.usernamePlaceholder')" />
+          <TextField
+            v-model="form.password"
+            type="password"
+            autocomplete="new-password"
+            :label="t('notifications.mail.password')"
+            :placeholder="t(settings.data.value?.password_set ? 'notifications.mail.passwordKept' : 'notifications.mail.passwordHint')"
+          />
         </div>
-        <div class="row">
-          <NFormItem :label="t('notifications.mail.from')" class="grow">
-            <NInput v-model:value="form.from_address" placeholder="notice@example.com" :input-props="{ 'aria-label': t('notifications.mail.from') }" />
-          </NFormItem>
-          <NFormItem :label="t('notifications.mail.fromName')" class="grow">
-            <NInput v-model:value="form.from_name" placeholder="ThingPrism" :input-props="{ 'aria-label': t('notifications.mail.fromName') }" />
-          </NFormItem>
+        <div class="line">
+          <TextField v-model="form.from_address" type="email" :label="t('notifications.mail.from')" placeholder="notice@example.com" />
+          <TextField v-model="form.from_name" :label="t('notifications.mail.fromName')" placeholder="ThingPrism" />
         </div>
-        <NFormItem :label="t('notifications.mail.siteUrl')">
-          <NInput v-model:value="form.site_url" placeholder="https://thingprism.example.com" :input-props="{ 'aria-label': t('notifications.mail.siteUrl') }" />
-          <template #feedback>
-            <span class="tp-muted small">{{ t('notifications.mail.siteUrlHint') }}</span>
-          </template>
-        </NFormItem>
-        <NFormItem :label="t('notifications.mail.enabled')">
-          <NSwitch v-model:value="form.enabled" data-testid="mail-enabled" />
-          <span class="tp-muted small switch-hint">{{ t('notifications.mail.enabledHint') }}</span>
-        </NFormItem>
-        <div class="actions">
-          <NButton type="primary" attr-type="submit" :loading="saving" data-testid="mail-save">
-            {{ t('notifications.mail.save') }}
-          </NButton>
-        </div>
-      </NForm>
-    </NCard>
+        <TextField v-model="form.site_url" type="url" :label="t('notifications.mail.siteUrl')" :hint="t('notifications.mail.siteUrlHint')" placeholder="https://thingprism.example.com" mono />
+        <SettingRow :title="t('notifications.mail.enabled')" :description="t('notifications.mail.enabledHint')">
+          <UiSwitch v-model="form.enabled" :label="t('notifications.mail.enabled')" data-testid="mail-enabled" />
+        </SettingRow>
+        <UiButton kind="primary" type="submit" :loading="saving" :disabled="!complete" data-testid="mail-save">{{ t('notifications.mail.save') }}</UiButton>
+      </form>
 
-    <NCard :title="t('notifications.mail.test.title')" size="small">
-      <div class="test">
-        <NInput
-          v-model:value="testTo" :placeholder="t('notifications.mail.test.to')"
-          :input-props="{ 'aria-label': t('notifications.mail.test.toLabel') }"
-        />
-        <NButton :loading="testing" :disabled="!form.host || !form.from_address || !testTo" data-testid="mail-test" @click="test">
-          {{ t('notifications.mail.test.send') }}
-        </NButton>
-      </div>
-      <p class="tp-muted small">{{ t('notifications.mail.test.hint') }}</p>
-      <NAlert v-if="testResult" :type="testResult.ok ? 'success' : 'error'" :bordered="false" data-testid="mail-test-result">
-        {{ testResult.text }}
-        <div v-if="testResult.detail" class="detail">{{ t('notifications.mail.test.reply', { detail: testResult.detail }) }}</div>
-      </NAlert>
-    </NCard>
+      <h2 class="tp-heading">{{ t('notifications.mail.test.title') }}</h2>
+      <form class="line test" @submit.prevent="test">
+        <TextField v-model="testTo" type="email" :label="t('notifications.mail.test.toLabel')" hide-label :placeholder="t('notifications.mail.test.to')" class="wide" />
+        <UiButton type="submit" :loading="testing" :disabled="!complete || !testTo.trim()" data-testid="mail-test">{{ t('notifications.mail.test.send') }}</UiButton>
+      </form>
+      <p class="tp-sub hint">{{ t('notifications.mail.test.hint') }}</p>
+      <Banner v-if="result" :icon="result.ok ? 'check' : 'warn'" :role="result.ok ? 'status' : 'alert'" data-testid="mail-test-result">
+        <b>{{ result.text }}</b>
+        <span v-if="result.detail" class="tp-sub reply">{{ t('notifications.mail.test.reply', { detail: result.detail }) }}</span>
+      </Banner>
 
-    <NCard :title="t('notifications.mail.outbox.title')" size="small" data-testid="mail-outbox">
-      <p v-if="!outbox.data.value?.length" class="tp-muted small">{{ t('notifications.mail.outbox.empty') }}</p>
-      <ul v-else class="outbox">
-        <li v-for="m in outbox.data.value" :key="m.id" data-testid="outbox-row">
-          <NTag size="small" :bordered="false">{{ te(`notifications.mail.kinds.${m.kind}`) ? t(`notifications.mail.kinds.${m.kind}`) : m.kind }}</NTag>
-          <div class="what">
-            <strong>{{ m.subject }}</strong>
-            <span class="tp-muted small">
-              {{ m.to_address }} · {{ formatDateTimeIn(locale, m.sent_at ?? m.created_at) }}
-              <template v-if="m.attempts > 1"> · {{ t('notifications.mail.outbox.attempt', { count: m.attempts }) }}</template>
-            </span>
-            <span v-if="m.last_error && m.status !== 'sent'" class="error small">{{ m.last_error }}</span>
-          </div>
-          <NTag size="small" :type="DELIVERY_STATUS[m.status].tone" :bordered="false">{{ t(`notifications.mail.status.${m.status}`) }}</NTag>
-        </li>
-      </ul>
-    </NCard>
+      <h2 class="tp-heading">{{ t('notifications.mail.outbox.title') }}</h2>
+      <MailOutbox :workspace-id="workspaceId" />
+    </AsyncState>
   </div>
 </template>
 
 <style scoped>
-.page {
+.mail {
+  max-width: 760px;
+  padding: 8px 6px 24px 0;
+}
+
+form {
   display: grid;
-  gap: 16px;
+  margin-top: 12px;
 }
 
-.intro {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.7;
+form > .tp-sub {
+  margin-top: 6px;
 }
 
-.form {
-  max-width: 640px;
+form > :deep(.segmented),
+form > :deep(.button) {
+  justify-self: start;
+  margin-top: 14px;
 }
 
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.alert {
-  margin-bottom: 16px;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
-
-.grow {
-  flex: 1 1 220px;
-}
-
-.small {
-  font-size: 12px;
-}
-
-.switch-hint {
-  margin-left: 10px;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.test {
-  display: flex;
-  gap: 8px;
-  max-width: 520px;
-  margin-bottom: 6px;
-}
-
-.detail {
-  margin-top: 4px;
-  font-size: 12px;
-  word-break: break-all;
-}
-
-.outbox {
+.line {
   display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 0 14px;
+  align-items: start;
 }
 
-.outbox li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.line:has(.wide) {
+  grid-template-columns: minmax(0, 1fr) 120px;
 }
 
-.what {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
+.test:has(.wide) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  margin-top: 0;
 }
 
-.what strong {
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.hint {
+  margin: 6px 0 12px;
 }
 
-.error {
-  color: var(--tp-error);
+h2 {
+  margin: 28px 0 10px;
+}
+
+.reply {
+  display: block;
+  margin-left: 0;
+  overflow-wrap: anywhere;
 }
 </style>

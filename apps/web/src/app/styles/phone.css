@@ -1,0 +1,33 @@
+/* Phones: below 760px the page scrolls the document, touch targets grow and layers come from below.
+   The shell is app/phone/PhoneShell.vue. */
+@media (max-width: 760px) {
+  html,
+  body,
+  #app {
+    height: auto;
+    min-height: 100%;
+  }
+
+  body {
+    overflow: visible;
+    background: var(--tp-surface);
+  }
+
+  /* iOS zooms into any field with text under 16px when it gets focus. */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .tp-scroll {
+    overflow: visible;
+    mask-image: none;
+  }
+
+  /* A wide table keeps a readable width and scrolls sideways inside its own box. */
+  .tp-table-box {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

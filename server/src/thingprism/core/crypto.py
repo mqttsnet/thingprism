@@ -1,4 +1,5 @@
-"""Envelope encryption for credentials stored in the database (model and search API keys).
+"""Envelope encryption for credentials stored in the database: API keys, proxy and mail passwords,
+secrets of one-time codes.
 
 Every value gets its own random 256-bit data key and is sealed with AES-GCM. The data key is
 wrapped, also with AES-GCM, by a key-encryption key derived from ``THINGPRISM_SECRET_KEY`` with

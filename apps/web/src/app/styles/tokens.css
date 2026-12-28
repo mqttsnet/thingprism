@@ -1,0 +1,57 @@
+/* Sizes and motion. Colours are in ../theme.ts, because they change with the theme. */
+:root {
+  /* Corners, from the smallest to the largest. --tp-corner (设置 → 外观) flattens them all. */
+  --tp-corner: 1;
+  --tp-radius-xs: calc(3px * var(--tp-corner));
+  --tp-radius-s: calc(7px * var(--tp-corner));
+  --tp-radius-m: calc(9px * var(--tp-corner));
+  --tp-radius: calc(11px * var(--tp-corner));
+  --tp-radius-card: calc(14px * var(--tp-corner));
+  --tp-radius-l: calc(17px * var(--tp-corner));
+  --tp-radius-sheet: calc(20px * var(--tp-corner));
+
+  /* How close rows stand, and the icon squares in them. */
+  --tp-row-gap: 10px;
+  --tp-tile: 34px;
+
+  /* The rail: its width, and the height of an entry. */
+  --tp-rail: 76px;
+  --tp-rail-item: 52px;
+  --tp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* A critically damped spring (no overshoot) for everything that opens, moves or grows, and one with
+     a little bounce for things that were thrown. `linear()` keeps them interruptible CSS transitions. */
+  --tp-spring: linear(
+    0, 0.043, 0.139, 0.256, 0.374, 0.484, 0.581, 0.664, 0.733, 0.79, 0.836, 0.872, 0.901, 0.924, 0.942, 0.955, 0.966,
+    0.974, 0.98, 0.985, 0.989, 0.992, 0.994, 0.995, 0.996, 0.997, 1
+  );
+  --tp-spring-time: 0.49s;
+  --tp-fling: linear(
+    0, 0.041, 0.139, 0.263, 0.393, 0.518, 0.629, 0.723, 0.801, 0.863, 0.91, 0.945, 0.97, 0.988, 0.999, 1.006, 1.009,
+    1.011, 1.011, 1.01, 1.009, 1.007, 1.006, 1.005, 1.004, 1.003, 1
+  );
+  --tp-fling-time: 0.42s;
+
+  /* Layers, bottom to top. */
+  --tp-z-drawer: 12;
+  --tp-z-popover: 30;
+  --tp-z-sheet: 40;
+  --tp-z-menu: 55;
+  --tp-z-toast: 60;
+  --tp-z-notice: 65;
+}
+
+[data-density='tight'] {
+  --tp-row-gap: 5px;
+  --tp-tile: 30px;
+}
+
+[data-rail='wide'] {
+  --tp-rail: 152px;
+  --tp-rail-item: 40px;
+}
+
+[data-rail='slim'] {
+  --tp-rail: 50px;
+  --tp-rail-item: 42px;
+}

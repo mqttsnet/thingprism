@@ -1,83 +1,127 @@
 import { currentShell, invokeDesktop } from './platform'
 
 /**
- * System notifications (macOS Notification Center, Windows toasts, Linux desktop notifications)
- * and the app badge, the same way in every shell:
+ * System notifications (macOS Notification Center, Windows notifications, Linux desktop notifications)
+ * and the number on the app's icon, the same way in every shell:
  *
  * - browser: the Web Notifications API. Browsers offer it only on HTTPS or localhost, and ask once.
- * - desktop: `tauri-plugin-notification` replaces `window.Notification` with one that posts through
- *   the operating system, so the same calls work. It asks nothing in the app: the user manages it in
- *   the system settings. The badge goes on the Dock or taskbar icon.
- * - phones (later): local notifications in the foreground, push in the background.
+ * - desktop: the shell's own commands (apps/desktop/src-tauri/src/notices/), which use the current API of
+ *   each system. The event `thingprism:notice` says that something was clicked; the shell keeps what it
+ *   was until the page takes it.
+ * - phones: none yet.
  */
 export type SystemNotificationSupport = 'supported' | 'insecure' | 'unsupported'
-export type SystemNotificationPermission = 'granted' | 'denied' | 'default'
+/** `refused`: the system lets this copy of the app send none at all, whatever the user allows. */
+export type SystemNotificationPermission = 'granted' | 'denied' | 'default' | 'refused'
 
 export interface SystemNotice {
+  /** One with the same id replaces the other. */
+  id: string
   title: string
   body?: string
-  /** Notices with the same tag replace each other (in browsers), so two open tabs show one. */
-  tag?: string
-  /** Browsers only; the desktop app comes to the front when its notification is clicked. */
-  onClick?: () => void
+  sound?: boolean
+  /** Where a click leads, for a click after the app was started again. */
+  link?: string
 }
+
+/** What was clicked. */
+export interface NoticeClick {
+  id: string
+  link: string
+}
+type ClickHandler = (click: NoticeClick) => void
+
+const CLICKED = 'thingprism:notice'
+const handlers = new Set<ClickHandler>()
+const shown = new Map<string, Notification>()
 
 function api(): typeof Notification | undefined {
   return (globalThis as { Notification?: typeof Notification }).Notification
 }
 
+const inDesktop = () => currentShell() === 'desktop'
+const known = (value: unknown): SystemNotificationPermission =>
+  value === 'granted' || value === 'denied' || value === 'refused' ? value : 'default'
+
 function support(): SystemNotificationSupport {
-  // The phone apps have no system notifications yet (push is a later step).
+  if (inDesktop()) return 'supported'
   if (!api() || currentShell() === 'mobile') return 'unsupported'
-  if (currentShell() === 'desktop') return 'supported'
   return globalThis.isSecureContext ? 'supported' : 'insecure'
 }
 
-function permission(): SystemNotificationPermission {
-  const value = support() === 'supported' ? api()?.permission : undefined
-  return value === 'granted' || value === 'denied' ? value : 'default'
+/** What the system says now; the user may have changed it in its settings. */
+async function permission(): Promise<SystemNotificationPermission> {
+  if (support() !== 'supported') return 'default'
+  return inDesktop() ? known(await invokeDesktop('notice_permission').catch(() => undefined)) : known(api()?.permission)
 }
 
-/** Ask for permission (a browser prompt; the desktop app answers by itself). */
+/** Have the system ask the user. It does so once; afterwards only its settings change anything. */
 async function request(): Promise<SystemNotificationPermission> {
-  const notification = api()
-  if (!notification || support() !== 'supported') return 'default'
+  if (support() !== 'supported') return 'default'
   try {
-    const result = await notification.requestPermission()
-    return result === 'granted' || result === 'denied' ? result : 'default'
+    return known(await (inDesktop() ? invokeDesktop('notice_request') : api()!.requestPermission()))
   } catch {
-    // An older desktop app that does not allow notifications yet refuses the call.
     return 'default'
   }
 }
 
-/** Show a notice now. Returns whether it went out. */
-function show(notice: SystemNotice): boolean {
-  const Notice = api()
-  if (!Notice || permission() !== 'granted') return false
-  const desktop = currentShell() === 'desktop'
+/** Show one now. Returns whether the system took it. */
+async function show(notice: SystemNotice): Promise<boolean> {
+  if ((await permission()) !== 'granted') return false
+  const { id, title, body = '', sound = false, link = '' } = notice
   try {
-    const shown = new Notice(notice.title, {
-      body: notice.body,
-      ...(desktop ? {} : { tag: notice.tag, icon: '/favicon.svg' }),
-    })
-    if (!desktop && notice.onClick) {
-      shown.onclick = () => {
-        globalThis.focus()
-        notice.onClick?.()
-        shown.close()
-      }
+    if (inDesktop()) {
+      await invokeDesktop('notice_show', { notice: { id, title, body, sound, link } })
+      return true
     }
+    const one = new (api()!)(title, { body, tag: id, icon: '/favicon.svg', silent: !sound })
+    one.onclick = () => {
+      globalThis.focus()
+      close([id])
+      for (const handler of handlers) handler({ id, link })
+    }
+    one.onclose = () => shown.delete(id)
+    shown.set(id, one)
     return true
   } catch {
     return false
   }
 }
 
+/** Take back what needs nobody any more. */
+function close(ids: readonly string[]): void {
+  if (!ids.length) return
+  if (inDesktop()) void invokeDesktop('notice_close', { ids }).catch(() => undefined)
+  for (const id of ids) {
+    shown.get(id)?.close()
+    shown.delete(id)
+  }
+}
+
+/** Be told of clicks, also of the one that started the desktop app. */
+function onClick(handler: ClickHandler): () => void {
+  handlers.add(handler)
+  if (!inDesktop()) return () => handlers.delete(handler)
+  const take = () =>
+    void invokeDesktop('notice_clicked').then(
+      (click) => click && handler(click as NoticeClick),
+      () => undefined,
+    )
+  globalThis.addEventListener(CLICKED, take)
+  take()
+  return () => {
+    handlers.delete(handler)
+    globalThis.removeEventListener(CLICKED, take)
+  }
+}
+
+/** The system's own page for this app's notifications. Only the desktop app can open it. */
+const openSettings = () => invokeDesktop('notice_settings')
+
 /** The number on the Dock or taskbar icon (desktop app; installed web app); 0 clears it. */
 async function setBadge(count: number): Promise<void> {
   try {
-    if (currentShell() === 'desktop') {
+    if (inDesktop()) {
       await invokeDesktop('plugin:window|set_badge_count', { label: 'main', value: count > 0 ? count : undefined })
       return
     }
@@ -92,4 +136,4 @@ async function setBadge(count: number): Promise<void> {
   }
 }
 
-export const systemNotifications = { support, permission, request, show, setBadge }
+export const systemNotifications = { support, permission, request, show, close, onClick, openSettings, setBadge }

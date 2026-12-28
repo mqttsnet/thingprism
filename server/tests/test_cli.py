@@ -1,6 +1,5 @@
 import io
 import os
-import re
 import socket
 import subprocess
 import sys
@@ -11,8 +10,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import uvicorn
 
 from thingprism import cli
+from thingprism.core.config import Settings
 
 
 def _free_port() -> int:
@@ -88,17 +89,6 @@ def test_a_shutdown_that_hangs_after_the_parent_is_gone_ends_the_process(
     assert "stdin-lifeline" in text or "most recent call first" in text
 
 
-def test_the_image_installs_the_browser_for_the_locked_playwright() -> None:
-    """deploy/docker/Dockerfile installs Chromium for one Playwright version; the server's own
-    Playwright (server/uv.lock) must be the same, or it would look for another browser build."""
-    root = Path(__file__).resolve().parents[2]
-    dockerfile = (root / "deploy" / "docker" / "Dockerfile").read_text()
-    pinned = re.search(r"^ARG PLAYWRIGHT_VERSION=(\S+)$", dockerfile, re.MULTILINE)
-    locked = re.search(r'name = "playwright"\nversion = "([^"]+)"', (root / "server" / "uv.lock").read_text())
-    assert pinned and locked
-    assert pinned.group(1) == locked.group(1)
-
-
 NO_TIME_ZONES = """
 import sys, zoneinfo
 zoneinfo.reset_tzpath(to=[])
@@ -113,34 +103,29 @@ import thingprism.app
 """
 
 
+def test_the_app_knows_where_it_really_listens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The desktop app names the port on the command line. The server read its settings again and took 8736
+    for its own: the gateway gave other programs an address where nobody was."""
+    seen: list[tuple[str, int]] = []
+
+    def run(server: uvicorn.Server) -> None:
+        settings = Settings()  # as ``create_app`` does
+        seen.append((settings.host, settings.port))
+        server.started = True
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    monkeypatch.setenv("THINGPRISM_DATA_DIR", str(tmp_path))
+    for name, before in (("THINGPRISM_HOST", "0.0.0.0"), ("THINGPRISM_PORT", "8736")):  # noqa: S104
+        monkeypatch.setenv(name, before)
+    cli.main(["all", "--host", "127.0.0.1", "--port", "18736"])
+    cli.main(["all"])
+    assert seen == [("127.0.0.1", 18736)] * 2
+
+
 def test_the_server_starts_without_a_time_zone_database() -> None:
     """Nothing imported at startup may build a ZoneInfo: with neither the system's time-zone database
     nor tzdata reachable (a broken desktop bundle), the server must still start."""
     result = subprocess.run(  # noqa: S603 - our own interpreter and script
         [sys.executable, "-c", NO_TIME_ZONES], capture_output=True, text=True, timeout=120, check=False
-    )
-    assert result.returncode == 0, result.stderr[-2000:]
-
-
-ONLY_TZDATA = """
-import uuid, zoneinfo
-from datetime import UTC, datetime
-zoneinfo.reset_tzpath(to=[])
-from thingprism.modules.agent.schemas import Repeat, ScheduleIn, TaskCreate
-from thingprism.modules.agent.service import next_run
-TaskCreate(goal="周报", timezone="Asia/Shanghai", request_id=uuid.uuid4())
-ScheduleIn(name="早报", goal="写早报", timezone="America/New_York")
-after = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
-at = next_run(Repeat.DAILY, 0, "09:00", "America/New_York", after)
-assert at == datetime(2026, 7, 1, 13, 0, tzinfo=UTC), at  # 09:00 EDT, not 09:00 UTC
-"""
-
-
-def test_time_zones_work_without_the_systems_database() -> None:
-    """tzdata is a dependency of the server, so AI tasks and schedules take any time zone even where the
-    system has no time-zone database (Windows, the desktop build, slim Linux), instead of refusing it
-    or quietly running on UTC."""
-    result = subprocess.run(  # noqa: S603 - our own interpreter and script
-        [sys.executable, "-c", ONLY_TZDATA], capture_output=True, text=True, timeout=120, check=False
     )
     assert result.returncode == 0, result.stderr[-2000:]

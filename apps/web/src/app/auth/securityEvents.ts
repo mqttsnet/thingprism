@@ -1,112 +1,84 @@
 import type { Schemas } from '@/shared/api/client'
+import { hasText, listText, t } from '@/shared/i18n/text'
 import { describeUserAgent } from '@/shared/lib/userAgent'
-
-import { PLATFORM_ROLE_LABELS, type PlatformRole } from '../navigation'
-import { FEATURE_LABELS, type Feature } from '../workspaceFeatures'
 
 import { PROVIDER_NAMES, type OAuthProvider } from './oauth'
 
 export type SecurityEvent = Schemas['SecurityEventOut']
-
-const METHODS: Record<string, string> = {
-  password: '密码',
-  google: 'Google',
-  github: 'GitHub',
-  setup: '首次初始化',
-  register: '注册',
-  email_code: '邮箱验证码',
-  form: '注册表单（未验证邮箱）',
-  invitation: '邀请链接',
-}
-const FACTORS: Record<string, string> = { totp: '验证器', recovery: '恢复码' }
-const REASONS: Record<string, string> = {
-  wrong_password: '密码不正确',
-  unknown_email: '邮箱未注册',
-  disabled: '用户已停用',
-  pending: '账号等待审核',
-}
-const MODES: Record<string, string> = { closed: '不开放注册', invite: '凭注册链接注册', open: '开放注册' }
-const STATUSES: Record<string, string> = { active: '启用', disabled: '停用' }
+type Details = Record<string, unknown>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
-const method = (value: unknown) => METHODS[text(value)] ?? text(value)
-const provider = (value: unknown) => PROVIDER_NAMES[text(value) as OAuthProvider] ?? text(value)
-const role = (value: unknown) => PLATFORM_ROLE_LABELS[text(value) as PlatformRole] ?? text(value)
-const cli = (d: Record<string, unknown>) => (d.cli ? '在服务器命令行操作' : '')
-const limit = (value: unknown, unit: string) => (typeof value === 'number' ? `${value} ${unit}` : '不限')
-/** 「内容创作、AI 助手与任务；成员 3 人，平台账号不限」 */
-function plan(d: Record<string, unknown>): string {
-  const features = Array.isArray(d.features) ? (d.features as Feature[]).map((f) => FEATURE_LABELS[f] ?? f) : []
-  return `${features.join('、') || '不开通任何功能'}；成员 ${limit(d.max_members, '人')}，平台账号 ${limit(d.max_accounts, '个')}`
+/** The word for a value the server knows by a code; the code itself when it is a new one. */
+const word = (group: string, value: unknown) => {
+  const key = `securityEvent.${group}.${text(value)}`
+  return hasText(key) ? t(key) : text(value)
 }
-const signedOut = (value: unknown) => (typeof value === 'number' && value > 0 ? `其他 ${value} 台设备已退出登录` : '')
+const say = (key: string, params = {}) => t(`securityEvent.${key}`, params)
+const provider = (d: Details) => `${PROVIDER_NAMES[text(d.provider) as OAuthProvider] ?? text(d.provider)} ${text(d.label)}`.trim()
+const becomes = (d: Details) => say('becomes', { role: t(`platformRoles.${text(d.platform_role)}`) })
+const commandLine = (d: Details) => d.cli && say('commandLine')
+const othersOut = (d: Details) => typeof d.signed_out === 'number' && d.signed_out > 0 && say('othersOut', { count: d.signed_out })
+const quoted = (value: unknown) => text(value) && say('quoted', { name: text(value) })
 
-/** One line about what a security-log entry means, beyond its action label. */
+/** What a workspace may do: 「账号与工作，成员 3 人，账号不限」. */
+function plan(d: Details): string[] {
+  const features = Array.isArray(d.features) ? (d.features as string[]).map((f) => t(`features.${f}`)) : []
+  return [
+    listText(features) || say('noFeatures'),
+    typeof d.max_members === 'number' ? say('members', { count: d.max_members }) : say('membersFree'),
+    typeof d.max_accounts === 'number' ? say('accounts', { count: d.max_accounts }) : say('accountsFree'),
+  ]
+}
+
+function registration(d: Details): (string | false)[] {
+  const domains = Array.isArray(d.domains) ? (d.domains as string[]) : []
+  return [
+    word('mode', d.mode),
+    d.mode !== 'closed' && d.email_verification === false && say('noVerification'),
+    d.mode === 'open' && !!d.approval_required && say('needsApproval'),
+    domains.length > 0 && say('onlyDomains', { domains: listText(domains.map((x) => `@${x}`)) }),
+  ]
+}
+
+/** What each kind of entry says beyond its name, piece by piece. */
+const PIECES: Record<string, (d: Details) => unknown[]> = {
+  'auth.login': (d) => [word('method', d.method), d.mfa !== 'none' && word('factor', d.mfa)],
+  'auth.login_failed': (d) => [word('reason', d.reason)],
+  'auth.recovery_code_used': (d) => [say('codesLeft', { count: Number(d.left) })],
+  'auth.password_changed': (d) => [othersOut(d)],
+  'auth.password_chosen': (d) => [othersOut(d)],
+  'auth.mfa_enabled': (d) => [othersOut(d)],
+  'auth.session_revoked': (d) => [
+    d.others ? say('signedOutOthers', { count: Number(d.count) }) : say('signedOut', { device: describeUserAgent(text(d.user_agent)) }),
+  ],
+  'auth.identity_linked': (d) => [provider(d), d.matched_email && say('sameEmail')],
+  'auth.identity_unlinked': (d) => [provider(d)],
+  'auth.registered': (d) => [word('method', d.method), d.link_id && say('byLink'), d.pending && say('waits')],
+  'admin.user_created': (d) => [d.platform_role && d.platform_role !== 'user' && becomes(d)],
+  'admin.user_updated': (d) => [
+    d.status && word('status', d.status),
+    d.platform_role && becomes(d),
+    text(d.display_name) && say('renamed', { name: text(d.display_name) }),
+    commandLine(d),
+  ],
+  'admin.password_reset': (d) => [d.status === 'active' && say('alsoEnabled'), commandLine(d)],
+  'admin.registration_changed': registration,
+  'admin.signup_link_created': (d) => [
+    quoted(d.note),
+    typeof d.max_uses === 'number' ? say('upTo', { count: d.max_uses }) : say('anyNumber'),
+    typeof d.days === 'number' ? say('forDays', { count: d.days }) : say('forever'),
+  ],
+  'admin.signup_link_revoked': (d) => [quoted(d.note), say('joined', { count: Number(d.used_count ?? 0) })],
+  'admin.workspace_created': (d) => [quoted(d.name)],
+  'admin.workspace_plan_changed': (d) => [quoted(d.name), ...plan(d)],
+  'admin.workspace_defaults_changed': plan,
+  'admin.mfa_reset': (d) => [commandLine(d)],
+}
+
+/** One line about what an entry of the security log means, beyond its name. */
 export function securityDetails(event: Pick<SecurityEvent, 'action' | 'details'>): string {
-  const d = event.details as Record<string, unknown>
-  switch (event.action) {
-    case 'auth.login': {
-      const factor = FACTORS[text(d.mfa)]
-      return [`通过${method(d.method)}`, factor ? `两步验证用了${factor}` : ''].filter(Boolean).join('，')
-    }
-    case 'auth.login_failed':
-      return REASONS[text(d.reason)] ?? ''
-    case 'auth.recovery_code_used':
-      return `还剩 ${String(d.left)} 个恢复码`
-    case 'auth.password_changed':
-    case 'auth.mfa_enabled':
-      return signedOut(d.signed_out)
-    case 'auth.session_revoked':
-      return d.others ? `退出了其他 ${String(d.count)} 台设备` : `退出了 ${describeUserAgent(text(d.user_agent))}`
-    case 'auth.identity_linked':
-      return `${provider(d.provider)} ${text(d.label)}${d.matched_email ? '（邮箱相同，登录时自动绑定）' : ''}`
-    case 'auth.identity_unlinked':
-      return `${provider(d.provider)} ${text(d.label)}`
-    case 'auth.registered':
-      return [`通过${method(d.method)}`, d.link_id ? '用了注册链接' : '', d.pending ? '等待审核' : ''].filter(Boolean).join('，')
-    case 'admin.user_created':
-      return d.platform_role && d.platform_role !== 'user' ? `设为${role(d.platform_role)}` : ''
-    case 'admin.user_updated': {
-      const parts: string[] = []
-      if (typeof d.status === 'string') parts.push(STATUSES[d.status] ?? d.status)
-      if (typeof d.platform_role === 'string') parts.push(`设为${role(d.platform_role)}`)
-      if (typeof d.display_name === 'string') parts.push(`改名为「${d.display_name}」`)
-      return [...parts, cli(d)].filter(Boolean).join('，')
-    }
-    case 'admin.password_reset':
-      return [d.status === 'active' ? '同时启用了账号' : '', cli(d)].filter(Boolean).join('，')
-    case 'admin.registration_changed': {
-      const domains = Array.isArray(d.domains) ? (d.domains as string[]) : []
-      return [
-        MODES[text(d.mode)] ?? text(d.mode),
-        d.mode !== 'closed' && d.email_verification === false ? '不验证邮箱' : '',
-        d.mode === 'open' && d.approval_required ? '需要审核' : '',
-        domains.length ? `限 ${domains.map((x) => `@${x}`).join('、')}` : '',
-      ]
-        .filter(Boolean)
-        .join('，')
-    }
-    case 'admin.signup_link_created':
-      return [
-        text(d.note) ? `「${text(d.note)}」` : '',
-        typeof d.max_uses === 'number' ? `限 ${d.max_uses} 人` : '人数不限',
-        typeof d.days === 'number' ? `${d.days} 天有效` : '长期有效',
-      ]
-        .filter(Boolean)
-        .join('，')
-    case 'admin.signup_link_revoked':
-      return [text(d.note) ? `「${text(d.note)}」` : '', `已注册 ${String(d.used_count ?? 0)} 人`].filter(Boolean).join('，')
-    case 'admin.workspace_created':
-      return `「${text(d.name)}」`
-    case 'admin.workspace_plan_changed':
-      return `「${text(d.name)}」：${plan(d)}`
-    case 'admin.workspace_defaults_changed':
-      return plan(d)
-    case 'admin.mfa_reset':
-      return cli(d)
-    default:
-      return ''
-  }
+  const pieces = PIECES[event.action]?.(event.details as Details) ?? []
+  return pieces.filter(Boolean).join(' · ')
 }
 
 /** Where an entry came from: 「Chrome · macOS · 203.0.113.5」. */

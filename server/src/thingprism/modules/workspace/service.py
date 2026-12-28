@@ -5,7 +5,7 @@ every query in other modules filters by ``ctx.workspace_id`` (rule R6).
 """
 
 import uuid
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
@@ -14,23 +14,27 @@ from fastapi import Depends, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import DB, utcnow
+from thingprism.core import signed_in
+from thingprism.core.db import DB, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, Forbidden, NotFound
+from thingprism.core.live_rows import follow
+from thingprism.core.reasons import reason
 from thingprism.core.security import new_token, token_digest, tokens_match
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
+    Language,
     NewUser,
     PlatformRole,
     RegistrationMode,
     RegistrationSettings,
     UserOut,
 )
+from thingprism.modules.sharing.schemas import ShareRef
 
 from . import permissions
 from .models import Invitation, Membership, Workspace, WorkspaceDefaults
 from .schemas import (
-    FEATURE_LABELS,
     ROLE_LABELS,
     ROLE_RANK,
     AdminWorkspace,
@@ -41,6 +45,7 @@ from .schemas import (
     InvitationCreated,
     InvitationInfo,
     InvitationOut,
+    LeftToDo,
     MemberOut,
     Role,
     SetupIn,
@@ -48,8 +53,6 @@ from .schemas import (
     WorkspacePlan,
     ordered_features,
 )
-
-ALL_FEATURES = frozenset(Feature)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +62,7 @@ class WorkspaceContext:
     role: Role
     features: frozenset[Feature]
     """What the workspace may use. Code acting for a member checks it before reaching into a
-    feature's data the route did not already gate (AI tools, for one)."""
+    feature's data the route did not already gate (MCP tools, for one)."""
 
 
 def features_of(workspace: Workspace) -> frozenset[Feature]:
@@ -70,7 +73,7 @@ def context(session: Session, workspace_id: uuid.UUID, user: UserOut, role: Role
     """Act in a workspace as ``user`` with ``role`` (background work that already checked both)."""
     workspace = session.get(Workspace, workspace_id)
     if workspace is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return WorkspaceContext(workspace_id=workspace_id, user=user, role=role, features=features_of(workspace))
 
 
@@ -85,7 +88,7 @@ def run_setup(
     """Create the first super admin and the default workspace (every feature, no limits), and set who
     else may sign up. Only allowed while no user exists."""
     if identity.has_users(session):
-        raise Forbidden("工作台已完成初始化", code="setup_done")
+        raise Forbidden("ThingPrism 已经设置过了", code="setup_done")
     if not expected_token or not tokens_match(expected_token, data.setup_token):
         raise Forbidden("初始化令牌不正确", code="invalid_setup_token")
     user = identity.create_user(
@@ -106,6 +109,17 @@ def run_setup(
                 domains=[],
             ),
         )
+    return user
+
+
+def owner_of_this_computer(session: Session, display_name: str, language: Language) -> UserOut | None:
+    """Whom the desktop app lets in by itself: the one user of this installation, made with a workspace at the
+    first start. ``None``: there are several people, or the app shall ask (``User.app_asks``)."""
+    if identity.has_users(session):
+        return identity.let_in_by_the_app(session)
+    user = identity.create_owner_without_password(session, display_name, language)
+    create_workspace(session, user, None, plan=WorkspacePlan(features=list(Feature)))
+    identity.record_signup(session, user, "setup")
     return user
 
 
@@ -161,37 +175,16 @@ def workspace_ids(session: Session) -> list[uuid.UUID]:
     return list(session.scalars(select(Workspace.id).order_by(Workspace.created_at)).all())
 
 
-def acting_context(
-    session: Session, workspace_id: uuid.UUID | None = None, email: str | None = None
-) -> WorkspaceContext:
-    """For command-line tools: act in a workspace (the only one, unless named) as one of its
-    members — an owner, unless ``email`` names someone else."""
-    if workspace_id is None:
-        ids = workspace_ids(session)
-        if not ids:
-            raise NotFound("还没有工作区：先打开网页完成初始化", code="workspace_not_found")
-        if len(ids) > 1:
-            raise AppError(
-                "这台服务上有多个工作区，请用 --workspace 指定一个：" + "、".join(str(i) for i in ids),
-                code="workspace_ambiguous",
-            )
-        workspace_id = ids[0]
-    elif session.get(Workspace, workspace_id) is None:
-        raise NotFound("工作区不存在", code="workspace_not_found")
-    query = select(Membership).where(Membership.workspace_id == workspace_id)
-    if email:
-        user_id = identity.user_id_by_email(session, email)
-        membership = session.scalar(query.where(Membership.user_id == user_id)) if user_id else None
-        if membership is None:
-            raise NotFound(f"{email} 不是这个工作区的成员", code="member_not_found")
-    else:
-        membership = session.scalar(
-            query.where(Membership.role == Role.OWNER).order_by(Membership.created_at).limit(1)
-        )
-        if membership is None:  # pragma: no cover - every workspace keeps an owner
-            raise NotFound("工作区没有所有者", code="member_not_found")
-    user = identity.users_by_id(session, [membership.user_id])[membership.user_id]
-    return context(session, workspace_id, user, membership.role)
+def member_context(
+    session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None
+) -> WorkspaceContext | None:
+    """Act for a member with the role they have now (finishing what they started earlier); ``None``
+    when they are no longer a member."""
+    role = role_of(session, workspace_id, user_id) if user_id is not None else None
+    if user_id is None or role is None:
+        return None
+    user = identity.users_by_id(session, [user_id]).get(user_id)
+    return context(session, workspace_id, user, role) if user is not None else None
 
 
 def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
@@ -201,7 +194,7 @@ def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
 def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return _workspace_out(workspace, ctx.role)
 
 
@@ -213,7 +206,7 @@ def _membership_of(session: Session, workspace_id: uuid.UUID, user: UserOut) -> 
     ).first()
     # Non-members get 404 so workspace IDs cannot be probed.
     if row is None:
-        raise NotFound("工作区不存在")
+        raise NotFound("工作区不存在", code="workspace_not_found")
     return row[0], row[1]
 
 
@@ -224,10 +217,13 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
         workspace_id: uuid.UUID,
         user: identity.CurrentUser,
         session: DB,
+        request: Request,
     ) -> WorkspaceContext:
+        checked = signed_in.now()
         workspace, role = _membership_of(session, workspace_id, user)
         if ROLE_RANK[role] < ROLE_RANK[minimum]:
-            raise Forbidden("当前角色无权执行此操作")
+            raise PermissionDenied("你在这个工作区的角色不能做这件事")
+        signed_in.remember(request, (workspace_id, user.id), checked)
         return WorkspaceContext(
             workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
         )
@@ -264,9 +260,7 @@ def require(ctx: WorkspaceContext, key: str) -> None:
     feature = permissions.feature_of(key)
     if feature is not None:
         require_feature(ctx, feature)
-    raise PermissionDenied(
-        f"你在这个工作区的角色不能{permissions.BY_KEY[key].label}", details={"permission": key}
-    )
+    raise PermissionDenied("你在这个工作区的角色不能做这件事", details={"permission": key})
 
 
 def require_permission(key: str) -> Callable[..., WorkspaceContext]:
@@ -285,7 +279,7 @@ def require_permission(key: str) -> Callable[..., WorkspaceContext]:
 def require_feature(ctx: WorkspaceContext, feature: Feature) -> None:
     if feature not in ctx.features:
         raise FeatureDisabled(
-            f"这个工作区没有开通「{FEATURE_LABELS[feature]}」，请联系平台管理员",
+            "这个工作区没有开通这个功能，请联系平台管理员",
             details={"feature": feature.value},
         )
 
@@ -302,7 +296,7 @@ def requires_feature(feature: Feature) -> Callable[..., None]:
         try:
             workspace_id = uuid.UUID(str(raw))
         except ValueError:
-            raise NotFound("工作区不存在") from None
+            raise NotFound("工作区不存在", code="workspace_not_found") from None
         workspace, role = _membership_of(session, workspace_id, user)
         require_feature(
             WorkspaceContext(
@@ -320,7 +314,7 @@ def has_feature(session: Session, workspace_id: uuid.UUID, feature: Feature) -> 
 
 
 def account_limit(session: Session, workspace_id: uuid.UUID) -> int | None:
-    """How many platform accounts the workspace may have; None for no limit."""
+    """How many accounts the workspace may have; None for no limit."""
     return session.scalar(select(Workspace.max_accounts).where(Workspace.id == workspace_id))
 
 
@@ -363,9 +357,16 @@ def list_members(session: Session, ctx: WorkspaceContext) -> list[MemberOut]:
     return sorted(out, key=lambda m: (-ROLE_RANK[m.role], m.joined_at))
 
 
-def _can_manage(ctx: WorkspaceContext, role: Role) -> bool:
-    """Owners manage everyone; admins manage operators, editors and viewers."""
-    return ctx.role == Role.OWNER or ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+def _can_manage(own: Role, role: Role) -> bool:
+    """Owners manage everyone; admins manage members and viewers."""
+    if own == Role.OWNER:
+        return True
+    return own == Role.ADMIN and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+
+
+def hold(session: Session, workspace_id: uuid.UUID) -> None:
+    """Before counting or changing what a workspace has only so much of. See ``core.db.hold_row``."""
+    hold_row(session, Workspace, workspace_id)
 
 
 def _owner_count(session: Session, workspace_id: uuid.UUID) -> int:
@@ -380,7 +381,12 @@ def _owner_count(session: Session, workspace_id: uuid.UUID) -> int:
 
 
 def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> Membership:
-    member = session.get(Membership, (ctx.workspace_id, user_id))
+    """To change it. One change of the members at a time: two owners who take the role from each other would
+    both still count two."""
+    hold(session, ctx.workspace_id)
+    if role_of(session, ctx.workspace_id, ctx.user.id) != ctx.role:
+        raise Conflict.because(reason("changed_meanwhile"))  # somebody has just changed theirs
+    member = session.get(Membership, (ctx.workspace_id, user_id), populate_existing=True)
     if member is None:
         raise NotFound("成员不存在", code="member_not_found")
     return member
@@ -388,15 +394,19 @@ def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> 
 
 def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID, role: Role) -> MemberOut:
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx, member.role) or not _can_manage(ctx, role):
-        raise Forbidden("只有所有者可以设置或修改管理员和所有者", code="role_not_allowed")
+    if not _can_manage(ctx.role, member.role) or not _can_manage(ctx.role, role):
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     before = member.role
     member.role = role
     session.flush()
+    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER] <= ROLE_RANK[before]:
+        for handler in _only_watching:
+            handler(session, ctx.workspace_id, user_id)
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role:
+        signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
         audit.record(
             session,
             ctx,
@@ -409,43 +419,90 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
     return out
 
 
-def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
-    """Remove someone from the workspace. Their account grants go with the membership."""
+JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uuid.UUID | None], None]
+RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
+_joined: list[JoinedHandler] = []
+_removed: list[RemovedHandler] = []
+_only_watching: list[RemovedHandler] = []
+
+
+def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
+    """``handler(session, workspace_id, user_id, shares, inviter_id)`` when somebody accepts an invitation:
+    ``shares`` is what the invitation promised them."""
+    _joined.append(handler)
+    return handler
+
+
+def on_member_removed(handler: RemovedHandler) -> RemovedHandler:
+    """``handler(session, workspace_id, user_id)`` when somebody is removed or leaves, in that transaction:
+    every module takes back what it gave them. It returns what only an admin can still do, somewhere else.
+    When one fails, the member stays: half a removal would be believed to be a whole one. The modules that
+    build on others are asked first."""
+    _removed.insert(0, handler)
+    return handler
+
+
+def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
+    """The same shape, when somebody stays and may only look from now on (``Role.VIEWER``): what they had
+    running or connected has to end, what is theirs stays theirs."""
+    _only_watching.append(handler)
+    return handler
+
+
+def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> list[LeftToDo]:
+    """Remove someone from the workspace. Returns what is left for an admin to do."""
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx, member.role):
-        raise Forbidden("只有所有者可以移出管理员和所有者", code="role_not_allowed")
+    if not _can_manage(ctx.role, member.role):
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
+    return _take_out(session, ctx, member, "member.removed")
+
+
+def leave(session: Session, ctx: WorkspaceContext) -> None:
+    """A member goes by themselves. Everything they were given is taken back in the same way."""
+    _take_out(session, ctx, _membership(session, ctx, ctx.user.id), "member.left")
+
+
+def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, action: str) -> list[LeftToDo]:
+    user_id = member.user_id
     if member.role == Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
-        raise Conflict("工作区至少要有一位所有者", code="last_owner")
+        raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     names = identity.display_names(session, [user_id])
+    left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
+    signed_in.ended(session, [(ctx.workspace_id, user_id)])
     session.flush()
     audit.record(
         session,
         ctx,
-        "member.removed",
+        action,
         target_type="member",
         target_id=user_id,
         target_label=names.get(user_id, ""),
         details={"role": member.role.value},
     )
+    return left
 
 
 # ---------------------------------------------------------------- invitations
 
-INVITE_PATH = "/invite/"
 
-
-def _invitation_status(invitation: Invitation) -> str:
+def _invitation_status(session: Session, invitation: Invitation) -> str:
+    """A link is worth what whoever made it may do now: it ends when they leave, are disabled, or may not
+    invite for this role any more. Otherwise somebody who was removed comes back by a link of their own."""
     if invitation.revoked_at:
         return "revoked"
     if invitation.accepted_at:
         return "accepted"
     if invitation.expires_at <= utcnow():
         return "expired"
-    return "pending"
+    maker = invitation.created_by
+    own = role_of(session, invitation.workspace_id, maker) if maker else None
+    if maker is None or own is None or not _can_manage(own, invitation.role):
+        return "revoked"
+    return "pending" if identity.is_active(session, maker) else "revoked"
 
 
-def _invitation_out(invitation: Invitation, names: dict[uuid.UUID, str]) -> InvitationOut:
+def _invitation_out(session: Session, invitation: Invitation, names: dict[uuid.UUID, str]) -> InvitationOut:
     return InvitationOut(
         id=invitation.id,
         role=invitation.role,
@@ -454,13 +511,13 @@ def _invitation_out(invitation: Invitation, names: dict[uuid.UUID, str]) -> Invi
         created_by_name=names.get(invitation.created_by) if invitation.created_by else None,
         created_at=invitation.created_at,
         expires_at=invitation.expires_at,
-        status=_invitation_status(invitation),
+        status=_invitation_status(session, invitation),
     )
 
 
 def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationCreate) -> InvitationCreated:
-    if not _can_manage(ctx, data.role):
-        raise Forbidden("只有所有者可以邀请管理员和所有者", code="role_not_allowed")
+    if not _can_manage(ctx.role, data.role):
+        raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     token = new_token()
     invitation = Invitation(
         workspace_id=ctx.workspace_id,
@@ -468,6 +525,7 @@ def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationC
         token_digest=token_digest(token),
         email=identity.normalize_email(data.email) if data.email else None,
         note=data.note.strip(),
+        shares=[s.model_dump(mode="json") for s in data.shares],
         created_by=ctx.user.id,
         expires_at=utcnow() + timedelta(days=data.days),
     )
@@ -482,7 +540,7 @@ def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationC
         target_label=invitation.email or invitation.note or ROLE_LABELS[data.role],
         details={"role": data.role.value, "days": data.days},
     )
-    out = _invitation_out(invitation, {ctx.user.id: ctx.user.display_name})
+    out = _invitation_out(session, invitation, {ctx.user.id: ctx.user.display_name})
     return InvitationCreated(**out.model_dump(), token=token)
 
 
@@ -494,14 +552,14 @@ def list_invitations(session: Session, ctx: WorkspaceContext) -> list[Invitation
         .limit(100)
     ).all()
     names = identity.display_names(session, [i.created_by for i in rows])
-    return [_invitation_out(i, names) for i in rows]
+    return [_invitation_out(session, i, names) for i in rows]
 
 
 def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uuid.UUID) -> InvitationOut:
     invitation = session.get(Invitation, invitation_id)
     if invitation is None or invitation.workspace_id != ctx.workspace_id:
         raise NotFound("邀请不存在", code="invitation_not_found")
-    if _invitation_status(invitation) == "pending":
+    if _invitation_status(session, invitation) == "pending":
         invitation.revoked_at = utcnow()
         session.flush()
         audit.record(
@@ -512,13 +570,13 @@ def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uu
             target_id=invitation.id,
             target_label=invitation.email or invitation.note or ROLE_LABELS[invitation.role],
         )
-    return _invitation_out(invitation, identity.display_names(session, [invitation.created_by]))
+    return _invitation_out(session, invitation, identity.display_names(session, [invitation.created_by]))
 
 
 def _by_token(session: Session, token: str) -> Invitation:
     invitation = session.scalar(select(Invitation).where(Invitation.token_digest == token_digest(token)))
     if invitation is None:
-        raise NotFound("邀请链接无效，请向管理员要一个新的链接", code="invitation_not_found")
+        raise NotFound("邀请链接无效，请向管理员要一个新的链接", code="invitation_link_invalid")
     return invitation
 
 
@@ -532,7 +590,7 @@ def invitation_info(session: Session, token: str) -> InvitationInfo:
         inviter_name=names.get(invitation.created_by) if invitation.created_by else None,
         email=invitation.email,
         expires_at=invitation.expires_at,
-        status=_invitation_status(invitation),
+        status=_invitation_status(session, invitation),
     )
 
 
@@ -549,7 +607,9 @@ def accept_invitation(
     Returns the member, the workspace and whether a new account was created (to start a session).
     """
     invitation = _by_token(session, token)
-    status = _invitation_status(invitation)
+    hold(session, invitation.workspace_id)  # for its number of members, and so that a link is used once
+    session.refresh(invitation)
+    status = _invitation_status(session, invitation)
     if status != "pending":
         messages = {
             "accepted": "这个邀请已经被使用过了",
@@ -565,16 +625,18 @@ def accept_invitation(
             raise AppError("请填写邮箱、名字和密码", code="account_required")
         email = identity.normalize_email(data.email)
         if invitation.email and email != invitation.email:
-            raise Forbidden("这个邀请只能用受邀的邮箱注册", code="invitation_email_mismatch")
+            raise Forbidden("这个邀请只能用受邀的邮箱注册", code="invitation_other_email")
         if identity.email_exists(session, email):
-            raise Conflict("这个邮箱已经注册，请先登录再打开邀请链接", code="email_taken")
+            raise Conflict("该邮箱已注册，请直接登录", code="email_taken")
         user = identity.create_user(
             session, NewUser(email=email, display_name=data.display_name, password=data.password)
         )
         created = True
     elif invitation.email and identity.normalize_email(user.email) != invitation.email:
         raise Forbidden(
-            f"这个邀请发给了 {invitation.email}，请用该邮箱登录后再打开", code="invitation_email_mismatch"
+            f"这个邀请发给了 {invitation.email}，请用该邮箱登录后再打开",
+            code="invitation_email_mismatch",
+            params={"email": invitation.email},
         )
     if role_of(session, invitation.workspace_id, user.id) is not None:
         raise Conflict("你已经是这个工作区的成员", code="already_member")
@@ -582,6 +644,9 @@ def accept_invitation(
     invitation.accepted_at = utcnow()
     invitation.accepted_by = user.id
     session.flush()
+    promised = [ShareRef.model_validate(s) for s in invitation.shares]
+    for handler in _joined:
+        handler(session, invitation.workspace_id, user.id, promised, invitation.created_by)
     joined = context(session, invitation.workspace_id, user, invitation.role)
     audit.record(
         session,
@@ -603,7 +668,11 @@ def _check_member_limit(session: Session, workspace_id: uuid.UUID) -> None:
         select(func.count()).select_from(Membership).where(Membership.workspace_id == workspace_id)
     )
     if (count or 0) >= limit:
-        raise Conflict(f"这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员", code="member_limit")
+        raise Conflict(
+            f"这个工作区最多 {limit} 位成员，已经满了。请联系工作区管理员",
+            code="member_limit",
+            params={"limit": limit},
+        )
 
 
 # ---------------------------------------------------------------- platform administration
@@ -728,3 +797,12 @@ def _admin_workspaces(session: Session, rows: Collection[Workspace]) -> list[Adm
         )
         for w in rows
     ]
+
+
+for _table in (Membership, Invitation):
+    follow(
+        _table,
+        "workspace",
+        permission="workspace.read",
+        id=lambda row: row.user_id if isinstance(row, Membership) else row.id,
+    )

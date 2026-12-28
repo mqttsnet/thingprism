@@ -28,17 +28,24 @@ WEIGHT = int(sys.argv[1]) if len(sys.argv) > 1 else 600
 REPO = Path(__file__).resolve().parents[2]
 
 # Palette shared with the web UI theme (apps/web/src/app/theme.ts)
-CORAL = "#FB9678"
-CYAN = "#03C9D7"
+CORAL = "#F47C59"
+CYAN = "#17CBD8"
 INK = "#11142D"
-# Two warm faces and a cyan base: one beam in, a split spectrum out.
-FACETS = (CORAL, "#E5704F", CYAN)
-FACETS_ON_CORAL = ("#FFFFFF", "#FFE2D9", CYAN)
+# Light enters warm and leaves the prism cool: T is the beam going in, P the spectrum coming out.
+T_STOPS = ("#FF8E69", "#C07BE0")
+P_STOPS = ("#9A7DF2", "#12C6D6")
+PRISM_STOPS = ("#FF9E7D", "#A98BF3", "#17CBD8")
 
-# prism in a 128 x 128 box: apex, base-left, base-right, and the inner vertex the faces meet at
-A, B, C = (64.0, 14.0), (10.0, 107.5), (118.0, 107.5)
-P = (71.0, 79.0)
-CORNER = 9.0
+# The two letters in a 93 x 64 box whose left edge is x = 14
+LETTER_T = "M21 0H55a7 7 0 0 1 0 14H45V57a7 7 0 0 1-14 0V14H21a7 7 0 0 1 0-14Z"
+LETTER_P = (
+    "M66 7a7 7 0 0 1 7-7H86.5a20.5 20.5 0 0 1 0 41H80V57a7 7 0 0 1-14 0Z"
+    "M80 14V27H86.5a6.5 6.5 0 0 0 0-13Z"
+)
+LETTERS_CENTRE = 60.5
+STAR = "M0-10Q1.8-1.8 10 0Q1.8 1.8 0 10Q-1.8 1.8-10 0Q-1.8-1.8 0-10Z"
+# Apex, base-right and base-left of the prism in a 128 x 128 box
+PRISM = [(64.0, 8.0), (124.0, 116.0), (4.0, 116.0)]
 
 
 def rounded_polygon(points: list[tuple[float, float]], r: float) -> str:
@@ -57,22 +64,59 @@ def rounded_polygon(points: list[tuple[float, float]], r: float) -> str:
     return " ".join(parts) + "Z"
 
 
-def poly(points) -> str:
-    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in points) + "Z"
-
-
-def mark_group(colors, uid: str, transform: str = "") -> str:
-    left, right, base = colors
-    outline = rounded_polygon([A, C, B], CORNER)
-    t = f' transform="{transform}"' if transform else ""
-    return (
-        f'<g{t}><clipPath id="{uid}"><path d="{outline}"/></clipPath>'
-        f'<g clip-path="url(#{uid})">'
-        f'<path fill="{left}" d="{poly([A, B, P])}"/>'
-        f'<path fill="{right}" d="{poly([A, P, C])}"/>'
-        f'<path fill="{base}" d="{poly([B, C, P])}"/>'
-        f"</g></g>"
+def gradient(uid: str, stops: tuple[str, ...], x1: float, y1: float, x2: float, y2: float) -> str:
+    inner = "".join(
+        f'<stop offset="{i / (len(stops) - 1):g}" stop-color="{c}"/>' for i, c in enumerate(stops)
     )
+    return (
+        f'<linearGradient id="{uid}" gradientUnits="userSpaceOnUse" '
+        f'x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}">{inner}</linearGradient>'
+    )
+
+
+def letters(uid: str, scale: float, top: float) -> str:
+    """The gradient TP, centred on x = 64."""
+    return (
+        f'<g transform="translate({64 - LETTERS_CENTRE * scale:.2f} {top:g}) scale({scale:g})">'
+        f"{gradient(uid + '-t', T_STOPS, 14, 0, 60, 64)}{gradient(uid + '-p', P_STOPS, 66, 0, 107, 64)}"
+        f'<path fill="url(#{uid}-t)" d="{LETTER_T}"/>'
+        f'<path fill="url(#{uid}-p)" fill-rule="evenodd" d="{LETTER_P}"/></g>'
+    )
+
+
+def drawing(uid: str) -> str:
+    """What is on the tile: a faint prism, the gradient TP and a star, in a 128 x 128 box."""
+    return (
+        f"{gradient(uid + '-g', PRISM_STOPS, 14, 8, 114, 116)}"
+        f'<path fill="url(#{uid}-g)" fill-opacity=".13" d="{rounded_polygon(PRISM, 15)}"/>'
+        f"{letters(uid, 0.98, 40)}"
+        f'<path fill="{CYAN}" transform="translate(108 24) scale(.95)" d="{STAR}"/>'
+    )
+
+
+def mark_group(uid: str, transform: str = "", small: bool = False) -> str:
+    """The mark in a 128 x 128 box: a white tile, a faint prism, the gradient TP and a star.
+
+    ``small`` is for 16 to 32 pixels: larger letters and nothing else on the tile.
+    """
+    t = f' transform="{transform}"' if transform else ""
+    tile = (
+        '<rect width="128" height="128" rx="29" fill="#fff"/>'
+        f'<rect x="1" y="1" width="126" height="126" rx="28" fill="none" stroke="{INK}" '
+        'stroke-opacity=".08" stroke-width="2"/>'
+    )
+    if small:
+        return f"<g{t}>{tile}{letters(uid, 1.16, 27)}</g>"
+    return f"<g{t}>{tile}{drawing(uid)}</g>"
+
+
+def tray_template() -> str:
+    """macOS menu bar template: one colour, the system tints it for light and dark menu bars."""
+    body = (
+        f'<g fill="#000" transform="translate({64 - LETTERS_CENTRE * 1.3:.2f} 22) scale(1.3)">'
+        f'<path d="{LETTER_T}"/><path fill-rule="evenodd" d="{LETTER_P}"/></g>'
+    )
+    return svg(128, 128, body, "ThingPrism")
 
 
 def svg(width: float, height: float, body: str, title: str) -> str:
@@ -128,22 +172,15 @@ def wordmark(text: str, split: int, size: float, x0: float, baseline: float, col
 def lockup(dark: bool) -> str:
     size = 96.0
     pad = 6.0
-    mark_scale = 0.98
-    tri_h = (B[1] - A[1]) * mark_scale
-    tri_w = (C[0] - B[0]) * mark_scale
+    mark_size = 104.0
     baseline = 100.0
-    # place the wordmark after the mark, then centre the mark on the cap height
-    gap = 18.0
-    text_x = pad + tri_w + gap
-    colors = ("#FFFFFF", CORAL) if dark else (INK, CORAL)
-    body, (xmin, ymin, xmax, ymax), cap = wordmark("ThingPrism", 5, size, text_x, baseline, colors)
-    cap_centre = baseline - cap / 2
-    mark_top = cap_centre - tri_h / 2
-    tx = pad - B[0] * mark_scale
-    ty = mark_top - A[1] * mark_scale
-    mark = mark_group(FACETS, "tp-lockup-clip", f"translate({tx:.2f} {ty:.2f}) scale({mark_scale})")
+    text_x = pad + mark_size + 24.0
+    colors = ("#FFFFFF", "#FF9E7D") if dark else (INK, CORAL)
+    body, (_, ymin, xmax, ymax), cap = wordmark("ThingPrism", 5, size, text_x, baseline, colors)
+    mark_top = baseline - cap / 2 - mark_size / 2  # centred on the cap height
+    mark = mark_group("tp-lockup", f"translate({pad:g} {mark_top:.2f}) scale({mark_size / 128:g})")
     top = min(ymin, mark_top) - pad
-    bottom = max(ymax, mark_top + tri_h) + pad
+    bottom = max(ymax, mark_top + mark_size) + pad
     width = xmax + pad
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {top:.2f} {width:.2f} {bottom - top:.2f}" '
@@ -155,16 +192,15 @@ def lockup(dark: bool) -> str:
 def app_icon() -> str:
     # Apple icon grid: 824 x 824 rounded square centred on a 1024 canvas; the same file feeds
     # every platform through `tauri icon`.
-    inner = 824
-    s = inner * 0.62 / (C[0] - B[0])
-    tri_h = (B[1] - A[1]) * s
-    tx = 512 - 64 * s
-    ty = 512 - tri_h / 2 - A[1] * s + 18  # optical centre: a triangle looks high when centred
-    body = (
-        f'<rect x="100" y="100" width="{inner}" height="{inner}" rx="185" fill="{CORAL}"/>'
-        + mark_group(FACETS_ON_CORAL, "tp-icon-clip", f"translate({tx:.2f} {ty:.2f}) scale({s:.4f})")
-    )
-    return svg(1024, 1024, body, "ThingPrism")
+    return svg(1024, 1024, mark_group("tp-icon", f"translate(100 100) scale({824 / 128:g})"), "ThingPrism")
+
+
+def phone(uid: str, share: float, background: str = "") -> str:
+    """A 1024 px source for the phone icons: the drawing fills ``share`` of the canvas. The systems cut
+    their own shapes, so there is no tile and no outline."""
+    side = 1024 * share
+    move = f"translate({(1024 - side) / 2:.2f} {(1024 - side) / 2:.2f}) scale({side / 128:.4f})"
+    return svg(1024, 1024, f'{background}<g transform="{move}">{drawing(uid)}</g>', "ThingPrism")
 
 
 def main() -> None:
@@ -172,18 +208,38 @@ def main() -> None:
     images.mkdir(parents=True, exist_ok=True)
     icons = REPO / "apps/desktop/src-tauri/icons"
     icons.mkdir(parents=True, exist_ok=True)
-
-    (images / "logo.svg").write_text(lockup(dark=False))
-    (images / "logo-dark.svg").write_text(lockup(dark=True))
-    (images / "mark.svg").write_text(svg(128, 128, mark_group(FACETS, "tp-mark-clip"), "ThingPrism"))
-    favicon = svg(128, 128, mark_group(FACETS, "tp-favicon-clip"), "ThingPrism")
-    (REPO / "apps/web/public/favicon.svg").write_text(favicon)
-    (REPO / "apps/desktop/splash/mark.svg").write_text(favicon)
     web_brand = REPO / "apps/web/src/assets/brand"
     web_brand.mkdir(parents=True, exist_ok=True)
-    for name in ("logo.svg", "logo-dark.svg", "mark.svg"):
-        (web_brand / name).write_text((images / name).read_text())
+
+    mark = svg(128, 128, mark_group("tp-mark"), "ThingPrism")
+    small = svg(128, 128, mark_group("tp-small", small=True), "ThingPrism")
+    for name, content in (
+        ("logo.svg", lockup(dark=False)),
+        ("logo-dark.svg", lockup(dark=True)),
+        ("mark.svg", mark),
+    ):
+        (images / name).write_text(content)
+        (web_brand / name).write_text(content)
+    (REPO / "apps/web/public/favicon.svg").write_text(small)
+    (REPO / "apps/desktop/splash/mark.svg").write_text(mark)
     (icons / "app-icon.svg").write_text(app_icon())
+    (icons / "tray.svg").write_text(small)
+    (icons / "tray-template.svg").write_text(tray_template())
+
+    # apps/mobile/scripts/icons.sh renders these into both native projects.
+    phones = REPO / "apps/mobile/resources"
+    white = '<rect width="1024" height="1024" fill="#fff"/>'
+    rounded = '<rect x="32" y="32" width="960" height="960" rx="200" fill="#fff"/>'
+    for name, content in (
+        ("icon.svg", phone("tp-ios", 0.86, white)),
+        # Android shows the middle 66 of 108 units at least; the prism's corners must stay inside.
+        ("icon-foreground.svg", phone("tp-fg", 0.54)),
+        ("icon-legacy.svg", phone("tp-legacy", 0.80, rounded)),
+        ("icon-round.svg", phone("tp-round", 0.70, '<circle cx="512" cy="512" r="512" fill="#fff"/>')),
+        ("splash-logo.svg", svg(1024, 1024, mark_group("tp-splash", "scale(8)"), "ThingPrism")),
+    ):
+        (phones / name).write_text(content)
+    (REPO / "apps/mobile/www/logo.svg").write_text(mark)
     print("written")
 
 

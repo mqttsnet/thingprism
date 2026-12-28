@@ -1,5 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 
+import { reasonText } from '../i18n/reasons'
+import { t } from '../i18n/text'
 import type { components, paths } from './generated/schema'
 import { serverMiddleware } from './server'
 
@@ -9,13 +11,25 @@ export const CSRF_COOKIE = 'tp_csrf'
 export const CSRF_HEADER = 'X-CSRF-Token'
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
-/** Error shape returned by every API endpoint: `{ error: { code, message, details } }`. */
+interface ErrorBody {
+  code?: string
+  message?: string
+  details?: unknown
+  trace_id?: string | null
+  params?: Record<string, unknown> | null
+}
+
+/** Error shape returned by every API endpoint: `{ error: { code, message, details, params, trace_id } }`. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    /** The log of what was tried, when the server kept one. */
+    readonly traceId?: string,
+    /** Values for the words of `code` in the interface language. */
+    readonly params?: Record<string, unknown>,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -41,14 +55,15 @@ export const csrfMiddleware: Middleware = {
   },
 }
 
-/** The server's message for a failed request, or `fallback` for anything else (network, bugs). */
+/** Why a request failed, in the reader's language, or `fallback` for anything else (network, bugs). */
 export function errorText(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback
+  return error instanceof ApiError ? reasonText({ code: error.code, text: error.message, params: error.params }) : fallback
 }
 
 export function toApiError(status: number, body: unknown): ApiError {
-  const error = (body as { error?: { code?: string; message?: string; details?: unknown } } | undefined)?.error
-  return new ApiError(status, error?.code ?? 'http_error', error?.message ?? `请求失败（${status}）`, error?.details)
+  const error = (body as { error?: ErrorBody } | undefined)?.error
+  const message = error?.message ?? t('common.requestFailed', { status })
+  return new ApiError(status, error?.code ?? 'http_error', message, error?.details, error?.trace_id ?? undefined, error?.params ?? undefined)
 }
 
 export const api = createClient<paths>({ baseUrl: '/', credentials: 'same-origin' })

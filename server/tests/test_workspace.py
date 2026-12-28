@@ -1,7 +1,7 @@
 import uuid
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from thingprism.core.errors import Forbidden, NotFound
@@ -36,14 +36,17 @@ def test_non_member_gets_not_found(app: FastAPI, client: TestClient, owner: dict
     assert response.status_code == 404
 
 
+def _request() -> Request:
+    return Request({"type": "http", "headers": []})
+
+
 @pytest.mark.parametrize(
     ("role", "minimum", "allowed"),
     [
         (Role.VIEWER, Role.VIEWER, True),
-        (Role.VIEWER, Role.EDITOR, False),
-        (Role.EDITOR, Role.OPERATOR, False),
-        (Role.OPERATOR, Role.EDITOR, True),
-        (Role.ADMIN, Role.OPERATOR, True),
+        (Role.VIEWER, Role.MEMBER, False),
+        (Role.MEMBER, Role.MEMBER, True),
+        (Role.ADMIN, Role.MEMBER, True),
         (Role.ADMIN, Role.OWNER, False),
     ],
 )
@@ -60,13 +63,18 @@ def test_role_ranking(
 
     with app.state.session_factory() as session:
         if allowed:
-            assert check(workspace_id=workspace_id, user=member, session=session).role == role
+            assert (
+                check(workspace_id=workspace_id, user=member, session=session, request=_request()).role
+                == role
+            )
         else:
             with pytest.raises(Forbidden):
-                check(workspace_id=workspace_id, user=member, session=session)
+                check(workspace_id=workspace_id, user=member, session=session, request=_request())
 
 
 def test_unknown_workspace_is_not_found(app: FastAPI, owner: dict[str, str]) -> None:
     check = service.require_role(Role.VIEWER)
     with app.state.session_factory() as session, pytest.raises(NotFound):
-        check(workspace_id=uuid.uuid4(), user=UserOut.model_validate(owner), session=session)
+        check(
+            workspace_id=uuid.uuid4(), user=UserOut.model_validate(owner), session=session, request=_request()
+        )

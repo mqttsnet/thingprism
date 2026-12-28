@@ -1,0 +1,44 @@
+/*
+ * What people asked their system or this app for (app/look sets both attributes). Less motion keeps
+ * fades and colours and drops everything that moves; no glass makes it solid; more contrast draws the
+ * edges of surfaces.
+ */
+[data-motion='less'] *,
+[data-motion='less'] *::before,
+[data-motion='less'] *::after {
+  animation: none !important;
+  transition-property: opacity, background-color, color, visibility !important;
+  transition-duration: 0.14s !important;
+  scroll-behavior: auto !important;
+}
+
+[data-glass='off'] .tp-glass {
+  background: var(--tp-page) !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-contrast: more) {
+  .tp-pane,
+  .tp-pop {
+    outline: 1px solid var(--tp-border);
+  }
+}
+
+@keyframes tp-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+@keyframes tp-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes tp-blink {
+  to {
+    opacity: 0.3;
+  }
+}

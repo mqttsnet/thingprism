@@ -49,8 +49,6 @@ jobs:
           enable-cache: true
       - run: uv python install 3.13
       - run: uv sync --frozen
-      # The runner tests drive a real Chromium; they fail rather than skip without one.
-      - run: uv run playwright install --with-deps --no-shell chromium
       - run: uv run ruff format --check .
         if: matrix.database == 'sqlite'
       - run: uv run ruff check .
@@ -58,6 +56,13 @@ jobs:
       - run: uv run pyright
         if: matrix.database == 'sqlite'
       - run: uv run pytest
+      # The database ends one of two transactions that wait for each other, and what it was about is lost.
+      # The tests may not notice; its log does.
+      - name: No two transactions waited for each other
+        if: matrix.database == 'postgres' && !cancelled()
+        run: |
+          docker logs ${{ job.services.postgres.id }} > "$RUNNER_TEMP/postgres.log" 2>&1
+          if grep -A 6 "deadlock detected" "$RUNNER_TEMP/postgres.log"; then exit 1; fi
 
   web:
     runs-on: ubuntu-latest
@@ -91,7 +96,7 @@ jobs:
       - run: node --test scripts/release/*.test.mjs
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: server
-      - run: uv run thingprism openapi --output ../contracts/openapi.json
+      - run: uv run thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
         working-directory: server
       - run: pnpm install --frozen-lockfile && pnpm gen:api
       - name: OpenAPI snapshot and generated types are up to date
@@ -116,3 +121,39 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: ./scripts/smoke.sh thingprism:ci
+
+  # What a person does, in a browser, against the image: e2e/run.sh. Nothing in that network can reach
+  # the internet.
+  browser:
+    name: browser (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [personal, team]
+    steps:
+      - uses: actions/checkout@v6
+      - id: meta
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          tags: thingprism:ci
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+      - run: ./e2e/run.sh thingprism:ci ${{ matrix.mode }}
+      - name: Keep the traces and the server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.mode }}
+          if-no-files-found: ignore
+          path: |
+            e2e/test-results/
+            e2e/logs/

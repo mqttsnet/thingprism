@@ -16,7 +16,6 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict
 from thingprism.integrations.web import releases
 from thingprism.integrations.web.releases import Release, ReleaseError
-from thingprism.modules.accounts import service as accounts
 from thingprism.modules.identity.schemas import UserOut
 
 from .models import UpdateState
@@ -65,6 +64,8 @@ class Context:
     enabled: bool
     url: str
     transport: httpx2.BaseTransport | None = None
+    count_remote: Callable[[Session], int] = lambda _session: 0
+    """Computers that have to be updated as well. Handed in, because ``devices`` comes after this module."""
     system: str = field(default_factory=platform.system)
     machine: str = field(default_factory=platform.machine)
 
@@ -111,7 +112,7 @@ def status(session: Session, ctx: Context) -> UpdateStatus:
         update_available=newer and not skipped,
         skipped=skipped,
         downloads=_downloads(row.latest, ctx) if newer and ctx.deployment == "desktop" else [],
-        remote_runners=accounts.count_remote_runners(session),
+        remote_computers=ctx.count_remote(session),
         release_page=RELEASE_PAGE,
     )
 
@@ -194,7 +195,7 @@ def check_now(session: Session, ctx: Context) -> UpdateStatus:
     """检查更新: ask GitHub now, whatever the interval."""
     if not ctx.enabled:
         raise Conflict(
-            "部署者关闭了更新检查（THINGPRISM_UPDATE_CHECK=false），请到 Release 页面查看新版本",
+            "这台服务器关闭了更新检查，请到发布页面看有没有新版本",
             code="update_check_disabled",
         )
     row = _row(session)

@@ -11,7 +11,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, text
+from sqlalchemy import JSON, Connection, inspect, text
 
 from thingprism.app import create_app
 from thingprism.core import migrate
@@ -99,45 +99,55 @@ def test_fresh_sqlite_database_migrates_to_head(tmp_path: Path) -> None:
     assert (tmp_path / "setup-token").read_text().strip() == "x"
 
 
-def test_upgrading_sqlite_keeps_the_rows_of_rebuilt_tables(tmp_path: Path) -> None:
-    """SQLite batch migrations drop and recreate a table. With foreign keys on, the drop would run
-    ON DELETE CASCADE and silently empty every child table (drafts and revisions of ``documents``)."""
+def test_upgrading_the_old_product_keeps_people_and_drops_the_rest(tmp_path: Path) -> None:
+    """0025 on a database that was in use: everyone can sign in and finds their workspace, with a role
+    that still exists; what the old product stored is gone, and nothing points at it."""
     url = f"sqlite:///{tmp_path / 'old.db'}"
     engine = create_db_engine(url)
     with engine.begin() as connection:
         config = migrate.alembic_config(url)
         config.attributes["connection"] = connection
-        command.upgrade(config, "0004")
-    ws, work, doc, rev = (uuid7().hex for _ in range(4))
+        command.upgrade(config, "0024")
+    ws, user, work, account = (uuid7().hex for _ in range(4))
     now = "2026-01-01 00:00:00"
+
+    def insert(connection: Connection, table: str, **values: object) -> None:
+        columns = {c["name"]: c for c in inspect(connection).get_columns(table)}
+        for name, column in columns.items():
+            if name not in values and not column["nullable"] and column["default"] is None:
+                if name.endswith("_at"):
+                    values[name] = now
+                else:
+                    kind = column["type"]
+                    values[name] = "[]" if isinstance(kind, JSON) else kind.python_type()
+        names = ", ".join(values)
+        marks = ", ".join(f":{n}" for n in values)
+        connection.execute(text(f"INSERT INTO {table} ({names}) VALUES ({marks})"), values)  # noqa: S608
+
     with engine.begin() as connection:
-        connection.execute(text("INSERT INTO workspaces VALUES (:ws, 'W', :now)"), {"ws": ws, "now": now})
-        connection.execute(
-            text("INSERT INTO works VALUES (:work, :ws, '陶杯', '', NULL, NULL, NULL, :now, :now)"),
-            {"work": work, "ws": ws, "now": now},
-        )
-        connection.execute(
-            text("INSERT INTO documents VALUES (:doc, :ws, :work, 'master', NULL, :now)"),
-            {"doc": doc, "ws": ws, "work": work, "now": now},
-        )
-        connection.execute(
-            text(
-                "INSERT INTO revisions VALUES"
-                " (:rev, :ws, :doc, 1, NULL, NULL, 'manual', '陶杯', '{}', NULL, 1, 'h', NULL, :now)"
-            ),
-            {"rev": rev, "ws": ws, "doc": doc, "now": now},
-        )
-        connection.execute(
-            text("INSERT INTO drafts VALUES (:doc, :ws, 3, '陶杯', '{}', NULL, 1, 'h', :rev, :now, NULL)"),
-            {"doc": doc, "ws": ws, "rev": rev, "now": now},
-        )
+        insert(connection, "users", id=user, email="old@example.com", display_name="Old", status="active")
+        insert(connection, "workspaces", id=ws, name="W", features='["content", "publishing"]')
+        insert(connection, "memberships", workspace_id=ws, user_id=user, role="operator")
+        insert(connection, "works", id=work, workspace_id=ws, title="陶杯")
+        insert(connection, "platform_accounts", id=account, workspace_id=ws, platform="x", name="主号")
+        insert(connection, "account_grants", account_id=account, user_id=user, workspace_id=ws)
+        insert(connection, "notifications", id=uuid7().hex, user_id=user, category="publish_failed")
+        insert(connection, "audit_events", id=uuid7().hex, workspace_id=ws, action="publish.failed")
 
-    migrate.upgrade(engine)
+    backup = migrate.upgrade(engine, tmp_path / "backups")
 
+    assert backup is not None and Path(backup).exists()
+    tables = set(inspect(engine).get_table_names())
+    assert not tables & {"works", "platform_accounts", "publish_jobs", "ai_providers", "blobs"}
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT count(*) FROM drafts")) == 1
-        assert connection.scalar(text("SELECT count(*) FROM revisions")) == 1
-        assert connection.scalar(text("SELECT base_revision_id FROM drafts")) == rev
+        assert connection.execute(text("SELECT email, status FROM users")).one() == (
+            "old@example.com",
+            "active",
+        )
+        assert connection.scalar(text("SELECT role FROM memberships")) == "member"
+        assert connection.scalar(text("SELECT features FROM workspaces")) == '["accounts", "gateway"]'
+        for table in ("notifications", "audit_events", "accounts"):
+            assert connection.scalar(text(f"SELECT count(*) FROM {table}")) == 0, table  # noqa: S608
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
 
 
@@ -178,7 +188,7 @@ def test_database_from_the_sign_in_preview_upgrades(tmp_path: Path, preview: str
     migrate.upgrade(engine)
 
     assert migrate.current_revision(engine) == migrate.head_revision(url)
-    assert {"agent_tasks", "official_apps", "outbound_mail"} <= set(inspect(engine).get_table_names())
+    assert {"accounts", "outbound_mail"} <= set(inspect(engine).get_table_names())
     with engine.connect() as connection:
         assert connection.execute(text("SELECT email, platform_role FROM users")).one() == (
             "first@example.com",

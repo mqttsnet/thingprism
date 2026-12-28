@@ -27,7 +27,9 @@ const UPDATES = 18790
 const port = Number(process.env.THINGPRISM_DESKTOP_PORT ?? 18760)
 const base = `http://127.0.0.1:${port}`
 const dataDir = mkdtempSync(join(tmpdir(), 'thingprism-update-'))
-const env = { ...process.env, THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir }
+// As "source" the server asks for its setup with the token, which this script does; the desktop app lets its
+// owner in by itself (scripts/smoke.mjs looks at that).
+const env = { ...process.env, THINGPRISM_DEPLOYMENT: 'source', THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir }
 
 // --- the release, as the app downloads it ----------------------------------------------------------
 const file = basename(update)

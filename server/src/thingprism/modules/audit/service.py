@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.invocation import current_via
@@ -28,6 +28,7 @@ from .schemas import (
     SecurityEventOut,
     SecurityEventPage,
     SecurityGroup,
+    action_label,
 )
 
 if TYPE_CHECKING:  # workspace records audit events itself, so no import at run time
@@ -59,11 +60,12 @@ def record(
     account_id: uuid.UUID | None = None,
     proxy_id: uuid.UUID | None = None,
     details: dict[str, Any] | None = None,
+    private_to: uuid.UUID | None = None,
 ) -> None:
     """Append an event. ``ctx`` is the member who acted; without it ``actor`` names who acted (a
-    runner, the scheduler, or a member whose request finished later, with ``actor_id``) and
-    ``workspace_id`` is required. A change made through the AI assistant, a schedule or MCP is marked
-    so from ``current_via()``, which the agent's gateway sets around each call."""
+    device, a background check, or a member whose request finished later, with ``actor_id``) and
+    ``workspace_id`` is required. A change made through MCP is marked so from ``current_via()``, which
+    the MCP module sets around each call."""
     if action not in ACTION_LABELS:  # pragma: no cover - programming error
         raise ValueError(f"unknown audit action {action}")
     ws = ctx.workspace_id if ctx else workspace_id
@@ -81,6 +83,7 @@ def record(
         account_id=account_id,
         proxy_id=proxy_id,
         details=details or {},
+        private_to=private_to,
         via=via.value if via else None,
         via_label=via.label[:120] if via else None,
     )
@@ -112,7 +115,10 @@ def list_events(
     limit: int = 50,
     offset: int = 0,
 ) -> AuditPage:
-    query = select(AuditEvent).where(AuditEvent.workspace_id == ctx.workspace_id)
+    query = select(AuditEvent).where(
+        AuditEvent.workspace_id == ctx.workspace_id,
+        or_(AuditEvent.private_to.is_(None), AuditEvent.private_to == ctx.user.id),
+    )
     if group is not None:
         query = query.where(AuditEvent.action.startswith(f"{group.value}."))
     if account_id is not None:
@@ -134,7 +140,7 @@ def _out(event: AuditEvent) -> AuditEventOut:
     return AuditEventOut(
         id=event.id,
         action=event.action,
-        action_label=ACTION_LABELS.get(event.action, event.action),
+        action_label=action_label(event.action),
         actor_name=event.actor_name,
         target_type=event.target_type,
         target_id=event.target_id,

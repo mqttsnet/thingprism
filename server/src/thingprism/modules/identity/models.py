@@ -21,6 +21,9 @@ class User(Timestamped, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
     email: Mapped[str] = mapped_column(String(254), unique=True)
+    email_proven: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """Somebody has shown here that mail to this address reaches them. Anybody can write down any address, so
+    only then does it lead to this user from outside (``user_for_profile``)."""
     display_name: Mapped[str] = mapped_column(String(80))
     password_hash: Mapped[str] = mapped_column(String(255))
     platform_role: Mapped[PlatformRole] = mapped_column(
@@ -34,6 +37,11 @@ class User(Timestamped, Base):
     )
     signup_link_id: Mapped[uuid.UUID | None]
     """The sign-up link the user registered with. Links are revoked, never deleted."""
+    language: Mapped[str] = mapped_column(String(8), default="auto", server_default="auto")
+    """``auto`` (as the browser), ``zh-CN`` or ``en``: pages, notifications and mail."""
+    app_opens: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """The desktop app on this computer lets them in although they have a password. So it stays for an owner
+    who began without one; with several people it means nothing."""
     last_login_at: Mapped[datetime | None]
     mfa_enabled_at: Mapped[datetime | None]
     """When two-step sign-in was turned on; unset while it is off. The authenticator is in
@@ -42,6 +50,16 @@ class User(Timestamped, Base):
     @property
     def mfa_enabled(self) -> bool:
         return self.mfa_enabled_at is not None
+
+    @property
+    def has_password(self) -> bool:
+        """The owner of a desktop installation has none until they choose one: then the app lets them in, and
+        no password fits (``core.security.verify_password``)."""
+        return bool(self.password_hash)
+
+    @property
+    def app_asks(self) -> bool:
+        return self.has_password and not self.app_opens
 
 
 class AuthSession(Timestamped, Base):

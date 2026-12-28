@@ -20,7 +20,7 @@ export async function copyText(text: string): Promise<boolean> {
 function copyWithSelection(text: string): boolean {
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
   // Inside a modal the text area has to sit in the dialog, or its focus trap takes focus back.
-  const host = focused?.closest<HTMLElement>('[role="dialog"], .n-modal, .n-drawer') ?? document.body
+  const host = focused?.closest<HTMLElement>('[role="dialog"]') ?? document.body
   const area = document.createElement('textarea')
   area.value = text
   area.setAttribute('readonly', '')

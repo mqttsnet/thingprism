@@ -8,7 +8,7 @@ from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace.schemas import Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role
+from thingprism.modules.workspace.service import WorkspaceContext, require_permission, require_role
 
 from . import service
 from .schemas import (
@@ -26,6 +26,7 @@ from .schemas import (
     OutboundMailOut,
     PreferencesUpdate,
     Pulse,
+    PulseIn,
     UnreadCount,
 )
 
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["notifications
 admin = APIRouter(prefix="/api/admin/announcements", tags=["notifications"], responses=ERROR_RESPONSES)
 
 Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
-Admin = Annotated[WorkspaceContext, Depends(require_role(Role.ADMIN))]
+Admin = Annotated[WorkspaceContext, Depends(require_permission("workspace.settings"))]
 
 
 def secret_box(request: Request) -> SecretBox:
@@ -55,9 +56,9 @@ def save_mail_settings(data: MailSettingsIn, ctx: Admin, session: DB, box: Box) 
 
 
 @router.post("/mail/test", operation_id="sendTestMail")
-def send_test_mail(data: MailTest, ctx: Admin, session: DB, box: Box) -> MailTestResult:
+def send_test_mail(data: MailTest, ctx: Admin, session: DB, box: Box, request: Request) -> MailTestResult:
     """Send one message with the settings as they are in the form, and wait for the mail server."""
-    return service.send_test(session, ctx, data, box)
+    return service.send_test(session, ctx, data, box, request.app.state.outbound.addresses)
 
 
 @router.get("/mail/outbox", operation_id="listOutboundMail")
@@ -106,10 +107,11 @@ def delete_notification(notification_id: uuid.UUID, ctx: Viewer, session: DB) ->
     service.delete_notification(session, ctx, notification_id)
 
 
-@router.get("/notifications/pulse", operation_id="getNotificationPulse")
-def get_notification_pulse(ctx: Viewer, session: DB, after: uuid.UUID | None = None) -> Pulse:
-    """Polled by the app: unread count, notifications newer than ``after``, announcements in effect."""
-    return service.pulse(session, ctx, after)
+@router.post("/notifications/pulse", operation_id="pulseNotifications")
+def pulse_notifications(data: PulseIn, ctx: Viewer, session: DB) -> Pulse:
+    """Say where I am, and hear what is new: unread count, what to pop up here, announcements in effect.
+    Asked for when the live channel says so and once a minute."""
+    return service.pulse(session, ctx, data)
 
 
 # ---------------------------------------------------------------- announcements

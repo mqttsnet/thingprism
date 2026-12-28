@@ -74,7 +74,7 @@ def test_turning_it_on(client: TestClient, owner: dict, step: list[int]) -> None
     assert client.get("/api/auth/mfa").json()["enabled"] is False
     wrong = client.post("/api/auth/mfa/totp/confirm", json={"code": "000000"})
     assert wrong.status_code == 400
-    assert wrong.json()["error"]["code"] == "mfa_invalid"
+    assert wrong.json()["error"]["code"] == "mfa_setup_code_wrong"
 
     codes = client.post("/api/auth/mfa/totp/confirm", json={"code": totp.code_at(setup["secret"], step[0])})
     assert codes.status_code == 200
@@ -145,7 +145,7 @@ def test_a_code_works_once(client: TestClient, owner: dict, step: list[int]) -> 
     password_step(client)
     reused = client.post("/api/auth/login/mfa", json={"code": code})
     assert reused.status_code == 401
-    assert reused.json()["error"]["code"] == "mfa_invalid"
+    assert reused.json()["error"]["code"] == "mfa_invalid_left"
     # An older code, still inside the clock window, is refused too.
     older = client.post("/api/auth/login/mfa", json={"code": totp.code_at(secret, step[0] - 1)})
     assert older.status_code == 401
@@ -208,9 +208,13 @@ def test_recovery_codes_sign_in_once_each(client: TestClient, owner: dict, step:
 def test_new_recovery_codes_replace_the_old(client: TestClient, owner: dict, step: list[int]) -> None:
     _, old = enable(client, at=step[0])
 
-    wrong = client.post("/api/auth/mfa/recovery-codes", json={"password": "wrong password"})
-    assert wrong.status_code == 403
-    new = client.post("/api/auth/mfa/recovery-codes", json={"password": OWNER["password"]}).json()["codes"]
+    path, own = "/api/auth/mfa/recovery-codes", {"password": OWNER["password"], "code": old[1]}
+    assert client.post(path, json={**own, "password": "wrong password"}).status_code == 403
+    alone = client.post(path, json={**own, "code": "000000"})
+    assert (alone.status_code, alone.json()["error"]["code"]) == (403, "mfa_invalid_left"), (
+        "each of them is a second step, so the password alone does not get them"
+    )
+    new = client.post(path, json=own).json()["codes"]
     assert len(new) == 10
     assert not set(new) & set(old)
 
@@ -225,7 +229,7 @@ def test_turning_it_off_needs_password_and_code(client: TestClient, owner: dict,
 
     no_code = client.post("/api/auth/mfa/disable", json={"password": OWNER["password"], "code": "000000"})
     assert no_code.status_code == 403
-    assert no_code.json()["error"]["code"] == "mfa_invalid"
+    assert no_code.json()["error"]["code"] == "mfa_invalid_left"
     no_password = client.post(
         "/api/auth/mfa/disable",
         json={"password": "wrong password", "code": totp.code_at(secret, step[0] + 1)},
@@ -267,7 +271,7 @@ def test_recovery_codes_survive_a_new_secret_key(
 def test_a_super_admin_resets_someone_elses(
     client: TestClient, app: FastAPI, workspace_id: str, step: list[int]
 ) -> None:
-    add_member(app, workspace_id, MEMBER, "editor")
+    add_member(app, workspace_id, MEMBER, "member")
     member = TestClient(app)
     login_as(member, MEMBER)
     enable(member, MEMBER_PASSWORD, at=step[0])
@@ -276,7 +280,7 @@ def test_a_super_admin_resets_someone_elses(
 
     users = client.get("/api/admin/users", params={"q": MEMBER}).json()["items"]
     assert users[0]["mfa_enabled"] is True
-    assert client.delete(f"/api/admin/users/{owner_id}/mfa").json()["error"]["code"] == "cannot_change_self"
+    assert client.delete(f"/api/admin/users/{owner_id}/mfa").json()["error"]["code"] == "cannot_reset_own_mfa"
     from_member = member.delete(f"/api/admin/users/{member_id}/mfa")
     assert from_member.status_code == 403
 

@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { NAlert, NButton, NForm, NFormItem, NInput, NInputGroup, NResult } from 'naive-ui'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { api, ApiError, unwrap } from '@/shared/api/client'
+import { api, ApiError, errorText, unwrap } from '@/shared/api/client'
+import { listText, t } from '@/shared/i18n/text'
+import EmptyState from '@/shared/ui/EmptyState.vue'
+import TextField from '@/shared/ui/TextField.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import AuthLayout from './AuthLayout.vue'
+import AuthNote from './AuthNote.vue'
+import { LEAST_PASSWORD } from './newPassword'
 import { useRegistration } from './oauth'
 import { useSession } from './session'
 
 /**
- * Sign-up for platform users. How it goes depends on what the platform admins chose: closed (no
- * sign-up), by sign-up link or code only, or open (possibly waiting for an admin's approval; a valid
- * code skips the wait). With a mail server configured, the address is confirmed with an emailed code.
- * A sign-up link opens this page as /register?invite=<code>.
+ * 注册. How it goes depends on what the administrators chose: closed, by sign-up link or code only, or
+ * open (possibly waiting for approval; a valid code skips the wait). With a mail server the address is
+ * confirmed with an emailed code. A sign-up link opens this page as /register?invite=<code>.
  */
 const session = useSession()
 const route = useRoute()
@@ -21,33 +25,34 @@ const router = useRouter()
 
 const linkCode = typeof route.query.invite === 'string' ? route.query.invite.trim().slice(0, 40) : ''
 const registration = useRegistration(linkCode)
-const status = computed(() => registration.data.value)
+const rules = computed(() => registration.data.value)
 
 const form = reactive({ email: '', code: '', invite: linkCode, display_name: '', password: '' })
 const sending = ref(false)
-const submitting = ref(false)
+const busy = ref(false)
 const error = ref('')
 const notice = ref('')
-/** Signed up, waiting for a platform admin: the account cannot sign in yet. */
+/** Signed up and waiting for an administrator: the account cannot sign in yet. */
 const waiting = ref<string | null>(null)
 
-const closed = computed(() => status.value?.mode === 'closed')
-const byInvite = computed(() => status.value?.mode === 'invite')
-const verify = computed(() => status.value?.email_verification ?? false)
-// In open mode a code is optional (it skips the approval): the field shows when one came with the
-// link or the visitor asks for it.
+const byInvite = computed(() => rules.value?.mode === 'invite')
+const verify = computed(() => rules.value?.email_verification ?? false)
+/** Where anybody may sign up a code is optional: it shows when one came with the link, or on request. */
 const askInvite = ref(false)
 const showInvite = computed(() => byInvite.value || !!linkCode || askInvite.value)
-const inviteRequired = computed(() => byInvite.value)
-const domains = computed(() => status.value?.domains ?? [])
-const domainHint = computed(() => domains.value.map((d) => `@${d}`).join('、'))
-
-const subtitle = computed(() => {
-  if (byInvite.value) return '凭注册链接或注册码创建账号'
-  return verify.value ? '用邮箱验证码创建账号' : '创建你的账号'
+const domainHint = computed(() => {
+  const domains = rules.value?.domains ?? []
+  return domains.length ? t('register.domains', { domains: listText(domains.map((d) => `@${d}`)) }) : undefined
+})
+const subtitle = computed(() => (byInvite.value ? t('register.byInvite') : t(verify.value ? 'register.byCode' : 'register.hint')))
+const linkNote = computed(() => {
+  if (linkCode && rules.value?.invite === false) return { kind: 'warning' as const, text: t(byInvite.value ? 'register.linkDeadAsk' : 'register.linkDead') }
+  return rules.value?.approval ? { kind: 'info' as const, text: t('register.approval') } : null
 })
 
-// Seconds until another code may be requested.
+// ---------------------------------------------------------------- the emailed code
+
+/** Seconds until another code may be requested. */
 const wait = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
 function countdown(seconds: number) {
@@ -60,30 +65,24 @@ function countdown(seconds: number) {
 }
 onBeforeUnmount(() => clearInterval(timer))
 
-function retryAfter(error: ApiError): number | undefined {
-  const value = (error.details as { retry_after?: unknown } | undefined)?.retry_after
-  return typeof value === 'number' ? value : undefined
-}
-
 function fail(e: unknown, fallback: string) {
-  error.value = e instanceof ApiError ? e.message : fallback
-  const seconds = e instanceof ApiError ? retryAfter(e) : undefined
-  if (seconds) countdown(seconds)
+  error.value = errorText(e, fallback)
+  const seconds = e instanceof ApiError ? (e.details as { retry_after?: unknown } | undefined)?.retry_after : undefined
+  if (typeof seconds === 'number') countdown(seconds)
 }
 
 const invite = () => form.invite.trim() || undefined
 
 async function sendCode() {
   sending.value = true
-  error.value = ''
-  notice.value = ''
+  error.value = notice.value = ''
   const email = form.email.trim()
   try {
     const sent = await unwrap(api.POST('/api/register/code', { body: { email, invite: invite() } }))
-    notice.value = `验证码已发到 ${email}，${Math.round(sent.expires_in / 60)} 分钟内有效。`
+    notice.value = t('register.sent', { email, count: Math.round(sent.expires_in / 60) })
     countdown(sent.resend_after)
   } catch (e) {
-    fail(e, '验证码发送失败，请稍后重试')
+    fail(e, t('register.sendFailed'))
   } finally {
     sending.value = false
   }
@@ -93,14 +92,14 @@ const ready = computed(
   () =>
     !!form.email.trim() &&
     (!verify.value || form.code.trim().length === 6) &&
-    (!inviteRequired.value || !!form.invite.trim()) &&
+    (!byInvite.value || !!form.invite.trim()) &&
     !!form.display_name.trim() &&
-    form.password.length >= 10,
+    form.password.length >= LEAST_PASSWORD,
 )
 
 async function submit() {
   if (!ready.value) return
-  submitting.value = true
+  busy.value = true
   error.value = ''
   try {
     const result = await session.register({
@@ -113,130 +112,90 @@ async function submit() {
     if (result.pending) waiting.value = result.user.email
     else await router.replace('/')
   } catch (e) {
-    fail(e, '注册失败，请稍后重试')
+    fail(e, t('register.failed'))
   } finally {
-    submitting.value = false
+    busy.value = false
   }
 }
 </script>
 
 <template>
-  <AuthLayout title="注册" :subtitle="closed || waiting ? undefined : subtitle">
-    <NResult
-      v-if="waiting"
-      status="success"
-      title="注册成功，等待审核"
-      :description="`管理员通过后，${waiting} 就可以登录了。`"
-      class="result"
-    >
-      <template #footer>
-        <RouterLink :to="{ name: 'login' }"><NButton type="primary">返回登录</NButton></RouterLink>
-      </template>
-    </NResult>
+  <AuthLayout :title="t('auth.register')" :subtitle="rules?.mode === 'closed' || waiting ? undefined : subtitle">
+    <EmptyState v-if="waiting" icon="check" :title="t('register.waiting')" :description="t('register.waitingHint', { email: waiting })" />
+    <EmptyState v-else-if="rules?.mode === 'closed'" icon="lock" :title="t('register.closed')" :description="t('register.closedHint')" />
+    <EmptyState v-else-if="registration.isError.value" icon="cloudoff" :title="t('register.unknown')">
+      <UiButton @click="registration.refetch()">{{ t('common.retry') }}</UiButton>
+    </EmptyState>
 
-    <NResult
-      v-else-if="registration.isSuccess.value && closed"
-      status="info"
-      title="暂未开放注册"
-      description="请联系管理员为你创建账号。"
-      class="result"
-    >
-      <template #footer>
-        <RouterLink :to="{ name: 'login' }"><NButton type="primary">返回登录</NButton></RouterLink>
-      </template>
-    </NResult>
-
-    <NForm v-else-if="registration.isSuccess.value" @submit.prevent="submit">
-      <NAlert v-if="linkCode && status?.invite === false" type="warning" :show-icon="false" class="alert">
-        这个注册链接无效、已用完或已过期。{{ byInvite ? '请向发给你链接的人要一个新的。' : '你仍然可以直接注册。' }}
-      </NAlert>
-      <NAlert v-else-if="status?.approval" type="info" :show-icon="false" class="alert">
-        注册后需要平台管理员审核，通过后才能登录。有注册码的话填上，可以直接开始使用。
-      </NAlert>
-
-      <NFormItem v-if="showInvite" label="注册码" :required="inviteRequired">
-        <NInput
-          v-model:value="form.invite"
-          placeholder="例如 ABCDE-FGHJK"
-          maxlength="40"
-          :input-props="{ name: 'invite', autocomplete: 'off', spellcheck: false, 'aria-label': '注册码' }"
-        />
-      </NFormItem>
-      <NFormItem label="邮箱" :feedback="domainHint ? `仅限 ${domainHint} 邮箱` : undefined">
-        <NInputGroup v-if="verify">
-          <NInput
-            v-model:value="form.email"
-            placeholder="you@example.com"
-            :input-props="{ name: 'email', autocomplete: 'email', type: 'email', autocapitalize: 'off', spellcheck: false }"
-          />
-          <NButton :loading="sending" :disabled="!form.email.trim() || wait > 0" @click="sendCode">
-            {{ wait > 0 ? `${wait} 秒后重发` : '获取验证码' }}
-          </NButton>
-        </NInputGroup>
-        <NInput
-          v-else
-          v-model:value="form.email"
+    <form v-else-if="rules" @submit.prevent="submit">
+      <AuthNote v-if="linkNote" :kind="linkNote.kind">{{ linkNote.text }}</AuthNote>
+      <TextField v-if="showInvite" v-model="form.invite" name="invite" :label="t('register.invite')" placeholder="ABCDE-FGHJK" maxlength="40" />
+      <div class="line">
+        <TextField
+          v-model="form.email"
+          type="email"
+          name="email"
+          :label="t('auth.email')"
+          :hint="domainHint"
           placeholder="you@example.com"
-          :input-props="{ name: 'email', autocomplete: 'email', type: 'email' }"
+          autocomplete="email"
+          autocapitalize="off"
         />
-      </NFormItem>
-      <NFormItem v-if="verify" label="验证码">
-        <NInput
-          v-model:value="form.code"
-          placeholder="6 位数字"
-          maxlength="6"
-          :input-props="{ name: 'code', autocomplete: 'one-time-code', inputmode: 'numeric' }"
-        />
-      </NFormItem>
-      <NFormItem label="名称">
-        <NInput
-          v-model:value="form.display_name"
-          placeholder="别人看到的名字"
-          maxlength="80"
-          :input-props="{ name: 'display_name', autocomplete: 'name' }"
-        />
-      </NFormItem>
-      <NFormItem label="密码" feedback="至少 10 个字符">
-        <NInput
-          v-model:value="form.password"
-          type="password"
-          show-password-on="click"
-          placeholder="设置密码"
-          :input-props="{ name: 'password', autocomplete: 'new-password' }"
-        />
-      </NFormItem>
-      <NAlert v-if="notice && !error" type="success" :show-icon="false" class="alert">{{ notice }}</NAlert>
-      <NAlert v-if="error" type="error" :show-icon="false" class="alert">{{ error }}</NAlert>
-      <NButton type="primary" size="large" block attr-type="submit" :loading="submitting" :disabled="!ready">
-        {{ status?.approval && !form.invite.trim() ? '提交注册' : '注册并进入' }}
-      </NButton>
-      <p v-if="!showInvite" class="switch tp-muted">
-        <a href="#" @click.prevent="askInvite = true">我有注册码</a>
-      </p>
-    </NForm>
+        <UiButton v-if="verify" :loading="sending" :disabled="!form.email.trim() || wait > 0" class="send" @click="sendCode">
+          {{ wait > 0 ? t('register.again', { count: wait }) : t('register.send') }}
+        </UiButton>
+      </div>
+      <TextField
+        v-if="verify"
+        v-model="form.code"
+        name="code"
+        :label="t('auth.code')"
+        :placeholder="t('auth.sixDigits')"
+        autocomplete="one-time-code"
+        inputmode="numeric"
+        maxlength="6"
+      />
+      <TextField v-model="form.display_name" name="display_name" :label="t('auth.name')" :placeholder="t('register.nameHint')" autocomplete="name" maxlength="80" />
+      <TextField v-model="form.password" type="password" name="password" :label="t('auth.newPassword')" autocomplete="new-password" reveal />
+      <AuthNote v-if="error">{{ error }}</AuthNote>
+      <AuthNote v-else-if="notice" kind="info">{{ notice }}</AuthNote>
+      <UiButton kind="primary" type="submit" wide class="submit" :loading="busy" :disabled="!ready">
+        {{ t(rules.approval && !form.invite.trim() ? 'register.submit' : 'register.enter') }}
+      </UiButton>
+    </form>
 
-    <p v-if="!waiting" class="switch tp-muted">已有账号？<RouterLink :to="{ name: 'login' }">登录</RouterLink></p>
+    <p class="links">
+      <UiButton v-if="rules && rules.mode === 'open' && !showInvite && !waiting" kind="link" @click="askInvite = true">{{ t('register.haveCode') }}</UiButton>
+      <RouterLink :to="{ name: 'login' }" class="tp-link">{{ t(waiting ? 'register.back' : 'register.haveAccount') }}</RouterLink>
+    </p>
   </AuthLayout>
 </template>
 
 <style scoped>
-.result {
-  margin-top: 24px;
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
-.alert {
-  margin-bottom: 20px;
+.line > :first-child {
+  flex: 1;
 }
 
-.switch {
-  margin: 20px 0 0;
-  text-align: center;
-  font-size: 14px;
+.send {
+  /* Beside the field, below its label. */
+  margin-top: 38px;
 }
 
-.switch a {
-  color: var(--tp-primary);
-  font-weight: 600;
-  text-decoration: none;
+.submit {
+  margin-top: 20px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 20px;
+  margin-top: 16px;
 }
 </style>

@@ -1,0 +1,45 @@
+"""What accounts need to know from pools, which come after them: which pool an account is in, and who
+may use it through one. ``pools.service`` fills this in when it is imported."""
+
+import uuid
+from typing import Protocol
+
+from sqlalchemy.orm import Session
+
+from thingprism.modules.workspace.service import WorkspaceContext
+
+
+class Pools(Protocol):
+    def pool_of(self, session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, uuid.UUID]:
+        """Account -> its pool."""
+        ...
+
+    def check(self, session: Session, workspace_id: uuid.UUID, pool_id: uuid.UUID, provider: str) -> None:
+        """Raises unless the pool is there and takes accounts of this provider."""
+        ...
+
+    def join(
+        self, session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, account_id: uuid.UUID
+    ) -> None:
+        """Put the account into a pool (and take it out of another). Raises when it does not fit."""
+        ...
+
+    def leave(self, session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> None: ...
+
+    def shared_with(self, session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
+        """Accounts this member may use because a pool was granted to them."""
+        ...
+
+
+_pools: Pools | None = None
+
+
+def connect_pools(pools: Pools) -> None:
+    global _pools
+    _pools = pools
+
+
+def pools() -> Pools:
+    if _pools is None:  # pragma: no cover - the app imports pools before it answers anything
+        raise RuntimeError("modules.pools.service has not been imported")
+    return _pools

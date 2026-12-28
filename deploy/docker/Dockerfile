@@ -3,8 +3,7 @@
 #
 # Stages
 #   web           build the Vue SPA once, on the build host's platform (the output is static files)
-#   browser       Python 3.13 + Chromium and its system libraries, for the runner (publishing)
-#   python-base   browser + uv
+#   python-base   Python 3.13 + uv
 #   server-dev    toolchain image for deploy/compose/compose.dev.yaml (source is bind-mounted)
 #   server-build  install the server into /opt/venv (no dev deps, not editable)
 #   runtime       final image: non-root, data in /data, serves API + SPA on :8736
@@ -12,8 +11,6 @@
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm
 ARG NODE_IMAGE=node:24-bookworm-slim
 ARG UV_VERSION=0.13.13
-# Must match the playwright version in server/uv.lock (tests/test_cli.py checks it).
-ARG PLAYWRIGHT_VERSION=1.65.3
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -26,23 +23,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
 COPY apps/web apps/web
 RUN pnpm --filter @thingprism/web build
 
-FROM ${PYTHON_IMAGE} AS browser
-ARG PLAYWRIGHT_VERSION
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-# Playwright's installer knows which Debian packages Chromium needs. It is removed again: the
-# server's own environment brings the same Playwright version. Its Node driver needs libatomic.
-# apt retries a failed download (the Debian CDN answers 502 now and then); the installer's own apt
-# calls read the same setting.
-RUN printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-retries \
- && apt-get update \
- && apt-get install --yes --no-install-recommends libatomic1 \
- && pip install --no-cache-dir --root-user-action=ignore "playwright==${PLAYWRIGHT_VERSION}" \
- && playwright install --with-deps --no-shell chromium \
- && pip uninstall --yes --root-user-action=ignore playwright pyee greenlet typing-extensions \
- && rm -rf /var/lib/apt/lists/* /root/.cache \
- && chmod -R a+rX /opt/ms-playwright
-
-FROM browser AS python-base
+FROM ${PYTHON_IMAGE} AS python-base
 ARG UV_VERSION
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -65,14 +46,14 @@ COPY server/src src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
-FROM browser AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 ARG VERSION=0.0.0
 ARG COMMIT=unknown
 # How the update dialog tells the deployer to update: `docker` (pull the published image) or
 # `source` (`make image` passes it: rebuild from the checkout with scripts/update-source.sh).
 ARG DEPLOYMENT=docker
 LABEL org.opencontainers.image.title="ThingPrism" \
-      org.opencontainers.image.description="Self-hosted AI content operations workbench" \
+      org.opencontainers.image.description="One place for all your AI accounts: quota, pools, proxies and a gateway" \
       org.opencontainers.image.source="https://github.com/mqttsnet/thingprism" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \

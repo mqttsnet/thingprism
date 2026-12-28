@@ -1,49 +1,26 @@
-import uuid
-from typing import Annotated, Any
+"""MCP for applications: ``/mcp`` beside the gateway's ``/v1``, with the same key.
+
+An application gets one key for both. It obeys the gateway's switch and its setting of where requests may
+come from, and asks for its key itself: no session of a browser counts here.
+"""
+
+from typing import Any
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Body, Depends, Header, Request, status
+import anyio.to_thread
+from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse, Response
 
-from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, Forbidden
-from thingprism.modules.workspace.schemas import Feature, Role
-from thingprism.modules.workspace.service import WorkspaceContext, require_role, requires_feature
+from thingprism.modules.gateway import service as gateway
+from thingprism.modules.gateway.service import Refused, came_from, key_of
 
-from . import service
-from .schemas import McpInfo, TokenCreate, TokenCreated, TokenOut
+from .callers import of_app
+from .rpc import Conversation
 
-router = APIRouter(
-    dependencies=[Depends(requires_feature(Feature.AI))],
-    prefix="/api/workspaces/{workspace_id}",
-    tags=["mcp"],
-    responses=ERROR_RESPONSES,
-)
-Viewer = Annotated[WorkspaceContext, Depends(require_role(Role.VIEWER))]
-# The MCP endpoint itself authenticates with a personal access token, not the session cookie, so it
-# lives on its own router; ``service.authenticate`` refuses workspaces without the AI feature.
-protocol = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["mcp"], responses=ERROR_RESPONSES)
+door = APIRouter(tags=["mcp"])
+"""At the root, and in the gateway's door for the network."""
 
-
-@router.get("/mcp/info", operation_id="getMcpInfo")
-def get_info(ctx: Viewer) -> McpInfo:
-    return service.info(ctx)
-
-
-@router.get("/mcp/tokens", operation_id="listAccessTokens")
-def list_tokens(ctx: Viewer, session: DB) -> list[TokenOut]:
-    return service.list_tokens(session, ctx)
-
-
-@router.post("/mcp/tokens", operation_id="createAccessToken", status_code=status.HTTP_201_CREATED)
-def create_token(ctx: Viewer, session: DB, data: TokenCreate) -> TokenCreated:
-    """The token is shown once. It acts as you, with your role, up to the access chosen here."""
-    return service.create_token(session, ctx, data)
-
-
-@router.post("/mcp/tokens/{token_id}/revoke", operation_id="revokeAccessToken")
-def revoke_token(ctx: Viewer, session: DB, token_id: uuid.UUID) -> TokenOut:
-    return service.revoke_token(session, ctx, token_id)
+MAX_BODY = 4 * 1024 * 1024
 
 
 def _same_origin(request: Request, origin: str | None) -> bool:
@@ -53,27 +30,48 @@ def _same_origin(request: Request, origin: str | None) -> bool:
     return urlsplit(origin).netloc == request.headers.get("host", "")
 
 
-@protocol.post("/mcp", include_in_schema=False)
-def mcp(
-    request: Request,
-    workspace_id: uuid.UUID,
-    session: DB,
-    payload: Annotated[Any, Body()],
-    authorization: Annotated[str | None, Header()] = None,
-    origin: Annotated[str | None, Header()] = None,
-) -> Response:
-    """MCP over streamable HTTP: one JSON-RPC message (or batch) in, one JSON response out."""
-    if not _same_origin(request, origin):
-        raise Forbidden("不接受来自其他网站的请求", code="origin_refused")
-    caller = service.authenticate(session, workspace_id, authorization)
-    state = request.app.state
-    deps = service.Deps(
-        box=state.secret_box,
-        outbound=state.outbound,
-        embedded=bool(state.settings.embedded_runner),
-        site=(state.settings.public_url or str(request.base_url)).rstrip("/"),
-    )
-    answer = service.handle(session, caller, payload, deps)
+def _respond(answer: Any) -> Response:
     if answer is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
     return JSONResponse(answer)
+
+
+@door.post("/mcp", include_in_schema=False)
+async def door_mcp(request: Request) -> Response:
+    """Whatever is no key of an application is refused like a wrong one."""
+    if not _same_origin(request, request.headers.get("origin")):
+        return _refuse(403, "origin_refused", "不接受来自其他网站的请求")
+    try:
+        app = await request.app.state.gateway.caller(key_of(request), came_from(request))
+        payload = await gateway.read_json(request, MAX_BODY)
+    except Refused as exc:
+        return _refuse(exc.status, exc.reason.code, exc.reason.text, exc.retry_after)
+    if payload is None:
+        return _refuse(400, "bad_request", "请求的内容不是 JSON，或者太大")
+
+    def work() -> Response:
+        # Not ``begin()``: what is done so far is committed before other servers are asked, which may
+        # take a while, and the next question goes on in the same session.
+        with request.app.state.session_factory() as session:
+            answer = Conversation(session, of_app(session, app), request.app.state.public_mcp).answer(payload)
+            session.commit()
+            return _respond(answer)
+
+    try:
+        return await anyio.to_thread.run_sync(work)
+    except Refused as exc:
+        return _refuse(exc.status, exc.reason.code, exc.reason.text, exc.retry_after)
+
+
+@door.get("/mcp", include_in_schema=False)
+@door.delete("/mcp", include_in_schema=False)
+def door_other() -> Response:
+    """Clients ask whether there is a stream to listen to, or a session to end. There is neither."""
+    return Response(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"})
+
+
+def _refuse(status_code: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
+    headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else {}
+    if retry_after is not None:
+        headers["Retry-After"] = str(retry_after)
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code, headers)

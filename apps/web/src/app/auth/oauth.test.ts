@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import '@/app/i18n'
+
 import { oauthErrorMessage, withoutOAuthParams } from './oauth'
 
 describe('oauth helpers', () => {

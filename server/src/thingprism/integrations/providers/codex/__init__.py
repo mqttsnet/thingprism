@@ -1,0 +1,54 @@
+"""Codex by OpenAI: the command line tool and the desktop app."""
+
+from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Movable, Provider, ProviderKind, Use
+from .conversations import CodexConversations
+from .isolation import CodexIsolation
+from .launch import CodexLaunch
+from .moving import CodexMoving
+from .quota import CodexQuota
+from .sign_in import CodexSignIn
+from .toolkit import TOOLKIT
+from .usage import CodexUsage
+
+PROVIDER = Provider(
+    descriptor=Descriptor(
+        id="codex",
+        name="Codex",
+        vendor_id="openai",
+        kind=ProviderKind.TOOL,
+        use=Use.WORK,
+        login_methods=(
+            LoginMethod.BROWSER,
+            LoginMethod.LINK,
+            LoginMethod.DEVICE_CODE,
+            LoginMethod.API_KEY,
+            LoginMethod.EXISTING,
+        ),
+        order=10,
+    ),
+    cli=CliProgram(command="codex", says="codex"),
+    desktop=DesktopProgram(
+        macos=("Codex.app",),
+        windows=("Codex\\Codex.exe",),
+        windows_store="OpenAI.Codex",
+        default_data={
+            "macos": "~/Library/Application Support/Codex",
+            "windows": "%APPDATA%\\Codex",
+        },
+        bundled_cli={"macos": "Contents/Resources/codex", "windows": "resources\\codex.exe"},
+        # Its settings are in the shared directory; of the window data only what is known to hold
+        # neither cookies nor ids is taken along.
+        copyable=("window-state.json", "Dictionaries"),
+    ),
+    isolation=CodexIsolation(),
+    sign_in=CodexSignIn(),
+    movable=Movable(files=("auth.json",)),
+    launch=CodexLaunch(),
+    conversations=CodexConversations(),
+    carried=CodexMoving(),
+    opens_earlier=frozenset({"resume", "fork", "--last"}),
+    quota=CodexQuota(),
+    usage=CodexUsage(),
+    hosts=("auth.openai.com", "chatgpt.com", "api.openai.com"),
+    toolkit=TOOLKIT,
+)

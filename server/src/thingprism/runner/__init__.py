@@ -1,6 +1,7 @@
-"""The runner: holds account environments and drives their browsers.
+"""The runner: official tools on this computer, on behalf of a server.
 
-It talks to the server only through ``protocol`` messages over a ``ServerLink``: over HTTP with a
-token for a remote runner (``thingprism runner``), or in-process for the runner embedded in a
-personal server. Nothing here imports ``thingprism.modules``.
+``Host`` does the work, once per computer. An ``Agent`` connects it to one server (or to one
+workspace of the server in the same process) over a ``ServerLink``: over HTTP with a token for
+``thingprism runner``, in-process for the server's own computer. Nothing here imports
+``thingprism.modules``.
 """

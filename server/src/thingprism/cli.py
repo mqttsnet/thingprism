@@ -1,11 +1,13 @@
-"""Command line: ``thingprism api | all | runner | migrate | users | openapi``.
+"""Command line: ``thingprism api | all | runner | migrate | users | backup | restore | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
-process also runs a runner for this machine. ``runner`` is a remote runner that connects to a
-server with a token. ``import-legacy`` brings in the previous desktop app's data (内容工作台).
+process also runs a runner for this machine. ``runner --join <link>`` connects a computer to a server
+somewhere else, ``runner`` alone works for all it was connected to.
 ``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
 sign-in turned off) from the server's own shell, e.g.
-``docker exec -it thingprism thingprism users reset-password me@example.com``.
+``docker exec -it thingprism thingprism users reset-password me@example.com``. ``backup`` writes
+the whole installation into one archive while the server runs; ``restore`` puts one back into an
+installation without data, with the server stopped (``thingprism.backup``).
 """
 
 import argparse
@@ -18,15 +20,18 @@ import signal
 import sys
 import threading
 import time
-import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import uvicorn
 
-from thingprism import __version__
-from thingprism.core import migrate
+from thingprism import __version__, restarting
+from thingprism.core import datalock, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
+
+if TYPE_CHECKING:
+    from thingprism.runner.connections import Connection, Connections
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -56,26 +61,26 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("THINGPRISM_RUNNER_TOKEN"),
         help="runner token (or THINGPRISM_RUNNER_TOKEN)",
     )
-    runner.add_argument("--data-dir", type=Path, default=None, help="where browser profiles are kept")
+    runner.add_argument("--dir", type=Path, default=None, help="where accounts and windows are kept")
+    runner.add_argument("--join", metavar="LINK", help="connect this computer to the server of the link")
+    runner.add_argument("--yes", action="store_true", help="with --join: do not ask")
+    runner.add_argument("--list", action="store_true", help="the servers this computer works for")
+    runner.add_argument("--leave", metavar="ID", help="work for this server no more")
+    runner.add_argument("--forget", action="store_true", help="with --leave: also delete its sign-ins")
+    runner.add_argument("--connection", metavar="ID", help="work for one of them (internal)")
+    runner.add_argument("--exit-on-stdin-close", action="store_true", help="(internal)")
+
+    relay = commands.add_parser("relay", help="run the local proxy relays a runner started (internal)")
+    relay.add_argument("--config", type=Path, required=True)
+    screen = commands.add_parser("screen", help="hold the terminal of one window (internal)")
+    screen.add_argument("--config", type=Path, required=True)
+    attach = commands.add_parser("attach", help="show a window that runs in ThingPrism in this terminal")
+    attach.add_argument("window", help="its name, or the beginning of its number")
+    attach.add_argument(
+        "--folder", type=Path, help="where the runner keeps its things (default: ~/.thingprism)"
+    )
 
     commands.add_parser("migrate", help="apply database migrations")
-
-    legacy = commands.add_parser(
-        "import-legacy",
-        help="import materials, accounts, drafts and publish history from the previous desktop app",
-    )
-    legacy.add_argument(
-        "source",
-        nargs="?",
-        type=Path,
-        default=None,
-        help="the old app's data folder (default: STUDIO_DATA_DIR, or where the old app kept its data)",
-    )
-    legacy.add_argument(
-        "--workspace", type=uuid.UUID, default=None, help="workspace ID (needed when there are several)"
-    )
-    legacy.add_argument("--as", dest="email", default=None, help="act as this member (default: an owner)")
-    legacy.add_argument("--dry-run", action="store_true", help="only report what would be imported")
 
     users = commands.add_parser(
         "users", help="list users, reset a password or two-step sign-in, set a platform role"
@@ -97,16 +102,55 @@ def main(argv: list[str] | None = None) -> None:
     role.add_argument("email")
     role.add_argument("role", choices=["superadmin", "admin", "user"])
 
-    openapi = commands.add_parser("openapi", help="write the OpenAPI document")
-    openapi.add_argument("--output", type=Path, default=None)
+    backup = commands.add_parser(
+        "backup",
+        help="write the database and the secret key into one archive (the server can keep running)",
+    )
+    backup.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="file or folder to write to (default: <data folder>/backups/); - writes to standard output",
+    )
+    backup.add_argument(
+        "--without-secret-key",
+        action="store_true",
+        help="leave out the generated secret key (restoring then needs THINGPRISM_SECRET_KEY set to it)",
+    )
+    restore = commands.add_parser(
+        "restore", help="restore a backup into an installation without data (stop the server first)"
+    )
+    restore.add_argument("archive", help="the backup file; - reads standard input")
+    restore.add_argument(
+        "--replace",
+        action="store_true",
+        help="put the data already here into <data folder>/backups/before-restore-<time> first",
+    )
+    restore.add_argument(
+        "--no-upgrade",
+        action="store_true",
+        help="leave the database as the version that made it left it, to go back to that version",
+    )
+    restore.add_argument(
+        "--ignore-secret-key",
+        action="store_true",
+        help="restore even though the secret key differs from the backup's (stored credentials must then be "
+        "entered again)",
+    )
+
+    openapi = commands.add_parser("openapi", help="write the contract: the OpenAPI document and all codes")
+    openapi.add_argument("--output", type=Path, default=None, help="default: standard output")
+    openapi.add_argument("--reasons", type=Path, default=None, help="also write every code with its text")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    requestlog.install()  # for the runner; the server does it again when it has set up its own log
 
     try:
         _run(args)
-    except migrate.SchemaMismatch as exc:
-        # The database belongs to another build: say so plainly and stop, without a traceback.
+    except (migrate.SchemaMismatch, migrate.MigrationFailed) as exc:
+        # The database belongs to another build, or could not be upgraded: say so plainly and stop,
+        # without a traceback.
         logging.getLogger("thingprism").error("%s", exc)
         sys.exit(STARTUP_FAILURE)
 
@@ -116,23 +160,34 @@ def _run(args: argparse.Namespace) -> None:
         _serve(args)
     elif args.command == "runner":
         _runner(args)
+    elif args.command == "relay":
+        from thingprism.integrations.proxies import relay_process
+
+        sys.exit(relay_process.main(["--config", str(args.config)]))
+    elif args.command == "screen":
+        from thingprism.runner.screens import process as screen_process
+
+        screen_process.main(["--config", str(args.config)])
+    elif args.command == "attach":
+        from thingprism.runner.screens import attach as attaching
+
+        sys.exit(attaching.run((args.folder or Path.home() / ".thingprism") / "run", args.window))
     elif args.command == "migrate":
+        from thingprism import backup
+
         settings = Settings()
         settings.ensure_data_dir()
-        backup = migrate.upgrade(
-            create_db_engine(settings.resolved_database_url),
-            settings.data_dir / "backups",
-            build=settings.build,
-        )
-        if backup:
-            print(f"backup: {backup}")
+        if copy := backup.upgrade(settings, create_db_engine(settings.resolved_database_url)):
+            print(f"backup: {copy}")
         print("schema is up to date")
     elif args.command == "openapi":
-        _write_openapi(args.output)
-    elif args.command == "import-legacy":
-        _import_legacy(args)
+        _write_openapi(args.output, args.reasons)
     elif args.command == "users":
         _users(args)
+    elif args.command == "backup":
+        _backup(args)
+    elif args.command == "restore":
+        _restore(args)
 
 
 APP = "thingprism.app:create_app"
@@ -146,8 +201,13 @@ LIFELINE_REPORT = "shutdown-timeout.txt"
 
 def _serve(args: argparse.Namespace) -> None:
     settings = Settings()
+    restarting.restore_if_wanted(settings)
     host = args.host or settings.host
     port = args.port or settings.port
+    # The app reads its settings by itself: it has to know where it really listens, for the gateway's address.
+    os.environ.update(THINGPRISM_HOST=host, THINGPRISM_PORT=str(port))
+    # Held until the process ends: ``thingprism restore`` refuses to run under a live server.
+    _lock = datalock.hold_shared(settings.data_dir)
     if args.reload:
         uvicorn.run(
             APP,
@@ -166,89 +226,101 @@ def _serve(args: argparse.Namespace) -> None:
         port=port,
         proxy_headers=True,
         forwarded_allow_ips=settings.forwarded_allow_ips,
-        # Without a parent, a request still open has nobody to answer: do not wait for it forever.
-        timeout_graceful_shutdown=5 if args.exit_on_stdin_close else None,
+        # The log page keeps a stream open: do not wait for it when the server has to stop.
+        timeout_graceful_shutdown=5,
     )
     server = uvicorn.Server(config)
+    restarting.on_restart(lambda: setattr(server, "should_exit", True))
     if args.exit_on_stdin_close:
         _stop_when_stdin_closes(server, settings.data_dir / LIFELINE_REPORT)
     with contextlib.suppress(KeyboardInterrupt):
         server.run()
     if not server.started:
         sys.exit(STARTUP_FAILURE)
+    if restarting.asked():
+        sys.exit(restarting.RESTART)
 
 
 def _runner(args: argparse.Namespace) -> None:
-    from thingprism.runner.agent import Agent
-    from thingprism.runner.link import HttpLink
+    from thingprism.runner import remote
+    from thingprism.runner.joining import JoinRefused
 
-    if not args.server or not args.token:
-        raise SystemExit(
-            "runner needs --server and --token (or THINGPRISM_RUNNER_SERVER / THINGPRISM_RUNNER_TOKEN)"
-        )
-    settings = Settings()
-    data_dir: Path = args.data_dir or settings.data_dir
-    data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    origins = json.loads(settings.platform_origins) if settings.platform_origins else None
-    agent = Agent(
-        HttpLink(args.server, args.token),
-        data_dir,
-        version=__version__,
-        max_browsers=settings.runner_max_browsers,
-        origins=origins,
-    )
-    if agent.browser is None:
-        logging.getLogger("thingprism.runner").error(
-            "No browser found. Install it with: playwright install --with-deps --no-shell chromium"
-        )
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    with contextlib.suppress(KeyboardInterrupt):
-        agent.run(stop)
-
-
-def _import_legacy(args: argparse.Namespace) -> None:
-    from thingprism.core.db import create_session_factory
-    from thingprism.core.errors import AppError
-    from thingprism.integrations.storage import LocalBlobStore
-    from thingprism.modules.legacy import reader
-    from thingprism.modules.legacy import service as legacy
-    from thingprism.modules.workspace.service import acting_context
-
-    source: Path = args.source or reader.default_dir()
+    if args.server and args.token:
+        sys.exit(remote.run(args.server, args.token, args.dir))
     try:
-        data = reader.read(source)
-    except AppError as exc:
-        raise SystemExit(exc.message) from None
-    print(f"旧版数据：{data.root}")
-    settings = Settings()
-    settings.ensure_data_dir()
-    engine = create_db_engine(settings.resolved_database_url)
-    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
-    if data.running:
-        print("注意：旧版工作台还开着。建议先退出旧版再导入（导入只读取旧版数据，不会修改它）。")
-    store = LocalBlobStore(settings.data_dir / "blobs")
-    with create_session_factory(engine)() as session:
-        try:
-            ctx = acting_context(session, args.workspace, args.email)
-            report = legacy.run(
-                session,
-                ctx,
-                store,
-                data,
-                embedded=settings.embedded_runner,
-                dry_run=args.dry_run,
-                commit=session.commit,
-            )
-        except AppError as exc:
-            session.rollback()
-            raise SystemExit(exc.message) from None
-    print("\n".join(report.lines()))
+        sys.exit(_connected(args))
+    except JoinRefused as exc:
+        raise SystemExit(exc.reason.text) from None
+
+
+def _connected(args: argparse.Namespace) -> int:
+    """This computer and the servers it was connected to with a link."""
+    from thingprism.runner import remote
+    from thingprism.runner.connections import Connections
+    from thingprism.runner.workers import Workers
+
+    connections = Connections(args.dir or Path.home() / ".thingprism")
+    stop = threading.Event()
+    if args.exit_on_stdin_close:
+        threading.Thread(target=_when_stdin_closes, args=(stop,), name="lifeline", daemon=True).start()
+    wanted = args.connection or args.leave
+    chosen = connections.get(wanted) if wanted else None
+    if wanted and chosen is None:
+        raise SystemExit("没有这个连接，用 --list 看看有哪些")
+    if args.connection and chosen is not None:
+        return remote.run_connection(connections, chosen, stop)
+    if args.leave and chosen is not None:
+        left = connections.leave(chosen, forget=args.forget)
+        print(f"已经断开 {chosen.server}（{chosen.workspace}）。")
+        if left.kept:
+            print(f"{left.accounts} 个账号的登录还在这台电脑上：{left.folder}")
+        if not left.server_told:
+            print("没有联系上服务器，请在它的「电脑」里也断开这台。")
+        return 0
+    if args.list:
+        for one in connections.all():
+            print(f"{one.id}  {connections.state(one.id).state:12}  {one.server}  {one.workspace}")
+        return 0
+    if args.join:
+        chosen = _join(connections, args.join, ask=not args.yes)
+        return remote.run_connection(connections, chosen, stop) if chosen is not None else 1
+    if not connections.all():
+        raise SystemExit("还没有连接服务器：在服务器的「电脑 → 连接电脑」里复制那一行命令")
+    for name in ("SIGTERM", "SIGINT"):
+        signal.signal(getattr(signal, name), lambda *_: stop.set())
+    workers = Workers(connections)
+    workers.start()
+    stop.wait()
+    workers.stop()
+    return 0
+
+
+def _join(connections: "Connections", link: str, *, ask: bool) -> "Connection | None":
+    found, about = connections.look(link)
+    print(f"服务器：{found.server}\n工作区：{about.workspace}\n这台电脑会属于：{about.person}\n")
+    print("它可以在这台电脑上启动和停止官方工具、登录账号。")
+    print("它会看到：装了哪些工具、工具里登录着哪个邮箱、这些工具里已有会话的标题和用量（不含会话内容）。")
+    print("登录信息只留在这台电脑上。以后可以用 --leave 断开。")
+    if ask and input("连接吗？[y/N] ").strip().lower() not in ("y", "yes", "是"):
+        return None
+    made = connections.join(link)
+    print("已经连接。让这个窗口开着，或者以后运行 thingprism runner。")
+    return made
+
+
+def _when_stdin_closes(stop: threading.Event) -> None:
+    """The app that started us holds it open for as long as it lives."""
+    if sys.stdin is not None:
+        with contextlib.suppress(OSError, ValueError):
+            while sys.stdin.buffer.read(4096):
+                pass
+    stop.set()
 
 
 def _users(args: argparse.Namespace) -> None:
     import secrets
 
+    from thingprism import backup
     from thingprism.core.db import create_session_factory
     from thingprism.core.errors import AppError
     from thingprism.modules.identity import service as identity
@@ -257,7 +329,7 @@ def _users(args: argparse.Namespace) -> None:
     settings = Settings()
     settings.ensure_data_dir()
     engine = create_db_engine(settings.resolved_database_url)
-    migrate.upgrade(engine, settings.data_dir / "backups", build=settings.build)
+    backup.upgrade(settings, engine)
     with create_session_factory(engine)() as session:
         try:
             if args.action == "list":
@@ -294,6 +366,75 @@ def _users(args: argparse.Namespace) -> None:
             raise SystemExit(exc.message) from None
 
 
+def _backup(args: argparse.Namespace) -> None:
+    from thingprism import backup
+
+    settings = Settings()
+    to_stdout = args.output == "-"
+    out = sys.stderr if to_stdout else sys.stdout
+    if to_stdout and sys.stdout.isatty():
+        raise SystemExit("备份是二进制文件，不能直接输出到终端。用 -o 文件名，或把输出重定向到文件。")
+    try:
+        report = backup.create(
+            settings,
+            None if to_stdout or args.output is None else Path(args.output),
+            stream=sys.stdout.buffer if to_stdout else None,
+            secret_key=not args.without_secret_key,
+        )
+    except backup.BackupError as exc:
+        raise SystemExit(str(exc)) from None
+    if report.path is not None:
+        size = (
+            f"{report.size / (1 << 20):.1f} MB" if report.size >= 1 << 20 else f"{report.size / 1024:.0f} KB"
+        )
+        print(f"备份已写到 {report.path}（{size}）", file=out)
+    print(f"数据库：{report.tables} 张表，{report.rows} 行（结构版本 {report.revision}）", file=out)
+    if report.unknown_tables:
+        names = ", ".join(report.unknown_tables)
+        print(f"注意：数据库里这些表不是 ThingPrism 的，没有备份：{names}", file=out)
+    if report.secret_key:
+        print("服务密钥：已包含。这个文件能解开保存的密码和登录状态，请妥善保管。", file=out)
+    else:
+        print("服务密钥：未包含。恢复时要把 THINGPRISM_SECRET_KEY 设成同一个密钥。", file=out)
+
+
+def _restore(args: argparse.Namespace) -> None:
+    from thingprism import backup
+
+    settings = Settings()
+    source = sys.stdin.buffer if args.archive == "-" else Path(args.archive)
+    try:
+        report = backup.restore(
+            settings,
+            source,
+            replace=args.replace,
+            ignore_secret_key=args.ignore_secret_key,
+            no_upgrade=args.no_upgrade,
+        )
+    except backup.BackupError as exc:
+        raise SystemExit(str(exc)) from None
+    print(f"已恢复 ThingPrism {report.version} 在 {report.created_at} 做的备份。")
+    print(f"数据库：{report.tables} 张表，{report.rows} 行")
+    if report.migrated_to:
+        print(f"数据库结构已从 {report.revision} 升级到 {report.migrated_to}。")
+        if report.revision < backup.CLEARED_BY:
+            print("作品、素材和平台账号只有 0.0.x 才有，已经不在里面了。")
+            print("要回到原来的版本，加 --replace --no-upgrade 再恢复一次。")
+    if report.key is backup.KeyOutcome.RESTORED:
+        print(f"服务密钥：已从备份恢复到 {settings.data_dir / 'secret-key'}。")
+    elif report.key is backup.KeyOutcome.IGNORED:
+        print("注意：服务密钥和备份时不同。保存的 API Key、代理和邮件密码要重新填写，两步验证要重新开启。")
+    if report.moved_aside is not None:
+        print(f"原来的数据已挪到 {report.moved_aside}。")
+    print("订阅账号的登录不在备份里：换了电脑的话，在账号页重新登录一次。")
+    if args.no_upgrade:
+        version = f"ThingPrism {report.belongs_to.split(',')[0]}" if report.belongs_to else "原来那个版本"
+        print(f"数据库保持在 {report.revision}。请用 {version} 启动。")
+        print("用这个版本启动的话会再次升级。")
+    else:
+        print("现在可以启动 ThingPrism。所有人要重新登录一次。")
+
+
 def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float = LIFELINE_GRACE) -> None:
     """The parent keeps our stdin open for as long as it lives; end-of-file means it is gone.
 
@@ -325,9 +466,10 @@ def _stop_when_stdin_closes(server: uvicorn.Server, report: Path, grace: float =
     threading.Thread(target=watch, name="stdin-lifeline", daemon=True).start()
 
 
-def _write_openapi(output: Path | None) -> None:
+def _write_openapi(output: Path | None, reasons: Path | None) -> None:
     import tempfile
 
+    from thingprism import contract
     from thingprism.app import create_app
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -338,6 +480,10 @@ def _write_openapi(output: Path | None) -> None:
         )
         app = create_app(throwaway)
         document = app.openapi()
+    if reasons is not None:
+        reasons.write_text(
+            json.dumps(contract.codes(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
     text = json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if output is None:
         sys.stdout.write(text)

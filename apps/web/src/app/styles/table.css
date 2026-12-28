@@ -1,0 +1,166 @@
+/* Lists are real tables: `<table class="tp-table">`. Rows that open something are `tr.is-link`. */
+.tp-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--tp-border);
+  background: var(--tp-surface);
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tp-table td {
+  padding: var(--tp-row-gap) 10px;
+  border-bottom: 1px solid var(--tp-border);
+  vertical-align: middle;
+}
+
+.tp-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.tp-table .is-link {
+  cursor: pointer;
+}
+
+.tp-table .is-link:hover td,
+.tp-table .is-current td {
+  background: var(--tp-soft);
+}
+
+.tp-table .is-link:active td {
+  background: var(--tp-soft-strong);
+}
+
+/* Grey surfaces inside a grey row turn white, so they stay visible (components read --tp-inset). */
+.tp-table .is-link:hover,
+.tp-table .is-current {
+  --tp-inset: var(--tp-surface);
+}
+
+.tp-table .cell-lead {
+  width: 34px;
+  padding-right: 0;
+}
+
+.tp-table .cell-actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.tp-table .cell-nowrap {
+  white-space: nowrap;
+}
+
+.tp-checkbox {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--tp-text);
+}
+
+[data-theme='dark'] .tp-checkbox {
+  accent-color: var(--tp-secondary);
+}
+
+/* The least important columns go first when the panel gets narrow (rem: with larger text, sooner). */
+@container page (max-width: 66rem) {
+  .tp-table .col-low {
+    display: none;
+  }
+}
+
+@container page (max-width: 52rem) {
+  .tp-table .col-mid {
+    display: none;
+  }
+}
+
+/*
+ * On a phone a row is a small card: who it is with its buttons on the first line, the rest below, each on
+ * a line of its own. The heads of the columns stay for screen readers.
+ */
+@media (max-width: 760px) {
+  .tp-table .col-low,
+  .tp-table .col-mid {
+    display: none;
+  }
+
+  .tp-table,
+  .tp-table tbody {
+    display: block;
+  }
+
+  .tp-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tp-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px 6px;
+    border-bottom: 1px solid var(--tp-border);
+    border-radius: var(--tp-radius-s);
+  }
+
+  .tp-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .tp-table tbody td {
+    display: block;
+    grid-column: 1 / -1;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .tp-table tbody td:empty {
+    display: none;
+  }
+
+  .tp-table tbody td:first-child {
+    grid-row: 1;
+    grid-column: 1 / 3;
+  }
+
+  .tp-table tbody .cell-lead:first-child {
+    grid-column: 1;
+    width: 26px;
+  }
+
+  .tp-table tbody .cell-lead + td {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .tp-table tbody .cell-actions {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .tp-table .is-link:hover,
+  .tp-table .is-current {
+    background: var(--tp-soft);
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notice-request"
+description = "Enables the notice_request command without any pre-configured scope."
+commands.allow = ["notice_request"]
+
+[[permission]]
+identifier = "deny-notice-request"
+description = "Denies the notice_request command without any pre-configured scope."
+commands.deny = ["notice_request"]

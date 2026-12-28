@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import { useEmailText } from '@/app/emailText'
+import { t } from '@/shared/i18n/text'
+import AsyncState from '@/shared/ui/AsyncState.vue'
+import EmptyState from '@/shared/ui/EmptyState.vue'
+import Tile from '@/shared/ui/Tile.vue'
+import { toastDone } from '@/shared/ui/toast'
+import UiButton from '@/shared/ui/UiButton.vue'
+
+import { useExistingSignIns } from '../useExistingSignIns'
+import { useVendors } from '../vendors'
+
+/** Official tools that are signed in on this computer already; adding one leaves it as it is. */
+const emit = defineEmits<{ done: [] }>()
+const emailText = useEmailText()
+const { providerName, providerIcon } = useVendors()
+
+const { found, fresh, busy, add } = useExistingSignIns()
+const keyOf = (item: { device_id: string; provider: string }) => `${item.device_id}/${item.provider}`
+/** All new ones are taken unless somebody says otherwise. */
+const left = ref<ReadonlySet<string>>(new Set())
+const taken = computed(() => fresh.value.filter((item) => !left.value.has(keyOf(item))))
+
+function toggle(key: string) {
+  const next = new Set(left.value)
+  if (!next.delete(key)) next.add(key)
+  left.value = next
+}
+
+async function take() {
+  const count = await add(taken.value)
+  if (!count) return
+  toastDone(t('accounts.importing.added', { count }))
+  emit('done')
+}
+</script>
+
+<template>
+  <AsyncState :query="found" :what="t('accounts.importing.scan')">
+    <EmptyState v-if="!found.data.value?.length" icon="radar" :title="t('accounts.importing.nothing')" />
+    <template v-else>
+      <p class="tp-sub">{{ t('accounts.importing.found', { count: found.data.value.length }) }}</p>
+      <ul>
+        <li v-for="item in found.data.value" :key="keyOf(item)">
+          <label>
+            <input type="checkbox" :checked="!item.account_id && !left.has(keyOf(item))" :disabled="!!item.account_id" @change="toggle(keyOf(item))" />
+            <Tile :icon="providerIcon(item.provider)" />
+            <span class="words">
+              <b class="tp-strong">{{ providerName(item.provider) }}</b>
+              <span class="tp-sub">
+                {{ [emailText(item.email), item.plan].filter(Boolean).join(' · ') }}
+              </span>
+            </span>
+            <span v-if="item.account_id" class="tp-sub">{{ t('accounts.importing.known') }}</span>
+          </label>
+        </li>
+      </ul>
+      <UiButton kind="primary" wide :disabled="taken.length === 0" :loading="busy" @click="take">{{ t('accounts.importing.take') }}</UiButton>
+    </template>
+  </AsyncState>
+</template>
+
+<style scoped>
+ul {
+  margin: 8px 0 16px;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--tp-border);
+  cursor: pointer;
+}
+
+.words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+</style>

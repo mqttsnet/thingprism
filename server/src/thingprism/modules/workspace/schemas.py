@@ -4,8 +4,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 
+from thingprism.core.schemas import Reason
 from thingprism.modules.identity.schemas import NewUser, RegistrationMode, UserOut
 from thingprism.modules.notifications.schemas import MailDelivery
+from thingprism.modules.sharing.schemas import ShareRef
 
 
 class Role(enum.StrEnum):
@@ -13,8 +15,7 @@ class Role(enum.StrEnum):
 
     OWNER = "owner"
     ADMIN = "admin"
-    OPERATOR = "operator"
-    EDITOR = "editor"
+    MEMBER = "member"
     VIEWER = "viewer"
 
 
@@ -25,33 +26,25 @@ class Feature(enum.StrEnum):
     """Product areas a workspace may use, switched on per workspace by platform admins.
 
     Each workspace-scoped router declares the one it belongs to (``requires_feature``); routers that
-    every workspace needs (members, settings, notifications, the platform catalog) declare none.
+    every workspace needs (members, settings, notifications) declare none.
     """
 
-    CONTENT = "content"
-    """Works, platform drafts, media and sources."""
-    AI = "ai"
-    """Models, the writing assistant, AI tasks, schedules and MCP."""
     ACCOUNTS = "accounts"
-    """Platform accounts, environments, proxies, runners and official platform apps."""
-    PUBLISHING = "publishing"
-    """Publish jobs, the schedule, and results and metrics."""
+    """Accounts, pools, instances, usage, proxies, devices and the toolkit."""
+    GATEWAY = "gateway"
+    """The model gateway for other apps, and this server's MCP address."""
 
 
 FEATURE_LABELS = {
-    Feature.CONTENT: "内容创作",
-    Feature.AI: "AI 助手与任务",
-    Feature.ACCOUNTS: "账号与环境",
-    Feature.PUBLISHING: "分发与复盘",
+    Feature.ACCOUNTS: "账号与工作",
+    Feature.GATEWAY: "网关与 MCP",
 }
 
 FEATURE_REQUIRES: dict[Feature, frozenset[Feature]] = {
-    Feature.CONTENT: frozenset(),
-    Feature.AI: frozenset({Feature.CONTENT}),
     Feature.ACCOUNTS: frozenset(),
-    Feature.PUBLISHING: frozenset({Feature.CONTENT, Feature.ACCOUNTS}),
+    Feature.GATEWAY: frozenset({Feature.ACCOUNTS}),
 }
-"""What else a feature needs to be useful: publishing sends works through accounts."""
+"""What else a feature needs to be useful: the gateway answers with the accounts' API keys."""
 
 
 def ordered_features(features: object) -> list[Feature]:
@@ -110,8 +103,7 @@ class SetupIn(NewUser):
 ROLE_LABELS = {
     Role.OWNER: "所有者",
     Role.ADMIN: "管理员",
-    Role.OPERATOR: "运营",
-    Role.EDITOR: "编辑",
+    Role.MEMBER: "成员",
     Role.VIEWER: "只读",
 }
 
@@ -124,17 +116,30 @@ class MemberOut(BaseModel):
     joined_at: datetime
 
 
+class LeftToDo(BaseModel):
+    """Something only an admin can do, outside of ThingPrism, after a member has gone."""
+
+    what: Reason
+    url: str | None = None
+
+
+class MemberRemoved(BaseModel):
+    left_to_do: list[LeftToDo]
+
+
 class MemberUpdate(BaseModel):
     role: Role
 
 
 class InvitationCreate(BaseModel):
-    role: Role = Role.EDITOR
+    role: Role = Role.MEMBER
     email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     note: str = Field(default="", max_length=80)
     days: int = Field(default=7, ge=1, le=30)
+    shares: list[ShareRef] = Field(default_factory=list, max_length=50)
+    """What they can use as soon as they have joined. What is gone by then is left out."""
     send_email: bool = False
-    """Mail the link to ``email`` (needs mail set up in 设置 → 邮件服务)."""
+    """Mail the link to ``email`` (needs mail set up in 设置 → 发信邮箱)."""
 
     @model_validator(mode="after")
     def _email_to_send_to(self) -> "InvitationCreate":
@@ -208,7 +213,7 @@ class PermissionOut(BaseModel):
     key: str
     label: str
     risk: str
-    """``read``, ``write``, ``publish`` or ``admin``."""
+    """``read``, ``write`` or ``admin``."""
     feature: Feature | None
     """The feature it belongs to; null for what every workspace has."""
     roles: list[Role]

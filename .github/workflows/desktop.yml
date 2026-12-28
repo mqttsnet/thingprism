@@ -2,10 +2,15 @@ name: Desktop
 
 # Desktop builds for macOS (Apple silicon and Intel), Windows x64 and Linux (x64 and arm64), each
 # smoke-tested: the app must start its bundled server, open the web UI, and take the server down
-# when it is killed. Each target uploads its installers as the artifact desktop-<target>, named as
-# they are on the GitHub release; scripts/release/desktop-assets.mjs decides which ones. Then the
-# Installers workflow installs every one of those packages on a clean runner, the way a user does,
-# and starts the installed app.
+# when it is killed. On Linux a WebView test then drives the app's web view through WebDriver
+# (tauri-driver and WebKitWebDriver): links that open a new window and mailto: links must reach the
+# system's opener, links to the app's own pages stay in its window, and downloads land in the
+# Downloads folder, numbered when the name is taken, with the page told where. Windows runs it only
+# when this workflow is started by hand with webview-windows ticked: it has not passed on the hosted
+# Windows runner yet (apps/desktop/README.md). macOS has no WebDriver for its web view. Each target
+# uploads its installers as the artifact desktop-<target>, named as they are on the GitHub release;
+# scripts/release/desktop-assets.mjs decides which ones. Then the Installers workflow installs every
+# one of those packages on a clean runner, the way a user does, and starts the installed app.
 #
 # The Release workflow calls this one on the release commit and attaches those installers to the
 # release, so only packages that installed and started are published.
@@ -40,6 +45,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      webview-windows:
+        description: "Also run the WebView test on Windows (msedgedriver). Not yet proven on the hosted runner, so off in pull requests and releases."
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       require-signed:
@@ -155,7 +165,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11
+            libayatana-appindicator3-dev librsvg2-dev xvfb dbus-x11 webkit2gtk-driver
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
@@ -265,6 +275,28 @@ jobs:
           else
             node apps/desktop/scripts/smoke.mjs "$app"
           fi
+
+      # What the shell does for the page that a browser does by itself, clicked in the real web view
+      # (apps/desktop/scripts/webview.mjs). The system's opener is a stand-in that records what it
+      # gets. WebDriver: WebKitWebDriver on Linux. On Windows (msedgedriver attached to the app's
+      # WebView2) only when started by hand with webview-windows: it is not proven there yet.
+      - name: WebView test
+        if: runner.os == 'Linux' || (runner.os == 'Windows' && inputs.webview-windows)
+        timeout-minutes: 15
+        shell: bash
+        env:
+          # Keep equal to TAURI_DRIVER_VERSION in apps/desktop/linux/Dockerfile.
+          TAURI_DRIVER_VERSION: "2.2.0"
+        run: |
+          app=apps/desktop/src-tauri/target/release/thingprism-desktop
+          if [ "$RUNNER_OS" = Windows ]; then
+            node apps/desktop/scripts/webview.mjs "$app.exe"
+            exit
+          fi
+          # rust-cache keeps ~/.cargo/bin between runs.
+          cargo install --list | grep -q "^tauri-driver v$TAURI_DRIVER_VERSION:" \
+            || cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION" --force
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x860x24' node apps/desktop/scripts/webview.mjs "$app"
 
       - name: Notarize the disk image
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''

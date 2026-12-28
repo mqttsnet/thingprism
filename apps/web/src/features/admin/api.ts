@@ -15,7 +15,10 @@ export type SignupLinkIn = Schemas['SignupLinkIn']
 export type AdminWorkspace = Schemas['AdminWorkspace']
 export type WorkspacePlan = Schemas['WorkspacePlan']
 
+export type SecurityGroup = Schemas['SecurityGroup']
+
 export const USERS_PER_PAGE = 50
+export const SECURITY_PER_PAGE = 50
 export const WORKSPACES_PER_PAGE = 50
 
 export interface UserFilter {
@@ -57,6 +60,9 @@ export const resetUserMfa = (userId: string) =>
 
 export const setUserPassword = (userId: string, password: string) =>
   unwrap(api.PUT('/api/admin/users/{user_id}/password', { ...user(userId), body: { password } }))
+
+/** Sends the person a link to choose the password with. Nobody else sees the link. */
+export const sendPasswordLink = (userId: string) => unwrap(api.POST('/api/admin/users/{user_id}/password-link', user(userId)))
 
 export const createUserWorkspace = (userId: string, name: string) =>
   unwrap(api.POST('/api/admin/users/{user_id}/workspaces', { ...user(userId), body: { name } }))
@@ -117,7 +123,30 @@ export function useSystem() {
   return useQuery({ queryKey: ['admin-system'], queryFn: () => unwrap(api.GET('/api/admin/system')) })
 }
 
+/** Whether a link can be mailed: with mail, and with an address the link can lead to. False while not known. */
+export function useCanSendLinks() {
+  const system = useSystem()
+  return computed(() => !!system.data.value?.mail_configured && !!system.data.value.public_url)
+}
+
 export const putRegistration = (body: RegistrationSettings) =>
   unwrap(api.PUT('/api/admin/system/registration', { body }))
 
 export const sendTestMail = () => unwrap(api.POST('/api/admin/system/mail-test'))
+
+// ---------------------------------------------------------------- security log
+
+export function useSecurityLog(filter: MaybeRefOrGetter<{ group?: SecurityGroup; failures: boolean; ip: string; page: number }>) {
+  return useQuery({
+    queryKey: computed(() => ['security-events', toValue(filter)]),
+    queryFn: () => {
+      const { group, failures, ip, page } = toValue(filter)
+      return unwrap(
+        api.GET('/api/admin/security-events', {
+          params: { query: { group, failures: failures || undefined, ip: ip || undefined, limit: SECURITY_PER_PAGE, offset: page * SECURITY_PER_PAGE } },
+        }),
+      )
+    },
+    placeholderData: keepPreviousData,
+  })
+}

@@ -1,22 +1,33 @@
 <script setup lang="ts">
-import { NCard } from 'naive-ui'
+import { computed } from 'vue'
+
+import { locale, t } from '@/shared/i18n/text'
+import { rem } from '@/shared/lib/rem'
 
 import { BUILD_VERSION, COPYRIGHT, LINKS, REPOSITORY } from '../about'
 import BrandLogo from '../BrandLogo.vue'
+import { useLanguage } from '../language'
 
-/** Centered card with the logo, used by the login and first-run setup pages, above the copyright. */
+/**
+ * The card of every page outside a workspace: sign-in, setup, registration, an invitation. The
+ * language can be changed here too, before anybody is signed in.
+ */
 defineProps<{ title: string; subtitle?: string; width?: number }>()
+const language = useLanguage()
+const other = computed(() => (locale.value === 'en' ? ({ id: 'zh-CN', name: '简体中文' } as const) : ({ id: 'en', name: 'English' } as const)))
 </script>
 
 <template>
   <main class="auth">
-    <NCard class="auth-card" :style="{ maxWidth: `${width ?? 450}px` }">
-      <div class="auth-logo"><BrandLogo :height="36" /></div>
+    <section class="card" :style="{ maxWidth: rem(width ?? 420) }">
+      <BrandLogo :height="40" class="logo" />
       <h1>{{ title }}</h1>
-      <p v-if="subtitle" class="tp-muted">{{ subtitle }}</p>
+      <p v-if="subtitle" class="tp-sub subtitle">{{ subtitle }}</p>
       <slot />
-    </NCard>
-    <footer class="auth-footer" data-testid="auth-footer">
+    </section>
+    <footer class="tp-sub" data-testid="auth-footer">
+      <button type="button" :lang="other.id" :aria-label="t('auth.language', { language: other.name })" @click="language.choose(other.id)">{{ other.name }}</button>
+      <span aria-hidden="true">·</span>
       <span>ThingPrism v{{ BUILD_VERSION }}</span>
       <span aria-hidden="true">·</span>
       <a :href="LINKS.repository" target="_blank" rel="noopener noreferrer">github.com/{{ REPOSITORY }}</a>
@@ -28,71 +39,59 @@ defineProps<{ title: string; subtitle?: string; width?: number }>()
 
 <style scoped>
 .auth {
-  min-height: 100vh;
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 20px;
+  gap: 22px;
+  min-height: 100dvh;
   padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
-  background:
-    radial-gradient(640px circle at 0% 0%, var(--tp-primary-soft), transparent 70%),
-    radial-gradient(640px circle at 100% 100%, var(--tp-secondary-soft), transparent 70%),
-    var(--tp-page);
 }
 
-.auth-card {
+.card {
   width: 100%;
+  padding: 34px 32px 30px;
+  border-radius: var(--tp-radius-sheet);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-raised-shadow);
 }
 
-.auth-card :deep(.n-card__content) {
-  padding: 36px 32px 32px;
-}
-
-@media (max-width: 760px) {
-  .auth-card :deep(.n-card__content) {
-    padding: 28px 20px 24px;
-  }
-}
-
-.auth-logo {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 28px;
+.logo {
+  display: block;
+  margin: 0 auto 22px;
 }
 
 h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   text-align: center;
-  color: var(--tp-text);
 }
 
-p {
-  margin: 6px 0 0;
+.subtitle {
+  margin-top: 6px;
   text-align: center;
-  line-height: 1.6;
 }
 
-.auth-footer {
+footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 8px;
-  color: var(--tp-text-muted);
-  font-size: 13px;
-  text-align: center;
 }
 
-.auth-footer a {
+footer a {
   color: inherit;
+  text-decoration: none;
 }
 
-.auth-footer a:hover {
-  color: var(--tp-primary);
+footer a:hover,
+footer button:hover {
+  color: var(--tp-text);
 }
 
-:slotted(form) {
-  margin-top: 28px;
+@media (max-width: 760px) {
+  .card {
+    padding: 28px 20px 24px;
+  }
 }
 </style>

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from thingprism.integrations.oauth import OAuthProvider
 
@@ -40,6 +40,9 @@ class UserStatus(enum.StrEnum):
     DISABLED = "disabled"
 
 
+Language = Literal["auto", "zh-CN", "en"]
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -49,6 +52,12 @@ class UserOut(BaseModel):
     platform_role: PlatformRole
     mfa_enabled: bool = False
     """Two-step sign-in is on."""
+    has_password: bool = True
+    """The owner of a desktop installation may have none."""
+    app_asks: bool = True
+    """The desktop app asks for the sign-in when it opens."""
+    language: Language = "auto"
+    """``auto``: as the browser."""
 
 
 class LoginIn(BaseModel):
@@ -78,7 +87,7 @@ class PasswordConfirm(BaseModel):
     """The current password, confirming it is really the account's owner."""
 
 
-class MfaDisableIn(PasswordConfirm):
+class SecondStepIn(PasswordConfirm):
     code: str = Field(min_length=6, max_length=32)
     """A code from the authenticator app, or a recovery code."""
 
@@ -117,19 +126,52 @@ class SessionOut(BaseModel):
     """The session this request was made with."""
 
 
-class NewUser(BaseModel):
+class NewPerson(BaseModel):
+    """Somebody who chooses a password later, by a link."""
+
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     display_name: str = Field(min_length=1, max_length=80)
+
+
+class NewUser(NewPerson):
     password: str = Field(min_length=10, max_length=256)
 
 
+class PasswordLinkIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    """What stands behind the ``#`` of the link, so that it is in no log of a server on the way."""
+
+
+class PasswordLinkOut(BaseModel):
+    email: str
+    display_name: str
+    expires_at: datetime
+
+
+class PasswordByLink(PasswordLinkIn):
+    new_password: str = Field(min_length=10, max_length=256)
+
+
 class ProfileUpdate(BaseModel):
-    display_name: str = Field(min_length=1, max_length=80)
+    """What is given changes; the rest stays."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    language: Language | None = None
+
+
+class AppStart(BaseModel):
+    asks: bool
+    """Whether the desktop app asks for the sign-in when it opens."""
+    my_password: SecretStr | None = Field(default=None, max_length=256)
+    """To let it open without asking."""
 
 
 class PasswordChange(BaseModel):
-    current_password: str = Field(min_length=1, max_length=256)
+    current_password: str | None = Field(default=None, max_length=256)
+    """Not for the first one."""
     new_password: str = Field(min_length=10, max_length=256)
+    email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    """With the first password: the address to sign in with from then on."""
 
 
 class OAuthProviderOut(BaseModel):
@@ -294,6 +336,8 @@ class UserSummary(BaseModel):
     signup_link_id: uuid.UUID | None
     """The sign-up link the user came through."""
     mfa_enabled: bool
+    has_password: bool
+    """``False``: they have got a link by mail and have not chosen one yet."""
 
 
 class UserPage(BaseModel):

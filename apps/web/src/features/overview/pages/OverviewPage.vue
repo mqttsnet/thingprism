@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+import { usePreferences } from '@/app/preferences'
+import { useAccountApi, useAccounts, type Account } from '@/features/accounts/api'
+import { useSignInFlow } from '@/features/accounts/signInFlow'
+import { usable } from '@/features/accounts/state'
+import { useAccountContext } from '@/features/accounts/useAccountContext'
+import { useVendors } from '@/features/accounts/vendors'
+import { useLaunch } from '@/features/instances/useLaunch'
+import { useWindowForm } from '@/features/instances/windowForm'
+import { usePools } from '@/features/pools/api'
+import { useUsage, type Days } from '@/features/usage/api'
+import { attempt } from '@/shared/api/attempt'
+import { useWorkspaceId } from '@/shared/api/workspace'
+import { t } from '@/shared/i18n/text'
+import { rem } from '@/shared/lib/rem'
+import { sinceText } from '@/shared/lib/time'
+import { useBox } from '@/shared/lib/useBox'
+import AsyncState from '@/shared/ui/AsyncState.vue'
+import EmptyState from '@/shared/ui/EmptyState.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
+import PageHead from '@/shared/ui/PageHead.vue'
+import Segmented from '@/shared/ui/Segmented.vue'
+import UiButton from '@/shared/ui/UiButton.vue'
+
+import { minuteOf, nowOf, shownSources, todayOf } from '../activity'
+import FlowPanel from '../components/FlowPanel.vue'
+import KeyNumbers from '../components/KeyNumbers.vue'
+import TodayPanel from '../components/TodayPanel.vue'
+import { accountRows, MOST_ROWS, poolRows, type Row } from '../rows'
+import { ACCOUNT_ROW, fit, SOURCE_ROW, wished } from '../room'
+import { comparison } from '../statistics'
+import { useActivity } from '../useActivity'
+import { useMinute } from '../useMinute'
+
+/** 总览: the numbers of today, who uses which account at this moment, and how the day has been. */
+const MOST_SOURCES = 6
+/** Below this width there is no picture, only two lists that take the height they need. */
+const NARROW = 43 * 16
+const NOTHING = nowOf({ sources: [], minute: [], today: { tokens: 0, requests: 0 } }, 0)
+
+const router = useRouter()
+const workspaceId = useWorkspaceId()
+const preferences = usePreferences()
+const accounts = useAccounts()
+const pools = usePools()
+const usage = useUsage(ref<Days>(1))
+const { context, now: clock, proxies } = useAccountContext()
+const { providerById } = useVendors()
+const api = useAccountApi()
+const signIn = useSignInFlow()
+const windowForm = useWindowForm()
+const { launchAccount, launchPool } = useLaunch()
+
+const panel = ref<InstanceType<typeof FlowPanel> | null>(null)
+// After the lists have changed: the light needs the row it goes to.
+const activity = useActivity((event) => void nextTick(() => panel.value?.hear(event)))
+const { at, samples } = useMinute(activity.now)
+const now = computed(() => activity.now.value ?? NOTHING)
+const today = computed(() => todayOf(now.value))
+/** Heard of since the usage was asked for, which the hour that runs does not have yet. */
+const extra = computed(() => now.value.answers.filter((a) => a.at > usage.dataUpdatedAt.value).reduce((sum, a) => sum + a.tokens, 0))
+
+const list = computed(() => accounts.data.value ?? [])
+const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
+const sheet = ref<HTMLElement | null>(null)
+const pageBox = useBox(() => sheet.value)
+const flowBox = useBox(() => panel.value?.$el as HTMLElement | undefined)
+const room = computed(() => ((pageBox.value?.width ?? 0) >= NARROW ? flowBox.value?.height : undefined))
+
+const sourceFit = computed(() => (room.value ? fit(now.value.sources.length, room.value, SOURCE_ROW) : { rows: MOST_SOURCES, height: SOURCE_ROW.least }))
+const sources = computed(() => shownSources(now.value.sources, sourceFit.value.rows))
+const rowsFor = (most: number): Row[] =>
+  preferences.overviewBy === 'pool'
+    ? poolRows(list.value, accounts.byId.value, pools.data.value ?? [], sources.value, context.value, most)
+    : accountRows(list.value, pools.data.value ?? [], sources.value, context.value, most)
+const everyRow = computed(() => rowsFor(Infinity).length)
+const accountFit = computed(() => (room.value ? fit(everyRow.value, room.value, ACCOUNT_ROW) : { rows: MOST_ROWS, height: ACCOUNT_ROW.least }))
+const rows = computed(() => rowsFor(accountFit.value.rows))
+const sizes = computed(() => ({
+  '--wished': rem(wished(everyRow.value, now.value.sources.length)),
+  '--account-row': rem(accountFit.value.height),
+  '--source-row': rem(sourceFit.value.height),
+}))
+/** Of today, with what was heard since the usage was asked for. */
+const tokensOf = (account: Account) => {
+  const known = (usage.data.value?.by_account ?? []).filter((row) => account.logins.some((l) => l.account_id === row.id))
+  const since = now.value.answers.filter((a) => a.at > usage.dataUpdatedAt.value && account.logins.some((l) => l.account_id === a.account))
+  return usage.data.value && [...known.map((row) => row.total.total), ...since.map((a) => a.tokens)].reduce((sum, n) => sum + n, 0)
+}
+const hidden = computed(() => (preferences.overviewBy === 'account' ? on.value.length - rows.value.length : 0))
+const page = (name: string, query?: Record<string, string>) => ({ name, params: { workspaceId: workspaceId.value }, query })
+
+const refreshing = ref(false)
+async function refresh() {
+  refreshing.value = true
+  await attempt(api.batch({ ids: list.value.map((a) => a.id), action: 'refresh' }), t('common.failed'))
+  refreshing.value = false
+}
+
+function act(row: Row) {
+  if (row.kind === 'pool') return launchPool(row.pool)
+  const { account, state } = row
+  if (state.code === 'needs_login') {
+    return signIn.open({ kind: 'login', account, use: providerById.value.get(account.provider)?.use ?? 'work' })
+  }
+  if (row.stuck) return router.push(page('proxies', { id: account.proxy_id! }))
+  return launchAccount(account)
+}
+</script>
+
+<template>
+  <PageHead :title="t('overview.title')">
+    <span v-if="list.length" class="tp-sub">
+      {{ refreshing ? t('overview.refreshing') : t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), clock) }) }}
+    </span>
+    <IconButton v-if="list.length" icon="refresh" :label="t('overview.refreshAll')" :loading="refreshing" @click="refresh" />
+  </PageHead>
+  <AsyncState :query="accounts" :what="t('nav.accounts')">
+    <EmptyState v-if="list.length === 0" icon="users" :title="t('overview.emptyTitle')" :description="t('overview.emptyHint')">
+      <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
+    </EmptyState>
+    <div v-else ref="sheet" class="tp-scroll page" :style="sizes">
+      <KeyNumbers
+        :tokens="today.tokens"
+        :requests="today.requests"
+        :compared="comparison(today.tokens, usage.data.value?.before ?? null)"
+        :minute="minuteOf(now, at)"
+        :samples="samples"
+        :usable="on.filter((a) => usable(a, context)).length"
+        :accounts="on.length"
+      />
+      <div class="heads tp-sub">
+        <span>{{ t('overview.using') }}</span>
+        <span class="legend" aria-hidden="true"><i class="request" />{{ t('overview.request') }}<i class="answer" />{{ t('overview.answer') }}</span>
+        <Segmented
+          v-model="preferences.overviewBy"
+          class="by"
+          :label="t('overview.by')"
+          :options="[
+            { value: 'account', label: t('overview.byAccount') },
+            { value: 'pool', label: t('overview.byPool') },
+          ]"
+        />
+      </div>
+      <FlowPanel ref="panel" :now="now" :at="at" :sources="sources" :rows="rows" :proxies="proxies.byId.value" :context="context" :today="tokensOf" @act="act">
+        <template #nothing>
+          <div class="nothing">
+            <p class="tp-sub">{{ t(activity.isError.value ? 'overview.unknownNow' : 'overview.nobody') }}</p>
+            <UiButton icon="plus" @click="windowForm.create()">{{ t('windows.create') }}</UiButton>
+          </div>
+        </template>
+        <template #moreSources>
+          <p v-if="now.sources.length > sources.length" class="more left"><RouterLink :to="page('instances')" class="tp-sub">{{ t('overview.moreSources', { count: now.sources.length - sources.length }) }}</RouterLink></p>
+        </template>
+        <template #more>
+          <li v-if="hidden > 0" class="more"><RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink></li>
+        </template>
+      </FlowPanel>
+      <TodayPanel :usage="usage.data.value" :extra="extra" :accounts="on" :now="clock" />
+    </div>
+  </AsyncState>
+</template>
+
+<style scoped>
+.page {
+  --flow-columns: 200px minmax(0, 1fr) minmax(330px, 43%);
+
+  display: flex;
+  flex-direction: column;
+}
+
+.heads {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--flow-columns);
+  align-items: center;
+  margin-top: 12px;
+}
+
+.by {
+  justify-self: end;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.legend i {
+  height: 3px;
+}
+
+.request {
+  width: 22px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--tp-text-muted));
+}
+
+.answer {
+  width: 20px;
+  margin-left: 12px;
+  background: radial-gradient(circle, var(--tp-text-muted) 1.4px, transparent 1.7px) 0 50% / 6px 3px;
+}
+
+.nothing {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.more {
+  height: 26px;
+  margin-left: 31px;
+}
+
+.more.left {
+  margin-left: 42px;
+}
+
+.more a {
+  display: inline-block;
+  padding: 4px 0;
+  text-decoration: none;
+}
+
+.more a:hover {
+  color: var(--tp-text);
+}
+
+@container page (max-width: 68rem) {
+  .page {
+    --flow-columns: 176px minmax(0, 1fr) minmax(262px, 45%);
+  }
+}
+
+@container page (max-width: 43rem) {
+  .heads {
+    grid-template-columns: 1fr auto;
+  }
+
+  .legend {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .heads {
+    grid-template-columns: 1fr auto;
+  }
+
+  .legend {
+    display: none;
+  }
+}
+</style>

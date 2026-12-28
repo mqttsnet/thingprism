@@ -3,9 +3,8 @@
 <plist version="1.0">
 <dict>
   <!--
-    The server sidecar is a PyInstaller one-file executable: at start it unpacks libpython and the
-    extension modules, which are signed separately from the app. Under the hardened runtime, library
-    validation would refuse to load them.
+    The server (Resources/server) loads libpython and extension modules that are signed separately from the
+    app. Under the hardened runtime, library validation would refuse to load them.
   -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>

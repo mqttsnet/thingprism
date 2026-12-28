@@ -11,19 +11,22 @@ class AuditGroup(enum.StrEnum):
     """Filters on the audit page; an action's group is the part before the dot."""
 
     MEMBER = "member"
+    TEAM = "team"
     ACCOUNT = "account"
+    POOL = "pool"
+    INSTANCE = "instance"
+    DEVICE = "device"
     PROXY = "proxy"
-    RUNNER = "runner"
-    PUBLISH = "publish"
+    TOOLKIT = "toolkit"
+    GATEWAY = "gateway"
     SETTINGS = "settings"
 
 
 class AuditSource(enum.StrEnum):
-    """Who an event came through (``thingprism.core.invocation``): a member on a page, or AI for them."""
+    """Who an event came through (``thingprism.core.invocation``): a member on a page, or an
+    application that asks over MCP."""
 
     MEMBER = "member"
-    AGENT = "agent"
-    SCHEDULE = "schedule"
     MCP = "mcp"
 
 
@@ -33,55 +36,74 @@ ACTION_LABELS: dict[str, str] = {
     "member.joined": "加入工作区",
     "member.role_changed": "修改角色",
     "member.removed": "移出成员",
+    "member.left": "离开工作区",
+    "team.shared": "共享给成员",
+    "team.unshared": "收回共享",
+    "team.limit_changed": "修改成员用量上限",
+    "team.seats_changed": "修改席位",
+    "team.seat_removed": "在厂商后台移除了席位",
     "account.created": "添加账号",
     "account.updated": "修改账号",
     "account.deleted": "删除账号",
-    "account.granted": "授权账号",
-    "account.revoked": "取消授权",
-    "account.paused": "暂停账号",
-    "account.resumed": "恢复账号",
-    "account.login_started": "开始登录",
-    "account.login_finished": "登录结束",
-    "account.takeover_started": "开始接管",
-    "account.takeover_finished": "结束接管",
-    "account.environment_changed": "修改运行环境",
-    "account.exit_changed": "代理出口变化",
-    "account.exit_confirmed": "确认新的代理出口",
-    "account.verification_needed": "平台要求验证",
+    "account.imported": "导入账号",
+    "account.exported": "导出账号",
+    "account.moved": "登录搬到另一台电脑",
+    "account.signed_in": "登录账号",
     "account.login_lost": "登录失效",
-    "account.checked": "检查登录",
-    "account.connected": "授权连接",
-    "account.disconnected": "断开授权",
+    "account.paused": "停用账号",
+    "account.resumed": "启用账号",
+    "account.default_changed": "设为默认账号",
+    "account.otp_saved": "保存两步验证密钥",
+    "account.otp_removed": "移除两步验证密钥",
+    "account.action_run": "执行账号操作",
+    "pool.created": "新建号池",
+    "pool.updated": "修改号池",
+    "pool.deleted": "删除号池",
+    "pool.members_changed": "修改号池成员",
+    "pool.pinned": "固定账号",
+    "pool.unpinned": "取消固定账号",
+    "pool.switched": "换号",
+    "instance.created": "新建窗口",
+    "instance.updated": "修改窗口",
+    "instance.deleted": "删除窗口",
+    "instance.started": "启动窗口",
+    "instance.stopped": "停止窗口",
+    "instance.switched": "窗口换号",
+    "instance.kept": "保留临时文件夹",
+    "instance.typed": "在窗口里输入",
+    "conversation.moved": "把对话移到另一台电脑",
+    "device.paired": "添加电脑",
+    "device.updated": "修改电脑",
+    "device.removed": "断开电脑",
+    "device.tool_saved": "保存自定义工具",
+    "device.tool_removed": "删除自定义工具",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
     "proxy.deleted": "删除代理",
+    "proxy.imported": "导入代理",
     "proxy.checked": "检测代理",
-    "runner.created": "添加执行节点",
-    "runner.token_reset": "重置节点令牌",
-    "runner.deleted": "删除执行节点",
-    "publish.enqueued": "加入发布队列",
-    "legacy.imported": "从旧版导入",
-    "content.ai_label_cleared": "去掉 AI 生成内容标记",
-    "publish.cancelled": "取消发布",
-    "publish.retried": "重试发布",
-    "publish.rescheduled": "修改发布时间",
-    "publish.submitting": "提交到平台",
-    "publish.succeeded": "发布成功",
-    "publish.failed": "发布失败",
-    "publish.unknown": "结果未知，待核对",
-    "publish.ready": "已填好，等成员发布",
-    "publish.confirmed": "人工核对",
-    "publish.metrics_entered": "手填平台数据",
-    "publish.metrics_imported": "导入平台数据",
-    "settings.models_changed": "修改模型配置",
+    "proxy.exit_changed": "代理出口变化",
+    "proxy.exit_accepted": "确认新的代理出口",
+    "toolkit.installed": "安装技能、MCP 或指令",
+    "toolkit.updated": "修改技能、MCP 或指令",
+    "toolkit.removed": "移除技能、MCP 或指令",
+    "gateway.settings_changed": "修改网关设置",
+    "gateway.app_created": "添加网关应用",
+    "gateway.app_updated": "修改网关应用",
+    "gateway.app_deleted": "删除网关应用",
+    "gateway.key_rotated": "更换网关密钥",
+    "gateway.models_changed": "修改网关模型",
     "settings.mail_changed": "修改邮件服务",
-    "settings.official_apps_changed": "修改海外平台接入",
-    "mcp.token_created": "创建 MCP 令牌",
-    "mcp.token_revoked": "撤销 MCP 令牌",
     "announcement.published": "发布公告",
     "announcement.updated": "修改公告",
     "announcement.withdrawn": "撤回公告",
 }
+
+
+def action_label(action: str) -> str:
+    """What the log shows for ``action``. The log is never rewritten, so an installation upgraded from
+    before 0.1 still holds events of features that are gone; they show as such, with their code."""
+    return ACTION_LABELS.get(action) or f"旧版操作（{action}）"
 
 
 @dataclass(frozen=True)
@@ -111,9 +133,9 @@ class AuditEventOut(BaseModel):
     proxy_id: uuid.UUID | None
     details: dict[str, Any]
     via: str | None
-    """``agent:<task>``, ``schedule:<schedule>`` or ``mcp:<token>``; empty when a member acted on a page."""
+    """``mcp:<application>``; empty when a member acted on a page."""
     via_label: str | None
-    """「AI 助手 · 本周复盘」, 「MCP · Claude Desktop」…"""
+    """「MCP · 我的电脑」…"""
     created_at: datetime
 
 
@@ -139,6 +161,9 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "auth.mfa_failed": "两步验证失败",
     "auth.recovery_code_used": "使用恢复码",
     "auth.password_changed": "修改密码",
+    "auth.password_chosen": "用邮件里的链接设置密码",
+    "auth.app_start_asks": "打开应用时要登录",
+    "auth.app_start_open": "打开应用时不再要登录",
     "auth.mfa_enabled": "开启两步验证",
     "auth.mfa_disabled": "关闭两步验证",
     "auth.recovery_codes_reset": "重新生成恢复码",
@@ -149,6 +174,7 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "admin.user_created": "新建用户",
     "admin.user_updated": "修改用户",
     "admin.password_reset": "重置密码",
+    "admin.password_link_sent": "发送设置密码的链接",
     "admin.mfa_reset": "重置两步验证",
     "admin.user_approved": "通过注册审核",
     "admin.user_rejected": "拒绝注册",
@@ -159,6 +185,11 @@ SECURITY_ACTION_LABELS: dict[str, str] = {
     "admin.workspace_plan_changed": "修改工作区功能与上限",
     "admin.workspace_defaults_changed": "修改新工作区默认设置",
     "system.setup": "首次初始化",
+    "system.backup_settings": "修改自动备份",
+    "system.backup_made": "备份",
+    "system.backup_downloaded": "下载备份",
+    "system.backup_restored": "用备份恢复",
+    "system.backup_deleted": "删除备份",
 }
 
 SECURITY_FAILURES = frozenset({"auth.login_failed", "auth.mfa_failed"})

@@ -26,14 +26,22 @@ class Challenge:
     user_id: uuid.UUID
     method: str
     """How the first step was passed: ``password``, ``google`` or ``github``."""
+    password: str
+    """Which password the user had then (``service.password_mark``)."""
     expires: int
 
     @classmethod
-    def new(cls, user_id: uuid.UUID, method: str) -> "Challenge":
-        return cls(user_id=user_id, method=method, expires=int(time.time()) + CHALLENGE_SECONDS)
+    def new(cls, user_id: uuid.UUID, method: str, password: str) -> "Challenge":
+        expires = int(time.time()) + CHALLENGE_SECONDS
+        return cls(user_id=user_id, method=method, password=password, expires=expires)
 
     def seal(self, box: SecretBox) -> str:
-        data = {"user_id": str(self.user_id), "method": self.method, "expires": self.expires}
+        data = {
+            "user_id": str(self.user_id),
+            "method": self.method,
+            "password": self.password,
+            "expires": self.expires,
+        }
         return box.seal(json.dumps(data, separators=(",", ":")), context=_CONTEXT)
 
     @classmethod
@@ -44,7 +52,10 @@ class Challenge:
         try:
             data = json.loads(box.open(value, context=_CONTEXT))
             challenge = cls(
-                user_id=uuid.UUID(data["user_id"]), method=str(data["method"]), expires=int(data["expires"])
+                user_id=uuid.UUID(data["user_id"]),
+                method=str(data["method"]),
+                password=str(data["password"]),
+                expires=int(data["expires"]),
             )
         except (SecretUnreadable, ValueError, KeyError, TypeError):
             return None

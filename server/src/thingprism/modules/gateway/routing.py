@@ -1,0 +1,227 @@
+"""Which account answers a request next.
+
+The user's order for a model comes first, then the pool decides with its own rules, the same ones that
+windows use. An account that has failed in this request is not asked again.
+"""
+
+import hashlib
+import json
+import uuid
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from thingprism.core.crypto import SecretBox
+from thingprism.core.errors import AppError
+from thingprism.core.reasons import reason as any_reason
+from thingprism.core.schemas import Reason
+from thingprism.integrations.llm import Protocol, Target
+from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.proxies import ProxyEndpoint
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.pools import service as pools
+from thingprism.modules.proxies import service as proxies
+
+from . import catalog
+from .callers import Caller, Refused
+from .catalog import Offer
+from .reasons import reason
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    """One account to ask."""
+
+    account_id: uuid.UUID
+    provider: str
+    account_name: str
+    scope: str
+    """The model, for rests that are about this model only."""
+    target: Target
+    proxy: ProxyEndpoint | None = field(default=None, repr=False)
+    listed: bool = True
+    """``False``: nobody knows whether this account has the model."""
+
+
+@dataclass(frozen=True, slots=True)
+class Wanted:
+    """What an application asked for, once the names are settled."""
+
+    asked: str
+    model: str
+    """Behind the alias."""
+    conversation: str
+
+
+def settle(
+    session: Session, caller: Caller, protocol: Protocol, body: Mapping[str, Any], session_hint: str
+) -> Wanted:
+    """Raises ``Refused`` when the application may not use this model."""
+    asked = body.get("model")
+    if not isinstance(asked, str) or not asked:
+        raise Refused(reason("gateway_model_unknown", model="?"), 400)
+    choices = catalog.choices(session, caller.workspace_id)
+    model = choices.resolve(asked)
+    if caller.models is not None and not {asked, model} & set(caller.models):
+        raise Refused(reason("gateway_model_not_allowed", model=asked[:100]), 403)
+    if choices.is_off(asked) or choices.is_off(model):
+        raise Refused(reason("gateway_model_off", model=asked[:100]), 404)
+    return Wanted(asked, model, conversation_of(caller, body, session_hint))
+
+
+def conversation_of(caller: Caller, body: Mapping[str, Any], hint: str) -> str:
+    """Something that stays the same through a conversation, so that it keeps its account and with it
+    the vendor's cache. Tools send an id; otherwise the beginning of the conversation has to do. Only a
+    digest leaves this function."""
+    metadata = body.get("metadata")
+    known = hint or body.get("prompt_cache_key") or body.get("conversation")
+    if not known and isinstance(metadata, Mapping):
+        known = metadata.get("user_id") or metadata.get("session_id")
+    if not known:
+        given = body.get("messages") or body.get("input")
+        first = (
+            next((m for m in given if isinstance(m, dict) and m.get("role") == "user"), None)
+            if (isinstance(given, list))
+            else given
+        )
+        known = [body.get("system") or body.get("instructions"), first]
+    text = json.dumps(known, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(f"{caller.app_id}\0{text}".encode()).hexdigest()
+
+
+def next_route(
+    session: Session,
+    box: SecretBox,
+    caller: Caller,
+    wanted: Wanted,
+    tried: Collection[uuid.UUID],
+    now: datetime,
+) -> Route:
+    """Raises ``Refused`` when nobody is left, with the reason that says most."""
+    everyone = catalog.offers(session, caller.workspace_id)
+    if caller.pool_id is not None:  # that others have this model is not said, and not hinted at
+        members = {m.account_id for m in pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])}
+        everyone = [o for o in everyone if o.account_id in members]
+        if not everyone:
+            raise Refused(any_reason("pool_empty"), 503)
+    offers = [o for o in everyone if o.model(wanted.model) is not None]
+    if not everyone:
+        raise Refused(reason("gateway_no_accounts"), 503)
+    if not offers:
+        raise Refused(reason("gateway_model_unknown", model=wanted.asked[:100]), 404)
+    order = catalog.choices(session, caller.workspace_id).order(wanted.model)
+    skipped = set(tried)
+    refusals: list[Refused] = []
+    for group in _groups(offers, order):
+        why, wait = reason("gateway_all_tried"), None
+        while left := [offer for offer in group if offer.account_id not in skipped]:
+            found, problem, wait = _first(session, caller, wanted, left, order, now)
+            why = problem or why
+            if found is None:
+                break
+            try:
+                return _route(session, box, caller, wanted, found)
+            except AppError as exc:  # its key or its proxy cannot be used: that is no reason to give up
+                why = Reason(code=exc.code, text=exc.message, params=exc.params)
+                skipped.add(found.account_id)
+        refusals.append(Refused(why, 429 if wait else 503, wait))
+    raise refusals[0]  # about those that surely have the model
+
+
+def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
+    """Who is asked first, and who when none of them can answer.
+
+    Some accounts have no list of models: it has not been read yet, or the service has none. Such an
+    account may know the model or not. When nobody else has it, all of them are asked. Otherwise only
+    those that are likely to: of a vendor that has it, or a service whose address the user has typed in.
+    The conversation is not sent to an unrelated vendor who can only refuse it.
+    """
+    sure = [o for o in offers if o.listed or o.account_id in order]
+    if not sure:
+        return [offers]
+    vendors = {o.provider for o in sure}
+    perhaps = [o for o in offers if o not in sure and (o.provider in vendors or o.has_own_address)]
+    return [sure, perhaps] if perhaps else [sure]
+
+
+Found = tuple[Offer | None, Reason | None, int | None]
+"""An account that can be used now; or why there is none, and the seconds until one can."""
+
+
+def _first(
+    session: Session,
+    caller: Caller,
+    wanted: Wanted,
+    left: list[Offer],
+    order: list[uuid.UUID],
+    now: datetime,
+) -> Found:
+    """The accounts the user put in an order, one after the other, then the pool's choice of all."""
+    for offer in catalog.in_order(left, order):
+        if offer.account_id in order:
+            found = _choose(session, caller, wanted, [offer], now)
+            if found[0] is not None:
+                return found
+    return _choose(session, caller, wanted, left, now)
+
+
+def _choose(session: Session, caller: Caller, wanted: Wanted, offers: list[Offer], now: datetime) -> Found:
+    by_id = {offer.account_id: offer for offer in offers}
+    if caller.pool_id is not None:
+        choice = pools.pick(
+            session,
+            caller.workspace_id,
+            caller.pool_id,
+            now,
+            model=wanted.model,
+            conversation=wanted.conversation,
+            only=set(by_id),
+        )
+        if choice.account_id is not None:
+            return by_id[choice.account_id], None, None
+        back = choice.earliest_return_at
+        return None, choice.reason, _seconds(back, now)
+    rows = [row for row in accounts.api_accounts(session, caller.workspace_id) if row.id in by_id]
+    states = accounts.states(session, rows, now, scope=wanted.model)
+    why: Reason | None = None
+    waits: list[int] = []
+    for offer in offers:
+        state = states.get(offer.account_id)
+        if state is None:
+            continue
+        problem = state.why_not(now)
+        if problem is None:
+            return offer, None, None
+        why = why or problem
+        if (seconds := _seconds(state.resting_until, now)) is not None:
+            waits.append(seconds)
+    return None, why, min(waits, default=None)
+
+
+def _seconds(until: datetime | None, now: datetime) -> int | None:
+    return max(1, round((until - now).total_seconds())) if until is not None and until > now else None
+
+
+def _route(session: Session, box: SecretBox, caller: Caller, wanted: Wanted, offer: Offer) -> Route:
+    row = accounts.get(session, caller.workspace_id, offer.account_id)
+    provider = registry.get(row.provider)
+    if provider is None or provider.gateway is None:
+        raise AppError.because(any_reason("provider_missing"))
+    proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
+    target = Target(
+        vendor=provider.gateway.configured(row.options or {}),
+        model=offer.model(wanted.model) or wanted.model,
+        key=accounts.secret(session, box, row.id),
+        base_url=row.base_url,
+    )
+    return Route(row.id, row.provider, row.name, wanted.model, target, proxy, listed=offer.listed)
+
+
+def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID) -> Route:
+    """An account by itself, to ask for its models."""
+    offer = Offer(account_id, "", "", listed=False)
+    nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
+    return _route(session, box, nobody, Wanted("", "", ""), offer)

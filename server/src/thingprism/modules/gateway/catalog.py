@@ -1,0 +1,248 @@
+"""Which models there are and who answers them.
+
+Every API key account has the list its vendor gave. The same model at several vendors is one model
+here, known by its name without the vendor's prefix. The user can switch models off, say in which order
+the accounts are tried, and give a model another name (an alias), so that applications keep working
+when it is exchanged. Models nobody touched have no row of their own.
+"""
+
+import logging
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from thingprism.core.db import utcnow
+from thingprism.core.errors import Conflict, NotFound
+from thingprism.integrations.llm import Model, UpstreamFailure
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.audit import service as audit
+from thingprism.modules.workspace.service import WorkspaceContext
+
+from .models import GatewayCatalog, GatewayModel
+from .reasons import reason
+from .schemas import GatewayAliasIn, GatewayModelOut, GatewayModelStep, GatewayModelUpdate
+
+log = logging.getLogger("thingprism.gateway")
+
+FRESH = timedelta(days=1)
+AGAIN = timedelta(minutes=30)
+"""After a list could not be read."""
+
+
+class ModelNotFound(NotFound):
+    code = "gateway_model_not_found"
+
+
+class AliasNotFound(NotFound):
+    code = "gateway_alias_not_found"
+
+
+@dataclass(frozen=True, slots=True)
+class Offer:
+    """An account that may answer."""
+
+    account_id: uuid.UUID
+    provider: str
+    name: str
+    models: Mapping[str, str] = field(default_factory=dict)
+    """Name here -> the vendor's own name."""
+    listed: bool = True
+    """``False``: the vendor gave no list, so it may know any model."""
+    has_own_address: bool = False
+    """A service at an address the user has typed in. What it knows is anybody's guess."""
+
+    def model(self, name: str) -> str | None:
+        """What the vendor calls it, or ``None`` when it does not have it."""
+        if name in self.models:
+            return self.models[name]
+        if name in self.models.values():
+            return name
+        return None if self.listed else name
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """The user's changes, read once per request."""
+
+    rows: Mapping[str, GatewayModel]
+
+    def resolve(self, name: str) -> str:
+        """An alias becomes the model behind it. ``claude-*`` answers for every name that begins so,
+        the longest such alias first."""
+        row = self.rows.get(name)
+        if row is None:
+            aliases = [n for n, r in self.rows.items() if r.alias_of and n.endswith("*")]
+            stems = [n for n in aliases if name.startswith(n[:-1])]
+            row = self.rows[max(stems, key=len)] if stems else None
+        return row.alias_of if row is not None and row.alias_of and row.enabled else name
+
+    def is_off(self, name: str) -> bool:
+        row = self.rows.get(name)
+        return row is not None and not row.enabled
+
+    def order(self, name: str) -> list[uuid.UUID]:
+        row = self.rows.get(name)
+        return [uuid.UUID(id) for id in row.order or []] if row is not None else []
+
+
+def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
+    """The accounts the gateway may use, in the order they were added."""
+    rows = accounts.api_accounts(session, workspace_id)
+    lists = {
+        row.account_id: row
+        for row in session.scalars(select(GatewayCatalog).where(GatewayCatalog.workspace_id == workspace_id))
+    }
+    out = []
+    for row in rows:
+        known = lists.get(row.id)
+        models = {entry["name"]: entry["id"] for entry in known.models} if known is not None else {}
+        own = row.base_url is not None
+        out.append(Offer(row.id, row.provider, row.name, models, bool(models), own))
+    return out
+
+
+def choices(session: Session, workspace_id: uuid.UUID) -> Choices:
+    rows = session.scalars(select(GatewayModel).where(GatewayModel.workspace_id == workspace_id))
+    return Choices({row.name: row for row in rows})
+
+
+def in_order(found: Sequence[Offer], order: Sequence[uuid.UUID]) -> list[Offer]:
+    """The user's order first, then the rest as they come."""
+    place = {account_id: number for number, account_id in enumerate(order)}
+    return sorted(found, key=lambda offer: place.get(offer.account_id, len(place)))
+
+
+def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelOut]:
+    known, changed = offers(session, workspace_id), choices(session, workspace_id)
+    names = {name for offer in known for name in offer.models}
+    aliases = {name: row for name, row in changed.rows.items() if row.alias_of}
+    out = []
+    for name in sorted(names | aliases.keys(), key=lambda n: (n not in aliases, n.lower())):
+        row = changed.rows.get(name)
+        target = aliases[name].alias_of or name if name in aliases else name
+        steps = in_order([offer for offer in known if target in offer.models], changed.order(target))
+        out.append(
+            GatewayModelOut(
+                name=name,
+                alias_of=aliases[name].alias_of if name in aliases else None,
+                enabled=row.enabled if row is not None else True,
+                order=[
+                    GatewayModelStep(provider=o.provider, account_id=o.account_id, account_name=o.name)
+                    for o in steps
+                ],
+            )
+        )
+    return out
+
+
+def names_for(
+    session: Session, workspace_id: uuid.UUID, allowed: Sequence[str] | None, members: set[uuid.UUID] | None
+) -> list[str]:
+    """What an application may ask for: ``allowed`` are its own models, ``members`` its accounts."""
+    out = []
+    for model in list_models(session, workspace_id):
+        steps = [s for s in model.order if members is None or s.account_id in members]
+        may = allowed is None or model.name in allowed or model.alias_of in allowed
+        if may and model.enabled and steps and not model.name.endswith("*"):
+            out.append(model.name)
+    return out
+
+
+# ------------------------------------------------------------------ changing them
+
+
+def update(session: Session, ctx: WorkspaceContext, name: str, data: GatewayModelUpdate) -> GatewayModelOut:
+    shown = _shown(session, ctx, name)
+    row = choices(session, ctx.workspace_id).rows.get(name)
+    if row is None:
+        row = GatewayModel(workspace_id=ctx.workspace_id, name=name, enabled=True)
+        session.add(row)
+    if data.enabled is not None:
+        row.enabled = data.enabled
+    if data.order is not None:
+        if row.alias_of:
+            raise Conflict("别名没有自己的顺序，请在它对应的模型上调整", code="gateway_alias_order")
+        known = {offer.account_id for offer in offers(session, ctx.workspace_id)}
+        if not set(data.order) <= known:
+            raise NotFound("账号不存在", code="account_not_found")
+        row.order = [str(id) for id in dict.fromkeys(data.order)] or None
+    session.flush()
+    _audit(session, ctx, shown.name)
+    return _shown(session, ctx, name)
+
+
+def _shown(session: Session, ctx: WorkspaceContext, name: str) -> GatewayModelOut:
+    found = next((m for m in list_models(session, ctx.workspace_id) if m.name == name), None)
+    if found is None:
+        raise ModelNotFound("没有这个模型")
+    return found
+
+
+def add_alias(session: Session, ctx: WorkspaceContext, data: GatewayAliasIn) -> GatewayModelOut:
+    """The alias may have the name of a model nobody offers, but not of one that is there."""
+    known = {m.name: m for m in list_models(session, ctx.workspace_id)}
+    if data.name in known:
+        raise Conflict.because(reason("gateway_same_name", name=data.name))
+    target = known.get(data.alias_of)
+    if target is None or target.alias_of is not None:
+        raise ModelNotFound("没有这个模型")
+    row = choices(session, ctx.workspace_id).rows.get(data.name)
+    if row is None:
+        row = GatewayModel(workspace_id=ctx.workspace_id, name=data.name)
+        session.add(row)
+    row.alias_of, row.enabled, row.order = data.alias_of, True, None
+    session.flush()
+    _audit(session, ctx, data.name)
+    return _shown(session, ctx, data.name)
+
+
+def remove_alias(session: Session, ctx: WorkspaceContext, name: str) -> None:
+    row = choices(session, ctx.workspace_id).rows.get(name)
+    if row is None or row.alias_of is None:
+        raise AliasNotFound("没有这个别名")
+    session.delete(row)
+    session.flush()
+    _audit(session, ctx, name)
+
+
+def _audit(session: Session, ctx: WorkspaceContext, name: str) -> None:
+    audit.record(session, ctx, "gateway.models_changed", target_type="gateway_model", target_label=name)
+
+
+# ------------------------------------------------------------------ the vendors' lists
+
+
+def outdated(session: Session, now: datetime, workspace_id: uuid.UUID) -> list[uuid.UUID]:
+    """API key accounts whose list is missing or old."""
+    out = []
+    for row in accounts.api_accounts(session, workspace_id):
+        known = session.get(GatewayCatalog, row.id)
+        wait = AGAIN if known is not None and known.error_code else FRESH
+        if known is None or known.fetched_at is None or known.fetched_at < now - wait:
+            out.append(row.id)
+    return out
+
+
+def store_list(
+    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, found: list[Model] | UpstreamFailure
+) -> None:
+    """A list that could not be read leaves the last one in place."""
+    row = session.get(GatewayCatalog, account_id)
+    if row is None:
+        row = GatewayCatalog(account_id=account_id, workspace_id=workspace_id, models=[])
+        session.add(row)
+    row.fetched_at = utcnow()
+    if isinstance(found, UpstreamFailure):
+        row.error_code = found.reason_code
+        log.info("the models of an account could not be listed: %s", found.kind)
+        return
+    row.error_code = None
+    # Two of the vendor's names may come down to one; the first is kept.
+    names: dict[str, str] = {}
+    for model in found:
+        names.setdefault(model.name, model.id)
+    row.models = [{"id": id, "name": name} for name, id in names.items()]

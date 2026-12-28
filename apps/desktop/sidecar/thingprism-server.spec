@@ -1,4 +1,4 @@
-# PyInstaller spec for the desktop sidecar: one executable holding the server and the built web UI.
+# PyInstaller spec for the desktop sidecar: a folder with the server and the built web UI.
 # Run through apps/desktop/scripts/build-sidecar.mjs, which sets THINGPRISM_SIDECAR_WEB_DIST.
 import os
 
@@ -13,11 +13,17 @@ datas = [
     *copy_metadata("thingprism"),
     # Time zones of AI tasks and schedules. zoneinfo reads them from the system first, but Windows
     # has none and a Linux system may not either; PyInstaller bundles tzdata only on Windows, and only
-    # when something imports it. main.py --check-time-zones proves the bundle carries it.
+    # when something imports it. main.py --check-bundle proves the bundle carries it.
     *collect_data_files("tzdata"),
     (web_dist, "web"),
 ]
-hiddenimports = [*collect_submodules("thingprism"), *collect_submodules("uvicorn"), *collect_submodules("tzdata")]
+# Also what is found by its name at run time: the vendors in integrations/providers, and the helpers.
+hiddenimports = [
+    *collect_submodules("thingprism"),
+    *collect_submodules("uvicorn"),
+    *collect_submodules("websockets"),
+    *collect_submodules("tzdata"),
+]
 
 a = Analysis(
     [os.path.join(SPECPATH, "main.py")],
@@ -27,14 +33,20 @@ a = Analysis(
     excludes=["tkinter", "psycopg", "psycopg_binary", "psycopg_c", "pytest"],
 )
 pyz = PYZ(a.pure)
+# One folder and not one file: the server starts helpers of itself (`relay`, `screen`), which keep running when
+# the app is closed. A single file unpacks itself into a folder that is deleted when the server ends, under
+# the helpers it started.
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
+    exclude_binaries=True,
     name="thingprism-server",
     # Console mode keeps stdin, which the shell uses as a lifeline. The shell starts the sidecar
     # without a console window.
     console=True,
     upx=False,
+    # Set for a signed macOS build (scripts/macos-signing.sh); everything in the folder is signed with it.
+    codesign_identity=os.environ.get("APPLE_SIGNING_IDENTITY"),
+    entitlements_file=os.environ.get("THINGPRISM_SIDECAR_ENTITLEMENTS"),
 )
+COLLECT(exe, a.binaries, a.datas, name="thingprism-server", upx=False)

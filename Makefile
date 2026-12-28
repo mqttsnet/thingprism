@@ -11,7 +11,7 @@ DEV      := docker compose -f deploy/compose/compose.dev.yaml
 VERSION  := $(shell cat VERSION)
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 IMAGE    ?= thingprism:local
-FROM     ?= mqttsnet/thingprism:0.0.1
+FROM     ?= mqttsnet/thingprism:0.0.9
 E2E_MODES ?= personal team
 MODE     ?= personal
 PG_LOCAL := postgresql+psycopg://thingprism:thingprism@127.0.0.1:55432/thingprism
@@ -31,7 +31,7 @@ else
 PNPM := $(DEV) run --rm --no-deps -T web corepack pnpm
 endif
 
-.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image update up smoke upgrade upgrade-release release-migrations e2e desktop-linux version-sync screenshots
+.PHONY: help dev down install check check-server check-web check-contracts fmt test-pg openapi lock image update up smoke upgrade upgrade-release release-migrations e2e desktop-linux version-sync
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -39,11 +39,8 @@ help: ## Show this help
 dev: ## Start api (hot reload) + web (Vite) at http://127.0.0.1:5173
 	$(DEV) up --build
 
-dev-mock: ## Like dev, but accounts log in and publish to stand-in platform sites (tools/mock-platforms)
-	$(DEV) -f deploy/compose/compose.dev.mock.yaml up --build
-
 down: ## Stop the dev stack (keeps volumes)
-	$(DEV) -f deploy/compose/compose.dev.mock.yaml --profile pg down
+	$(DEV) --profile pg down
 
 install: ## Install web dependencies
 	$(PNPM) install --frozen-lockfile
@@ -74,8 +71,8 @@ test-pg: ## Backend tests against PostgreSQL (container)
 	$(DEV) --profile pg up -d --wait postgres
 	$(PY_PG) pytest
 
-openapi: ## Regenerate contracts/openapi.json and the web API types
-	$(PY) thingprism openapi --output ../contracts/openapi.json
+openapi: ## Regenerate contracts/ (the API and every code) and the web API types
+	$(PY) thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
 	$(PNPM) gen:api
 
 lock: ## Re-resolve backend dependencies (server/uv.lock)
@@ -94,10 +91,10 @@ up: ## Run the built image in personal mode (deploy/compose/compose.yaml)
 smoke: ## Start the built image on a throwaway volume and probe health + SPA
 	./scripts/smoke.sh $(IMAGE)
 
-upgrade: ## Upgrade rehearsal: data from FROM (an older image) must survive $(IMAGE); MODE=personal|team
+upgrade: ## Upgrade rehearsal: $(IMAGE) takes over an installation of FROM (an older image); MODE=personal|team
 	./scripts/upgrade.sh $(FROM) $(IMAGE) $(MODE)
 
-upgrade-release: ## The release gate: upgrade from :latest (SQLite + PostgreSQL) and scripts/upgrade-from.txt
+upgrade-release: ## The release gate: upgrade from :latest and scripts/upgrade-from.txt, on SQLite and PostgreSQL
 	./scripts/upgrade-release.sh $(IMAGE)
 
 release-migrations: ## Before a release: record its new migrations in released.txt (then never edit them)
@@ -106,13 +103,12 @@ release-migrations: ## Before a release: record its new migrations in released.t
 e2e: ## Browser tests on the built image: personal (SQLite) and team (PostgreSQL), incl. container rebuild
 	./e2e/run.sh $(IMAGE) $(E2E_MODES)
 
-screenshots: ## Capture the README screenshots from the built image with made-up data (docs/images/screenshots)
-	./scripts/screenshots.sh $(IMAGE)
-
-desktop-linux: ## Build the Linux desktop packages in Docker and smoke-test them under Xvfb
+desktop-linux: ## Build the Linux desktop packages in Docker, smoke-test them and run the WebView test under Xvfb
 	docker build -f apps/desktop/linux/Dockerfile --target packages --output type=local,dest=apps/desktop/dist/linux .
 	docker build -f apps/desktop/linux/Dockerfile --target verify -t thingprism-desktop-verify .
 	docker run --rm -v "$(CURDIR)/apps/desktop/dist/linux:/out" thingprism-desktop-verify
+	docker run --rm thingprism-desktop-verify sh -c \
+		'dbus-run-session -- xvfb-run -a -s "-screen 0 1280x860x24" node /opt/webview.mjs "$$(command -v thingprism-desktop)"'
 
 version-sync: ## Copy VERSION into package.json / pyproject.toml
 	node scripts/sync-version.mjs

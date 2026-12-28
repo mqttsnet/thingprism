@@ -16,12 +16,13 @@ from sqlalchemy.orm import Session
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict, NotFound
+from thingprism.core.errors import ERROR_RESPONSES, BadGateway, Conflict, Forbidden, NotFound
 from thingprism.integrations.mail import Mail, Mailer, MailError
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import (
+    NewPerson,
     NewUser,
     OAuthProviderOut,
     PasswordIn,
@@ -41,7 +42,8 @@ from thingprism.modules.workspace.schemas import (
     WorkspacePlan,
 )
 
-from .schemas import AdminUser, AdminUserPage, MailTestOut, NewUserIn, SystemOut
+from . import helping
+from .schemas import AdminUser, AdminUserPage, MailTestOut, NewUserIn, PasswordLinkSent, SystemOut
 
 log = logging.getLogger("thingprism")
 router = APIRouter(prefix="/api/admin", tags=["admin"], responses=ERROR_RESPONSES)
@@ -49,6 +51,15 @@ router = APIRouter(prefix="/api/admin", tags=["admin"], responses=ERROR_RESPONSE
 
 def _box(request: Request) -> SecretBox:
     return request.app.state.secret_box
+
+
+def _mailer(request: Request) -> Mailer | None:
+    return request.app.state.system_mailer
+
+
+def _public_url(request: Request) -> str | None:
+    settings: Settings = request.app.state.settings
+    return settings.public_url
 
 
 # ---------------------------------------------------------------- users
@@ -85,16 +96,22 @@ def _admin_user(session: Session, user_id: uuid.UUID) -> AdminUser:
 
 
 @router.post("/users", status_code=201, operation_id="createUser")
-def create_user(body: NewUserIn, actor: identity.PlatformAdmin, session: DB) -> AdminUser:
-    """Create an account with a password and its own workspace, whatever the sign-up settings."""
+def create_user(body: NewUserIn, actor: identity.PlatformAdmin, request: Request, session: DB) -> AdminUser:
+    """Create an account with its own workspace, whatever the sign-up settings. Without a password the
+    person gets a link by mail to choose one; giving one is for super admins."""
     identity.check_new_user_role(actor, body.platform_role)
-    user = identity.create_user(
-        session,
-        NewUser.model_validate(body.model_dump(include=set(NewUser.model_fields))),
-        platform_role=body.platform_role,
-        actor=actor,
-    )
+    mailer, public_url = _mailer(request), _public_url(request)
+    person = NewPerson(email=body.email, display_name=body.display_name)
+    if body.password is None:
+        helping.can_send_link(mailer, public_url)  # before anything is written
+    elif identity.at_least(actor, PlatformRole.SUPERADMIN):
+        person = NewUser(**person.model_dump(), password=body.password)
+    else:
+        raise Forbidden("密码由本人来设：留空就会给对方发一个设置密码的链接", code="password_is_theirs")
+    user = identity.create_user(session, person, platform_role=body.platform_role, actor=actor)
     workspace.create_workspace(session, user)
+    if body.password is None:
+        helping.send_password_link(session, actor, user.id, mailer, public_url)
     return _admin_user(session, user.id)
 
 
@@ -134,16 +151,31 @@ def reject_user(user_id: uuid.UUID, actor: identity.PlatformAdmin, session: DB) 
 
 
 @router.put("/users/{user_id}/password", status_code=204, operation_id="setUserPassword")
-def set_password(user_id: uuid.UUID, body: PasswordIn, actor: identity.PlatformAdmin, session: DB) -> None:
-    """Set a new password for someone who lost theirs. They are signed out everywhere."""
-    identity.set_password(session, actor, user_id, body.password)
+def set_password(
+    user_id: uuid.UUID, body: PasswordIn, actor: identity.SuperAdmin, request: Request, session: DB
+) -> None:
+    """Set a new password for someone who lost theirs. They are signed out everywhere, and told. Super admins
+    only, since whoever knows it can sign in as this person; other admins send a link."""
+    user = identity.set_password(session, actor, user_id, body.password)
+    helping.tell_what_changed(session, actor, user, "password", _mailer(request))
+
+
+@router.post("/users/{user_id}/password-link", status_code=202, operation_id="sendPasswordLink")
+def send_password_link(
+    user_id: uuid.UUID, actor: identity.PlatformAdmin, request: Request, session: DB
+) -> PasswordLinkSent:
+    """Mail someone who cannot sign in a link to choose a new password. It goes to the address they have and
+    is shown to nobody else. Until they use it, everything stays as it is."""
+    until = helping.send_password_link(session, actor, user_id, _mailer(request), _public_url(request))
+    return PasswordLinkSent(expires_at=until)
 
 
 @router.delete("/users/{user_id}/mfa", status_code=204, operation_id="resetUserMfa")
-def reset_mfa(user_id: uuid.UUID, actor: identity.SuperAdmin, session: DB) -> None:
+def reset_mfa(user_id: uuid.UUID, actor: identity.SuperAdmin, request: Request, session: DB) -> None:
     """Turn off someone's two-step sign-in when they lost their authenticator and recovery codes.
     They are signed out everywhere and can turn it on again after signing in with their password."""
-    identity.reset_mfa(session, actor, user_id)
+    user = identity.reset_mfa(session, actor, user_id)
+    helping.tell_what_changed(session, actor, user, "two_step", _mailer(request))
 
 
 @router.post("/users/{user_id}/workspaces", status_code=201, operation_id="createUserWorkspace")
@@ -278,7 +310,7 @@ def put_registration(
     ):
         raise Conflict(
             "没有配置发信服务（THINGPRISM_SMTP_HOST），无法发送注册验证码。请先配置，或关闭「邮箱验证」",
-            code="mail_not_configured",
+            code="mail_for_codes_missing",
         )
     identity.save_registration_settings(session, actor, body)
     return _system(request, session)
@@ -289,7 +321,9 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
     """Send a test message to the current super admin's own address."""
     mailer: Mailer | None = request.app.state.system_mailer
     if mailer is None:
-        raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_not_configured")
+        raise Conflict("没有配置发信服务（THINGPRISM_SMTP_HOST）", code="mail_server_missing")
+    if not identity.gets_mail(actor.email):
+        raise Conflict("你还没有填写自己的邮箱", code="email_needed_for_mail")
     try:
         mailer.send(
             Mail(
@@ -300,9 +334,7 @@ def send_test_mail(actor: identity.SuperAdmin, request: Request) -> MailTestOut:
         )
     except MailError as exc:
         log.warning("Test mail failed (%s): %s", exc.code, exc.detail)
-        raise BadGateway(
-            f"测试邮件没有发出去：{exc.message}", code="mail_failed", details={"detail": exc.detail}
-        ) from None
+        raise BadGateway.because(exc.reason, details={"detail": exc.detail}) from None
     return MailTestOut(to=actor.email)
 
 

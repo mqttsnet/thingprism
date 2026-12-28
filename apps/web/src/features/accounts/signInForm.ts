@@ -1,0 +1,123 @@
+import type { Account, LoginMethod, SignInCreate } from './api'
+import type { Provider, Use, VendorInfo } from './vendors'
+
+export const BROWSERS = ['default', 'chrome', 'safari', 'edge'] as const
+
+/** 在哪里登录: the three cards people choose from first. */
+export type Where = 'builtin' | 'system_browser' | 'link'
+export const WHERE_ICONS: Record<Where, string> = { builtin: 'window', system_browser: 'globe', link: 'copy' }
+export const METHOD_ICONS: Record<LoginMethod, string> = {
+  browser: 'globe',
+  link: 'copy',
+  device_code: 'cards',
+  api_key: 'key',
+  existing: 'laptop',
+  app: 'open',
+  window: 'window',
+}
+
+/** What somebody fills in to sign in: for a new account, or for one more login of an existing one. */
+export interface SignInForm {
+  uses: Record<'work' | 'chat', boolean>
+  name: string
+  /** `1`…`8` or `h0`…`h359`; empty takes the one that is suggested. */
+  color: string
+  method: LoginMethod | ''
+  /** For the method `browser`: a window of the account's own, or the computer's browser. */
+  place: 'builtin' | 'system_browser'
+  browser: (typeof BROWSERS)[number]
+  poolId: string
+  proxyId: string
+  deviceId: string
+  apiKey: string
+  baseUrl: string
+}
+
+/** Whether at least one way to work with a tool is known to do what it should. */
+const works = (provider: Provider) => provider.open_modes.some((mode) => !provider.unproven?.[mode])
+
+/**
+ * What a vendor's new account is for until somebody chooses: what it was wanted for on the page they come
+ * from, else work, unless only its chat is sure.
+ */
+export function firstUses(vendor: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm['uses'] {
+  if (wanted === 'chat' && vendor.chat) return { work: false, chat: true }
+  if (wanted === 'work' && vendor.work) return { work: true, chat: false }
+  const work = !!vendor.work && (works(vendor.work) || !vendor.chat)
+  return { work, chat: !work && !!vendor.chat }
+}
+
+/** One use on or off; null when that would leave none. */
+export function toggleUse(uses: SignInForm['uses'], use: 'work' | 'chat'): SignInForm['uses'] | null {
+  const next = { ...uses, [use]: !uses[use] }
+  return next.work || next.chat ? next : null
+}
+
+/** Each use has a sign-in of its own; they run one after the other, work first. */
+export const signInOrder = (uses: SignInForm['uses']): Use[] => (['work', 'chat'] as const).filter((use) => uses[use])
+
+export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm => ({
+  uses: vendor ? firstUses(vendor, wanted) : { work: false, chat: false },
+  name: '',
+  color: '',
+  method: '',
+  place: 'builtin',
+  browser: 'default',
+  poolId: '',
+  proxyId: '',
+  deviceId: '',
+  apiKey: '',
+  baseUrl: '',
+})
+
+/** The way to sign in that is chosen, or the vendor's first one. */
+export function methodOf(form: SignInForm, provider: Provider): LoginMethod {
+  if (form.method && provider.login_methods.includes(form.method)) return form.method
+  return provider.login_methods.includes('browser') ? 'browser' : provider.login_methods[0]!
+}
+
+/** The card that is chosen; null when it is one of the other ways. */
+export function whereOf(form: SignInForm, provider: Provider): Where | null {
+  const method = methodOf(form, provider)
+  return method === 'browser' ? form.place : method === 'link' ? 'link' : null
+}
+
+/**
+ * The ways that have no card. A seat is a person's sign-in, never a key; and the sign-in that is on a
+ * computer already is taken only from one's own.
+ */
+export function otherMethods(provider: Provider, { seat = false, own = true } = {}): LoginMethod[] {
+  const cards: LoginMethod[] = provider.login_methods.includes('browser') ? ['browser', 'link'] : []
+  return provider.login_methods.filter((m) => !cards.includes(m) && !(seat && m === 'api_key') && !(!own && m === 'existing'))
+}
+
+/** What is still missing before it can start; null when nothing is. */
+export function missing(form: SignInForm, provider: Provider): 'key' | 'address' | null {
+  if (methodOf(form, provider) === 'api_key' && !form.apiKey.trim()) return 'key'
+  return provider.needs_base_url && !form.baseUrl.trim() ? 'address' : null
+}
+
+/** The request for one sign-in. `account` is there for another login of an account that exists. */
+export function signInBody(form: SignInForm, provider: Provider, account?: Pick<Account, 'id'> | null, seatId?: string): SignInCreate {
+  const method = methodOf(form, provider)
+  return {
+    provider: provider.id,
+    method,
+    place: method === 'browser' ? form.place : null,
+    browser: method === 'browser' && form.place === 'system_browser' ? form.browser : null,
+    device_id: provider.kind === 'api' ? null : form.deviceId || null,
+    api_key: method === 'api_key' ? form.apiKey.trim() : null,
+    base_url: form.baseUrl.trim() || null,
+    seat_id: seatId ?? null,
+    ...(account
+      ? // The name is the account's already; the server ignores this one.
+        { account_id: account.id, name: '' }
+      : {
+          name: form.name.trim(),
+          color: form.color || null,
+          proxy_id: form.proxyId || null,
+          // Pools are for work and the gateway; a login on a website has none.
+          pool_id: provider.use === 'chat' ? null : form.poolId || null,
+        }),
+  }
+}

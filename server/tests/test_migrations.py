@@ -4,7 +4,8 @@ Rules: one head, revisions numbered 0001, 0002, … in file order, and the migra
 ``migrations/released.txt`` (shipped in a published image) never change. A database whose revision
 this build lacks, or whose recorded migration under a number is not this build's (another name or
 other contents), is refused before anything is written or backed up; a migration that keeps failing
-leaves one backup, not one per try.
+leaves one backup, not one per try. Migrations are one transaction: a failure in the middle leaves
+nothing behind, so the next start finds the database it knows.
 """
 
 import hashlib
@@ -257,3 +258,40 @@ def test_the_server_explains_and_exits(at_head: tuple[Engine, Path], cli: list[s
     assert done.returncode == 3, done.stderr
     assert "Database schema revision '0099' is not part of this build's migration history" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+@pytest.mark.parametrize("start", ["0017", "0023", "0024"])
+def test_a_failure_in_the_middle_leaves_the_database_as_it_was(tmp_path: Path, start: str) -> None:
+    """On SQLite the driver begins no transaction before a change of the schema: without one of ours the
+    first steps would stay under the old revision number, and every later start would trip over them."""
+    url = f"sqlite:///{tmp_path / 'thingprism.db'}"
+    engine = create_db_engine(url)
+    with engine.connect() as connection:
+        config = migrate.alembic_config(url)
+        config.attributes["connection"] = connection
+        command.upgrade(config, start)
+        connection.commit()
+    with engine.begin() as connection:  # 0025 makes this table, after everything old has been dropped
+        connection.execute(text("CREATE TABLE usage_records (in_the_way INTEGER)"))
+    schema = "SELECT name, sql FROM sqlite_master ORDER BY name"
+    with engine.connect() as connection:
+        untouched = connection.execute(text(schema)).all()
+
+    message = ""
+    for _ in range(2):
+        with pytest.raises(migrate.MigrationFailed) as failed:
+            migrate.upgrade(engine, tmp_path / "backups", build=BUILD)
+        message = str(failed.value)
+        with engine.connect() as connection:
+            assert connection.execute(text(schema)).all() == untouched
+        assert migrate.current_revision(engine) == start
+    [backup] = (tmp_path / "backups").glob("*.sqlite3")
+    assert f"could not be upgraded from schema {start}" in message
+    assert "table usage_records already exists" in message
+    assert "The database is as it was before" in message
+    assert str(backup) in message
+
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE usage_records"))
+    migrate.upgrade(engine, tmp_path / "backups", build=BUILD)
+    assert migrate.current_revision(engine) == migrate.head_revision(url)

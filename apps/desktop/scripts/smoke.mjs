@@ -44,16 +44,17 @@ async function waitFor(what, check, seconds) {
 
 let output = ''
 let exited = false
+// As "source" the server asks for its setup with the token, which gives this script a session to look around
+// with. The desktop app itself lets its owner in without one: that is looked at last.
 const app = spawn(binary, [], {
-  env: { ...process.env, THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir },
+  env: { ...process.env, THINGPRISM_DEPLOYMENT: 'source', THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: dataDir },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 app.stdout.on('data', (chunk) => (output += chunk))
 app.stderr.on('data', (chunk) => (output += chunk))
 app.on('exit', () => (exited = true))
 
-// The server's processes (two: the one-file bootloader and the interpreter it starts), found by the
-// arguments the shell starts them with.
+// The server's process, found by the arguments the shell starts it with.
 function serverProcesses() {
   const marker = `--port ${port} --exit-on-stdin-close`
   const ours = (command) => command.includes('thingprism-server') && command.includes(marker)
@@ -81,6 +82,39 @@ function serverProcesses() {
     .map((line) => Number(line.trim().split(/\s+/)[0]))
 }
 
+/** Every cookie of an answer. Debian's own Node (18) has no `getSetCookie` and joins them with commas, which
+ * also stand in their dates. */
+function setCookies(headers) {
+  if (headers.getSetCookie) return headers.getSetCookie()
+  return (headers.get('set-cookie') ?? '').split(/,\s*(?=[^;,=\s]+=)/).filter(Boolean)
+}
+
+/** Finishes the first-run setup and returns the ids of the AI vendors the server offers. */
+async function vendors() {
+  const send = async (path, init) => {
+    const response = await fetch(base + path, init)
+    if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`)
+    return response
+  }
+  const made = await send('/api/setup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: 'smoke@example.test',
+      display_name: 'Smoke test',
+      password: 'smoke-test-password',
+      setup_token: readFileSync(join(dataDir, 'setup-token'), 'utf8').trim(),
+    }),
+  })
+  const headers = { cookie: setCookies(made.headers).map((cookie) => cookie.split(';')[0]).join('; ') }
+  const [workspace] = await (await send('/api/workspaces', { headers })).json()
+  // Other apps are given this address: it has to be where the server really listens.
+  const gateway = await (await send(`/api/workspaces/${workspace.id}/gateway`, { headers })).json()
+  if (gateway.addresses.local !== base) throw new Error(`the gateway names ${gateway.addresses.local}, the server is at ${base}`)
+  const providers = await (await send(`/api/workspaces/${workspace.id}/providers`, { headers })).json()
+  return providers.map((provider) => provider.id)
+}
+
 const alive = (check) => async () => {
   if (exited) throw new Error('the app exited early')
   if (output.includes('server exited')) throw new Error('the bundled server exited')
@@ -95,19 +129,28 @@ try {
   if (!setup?.required) throw new Error(`expected first-run setup, got ${JSON.stringify(setup)}`)
   console.log('first-run setup is pending')
 
-  await waitFor('the web UI', alive(() => output.includes('ThingPrism is ready')), 30)
+  // The shell says it is ready once its window exists. A first WebView2 start can be slow: under a
+  // second on the windows-2025 runner image of 2026-12-07, 16 s and then over 30 s on the one of
+  // 2026-12-13.
+  await waitFor('the web UI', alive(() => output.includes('ThingPrism is ready')), 120)
   // Only the window fetches the SPA's bundled assets: this proves it left the splash.
-  await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 30)
+  await waitFor('the window to load the web UI', alive(() => output.includes('"GET /assets/')), 60)
   console.log('web UI opened')
-  // The page's permission for the update commands (allow_web_ui in main.rs) is granted at start.
-  const refused = /in-app updates are unavailable: .*/.exec(output)
-  if (refused) throw new Error(`the shell did not let the web UI use updates: ${refused[0]}`)
+  // The pages' permissions for the shell's commands (src-tauri/src/grants.rs) are granted at start.
+  const refused = /the pages have no .*/.exec(output)
+  if (refused) throw new Error(`the shell did not let the web UI use a part of it: ${refused[0]}`)
 
   if (screenshot) {
     await sleep(6000)
     execFileSync('import', ['-window', 'root', screenshot])
     console.log(`screenshot: ${screenshot}`)
   }
+
+  // Vendors are found in their folder while the server runs, not imported by name, so a build can
+  // lose them without any other sign than an empty list.
+  const found = await vendors()
+  if (!found.includes('codex') || !found.includes('openai')) throw new Error(`vendors are missing from the build: ${found}`)
+  console.log(`first-run setup works, ${found.length} vendors are there`)
 } catch (error) {
   console.error(output)
   app.kill('SIGKILL')
@@ -137,4 +180,30 @@ const report = join(dataDir, 'shutdown-timeout.txt')
 if (existsSync(report)) {
   console.log("::warning::the server's shutdown hung; it exited after its grace period")
   console.log(readFileSync(report, 'utf8'))
+}
+
+// The first start as people have it: no registration, no token, straight to the welcome page.
+{
+  const fresh = mkdtempSync(join(tmpdir(), 'thingprism-first-'))
+  let said = ''
+  const first = spawn(binary, [], {
+    env: { ...process.env, THINGPRISM_DESKTOP_PORT: String(port), THINGPRISM_DATA_DIR: fresh },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  first.stdout.on('data', (chunk) => (said += chunk))
+  first.stderr.on('data', (chunk) => (said += chunk))
+  try {
+    await waitFor('the window to be let in', async () => said.includes('GET /api/shell/enter') && said.includes('/sign-ins/existing'), 120)
+    if ((await getJson('/api/setup'))?.required !== false) throw new Error('the server still asks for its setup')
+    if (existsSync(join(fresh, 'setup-token'))) throw new Error('the setup token was left behind')
+    const stranger = await fetch(`${base}/api/auth/me`)
+    if (stranger.status !== 401) throw new Error(`somebody without the app was let in: ${stranger.status}`)
+    console.log('first start: let in without asking, and nobody else')
+  } catch (error) {
+    console.error(said)
+    throw error
+  } finally {
+    first.kill('SIGKILL')
+  }
+  await waitFor('the server to stop with the app', async () => !(await getJson('/api/health')), 30)
 }

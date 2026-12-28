@@ -1,16 +1,19 @@
-"""Outbound web access: reading public pages (``fetch``) and web search providers (``search``)."""
+"""Outbound web access: which addresses may be reached (``addresses``) and the releases API (``releases``)."""
 
-import socket
 from dataclasses import dataclass, field
 
 import httpx2
 
-from .fetch import Resolver
+from .addresses import AddressRefused, AddressRule, no_cookies
 
 
 @dataclass(frozen=True, slots=True)
 class Outbound:
-    """How the server reaches the outside. Tests replace the transport and the resolver."""
+    """How the server reaches the outside. Tests replace the transport."""
 
     transport: httpx2.BaseTransport | None = None
-    resolver: Resolver = field(default=socket.getaddrinfo)
+    addresses: AddressRule = field(default_factory=AddressRule)
+    """Which addresses may be reached that a user has typed in."""
+
+
+__all__ = ["AddressRefused", "AddressRule", "Outbound", "no_cookies"]
