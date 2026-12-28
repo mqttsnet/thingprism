@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { maskEmail } from '@/shared/lib/email'
 
 import type { Account, QuotaWindow } from './api'
-import { leadWindow, leftText, tightest, windowValue } from './quota'
+import { isQuotaHint, leadWindow, leftText, tightest, windowValue } from './quota'
 import { accountHint, accountState, needsAttention, stateText, usable, type StateContext } from './state'
 
 const now = new Date('2026-12-27T10:00:00Z')
@@ -122,5 +122,13 @@ describe('who it is', () => {
     expect(maskEmail('chen.wei@example.com')).toBe('ch•••@example.com')
     expect(maskEmail('a@example.com')).toBe('a•••@example.com')
     expect(accountHint({ email: null, key_hint: 'sk-…a91f' }, true)).toBe('sk-…a91f')
+  })
+})
+
+describe('why there is no newer reading of a quota', () => {
+  it('is a hint where the tool tells it only while it is used, and a fault otherwise', () => {
+    expect(isQuotaHint({ code: 'quota_when_used' })).toBe(true)
+    expect(isQuotaHint({ code: 'quota_way_off' })).toBe(true)
+    expect(isQuotaHint({ code: 'vendor_unreachable' })).toBe(false)
   })
 })

@@ -58,3 +58,7 @@ export function extraText(account: WithQuota): string {
   const extra = mainWindows(account).find((w) => w !== lead && w.kind === 'credits' && w.amount != null)
   return extra ? t('quota.extra', { amount: extra.amount! }) : ''
 }
+
+/** Why there is no newer reading, where nothing is wrong: the tool tells its quota only while it is used. */
+const HINTS: ReadonlySet<string> = new Set(['quota_when_used', 'quota_way_off'])
+export const isQuotaHint = (reason: { code: string }) => HINTS.has(reason.code)
