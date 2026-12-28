@@ -80,6 +80,8 @@ useFocusTrap(panel, active)
   inset: 0;
   z-index: calc(var(--tp-z-sheet) + var(--below));
   display: grid;
+  /* As wide as the window, never as wide as what is inside: a terminal starts wider than a phone. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
   background: var(--tp-veil);
