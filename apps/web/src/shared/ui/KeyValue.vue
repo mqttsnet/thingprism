@@ -6,8 +6,10 @@ defineProps<{ name: string }>()
 <template>
   <div class="line">
     <dt>{{ name }}</dt>
-    <dd class="tp-ellipsis"><slot /></dd>
-    <slot name="action" />
+    <dd>
+      <span class="tp-ellipsis"><slot /></span>
+      <slot name="action" />
+    </dd>
   </div>
 </template>
 
@@ -32,6 +34,14 @@ dt {
 }
 
 dd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+dd > span {
   flex: 1;
   min-width: 0;
 }

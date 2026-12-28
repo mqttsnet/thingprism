@@ -61,14 +61,14 @@ useFocusTrap(panel, active)
         :style="{ '--width': rem(width) }"
       >
         <IconButton v-if="!top && !locked" class="close" icon="x" :label="t('common.close')" @click="close" />
-        <header v-if="title || $slots.header" class="head">
+        <div v-if="title || $slots.header" class="head">
           <slot name="header" :title-id="titleId">
             <h2 :id="titleId">{{ title }}</h2>
           </slot>
           <p v-if="description" class="description">{{ description }}</p>
-        </header>
+        </div>
         <div class="content"><slot /></div>
-        <footer v-if="$slots.footer" class="foot"><slot name="footer" /></footer>
+        <div v-if="$slots.footer" class="foot"><slot name="footer" /></div>
       </section>
     </div>
   </Teleport>

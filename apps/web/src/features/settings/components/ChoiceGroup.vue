@@ -83,12 +83,13 @@ button[aria-checked='true'] {
   font-weight: 600;
 }
 
-button[aria-checked='true'] .drawing,
-button:focus-visible .drawing {
+button[aria-checked='true'] .drawing {
   outline-color: var(--tp-secondary);
 }
 
+/* The chosen one has a ring already: the focus is a second one around it. */
 button:focus-visible .drawing {
-  outline-offset: 4px;
+  outline-color: var(--tp-focus);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--tp-focus) 35%, transparent);
 }
 </style>

@@ -27,7 +27,7 @@ const model = defineModel<string>({ required: true })
 }
 
 .search:focus-within {
-  box-shadow: 0 0 0 2px var(--tp-secondary);
+  box-shadow: 0 0 0 2px var(--tp-focus);
 }
 
 input {
@@ -44,7 +44,7 @@ input::-webkit-search-cancel-button {
 }
 
 ::placeholder {
-  color: var(--tp-text-faint);
+  color: var(--tp-text-muted);
 }
 
 @media (max-width: 760px) {

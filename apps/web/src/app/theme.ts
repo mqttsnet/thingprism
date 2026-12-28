@@ -12,6 +12,8 @@ export interface Palette {
   onPrimary: string
   /** Where you are, what is on, focus. */
   secondary: string
+  /** Around what has the focus: `secondary`, strong enough to be seen. */
+  focus: string
   success: string
   /** Warnings as text, and as a fill (dots, bars). */
   warning: string
@@ -77,22 +79,22 @@ export const PAPER = { ink: '#11142D', light: '#FFFFFF' } as const
 export const QUALITY_SCALE = ['#E2574C', '#F0A63A', '#8CC152', '#1FA97A'] as const
 
 /** Everything that does not change with the accent and the tone. */
-type Ground = Omit<Palette, 'primary' | 'primaryHover' | 'primaryPressed' | 'onPrimary' | 'secondary' | 'wallpaper' | 'page'>
+type Ground = Omit<Palette, 'primary' | 'primaryHover' | 'primaryPressed' | 'onPrimary' | 'secondary' | 'focus' | 'wallpaper' | 'page'>
 
 const lightPalette: Ground = {
-  success: '#12A37C',
-  warning: '#B96B00',
+  success: '#119A75',
+  warning: '#9E5B00',
   warningFill: '#F0A63A',
-  error: '#D64545',
-  info: '#3B7DE0',
+  error: '#BE3D3D',
+  info: '#326ABE',
   surface: '#FFFFFF',
   soft: '#F4F5F7',
   softStrong: '#ECEEF1',
   border: '#E8EAEE',
   track: '#EEF0F3',
   text: '#11142D',
-  textMuted: '#6F7685',
-  textFaint: '#A3A9B6',
+  textMuted: '#616774',
+  textFaint: '#838893',
   knob: '#FFFFFF',
   badgeText: '#2B1B00',
   frame: 'rgba(255, 255, 255, 0.58)',
@@ -120,7 +122,7 @@ const darkPalette: Ground = {
   track: '#262B3A',
   text: '#EFF1F7',
   textMuted: '#9AA1B4',
-  textFaint: '#646C80',
+  textFaint: '#72798B',
   frame: 'rgba(32, 36, 50, 0.55)',
   raisedShadow: '0 1px 4px rgba(0, 0, 0, 0.35)',
   popShadow: '0 18px 50px -14px #000000, 0 0 0 1px rgba(255, 255, 255, 0.09)',
@@ -203,6 +205,32 @@ export function shade(color: string, amount: number): string {
   return `#${channels.join('').toUpperCase()}`
 }
 
+/** How bright a colour is to the eye, 0 to 1 (WCAG 2). */
+function luminance(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = parseInt(color.slice(at, at + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** The contrast of two colours, 1 to 21: words need 4.5, signs and the edge of what has the focus 3. */
+export function contrast(a: string, b: string): number {
+  const [bright, dim] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  return (bright + 0.05) / (dim + 0.05)
+}
+
+const SIGN = 3.05
+
+/** The same colour, darker or lighter by as little as it takes to be seen on all of these. */
+export function seenOn(color: string, grounds: readonly string[], dark: boolean): string {
+  for (let amount = 0; amount < 1; amount += 0.01) {
+    const now = shade(color, dark ? amount : -amount)
+    if (grounds.every((ground) => contrast(now, ground) >= SIGN)) return now
+  }
+  return dark ? '#FFFFFF' : '#000000'
+}
+
 export interface PaletteChoice {
   dark: boolean
   accent: Accent
@@ -217,10 +245,13 @@ export function paletteOf({ dark, accent, tone, moreContrast }: PaletteChoice): 
   const strong = dark
     ? { textMuted: '#C6CBD8', textFaint: '#9AA1B4', border: '#5A6177' }
     : { textMuted: '#4A5060', textFaint: '#6B7282', border: '#B9BECA' }
+  const grounds = dark ? darkPalette : lightPalette
   return {
-    ...(dark ? darkPalette : lightPalette),
+    ...grounds,
     ...colors,
-    primaryHover: shade(colors.primary, 0.12),
+    // White words need the darker of the two.
+    primaryHover: shade(colors.primary, colors.onPrimary === '#FFFFFF' ? -0.1 : 0.12),
+    focus: seenOn(colors.secondary, [grounds.surface, grounds.soft, grounds.softStrong], dark),
     primaryPressed: shade(colors.primary, -0.08),
     wallpaper: wallpaperOf(tone, dark),
     page: TONES[tone][theme].base,
@@ -251,6 +282,7 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-primary-hover': p.primaryHover,
     '--tp-on-primary': p.onPrimary,
     '--tp-secondary': p.secondary,
+    '--tp-focus': p.focus,
     '--tp-success': p.success,
     '--tp-warning': p.warning,
     '--tp-warning-fill': p.warningFill,

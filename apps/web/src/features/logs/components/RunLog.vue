@@ -87,7 +87,7 @@ function why({ event }: (typeof rows.value)[number]): string {
             <td class="cell-actions">
               <div @click.stop>
                 <UiButton v-if="row.fix && row.level !== 'info'" size="s" @click="row.fix.run">{{ row.fix.label }}</UiButton>
-                <IconButton icon="next" :label="t('logs.steps')" @click="emit('open', row.traceId)" />
+                <IconButton icon="next" :label="t('logs.stepsOf', { what: eventText(row.event) })" @click="emit('open', row.traceId)" />
               </div>
             </td>
           </tr>

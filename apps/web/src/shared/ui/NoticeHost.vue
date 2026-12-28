@@ -15,7 +15,7 @@ function answer(notice: Notice, action: NoticeAction) {
 
 <template>
   <Teleport to="body">
-    <TransitionGroup tag="div" name="notice" class="notices">
+    <TransitionGroup tag="div" name="notice" class="notices" aria-live="polite">
       <article v-for="notice in noticesHeld ? [] : notices" :key="notice.id" class="notice tp-pop" role="alertdialog" :aria-label="notice.title">
         <Tile :icon="notice.icon ?? 'bell'" />
         <div class="words">

@@ -43,6 +43,12 @@ function show(toast: Omit<Toast, 'id'>, gone?: () => void) {
   timer = setTimeout(dismissToast, toast.action || toast.tone === 'error' ? ACTION_MS : PLAIN_MS)
 }
 
+/** It stays while somebody is on it, with the pointer or the focus, and goes a while after they left. */
+export function holdToast(held: boolean): void {
+  clearTimeout(timer)
+  if (!held && currentToast.value) timer = setTimeout(dismissToast, PLAIN_MS)
+}
+
 export function dismissToast(): void {
   clear()
   currentToast.value = null

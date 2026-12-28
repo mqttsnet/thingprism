@@ -131,7 +131,7 @@ label:active i {
 }
 
 :focus-visible + i {
-  outline: 2px solid var(--tp-secondary);
+  outline: 2px solid var(--tp-focus);
   outline-offset: 5px;
 }
 

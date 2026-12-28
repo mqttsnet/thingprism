@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { currentToast, dismissToast, toastDone, toastUndo } from './toast'
+import { currentToast, dismissToast, holdToast, toastDone, toastUndo } from './toast'
 
 describe('toasts', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -25,6 +25,20 @@ describe('toasts', () => {
     vi.advanceTimersByTime(1500)
     expect(commit).toHaveBeenCalledOnce()
     expect(undo).not.toHaveBeenCalled()
+  })
+
+  it('waits while somebody is on it', () => {
+    const commit = vi.fn()
+    toastUndo('已移除', { commit, undo: vi.fn() })
+    holdToast(true)
+    vi.advanceTimersByTime(60_000)
+    expect(commit).not.toHaveBeenCalled()
+    holdToast(false)
+    vi.advanceTimersByTime(3500)
+    expect(commit).toHaveBeenCalledOnce()
+    holdToast(false)
+    vi.advanceTimersByTime(10_000)
+    expect(commit).toHaveBeenCalledOnce()
   })
 
   it('takes it back once, and then never removes', () => {

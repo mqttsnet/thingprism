@@ -46,7 +46,7 @@ function second({ login }: ChatRow): string {
 <template>
   <aside class="list" :class="{ narrow }" :aria-label="t('chat.accounts')">
     <header>
-      <h1 v-if="!narrow">{{ t('chat.title') }}</h1>
+      <h1 :class="{ 'tp-visually-hidden': narrow }">{{ t('chat.title') }}</h1>
       <IconButton icon="rows" :label="t(narrow ? 'chat.widen' : 'chat.narrow')" :pressed="narrow" @click="narrow = !narrow" />
     </header>
     <nav class="rows">

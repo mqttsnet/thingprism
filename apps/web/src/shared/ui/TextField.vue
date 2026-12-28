@@ -132,12 +132,13 @@ textarea {
 }
 
 ::placeholder {
-  color: var(--tp-text-faint);
+  color: var(--tp-text-muted);
 }
 
 input:focus,
 textarea:focus {
-  border-color: var(--tp-secondary);
+  border-color: var(--tp-focus);
+  box-shadow: 0 0 0 1px var(--tp-focus);
   background: var(--tp-surface);
   outline: none;
 }

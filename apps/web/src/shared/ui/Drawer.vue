@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { ref, toRef, useId } from 'vue'
+import { computed, ref, toRef, useId } from 'vue'
 
 import { t } from '../i18n/text'
 import IconButton from './IconButton.vue'
 import { useOverlay } from './overlays'
 import { usePresence } from './usePresence'
 import { useSwipeAway } from './useSwipeAway'
+import { useVisit } from './useVisit'
 
 /**
  * Details of a row, beside the list and without dimming it: another row can be clicked while it is
  * open. It lives in the page's panel (the nearest positioned ancestor) and leaves to the right, where
  * it came from.
  */
-defineProps<{ title: string }>()
+const props = defineProps<{ title: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { mounted, shown } = usePresence(toRef(() => open.value))
@@ -24,12 +25,13 @@ function close() {
 }
 
 useOverlay(open, close)
+useVisit(panel, computed(() => open.value && mounted.value), () => props.title)
 const swipe = useSwipeAway(panel, close)
 </script>
 
 <template>
-  <aside v-if="mounted" ref="panel" class="drawer" :class="{ shown }" :inert="!open" :aria-labelledby="titleId">
-    <header class="head" @pointerdown="swipe.onPointerdown">
+  <aside v-if="mounted" ref="panel" class="drawer" :class="{ shown }" tabindex="-1" :inert="!open" :aria-labelledby="titleId">
+    <div class="head" @pointerdown="swipe.onPointerdown">
       <slot name="icon" />
       <div class="words">
         <h2 :id="titleId" class="tp-ellipsis">{{ title }}</h2>
@@ -37,7 +39,7 @@ const swipe = useSwipeAway(panel, close)
       </div>
       <slot name="actions" />
       <IconButton icon="x" :label="t('common.close')" @click="close" />
-    </header>
+    </div>
     <div class="content"><slot /></div>
   </aside>
 </template>
@@ -57,6 +59,7 @@ const swipe = useSwipeAway(panel, close)
   transform: translateX(104%);
   transition: transform var(--tp-spring-time) var(--tp-spring);
   touch-action: pan-y;
+  outline: none;
 }
 
 .shown {
