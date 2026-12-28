@@ -126,10 +126,30 @@ class SessionOut(BaseModel):
     """The session this request was made with."""
 
 
-class NewUser(BaseModel):
+class NewPerson(BaseModel):
+    """Somebody who chooses a password later, by a link."""
+
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     display_name: str = Field(min_length=1, max_length=80)
+
+
+class NewUser(NewPerson):
     password: str = Field(min_length=10, max_length=256)
+
+
+class PasswordLinkIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    """What stands behind the ``#`` of the link, so that it is in no log of a server on the way."""
+
+
+class PasswordLinkOut(BaseModel):
+    email: str
+    display_name: str
+    expires_at: datetime
+
+
+class PasswordByLink(PasswordLinkIn):
+    new_password: str = Field(min_length=10, max_length=256)
 
 
 class ProfileUpdate(BaseModel):
@@ -316,6 +336,8 @@ class UserSummary(BaseModel):
     signup_link_id: uuid.UUID | None
     """The sign-up link the user came through."""
     mfa_enabled: bool
+    has_password: bool
+    """``False``: they have got a link by mail and have not chosen one yet."""
 
 
 class UserPage(BaseModel):

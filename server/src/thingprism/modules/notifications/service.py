@@ -302,6 +302,22 @@ def send_test(
     return MailTestResult(sent_to=data.to)
 
 
+def password_link_mail(user: UserOut, *, by: str, link: str, hours: int) -> mail.Mail:
+    """For the installation's own mail server, as the one below: no workspace writes to people about their
+    sign-in."""
+    language = letters.language_of(user.language)
+    return _mail(user, letters.password_link(language, user=user.display_name, by=by, link=link, hours=hours))
+
+
+def sign_in_changed_mail(user: UserOut, *, by: str, what: str) -> mail.Mail:
+    language = letters.language_of(user.language)
+    return _mail(user, letters.sign_in_changed(language, user=user.display_name, by=by, what=what))
+
+
+def _mail(user: UserOut, letter: letters.Letter) -> mail.Mail:
+    return mail.Mail(to=user.email, subject=letter.subject, text=letter.text, html=letter.html)
+
+
 def list_outbox(session: Session, ctx: WorkspaceContext, limit: int = 30) -> list[OutboundMailOut]:
     rows = session.scalars(
         select(OutboundMail)

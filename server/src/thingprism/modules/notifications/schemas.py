@@ -33,6 +33,8 @@ class Category(enum.StrEnum):
     """Somebody has written accounts with their keys into a file."""
     MEMBER_JOINED = "member_joined"
     MEMBERSHIP = "membership"
+    YOUR_SIGN_IN = "your_sign_in"
+    """An administrator has done something about how this person signs in."""
     ANNOUNCEMENT = "announcement"
     SYSTEM_UPDATE = "system_update"
 
@@ -56,6 +58,7 @@ CATEGORY_LABELS: dict[Category, tuple[str, str]] = {
     Category.ACCOUNTS_EXPORTED: ("有人导出了账号", "带登录信息的加密文件，只发给其他所有者"),
     Category.MEMBER_JOINED: ("有人通过邀请加入", "只发给管理员和所有者"),
     Category.MEMBERSHIP: ("你的角色变化", "管理员修改了你在这个工作区的角色"),
+    Category.YOUR_SIGN_IN: ("你的登录有变化", "管理员重置了你的密码或两步验证，或者发了设置密码的链接"),
     Category.ANNOUNCEMENT: ("新公告", "管理员发布了给你看的公告"),
     Category.SYSTEM_UPDATE: ("发现新版本", "这台服务器有新版本可以更新，只发给超级管理员"),
 }
@@ -70,6 +73,7 @@ BY_MAIL = frozenset(Category) - {
     Category.ANNOUNCEMENT,
     # Not about one workspace, so no workspace's mail server sends it.
     Category.SYSTEM_UPDATE,
+    Category.YOUR_SIGN_IN,
 }
 
 FOLLOWS = {Category.ALL_USED_UP: Category.QUOTA_LOW}

@@ -236,9 +236,8 @@ def test_platform_admins_manage_users_not_admins(client: TestClient, app: FastAP
     target = user_row(client, "user@example.com")["id"]
 
     assert ops.patch(f"/api/admin/users/{target}", json={"status": "disabled"}).status_code == 200
-    assert (
-        ops.put(f"/api/admin/users/{target}/password", json={"password": "set by ops 1"}).status_code == 204
-    )
+    known = ops.put(f"/api/admin/users/{target}/password", json={"password": "set by ops 1"})
+    assert known.status_code == 403, "whoever knows it can sign in as this person (test_helping.py)"
     for body in ({"platform_role": "admin"}, {"display_name": "x"}):
         refused = ops.patch(f"/api/admin/users/{owner_id(client)}", json=body)
         assert refused.json()["error"]["code"] == "superadmin_required", body

@@ -32,7 +32,7 @@ from thingprism.integrations.mail import Mail
 from thingprism.integrations.oauth import OAuthProvider, Profile
 from thingprism.modules.audit import service as audit
 
-from . import oauth
+from . import oauth, password_links
 from .models import (
     AuthSession,
     EmailCode,
@@ -49,8 +49,10 @@ from .schemas import (
     IdentityOut,
     Language,
     MfaStatus,
+    NewPerson,
     NewUser,
     PasswordChange,
+    PasswordLinkOut,
     PlatformRole,
     ProfileUpdate,
     RecoveryCodesOut,
@@ -168,15 +170,14 @@ def change_password(session: Session, user: UserOut, data: PasswordChange, keep_
         record.app_opens = True  # as it did before; the owner may change that
     else:
         record = _confirm_password(session, user.id, data.current_password or "")
-    record.password_hash = hash_password(data.new_password)
-    signed_out = _end_sessions(session, user.id, keep_token=keep_token)
+    signed_out = _give_password(session, record, data.new_password, keep_token=keep_token)
     _own_event(session, "auth.password_changed", record, details={"signed_out": signed_out})
     session.flush()
 
 
 def create_user(
     session: Session,
-    data: NewUser,
+    data: NewPerson,
     *,
     platform_role: PlatformRole = PlatformRole.USER,
     status: UserStatus = UserStatus.ACTIVE,
@@ -193,7 +194,7 @@ def create_user(
     user = User(
         email=email,
         display_name=data.display_name.strip(),
-        password_hash=hash_password(data.password),
+        password_hash=hash_password(data.password) if isinstance(data, NewUser) else "",
         platform_role=platform_role,
         status=status,
         signup_link_id=signup_link_id,
@@ -348,8 +349,8 @@ def password_login(session: Session, email: str, password: str) -> UserOut:
     if user is None:
         verify_password(_DUMMY_HASH, password)
         reason = "unknown_email"
-    elif not verify_password(user.password_hash, password):
-        reason = "wrong_password"
+    elif not verify_password(user.password_hash or _DUMMY_HASH, password) or not user.has_password:
+        reason = "wrong_password"  # who has none yet is not told apart from the others, by the time neither
     elif user.status == UserStatus.PENDING:
         reason = "pending"
     elif user.status != UserStatus.ACTIVE:
@@ -1113,17 +1114,71 @@ def approval_message(user: UserOut, login_url: str | None) -> Mail:
     )
 
 
-def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password: str) -> None:
-    """Set another user's password and sign them out everywhere."""
+def _give_password(session: Session, user: User, password: str, *, keep_token: str | None = None) -> int:
+    """Whoever was in with the old one is out, and a link to choose one is used up. Returns how many
+    sessions ended."""
+    user.password_hash = hash_password(password)
+    password_links.forget(session, user.email)
+    return _end_sessions(session, user.id, keep_token=keep_token)
+
+
+def set_password(session: Session, actor: UserOut, user_id: uuid.UUID, password: str) -> UserOut:
+    """Set another user's password and sign them out everywhere. Whoever knows it can sign in as this person,
+    so this is for super admins, who run the server and could do so anyway. Platform admins send a link
+    (``new_password_link``)."""
+    if not at_least(actor, PlatformRole.SUPERADMIN):
+        raise Forbidden("需要超级管理员权限", code="superadmin_required")
     user = _user(session, user_id)
     _check_manage(actor, user)
-    user.password_hash = hash_password(password)
-    _end_sessions(session, user.id, keep_token=None)
+    _give_password(session, user, password)
     _admin_event(session, "admin.password_reset", actor, user)
+    session.flush()
+    return UserOut.model_validate(user)
+
+
+def new_password_link(session: Session, actor: UserOut, user_id: uuid.UUID) -> tuple[UserOut, str, datetime]:
+    """Help somebody who cannot sign in without becoming them: the secret of a link by which they choose
+    their password, and until when it works. The caller mails it to them and shows it to nobody."""
+    user = _user(session, user_id)
+    _check_manage(actor, user)
+    if user.status != UserStatus.ACTIVE:
+        raise Conflict("这个用户现在不能登录，请先启用或者通过审核", code="user_not_active")
+    token, until = password_links.new(session, user.email)
+    _admin_event(session, "admin.password_link_sent", actor, user)
+    session.flush()
+    return UserOut.model_validate(user), token, until
+
+
+class PasswordLinkGone(AppError):
+    status = 410
+    code = "password_link_gone"
+
+
+def by_password_link(session: Session, token: str) -> PasswordLinkOut:
+    """Whose link this is, for whoever has it. Looking does not use it up: mail programs do so too."""
+    user, until = _of_password_link(session, token)
+    return PasswordLinkOut(email=user.email, display_name=user.display_name, expires_at=until)
+
+
+def choose_password(session: Session, token: str, password: str) -> None:
+    """Signs nobody in: the new password does, together with the second step if there is one. The mail has
+    reached them, so the address is proven."""
+    user, _ = _of_password_link(session, token)
+    signed_out = _give_password(session, user, password)
+    user.email_proven = True
+    _own_event(session, "auth.password_chosen", user, details={"signed_out": signed_out})
     session.flush()
 
 
-def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
+def _of_password_link(session: Session, token: str) -> tuple[User, datetime]:
+    link = password_links.find(session, token)
+    user = session.scalar(select(User).where(User.email == link.email)) if link is not None else None
+    if link is None or user is None or user.status != UserStatus.ACTIVE:
+        raise PasswordLinkGone("这个链接已经用过或者过期了，请让管理员重新发一个")
+    return user, link.expires_at
+
+
+def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> UserOut:
     """Turn off someone's two-step sign-in (they lost their phone and recovery codes) and sign
     them out everywhere. They can sign in with their password and turn it on again."""
     user = _user(session, user_id)
@@ -1133,6 +1188,7 @@ def reset_mfa(session: Session, actor: UserOut, user_id: uuid.UUID) -> None:
     _end_sessions(session, user.id, keep_token=None)
     _admin_event(session, "admin.mfa_reset", actor, user)
     session.flush()
+    return UserOut.model_validate(user)
 
 
 def reset_mfa_by_email(session: Session, email: str) -> bool:
@@ -1163,9 +1219,8 @@ def reset_password(session: Session, email: str, password: str) -> UserOut:
             params={"email": user.email},
         )
     activated = user.status != UserStatus.ACTIVE
-    user.password_hash = hash_password(password)
     user.status = UserStatus.ACTIVE
-    _end_sessions(session, user.id, keep_token=None)
+    _give_password(session, user, password)
     _cli_event(session, "admin.password_reset", user, status="active" if activated else None)
     session.flush()
     return UserOut.model_validate(user)
@@ -1232,6 +1287,7 @@ def _summaries(session: Session, users: Collection[User]) -> list[UserSummary]:
             providers=linked.get(u.id, []),
             signup_link_id=u.signup_link_id,
             mfa_enabled=u.mfa_enabled,
+            has_password=u.has_password,
         )
         for u in users
     ]

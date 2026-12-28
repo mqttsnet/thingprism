@@ -1700,6 +1700,16 @@
     "params": [],
     "text": "都快用完了，它剩得最多"
   },
+  "link_cooldown": {
+    "params": [
+      "seconds"
+    ],
+    "text": "刚发过一次，请 {seconds} 秒后再发"
+  },
+  "link_limit": {
+    "params": [],
+    "text": "一小时内已经发了很多次，请过一会儿再发"
+  },
   "login_locked": {
     "params": [
       "minutes"
@@ -2126,6 +2136,22 @@
     ],
     "text": "{name} 这个月的用量用完了"
   },
+  "note_not_you": {
+    "params": [],
+    "text": "如果这不是你要的，请马上联系管理员"
+  },
+  "note_password_link": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 给你发了一封邮件，里面有设置新密码的链接"
+  },
+  "note_password_reset": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 重置了你的密码"
+  },
   "note_pool_stuck": {
     "params": [
       "pool"
@@ -2257,6 +2283,12 @@
     "params": [],
     "text": "想留下里面的文件，打开它的菜单，选「存到文件夹」"
   },
+  "note_two_step_off": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 关闭了你的两步验证"
+  },
   "note_update": {
     "params": [
       "version"
@@ -2372,6 +2404,26 @@
       "host"
     ],
     "text": "这个页面是用 {host} 打开的，别的电脑到不了这个地址。用服务器在网络里的地址打开页面，再生成一次"
+  },
+  "password_is_theirs": {
+    "params": [],
+    "text": "密码由本人来设：留空就会给对方发一个设置密码的链接"
+  },
+  "password_link_gone": {
+    "params": [],
+    "text": "这个链接已经用过或者过期了，请让管理员重新发一个"
+  },
+  "password_link_no_address": {
+    "params": [],
+    "text": "这台服务器还没有设置自己的网址（THINGPRISM_PUBLIC_URL），邮件里写不出链接。请超级管理员设置网址，或者来重置密码"
+  },
+  "password_link_no_mail": {
+    "params": [],
+    "text": "这台服务器还不能发邮件，发不了链接。请超级管理员来重置密码，或者在服务器上运行 thingprism users reset-password"
+  },
+  "password_link_not_sent": {
+    "params": [],
+    "text": "邮件没有发出去，请稍后再试"
   },
   "password_needed": {
     "params": [],
@@ -3627,6 +3679,10 @@
   "used_up": {
     "params": [],
     "text": "用完了"
+  },
+  "user_not_active": {
+    "params": [],
+    "text": "这个用户现在不能登录，请先启用或者通过审核"
   },
   "user_not_found": {
     "params": [],

@@ -24,8 +24,11 @@ from .schemas import (
     OAuthProviderOut,
     OAuthStartIn,
     OAuthStartOut,
+    PasswordByLink,
     PasswordChange,
     PasswordConfirm,
+    PasswordLinkIn,
+    PasswordLinkOut,
     ProfileUpdate,
     RecoveryCodesOut,
     SecondStepIn,
@@ -120,6 +123,20 @@ def update_me(body: ProfileUpdate, user: service.CurrentUser, session: DB) -> Us
 def change_password(body: PasswordChange, request: Request, user: service.CurrentUser, session: DB) -> None:
     """Change the password; other sessions of this user are logged out."""
     service.change_password(session, user, body, request.cookies.get(SESSION_COOKIE))
+
+
+@router.post("/password-link/look", operation_id="lookAtPasswordLink")
+def look_at_password_link(body: PasswordLinkIn, session: DB) -> PasswordLinkOut:
+    """Whose password a link from a mail is about. A request with a body, so that the link's secret is in no
+    address and in no log."""
+    return service.by_password_link(session, body.token)
+
+
+@router.put("/password-link", status_code=204, operation_id="choosePassword")
+def choose_password(body: PasswordByLink, session: DB) -> None:
+    """Choose a new password by a link from a mail. It works once, ends every session of the user and signs
+    nobody in; a second step stays as it is."""
+    service.choose_password(session, body.token, body.new_password)
 
 
 @router.put("/app-start", operation_id="setAppStart")

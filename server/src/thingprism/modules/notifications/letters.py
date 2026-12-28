@@ -35,6 +35,16 @@ _TEXTS: dict[str, dict[str, str]] = {
         "invite_open": "打开这个链接接受邀请：",
         "invite_button": "接受邀请",
         "invite_note": "链接 {days} 天内有效，只能使用一次。如果你不认识邀请人，忽略这封邮件即可。",
+        "link_subject": "设置你的 ThingPrism 密码",
+        "link": "{by} 请你设置 ThingPrism 的密码。打开下面的链接，自己选一个：",
+        "link_button": "设置密码",
+        "link_note": "链接 {hours} 小时内有效，只能使用一次。只有你收到了它，{by} 看不到。"
+        "如果不是你要的，忽略这封邮件即可，原来的密码不会变。",
+        "changed_subject": "你的 ThingPrism 登录有变化",
+        "changed_password": "{by} 重置了你的 ThingPrism 密码，你在所有设备上都已退出登录。",
+        "changed_two_step": "{by} 关闭了你的 ThingPrism 两步验证，你在所有设备上都已退出登录。"
+        "用密码登录后可以重新开启。",
+        "changed_note": "如果这不是你要的，请马上联系管理员。",
         "digest_subject": "{count} 件事需要你留意",
         "digest": "工作区「{workspace}」有 {count} 件事需要你留意：",
         "digest_more": "还有 {count} 件，打开 ThingPrism 查看。",
@@ -55,6 +65,16 @@ _TEXTS: dict[str, dict[str, str]] = {
         "invite_button": "Accept the invitation",
         "invite_note": "The link works once and is valid for {days} day(s). If you do not know who sent it,"
         " ignore this mail.",
+        "link_subject": "Choose your ThingPrism password",
+        "link": "{by} asks you to choose a password for ThingPrism. Open this link to choose one:",
+        "link_button": "Choose a password",
+        "link_note": "The link works once and is valid for {hours} hour(s). Only you have received it, {by}"
+        " does not see it. If you did not ask for it, ignore this mail: your password stays as it is.",
+        "changed_subject": "Your ThingPrism sign-in has changed",
+        "changed_password": "{by} has reset your ThingPrism password. You are signed out on every device.",
+        "changed_two_step": "{by} has turned off your two-step verification in ThingPrism. You are signed out"
+        " on every device. Sign in with your password to turn it on again.",
+        "changed_note": "If you did not ask for this, contact an administrator at once.",
         "digest_subject": "{count} things need your attention",
         "digest": "In the workspace “{workspace}”, this needs your attention ({count}):",
         "digest_more": "{count} more: open ThingPrism to see them.",
@@ -120,6 +140,33 @@ def invitation(language: str, *, inviter: str, workspace: str, role: Role, link:
             f'<p><a href="{_e(link)}" style="{BUTTON}">{say["invite_button"]}</a></p>'
             f'<p style="{MUTED}">{note}<br>{_e(link)}</p>',
         ),
+    )
+
+
+def password_link(language: str, *, user: str, by: str, link: str, hours: int) -> Letter:
+    say = _TEXTS[language]
+    hello, asked = say["hello"].format(user=user), say["link"].format(by=by)
+    note = say["link_note"].format(hours=hours, by=by)
+    return Letter(
+        subject=say["link_subject"],
+        text=f"{hello}\n\n{asked}\n{link}\n\n{note}\n",
+        html=_page(
+            say,
+            f"<p>{_e(hello)}</p><p>{_e(asked)}</p>"
+            f'<p><a href="{_e(link)}" style="{BUTTON}">{say["link_button"]}</a></p>'
+            f'<p style="{MUTED}">{_e(note)}<br>{_e(link)}</p>',
+        ),
+    )
+
+
+def sign_in_changed(language: str, *, user: str, by: str, what: str) -> Letter:
+    """``what``: ``password`` or ``two_step``."""
+    say = _TEXTS[language]
+    lines = [say["hello"].format(user=user), say[f"changed_{what}"].format(by=by), say["changed_note"]]
+    return Letter(
+        subject=say["changed_subject"],
+        text="\n\n".join(lines) + "\n",
+        html=_page(say, "".join(f"<p>{_e(line)}</p>" for line in lines)),
     )
 
 
