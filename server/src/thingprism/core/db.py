@@ -17,7 +17,7 @@ from sqlalchemy import (
     inspect,
     update,
 )
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.orm.util import identity_key
 from sqlalchemy.types import TypeDecorator
@@ -196,6 +196,13 @@ def collided(exc: BaseException) -> bool:
     return isinstance(exc, IntegrityError) and any(
         words in str(exc.orig) for words in ("UNIQUE constraint failed", "FOREIGN KEY constraint failed")
     )
+
+
+def not_storable(exc: DBAPIError) -> bool:
+    """Whether a text holds what PostgreSQL has no place for: a NUL. SQLite takes it."""
+    if getattr(exc.orig, "sqlstate", None) in ("22021", "22P05"):  # said by the server
+        return True
+    return isinstance(exc, DataError) and "NUL (0x00)" in str(exc.orig)  # said by the driver
 
 
 TRIES = 3

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .db import collided
+from .db import collided, not_storable
 from .reasons import reason, register_reasons
 from .schemas import Reason
 
@@ -116,7 +116,11 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(DBAPIError)
     async def _collision(request: Request, exc: DBAPIError) -> JSONResponse:
-        """Two at the same moment, where nobody has thought of it: nothing was done, and once more works."""
+        """Two at the same moment, where nobody has thought of it: nothing was done, and once more works.
+        And a text with a NUL in it, which no person types: that is a wrong request, wherever it is found."""
+        if not_storable(exc):
+            details = [{"loc": ["body"], "msg": "NUL (0x00) in a text", "type": "nul_in_text"}]
+            return JSONResponse(_body("validation_error", "请求参数不正确", details), status_code=422)
         if not collided(exc):
             raise exc
         log.error("two at the same moment: %s %s", request.method, request.url.path, exc_info=exc)

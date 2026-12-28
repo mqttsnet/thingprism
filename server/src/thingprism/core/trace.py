@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, cast, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from .errors import AppError
 from .redact import redact, redact_data
@@ -62,7 +62,7 @@ Refs = Mapping[str, uuid.UUID | str | None]
 class LogEvent(BaseModel):
     """One thing that happened. The same shape from the server, a runner and the desktop shell."""
 
-    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))
     trace_id: str = Field(default="", max_length=32)
     workspace_id: uuid.UUID | None = None
     """``None`` for what concerns the whole server."""

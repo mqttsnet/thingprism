@@ -15,13 +15,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict
 from thingprism.core.reasons import reason
 from thingprism.core.trace import LogEvent, deliver, event, trace
+from thingprism.modules.devices import service as devices
 from thingprism.modules.logs import files, keeper
 from thingprism.modules.logs.models import LogEventRow, LogRef
+from thingprism.runner.protocol import Happened
 
 from .conftest import add_member, login_as
 from .hub import Hub
@@ -221,6 +224,85 @@ def test_technical_lines_are_read_back_newest_first(tmp_path: Path) -> None:
     assert files.read(tmp_path, process="runner", query="", before=None, limit=3).lines == []
     [inside] = files.read(tmp_path, process=None, query="inside", before=None, limit=3).lines
     assert (inside.trace_id, inside.process) == (t.id, "server")
+
+
+def kept(hub: Hub) -> list[str]:
+    hub.app.state.log_keeper.flush()
+    with hub.session() as session:
+        query = select(LogEventRow.text).where(LogEventRow.code == "x").order_by(LogEventRow.id)
+        return list(session.scalars(query))
+
+
+def test_one_event_that_cannot_be_written_takes_no_other_along(
+    hub: Hub, caplog: pytest.LogCaptureFixture
+) -> None:
+    """It may come from one member's computer; the log of everybody else has nothing to do with it."""
+    keeper_ = hub.app.state.log_keeper
+    kept(hub)
+    bad = LogEvent(area="device", code="x", text="bad", refs={"device_id": "computer-7"})
+    unwritable = bad.model_copy(update={"detail": {"what": object()}})  # no database takes this
+    for number in range(9):
+        keeper_.take(unwritable if number == 4 else LogEvent(area="device", code="x", text=f"good {number}"))
+    assert kept(hub) == [f"good {n}" for n in range(9) if n != 4]
+    [said] = [r.getMessage() for r in caplog.records if "not kept" in r.getMessage()]
+    assert "computer-7" in said and "'x'" in said
+
+    keeper_.take(bad)
+    assert "bad" in kept(hub), "the first was never written, so this one is not only counted on it"
+
+
+def test_without_a_database_nothing_is_tried_one_by_one(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
+    keeper_ = hub.app.state.log_keeper
+    kept(hub)
+    tries: list[int] = []
+
+    def away(session: Any, batch: list[Any]) -> None:
+        tries.append(len(batch))
+        raise OperationalError("INSERT", {}, Exception("the database is away"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(keeper_, "_write", away)
+        for number in range(8):
+            keeper_.take(LogEvent(area="device", code="x", text=f"lost {number}"))
+        assert kept(hub) == [] and tries == [8]
+    keeper_.take(LogEvent(area="device", code="x", text="after"))
+    assert kept(hub) == ["after"]
+
+
+def test_what_a_computer_writes_into_the_log_is_checked_first(hub: Hub) -> None:
+    """The computer is a member's own, so a line may hold anything."""
+    laptop = hub.computer()
+    kept(hub)
+    line = {"area": "device", "code": "x", "level": "info"}
+    lines = [
+        {**line, "text": "a\0b", "params": {"n\0": "c\0d"}, "detail": {"deep": ["e\0"]}},
+        {**line, "text": "too long", "duration_ms": 2**40},
+        {**line, "text": "long ago", "at": "0001-01-01T00:00:00+14:00"},
+        {**line, "text": "far ahead", "at": "9999-12-31T23:59:59+00:00"},
+        {**line, "text": "no zone", "at": "2026-01-01T00:00:00"},
+        {"text": "no event"},
+        {**line, "text": "good"},
+    ]
+    with hub.session() as session:
+        devices.happened(session, laptop.id, Happened(log=lines))
+    assert kept(hub) == ["ab", "too long", "long ago", "far ahead", "good"]
+    with hub.session() as session:
+        rows = {r.text: r for r in session.scalars(select(LogEventRow).where(LogEventRow.code == "x"))}
+        assert (rows["ab"].params, rows["ab"].detail) == ({"n": "cd"}, {"deep": ["e"]})
+        assert rows["too long"].duration_ms is None
+        assert all(abs(rows[t].at - utcnow()) < timedelta(minutes=1) for t in ("long ago", "far ahead"))
+
+
+def test_a_nul_in_a_text_is_a_wrong_request(hub: Hub) -> None:
+    """PostgreSQL has no place for it and answered with a 500. SQLite takes it."""
+    answer = hub.client.patch("/api/auth/me", json={"display_name": "a\0b"})
+    if hub.app.state.engine.dialect.name == "sqlite":
+        assert answer.status_code == 200
+        return
+    assert (answer.status_code, answer.json()["error"]["code"]) == (422, "validation_error")
+    asked = hub.client.post("/api/auth/login", json={"email": "a\0@example.com", "password": "x" * 12})
+    assert (asked.status_code, asked.json()["error"]["code"]) == (422, "validation_error")
+    assert hub.client.get("/api/auth/me").json()["display_name"] != "a", "nothing was changed"
 
 
 def test_the_file_that_is_written_to_is_never_taken_away(tmp_path: Path) -> None:

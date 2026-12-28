@@ -30,7 +30,7 @@ from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
-from thingprism.core.trace import LogEvent, current_trace_id, deliver
+from thingprism.core.trace import current_trace_id, deliver
 from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.providers.common.custom_tool import provider_id
 from thingprism.integrations.providers.registry import registry
@@ -51,7 +51,7 @@ from thingprism.runner.protocol import (
     Work,
 )
 
-from . import clocks, leaving
+from . import clocks, leaving, reported
 from .known_tools import custom_tools
 from .known_tools import learn_custom_tools as learn_custom_tools
 from .lines import Line as Line
@@ -846,10 +846,6 @@ def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
                 step_again(session, partial(handler, session, row, news.runs))
             except Exception:
                 log.exception("handling the windows of %s failed", device_id)
-    for line in news.log:
-        try:
-            found = LogEvent.model_validate(line)
-        except ValidationError:
-            continue
+    for found in reported.events(news.log):
         refs = {**found.refs, "device_id": str(device_id)}
         deliver(found.model_copy(update={"workspace_id": row.workspace_id, "refs": refs}))
