@@ -6,6 +6,7 @@ really happen. Nothing here is made up: what cannot be seen is not told.
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
@@ -21,7 +22,9 @@ page is there, and nobody can see from outside what happens in it. ``cut``: its 
 goes through. ``gone``: closed; only in events."""
 
 
-class Spent(BaseModel):
+# Not a model: an event has up to sixty of these, and thousands of events are kept for pages that come back.
+@dataclass(frozen=True, slots=True)
+class Spent:
     """Tokens of answers that ended in one second of the last minute."""
 
     ago: int
