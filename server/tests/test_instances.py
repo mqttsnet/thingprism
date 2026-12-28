@@ -279,12 +279,13 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
         answers += [world.post(made["id"], "switch", account_id=str(uuid.uuid4()))]
         return [answer.json()["error"]["code"] for answer in answers]
 
-    assert set(attempts()) == {"device_is_servers_own"}
-    # The same window on a computer of hers that she has opened to the team: it is still hers alone.
+    # Whose window it is comes first, there and on a computer of hers that she has opened to the team.
+    on_the_server = attempts()
     with lent_by(world, ann, uuid.UUID(row["device_id"])):
-        refused = attempts()
-    assert set(refused) == {"window_private", "permission_denied"}
-    assert refused[1] == "permission_denied", "closing is for who looks after it"
+        on_hers = attempts()
+    for refused in (on_the_server, on_hers):
+        assert set(refused) == {"window_private", "permission_denied"}
+        assert refused[1] == "permission_denied", "closing is for who looks after it"
     assert world.client.get(f"{world.url}/conversations").json() == []
     resumed = world.client.post(f"{world.url}/conversations/{talked['id']}/resume", json={})
     assert resumed.status_code == 404
