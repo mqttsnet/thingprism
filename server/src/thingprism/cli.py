@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import uvicorn
 
 from thingprism import __version__, restarting
-from thingprism.core import datalock, migrate, requestlog
+from thingprism.core import datalock, memory, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
 
@@ -200,6 +200,7 @@ LIFELINE_REPORT = "shutdown-timeout.txt"
 
 
 def _serve(args: argparse.Namespace) -> None:
+    memory.few_arenas()
     settings = Settings()
     restarting.restore_if_wanted(settings)
     host = args.host or settings.host

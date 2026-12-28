@@ -1,11 +1,13 @@
 """Database engine, session factory and declarative base shared by all modules."""
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar
 from weakref import WeakKeyDictionary
 
+from anyio import from_thread, to_thread
 from fastapi import Depends, Request
 from sqlalchemy import (
     JSON,
@@ -137,26 +139,80 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 _turns: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
 
 
-async def wait_for_a_turn() -> AsyncIterator[None]:
+class _Turn:
+    """What a request has while it works: one of the ``TURNS``, and a thread for its steps."""
+
+    def __init__(self, turns: asyncio.Semaphore) -> None:
+        self._turns = turns
+        self._threads = to_thread.current_default_thread_limiter()
+        self._held = False
+
+    async def take(self) -> None:
+        try:
+            async with asyncio.timeout(WAIT_SECONDS):
+                await self._turns.acquire()
+        except TimeoutError:
+            raise NoConnection("no request has given its connection back") from None
+        self._held = True
+
+    def give_back(self) -> None:
+        if self._held:
+            self._held = False
+            self._turns.release()
+
+    def step_aside(self) -> None:
+        """The thread stays, but no longer counts among those there are for everybody."""
+        self.give_back()
+        self._threads.total_tokens += 1
+
+    async def come_back(self) -> None:
+        try:
+            await self.take()
+        finally:
+            self._threads.total_tokens -= 1
+
+
+async def wait_for_a_turn() -> AsyncIterator[_Turn]:
     """Whoever is one too many waits here, where that takes neither a thread nor a connection."""
-    turns = _turns.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(TURNS))
+    turn = _Turn(_turns.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(TURNS)))
+    await turn.take()
     try:
-        async with asyncio.timeout(WAIT_SECONDS):
-            await turns.acquire()
-    except TimeoutError:
-        raise NoConnection("no request has given its connection back") from None
+        yield turn
+    finally:
+        turn.give_back()
+
+
+_TURN = "thingprism.turn"
+
+
+@contextlib.contextmanager
+def only_waiting(session: Session) -> Iterator[None]:
+    """Around the part of a request that only waits for something outside of this server, such as a person's
+    computer, for seconds or minutes. It gives back what others need: its connection, its turn and its
+    thread. Afterwards it waits for a turn like everybody, not longer than ``WAIT_SECONDS``.
+
+    What was done so far has to be committed before, and what was read before is old afterwards: it is read
+    again when it is looked at, and may be gone."""
+    if session.in_transaction():
+        raise RuntimeError("commit before you wait: a transaction would keep its rows, and the connection")
+    turn: _Turn | None = session.info.get(_TURN)
+    if turn is not None:  # None: not in a request, so there is nothing others wait for
+        from_thread.run_sync(turn.step_aside)
     try:
         yield
     finally:
-        turns.release()
+        session.expire_all()
+        if turn is not None:
+            from_thread.run(turn.come_back)
 
 
 def get_session(
-    request: Request, _: Annotated[None, Depends(wait_for_a_turn, scope="function")]
+    request: Request, turn: Annotated[_Turn, Depends(wait_for_a_turn, scope="function")]
 ) -> Iterator[Session]:
     """One session per request, committed on success. Depend on it through ``DB``."""
     factory: sessionmaker[Session] = request.app.state.session_factory
     with factory() as session:
+        session.info[_TURN] = turn
         try:
             yield session
             session.commit()
