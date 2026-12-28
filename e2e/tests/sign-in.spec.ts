@@ -36,7 +36,7 @@ test('with a password: wrong, right, out again and back to where one wanted to g
   expect((await page.request.get('/api/workspaces/00000000-0000-7000-8000-000000000000')).status()).toBe(404)
 })
 
-test('with GitHub: refused for a stranger, bound to the user with the same address', async ({ page, newUser, standIns }) => {
+test('with GitHub: only for whoever has linked it, the same address is no proof', async ({ page, newUser, standIns }) => {
   const user = await newUser()
   const viaGitHub = async (account: GitHubAccount, answer: 'Authorize' | 'Cancel' = 'Authorize') => {
     standIns.github.account = account
@@ -52,11 +52,20 @@ test('with GitHub: refused for a stranger, bound to the user with the same addre
   await expect(page.getByText('已取消授权')).toBeVisible()
   await viaGitHub({ id: id + 1, login: 'stranger', name: 'Stranger', emails: [{ email: 'stranger@elsewhere.test', verified: true }] })
   await expect(page.getByText('没有找到与这个账号对应的用户')).toBeVisible()
+  // Anybody can write down any address when an account is made: it leads nowhere until it was proven here.
   await viaGitHub(mine)
+  await expect(page.getByText('这个邮箱在这里还没有验证过')).toBeVisible()
+  await fillSignIn(page, user)
   await expect(page).toHaveURL(HOME)
   await page.goto(page.url().replace(/overview$/, 'settings/sign-in'))
-  await expect(page.getByTestId('method-github')).toContainText(mine.login)
+  const method = page.getByTestId('method-github')
+  await method.getByRole('button', { name: '绑定' }).click()
+  await page.getByRole('link', { name: 'Authorize' }).click()
+  await expect(method).toContainText(mine.login)
 
+  await signOut(page)
+  await viaGitHub(mine)
+  await expect(page).toHaveURL(HOME)
   await signOut(page)
   await page.goto('/api/auth/oauth/github/callback?code=forged&state=forged')
   await expect(page).toHaveURL(/\/login/)
