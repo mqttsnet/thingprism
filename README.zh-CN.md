@@ -36,6 +36,13 @@
 > [!NOTE]
 > 从 0.1 起，ThingPrism 是 AI 账号中枢，取代 0.0.x 的内容发布平台。升级会保留用户和工作区，清除原来的内容，见[从 0.0.x 升级](#从-00x-升级)。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" alt="总览：现在哪个工具在用哪个账号，每份额度还剩多少。图中是演示数据。">
+</picture>
+
+<sub>总览：现在哪个工具在用哪个账号，每份额度还剩多少。图中是演示数据。</sub>
+
 ## 平台简介
 
 棱镜把一束光分成许多颜色。ThingPrism 是许多 AI 账号的同一个入口：OpenAI 和 Claude 的订阅账号，以及各家和任何兼容接口的 API Key。
@@ -47,8 +54,8 @@
 | | 工作 | 对话 | 网关 |
 |---|---|---|---|
 | 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 提问和聊天，和在官网上一样 | 把 AI 接给你的其他应用 |
-| 怎么用 | 打开厂商自己的桌面版或命令行 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
-| 支持 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
+| 怎么用 | 打开厂商自己的命令行，Codex 也可以用桌面版 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
+| 支持 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode、GitHub Copilot、Antigravity（反重力） | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
 登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息（你可以把自己的登录搬到自己的另一台电脑），也不记录你聊了什么。
 
