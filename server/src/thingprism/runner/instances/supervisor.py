@@ -39,7 +39,7 @@ from ..reasons import reason
 from ..screens import known as screens
 from ..screens.last_words import LastWords
 from ..terminals import Run
-from . import opening, relays
+from . import opening, relays, scripts
 from . import process as processes
 from .locks import Busy, held
 from .opening import StartApp, Window
@@ -55,6 +55,7 @@ LOOK_SECONDS = 20.0
 """Longer than one look can take: it may have to close a window where somebody else has signed in."""
 STOP_SECONDS = 10.0
 CLOSE_ALL_SECONDS = 60.0
+TIDY_SECONDS = 600.0
 SURE_SECONDS = 5.0
 """How long a tool has to stay open after a switch before the old account is given up. Some look up the
 sign-in on the network first and end only then."""
@@ -83,6 +84,7 @@ class Supervisor:
         self.run_folder = self.profiles.run
         self.records = Records(self.run_folder)
         self.last_words = LastWords()
+        self._tidied = time.monotonic()
         self.spaces = Spaces(self.profiles, self.records, preparer.registry)
         self.temporary = TemporaryFolders(self.profiles, self.works_in)
         self._open_terminal = open_terminal
@@ -95,6 +97,7 @@ class Supervisor:
         """Open a window. Raises ``ToolFailed``; then nothing of the attempt is left. ``say`` is told when
         the user has to do something first."""
         with self._acting(spec.instance_id), _trace("window.open", spec) as t:
+            self.tidy()
             t.step("check", "看看这个窗口是不是已经开着")
             self._not_open(spec.instance_id)
             spec = self._placed(spec)
@@ -181,6 +184,9 @@ class Supervisor:
 
     def look(self) -> list[RunState]:
         """What changed since the last time: windows that were closed, conversations, activity."""
+        if time.monotonic() - self._tidied > TIDY_SECONDS:
+            self._tidied = time.monotonic()
+            self.tidy()
         changes: list[RunState] = []
         for record in self.records.all():
             try:
@@ -258,6 +264,10 @@ class Supervisor:
     def in_use(self, home: Path) -> bool:
         """Whether a window works with this directory, or may."""
         return any(self._maybe_open(r) for r in self.records.all() if r.home == str(home))
+
+    def tidy(self, *, older_than: float = 60.0) -> None:
+        """What starts that never came about have left behind (``scripts.tidy``)."""
+        scripts.tidy(self.run_folder, {str(r.run_id) for r in self.records.all()}, older_than=older_than)
 
     def has_open(self, conversation: str) -> bool:
         """Whether a window goes on with this conversation, or may."""

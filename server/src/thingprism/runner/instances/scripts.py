@@ -11,9 +11,11 @@ taken apart by the shells and terminals in between. Three details:
   does not get in. Only what describes the terminal itself is taken over.
 """
 
+import contextlib
 import json
 import re
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +58,25 @@ class Files:
     def remove(self) -> None:
         for path in (self.script, self.inner, self.pid, self.exit):
             path.unlink(missing_ok=True)
+
+
+LEFT = re.compile(
+    r"\.?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(?:command|sh|ps1|env|pid|exit|screen\.json)(?:\..*)?"
+)
+
+
+def tidy(folder: Path, running: Collection[str], *, older_than: float) -> None:
+    """Take away what belongs to no window, files that are half written included. When ThingPrism is killed
+    between writing a script and starting it, the script stays, with the environment in it: a proxy's
+    password, or a key of the tool. ``older_than`` seconds, so that a start that is going on right now is
+    left alone."""
+    for path in folder.iterdir() if folder.is_dir() else ():
+        match = LEFT.fullmatch(path.name)
+        if match is None or match.group(1) in running:
+            continue
+        with contextlib.suppress(OSError):
+            if time.time() - path.stat().st_mtime > older_than:
+                path.unlink()
 
 
 def write(

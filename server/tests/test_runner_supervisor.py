@@ -321,3 +321,30 @@ def test_what_is_missing_is_named(computer: Computer, change: dict[str, str], co
     account = signed_in(computer, "codex")
     assert failure(lambda: computer.supervisor.start(computer.spec(account, **change))) == code
     assert computer.supervisor.records.all() == []
+
+
+def test_scripts_of_starts_that_never_came_about_do_not_stay(computer: Computer) -> None:
+    """Killed between writing and starting: the environment stands in them, with a password or a key."""
+    account = signed_in(computer, "claude", "a@example.com")
+    record = computer.supervisor.start(computer.spec(account, terminal="thingprism"))
+    run = computer.profiles.run
+    own = {path.name for path in run.iterdir() if path.name.startswith(str(record.run_id))}
+    assert own, "the screen of the open window"
+    dead, young = str(uuid.uuid4()), str(uuid.uuid4())
+    for name in (
+        f"{dead}.sh",
+        f"{dead}.command",
+        f"{dead}.pid",
+        f"{dead}.screen.json",
+        f".{dead}.sh.ab12.tp",
+        f"{young}.sh",
+    ):
+        (run / name).write_text("export KEY=secret")
+    (run / "something-else.sh").write_text("not ours")
+    for path in run.iterdir():
+        if not path.name.startswith(young):
+            os.utime(path, (1, 1))
+    computer.supervisor.tidy()
+    left = {path.name for path in run.iterdir()}
+    assert own <= left and {f"{young}.sh", "something-else.sh"} <= left
+    assert not [name for name in left if dead in name]

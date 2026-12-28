@@ -171,6 +171,7 @@ class Host:
     def begin(self) -> None:
         """After a start: what the last run left behind and nobody can look after any more."""
         self.environments.end_leftovers()
+        self.supervisor.tidy(older_than=5.0)
 
     def end(self) -> None:
         """Windows of official tools go on without us. Pages of accounts do not: their way out ends."""
