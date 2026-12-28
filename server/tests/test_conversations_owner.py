@@ -8,12 +8,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
+from thingprism.modules.instances import owning
 from thingprism.modules.instances.models import Conversation, Instance, InstanceRun
 
 from .computer import wait_until
@@ -193,3 +194,19 @@ def test_only_the_owner_starts_a_tool_with_an_earlier_conversation(
     assert (
         world.client.post(f"{world.url}/instances", json=window | {"args": "--continue"}).status_code == 201
     )
+
+
+def test_whose_many_windows_are_is_asked_at_once(world: World) -> None:
+    team = world.account("claude", "seat@example.com")
+    for number in range(12):
+        world.create("claude", team, name=f"w{number}", start=False)
+    with world.app.state.session_factory() as session:
+        rows = session.scalars(select(Instance)).all()
+        asked: list[str] = []
+        engine = session.get_bind()
+        event.listen(engine, "before_cursor_execute", lambda *a: asked.append(a[2]))
+        few = len(asked)
+        owning.owners_of(session, rows[:1])
+        one = len(asked) - few
+        owning.owners_of(session, rows)
+        assert len(asked) - few - one <= one

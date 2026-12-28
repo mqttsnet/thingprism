@@ -353,13 +353,6 @@ def belongs_to(row: Device, user: UserOut) -> bool:
     return row.kind == "embedded" and user.platform_role is PlatformRole.SUPERADMIN
 
 
-def belongs_to_id(session: Session, row: Device, user_id: uuid.UUID) -> bool:
-    """The same for somebody who is not here."""
-    if row.owner_id is not None:
-        return row.owner_id == user_id
-    return row.kind == "embedded" and user_id in identity.superadmin_ids(session)
-
-
 def owned_by(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:
     rows = session.scalars(select(Device).where(Device.workspace_id == ctx.workspace_id))
     return {row.id for row in rows if belongs_to(row, ctx.user)}

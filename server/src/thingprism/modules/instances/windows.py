@@ -42,8 +42,13 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[InstanceOut]:
         select(Instance).where(Instance.workspace_id == ctx.workspace_id).order_by(Instance.created_at)
     )
     visible = [row for row in rows if row.device_id is None or row.device_id in usable]
-    goes, theirs = showing.until(session, visible), owning.others(session, ctx)
-    return [showing.out(row, known, usable, now, goes.get(row.id), theirs=theirs(row)) for row in visible]
+    goes, owners = showing.until(session, visible), owning.owners_of(session, visible)
+    return [
+        showing.out(
+            row, known, usable, now, goes.get(row.id), theirs=owners[row.id] not in (None, ctx.user.id)
+        )
+        for row in visible
+    ]
 
 
 def get(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> Instance:

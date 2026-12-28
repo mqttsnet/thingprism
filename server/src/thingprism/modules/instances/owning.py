@@ -10,7 +10,7 @@ with it here with an account of the team, and while they do, the window is their
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Collection
 from datetime import timedelta
 
 from sqlalchemy import and_, or_, select
@@ -34,58 +34,77 @@ ROUNDED = timedelta(seconds=2)
 
 def owner_of(session: Session, row: Instance) -> uuid.UUID | None:
     """``None``: it belongs to nobody in particular, everybody who may use the computer may use it."""
-    for account_id in (row.active_account_id, row.account_id):
-        account = session.get(Account, account_id) if account_id is not None else None
-        if account is not None and account.owner_id is not None:
-            return account.owner_id
-    pool = session.get(Pool, row.pool_id) if row.pool_id is not None else None
-    if pool is not None and pool.owner_id is not None:
-        return pool.owner_id
-    if row.created_by is not None and row.device_id is not None:
-        device = session.get(Device, row.device_id)
-        if device is not None and devices.belongs_to_id(session, device, row.created_by):
-            return row.created_by
-    return _of_its_conversation(session, row)
+    return owners_of(session, [row])[row.id]
 
 
-def others(session: Session, ctx: WorkspaceContext) -> Callable[[Instance], bool]:
-    """For a whole list: whether a window is another member's."""
-    theirs = accounts.hidden_from(session, ctx)
-    pools = set(
-        session.scalars(
-            select(Pool.id).where(
-                Pool.workspace_id == ctx.workspace_id,
-                Pool.owner_id.is_not(None),
-                Pool.owner_id != ctx.user.id,
-            )
-        )
+def owners_of(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, uuid.UUID | None]:
+    """For many windows at once, with as many questions as for one."""
+    account_ids = {n for row in rows for n in (row.active_account_id, row.account_id) if n is not None}
+    by_account = _owners(session, Account, account_ids)
+    by_pool = _owners(session, Pool, {row.pool_id for row in rows})
+    device_ids = {row.device_id for row in rows if row.device_id is not None}
+    computers = {
+        device.id: device for device in session.scalars(select(Device).where(Device.id.in_(device_ids)))
+    }
+    supers = (
+        set(identity.superadmin_ids(session))
+        if any(d.owner_id is None and d.kind == "embedded" for d in computers.values())
+        else set[uuid.UUID]()
     )
-    supers = set(identity.superadmin_ids(session))
-    at_home = select(Instance.id, Instance.created_by).join(Device, Device.id == Instance.device_id)
-    opened = session.execute(
-        at_home.where(
-            Instance.workspace_id == ctx.workspace_id,
-            Instance.created_by.is_not(None),
-            Instance.created_by != ctx.user.id,
-            or_(
-                Device.owner_id == Instance.created_by,
-                and_(Device.kind == "embedded", Device.owner_id.is_(None), Instance.created_by.in_(supers)),
+    earlier = _with_an_earlier_conversation(session, rows)
+
+    def owner(row: Instance) -> uuid.UUID | None:
+        for account_id in (row.active_account_id, row.account_id):
+            if (found := by_account.get(account_id)) is not None:
+                return found
+        if (found := by_pool.get(row.pool_id)) is not None:
+            return found
+        device = computers.get(row.device_id) if row.device_id is not None else None
+        if device is None:
+            return None
+        at_home = {device.owner_id} if device.owner_id is not None else supers
+        if row.created_by is not None and row.created_by in at_home:
+            return row.created_by
+        started_by = earlier.get(row.id)
+        return (device.owner_id or started_by) if row.id in earlier else None
+
+    return {row.id: owner(row) for row in rows}
+
+
+def _owners(
+    session: Session, kind: type[Account] | type[Pool], ids: Collection[uuid.UUID | None]
+) -> dict[uuid.UUID | None, uuid.UUID]:
+    """Of these, the ones that belong to somebody."""
+    wanted = [number for number in ids if number is not None]
+    if not wanted:
+        return {}
+    query = select(kind.id, kind.owner_id).where(kind.id.in_(wanted))
+    return {number: owner_id for number, owner_id in session.execute(query) if owner_id is not None}
+
+
+def _with_an_earlier_conversation(
+    session: Session, rows: Collection[Instance]
+) -> dict[uuid.UUID, uuid.UUID | None]:
+    """The open windows that go on with one that belongs to the owner of the computer -> who started it."""
+    talking = [
+        row.id for row in rows if row.conversation_id is not None and row.state not in AT_REST and row.run_id
+    ]
+    if not talking:
+        return {}
+    found = session.execute(
+        select(Instance.id, InstanceRun, Conversation)
+        .join(InstanceRun, InstanceRun.id == Instance.run_id)
+        .join(
+            Conversation,
+            and_(
+                Conversation.device_id == Instance.device_id,
+                Conversation.provider == Instance.provider,
+                Conversation.external_id == Instance.conversation_id,
             ),
         )
+        .where(Instance.id.in_(talking), Conversation.account_id.is_(None))
     )
-    talking = session.scalars(
-        select(Instance)
-        .join(Conversation, _is_led_in())
-        .where(Instance.workspace_id == ctx.workspace_id, Conversation.account_id.is_(None))
-    )
-    private = {row.id for row in talking if _of_its_conversation(session, row) not in (None, ctx.user.id)}
-    private |= {instance_id for instance_id, _ in opened}
-    return lambda row: (
-        row.active_account_id in theirs
-        or row.account_id in theirs
-        or row.pool_id in pools
-        or row.id in private
-    )
+    return {number: run.started_by for number, run, talk in found if was_there_before(talk, run)}
 
 
 # ------------------------------------------------------------------ conversations
@@ -115,28 +134,3 @@ def was_there_before(row: Conversation, run: InstanceRun) -> bool:
     """It began before this start, so it was not made there. Both times are of the computer's own clock.
     Whether we had it in our list before says nothing: that forgets, and does not have everything."""
     return row.began_at is None or row.began_at < run.started_at - ROUNDED
-
-
-def _is_led_in() -> ColumnElement[bool]:
-    return and_(
-        Conversation.device_id == Instance.device_id,
-        Conversation.provider == Instance.provider,
-        Conversation.external_id == Instance.conversation_id,
-    )
-
-
-def _of_its_conversation(session: Session, row: Instance) -> uuid.UUID | None:
-    if row.conversation_id is None or row.device_id is None or row.state in AT_REST or row.run_id is None:
-        return None
-    found = session.scalars(
-        select(Conversation).where(
-            Conversation.device_id == row.device_id,
-            Conversation.provider == row.provider,
-            Conversation.external_id == row.conversation_id,
-        )
-    ).first()
-    run = session.get(InstanceRun, row.run_id)
-    if found is None or run is None or found.account_id is not None or not was_there_before(found, run):
-        return None
-    device = session.get(Device, row.device_id)
-    return (device.owner_id if device is not None else None) or run.started_by

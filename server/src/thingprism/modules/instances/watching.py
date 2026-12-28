@@ -83,11 +83,12 @@ def _behind(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, _Be
     if wanted:
         query = select(Account.id, Account.proxy_id).where(Account.id.in_(wanted))
         found = {account_id: proxy_id for account_id, proxy_id in session.execute(query)}
+    owners = owning.owners_of(session, rows)
     behind: dict[uuid.UUID, _Behind] = {}
     for row in rows:
         account_id = used[row.id]
         proxy_id = found.get(account_id) if account_id is not None else None
-        behind[row.id] = _Behind(row.proxy_id or proxy_id, owning.owner_of(session, row))
+        behind[row.id] = _Behind(row.proxy_id or proxy_id, owners[row.id])
     return behind
 
 
