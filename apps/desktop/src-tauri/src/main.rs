@@ -3,7 +3,8 @@
 //! It holds no product logic: it starts the bundled server, shows its web UI in a window and does for it
 //! what only a program on this computer can do. Every part has a file of its own; here they are put together.
 //!
-//! - `server`: the bundled server, started and stopped with the app
+//! - `server`: the bundled server, started and stopped with the app; `port`: where it listens; `appimage`: what is
+//!   particular when the app is a mounted file (Linux)
 //! - `startup`: from the start of the program to the first page
 //! - `window`, `downloads`: the main window, its links and what is saved from it
 //! - `lock`: covers what is shown when nobody is there
@@ -21,6 +22,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod appimage;
 mod autostart;
 mod commands;
 mod downloads;

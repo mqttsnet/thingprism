@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "linux")]
+use crate::appimage;
 use crate::line::{self, Line};
 use crate::{port, settings};
 
@@ -127,6 +129,15 @@ fn spawn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(target_os = "linux")]
+    if let Some(image) = appimage::image() {
+        for (name, value) in image.environment(std::env::vars_os()) {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -190,7 +201,13 @@ fn start_again(app: &AppHandle, exited: Arc<AtomicBool>) -> Result<(), Box<dyn E
 /// Where the bundled server is, with `.exe` on Windows.
 fn program(app: &AppHandle) -> tauri::Result<PathBuf> {
     let name = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
-    Ok(app.path().resource_dir()?.join(FOLDER).join(name))
+    let folder = app.path().resource_dir()?.join(FOLDER);
+    #[cfg(target_os = "linux")]
+    if let Some(image) = appimage::image() {
+        let servers = app.path().app_local_data_dir()?.join("servers");
+        return Ok(image.beside(&folder, &servers)?.join(name));
+    }
+    Ok(folder.join(name))
 }
 
 /// How the log ends: what the server said last, without what this program and the packaging say about its end.
