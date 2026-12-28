@@ -4,6 +4,8 @@ is one trace, repeats are counted, secrets never get in, and everybody sees only
 import io
 import json
 import logging
+import os
+import time
 import uuid
 import zipfile
 from datetime import timedelta
@@ -219,6 +221,25 @@ def test_technical_lines_are_read_back_newest_first(tmp_path: Path) -> None:
     assert files.read(tmp_path, process="runner", query="", before=None, limit=3).lines == []
     [inside] = files.read(tmp_path, process=None, query="inside", before=None, limit=3).lines
     assert (inside.trace_id, inside.process) == (t.id, "server")
+
+
+def test_the_file_that_is_written_to_is_never_taken_away(tmp_path: Path) -> None:
+    """After a week without a line, or when the clock jumps, its lines went into a deleted file."""
+    handler = files.install(tmp_path, "server")
+    try:
+        logging.getLogger("thingprism").warning("before the quiet week")
+        old = tmp_path / files.FOLDER / "server.jsonl.1"
+        old.write_text("{}\n")
+        long_ago = time.time() - files.KEEP_SECONDS - 60
+        for path in (old, tmp_path / files.FOLDER / "server.jsonl"):
+            os.utime(path, (long_ago, long_ago))
+        files.prune(tmp_path)
+        logging.getLogger("thingprism").warning("after the quiet week")
+    finally:
+        files.remove(handler)
+    assert not old.exists()
+    page = files.read(tmp_path, process="server", query="quiet week", before=None, limit=5)
+    assert [line.text for line in page.lines] == ["after the quiet week", "before the quiet week"]
 
 
 def test_pages_lose_no_line_of_the_same_moment(tmp_path: Path) -> None:
