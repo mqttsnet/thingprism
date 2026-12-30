@@ -528,7 +528,7 @@ def _validate_custom_permissions(keys: Sequence[str]) -> list[str]:
     chosen = set(keys)
     ordered = [p.key for p in permissions.PERMISSIONS if p.key in chosen]
     if not ordered:
-        raise Conflict("自定义角色至少要选择一项权限", code="custom_role_invalid_permission")
+        raise Conflict("自定义角色至少要选择一项权限", code="custom_role_empty_permissions")
     return ordered
 
 
@@ -564,7 +564,7 @@ def list_custom_roles(session: Session, ctx: WorkspaceContext) -> list[CustomRol
 def create_custom_role(session: Session, ctx: WorkspaceContext, data: CustomRoleIn) -> CustomRoleOut:
     cleaned = data.name.strip()
     if not cleaned:
-        raise Conflict("角色名称不能为空", code="custom_role_exists")
+        raise Conflict("角色名称不能为空", code="custom_role_name_empty")
     exists = session.scalar(
         select(CustomRole.id).where(CustomRole.workspace_id == ctx.workspace_id, CustomRole.name == cleaned)
     )

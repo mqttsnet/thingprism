@@ -66,6 +66,7 @@ VENDORS = {
         Vendor("bytedance", "豆包", "doubao", 110, "cn"),
         Vendor("alibaba", "通义千问", "qwen", 120, "cn"),
         Vendor("tencent", "腾讯元宝", "yuanbao", 130, "cn"),
+        Vendor("workbuddy", "WorkBuddy", "workbuddy", 135, "cn"),
         Vendor("moonshot", "Kimi", "kimi", 140, "cn"),
         Vendor("deepseek", "DeepSeek", "deepseek", 150, "cn"),
         Vendor("zhipu", "智谱清言", "zhipu", 160, "cn"),

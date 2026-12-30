@@ -126,11 +126,29 @@ def test_cli_config_switch_writes_atomically_with_backups_preserving_existing_ke
     assert tomllib.loads(codex_cfg.read_text())["approval_policy"] == "on-request"
     assert json.loads(oc_file.read_text())["theme"] == "system"
 
-    # 6. Gemini CLI is registered with install/upgrade metadata and toolkit.
+    # 6. Gemini CLI and WorkBuddy are registered with install/upgrade metadata and toolkit.
     gemini = registry.get("gemini")
     assert gemini is not None and gemini.cli is not None
     assert "@google/gemini-cli" in " ".join(gemini.cli.install["macos"])
     assert gemini.toolkit is not None
+
+    wb = registry.get("workbuddy")
+    assert wb is not None and wb.cli is not None and wb.cli.api_switch is not None
+    assert "@tencent-ai/codebuddy-code" in " ".join(wb.cli.install["macos"])
+    assert wb.toolkit is not None
+    wb_file = home / ".workbuddy" / "models.json"
+    wb_file.parent.mkdir(parents=True)
+    wb_file.write_text('{\n  "models": [{"id": "keep-user", "name": "Mine"}]\n}\n')
+    wb.cli.api_switch.apply(
+        machine, "chat", "https://thingroute.com/v1", "sk-canary-wb-1", "deepseek-v3", backups
+    )
+    assert wb.cli.api_switch.inspect is not None and wb.cli.api_switch.revert is not None
+    wb_seen = wb.cli.api_switch.inspect(machine)
+    assert wb_seen is not None and wb_seen.base_url == "https://thingroute.com/v1"
+    assert wb_seen.model == "deepseek-v3" and wb_seen.managed is True
+    wb.cli.api_switch.revert(machine, backups)
+    assert wb.cli.api_switch.inspect(machine) is None
+    assert [m["id"] for m in json.loads(wb_file.read_text())["models"]] == ["keep-user"]
 
 
 def test_runner_install_upgrade_and_apply_account(tmp_path: Path) -> None:

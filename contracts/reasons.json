@@ -500,6 +500,10 @@
     "params": [],
     "text": "请写程序的名字，或者从头写完整的路径"
   },
+  "custom_role_empty_permissions": {
+    "params": [],
+    "text": "自定义角色至少要选择一项权限"
+  },
   "custom_role_exists": {
     "params": [],
     "text": "已经有同名的自定义角色了"
@@ -507,6 +511,10 @@
   "custom_role_invalid_permission": {
     "params": [],
     "text": "自定义角色包含无效或不可分配的权限"
+  },
+  "custom_role_name_empty": {
+    "params": [],
+    "text": "角色名称不能为空"
   },
   "custom_role_not_found": {
     "params": [],
@@ -1561,6 +1569,10 @@
   "hint/window_not_shown": {
     "params": [],
     "text": "看看有没有系统提示在等你点允许，然后再试一次"
+  },
+  "hint/workbuddy_desktop_unproven": {
+    "params": [],
+    "text": "现在先用命令行打开"
   },
   "hint/working_dir_missing": {
     "params": [],
@@ -4028,6 +4040,10 @@
       "tool"
     ],
     "text": "这个账号不是 {tool} 的，换一个"
+  },
+  "workbuddy_desktop_unproven": {
+    "params": [],
+    "text": "WorkBuddy 桌面版的多账号隔离还没有真机实测，暂未开放多开"
   },
   "working_dir_missing": {
     "params": [],
