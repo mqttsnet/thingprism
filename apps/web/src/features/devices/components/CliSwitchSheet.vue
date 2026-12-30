@@ -111,7 +111,7 @@ async function submit() {
     v-model:open="open"
     :title="provider ? t('devices.cli.switchTitle', { tool: provider.name }) : ''"
     :description="t('devices.cli.switchSheetHint')"
-    :width="560"
+    :width="700"
   >
     <p v-if="!options.length" class="tp-sub">{{ provider ? t('devices.cli.noCompatibleAccount', { tool: provider.name }) : '' }}</p>
     <template v-else>

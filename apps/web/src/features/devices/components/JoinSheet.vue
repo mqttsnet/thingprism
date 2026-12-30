@@ -66,7 +66,7 @@ async function next() {
     v-model:open="open"
     :title="t(found ? 'devices.join.question' : 'devices.join.title', { address: hostOf(found?.address ?? '') })"
     :description="found ? undefined : t('devices.join.hint')"
-    :width="480"
+    :width="640"
   >
     <template v-if="found">
       <dl class="facts">

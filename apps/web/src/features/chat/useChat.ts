@@ -25,7 +25,7 @@ export const useChatChoice = defineStore('chat-choice', () => {
     folded.value = (now.includes(vendorId) ? now.filter((v) => v !== vendorId) : [...now, vendorId]).join(' ')
   }
   function rememberTabs(ids: readonly string[]) {
-    savedTabsRaw.value = [...new Set(ids)].slice(0, 16).join(' ')
+    savedTabsRaw.value = [...new Set(ids)].slice(0, 32).join(' ')
   }
   return { chosen, narrow, foldedVendors, savedTabs, fold, rememberTabs }
 })
@@ -34,6 +34,9 @@ export const useChatChoice = defineStore('chat-choice', () => {
  * Opening, switching and closing chat pages. Operations are tracked per account/view rather than behind a
  * single global lock so rapid clicks between tabs never get dropped.
  */
+const TOUCH_COOLDOWN_MS = 60_000
+const lastTouched = new Map<string, number>()
+
 export function useChatPages() {
   const workspaceId = useWorkspaceId()
   const views = useWebViews()
@@ -56,10 +59,14 @@ export function useChatPages() {
   async function open(accountId: string) {
     const existing = views.byAccount.value.get(accountId)
     const native = (await embedded.support()).native
-    // Switching back to an already-open embedded tab: the native webview flips instantaneously via
-    // EmbeddedStage; refresh `shown_at` quietly in the background so active tabs stay pinned in LRU.
+    // Switching back to an already-open embedded tab: zero cache churn and zero HTTP roundtrip on rapid
+    // flips; quietly touch server-side LRU at most once a minute so active tabs stay pinned.
     if (native && existing?.engine === 'embedded' && (existing.state === 'open' || existing.state === 'opening')) {
-      void pages.open(accountId, true).catch(() => undefined)
+      const now = Date.now()
+      if (now - (lastTouched.get(accountId) ?? 0) > TOUCH_COOLDOWN_MS) {
+        lastTouched.set(accountId, now)
+        void pages.touch(accountId).catch(() => undefined)
+      }
       return { value: existing }
     }
     return run(`open:${accountId}`, () => pages.open(accountId, native), 'chat.notOpened')

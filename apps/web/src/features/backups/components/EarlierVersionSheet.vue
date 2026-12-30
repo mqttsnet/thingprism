@@ -37,7 +37,7 @@ function done() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('backups.earlier.title')" :description="t('backups.earlier.now')" :width="520">
+  <Sheet v-model:open="open" :title="t('backups.earlier.title')" :description="t('backups.earlier.now')" :width="660">
     <template v-if="found">
       <p>{{ t('backups.earlier.gone') }}</p>
       <CopyRow :name="t('backups.earlier.copy')" :value="found.backup" class="copy" />

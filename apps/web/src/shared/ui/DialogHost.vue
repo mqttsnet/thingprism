@@ -41,7 +41,7 @@ function submit() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="question?.title" :description="question?.description" :width="question?.kind === 'confirm' ? 440 : 540">
+  <Sheet v-model:open="open" :title="question?.title" :description="question?.description" :width="question?.kind === 'confirm' ? 520 : 660">
     <form v-if="question?.kind === 'text'" id="tp-question" @submit.prevent="submit">
       <TextField v-model="text" :label="question.title" hide-label :placeholder="question.placeholder" :rows="question.long ? 4 : undefined" :type="question.type" :reveal="question.type === 'password'" :error="problem" autofocus />
     </form>

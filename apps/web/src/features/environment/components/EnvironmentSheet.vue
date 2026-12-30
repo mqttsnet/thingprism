@@ -74,7 +74,7 @@ const option = <V extends string>(...values: V[]) => values.map((value) => ({ va
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('environment.title', { name: account.name })" :description="t('environment.hint')" :width="760">
+  <Sheet v-model:open="open" :title="t('environment.title', { name: account.name })" :description="t('environment.hint')" :width="860">
     <AsyncState :query="query" :what="t('environment.what')">
       <template v-if="environment">
         <Banner v-if="environment.blocked" icon="warn" class="blocked">

@@ -73,7 +73,7 @@ async function save() {
     v-model:open="open"
     :title="target ? t('gateway.fallbackSheetTitle', { model: target.name }) : ''"
     :description="t('gateway.fallbackSheetHint')"
-    :width="600"
+    :width="740"
   >
     <div class="section">
       <p class="label">{{ t('gateway.fallbackChain') }}</p>

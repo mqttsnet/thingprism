@@ -97,7 +97,7 @@ function actionLabel(kind: HealthFinding['kind']): string {
     v-model:open="open"
     :title="t('accounts.health.title')"
     :description="t('accounts.health.summary', { healthy: report.healthyAccounts, total: report.totalAccounts })"
-    :width="620"
+    :width="780"
   >
     <div v-if="report.findings.length" class="quick-bar">
       <UiButton v-if="rights.uses.value && report.coolingAccounts.length" size="s" icon="play" :loading="waking" @click="wakeAll">

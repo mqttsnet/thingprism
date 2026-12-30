@@ -51,7 +51,7 @@ const swipe = useSwipeAway(panel, close)
   z-index: var(--tp-z-drawer);
   display: flex;
   flex-direction: column;
-  width: min(480px, 100%);
+  width: min(620px, 100%);
   border-left: 1px solid var(--tp-border);
   border-radius: 0 var(--tp-radius-card) var(--tp-radius-card) 0;
   background: var(--tp-surface);

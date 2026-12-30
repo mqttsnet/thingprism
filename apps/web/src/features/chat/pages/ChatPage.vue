@@ -50,6 +50,10 @@ const open = computed(() => new Set((pages.views.data.value ?? []).filter((v) =>
 /** Pages inside the app that are in a window of their own right now, by the id of their view. */
 const detached = ref<ReadonlySet<string>>(new Set())
 const inApp = computed(() => (view.value?.engine === 'embedded' && view.value.state !== 'closed' ? view.value : undefined))
+/** Keep EmbeddedStage continuously mounted once any embedded view is alive so switching tabs never tears it down. */
+const hasEmbedded = computed(
+  () => !!inApp.value || (pages.views.data.value ?? []).some((v) => v.engine === 'embedded' && v.state !== 'closed'),
+)
 const rowByLoginId = computed(() => new Map(rows.value.map((r) => [r.login.account_id, r])))
 const iconByLoginId = computed(() => {
   const map = new Map<string, string>()
@@ -126,6 +130,16 @@ async function closeTab(v: NonNullable<typeof view.value>) {
     choice.chosen = remaining[0].row.account.id
     asked.value = null
   }
+}
+
+async function closeOtherTabs(keepViewId: string) {
+  const others = openTabs.value.filter((tab) => tab.view.id !== keepViewId)
+  if (!others.length) return
+  for (const tab of others) {
+    await pages.close(tab.view)
+  }
+  const kept = openTabs.value.find((tab) => tab.view.id === keepViewId)
+  if (kept) choice.rememberTabs([kept.row.login.account_id])
 }
 const isDetached = computed({
   get: () => inApp.value !== undefined && detached.value.has(inApp.value.id),
@@ -267,8 +281,9 @@ onBeforeUnmount(() => {
           :active-account-id="current.login.account_id"
           @select="choose"
           @close="closeTab"
+          @close-others="closeOtherTabs"
         />
-        <ChatBar :row="current" :provider="provider">
+        <ChatBar :row="current" :provider="provider" :view-id="inApp?.id">
           <template v-if="inApp">
             <IconButton icon="back" :label="t('chat.back')" @click="embedded.back(inApp.id)" />
             <IconButton icon="next" :label="t('chat.forward')" @click="embedded.forward(inApp.id)" />
@@ -281,10 +296,17 @@ onBeforeUnmount(() => {
             <IconButton icon="x" :label="t('chat.closePage')" :disabled="pages.isBusy(`close:${inApp.id}`)" @click="closeTab(inApp)" />
           </template>
         </ChatBar>
-        <!-- Persistent stage (no :key) so switching tabs swaps native webviews atomically with zero unmount flash -->
-        <EmbeddedStage v-if="inApp" v-model:detached="isDetached" :view="inApp" :icon="icon" @outside="current && pages.openOutside(current.login.account_id)" />
+        <!-- Persistent stage (no :key, kept alive with v-show) so switching tabs swaps native webviews atomically with zero unmount flash -->
+        <EmbeddedStage
+          v-if="hasEmbedded"
+          v-show="!!inApp"
+          v-model:detached="isDetached"
+          :view="inApp"
+          :icon="icon"
+          @outside="current && pages.openOutside(current.login.account_id)"
+        />
         <WindowStage
-          v-else
+          v-if="!inApp"
           :key="current.login.account_id"
           :account="current.account"
           :provider="provider"

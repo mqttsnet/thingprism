@@ -41,6 +41,14 @@ export function useWebViewApi() {
           api.POST('/api/workspaces/{workspace_id}/web-views', { params: inWorkspace(workspaceId.value), body: { account_id: accountId, native } }),
         ),
       ),
+    /** Silently refreshes `shown_at` on the server for an already-open embedded tab without invalidating cache. */
+    touch: (accountId: string) =>
+      unwrap(
+        api.POST('/api/workspaces/{workspace_id}/web-views', {
+          params: inWorkspace(workspaceId.value),
+          body: { account_id: accountId, native: true },
+        }),
+      ),
     close: async (viewId: string) => {
       await unwrap(api.DELETE('/api/workspaces/{workspace_id}/web-views/{view_id}', at(viewId)))
       void client.invalidateQueries({ queryKey: [KEY] })

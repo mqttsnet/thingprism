@@ -104,7 +104,7 @@ async function rotate() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="shown?.name ?? ''" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })" :width="620">
+  <Sheet v-model:open="open" :title="shown?.name ?? ''" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })" :width="760">
     <TextField v-model="form.name" :label="t('common.name')" />
     <SelectField
       v-model="form.poolId"

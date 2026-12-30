@@ -108,7 +108,7 @@ function reset() {
     v-model:open="open"
     :title="t('overview.customize.title')"
     :description="t('overview.customize.description')"
-    :width="540"
+    :width="700"
   >
     <section class="group">
       <h3>{{ t('overview.customize.cardsTitle') }}</h3>

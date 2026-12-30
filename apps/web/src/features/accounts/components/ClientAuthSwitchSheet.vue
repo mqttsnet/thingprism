@@ -125,7 +125,7 @@ function addAuthorized() {
     v-model:open="open"
     :title="provider ? t('accounts.clientAuth.sheetTitle', { tool: provider.name }) : ''"
     :description="provider ? t('accounts.clientAuth.sheetHint', { ready: readyCount, total: entries.length }) : ''"
-    :width="620"
+    :width="760"
   >
     <label v-if="liveWindows.length > 0 && entries.length > 1" class="sync-row">
       <input v-model="syncLiveWindows" type="checkbox" class="tp-checkbox" />

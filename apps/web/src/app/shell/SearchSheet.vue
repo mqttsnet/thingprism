@@ -116,7 +116,7 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :label="t('common.search')" top :width="600">
+  <Sheet v-model:open="open" :label="t('common.search')" top :width="740">
     <label class="box">
       <Icon name="search" />
       <input

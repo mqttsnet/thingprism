@@ -92,3 +92,23 @@ def test_the_next_january_is_next_year() -> None:
 )
 def test_what_is_not_the_weekly_quota_is_unknown(lines: list[str]) -> None:
     assert parse_quota(lines, NOW) is None
+
+
+def test_muse_quota_supports_multi_window_and_relative_resets() -> None:
+    lines = [
+        "Muse Pro",
+        "5-hour limit resets in 2h 30m",
+        "25% used",
+        "Weekly limit resets on Sep 30",
+        "10% used",
+        "Additional tokens",
+        "0% used (500M tokens left)",
+    ]
+    reading = parse_quota(lines, NOW)
+    assert reading is not None and reading.plan == "Muse Pro"
+    assert [(w.kind, w.remaining, w.amount) for w in reading.windows] == [
+        ("five_hour", 75, None),
+        ("week", 90, None),
+        ("credits", None, "500M tokens"),
+    ]
+    assert reading.windows[0].resets_at == datetime(2026, 12, 27, 14, 30, tzinfo=UTC)

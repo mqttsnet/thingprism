@@ -104,7 +104,7 @@ async function remove() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t(editing ? 'customTool.settings' : 'customTool.title')" :description="t('customTool.hint')" :width="580">
+  <Sheet v-model:open="open" :title="t(editing ? 'customTool.settings' : 'customTool.title')" :description="t('customTool.hint')" :width="720">
     <form id="tp-custom-tool" @submit.prevent="save">
       <TextField v-model="form.name" :label="t('customTool.name')" :placeholder="t('customTool.nameExample')" :error="errorOf('name')" autofocus />
       <TextField v-model="form.command" :label="t('customTool.command')" :placeholder="t('customTool.commandExample')" :error="errorOf('command')" autocomplete="off" mono />

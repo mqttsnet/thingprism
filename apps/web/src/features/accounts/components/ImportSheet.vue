@@ -23,7 +23,7 @@ function choose(value: 'scan' | 'keys' | 'file') {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('accounts.importing.title')" :description="t('accounts.importing.description')" :width="600">
+  <Sheet v-model:open="open" :title="t('accounts.importing.title')" :description="t('accounts.importing.description')" :width="740">
     <OptionList
       v-if="!way"
       :label="t('accounts.importing.title')"

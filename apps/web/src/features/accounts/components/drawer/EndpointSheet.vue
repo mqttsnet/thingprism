@@ -79,7 +79,7 @@ async function submit() {
     v-model:open="open"
     :title="t('accounts.endpointTitle')"
     :description="account.name"
-    :width="520"
+    :width="660"
   >
     <TextField
       v-model="baseUrl"

@@ -25,7 +25,7 @@ const props = withDefaults(
     /** A step that must not be closed by accident (a running one). */
     locked?: boolean
   }>(),
-  { title: undefined, description: undefined, label: undefined, width: 540 },
+  { title: undefined, description: undefined, label: undefined, width: 680 },
 )
 defineOptions({ inheritAttrs: false })
 const open = defineModel<boolean>('open', { required: true })

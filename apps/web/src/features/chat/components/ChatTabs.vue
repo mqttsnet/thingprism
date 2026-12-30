@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useAccountColors } from '@/features/accounts/colors'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
@@ -15,12 +17,14 @@ export interface OpenChatTab {
 }
 
 /** Browser-style tab strip for every live chat session so users bounce between accounts with zero state loss. */
-defineProps<{
+const props = defineProps<{
   tabs: readonly OpenChatTab[]
   activeAccountId: string | undefined
 }>()
-const emit = defineEmits<{ select: [row: ChatRow]; close: [view: WebView] }>()
+const emit = defineEmits<{ select: [row: ChatRow]; close: [view: WebView]; closeOthers: [keepViewId: string] }>()
 const colour = useAccountColors()
+
+const activeTab = computed(() => props.tabs.find((tab) => tab.row.login.account_id === props.activeAccountId) ?? props.tabs[0])
 
 function tooltipOf(tab: OpenChatTab): string {
   const title = tab.view.engine === 'embedded' ? embedded.title(tab.view.id) : ''
@@ -65,6 +69,16 @@ function tooltipOf(tab: OpenChatTab): string {
         <Icon name="x" :size="12" />
       </button>
     </div>
+    <span class="strip-spacer" />
+    <button
+      v-if="tabs.length > 1 && activeTab"
+      type="button"
+      class="close-others"
+      :title="t('chat.closeOtherTabs')"
+      @click="emit('closeOthers', activeTab.view.id)"
+    >
+      {{ t('chat.closeOtherTabs') }}
+    </button>
   </div>
 </template>
 
@@ -88,8 +102,8 @@ function tooltipOf(tab: OpenChatTab): string {
 
 .tab {
   display: flex;
-  flex: 0 1 196px;
-  min-width: 112px;
+  flex: 0 1 204px;
+  min-width: 116px;
   align-items: center;
   gap: 7px;
   height: 32px;
@@ -116,6 +130,8 @@ function tooltipOf(tab: OpenChatTab): string {
   position: relative;
   z-index: 1;
   border-color: var(--tp-border);
+  border-top-color: var(--tp-secondary);
+  box-shadow: inset 0 2px 0 var(--tp-secondary);
   background: var(--tp-surface);
   color: var(--tp-text);
   font-weight: 550;
@@ -186,5 +202,30 @@ function tooltipOf(tab: OpenChatTab): string {
 .close:hover {
   background: var(--tp-soft-strong);
   opacity: 1;
+}
+
+.strip-spacer {
+  flex: 1;
+  min-width: 8px;
+}
+
+.close-others {
+  flex: none;
+  align-self: center;
+  margin-bottom: 2px;
+  padding: 3px 8px;
+  border-radius: var(--tp-radius-s);
+  color: var(--tp-text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.close-others:hover {
+  background: var(--tp-soft-strong);
+  color: var(--tp-text);
 }
 </style>

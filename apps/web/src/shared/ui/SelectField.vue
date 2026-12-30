@@ -344,7 +344,7 @@ p {
   display: flex;
   flex-direction: column;
   width: max-content;
-  max-width: min(560px, calc(100vw - 24px));
+  max-width: min(720px, calc(100vw - 24px));
   border: 1px solid var(--tp-border);
   border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
