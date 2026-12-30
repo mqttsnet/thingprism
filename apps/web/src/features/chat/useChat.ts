@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 
 import { stored as storedChoice } from '@/app/preferences'
 import { attempt } from '@/shared/api/attempt'
+import { api, unwrap, type Schemas } from '@/shared/api/client'
+import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 
 import { useWebViewApi, useWebViews, type WebView } from './api'
@@ -22,36 +24,78 @@ export const useChatChoice = defineStore('chat-choice', () => {
   return { chosen, narrow, foldedVendors, fold }
 })
 
-/** Opening, bringing back and closing the page of a login; what goes wrong is said once, with its log. */
+/**
+ * Opening, switching and closing chat pages. Operations are tracked per account/view rather than behind a
+ * single global lock so rapid clicks between tabs never get dropped.
+ */
 export function useChatPages() {
+  const workspaceId = useWorkspaceId()
   const views = useWebViews()
   const pages = useWebViewApi()
-  const busy = ref(false)
+  const pending = ref<ReadonlySet<string>>(new Set())
 
-  async function run<T>(work: () => Promise<T>, fallback: string): Promise<{ value: T } | undefined> {
-    if (busy.value) return undefined
-    busy.value = true
+  const busy = computed(() => pending.value.size > 0)
+  const isBusy = (key: string) => pending.value.has(key)
+
+  async function run<T>(key: string, work: () => Promise<T>, fallback: string): Promise<{ value: T } | undefined> {
+    if (pending.value.has(key)) return undefined
+    pending.value = new Set([...pending.value, key])
     try {
       return await attempt(work(), t(fallback))
     } finally {
-      busy.value = false
+      pending.value = new Set([...pending.value].filter((k) => k !== key))
     }
+  }
+
+  async function open(accountId: string) {
+    const existing = views.byAccount.value.get(accountId)
+    const native = (await embedded.support()).native
+    // Switching back to an already-open embedded tab: the native webview flips instantaneously via
+    // EmbeddedStage; refresh `shown_at` quietly in the background so active tabs stay pinned in LRU.
+    if (native && existing?.engine === 'embedded' && (existing.state === 'open' || existing.state === 'opening')) {
+      void pages.open(accountId, true).catch(() => undefined)
+      return { value: existing }
+    }
+    return run(`open:${accountId}`, () => pages.open(accountId, native), 'chat.notOpened')
+  }
+
+  /** Switch an account's environment engine to `embedded` and open it directly inside the app tab strip. */
+  function preferEmbedded(accountId: string) {
+    return run(
+      `open:${accountId}`,
+      async () => {
+        await unwrap(
+          api.PATCH('/api/workspaces/{workspace_id}/accounts/{account_id}/environment', {
+            params: inWorkspace(workspaceId.value, { account_id: accountId }),
+            body: { engine: 'embedded' } as Schemas['EnvironmentUpdate'],
+          }),
+        )
+        return pages.open(accountId, true)
+      },
+      'chat.notOpened',
+    )
   }
 
   return {
     views,
     busy,
+    isBusy,
     viewOf: (accountId: string): WebView | undefined => views.byAccount.value.get(accountId),
-    open: (accountId: string) => run(async () => pages.open(accountId, (await embedded.support()).native), 'chat.notOpened'),
+    open,
+    preferEmbedded,
     /** In a browser window although the app could show it: where that did not work. */
-    openOutside: (accountId: string) => run(() => pages.open(accountId, false), 'chat.notOpened'),
+    openOutside: (accountId: string) => run(`open:${accountId}`, () => pages.open(accountId, false), 'chat.notOpened'),
     /** Inside the desktop app: at once in the page, and remembered for the next time. */
     zoom: (view: WebView, percent: number) =>
-      run(async () => {
-        await embedded.zoom(view.id, percent)
-        return pages.zoom(view.id, percent)
-      }, 'chat.notZoomed'),
-    close: (view: WebView) => run(() => pages.close(view.id), 'chat.notClosed'),
-    confirmSignIn: (view: WebView) => run(() => pages.confirmSignIn(view.id), 'chat.notConfirmed'),
+      run(
+        `zoom:${view.id}`,
+        async () => {
+          await embedded.zoom(view.id, percent)
+          return pages.zoom(view.id, percent)
+        },
+        'chat.notZoomed',
+      ),
+    close: (view: WebView) => run(`close:${view.id}`, () => pages.close(view.id), 'chat.notClosed'),
+    confirmSignIn: (view: WebView) => run(`confirm:${view.id}`, () => pages.confirmSignIn(view.id), 'chat.notConfirmed'),
   }
 }

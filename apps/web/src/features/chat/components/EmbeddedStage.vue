@@ -11,9 +11,9 @@ import type { WebView } from '../api'
 import { embedded, onEmbedded, rectangleOf, whyNot } from '../embedded'
 
 /**
- * The place of an official page inside the desktop app. The page lies above ours, so it is hidden while a
- * dialog or menu is open, while its proxy is down, and when another account is looked at. It stays alive
- * all the while: what somebody was typing is still there.
+ * Persistent stage for embedded official pages inside the desktop app. Kept mounted across tab switches so
+ * changing tabs flips native webviews atomically (reveal new tab -> hide old tab) without tearing down or
+ * flashing blank space underneath.
  */
 const props = defineProps<{ view: WebView; icon?: string }>()
 const emit = defineEmits<{ outside: [] }>()
@@ -26,12 +26,13 @@ const arrival = computed(() => embedded.arrival(props.view.id))
 const cut = computed(() => props.view.state === 'cut')
 const visible = computed(() => !covered.value && !cut.value && !detached.value && problem.value === null && arrival.value !== 'silent')
 
-async function open() {
+async function showCurrent() {
   if (!place.value) return
+  const targetId = props.view.id
   try {
-    await embedded.show(props.view.id, rectangleOf(place.value))
+    await embedded.show(targetId, rectangleOf(place.value))
   } catch (error) {
-    problem.value = whyNot(error)
+    if (props.view.id === targetId) problem.value = whyNot(error)
   }
 }
 
@@ -40,7 +41,15 @@ async function bringBack() {
   detached.value = false
 }
 
-const follow = () => place.value && !detached.value && void embedded.move(props.view.id, rectangleOf(place.value))
+let frame = 0
+function follow() {
+  if (frame || !place.value || detached.value) return
+  frame = globalThis.requestAnimationFrame(() => {
+    frame = 0
+    if (place.value && !detached.value) void embedded.move(props.view.id, rectangleOf(place.value))
+  })
+}
+
 const observer = new ResizeObserver(follow)
 const stopHearing = onEmbedded((event) => {
   if (event.id === props.view.id && event.type === 'attached') detached.value = false
@@ -49,21 +58,36 @@ const stopHearing = onEmbedded((event) => {
 onMounted(() => {
   if (place.value) observer.observe(place.value)
   globalThis.addEventListener('resize', follow)
-  if (visible.value) void open()
+  if (visible.value) void showCurrent()
 })
 onBeforeUnmount(() => {
+  if (frame) globalThis.cancelAnimationFrame(frame)
   observer.disconnect()
   globalThis.removeEventListener('resize', follow)
   stopHearing()
   if (!detached.value) embedded.leave(props.view.id)
 })
+
+// Switching tabs inside this persistent stage: swap views atomically without firing `leave()`.
+watch(
+  () => props.view.id,
+  (nextId, prevId) => {
+    if (nextId === prevId) return
+    problem.value = null
+    if (visible.value) void showCurrent()
+    else if (prevId) void embedded.hide(prevId)
+  },
+)
 watch(visible, (is) => {
-  if (detached.value) return
-  if (is) void open()
+  if (detached.value) {
+    void embedded.hide(props.view.id)
+    return
+  }
+  if (is) void showCurrent()
   else void embedded.hide(props.view.id)
 })
 watch(arrival, (is) => {
-  if (is === 'here' && visible.value) void open()
+  if (is === 'here' && visible.value) void showCurrent()
 })
 </script>
 

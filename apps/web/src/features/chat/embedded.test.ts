@@ -42,7 +42,7 @@ describe('pages inside the desktop app', () => {
     expect([views.arrival('a'), asked.at(-1)]).toEqual(['here', 'show a'])
   })
 
-  it('take the place of each other without ours in between', async () => {
+  it('take the place of each other in one atomic show IPC without reopening or flashing', async () => {
     const { asked, views } = shell()
     for (const id of ['a', 'b']) {
       views.heard({ type: 'state', id, loading: false })
@@ -52,11 +52,19 @@ describe('pages inside the desktop app', () => {
     views.leave('b')
     await views.show('a', AT)
     await new Promise((done) => setTimeout(done, 5))
-    expect(asked).toEqual(['open a', 'show a'])
+    expect(asked).toEqual(['show a'])
     views.leave('a')
     asked.length = 0
     await views.show('c', AT)
     expect(asked, 'nothing of it is there yet, so the other one goes first').toEqual(['hide', 'open c', 'hide'])
+  })
+
+  it('supports back, forward, home navigation and live page titles', async () => {
+    const { asked, views } = shell()
+    views.heard({ type: 'title', id: 'a', title: '  My Thread  ' })
+    expect(views.title('a')).toBe('My Thread')
+    await Promise.all([views.back('a'), views.forward('a'), views.home('a')])
+    expect(asked).toEqual(['go a', 'go a', 'go a'])
   })
 
   it('say when nothing comes, also after trying again and while another one is looked at', async () => {

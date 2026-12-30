@@ -48,6 +48,7 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
   /** Views the shell has for us. The server decides which stay; `keepOnly` takes the others away. */
   const known = new Set<string>()
   const arrivals = shallowReactive(new Map<string, Arrival>(memory.read().map((id) => [id, 'here'])))
+  const titles = shallowReactive(new Map<string, string>())
   /** The page that should be seen. An answer of the shell may come when that is already another one. */
   let front: string | undefined
   /** The shell answers in its own time; what is asked later must also happen later. */
@@ -73,20 +74,29 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
       return support
     },
     arrival: (id: string): Arrival => arrivals.get(id) ?? 'waiting',
+    title: (id: string): string => titles.get(id) ?? '',
     /** What the shell tells of a page, whichever one is looked at. */
     heard(event: EmbeddedEvent) {
+      if (event.type === 'title' && typeof event.title === 'string') {
+        if (event.title.trim()) titles.set(event.id, event.title.trim())
+        return
+      }
       if (event.type !== 'state') return
       if (!event.failed) arrived(event.id, 'here')
       else if (arrivals.get(event.id) !== 'here') arrived(event.id, 'silent')
     },
     /**
-     * Opens the page there, or brings back the one that is open. It is seen as soon as something of it has
-     * come: until then it is white, and would lie over what says that it is opening. Rejects with the
-     * shell's reason.
+     * Opens the page there, or brings back the one that is open. For an already-loaded view this takes a
+     * single atomic `web_view_show` IPC (place + reveal new tab BEFORE hiding the old tab), so switching
+     * back and forth feels like native browser tabs with zero flash and zero DOM loss.
      */
     show(id: string, bounds: Rectangle) {
       front = id
       return inTurn(async () => {
+        if (known.has(id) && arrivals.get(id) === 'here') {
+          if (front === id) await invoke('web_view_show', { id, bounds })
+          return
+        }
         // Nobody should type into the page of one account under the name of another.
         if (arrivals.get(id) !== 'here' && known.size > 0) await invoke('web_view_hide', { id: null })
         try {
@@ -97,7 +107,7 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
           throw error
         }
         if (front !== id) await invoke('web_view_hide', { id })
-        else if (arrivals.get(id) === 'here') await invoke('web_view_show', { id })
+        else if (arrivals.get(id) === 'here') await invoke('web_view_show', { id, bounds })
         else await invoke('web_view_hide', { id: null })
       })
     },
@@ -123,6 +133,9 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
       await inTurn(() => invoke('web_view_go', { id, action: 'reload' }))
     },
     reload: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'reload' })),
+    back: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'back' })),
+    forward: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'forward' })),
+    home: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'home' })),
     zoom: (id: string, percent: number) => inTurn(() => invoke('web_view_zoom', { id, percent })),
     detach: (id: string, title: string) => inTurn(() => invoke('web_view_detach', { id, title })),
     attach: (id: string, bounds: Rectangle) => inTurn(() => invoke('web_view_attach', { id, bounds })),
@@ -131,6 +144,7 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
       inTurn(async () => {
         for (const id of [...known].filter((each) => !open.has(each))) {
           known.delete(id)
+          titles.delete(id)
           arrived(id, undefined)
           await invoke('web_view_close', { id })
         }

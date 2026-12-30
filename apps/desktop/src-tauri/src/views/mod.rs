@@ -169,6 +169,27 @@ pub fn web_view_support() -> Support {
 pub async fn web_view_open(app: AppHandle, id: String, bounds: Bounds) -> Result<(), Option<Refusal>> {
     let line = app.state::<Line>().inner().clone();
     let id = clean(&id).map_err(|_| None)?;
+    // Fast path: if this view already lives on the main thread, update its bounds locally without
+    // hitting the server again, keeping tab switches instantaneous and session state untouched.
+    let existing = id.to_owned();
+    let already = on_main(&app, move |app| {
+        VIEWS.with_borrow_mut(|views| match views.get_mut(&existing) {
+            Some(view) => {
+                view.bounds = bounds;
+                if view.window.is_none() {
+                    if let Some(main) = app.get_window(MAIN) {
+                        let _ = place(&view.web, &main, bounds);
+                    }
+                }
+                Ok(true)
+            }
+            None => Ok(false),
+        })
+    })
+    .unwrap_or(false);
+    if already {
+        return Ok(());
+    }
     let about: Told = line.get(&format!("/web-views/{id}")).map_err(|trouble| {
         eprintln!("a page is not opened: {trouble}");
         match trouble {
@@ -219,18 +240,32 @@ pub async fn web_view_bounds(app: AppHandle, id: String, bounds: Bounds) -> Resu
     })
 }
 
-/// Shows one page and hides the others that are in the main window.
+/// Shows one page (optionally placing it at `bounds` atomically) and hides every other attached page
+/// AFTER the target is visible so switching tabs never flashes blank frames underneath.
 #[tauri::command]
-pub async fn web_view_show(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn web_view_show(app: AppHandle, id: String, bounds: Option<Bounds>) -> Result<(), String> {
     if lock::is_locked(&app) {
         return Err("the app is locked".to_owned());
     }
-    on_main(&app, move |_| {
+    on_main(&app, move |app| {
+        let main = app.get_window(MAIN);
         VIEWS.with_borrow_mut(|views| {
-            for (other, view) in views {
-                if view.window.is_none() {
-                    view.shown = *other == id;
-                    view.web.set_visible(view.shown).map_err(told)?;
+            if let Some(target) = views.get_mut(&id) {
+                if target.window.is_none() {
+                    if let Some(next) = bounds {
+                        target.bounds = next;
+                        if let Some(ref main) = main {
+                            place(&target.web, main, next)?;
+                        }
+                    }
+                    target.shown = true;
+                    target.web.set_visible(true).map_err(told)?;
+                }
+            }
+            for (other, view) in views.iter_mut() {
+                if other != &id && view.window.is_none() {
+                    view.shown = false;
+                    view.web.set_visible(false).map_err(told)?;
                 }
             }
             Ok(())
@@ -567,6 +602,7 @@ fn detach(app: &AppHandle, id: &str, title: &str) -> Result<(), String> {
     with_view(id, |view| {
         platform::reparent(&view.web, &window)?;
         view.window = Some(window.clone());
+        view.shown = false;
         cover(&view.web, &window)?;
         view.web.set_visible(true).map_err(told)
     })?;
@@ -618,7 +654,8 @@ fn attach(app: &AppHandle, id: &str, bounds: Option<Bounds>) -> Result<(), Strin
         view.bounds = bounds.unwrap_or(view.bounds);
         place(&view.web, &main, view.bounds)?;
         // Shown again by the web UI when its page is the one that is looked at.
-        view.web.set_visible(bounds.is_some()).map_err(told)?;
+        view.shown = bounds.is_some();
+        view.web.set_visible(view.shown).map_err(told)?;
         Ok(Some(window))
     })?;
     if let Some(window) = window {

@@ -326,7 +326,11 @@ def test_a_page_in_the_app_is_open_when_the_shell_says_so(
         httpx2.get("http://chat.fake.test/", proxy=way)
 
 
-def test_only_a_few_stay_open_in_the_app(hub: Hub, computer: Computer, in_app: None) -> None:
+def test_only_a_few_stay_open_in_the_app(
+    hub: Hub, computer: Computer, in_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert service.AT_ONCE >= 12
+    monkeypatch.setattr(service, "AT_ONCE", 5)
     accounts = [direct_account(hub, f"n{i}") for i in range(7)]
     for each in accounts:
         open_in_app(hub, each)

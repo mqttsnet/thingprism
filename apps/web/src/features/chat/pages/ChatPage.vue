@@ -17,6 +17,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import ChatBar from '../components/ChatBar.vue'
 import ChatList from '../components/ChatList.vue'
+import ChatTabs, { type OpenChatTab } from '../components/ChatTabs.vue'
 import EmbeddedStage from '../components/EmbeddedStage.vue'
 import WindowStage from '../components/WindowStage.vue'
 import { embedded, nextZoom } from '../embedded'
@@ -48,6 +49,47 @@ const open = computed(() => new Set((pages.views.data.value ?? []).filter((v) =>
 /** Pages inside the app that are in a window of their own right now, by the id of their view. */
 const detached = ref<ReadonlySet<string>>(new Set())
 const inApp = computed(() => (view.value?.engine === 'embedded' && view.value.state !== 'closed' ? view.value : undefined))
+const rowByLoginId = computed(() => new Map(rows.value.map((r) => [r.login.account_id, r])))
+const iconByLoginId = computed(() => {
+  const map = new Map<string, string>()
+  for (const group of groups.value) for (const r of group.rows) map.set(r.login.account_id, group.vendor.icon)
+  return map
+})
+const openTabs = computed<OpenChatTab[]>(() => {
+  const live = new Map((pages.views.data.value ?? []).filter((v) => v.state !== 'closed').map((v) => [v.id, v]))
+  const orderedIds = [...tabOrder.value.filter((id) => live.has(id)), ...[...live.keys()].filter((id) => !tabOrder.value.includes(id))]
+  const tabs: OpenChatTab[] = []
+  for (const id of orderedIds) {
+    const v = live.get(id)!
+    const row = rowByLoginId.value.get(v.account_id)
+    if (!row) continue
+    tabs.push({ row, view: v, icon: iconByLoginId.value.get(v.account_id) ?? 'chat', detached: detached.value.has(v.id) })
+  }
+  return tabs
+})
+/** Stable left-to-right browser tab order so clicking a tab never reorders the strip. */
+const tabOrder = ref<string[]>([])
+watch(
+  () => pages.views.data.value,
+  (list) => {
+    if (!list) return
+    const liveIds = new Set(list.filter((v) => v.state !== 'closed').map((v) => v.id))
+    const kept = tabOrder.value.filter((id) => liveIds.has(id))
+    const added = [...liveIds].filter((id) => !kept.includes(id))
+    tabOrder.value = [...kept, ...added]
+  },
+  { immediate: true },
+)
+
+async function closeTab(v: NonNullable<typeof view.value>) {
+  const wasActive = current.value?.login.account_id === v.account_id
+  const remaining = openTabs.value.filter((tab) => tab.view.id !== v.id)
+  await pages.close(v)
+  if (wasActive && remaining[0]) {
+    choice.chosen = remaining[0].row.account.id
+    asked.value = null
+  }
+}
 const isDetached = computed({
   get: () => inApp.value !== undefined && detached.value.has(inApp.value.id),
   set: (is) => {
@@ -143,17 +185,27 @@ onBeforeUnmount(() => {
         @add="signIn.open({ kind: 'add', use: 'chat' })"
       />
       <section v-if="current" class="page">
+        <ChatTabs
+          :tabs="openTabs"
+          :active-account-id="current.login.account_id"
+          @select="choose"
+          @close="closeTab"
+        />
         <ChatBar :row="current" :provider="provider">
           <template v-if="inApp">
+            <IconButton icon="back" :label="t('chat.back')" @click="embedded.back(inApp.id)" />
+            <IconButton icon="next" :label="t('chat.forward')" @click="embedded.forward(inApp.id)" />
+            <IconButton icon="globe" :label="t('chat.home')" @click="embedded.home(inApp.id)" />
             <IconButton icon="refresh" :label="t('chat.reload')" @click="embedded.reload(inApp.id)" />
             <UiButton kind="link" class="zoom" :aria-label="t('chat.zoom', { percent: inApp.zoom })" @click="pages.zoom(inApp, nextZoom(inApp.zoom))">
               {{ inApp.zoom }}%
             </UiButton>
             <IconButton v-if="!isDetached" icon="open" :label="t('chat.detach')" @click="detach" />
-            <IconButton icon="x" :label="t('chat.closePage')" :disabled="pages.busy.value" @click="pages.close(inApp)" />
+            <IconButton icon="x" :label="t('chat.closePage')" :disabled="pages.isBusy(`close:${inApp.id}`)" @click="closeTab(inApp)" />
           </template>
         </ChatBar>
-        <EmbeddedStage v-if="inApp" :key="inApp.id" v-model:detached="isDetached" :view="inApp" :icon="icon" @outside="current && pages.openOutside(current.login.account_id)" />
+        <!-- Persistent stage (no :key) so switching tabs swaps native webviews atomically with zero unmount flash -->
+        <EmbeddedStage v-if="inApp" v-model:detached="isDetached" :view="inApp" :icon="icon" @outside="current && pages.openOutside(current.login.account_id)" />
         <WindowStage
           v-else
           :key="current.login.account_id"
@@ -162,8 +214,9 @@ onBeforeUnmount(() => {
           :icon="icon"
           :view="view"
           :needs-login="needsLogin"
-          :busy="pages.busy.value"
+          :busy="pages.isBusy(`open:${current.login.account_id}`)"
           @open="pages.open(current.login.account_id)"
+          @in-app="pages.preferEmbedded(current.login.account_id)"
           @close="view && pages.close(view)"
           @confirm="view && pages.confirmSignIn(view)"
         />
