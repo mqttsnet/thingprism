@@ -5,7 +5,9 @@ import {
   DEFAULT_OVERVIEW_METRICS,
   MAX_FLOATING_METRICS,
   moveMetric,
+  nearestCorner,
   parseMetricList,
+  reorderMetric,
   serializeMetricList,
   toggleMetric,
 } from './metrics'
@@ -38,5 +40,18 @@ describe('dashboard metrics customization', () => {
     expect(moved).toEqual(['usable', 'tokens', 'pools'])
     expect(moveMetric(moved, 'usable', -1)).toEqual(moved)
     expect(serializeMetricList(moved)).toBe('usable,tokens,pools')
+    expect(reorderMetric(['usable', 'pools', 'tokens', 'minute'], 'minute', 'pools')).toEqual([
+      'usable',
+      'minute',
+      'pools',
+      'tokens',
+    ])
+  })
+
+  it('snaps dragged HUD coordinates to the nearest screen corner', () => {
+    expect(nearestCorner(100, 100, 1280, 800)).toBe('tl')
+    expect(nearestCorner(1100, 120, 1280, 800)).toBe('tr')
+    expect(nearestCorner(200, 700, 1280, 800)).toBe('bl')
+    expect(nearestCorner(1000, 680, 1280, 800)).toBe('br')
   })
 })

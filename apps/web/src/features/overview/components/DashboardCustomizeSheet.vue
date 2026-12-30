@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import Segmented from '@/shared/ui/Segmented.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -18,12 +19,14 @@ import {
   MAX_FLOATING_METRICS,
   moveMetric,
   parseMetricList,
+  reorderMetric,
   serializeMetricList,
   toggleMetric,
   type DashboardMetricId,
+  type FloatingCorner,
 } from '../metrics'
 
-/** Lightweight dashboard customizer: choose & order KPI cards, and pin 1–4 floating live indicators. */
+/** Lightweight dashboard customizer: choose & drag-reorder KPI cards, and configure floating HUD position & metrics. */
 const open = defineModel<boolean>('open', { required: true })
 const preferences = usePreferences()
 const floatingAllowed = new Set<string>(FLOATING_DASHBOARD_METRICS.map((m) => m.id))
@@ -32,6 +35,13 @@ const overviewSelected = computed(() => parseMetricList(preferences.overviewMetr
 const floatingSelected = computed(() =>
   parseMetricList(preferences.floatingMetrics, DEFAULT_FLOATING_METRICS, MAX_FLOATING_METRICS, floatingAllowed),
 )
+const corner = computed<FloatingCorner | null>({
+  get: () => preferences.floatingMetricsCorner,
+  set: (v) => v && (preferences.floatingMetricsCorner = v),
+})
+
+const draggedId = ref<DashboardMetricId | null>(null)
+const dragOverId = ref<DashboardMetricId | null>(null)
 
 const orderedMetrics = computed(() => {
   const active = overviewSelected.value
@@ -47,6 +57,30 @@ function onToggleOverview(id: DashboardMetricId) {
 
 function onMoveOverview(id: DashboardMetricId, delta: -1 | 1) {
   preferences.overviewMetrics = serializeMetricList(moveMetric(overviewSelected.value, id, delta))
+}
+
+function onDragStart(id: DashboardMetricId) {
+  if (!overviewSelected.value.includes(id)) return
+  draggedId.value = id
+}
+
+function onDragOver(event: DragEvent, id: DashboardMetricId) {
+  if (!draggedId.value || !overviewSelected.value.includes(id)) return
+  event.preventDefault()
+  dragOverId.value = id
+}
+
+function onDrop(id: DashboardMetricId) {
+  if (draggedId.value && overviewSelected.value.includes(id)) {
+    preferences.overviewMetrics = serializeMetricList(reorderMetric(overviewSelected.value, draggedId.value, id))
+  }
+  draggedId.value = null
+  dragOverId.value = null
+}
+
+function onDragEnd() {
+  draggedId.value = null
+  dragOverId.value = null
 }
 
 function onToggleFloating(id: DashboardMetricId) {
@@ -65,6 +99,7 @@ function reset() {
   preferences.floatingMetrics = serializeMetricList(DEFAULT_FLOATING_METRICS)
   preferences.floatingMetricsEnabled = true
   preferences.floatingMetricsCollapsed = false
+  preferences.floatingMetricsCorner = 'br'
 }
 </script>
 
@@ -73,13 +108,29 @@ function reset() {
     v-model:open="open"
     :title="t('overview.customize.title')"
     :description="t('overview.customize.description')"
-    :width="440"
+    :width="540"
   >
     <section class="group">
       <h3>{{ t('overview.customize.cardsTitle') }}</h3>
       <p class="tp-sub hint">{{ t('overview.customize.cardsHint') }}</p>
       <ul class="rows">
-        <li v-for="metric in orderedMetrics" :key="metric.id" class="row">
+        <li
+          v-for="metric in orderedMetrics"
+          :key="metric.id"
+          class="row"
+          :class="{
+            draggable: overviewSelected.includes(metric.id),
+            over: dragOverId === metric.id && draggedId !== metric.id,
+          }"
+          :draggable="overviewSelected.includes(metric.id)"
+          @dragstart="onDragStart(metric.id)"
+          @dragover="onDragOver($event, metric.id)"
+          @drop="onDrop(metric.id)"
+          @dragend="onDragEnd"
+        >
+          <span v-if="overviewSelected.includes(metric.id)" class="grip" :title="t('overview.customize.dragHint')">
+            <Icon name="grip" :size="14" />
+          </span>
           <span class="badge" :class="`tone-${metric.tone}`">
             <Icon :name="metric.icon" :size="15" />
           </span>
@@ -121,7 +172,19 @@ function reset() {
       </SettingRow>
 
       <div v-if="preferences.floatingMetricsEnabled" class="chips-block">
-        <p class="tp-sub hint">{{ t('overview.customize.floatingPick', { max: MAX_FLOATING_METRICS }) }}</p>
+        <SettingRow :title="t('overview.customize.corner')" dense>
+          <Segmented
+            v-model="corner"
+            :label="t('overview.customize.corner')"
+            :options="[
+              { value: 'br', label: t('overview.customize.corners.br') },
+              { value: 'bl', label: t('overview.customize.corners.bl') },
+              { value: 'tr', label: t('overview.customize.corners.tr') },
+              { value: 'tl', label: t('overview.customize.corners.tl') },
+            ]"
+          />
+        </SettingRow>
+        <p class="tp-sub hint pick-hint">{{ t('overview.customize.floatingPick', { max: MAX_FLOATING_METRICS }) }}</p>
         <div class="chips">
           <button
             v-for="metric in FLOATING_DASHBOARD_METRICS"
@@ -168,6 +231,10 @@ h3 {
   font-size: 12.5px;
 }
 
+.pick-hint {
+  margin-top: 10px;
+}
+
 .rows {
   display: grid;
   gap: 6px;
@@ -181,6 +248,27 @@ h3 {
   border: 1px solid var(--tp-border);
   border-radius: var(--tp-radius);
   background: var(--tp-surface);
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+.row.draggable {
+  cursor: grab;
+}
+
+.row.draggable:active {
+  cursor: grabbing;
+}
+
+.row.over {
+  border-color: var(--tp-secondary);
+  background: color-mix(in srgb, var(--tp-secondary) 8%, var(--tp-surface));
+}
+
+.grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--tp-text-faint);
 }
 
 .badge {
@@ -226,7 +314,7 @@ h3 {
 }
 
 .chips-block {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .chips {

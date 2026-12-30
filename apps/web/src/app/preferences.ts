@@ -37,7 +37,11 @@ export const usePreferences = defineStore('preferences', () => ({
   overviewMetrics: stored<string>('overview-metrics', 'usable,pools,tokens,minute'),
   floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', true),
   floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
+  floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),
   floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
+  /** Comma-separated pinned account and pool IDs shown at the top of lists. */
+  pinnedAccounts: stored<string>('pinned-accounts', ''),
+  pinnedPools: stored<string>('pinned-pools', ''),
   /** The terminal new windows open in; empty: the system's own. */
   terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */

@@ -3,6 +3,7 @@
  * Kept intentionally small and focused so users can customize without option overload.
  */
 export type DashboardMetricId = 'usable' | 'pools' | 'tokens' | 'minute' | 'proxies' | 'requests'
+export type FloatingCorner = 'br' | 'bl' | 'tr' | 'tl'
 
 export interface DashboardMetricMeta {
   id: DashboardMetricId
@@ -76,4 +77,28 @@ export function moveMetric(list: readonly DashboardMetricId[], id: DashboardMetr
   const next = [...list]
   ;[next[index], next[target]] = [next[target]!, next[index]!]
   return next
+}
+
+/** Move `fromId` to the position currently occupied by `toId`. */
+export function reorderMetric(
+  list: readonly DashboardMetricId[],
+  fromId: DashboardMetricId,
+  toId: DashboardMetricId,
+): DashboardMetricId[] {
+  if (fromId === toId) return [...list]
+  const from = list.indexOf(fromId)
+  const to = list.indexOf(toId)
+  if (from < 0 || to < 0) return [...list]
+  const next = [...list]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
+/** Snap a floating HUD center point to the nearest screen corner. */
+export function nearestCorner(x: number, y: number, viewportWidth: number, viewportHeight: number): FloatingCorner {
+  const left = x < viewportWidth / 2
+  const top = y < viewportHeight / 2
+  if (top) return left ? 'tl' : 'tr'
+  return left ? 'bl' : 'br'
 }
