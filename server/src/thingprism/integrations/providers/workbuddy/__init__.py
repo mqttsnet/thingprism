@@ -15,7 +15,7 @@ PROVIDER = Provider(
         kind=ProviderKind.TOOL,
         use=Use.WORK,
         icon="workbuddy",
-        login_methods=(LoginMethod.EXISTING,),
+        login_methods=(LoginMethod.APP, LoginMethod.EXISTING),
         order=135,
     ),
     cli=CliProgram(

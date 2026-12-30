@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { useAccounts } from '@/features/accounts/api'
+import { activeClientEntry, clientEntriesFor, type ClientAuthEntry } from '@/features/accounts/clientAuth'
+import ClientAuthSwitchSheet from '@/features/accounts/components/ClientAuthSwitchSheet.vue'
+import { useSignInFlow } from '@/features/accounts/signInFlow'
+import { useAccountRights } from '@/features/accounts/useAccountRights'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
+import { useInstances } from '@/features/instances/api'
+import { isLive } from '@/features/instances/state'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -28,6 +35,10 @@ const props = defineProps<{
 }>()
 
 const api = useDeviceApi()
+const accounts = useAccounts()
+const instances = useInstances()
+const signIn = useSignInFlow()
+const rights = useAccountRights()
 const { providers, providerIcon } = useVendors()
 
 const busyKey = ref<string | null>(null)
@@ -39,9 +50,48 @@ const switchOpen = computed({
     if (!v) switching.value = null
   },
 })
+const authProvider = ref<Provider | null>(null)
+const authOpen = computed({
+  get: () => authProvider.value !== null,
+  set: (v) => {
+    if (!v) authProvider.value = null
+  },
+})
 
 const ready = computed(() => props.editable && props.device.online && !props.device.container)
 const groups = computed(() => splitCliTools(props.device, providers.value))
+
+interface AuthMeta {
+  entries: ClientAuthEntry[]
+  active: ClientAuthEntry | null
+  liveCount: number
+  needsLogin: boolean
+}
+
+const authByProvider = computed(() => {
+  const map = new Map<string, AuthMeta>()
+  const allAccounts = accounts.data.value ?? []
+  const live = (instances.data.value ?? []).filter((w) => w.device_id === props.device.id && isLive(w))
+  for (const provider of providers.value) {
+    if (provider.kind !== 'tool') continue
+    const entries = clientEntriesFor(provider.id, allAccounts)
+    map.set(provider.id, {
+      entries,
+      active: activeClientEntry(entries),
+      liveCount: live.filter((w) => w.provider === provider.id).length,
+      needsLogin: entries.some((e) => e.needsLogin),
+    })
+  }
+  return map
+})
+
+function authOf(providerId: string): AuthMeta {
+  return authByProvider.value.get(providerId) ?? { entries: [], active: null, liveCount: 0, needsLogin: false }
+}
+
+function addAuthorized(provider: Provider) {
+  signIn.open({ kind: 'add', vendorId: provider.vendor_id, use: 'work' })
+}
 
 function endpointLabel(url: string | null): string {
   if (!url) return ''
@@ -148,6 +198,20 @@ async function revert(row: InstalledCliRow) {
             <span class="tp-spacer" />
             <IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" />
           </div>
+          <div v-if="authOf(row.provider.id).entries.length" class="auth-row">
+            <StatusDot :tone="authOf(row.provider.id).needsLogin ? 'warn' : authOf(row.provider.id).liveCount ? 'busy' : 'ok'" />
+            <span class="tp-ellipsis">
+              {{ t('devices.cli.authCurrent', { name: authOf(row.provider.id).active?.account.name ?? '—' }) }}
+              <template v-if="authOf(row.provider.id).active?.remainingPercent !== null && authOf(row.provider.id).active?.remainingPercent !== undefined">
+                · {{ authOf(row.provider.id).active?.remainingPercent }}%
+              </template>
+            </span>
+            <span class="tp-spacer" />
+            <span v-if="authOf(row.provider.id).liveCount" class="tp-tag live-tag">
+              {{ t('devices.cli.authLive', { count: authOf(row.provider.id).liveCount }) }}
+            </span>
+            <span class="tp-tag">{{ t('devices.cli.authCount', { count: authOf(row.provider.id).entries.length }) }}</span>
+          </div>
           <div v-if="row.activeBaseUrl || row.activeModel" class="active-row" :title="[row.activeBaseUrl, row.activeConfigPath].filter(Boolean).join('\n')">
             <StatusDot tone="ok" />
             <span class="tp-ellipsis">
@@ -159,19 +223,38 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
-          <div v-if="ready && (row.canSwitch || row.upgradeCmd || row.homepage)" class="actions">
+          <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
-              v-if="row.canSwitch"
+              v-if="authOf(row.provider.id).entries.length"
               size="s"
               kind="primary"
               icon="swap"
               :disabled="!!busyKey"
-              @click="switching = { provider: row.provider, activeModel: row.activeModel }"
+              @click="authProvider = row.provider"
             >
-              {{ t('devices.cli.switchAccount') }}
+              {{ t('devices.cli.authSwitch') }}
             </UiButton>
             <UiButton
-              v-if="row.canSwitch && (row.activeManaged || row.activeBaseUrl)"
+              v-else-if="rights.uses.value"
+              size="s"
+              kind="primary"
+              icon="plus"
+              :disabled="!!busyKey"
+              @click="addAuthorized(row.provider)"
+            >
+              {{ t('devices.cli.authAdd') }}
+            </UiButton>
+            <UiButton
+              v-if="ready && row.canSwitch"
+              size="s"
+              icon="sliders"
+              :disabled="!!busyKey"
+              @click="switching = { provider: row.provider, activeModel: row.activeModel }"
+            >
+              {{ t('devices.cli.apiSwitch') }}
+            </UiButton>
+            <UiButton
+              v-if="ready && row.canSwitch && (row.activeManaged || row.activeBaseUrl)"
               size="s"
               icon="turn"
               :loading="busyKey === `revert:${row.provider.id}`"
@@ -181,7 +264,7 @@ async function revert(row: InstalledCliRow) {
               {{ t('devices.cli.revert') }}
             </UiButton>
             <UiButton
-              v-if="row.upgradeCmd"
+              v-if="ready && row.upgradeCmd"
               size="s"
               icon="up"
               :loading="busyKey === `upgrade:${row.provider.id}`"
@@ -207,6 +290,14 @@ async function revert(row: InstalledCliRow) {
             <b class="tp-strong tp-ellipsis">{{ row.provider.name }}</b>
             <span class="tp-tag">{{ t('devices.cli.notInstalled') }}</span>
           </div>
+          <div v-if="authOf(row.provider.id).entries.length" class="auth-row">
+            <StatusDot :tone="authOf(row.provider.id).needsLogin ? 'warn' : 'ok'" />
+            <span class="tp-ellipsis">
+              {{ t('devices.cli.authCurrent', { name: authOf(row.provider.id).active?.account.name ?? '—' }) }}
+            </span>
+            <span class="tp-spacer" />
+            <span class="tp-tag">{{ t('devices.cli.authCount', { count: authOf(row.provider.id).entries.length }) }}</span>
+          </div>
           <div v-if="row.installCmd" class="path-row">
             <code class="path" :title="row.installCmd">{{ row.installCmd }}</code>
             <IconButton icon="copy" :label="t('common.copy')" @click="copy(row.installCmd)" />
@@ -222,6 +313,17 @@ async function revert(row: InstalledCliRow) {
               @click="install(row)"
             >
               {{ t('devices.cli.install') }}
+            </UiButton>
+            <UiButton
+              v-if="authOf(row.provider.id).entries.length"
+              size="s"
+              icon="swap"
+              @click="authProvider = row.provider"
+            >
+              {{ t('devices.cli.authSwitch') }}
+            </UiButton>
+            <UiButton v-else-if="rights.uses.value" size="s" icon="plus" @click="addAuthorized(row.provider)">
+              {{ t('devices.cli.authAdd') }}
             </UiButton>
             <UiButton v-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
               {{ t('devices.cli.officialSite') }}
@@ -245,6 +347,7 @@ async function revert(row: InstalledCliRow) {
       :provider="switching?.provider ?? null"
       :active-model="switching?.activeModel ?? null"
     />
+    <ClientAuthSwitchSheet v-model:open="authOpen" :provider="authProvider" :device-id="device.id" />
   </component>
 </template>
 
@@ -327,6 +430,22 @@ async function revert(row: InstalledCliRow) {
   flex: none;
   font-family: var(--tp-mono);
   font-size: 11.5px;
+}
+
+.auth-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tp-secondary) 10%, var(--tp-surface));
+  font-size: 12px;
+  color: var(--tp-text);
+}
+
+.live-tag {
+  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
+  color: var(--tp-secondary);
 }
 
 .active-row {

@@ -536,6 +536,18 @@ NATIVE: dict[str, tuple[str, str]] = {
         '"one": {"command": "npx", "args": ["a"], "env": {}},'
         ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
     ),
+    "deepseek_dsh": (
+        ".dsh/mcp.json",
+        '{"mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
+    "trae": (
+        ".trae/mcp.json",
+        '{"mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
 }
 
 

@@ -54,6 +54,7 @@ function toggle(id: string) {
           />
         </label>
         <button type="button" class="open" @click.stop="emit('open', account.id)"><AccountName :account="account" plain /></button>
+        <span v-if="account.is_default && account.kind === 'tool'" class="default-badge">{{ t('accounts.clientAuth.currentBadge') }}</span>
         <button
           v-if="pinned.has(account.id)"
           type="button"
@@ -167,6 +168,17 @@ li:active:not(:has(button:active)) {
   border-radius: var(--tp-radius-s);
   background: color-mix(in srgb, var(--tp-warning) 15%, transparent);
   color: var(--tp-warning);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.default-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--tp-radius-s);
+  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
+  color: var(--tp-secondary);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;

@@ -126,11 +126,24 @@ def test_cli_config_switch_writes_atomically_with_backups_preserving_existing_ke
     assert tomllib.loads(codex_cfg.read_text())["approval_policy"] == "on-request"
     assert json.loads(oc_file.read_text())["theme"] == "system"
 
-    # 6. Gemini CLI and WorkBuddy are registered with install/upgrade metadata and toolkit.
+    # 6. Gemini CLI, WorkBuddy, DeepSeek Harness and TRAE: install metadata, toolkit and config switch.
     gemini = registry.get("gemini")
-    assert gemini is not None and gemini.cli is not None
+    assert gemini is not None and gemini.cli is not None and gemini.cli.api_switch is not None
     assert "@google/gemini-cli" in " ".join(gemini.cli.install["macos"])
     assert gemini.toolkit is not None
+    gemini_env = home / ".gemini" / ".env"
+    gemini_env.parent.mkdir(parents=True)
+    gemini_env.write_text('USER_FLAG="keep"\n')
+    gemini.cli.api_switch.apply(
+        machine, "chat", "https://thingroute.com/v1", "sk-canary-gem-1", "gemini-2.5-pro", backups
+    )
+    assert gemini.cli.api_switch.inspect is not None and gemini.cli.api_switch.revert is not None
+    gem_seen = gemini.cli.api_switch.inspect(machine)
+    assert gem_seen is not None and gem_seen.base_url == "https://thingroute.com/v1"
+    assert gem_seen.model == "gemini-2.5-pro" and gem_seen.managed is True
+    gemini.cli.api_switch.revert(machine, backups)
+    assert gemini.cli.api_switch.inspect(machine) is None
+    assert 'USER_FLAG="keep"' in gemini_env.read_text()
 
     wb = registry.get("workbuddy")
     assert wb is not None and wb.cli is not None and wb.cli.api_switch is not None
@@ -149,6 +162,27 @@ def test_cli_config_switch_writes_atomically_with_backups_preserving_existing_ke
     wb.cli.api_switch.revert(machine, backups)
     assert wb.cli.api_switch.inspect(machine) is None
     assert [m["id"] for m in json.loads(wb_file.read_text())["models"]] == ["keep-user"]
+
+    dsh = registry.get("deepseek_dsh")
+    assert dsh is not None and dsh.cli is not None and dsh.cli.api_switch is not None
+    assert "@deepseek-ai/dsh" in " ".join(dsh.cli.install["macos"])
+    assert dsh.toolkit is not None
+    dsh_env = home / ".dsh" / ".env"
+    dsh_env.parent.mkdir(parents=True)
+    dsh_env.write_text('CUSTOM_DSH="stay"\n')
+    dsh.cli.api_switch.apply(
+        machine, "chat", "https://thingroute.com/v1", "sk-canary-dsh-1", "deepseek-reasoner", backups
+    )
+    assert dsh.cli.api_switch.inspect is not None and dsh.cli.api_switch.revert is not None
+    dsh_seen = dsh.cli.api_switch.inspect(machine)
+    assert dsh_seen is not None and dsh_seen.base_url == "https://thingroute.com/v1"
+    assert dsh_seen.model == "deepseek-reasoner" and dsh_seen.managed is True
+    dsh.cli.api_switch.revert(machine, backups)
+    assert dsh.cli.api_switch.inspect(machine) is None
+    assert 'CUSTOM_DSH="stay"' in dsh_env.read_text()
+
+    trae = registry.get("trae")
+    assert trae is not None and trae.cli is not None and trae.toolkit is not None
 
 
 def test_runner_install_upgrade_and_apply_account(tmp_path: Path) -> None:

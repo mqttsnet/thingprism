@@ -130,6 +130,8 @@ export const REASONS_EN: Record<string, string> = {
   custom_too_many: 'One computer can have at most {limit} custom tools',
   custom_variable_taken:
     'This variable has another purpose and cannot be used for account data. See the manual of the tool',
+  deepseek_dsh_desktop_unproven:
+    'Multi-account isolation for the DeepSeek Harness desktop app has not been verified yet',
   default_not_possible: 'Only accounts used for work can be the default',
   device_clock_ahead: 'Its clock is {minutes} minutes ahead. Turn on automatic time on that computer',
   device_clock_behind: 'Its clock is {minutes} minutes behind. Turn on automatic time on that computer',
@@ -260,6 +262,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/conversation_not_shared': 'Start a new conversation',
   'hint/conversation_open': 'Go on in that window, or start a new conversation',
   'hint/cooling_down': 'Wait until it is back, or use another account',
+  'hint/deepseek_dsh_desktop_unproven': 'Open it in a terminal for now',
   'hint/device_code_off': 'Turn it on under Settings → Security on the ChatGPT website, or sign in another way',
   'hint/device_newer': 'Update ThingPrism on the server',
   'hint/device_not_allowed': 'Allow it in ThingPrism on that computer',
@@ -354,6 +357,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/tool_store_only': 'Use the command line, or install the version from the official website',
   'hint/tool_timeout': 'Try again. If it stays like this, update this tool',
   'hint/tool_too_old': 'Update this tool, then try again',
+  'hint/trae_desktop_unproven': 'Open it in a terminal for now',
   'hint/toolkit_file_unreadable': 'Open it in an editor, correct it and try again',
   'hint/toolkit_managed': 'Change or delete it in CC Switch',
   'hint/toolkit_no_device': 'Connect a computer under Computers',
@@ -852,6 +856,7 @@ export const REASONS_EN: Record<string, string> = {
   toolkit_unsafe_package: 'The skill has unsafe paths in it and was not installed',
   totp_not_started: 'Add the authenticator by scanning the code first',
   totp_unreadable: 'The authenticator cannot be used for now (the service key changed). Sign in with a recovery code and set it up again',
+  trae_desktop_unproven: 'Multi-account isolation for the TRAE desktop app has not been verified yet',
   transfer_here_already: 'It is here already',
   transfer_nothing_chosen: 'Choose at least one account to import',
   transfer_proxy_local: 'It uses a proxy program of the other computer. It works here once this computer has the same proxy',

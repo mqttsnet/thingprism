@@ -199,8 +199,11 @@ export function useAccountActions() {
   }
 
   async function makeDefault(account: Account) {
-    if (await attempt(api.makeDefault(account.id), t('common.failed'))) {
-      toastDone(t('accounts.madeDefault', { tool: providerName(account.provider), name: account.name }))
+    const workLogin = account.logins.find((l) => l.use === 'work')
+    const targetId = workLogin?.account_id ?? account.id
+    const toolId = workLogin?.provider ?? account.provider
+    if (await attempt(api.makeDefault(targetId), t('common.failed'))) {
+      toastDone(t('accounts.madeDefault', { tool: providerName(toolId), name: account.name }))
     }
   }
 

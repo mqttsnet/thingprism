@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent } from 'vue'
 
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
+import { useLaunch } from '@/features/instances/useLaunch'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import Halo from '@/shared/ui/Halo.vue'
@@ -28,6 +29,7 @@ const SignInWindow = defineAsyncComponent(() => import('@/features/chat/componen
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
 const accountActions = useAccountActions()
+const { launchAccount } = useLaunch()
 const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, ready, choice, run, method, ...go } = useSignInSteps()
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
@@ -74,6 +76,13 @@ const action = computed(() => {
   return t(where ? `signIn.where.${where}.action` : `signIn.method.${method.value}.action`)
 })
 const result = computed(() => [account.value?.name, vendorText.value].filter(Boolean).join(' · '))
+const canOpenWork = computed(() => !!account.value && account.value.kind === 'tool' && account.value.status !== 'paused')
+async function openNow() {
+  if (!account.value) return
+  const target = account.value
+  open.value = false
+  await launchAccount(target)
+}
 </script>
 
 <template>
@@ -122,8 +131,11 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       <UiButton v-else-if="step === 'failed'" kind="primary" wide @click="run.stop()">{{ t('signIn.tryAgain') }}</UiButton>
       <UiButton v-else-if="provider" kind="primary" wide @click="go.next">{{ t('signIn.next', { tool: provider.name }) }}</UiButton>
       <div v-else class="done-actions">
+        <UiButton v-if="canOpenWork" kind="primary" wide icon="run" @click="openNow">
+          {{ t('signIn.openNow') }}
+        </UiButton>
         <UiButton
-          v-if="account && accountActions.canApplyToCli(account)"
+          v-else-if="account && accountActions.canApplyToCli(account)"
           kind="primary"
           wide
           icon="swap"
@@ -135,7 +147,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
           <UiButton v-if="!renewing && !seatId && vendor" wide icon="plus" @click="go.addAnother">
             {{ t('signIn.addAnother') }}
           </UiButton>
-          <UiButton :kind="account && accountActions.canApplyToCli(account) ? 'soft' : 'primary'" wide @click="open = false">
+          <UiButton :kind="canOpenWork || (account && accountActions.canApplyToCli(account)) ? 'soft' : 'primary'" wide @click="open = false">
             {{ t('common.done') }}
           </UiButton>
         </div>

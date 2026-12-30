@@ -126,8 +126,8 @@ def start(
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
-        elif found.sign_in is None and data.method != LoginMethod.WINDOW:
-            # A tool somebody added: nobody but its user can see who is signed in there, or sign in.
+        elif data.method == LoginMethod.APP or (found.sign_in is None and data.method != LoginMethod.WINDOW):
+            # Isolated per-account directory where the user signs in directly inside the official client.
             _done(session, ctx, sign_in, row, None, status=AccountStatus.UNKNOWN)
         elif data.method == LoginMethod.WINDOW:
             t.step("page", "等你在官方网页上登录")

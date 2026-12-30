@@ -18,6 +18,7 @@ import AccountDrawer from '../components/AccountDrawer.vue'
 import AccountFilters from '../components/AccountFilters.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
+import ClientAuthBar from '../components/ClientAuthBar.vue'
 import HealthCheckSheet from '../components/HealthCheckSheet.vue'
 import ImportSheet from '../components/ImportSheet.vue'
 import { matchesFilter, NO_FILTER, sortAccounts, type AccountFilter } from '../filters'
@@ -103,6 +104,7 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       </div>
     </EmptyState>
     <template v-else>
+      <ClientAuthBar :accounts="list" />
       <AccountFilters
         v-model="filter"
         :accounts="list"
