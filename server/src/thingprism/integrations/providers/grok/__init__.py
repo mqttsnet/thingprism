@@ -13,10 +13,11 @@ Not documented, so not offered: who is signed in (only that somebody is), what i
 conversation, how conversations and their tokens are listed, and whether a sign-in may be moved.
 """
 
-from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from ..base import CliProgram, Descriptor, LoginMethod, Movable, Provider, ProviderKind, Use
 from .desktop import DESKTOP
 from .isolation import GrokIsolation
 from .launch import GrokLaunch
+from .moving import GrokMoving
 from .quota import GrokQuota
 from .sign_in import GrokSignIn
 from .toolkit import TOOLKIT
@@ -38,7 +39,9 @@ PROVIDER = Provider(
     isolation=GrokIsolation(),
     tells_identity=False,
     sign_in=GrokSignIn(),
+    movable=Movable(files=("auth.json",)),
     launch=GrokLaunch(),
+    carried=GrokMoving(),
     opens_earlier=frozenset(
         {"-r", "--resume", "-c", "--continue", "--fork-session", "-s", "--session-id", "sessions", "export"}
     ),

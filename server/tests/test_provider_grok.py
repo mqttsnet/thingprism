@@ -175,5 +175,5 @@ def test_the_app_is_shown_and_not_offered() -> None:
     shown = PROVIDER.describe()
     why = shown.unproven[OpenMode.DESKTOP]
     assert shown.open_modes == [OpenMode.CLI] and why.code == "grok_desktop_unproven" and "Cursor" in why.text
-    assert not {"resume", "move", "models"} & set(shown.supports)
-    assert {"quota", "usage"} <= set(shown.supports)
+    assert not {"resume", "models"} & set(shown.supports)
+    assert {"quota", "usage", "move"} <= set(shown.supports)

@@ -16,6 +16,7 @@ from .conversations import KimiConversations
 from .desktop import DESKTOP
 from .isolation import KimiIsolation
 from .launch import KimiLaunch
+from .moving import KimiMoving
 from .quota import KimiQuota
 from .sign_in import KimiSignIn
 from .toolkit import TOOLKIT
@@ -53,6 +54,7 @@ PROVIDER = Provider(
         }
     ),
     conversations=KimiConversations(),
+    carried=KimiMoving(),
     quota=KimiQuota(),
     usage=KimiUsage(),
     hosts=("www.kimi.com", "auth.kimi.com", "api.kimi.com"),
