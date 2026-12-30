@@ -5,7 +5,6 @@ import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
-import { openExternal } from '@/shared/lib/openExternal'
 import Halo from '@/shared/ui/Halo.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -15,12 +14,13 @@ import { useSignInFlow } from '../../signInFlow'
 import { whereOf } from '../../signInForm'
 import { useSignInSteps } from '../../useSignInSteps'
 import { vendorName } from '../../vendors'
-import OtpBox from '../OtpBox.vue'
 import CodeStep from './CodeStep.vue'
 import FailedStep from './FailedStep.vue'
 import FormStep from './FormStep.vue'
 import LinkStep from './LinkStep.vue'
+import QuickOtpBar from './QuickOtpBar.vue'
 import VendorStep from './VendorStep.vue'
+import WaitStep from './WaitStep.vue'
 
 /** The site of a chat inside this sheet; it comes with the chat page, and only when it is needed. */
 const SignInWindow = defineAsyncComponent(() => import('@/features/chat/components/SignInWindow.vue'))
@@ -94,25 +94,22 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       <LinkStep v-if="step === 'link'" :sign-in="signIn" :busy="run.busy.value || signIn.state === 'checking'" @paste="run.paste" />
       <CodeStep v-else-if="step === 'code'" :sign-in="signIn" :icon="icon" />
       <SignInWindow v-else-if="onSite" :account-id="signIn.account_id" :provider="signIn.provider" />
-      <Halo
+      <WaitStep
         v-else-if="step === 'wait'"
+        :sign-in="signIn"
         :icon="icon"
-        state="running"
         :title="waitText"
         :description="waitHint"
-      >
-        <UiButton v-if="signIn.url" kind="link" icon="open" @click="openExternal(signIn.url)">{{ t('signIn.wait.openHere') }}</UiButton>
-      </Halo>
+        :can-paste-link="!!provider?.login_methods.includes('link')"
+        @link="go.byLink"
+      />
       <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" @link="go.byLink" />
       <Halo v-else icon="check" state="good" :title="t(renewing ? 'signIn.restored' : 'signIn.done')" :description="result">
         <p v-if="signIn.message" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
       </Halo>
     </template>
 
-    <template v-if="running && account?.has_otp">
-      <p class="tp-sub middle">{{ t('signIn.code') }}</p>
-      <OtpBox :account="account" />
-    </template>
+    <QuickOtpBar v-if="running" :account="account" />
     <p v-if="running && choice" class="middle">
       <UiButton kind="link" @click="run.stop()">{{ t(step === 'wait' ? 'signIn.otherMethod' : 'signIn.changeMethod') }}</UiButton>
     </p>
@@ -124,11 +121,25 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       </UiButton>
       <UiButton v-else-if="step === 'failed'" kind="primary" wide @click="run.stop()">{{ t('signIn.tryAgain') }}</UiButton>
       <UiButton v-else-if="provider" kind="primary" wide @click="go.next">{{ t('signIn.next', { tool: provider.name }) }}</UiButton>
-      <div v-else-if="account && accountActions.canApplyToCli(account)" class="done-actions">
-        <UiButton kind="primary" wide icon="swap" @click="accountActions.applyToCli(account)">{{ t('accounts.action.applyCli') }}</UiButton>
-        <UiButton wide @click="open = false">{{ t('common.done') }}</UiButton>
+      <div v-else class="done-actions">
+        <UiButton
+          v-if="account && accountActions.canApplyToCli(account)"
+          kind="primary"
+          wide
+          icon="swap"
+          @click="accountActions.applyToCli(account)"
+        >
+          {{ t('accounts.action.applyCli') }}
+        </UiButton>
+        <div class="done-row">
+          <UiButton v-if="!renewing && !seatId && vendor" wide icon="plus" @click="go.addAnother">
+            {{ t('signIn.addAnother') }}
+          </UiButton>
+          <UiButton :kind="account && accountActions.canApplyToCli(account) ? 'soft' : 'primary'" wide @click="open = false">
+            {{ t('common.done') }}
+          </UiButton>
+        </div>
       </div>
-      <UiButton v-else kind="primary" wide @click="open = false">{{ t('common.done') }}</UiButton>
     </template>
   </Sheet>
 </template>
@@ -142,6 +153,12 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
 .done-actions {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.done-row {
+  display: flex;
   gap: 8px;
   width: 100%;
 }

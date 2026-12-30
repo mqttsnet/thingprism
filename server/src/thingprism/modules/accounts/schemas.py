@@ -244,7 +244,9 @@ class SignInCreate(BaseModel):
     """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
     its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network
     and whoever is signed in there."""
-    browser: Literal["default", "chrome", "safari", "edge"] | None = None
+    browser: Literal["default", "chrome", "safari", "edge", "firefox", "brave", "arc", "chromium"] | None = (
+        None
+    )
     """Which one, for ``system_browser``."""
 
 

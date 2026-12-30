@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { emptyForm, enumOptionsOf, firstUses, methodOf, missing, otherMethods, resolvedOptions, signInBody, signInOrder, toggleUse, whereOf } from './signInForm'
+import {
+  emptyForm,
+  enumOptionsOf,
+  firstUses,
+  methodOf,
+  missing,
+  normalizeCallbackPaste,
+  otherMethods,
+  remainingClock,
+  resolvedOptions,
+  signInBody,
+  signInOrder,
+  toggleUse,
+  whereOf,
+} from './signInForm'
 import type { Provider } from './vendors'
 
 const provider = (fields: Partial<Provider>): Provider =>
@@ -111,5 +125,17 @@ describe('the request to sign in', () => {
       base_url: 'https://thingroute.com',
       options: { speaks: 'messages' },
     })
+  })
+
+  it('normalises pasted callback URLs and formats remaining sign-in validity', () => {
+    expect(normalizeCallbackPaste('  "http://localhost:1455/callback?code=abc"  ')).toBe('http://localhost:1455/callback?code=abc')
+    expect(normalizeCallbackPaste('redirected to https://example.com/cb?code=123&state=ok now')).toBe('https://example.com/cb?code=123&state=ok')
+    expect(normalizeCallbackPaste('  raw-code#state  ')).toBe('raw-code#state')
+    expect(normalizeCallbackPaste('   ')).toBe('')
+
+    const now = new Date('2026-12-30T10:00:00Z')
+    expect(remainingClock('2026-12-30T10:09:42Z', now)).toBe('09:42')
+    expect(remainingClock('2026-12-30T09:59:00Z', now)).toBe('')
+    expect(remainingClock(null, now)).toBe('')
   })
 })

@@ -46,4 +46,7 @@ export const usePreferences = defineStore('preferences', () => ({
   terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
   confirmIdentity: stored<boolean>('confirm-identity', true),
+  /** Remembered browser OAuth sign-in destination and browser choice. */
+  signInPlace: stored<'builtin' | 'system_browser'>('sign-in-place', 'builtin'),
+  signInBrowser: stored<'default' | 'chrome' | 'safari' | 'edge' | 'firefox' | 'brave' | 'arc' | 'chromium'>('sign-in-browser', 'default'),
 }))

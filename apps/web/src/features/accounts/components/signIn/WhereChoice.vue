@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
-import Segmented from '@/shared/ui/Segmented.vue'
+import SelectField from '@/shared/ui/SelectField.vue'
 
-import { BROWSERS, whereOf, WHERE_ICONS, type SignInForm, type Where } from '../../signInForm'
+import { BROWSERS, whereOf, WHERE_ICONS, type SignInBrowser, type SignInForm, type Where } from '../../signInForm'
 import type { Provider } from '../../vendors'
 
 /**
@@ -14,14 +15,25 @@ import type { Provider } from '../../vendors'
  */
 const props = defineProps<{ provider: Provider; proxyName: string }>()
 const form = defineModel<SignInForm>({ required: true })
+const preferences = usePreferences()
 
 const places = computed<Where[]>(() => ['builtin', 'system_browser', ...(props.provider.login_methods.includes('link') ? (['link'] as const) : [])])
 const where = computed(() => whereOf(form.value, props.provider))
-const browser = computed({ get: () => form.value.browser, set: (value) => (form.value.browser = value ?? 'default') })
+const browser = computed({
+  get: () => form.value.browser,
+  set: (value: string) => {
+    const picked = (BROWSERS.includes(value as SignInBrowser) ? value : 'default') as SignInBrowser
+    form.value.browser = picked
+    preferences.signInBrowser = picked
+  },
+})
 
 function choose(next: Where) {
   form.value.method = next === 'link' ? 'link' : 'browser'
-  if (next !== 'link') form.value.place = next
+  if (next !== 'link') {
+    form.value.place = next
+    preferences.signInPlace = next
+  }
 }
 function onKey(event: KeyboardEvent) {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
@@ -53,7 +65,11 @@ function onKey(event: KeyboardEvent) {
       </button>
     </div>
     <template v-if="where === 'system_browser'">
-      <Segmented v-model="browser" :label="t('signIn.where.which')" fill :options="BROWSERS.map((value) => ({ value, label: t(`signIn.where.browsers.${value}`) }))" />
+      <SelectField
+        v-model="browser"
+        :label="t('signIn.where.which')"
+        :options="BROWSERS.map((value) => ({ value, label: t(`signIn.where.browsers.${value}`) }))"
+      />
       <p class="tp-sub tp-warn">{{ proxyName ? t('signIn.where.ownNetworkNot', { proxy: proxyName }) : t('signIn.where.ownNetwork') }}</p>
     </template>
   </div>

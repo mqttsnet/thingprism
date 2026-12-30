@@ -8786,7 +8786,7 @@ export interface components {
             /** Base Url */
             base_url?: string | null;
             /** Browser */
-            browser?: ("default" | "chrome" | "safari" | "edge") | null;
+            browser?: ("default" | "chrome" | "safari" | "edge" | "firefox" | "brave" | "arc" | "chromium") | null;
             /** Color */
             color?: string | null;
             /** Device Id */

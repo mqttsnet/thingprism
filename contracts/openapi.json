@@ -12457,7 +12457,11 @@
                   "default",
                   "chrome",
                   "safari",
-                  "edge"
+                  "edge",
+                  "firefox",
+                  "brave",
+                  "arc",
+                  "chromium"
                 ],
                 "type": "string"
               },

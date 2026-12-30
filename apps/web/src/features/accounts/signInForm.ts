@@ -1,7 +1,9 @@
 import type { Account, LoginMethod, SignInCreate } from './api'
 import type { Provider, Use, VendorInfo } from './vendors'
 
-export const BROWSERS = ['default', 'chrome', 'safari', 'edge'] as const
+export const BROWSERS = ['default', 'chrome', 'safari', 'edge', 'firefox', 'brave', 'arc', 'chromium'] as const
+export type SignInBrowser = (typeof BROWSERS)[number]
+export type SignInPlace = 'builtin' | 'system_browser'
 
 /** 在哪里登录: the three cards people choose from first. */
 export type Where = 'builtin' | 'system_browser' | 'link'
@@ -94,13 +96,17 @@ export function toggleUse(uses: SignInForm['uses'], use: 'work' | 'chat'): SignI
 /** Each use has a sign-in of its own; they run one after the other, work first. */
 export const signInOrder = (uses: SignInForm['uses']): Use[] => (['work', 'chat'] as const).filter((use) => uses[use])
 
-export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm => ({
+export const emptyForm = (
+  vendor?: Pick<VendorInfo, 'work' | 'chat'>,
+  wanted?: Use,
+  defaults?: { place?: SignInPlace; browser?: SignInBrowser },
+): SignInForm => ({
   uses: vendor ? firstUses(vendor, wanted) : { work: false, chat: false },
   name: '',
   color: '',
   method: '',
-  place: 'builtin',
-  browser: 'default',
+  place: defaults?.place ?? 'builtin',
+  browser: defaults?.browser ?? 'default',
   poolId: '',
   proxyId: '',
   deviceId: '',
@@ -108,6 +114,25 @@ export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: U
   baseUrl: '',
   options: {},
 })
+
+/** Format remaining sign-in validity as MM:SS; empty when expired or unparseable. */
+export function remainingClock(expiresAt: string | null | undefined, now: Date): string {
+  if (!expiresAt) return ''
+  const ms = Date.parse(expiresAt) - now.getTime()
+  if (!Number.isFinite(ms) || ms <= 0) return ''
+  const total = Math.floor(ms / 1000)
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+/** Clean up a pasted OAuth callback URL or code (trims quotes/brackets or extracts URL from surrounding log text). */
+export function normalizeCallbackPaste(raw: string): string {
+  const cleaned = raw.trim().replace(/^["'`<]+|["'`>]+$/g, '').trim()
+  if (!cleaned) return ''
+  const match = cleaned.match(/https?:\/\/[^\s"'<>]+/i)
+  return match ? match[0] : cleaned
+}
 
 /** The way to sign in that is chosen, or the vendor's first one. */
 export function methodOf(form: SignInForm, provider: Provider): LoginMethod {
