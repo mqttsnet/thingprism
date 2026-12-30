@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { leadWindow, leftText, resetText } from '@/features/accounts/quota'
 import { useAccountColors } from '@/features/accounts/colors'
+import { leadWindow, leftText, resetText } from '@/features/accounts/quota'
 import { vendorName } from '@/features/accounts/vendors'
+import { useProxies } from '@/features/proxies/api'
+import { exitOf } from '@/features/proxies/state'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { operatingSystem } from '@/shared/native/platform'
+import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 
@@ -19,13 +22,20 @@ const props = defineProps<{
   open: ReadonlySet<string>
   folded: readonly string[]
   now: Date
+  canAdd?: boolean
 }>()
 const narrow = defineModel<boolean>('narrow', { required: true })
-const emit = defineEmits<{ choose: [row: ChatRow]; fold: [vendorId: string] }>()
+const emit = defineEmits<{ choose: [row: ChatRow]; fold: [vendorId: string]; add: [] }>()
 
 const colour = useAccountColors()
+const proxies = useProxies()
 const workspaceId = useWorkspaceId()
 const key = operatingSystem() === 'mac' ? '⌘' : 'Ctrl '
+
+function flagOf(row: ChatRow): string | undefined {
+  const proxy = row.account.proxy_id ? proxies.byId.value.get(row.account.proxy_id) : undefined
+  return proxy ? (exitOf(proxy)?.country ?? undefined) : undefined
+}
 
 const isFolded = (group: ChatGroup) => !narrow.value && props.folded.includes(group.vendor.id)
 const shortcut = (row: ChatRow) => {
@@ -47,6 +57,7 @@ function second({ login }: ChatRow): string {
   <aside class="list" :class="{ narrow }" :aria-label="t('chat.accounts')">
     <header>
       <h1 :class="{ 'tp-visually-hidden': narrow }">{{ t('chat.title') }}</h1>
+      <IconButton v-if="!narrow && canAdd" icon="plus" :label="t('chat.addAccount')" @click="emit('add')" />
       <IconButton icon="rows" :label="t(narrow ? 'chat.widen' : 'chat.narrow')" :pressed="narrow" @click="narrow = !narrow" />
     </header>
     <nav class="rows">
@@ -81,7 +92,10 @@ function second({ login }: ChatRow): string {
               <i v-if="open.has(row.login.account_id)" class="dot" />
             </span>
             <span v-if="!narrow" class="words">
-              <b class="tp-ellipsis">{{ row.account.name }}</b>
+              <span class="name-line">
+                <b class="tp-ellipsis">{{ row.account.name }}</b>
+                <Flag v-if="flagOf(row)" :country="flagOf(row)" size="xs" />
+              </span>
               <span class="tp-sub tp-ellipsis" :class="{ 'tp-warn': row.login.status === 'needs_login' }">{{ second(row) }}</span>
             </span>
             <span v-else class="tp-visually-hidden">{{ row.account.name }}</span>
@@ -215,6 +229,13 @@ h1 {
 
 .words b {
   font-weight: 550;
+}
+
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .words .tp-sub {
