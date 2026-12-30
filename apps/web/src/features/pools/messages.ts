@@ -75,6 +75,8 @@ export default defineMessages({
       switchBack: '换回去',
       takenBack: '已换回',
       reverted: '已换回「{name}」',
+      healthEmpty: '{count} 个号池没有可用账号',
+      healthLow: '{count} 个号池额度偏低',
     },
   },
   en: {
@@ -158,6 +160,8 @@ export default defineMessages({
       switchBack: 'Switch back',
       takenBack: 'taken back',
       reverted: 'Back on “{name}”',
+      healthEmpty: '{count} pool has no usable account | {count} pools have no usable account',
+      healthLow: '{count} pool is running low | {count} pools are running low',
     },
   },
 })

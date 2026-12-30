@@ -130,6 +130,8 @@ export default defineMessages({
       addAccount: '登录一个新账号',
       inUse: '正在用的账号',
       accountDetails: '账号详情',
+      healthFailed: '{count} 个窗口启动失败',
+      healthWaiting: '{count} 个窗口正在等你回复',
     },
   },
   en: {
@@ -276,6 +278,8 @@ export default defineMessages({
       addAccount: 'Sign in to a new account',
       inUse: 'Accounts at work',
       accountDetails: 'Account details',
+      healthFailed: '{count} window failed | {count} windows failed',
+      healthWaiting: '{count} window is waiting for you | {count} windows are waiting for you',
     },
   },
 })
