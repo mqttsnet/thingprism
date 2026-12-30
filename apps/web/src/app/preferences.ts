@@ -26,6 +26,7 @@ export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
   hideEmails: stored<boolean>('hide-emails', true),
   accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
+  toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
   /** The terminal new windows open in; empty: the system's own. */
   terminal: stored<string>('terminal', ''),

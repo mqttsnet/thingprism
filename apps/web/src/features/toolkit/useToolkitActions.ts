@@ -1,6 +1,7 @@
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
+import { copyText } from '@/shared/lib/clipboard'
 import { openExternal } from '@/shared/lib/openExternal'
 import { askText } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastInfo, toastUndo } from '@/shared/ui/toast'
@@ -94,9 +95,26 @@ export function useToolkitActions() {
     if (content !== null && (await attempt(api.update(item.id, { content }), t('common.failed')))) toastDone(t('common.saved'))
   }
 
+  /** Fetch a rule's full text and edit it directly from a card or row. */
+  async function editRule(item: ToolkitItem) {
+    const detail = await attempt(api.read(item.id), t('common.failed'))
+    if (detail) await edit(detail.value)
+  }
+
+  /** Switch every non-fixed tool for one item on or off. */
+  async function enableItemAll(item: ToolkitItem, toolIds: readonly string[], on: boolean) {
+    const targets = toolIds.filter((id) => !item.fixed_for.includes(id) && item.enabled_for.includes(id) !== on)
+    for (const provider of targets) await enable(item, provider, on)
+  }
+
+  async function copyContent(text: string) {
+    if (await copyText(text)) toastDone(t('ui.copied', { name: t('toolkit.content') }))
+    else toastError(t('ui.copyBlocked'))
+  }
+
   const setTool = (item: ToolkitItem, name: string, enabled: boolean) =>
     attempt(api.update(item.id, { tools: item.tools.map((tool) => (tool.name === name ? { ...tool, enabled } : tool)) }), t('common.failed'))
   const setPublic = (item: ToolkitItem, on: boolean) => attempt(api.update(item.id, { public: on }), t('common.failed'))
 
-  return { enable, enableColumn, upgrade, unify, signIn, signOut, test, testAll, remove, disable, edit, setTool, setPublic }
+  return { enable, enableColumn, enableItemAll, upgrade, unify, signIn, signOut, test, testAll, remove, disable, edit, editRule, copyContent, setTool, setPublic }
 }

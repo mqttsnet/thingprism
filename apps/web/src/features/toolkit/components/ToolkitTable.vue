@@ -96,9 +96,14 @@ const { providerIcon } = useVendors()
 }
 
 .mark {
-  width: 36px;
-  padding-right: 1px;
-  padding-left: 1px;
+  width: 44px;
+  padding-right: 2px;
+  padding-left: 2px;
+}
+
+tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 
 .mark button {

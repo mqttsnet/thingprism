@@ -8,7 +8,6 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { useLast } from '@/shared/lib/useLast'
-import AsyncState from '@/shared/ui/AsyncState.vue'
 import Banner from '@/shared/ui/Banner.vue'
 import Drawer from '@/shared/ui/Drawer.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
@@ -82,29 +81,31 @@ function remove() {
         <span class="tp-sub">{{ listText(more?.script_files ?? []) }}</span>
       </Banner>
 
-      <AsyncState :query="detail" :what="t('common.details')">
-        <template v-if="more">
-          <dl class="facts">
-            <KeyValue v-if="item.kind !== 'rule'" :name="t('toolkit.from')">{{ item.builtin ? t('toolkit.origin.builtin') : originText(item.managed_by ?? item.source) }}</KeyValue>
-            <KeyValue v-if="more.transport" :name="t('toolkit.runs')">{{ t(`toolkit.transport.${more.transport}`) }}</KeyValue>
-            <KeyValue v-if="more.address" :name="t(more.transport === 'local' ? 'toolkit.command' : 'toolkit.address')"><code>{{ more.address }}</code></KeyValue>
-            <KeyValue v-if="more.secret_label" :name="more.secret_label">{{ t('proxies.credentialsKept') }}</KeyValue>
-            <KeyValue v-if="item.version" :name="t('toolkit.version')">
-              {{ item.version }} <span v-if="item.update_to" class="tp-sub">{{ t('toolkit.newer', { version: item.update_to }) }}</span>
-            </KeyValue>
-            <KeyValue v-if="item.tokens" :name="t('toolkit.cost')">{{ t('toolkit.costEach', { tokens: formatTokens(item.tokens) }) }}</KeyValue>
-          </dl>
-          <DrawerSection v-if="item.tools.length" :title="t('toolkit.canDo')">
-            <SettingRow v-for="tool in item.tools" :key="tool.name" :title="tool.name" :description="tool.description || undefined" dense>
-              <UiSwitch :model-value="tool.enabled ?? true" :label="tool.name" :disabled="!editable" @update:model-value="(on) => item && actions.setTool(item, tool.name, on)" />
-            </SettingRow>
-          </DrawerSection>
-          <DrawerSection v-if="more.content" :title="item.kind === 'skill' ? 'SKILL.md' : t('toolkit.content')">
-            <pre>{{ more.content }}</pre>
-          </DrawerSection>
-          <DrawerSection v-if="more.files.length > 1" :title="t('toolkit.files')"><p class="tp-sub">{{ listText(more.files) }}</p></DrawerSection>
-        </template>
-      </AsyncState>
+      <dl class="facts">
+        <KeyValue v-if="item.kind !== 'rule'" :name="t('toolkit.from')">{{ item.builtin ? t('toolkit.origin.builtin') : originText(item.managed_by ?? item.source) }}</KeyValue>
+        <KeyValue v-if="more?.transport" :name="t('toolkit.runs')">{{ t(`toolkit.transport.${more.transport}`) }}</KeyValue>
+        <KeyValue v-if="more?.address" :name="t(more.transport === 'local' ? 'toolkit.command' : 'toolkit.address')"><code>{{ more.address }}</code></KeyValue>
+        <KeyValue v-if="more?.secret_label" :name="more.secret_label">{{ t('proxies.credentialsKept') }}</KeyValue>
+        <KeyValue v-if="item.version" :name="t('toolkit.version')">
+          {{ item.version }} <span v-if="item.update_to" class="tp-sub">{{ t('toolkit.newer', { version: item.update_to }) }}</span>
+        </KeyValue>
+        <KeyValue v-if="item.tokens" :name="t('toolkit.cost')">{{ t('toolkit.costEach', { tokens: formatTokens(item.tokens) }) }}</KeyValue>
+      </dl>
+
+      <DrawerSection v-if="item.tools.length" :title="t('toolkit.canDo')">
+        <SettingRow v-for="tool in item.tools" :key="tool.name" :title="tool.name" :description="tool.description || undefined" dense>
+          <UiSwitch :model-value="tool.enabled ?? true" :label="tool.name" :disabled="!editable" @update:model-value="(on) => item && actions.setTool(item, tool.name, on)" />
+        </SettingRow>
+      </DrawerSection>
+
+      <DrawerSection v-if="more?.content" :title="item.kind === 'skill' ? 'SKILL.md' : t('toolkit.content')">
+        <div class="content-bar">
+          <UiButton size="s" kind="link" icon="copy" @click="actions.copyContent(more.content)">{{ t('toolkit.copyContent') }}</UiButton>
+        </div>
+        <pre>{{ more.content }}</pre>
+      </DrawerSection>
+      <p v-else-if="detail.isPending.value" class="tp-sub loading-more">{{ t('toolkit.loadingMore') }}</p>
+      <DrawerSection v-if="more && more.files.length > 1" :title="t('toolkit.files')"><p class="tp-sub">{{ listText(more.files) }}</p></DrawerSection>
 
       <DrawerSection :title="t('toolkit.forWhom')">
         <EnabledFor :tools="tools" :on="item.enabled_for" :fixed="item.fixed_for" :disabled="!canEdit" @change="(provider, on) => item && actions.enable(item, provider, on)" />
@@ -121,7 +122,7 @@ function remove() {
       </DrawerSection>
       <div v-if="editable" class="foot">
         <UiButton v-if="item.kind === 'mcp'" icon="radar" :loading="busy === 'test'" @click="wait('test')">{{ t('toolkit.test') }}</UiButton>
-        <UiButton v-else-if="more && !isOwned(item)" icon="edit" @click="actions.edit(more)">{{ t('toolkit.edit') }}</UiButton>
+        <UiButton v-else-if="more && item.kind === 'rule' && !isOwned(item)" icon="edit" @click="actions.edit(more)">{{ t('toolkit.edit') }}</UiButton>
         <UiButton v-if="item.update_to" @click="actions.upgrade([item])">{{ t('toolkit.update') }}</UiButton>
         <UiButton v-if="item.managed_by" icon="pause" @click="actions.disable(item)">{{ t('toolkit.disable') }}</UiButton>
         <UiButton v-else-if="!item.builtin" icon="trash" @click="remove">{{ t('common.remove') }}</UiButton>
@@ -137,6 +138,16 @@ function remove() {
 
 .facts {
   margin-bottom: 22px;
+}
+
+.content-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.loading-more {
+  margin-bottom: 18px;
 }
 
 pre {
