@@ -17,6 +17,7 @@ from .desktop import DESKTOP
 from .isolation import OpenCodeIsolation
 from .launch import OpenCodeLaunch
 from .toolkit import TOOLKIT
+from .usage import OpenCodeUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -49,6 +50,7 @@ PROVIDER = Provider(
             "--server",
         }
     ),
+    usage=OpenCodeUsage(),
     hosts=("opencode.ai",),
     toolkit=TOOLKIT,
 )

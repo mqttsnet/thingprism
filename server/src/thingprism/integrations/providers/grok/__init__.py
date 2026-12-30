@@ -17,8 +17,10 @@ from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, 
 from .desktop import DESKTOP
 from .isolation import GrokIsolation
 from .launch import GrokLaunch
+from .quota import GrokQuota
 from .sign_in import GrokSignIn
 from .toolkit import TOOLKIT
+from .usage import GrokUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -40,6 +42,8 @@ PROVIDER = Provider(
     opens_earlier=frozenset(
         {"-r", "--resume", "-c", "--continue", "--fork-session", "-s", "--session-id", "sessions", "export"}
     ),
+    quota=GrokQuota(),
+    usage=GrokUsage(),
     hosts=("auth.x.ai", "cli-chat-proxy.grok.com", "api.x.ai"),
     toolkit=TOOLKIT,
 )

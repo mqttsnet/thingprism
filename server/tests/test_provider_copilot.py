@@ -61,7 +61,8 @@ def test_what_is_not_documented_is_not_offered(computer: Computer) -> None:
     assert PROVIDER is not None and PROVIDER.isolation is not None
     shown = PROVIDER.describe()
     assert shown.login_methods == ["existing"] and shown.vendor_id == "github"
-    assert not {"quota", "usage", "proxy", "move", "waiting", "finished"} & set(shown.supports)
+    assert not {"proxy", "move", "waiting", "finished"} & set(shown.supports)
+    assert {"quota", "usage"} <= set(shown.supports)
     assert (
         not PROVIDER.tells_identity and PROVIDER.isolation.identity(computer.call(account(computer))) is None
     )

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from thingprism.core import live
 from thingprism.core.db import utcnow
 from thingprism.core.schemas import TokenCount
-from thingprism.integrations.providers.base import LoginMethod, UsageRecord
+from thingprism.integrations.providers.base import LoginMethod, Provider, UsageRecord
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.activity.schemas import AnswerEvent
@@ -35,21 +35,27 @@ SLACK = timedelta(minutes=2)
 """Files are written a little after an answer, and clocks are not exact."""
 
 
+def _can_share_history(provider: Provider) -> bool:
+    return provider.isolation is not None and any(
+        s.group == "history" and s.kind == "dir" for s in provider.isolation.shared
+    )
+
+
 def ask(session: Session, device: Device) -> None:
     """Have a computer read on, for every tool that notes tokens down."""
     for provider in registry.all():
         if provider.usage is None:
             continue
         _ask(session, device.id, provider.id, None, None)
-        alone = session.scalars(
-            select(Account.id).where(
-                Account.device_id == device.id,
-                Account.provider == provider.id,
-                Account.share_history.is_(False),
-                Account.draft.is_(False),
-            )
+        query = select(Account.id).where(
+            Account.device_id == device.id,
+            Account.provider == provider.id,
+            Account.login_method != LoginMethod.EXISTING.value,
+            Account.draft.is_(False),
         )
-        for account_id in alone:
+        if _can_share_history(provider):
+            query = query.where(Account.share_history.is_(False))
+        for account_id in session.scalars(query):
             _ask(session, device.id, provider.id, account_id, None)
 
 
@@ -59,7 +65,11 @@ def read_now(session: Session, row: Instance) -> None:
     if provider is None or provider.usage is None or row.device_id is None or row.active_account_id is None:
         return
     account = session.get(Account, row.active_account_id)
-    alone = account is not None and not account.share_history
+    alone = (
+        account is not None
+        and account.login_method != LoginMethod.EXISTING.value
+        and (not account.share_history or not _can_share_history(provider))
+    )
     _ask(session, row.device_id, row.provider, row.active_account_id if alone else None, None)
 
 

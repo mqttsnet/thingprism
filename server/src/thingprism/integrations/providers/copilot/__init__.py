@@ -19,7 +19,9 @@ from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, 
 from .conversations import CopilotConversations
 from .isolation import CopilotIsolation
 from .launch import CopilotLaunch
+from .quota import CopilotQuota
 from .toolkit import TOOLKIT
+from .usage import CopilotUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -38,6 +40,8 @@ PROVIDER = Provider(
     keeps_to_proxy=False,
     launch=CopilotLaunch(),
     conversations=CopilotConversations(),
+    quota=CopilotQuota(),
+    usage=CopilotUsage(),
     hosts=("github.com", "api.github.com", "api.githubcopilot.com"),
     toolkit=TOOLKIT,
 )

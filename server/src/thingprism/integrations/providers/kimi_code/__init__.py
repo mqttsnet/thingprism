@@ -19,6 +19,7 @@ from .launch import KimiLaunch
 from .quota import KimiQuota
 from .sign_in import KimiSignIn
 from .toolkit import TOOLKIT
+from .usage import KimiUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -53,6 +54,7 @@ PROVIDER = Provider(
     ),
     conversations=KimiConversations(),
     quota=KimiQuota(),
+    usage=KimiUsage(),
     hosts=("www.kimi.com", "auth.kimi.com", "api.kimi.com"),
     toolkit=TOOLKIT,
 )

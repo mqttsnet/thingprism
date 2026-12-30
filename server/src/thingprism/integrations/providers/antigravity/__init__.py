@@ -15,6 +15,7 @@ from .isolation import AntigravityIsolation
 from .launch import AntigravityLaunch
 from .quota import AntigravityQuota
 from .toolkit import TOOLKIT
+from .usage import AntigravityUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -37,6 +38,7 @@ PROVIDER = Provider(
         {"-c", "--continue", "--conversation", "-r", "--resume", "conversations", "agentview"}
     ),
     quota=AntigravityQuota(),
+    usage=AntigravityUsage(),
     hosts=("antigravity.google", "accounts.google.com"),
     toolkit=TOOLKIT,
 )
