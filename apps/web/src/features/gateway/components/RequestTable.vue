@@ -136,8 +136,8 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
         { value: 'fallback', label: t('gateway.filter.fallback') },
       ]"
     />
-    <SelectField v-if="(apps.data.value?.length ?? 0) > 1" v-model="appFilter" :label="t('gateway.column.app')" :options="appOptions" class="app-select" />
-    <SelectField v-if="showOriginFilter" v-model="originFilter" :label="t('gateway.origin.label')" :options="originOptions" class="origin-select" />
+    <SelectField v-if="(apps.data.value?.length ?? 0) > 1" v-model="appFilter" :label="t('gateway.column.app')" hide-label :options="appOptions" class="app-select" />
+    <SelectField v-if="showOriginFilter" v-model="originFilter" :label="t('gateway.origin.label')" hide-label :options="originOptions" class="origin-select" />
     <SearchField v-model="modelQuery" :label="t('gateway.filter.model')" :placeholder="t('gateway.filter.modelPlaceholder')" class="model-search" />
     <IconButton
       v-if="requests.data.value?.length"
@@ -224,7 +224,9 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
 
 .app-select,
 .origin-select {
-  min-width: 140px;
+  min-width: 150px;
+  max-width: 220px;
+  margin-top: 0;
 }
 
 .origin-meta {

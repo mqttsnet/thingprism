@@ -34,7 +34,7 @@ const swipe = useSwipeAway(panel, close)
     <div class="head" @pointerdown="swipe.onPointerdown">
       <slot name="icon" />
       <div class="words">
-        <h2 :id="titleId" class="tp-ellipsis">{{ title }}</h2>
+        <h2 :id="titleId" class="title" :title="title">{{ title }}</h2>
         <div class="subtitle"><slot name="subtitle" /></div>
       </div>
       <slot name="actions" />
@@ -51,7 +51,7 @@ const swipe = useSwipeAway(panel, close)
   z-index: var(--tp-z-drawer);
   display: flex;
   flex-direction: column;
-  width: min(382px, 100%);
+  width: min(480px, 100%);
   border-left: 1px solid var(--tp-border);
   border-radius: 0 var(--tp-radius-card) var(--tp-radius-card) 0;
   background: var(--tp-surface);
@@ -89,6 +89,11 @@ h2 {
   font-size: 17px;
   font-weight: 650;
   line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .subtitle {

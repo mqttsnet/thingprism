@@ -5,6 +5,7 @@ import { usePools } from '@/features/pools/api'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import CopyRow from '@/shared/ui/CopyRow.vue'
+import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import SelectField from '@/shared/ui/SelectField.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
@@ -40,10 +41,12 @@ const form = reactive({
   mcp: false,
 })
 const newKey = ref<string | null>(null)
+const modelQuery = ref('')
 
 watch(app, (a) => {
   if (!a) return
   newKey.value = null
+  modelQuery.value = ''
   Object.assign(form, {
     name: a.name,
     poolId: a.pool_gone ? GONE : (a.pool_id ?? ''),
@@ -67,6 +70,11 @@ const rpmLimit = computed<number | null | undefined>(() => {
 })
 /** Names it may use already stay in the list, even when the model is off now. */
 const names = computed(() => [...new Set([...(models.data.value ?? []).filter((m) => m.enabled).map((m) => m.name), ...form.models])])
+const shownNames = computed(() => {
+  const words = modelQuery.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return names.value
+  return names.value.filter((n) => words.every((w) => n.toLowerCase().includes(w)))
+})
 const which = computed({ get: () => form.which, set: (value) => value && (form.which = value) })
 const none = computed(() => form.which === 'some' && form.models.size === 0)
 const ready = computed(
@@ -96,7 +104,7 @@ async function rotate() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="shown?.name ?? ''" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })">
+  <Sheet v-model:open="open" :title="shown?.name ?? ''" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })" :width="620">
     <TextField v-model="form.name" :label="t('common.name')" />
     <SelectField
       v-model="form.poolId"
@@ -107,39 +115,41 @@ async function rotate() {
         ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
       ]"
     />
-    <TextField
-      v-model="form.limit"
-      :label="t('gateway.monthLimit')"
-      :placeholder="t('gateway.noLimit')"
-      :hint="t('gateway.monthLimitHint')"
-      :error="limit === undefined ? t('gateway.limitWrong') : null"
-      autocomplete="off"
-    />
-    <TextField
-      v-model="form.dailyLimit"
-      :label="t('gateway.dailyLimit')"
-      :placeholder="t('gateway.noLimit')"
-      :hint="t('gateway.dailyLimitHint')"
-      :error="dailyLimit === undefined ? t('gateway.limitWrong') : null"
-      autocomplete="off"
-    />
-    <TextField
-      v-model="form.rpmLimit"
-      type="number"
-      min="1"
-      max="10000"
-      :label="t('gateway.rpmLimit')"
-      :placeholder="t('gateway.noLimit')"
-      :hint="t('gateway.rpmLimitHint')"
-      :error="rpmLimit === undefined ? t('gateway.rpmWrong') : null"
-      autocomplete="off"
-    />
-    <TextField
-      v-model="form.expiresDate"
-      type="date"
-      :label="t('gateway.expiresAt')"
-      :hint="t('gateway.expiresAtHint')"
-    />
+    <div class="limits-grid">
+      <TextField
+        v-model="form.limit"
+        :label="t('gateway.monthLimit')"
+        :placeholder="t('gateway.noLimit')"
+        :hint="t('gateway.monthLimitHint')"
+        :error="limit === undefined ? t('gateway.limitWrong') : null"
+        autocomplete="off"
+      />
+      <TextField
+        v-model="form.dailyLimit"
+        :label="t('gateway.dailyLimit')"
+        :placeholder="t('gateway.noLimit')"
+        :hint="t('gateway.dailyLimitHint')"
+        :error="dailyLimit === undefined ? t('gateway.limitWrong') : null"
+        autocomplete="off"
+      />
+      <TextField
+        v-model="form.rpmLimit"
+        type="number"
+        min="1"
+        max="10000"
+        :label="t('gateway.rpmLimit')"
+        :placeholder="t('gateway.noLimit')"
+        :hint="t('gateway.rpmLimitHint')"
+        :error="rpmLimit === undefined ? t('gateway.rpmWrong') : null"
+        autocomplete="off"
+      />
+      <TextField
+        v-model="form.expiresDate"
+        type="date"
+        :label="t('gateway.expiresAt')"
+        :hint="t('gateway.expiresAtHint')"
+      />
+    </div>
     <SettingRow :title="t('gateway.whichModels')" dense class="models">
       <Segmented
         v-model="which"
@@ -150,8 +160,15 @@ async function rotate() {
         ]"
       />
     </SettingRow>
-    <div v-if="form.which === 'some'" class="names" role="group" :aria-label="t('gateway.whichModels')">
-      <label v-for="name in names" :key="name"><input type="checkbox" class="tp-checkbox" :checked="form.models.has(name)" @change="toggle(name)" />{{ name }}</label>
+    <div v-if="form.which === 'some'" class="model-box" role="group" :aria-label="t('gateway.whichModels')">
+      <div v-if="names.length >= 6" class="model-bar">
+        <SearchField v-model="modelQuery" :label="t('ui.searchOptions')" :placeholder="t('ui.searchOptions')" class="model-search" />
+        <span class="tp-sub">{{ t('ui.selectedCount', { count: form.models.size }) }}</span>
+      </div>
+      <div class="names">
+        <label v-for="name in shownNames" :key="name"><input type="checkbox" class="tp-checkbox" :checked="form.models.has(name)" @change="toggle(name)" /><span>{{ name }}</span></label>
+        <p v-if="!shownNames.length" class="tp-sub">{{ t('ui.noMatchingOptions') }}</p>
+      </div>
       <p v-if="none" class="tp-sub tp-warn">{{ t('gateway.chooseOne') }}</p>
     </div>
     <SettingRow :title="t('gateway.offerMcp')" dense><UiSwitch v-model="form.mcp" :label="t('gateway.offerMcp')" /></SettingRow>
@@ -165,15 +182,41 @@ async function rotate() {
 </template>
 
 <style scoped>
+.limits-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
 .models {
   margin-top: 10px;
+}
+
+.model-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--tp-border);
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+}
+
+.model-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-search {
+  flex: 1 1 200px;
 }
 
 .names {
   display: grid;
   overflow-y: auto;
-  max-height: 180px;
-  padding: 4px 0;
+  max-height: 220px;
+  gap: 2px;
 }
 
 label {
@@ -181,6 +224,22 @@ label {
   align-items: center;
   gap: 10px;
   min-height: 32px;
+  padding: 4px 6px;
+  border-radius: var(--tp-radius-s);
   cursor: pointer;
+}
+
+label:hover {
+  background: var(--tp-surface);
+}
+
+label span {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .limits-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

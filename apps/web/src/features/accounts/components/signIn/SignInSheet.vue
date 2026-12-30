@@ -75,7 +75,7 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
 </script>
 
 <template>
-  <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="onSite ? 860 : step === 'vendor' ? 600 : step === 'form' ? 540 : 440">
+  <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="onSite ? 900 : step === 'vendor' ? 680 : step === 'form' ? 580 : 520">
     <VendorStep v-if="step === 'vendor'" :use="flow.request?.kind === 'add' ? flow.request.use : undefined" @vendor="go.chooseVendor" @key="go.chooseKey" />
     <FormStep
       v-else-if="step === 'form' && provider"

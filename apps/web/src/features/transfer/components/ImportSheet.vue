@@ -45,7 +45,7 @@ const head = computed<{ title?: string; description?: string; label?: string }>(
 </script>
 
 <template>
-  <Sheet v-model:open="open" v-bind="head" :width="step === 'check' ? 600 : 480">
+  <Sheet v-model:open="open" v-bind="head" :width="step === 'check' ? 740 : 600">
     <FileStep
       v-if="step === 'file'"
       v-model:password="password"

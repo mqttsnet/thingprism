@@ -84,7 +84,7 @@ async function move() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('terminal.move.title')" :description="t('terminal.move.hint')" :locked="moving" :width="460">
+  <Sheet v-model:open="open" :title="t('terminal.move.title')" :description="t('terminal.move.hint')" :locked="moving" :width="560">
     <p v-if="!targets.length" class="tp-sub none">{{ t('terminal.move.noTarget', { tool: providerName(conversation?.provider) }) }}</p>
     <form v-else id="move-conversation" @submit.prevent="move">
       <SelectField v-model="form.device" :label="t('terminal.move.device')" :options="targets.map((d) => ({ value: d.id, label: d.name }))" />

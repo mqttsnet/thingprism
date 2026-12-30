@@ -25,7 +25,7 @@ const props = withDefaults(
     /** A step that must not be closed by accident (a running one). */
     locked?: boolean
   }>(),
-  { title: undefined, description: undefined, label: undefined, width: 440 },
+  { title: undefined, description: undefined, label: undefined, width: 540 },
 )
 defineOptions({ inheritAttrs: false })
 const open = defineModel<boolean>('open', { required: true })
@@ -97,7 +97,7 @@ useFocusTrap(panel, active)
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(var(--width), 100%);
+  width: min(var(--width), calc(100vw - 32px));
   max-height: calc(100dvh - 40px);
   border-radius: var(--tp-radius-sheet);
   background: var(--tp-surface);
@@ -135,6 +135,7 @@ h2 {
 }
 
 .content {
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 24px 24px;

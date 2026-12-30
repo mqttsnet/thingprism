@@ -57,7 +57,7 @@ function askAlias(name: string) {
     v-model:open="open"
     :title="client ? t('gateway.connectTo', { name: nameOf(client) }) : t('gateway.connectWhich')"
     :description="nothing ? undefined : t(!client ? 'gateway.connectHint' : client.config ? 'gateway.addText' : 'gateway.fillIn')"
-    :width="480"
+    :width="600"
   >
     <EmptyState v-if="nothing" icon="pool" :title="t('gateway.noPool')" :description="t('gateway.noPoolHint')" />
     <div v-else-if="!client" class="grid" :inert="busy">

@@ -34,6 +34,7 @@ async function save() {
     v-model:open="open"
     :title="t('pools.addMember')"
     :description="t('pools.only', { pool: pool.name, tool: pool.use === 'gateway' ? t('pools.apiKeys') : providerName(pool.provider) })"
+    :width="580"
   >
     <AccountPicker v-model="chosen" :options="options" :label="t('pools.members')" />
     <template #footer><UiButton kind="primary" wide @click="save">{{ t('common.save') }}</UiButton></template>
