@@ -78,6 +78,7 @@ from .state import (
     cool_down,
     failed,
     in_use,
+    probeable_api_cooldowns,
     proxy_problems,
     resting_models,
     set_status,
@@ -86,6 +87,7 @@ from .state import (
     status,
     succeeded,
     touch,
+    touch_cooldown_probe,
 )
 from .state import (
     wake as wake_cooldown,
@@ -107,6 +109,7 @@ __all__ = [
     "keep_otp",
     "left",
     "otp_secret",
+    "probeable_api_cooldowns",
     "read_soon",
     "record_quota",
     "resting_models",
@@ -119,6 +122,7 @@ __all__ = [
     "succeeded",
     "tool_spec",
     "touch",
+    "touch_cooldown_probe",
     "usable",
 ]
 

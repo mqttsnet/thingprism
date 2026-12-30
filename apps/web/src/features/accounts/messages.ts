@@ -5,6 +5,8 @@ export default defineMessages({
     accounts: {
       title: '账号',
       add: '添加账号',
+      healthCheck: '账号体检',
+      healthIssues: '体检（{count}）',
       import: '导入',
       export: '导出表格',
       proxyNotShared: '没有共享给你的代理',
@@ -153,6 +155,21 @@ export default defineMessages({
         cooldownBanner: '冷却中，{when}自动恢复',
         restingModel: '{model} 暂时不能用，{when}再试',
         logs: '最近的记录',
+      },
+      health: {
+        title: '账号健康体检',
+        summary: '健康 {healthy} / {total} 个启用账号',
+        allGood: '全部账号状态健康',
+        allGoodHint: '登录、代理、到期日与冷却状态均正常',
+        wakeAll: '全部解除冷却（{count}）',
+        fixExpiry: '改到期日',
+        kind: {
+          sign_in: '登录失效',
+          proxy: '代理异常',
+          expired: '临近/已到期',
+          cooling: '冷却中',
+          low: '额度不足',
+        },
       },
       region: {
         title: '时区和语言',
@@ -344,6 +361,8 @@ export default defineMessages({
     accounts: {
       title: 'Accounts',
       add: 'Add account',
+      healthCheck: 'Health check',
+      healthIssues: 'Health ({count})',
       import: 'Import',
       export: 'Export as a table',
       proxyNotShared: 'A proxy not shared with you',
@@ -492,6 +511,21 @@ export default defineMessages({
         cooldownBanner: 'Cooling down; resumes {when}',
         restingModel: '{model} cannot be used for now; tried again {when}',
         logs: 'Recent events',
+      },
+      health: {
+        title: 'Account health check',
+        summary: '{healthy} of {total} active accounts healthy',
+        allGood: 'All accounts are healthy',
+        allGoodHint: 'Sign-ins, proxies, expiry dates, and cooldowns all look good',
+        wakeAll: 'Clear all cooldowns ({count})',
+        fixExpiry: 'Update date',
+        kind: {
+          sign_in: 'Signed out',
+          proxy: 'Proxy issue',
+          expired: 'Expiring / expired',
+          cooling: 'Cooling down',
+          low: 'Low quota',
+        },
       },
       region: {
         title: 'Time zone and language',

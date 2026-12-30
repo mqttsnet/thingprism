@@ -17,8 +17,10 @@ import AccountDrawer from '../components/AccountDrawer.vue'
 import AccountFilters from '../components/AccountFilters.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
+import HealthCheckSheet from '../components/HealthCheckSheet.vue'
 import ImportSheet from '../components/ImportSheet.vue'
 import { matchesFilter, NO_FILTER, sortAccounts, type AccountFilter } from '../filters'
+import { diagnoseAccounts } from '../health'
 import { useSignInFlow } from '../signInFlow'
 import { useAccountActions } from '../useAccountActions'
 import { useAccountContext } from '../useAccountContext'
@@ -39,8 +41,10 @@ const filter = ref<AccountFilter>({ ...NO_FILTER })
 const selected = ref<ReadonlySet<string>>(new Set())
 const current = useQueryParam('id')
 const importing = ref(false)
+const checkingHealth = ref(false)
 
 const list = computed(() => accounts.data.value ?? [])
+const health = computed(() => diagnoseAccounts(list.value, context.value))
 const shown = computed(() =>
   sortAccounts(
     list.value.filter((a) =>
@@ -77,6 +81,10 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       @click="preferences.hideEmails = !preferences.hideEmails"
     />
     <IconButton v-if="uses && list.length" icon="refresh" :label="t('accounts.refresh')" :loading="refreshing" @click="refresh" />
+    <UiButton v-if="list.length && health.findings.length" icon="warn" @click="checkingHealth = true">
+      {{ t('accounts.healthIssues', { count: health.findings.length }) }}
+    </UiButton>
+    <IconButton v-else-if="list.length" icon="check" :label="t('accounts.healthCheck')" @click="checkingHealth = true" />
     <IconButton v-if="manages && list.length" icon="up2" :label="t('accounts.export')" @click="download(api.exportUrl())" />
     <UiButton v-if="manages" icon="down2" @click="importing = true">{{ t('accounts.import') }}</UiButton>
     <UiButton v-if="uses" kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('accounts.add') }}</UiButton>
@@ -118,6 +126,7 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
   </AsyncState>
 
   <AccountDrawer v-model:id="current" :context="context" />
+  <HealthCheckSheet v-model:open="checkingHealth" :accounts="list" :context="context" @open-account="(id) => (current = id)" />
   <ImportSheet v-model:open="importing" />
 </template>
 

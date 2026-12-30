@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/shared/i18n/text'
+import { daysLeft, expiryText } from '@/shared/lib/time'
 
 import type { Account } from '../api'
 import type { StateContext } from '../state'
@@ -12,6 +13,12 @@ import QuotaBars from './QuotaBars.vue'
 defineProps<{ accounts: readonly Account[]; context: StateContext; current?: string | null }>()
 const selected = defineModel<ReadonlySet<string>>('selected')
 const emit = defineEmits<{ open: [id: string] }>()
+const SOON_DAYS = 7
+
+function expiryBadge(account: Account, now: Date): string | null {
+  const left = daysLeft(account.expires_on, now)
+  return left !== null && left <= SOON_DAYS ? expiryText(left) : null
+}
 
 function toggle(id: string) {
   if (!selected.value) return
@@ -36,9 +43,14 @@ function toggle(id: string) {
           />
         </label>
         <button type="button" class="open" @click.stop="emit('open', account.id)"><AccountName :account="account" plain /></button>
-        <span v-if="account.plan" class="plan">{{ account.plan }}</span>
+        <span v-if="expiryBadge(account, context.now)" class="expiry-badge">{{ expiryBadge(account, context.now) }}</span>
+        <span v-else-if="account.plan" class="plan">{{ account.plan }}</span>
       </div>
       <QuotaBars :account="account" :low-percent="context.lowPercent" :now="context.now" />
+      <div v-if="account.tags.length" class="tags">
+        <span v-for="tag in account.tags.slice(0, 2)" :key="tag" class="tag">{{ tag }}</span>
+        <span v-if="account.tags.length > 2" class="tag">+{{ account.tags.length - 2 }}</span>
+      </div>
       <div class="foot">
         <AccountStateText :account="account" :context="context" class="tp-sub" />
         <AccountButtons :account="account" />
@@ -114,6 +126,31 @@ li:active:not(:has(button:active)) {
   background: var(--tp-soft-strong);
   font-size: 11.5px;
   font-weight: 600;
+}
+
+.expiry-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--tp-radius-s);
+  background: color-mix(in srgb, var(--tp-warning) 15%, transparent);
+  color: var(--tp-warning);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tag {
+  padding: 1px 7px;
+  border-radius: var(--tp-radius-s);
+  background: var(--tp-soft);
+  color: var(--tp-text-muted);
+  font-size: 11.5px;
 }
 
 li :deep(.bars) {

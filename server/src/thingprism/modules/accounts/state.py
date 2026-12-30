@@ -328,6 +328,43 @@ def wake(session: Session, account_id: uuid.UUID, *, model: str | None = None) -
     return bool(rows)
 
 
+def probeable_api_cooldowns(
+    session: Session,
+    workspace_id: uuid.UUID,
+    now: datetime,
+    *,
+    min_remaining: timedelta = timedelta(minutes=5),
+    min_age: timedelta = timedelta(minutes=5),
+    limit: int = 10,
+) -> list[tuple[uuid.UUID, str]]:
+    """API-key cooldowns that still have a long wait left and rested long enough to probe safely."""
+    rows = session.execute(
+        select(Cooldown.account_id, Cooldown.scope)
+        .join(Account, Account.id == Cooldown.account_id)
+        .where(
+            Cooldown.workspace_id == workspace_id,
+            Account.kind == "api",
+            Account.draft.is_(False),
+            Account.paused.is_(False),
+            Account.status != AccountStatus.NEEDS_LOGIN.value,
+            Cooldown.until.is_not(None),
+            Cooldown.until > now + min_remaining,
+            Cooldown.updated_at <= now - min_age,
+        )
+        .order_by(Cooldown.updated_at.asc())
+        .limit(limit)
+    ).all()
+    return [(account_id, scope) for account_id, scope in rows]
+
+
+def touch_cooldown_probe(session: Session, account_id: uuid.UUID, scope: str, now: datetime) -> None:
+    """Record a failed recovery probe without shortening or extending the active cooldown deadline."""
+    row = session.get(Cooldown, (account_id, scope))
+    if row is not None:
+        row.updated_at = now
+        session.flush()
+
+
 def succeeded(session: Session, account_id: uuid.UUID, scope: str) -> None:
     """It works (again): errors are counted from the beginning."""
     session.execute(
