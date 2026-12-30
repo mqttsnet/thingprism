@@ -72,6 +72,7 @@ VENDORS = {
         Vendor("minimax", "MiniMax", "minimax", 180, "cn"),
         Vendor("mistral", "Mistral", "mistral", 210, "intl"),
         Vendor("openrouter", "OpenRouter", "openrouter", 220, "intl"),
+        Vendor("thingroute", "ThingRoute", "thingroute", 225, "intl"),
         Vendor("ollama", "Ollama", "ollama", 230, "intl"),
         Vendor("custom", "自定义", "custom", 240, "intl"),
     )

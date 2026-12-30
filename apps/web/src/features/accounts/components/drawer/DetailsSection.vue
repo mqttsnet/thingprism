@@ -10,8 +10,10 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account } from '../../api'
 import { colorName, useAccountColors } from '../../colors'
+import { enumOptionsOf } from '../../signInForm'
 import { accountHint } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
+import { useVendors } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
 
 /** 资料: how to recognise the account, and what people wrote about it. */
@@ -19,6 +21,7 @@ const props = defineProps<{ account: Account; now: Date; editable: boolean }>()
 const actions = useAccountActions()
 const preferences = usePreferences()
 const hex = useAccountColors()
+const { providerById } = useVendors()
 
 /** Follows the slider; the server hears of it when a colour is chosen. */
 const color = ref(props.account.color)
@@ -36,6 +39,17 @@ const expiryLabel = computed(() => {
   if (!props.account.expires_on) return t('accounts.drawer.noExpiry')
   return expiryDays.value !== null ? `${props.account.expires_on} · ${expiryText(expiryDays.value)}` : props.account.expires_on
 })
+const protocolField = computed(() => {
+  const provider = providerById.value.get(props.account.provider)
+  return provider ? enumOptionsOf(provider).find((f) => f.key === 'speaks') : undefined
+})
+const protocolLabel = computed(() => {
+  const field = protocolField.value
+  if (!field) return ''
+  const raw = props.account.options?.speaks
+  const current = typeof raw === 'string' && field.values.includes(raw) ? raw : field.defaultValue
+  return t(`signIn.protocols.${current}`)
+})
 </script>
 
 <template>
@@ -49,6 +63,10 @@ const expiryLabel = computed(() => {
         {{ accountHint(account, preferences.hideEmails) }}
       </KeyValue>
       <KeyValue v-if="account.base_url" :name="t('accounts.drawer.address')">{{ account.base_url }}</KeyValue>
+      <KeyValue v-if="protocolField" :name="t('accounts.drawer.protocol')">
+        {{ protocolLabel }}
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setProtocol(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
       <KeyValue v-if="account.plan" :name="t('accounts.drawer.plan')">{{ account.plan }}</KeyValue>
       <KeyValue v-if="editable || account.expires_on" :name="t('accounts.drawer.expiresOn')">
         <span :class="{ 'tp-warn': (expiryDays ?? Infinity) <= SOON_DAYS }">{{ expiryLabel }}</span>

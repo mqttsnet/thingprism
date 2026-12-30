@@ -4550,6 +4550,10 @@ export interface components {
              * @default
              */
             note: string;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
             /** Pool Id */
             pool_id?: string | null;
             /** Provider */
@@ -8680,6 +8684,10 @@ export interface components {
              * @default
              */
             name: string;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
             /** Place */
             place?: ("builtin" | "system_browser") | null;
             /** Pool Id */

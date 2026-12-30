@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { emptyForm, firstUses, methodOf, missing, otherMethods, signInBody, signInOrder, toggleUse, whereOf } from './signInForm'
+import { emptyForm, enumOptionsOf, firstUses, methodOf, missing, otherMethods, resolvedOptions, signInBody, signInOrder, toggleUse, whereOf } from './signInForm'
 import type { Provider } from './vendors'
 
 const provider = (fields: Partial<Provider>): Provider =>
@@ -87,5 +87,29 @@ describe('the request to sign in', () => {
     expect(missing({ ...form, method: 'api_key' }, tool)).toBe('key')
     expect(missing(form, provider({ needs_base_url: true }))).toBe('address')
     expect(missing(form, tool)).toBeNull()
+  })
+
+  it('extracts protocol options from options_schema and includes them in signInBody', () => {
+    const relay = provider({
+      id: 'relay',
+      kind: 'api',
+      use: 'gateway',
+      login_methods: ['api_key'],
+      needs_base_url: true,
+      options_schema: {
+        properties: {
+          speaks: { title: '接口协议', enum: ['auto', 'chat', 'responses', 'messages'], default: 'auto' },
+        },
+      },
+    })
+    expect(enumOptionsOf(relay)).toEqual([
+      { key: 'speaks', title: '接口协议', values: ['auto', 'chat', 'responses', 'messages'], defaultValue: 'auto' },
+    ])
+    expect(resolvedOptions(emptyForm(), relay)).toEqual({ speaks: 'auto' })
+    const customForm = { ...emptyForm(), apiKey: 'sk-1', baseUrl: ' https://thingroute.com ', options: { speaks: 'messages' } }
+    expect(signInBody(customForm, relay)).toMatchObject({
+      base_url: 'https://thingroute.com',
+      options: { speaks: 'messages' },
+    })
   })
 })

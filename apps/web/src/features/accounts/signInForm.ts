@@ -31,6 +31,44 @@ export interface SignInForm {
   deviceId: string
   apiKey: string
   baseUrl: string
+  options: Record<string, string>
+}
+
+export interface EnumOptionField {
+  key: string
+  title: string
+  values: string[]
+  defaultValue: string
+}
+
+/** Extract enum choices declared in a provider's JSON Schema options_model, without naming any vendor. */
+export function enumOptionsOf(provider: Pick<Provider, 'options_schema'>): EnumOptionField[] {
+  const properties = (provider.options_schema as { properties?: Record<string, Record<string, unknown>> } | null)?.properties
+  if (!properties || typeof properties !== 'object') return []
+  const fields: EnumOptionField[] = []
+  for (const [key, spec] of Object.entries(properties)) {
+    if (!spec || typeof spec !== 'object') continue
+    const rawEnum = Array.isArray(spec.enum) ? spec.enum.filter((v): v is string => typeof v === 'string') : []
+    if (!rawEnum.length) continue
+    const defaultValue = typeof spec.default === 'string' && rawEnum.includes(spec.default) ? spec.default : rawEnum[0]!
+    fields.push({
+      key,
+      title: typeof spec.title === 'string' ? spec.title : key,
+      values: rawEnum,
+      defaultValue,
+    })
+  }
+  return fields
+}
+
+/** Fill in each declared option with the user's pick or the schema's default. */
+export function resolvedOptions(form: Pick<SignInForm, 'options'>, provider: Pick<Provider, 'options_schema'>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const field of enumOptionsOf(provider)) {
+    const picked = form.options[field.key]
+    out[field.key] = picked && field.values.includes(picked) ? picked : field.defaultValue
+  }
+  return out
 }
 
 /** Whether at least one way to work with a tool is known to do what it should. */
@@ -68,6 +106,7 @@ export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: U
   deviceId: '',
   apiKey: '',
   baseUrl: '',
+  options: {},
 })
 
 /** The way to sign in that is chosen, or the vendor's first one. */
@@ -108,6 +147,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
     device_id: provider.kind === 'api' ? null : form.deviceId || null,
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
     base_url: form.baseUrl.trim() || null,
+    options: resolvedOptions(form, provider),
     seat_id: seatId ?? null,
     ...(account
       ? // The name is the account's already; the server ignores this one.

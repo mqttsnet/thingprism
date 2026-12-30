@@ -91,7 +91,11 @@ export function useSignInSteps() {
     },
   )
   watch(keyVendor, (id) => {
-    if (use.value === 'gateway' && !existing.value) vendor.value = vendorById.value.get(id)
+    if (use.value === 'gateway' && !existing.value) {
+      vendor.value = vendorById.value.get(id)
+      form.value.baseUrl = ''
+      form.value.options = {}
+    }
   })
 
   const step = computed<SignInStep>(() => {

@@ -132,6 +132,7 @@ class AccountIn(BaseModel):
     api_key: str = Field(default="", max_length=1000)
     """Empty only where the service wants none, such as a model on this computer."""
     base_url: str | None = Field(default=None, max_length=2048)
+    options: dict[str, Any] = Field(default_factory=dict)
     proxy_id: uuid.UUID | None = None
     """Left out: the workspace's default proxy. ``null``: none, straight to the service."""
     pool_id: uuid.UUID | None = None
@@ -238,6 +239,7 @@ class SignInCreate(BaseModel):
     """Sign this account in again; with another provider of the same vendor: add that login to it."""
     api_key: str | None = Field(default=None, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
+    options: dict[str, Any] = Field(default_factory=dict)
     place: Literal["builtin", "system_browser"] | None = None
     """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
     its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network

@@ -7,6 +7,7 @@ import { askText, choose, splitWords, type Option } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
 
 import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
+import { enumOptionsOf } from './signInForm'
 import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
 
 /**
@@ -136,6 +137,27 @@ export function useAccountActions() {
     if (note !== null) await change(account, { note })
   }
 
+  async function setProtocol(account: Account) {
+    const provider = providerById.value.get(account.provider)
+    const field = provider ? enumOptionsOf(provider).find((f) => f.key === 'speaks') : undefined
+    if (!field) return
+    const current = typeof account.options?.speaks === 'string' ? account.options.speaks : field.defaultValue
+    const picked = await choose({
+      title: t('accounts.protocolTitle'),
+      description: account.name,
+      options: field.values.map((value) => ({
+        value,
+        label: t(`signIn.protocols.${value}`),
+        icon: 'sliders',
+        chosen: value === current,
+      })),
+    })
+    if (!picked || picked === current) return
+    if (await change(account, { options: { ...(account.options ?? {}), speaks: picked } })) {
+      toastDone(t('accounts.protocolChanged'))
+    }
+  }
+
   async function makeDefault(account: Account) {
     if (await attempt(api.makeDefault(account.id), t('common.failed'))) {
       toastDone(t('accounts.madeDefault', { tool: providerName(account.provider), name: account.name }))
@@ -197,6 +219,7 @@ export function useAccountActions() {
     removeTag,
     setExpiry,
     setNote,
+    setProtocol,
     makeDefault,
     togglePaused,
     pause,

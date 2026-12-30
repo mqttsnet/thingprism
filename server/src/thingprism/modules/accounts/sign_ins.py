@@ -180,7 +180,7 @@ def _account(
     if data.method == LoginMethod.EXISTING:
         _only_one_uses_the_original(session, ctx, found, device_id, row)
     if row is None:
-        return service.add(
+        created = service.add(
             session,
             ctx,
             found,
@@ -192,10 +192,15 @@ def _account(
             draft=True,
             belongs_to=belongs_to,
         )
+        if data.options:
+            created.options = service.checked_options(found, data.options)
+        return created
     if row.device_id is not None and row.device_id != device_id:
         service.note_environment([row], "env_device_changed")
     row.device_id = device_id
     row.login_method = data.method.value
+    if data.options:
+        row.options = service.checked_options(found, data.options)
     return row
 
 
@@ -374,6 +379,7 @@ def add_key(
             pool_id=data.pool_id,
             api_key=data.api_key,
             base_url=data.base_url,
+            options=data.options,
         ),
         box,
         outbound=outbound,

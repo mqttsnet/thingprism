@@ -244,6 +244,11 @@
             "title": "Note",
             "type": "string"
           },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -12419,6 +12424,11 @@
             "maxLength": 80,
             "title": "Name",
             "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
           },
           "place": {
             "anyOf": [
