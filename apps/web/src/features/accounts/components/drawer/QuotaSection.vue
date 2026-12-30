@@ -9,7 +9,7 @@ import { sinceText, untilText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account } from '../../api'
-import { extraText, isQuotaHint, metered, resetText, windowLabel } from '../../quota'
+import { expectedRemaining, extraText, isQuotaHint, isStaleQuota, metered, paceOf, paceText, resetText, windowLabel } from '../../quota'
 import { meterColor, tableWindows, type StateContext } from '../../state'
 import { isAdded } from '../../vendors'
 
@@ -19,6 +19,7 @@ const windows = computed(() => tableWindows(props.account))
 const byUse = computed(() => metered(props.account))
 const today = useTokensToday(byUse)
 const extra = computed(() => extraText(props.account))
+const stale = computed(() => isStaleQuota(props.account.quota))
 </script>
 
 <template>
@@ -39,8 +40,16 @@ const extra = computed(() => extraText(props.account))
           :value="window.remaining"
           :label="windowLabel(account.provider, window, 'long')"
           :color="meterColor(account, window.remaining ?? null, context.lowPercent)"
+          :marker="expectedRemaining(window, context.now)"
+          :stale="stale"
         />
-        <span class="tp-sub">{{ resetText(window, context.now) }}</span>
+        <span class="tp-sub tp-number">
+          {{ resetText(window, context.now) }}
+          <template v-if="paceText(window, context.now)">
+            <template v-if="resetText(window, context.now)"> · </template>
+            <span :class="{ 'tp-warn': paceOf(window, context.now)?.kind === 'fast' }">{{ paceText(window, context.now) }}</span>
+          </template>
+        </span>
       </div>
     </div>
     <div v-else-if="byUse" class="windows single" :title="t('quota.meteredHint')">

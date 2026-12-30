@@ -306,6 +306,8 @@ export default defineMessages({
       meteredHint: 'API Key 没有固定额度，用多少算多少。这里是今天用的 Tokens',
       resets: '{when}重置',
       extra: '额外 {amount}',
+      staleHint: '上次读取已陈旧',
+      pace: { fast: '消耗偏快', steady: '节奏平稳', reserve: '余量充裕' },
     },
   },
   en: {
@@ -613,6 +615,8 @@ export default defineMessages({
       meteredHint: 'An API key has no quota, it counts what is used. These are the tokens of today',
       resets: 'resets {when}',
       extra: '{amount} extra',
+      staleHint: 'Last reading is stale',
+      pace: { fast: 'Burning fast', steady: 'On pace', reserve: 'Ahead of pace' },
     },
   },
 })

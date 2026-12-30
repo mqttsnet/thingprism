@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
-import { mainWindows, metered, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
+import { expectedRemaining, isStaleQuota, mainWindows, metered, paceText, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
 import { useProxies } from '@/features/proxies/api'
@@ -105,9 +105,16 @@ function signInAgain() {
     </span>
     <span v-if="byUse && account" class="by-use fades" :title="t('quota.meteredHint')"><span class="tp-sub">{{ t('quota.meteredToday') }}</span><b class="tp-number">{{ formatTokens(today(account) ?? 0) }}</b></span>
     <span v-else class="windows fades">
-      <span v-for="window in windows" :key="window.kind" class="window">
+      <span v-for="window in windows" :key="window.kind" class="window" :title="[resetText(window, now), paceText(window, now)].filter(Boolean).join(' · ') || undefined">
         <span class="tp-sub">{{ windowLabel(login?.provider ?? '', window) }}</span>
-        <Meter :value="window.remaining" :label="windowLabel(login?.provider ?? '', window, 'long')" :color="hex(account?.color)" :height="5" />
+        <Meter
+          :value="window.remaining"
+          :label="windowLabel(login?.provider ?? '', window, 'long')"
+          :color="hex(account?.color)"
+          :marker="expectedRemaining(window, now)"
+          :stale="isStaleQuota(login?.quota)"
+          :height="5"
+        />
         <b class="tp-number">{{ windowValue(window) }}</b>
       </span>
     </span>
