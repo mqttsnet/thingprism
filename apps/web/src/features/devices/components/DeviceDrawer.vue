@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useVendors } from '@/features/accounts/vendors'
 import ToolSection from '@/features/customTools/components/ToolSection.vue'
+import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import DeviceWindows from '@/features/terminal/components/DeviceWindows.vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -84,6 +85,7 @@ async function disconnect() {
         </dl>
       </DrawerSection>
       <ToolSection v-if="mine && !device.container" :key="device.id" :device-id="device.id" />
+      <TraceMiniList :ref-id="device.id" area="device" />
       <div v-if="manageable" class="foot">
         <UiButton v-if="device.online" icon="radar" @click="actions.scan(device)">{{ t('devices.scan') }}</UiButton>
         <UiButton v-if="mine && !device.is_this" icon="trash" @click="disconnect">{{ t('devices.disconnect') }}</UiButton>

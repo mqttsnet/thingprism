@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
+import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { countryName } from '@/shared/icons/flags'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
@@ -104,6 +105,7 @@ async function remove() {
           />
         </SettingRow>
       </DrawerSection>
+      <TraceMiniList :ref-id="proxy.id" area="proxy" :now="now" />
       <div v-if="canEdit" class="foot">
         <UiButton icon="radar" @click="actions.check(proxy)">{{ t('proxies.checkAgain') }}</UiButton>
         <UiButton icon="trash" @click="remove">{{ t('common.remove') }}</UiButton>

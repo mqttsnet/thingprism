@@ -16,22 +16,31 @@ export interface LogFilter {
   /** Only what is about this account, window, proxy… */
   ref?: string
   q?: string
+  limit?: number
 }
 
 /** New lines appear by themselves unless the reader paused them. */
 const LIVE_MS = 3_000
 const LIMIT = 200
 
-export function useLogs(filter: Readonly<Ref<LogFilter>>, live: Readonly<Ref<boolean>>) {
+export function useLogs(
+  filter: Readonly<Ref<LogFilter>>,
+  live: Readonly<Ref<boolean>>,
+  enabled?: Readonly<Ref<boolean>>,
+) {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['logs', workspaceId, filter],
     queryFn: () =>
       unwrap(
         api.GET('/api/workspaces/{workspace_id}/logs', {
-          params: { ...inWorkspace(workspaceId.value), query: { ...filter.value, limit: LIMIT } },
+          params: {
+            ...inWorkspace(workspaceId.value),
+            query: { ...filter.value, limit: filter.value.limit ?? LIMIT },
+          },
         }),
       ),
+    enabled,
     // Filtering keeps what is there until the answer comes.
     placeholderData: keepPreviousData,
     refetchInterval: () => (live.value ? LIVE_MS : false),

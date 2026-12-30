@@ -75,3 +75,15 @@ export const AREAS: Partial<Record<Area, { icon: string; label: string }>> = {
   device: { icon: 'pc', label: 'nav.devices' },
 }
 export const areaOf = (area: Area) => AREAS[area] ?? { icon: 'server', label: 'logs.system' }
+
+const LEVELS: readonly Level[] = ['info', 'warn', 'error']
+
+/** Validate a URL query value for `level`, falling back to `info`. */
+export function normalizeLevel(value: string | null | undefined): Level {
+  return value && (LEVELS as readonly string[]).includes(value) ? (value as Level) : 'info'
+}
+
+/** Validate a URL query value for `area`, falling back to empty (all areas). */
+export function normalizeArea(value: string | null | undefined): Area | '' {
+  return value && value in AREAS ? (value as Area) : ''
+}

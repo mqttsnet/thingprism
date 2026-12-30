@@ -6,6 +6,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useAccountActions } from '@/features/accounts/useAccountActions'
 import { useLaunch } from '@/features/instances/useLaunch'
+import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
@@ -80,6 +81,7 @@ async function refresh() {
     <DrawerSection :title="t('pools.strategy')"><StrategyPicker v-model="strategy" :disabled="!canEdit" /></DrawerSection>
     <DrawerSection :title="t('pools.rules.title')"><PoolRules :pool="pool" :editable="canEdit" /></DrawerSection>
     <DrawerSection :title="t('pools.history')"><PoolHistory :pool="pool" :now="now" :editable="canEdit" /></DrawerSection>
+    <TraceMiniList :ref-id="pool.id" area="pool" :now="now" />
     <MembersSheet v-model:open="adding" :pool="pool" />
   </div>
 </template>
