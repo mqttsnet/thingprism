@@ -103,6 +103,28 @@ export function useAccountActions() {
     return tag ? !!(await changeMany(list, 'add_tag', tag)) : false
   }
 
+  async function removeTag(list: readonly Account[]): Promise<boolean> {
+    const counts = new Map<string, number>()
+    for (const a of list) for (const tag of a.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    if (!counts.size) return false
+    const options: Option[] = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({ value: tag, label: tag, icon: 'tag', hint: t('accounts.accountsCount', { count }) }))
+    const picked = await choose({ title: t('accounts.removeTagTitle'), description: about(list), options })
+    return picked ? !!(await changeMany(list, 'remove_tag', picked)) : false
+  }
+
+  async function setExpiry(account: Account) {
+    const text = await askText({
+      title: t('accounts.expiryTitle'),
+      description: t('accounts.expiryHint'),
+      value: account.expires_on ?? '',
+      placeholder: 'YYYY-MM-DD',
+      check: (value) => (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value) ? null : t('accounts.expiryWrong')),
+    })
+    if (text !== null) await change(account, { expires_on: text || null })
+  }
+
   async function setNote(account: Account) {
     const note = await askText({
       title: t('accounts.noteTitle'),
@@ -166,5 +188,22 @@ export function useAccountActions() {
     })
   }
 
-  return { change, setPool, setProxy, setTags, addTag, setNote, makeDefault, togglePaused, pause, resume, wake, wakeOne, refresh, remove }
+  return {
+    change,
+    setPool,
+    setProxy,
+    setTags,
+    addTag,
+    removeTag,
+    setExpiry,
+    setNote,
+    makeDefault,
+    togglePaused,
+    pause,
+    resume,
+    wake,
+    wakeOne,
+    refresh,
+    remove,
+  }
 }

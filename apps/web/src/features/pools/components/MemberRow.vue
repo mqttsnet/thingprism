@@ -49,6 +49,8 @@ const facts = computed(() =>
     props.member.used_by.length ? t('pools.usedBy', { names: listText(props.member.used_by) }) : '',
     signedOut.value ? '' : resetText(windows.value.find((w) => w.resets_at), props.now),
     props.member.limit_five_hour === null ? '' : t('pools.ownLimit', { percent: props.member.limit_five_hour }),
+    (props.member.weight ?? 1) > 1 ? t('pools.ownWeight', { weight: props.member.weight }) : '',
+    props.member.max_concurrency ? t('pools.ownConcurrency', { limit: props.member.max_concurrency }) : '',
   ]
     .filter(Boolean)
     .join(' · '),
@@ -68,6 +70,8 @@ const menu = computed<MenuAction[]>(() => {
       run: () => void actions.changeMember(pool, member, { backup: !member.backup }),
     },
     { key: 'limit', icon: 'sliders', label: t('pools.action.limit'), run: () => void actions.setLimit(pool, member, props.account?.name ?? '') },
+    { key: 'weight', icon: 'order', label: t('pools.action.weight'), run: () => void actions.setWeight(pool, member, props.account?.name ?? '') },
+    { key: 'concurrency', icon: 'gate', label: t('pools.action.concurrency'), run: () => void actions.setConcurrency(pool, member, props.account?.name ?? '') },
     {
       key: 'pause',
       icon: member.paused ? 'play' : 'pause',

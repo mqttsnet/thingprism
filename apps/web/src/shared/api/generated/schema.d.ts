@@ -7417,7 +7417,7 @@ export interface components {
             /** Sticky */
             sticky?: boolean | null;
             /** Strategy */
-            strategy?: ("most" | "reset" | "order" | "turn") | null;
+            strategy?: ("most" | "reset" | "order" | "turn" | "weighted") | null;
             /**
              * Use
              * @default launch
@@ -7476,6 +7476,8 @@ export interface components {
             backup: boolean;
             /** Limit Five Hour */
             limit_five_hour: number | null;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
             /** Paused */
             paused: boolean;
             /** Position */
@@ -7490,6 +7492,11 @@ export interface components {
             state: "using" | "next" | "idle" | "skipped";
             /** Used By */
             used_by: string[];
+            /**
+             * Weight
+             * @default 1
+             */
+            weight: number;
         };
         /** PoolMemberIn */
         PoolMemberIn: {
@@ -7505,11 +7512,18 @@ export interface components {
             backup: boolean;
             /** Limit Five Hour */
             limit_five_hour?: number | null;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
             /**
              * Paused
              * @default false
              */
             paused: boolean;
+            /**
+             * Weight
+             * @default 1
+             */
+            weight: number;
         };
         /** PoolOut */
         PoolOut: {
@@ -7552,7 +7566,7 @@ export interface components {
              * Strategy
              * @enum {string}
              */
-            strategy: "most" | "reset" | "order" | "turn";
+            strategy: "most" | "reset" | "order" | "turn" | "weighted";
             suggestion: components["schemas"]["PoolSuggestionOut"] | null;
             /**
              * Use
@@ -7581,7 +7595,7 @@ export interface components {
             /** Sticky */
             sticky?: boolean | null;
             /** Strategy */
-            strategy?: ("most" | "reset" | "order" | "turn") | null;
+            strategy?: ("most" | "reset" | "order" | "turn" | "weighted") | null;
             /** When Empty */
             when_empty?: ("wait" | "stop") | null;
         };

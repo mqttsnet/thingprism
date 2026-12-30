@@ -89,6 +89,15 @@ class Requests:
         with self._lock:
             return sum(one.caller.user_id == user_id for one in self._all)
 
+    def busy_accounts(self, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """Active in-flight request count per account in a workspace."""
+        counts: dict[uuid.UUID, int] = {}
+        with self._lock:
+            for one in self._all:
+                if one.caller.workspace_id == workspace_id and one.account_id is not None:
+                    counts[one.account_id] = counts.get(one.account_id, 0) + 1
+        return counts
+
     def now(self, workspace_id: uuid.UUID) -> list[Now]:
         """What runs in a workspace at this moment, oldest first."""
         with self._lock:

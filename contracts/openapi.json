@@ -8537,7 +8537,8 @@
                   "most",
                   "reset",
                   "order",
-                  "turn"
+                  "turn",
+                  "weighted"
                 ],
                 "type": "string"
               },
@@ -8732,6 +8733,17 @@
             ],
             "title": "Limit Five Hour"
           },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
           "paused": {
             "title": "Paused",
             "type": "boolean"
@@ -8777,6 +8789,11 @@
             },
             "title": "Used By",
             "type": "array"
+          },
+          "weight": {
+            "default": 1,
+            "title": "Weight",
+            "type": "integer"
           }
         },
         "required": [
@@ -8818,10 +8835,30 @@
             ],
             "title": "Limit Five Hour"
           },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
           "paused": {
             "default": false,
             "title": "Paused",
             "type": "boolean"
+          },
+          "weight": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
           }
         },
         "required": [
@@ -8961,7 +8998,8 @@
               "most",
               "reset",
               "order",
-              "turn"
+              "turn",
+              "weighted"
             ],
             "title": "Strategy",
             "type": "string"
@@ -9092,7 +9130,8 @@
                   "most",
                   "reset",
                   "order",
-                  "turn"
+                  "turn",
+                  "weighted"
                 ],
                 "type": "string"
               },

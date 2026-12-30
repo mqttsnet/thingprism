@@ -21,6 +21,7 @@ const { mayPool } = useAccountRights()
 
 const hasPaused = computed(() => props.accounts.some((a) => a.status === 'paused'))
 const hasActive = computed(() => props.accounts.some((a) => a.status !== 'paused'))
+const hasTags = computed(() => props.accounts.some((a) => a.tags.length > 0))
 const hasCooling = computed(() => {
   const nowMs = Date.now()
   return props.accounts.some(
@@ -32,6 +33,7 @@ const buttons = computed(() => [
   ...(mayPool.value ? [{ icon: 'pool', label: 'accounts.action.pool', run: actions.setPool }] : []),
   { icon: 'globe', label: 'accounts.action.proxy', run: actions.setProxy },
   { icon: 'tag', label: 'accounts.addTag', run: actions.addTag },
+  ...(hasTags.value ? [{ icon: 'x', label: 'accounts.removeTag', run: actions.removeTag }] : []),
   { icon: 'refresh', label: 'common.refresh', run: actions.refresh },
   ...(hasCooling.value ? [{ icon: 'play', label: 'accounts.action.wake', run: actions.wake }] : []),
   ...(hasPaused.value ? [{ icon: 'play', label: 'accounts.action.resume', run: actions.resume }] : []),

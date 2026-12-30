@@ -167,6 +167,8 @@ def _out(
                 backup=m.backup,
                 paused=m.paused,
                 limit_five_hour=m.limit_five_hour,
+                weight=m.weight,
+                max_concurrency=m.max_concurrency,
                 remaining=policy.remaining(m, now),
                 state=told[m.account_id].state,
                 reason=told[m.account_id].reason,
@@ -284,9 +286,15 @@ def set_members(
     for account_id in before.keys() - wanted:
         _take_out(session, pool, before[account_id])
     for position, m in enumerate(data):
+        existed = m.account_id in before
         row = before.get(m.account_id) or _put(session, ctx, pool, m.account_id)
         row.position, row.backup, row.paused = position, m.backup, m.paused
         row.limit_five_hour = m.limit_five_hour
+        row.weight = m.weight
+        row.max_concurrency = m.max_concurrency
+        if not existed and before:
+            base_ratio = min(r.pick_count / max(1, r.weight) for r in before.values())
+            row.pick_count = round(base_ratio * max(1, row.weight))
     session.flush()
     _audit(session, ctx, "pool.members_changed", pool, {"accounts": len(data)})
     return pool_out(session, ctx, pool.id)

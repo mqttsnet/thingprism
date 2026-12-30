@@ -54,6 +54,12 @@ class PoolMemberRow(Base):
     backup: Mapped[bool] = mapped_column(default=False)
     paused: Mapped[bool] = mapped_column(default=False)
     limit_five_hour: Mapped[int | None]
+    weight: Mapped[int] = mapped_column(default=1)
+    """Relative share for weighted scheduling (1–10); bigger accounts take proportionally more load."""
+    max_concurrency: Mapped[int | None] = mapped_column(default=None)
+    """Optional cap on simultaneous requests/windows on this member; excess spills over to another."""
+    pick_count: Mapped[int] = mapped_column(default=0)
+    """Running pick counter used by weighted scheduling so ratios stay smooth across requests."""
     last_picked_at: Mapped[datetime | None]
     """For taking turns: the account that has waited longest goes next."""
     left_at: Mapped[datetime | None]

@@ -30,9 +30,11 @@ async function setColor(next: string) {
   if (next !== props.account.color && !(await actions.change(props.account, { color: next }))) color.value = props.account.color
 }
 
-const plan = computed(() => {
-  const days = daysLeft(props.account.expires_on, props.now)
-  return [props.account.plan, days !== null && expiryText(days)].filter(Boolean).join(' · ')
+const SOON_DAYS = 7
+const expiryDays = computed(() => daysLeft(props.account.expires_on, props.now))
+const expiryLabel = computed(() => {
+  if (!props.account.expires_on) return t('accounts.drawer.noExpiry')
+  return expiryDays.value !== null ? `${props.account.expires_on} · ${expiryText(expiryDays.value)}` : props.account.expires_on
 })
 </script>
 
@@ -47,7 +49,11 @@ const plan = computed(() => {
         {{ accountHint(account, preferences.hideEmails) }}
       </KeyValue>
       <KeyValue v-if="account.base_url" :name="t('accounts.drawer.address')">{{ account.base_url }}</KeyValue>
-      <KeyValue v-if="plan" :name="t('accounts.drawer.plan')">{{ plan }}</KeyValue>
+      <KeyValue v-if="account.plan" :name="t('accounts.drawer.plan')">{{ account.plan }}</KeyValue>
+      <KeyValue v-if="editable || account.expires_on" :name="t('accounts.drawer.expiresOn')">
+        <span :class="{ 'tp-warn': (expiryDays ?? Infinity) <= SOON_DAYS }">{{ expiryLabel }}</span>
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setExpiry(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
       <KeyValue :name="t('accounts.drawer.tags')">
         {{ listText(account.tags) || t('common.none') }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setTags(account)">{{ t('common.change') }}</UiButton></template>

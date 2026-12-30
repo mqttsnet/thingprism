@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { baseAddress, CLIENTS, freeName, limitFromText, limitToText, mcpAddress, modelAddress } from './clients'
+import { baseAddress, CLIENTS, curlSnippet, freeName, limitFromText, limitToText, mcpAddress, modelAddress } from './clients'
 
 const addresses = { local: 'http://127.0.0.1:8736', lan: 'http://192.0.2.20:8736', server: null }
 
@@ -38,5 +38,15 @@ describe('applications', () => {
     expect(limitFromText('-3')).toBeUndefined()
     expect(limitToText(20_000_000)).toBe('20')
     expect(limitToText(null)).toBe('')
+  })
+
+  it('builds a ready-to-run curl snippet for models or chat completions', () => {
+    const modelsCmd = curlSnippet('http://127.0.0.1:8736/v1', 'tpg_123')
+    expect(modelsCmd).toContain('http://127.0.0.1:8736/v1/models')
+    expect(modelsCmd).toContain('Authorization: Bearer tpg_123')
+
+    const chatCmd = curlSnippet('http://127.0.0.1:8736/v1', 'tpg_123', 'my-model')
+    expect(chatCmd).toContain('http://127.0.0.1:8736/v1/chat/completions')
+    expect(chatCmd).toContain('"model":"my-model"')
   })
 })

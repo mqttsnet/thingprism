@@ -393,6 +393,12 @@
     "params": [],
     "text": "这台电脑上的 ThingPrism 比服务器旧，请先更新它"
   },
+  "concurrency_full": {
+    "params": [
+      "limit"
+    ],
+    "text": "并发已满（{limit}）"
+  },
   "conversation.move": {
     "params": [
       "to",
@@ -3850,6 +3856,10 @@
   "web.shell": {
     "params": [],
     "text": "软件里的页面没有打开"
+  },
+  "weighted_share": {
+    "params": [],
+    "text": "按权重分配"
   },
   "window.close": {
     "params": [],
