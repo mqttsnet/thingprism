@@ -12,6 +12,7 @@ export type GatewayModelTestOut = Schemas['GatewayModelTestOut']
 export type GatewayRequest = Schemas['GatewayRequestOut']
 export type GatewayRequestStats = Schemas['GatewayRequestStats']
 export type GatewayRequestStatusFilter = 'all' | 'ok' | 'error' | 'fallback'
+export type GatewayRequestOriginFilter = 'all' | 'local' | 'lan' | 'remote'
 export type Scope = Gateway['scope']
 
 export function useGateway(enabled: MaybeRefOrGetter<boolean> = true) {
@@ -46,6 +47,7 @@ export function useGatewayModels() {
 export interface RequestFilters {
   appId?: string | null
   status?: GatewayRequestStatusFilter
+  origin?: GatewayRequestOriginFilter
   model?: string
   limit?: number
 }
@@ -60,6 +62,7 @@ export function useGatewayRequests(filters: MaybeRefOrGetter<RequestFilters> = {
       const query: Record<string, string | number> = {}
       if (f.appId) query.app_id = f.appId
       if (f.status && f.status !== 'all') query.status = f.status
+      if (f.origin && f.origin !== 'all') query.origin = f.origin
       if (f.model?.trim()) query.model = f.model.trim()
       if (f.limit) query.limit = f.limit
       return unwrap(
@@ -77,6 +80,7 @@ export function gatewayRequestsExportUrl(workspaceId: string, filters: RequestFi
   const params = new URLSearchParams()
   if (filters.appId) params.set('app_id', filters.appId)
   if (filters.status && filters.status !== 'all') params.set('status', filters.status)
+  if (filters.origin && filters.origin !== 'all') params.set('origin', filters.origin)
   if (filters.model?.trim()) params.set('model', filters.model.trim())
   const qs = params.toString()
   return `/api/workspaces/${workspaceId}/gateway/requests/export${qs ? `?${qs}` : ''}`

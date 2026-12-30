@@ -27,6 +27,8 @@ from .callers import Caller
 from .models import GatewayApp, GatewayRequest
 from .reasons import reason
 from .schemas import (
+    GatewayClientOrigin,
+    GatewayRequestOriginFilter,
     GatewayRequestOut,
     GatewayRequestStats,
     GatewayRequestStatusFilter,
@@ -115,6 +117,8 @@ def write(session: Session, story: Story) -> None:
             first_output_ms=outcome.first_output_ms if outcome is not None else None,
             duration_ms=duration_ms,
             trace_id=trace_id,
+            client_ip=story.caller.client_ip[:64] if story.caller.client_ip else None,
+            client_scope=story.caller.client_scope,
         )
     )
     apps.count(session, story.caller.app_id, tokens.total if tokens is not None else 0, now)
@@ -181,6 +185,7 @@ def list_requests(
     app_id: uuid.UUID | None,
     status_filter: GatewayRequestStatusFilter = "all",
     model: str | None = None,
+    origin: GatewayRequestOriginFilter = "all",
 ) -> list[GatewayRequestOut]:
     query = select(GatewayRequest).where(GatewayRequest.workspace_id == ctx.workspace_id)
     if not apps.manages(ctx):
@@ -191,6 +196,8 @@ def list_requests(
         query = query.where(GatewayRequest.app_id == app_id)
     if model and (needle := model.strip()):
         query = query.where(GatewayRequest.model.ilike(f"%{needle}%"))
+    if origin != "all":
+        query = query.where(GatewayRequest.client_scope == origin)
     if status_filter == "ok":
         query = query.where(GatewayRequest.status < 400)
     elif status_filter == "error":
@@ -239,6 +246,16 @@ def stats(
     )
 
 
+def _origin_scope(raw: str | None) -> GatewayClientOrigin | None:
+    if raw == "local":
+        return "local"
+    if raw == "lan":
+        return "lan"
+    if raw == "remote":
+        return "remote"
+    return None
+
+
 def _out(row: GatewayRequest) -> GatewayRequestOut:
     return GatewayRequestOut(
         id=row.id,
@@ -253,6 +270,8 @@ def _out(row: GatewayRequest) -> GatewayRequestOut:
         duration_ms=row.duration_ms,
         first_output_ms=row.first_output_ms,
         trace_id=row.trace_id,
+        client_ip=row.client_ip,
+        client_scope=_origin_scope(row.client_scope),
     )
 
 
@@ -275,6 +294,7 @@ def export_csv(
     app_id: uuid.UUID | None = None,
     status_filter: GatewayRequestStatusFilter = "all",
     model: str | None = None,
+    origin: GatewayRequestOriginFilter = "all",
     limit: int = 2000,
 ) -> str:
     """Export filtered gateway request metadata (never conversation contents) as UTF-8 CSV."""
@@ -286,6 +306,7 @@ def export_csv(
         app_id=app_id,
         status_filter=status_filter,
         model=model,
+        origin=origin,
     )
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -304,6 +325,8 @@ def export_csv(
             "output_tokens",
             "total_tokens",
             "note",
+            "client_scope",
+            "client_ip",
         ]
     )
     for item in rows:
@@ -323,6 +346,8 @@ def export_csv(
                 "" if item.tokens is None else item.tokens.output,
                 "" if item.tokens is None else item.tokens.total,
                 item.note.code if item.note else "",
+                item.client_scope or "",
+                item.client_ip or "",
             ]
         )
     return buf.getvalue()

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 from thingprism.core.schemas import Reason
 
+from .schemas import GatewayClientOrigin
+
 
 @dataclass(frozen=True, slots=True)
 class Caller:
@@ -22,6 +24,8 @@ class Caller:
     by_admin: bool = True
     rpm_limit: int | None = None
     """Optional per-app requests-per-minute cap."""
+    client_ip: str | None = None
+    client_scope: GatewayClientOrigin | None = None
 
 
 class Refused(Exception):

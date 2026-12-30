@@ -31,47 +31,67 @@ const back = computed(() => {
   const { earliest_return_at: at, earliest_return_account_id: id } = props.pool
   return at ? t('pools.back', { when: untilText(at, props.now), name: nameOf(id) }) : ''
 })
+const readyMain = computed(() => props.pool.members.filter((m) => !m.backup && m.state !== 'skipped').length)
+const readyBackup = computed(() => props.pool.members.filter((m) => m.backup && m.state !== 'skipped').length)
+const skippedCount = computed(() => props.pool.members.filter((m) => m.state === 'skipped').length)
 </script>
 
 <template>
-  <div class="summary">
-    <p class="number">
-      <template v-if="byUse">{{ formatTokens(used) }}</template>
-      <template v-else-if="pool.remaining !== null">{{ pool.remaining }}<small>%</small></template>
-      <template v-else>{{ t('common.unknown') }}</template>
+  <section class="summary-card">
+    <div class="summary">
+      <p class="number">
+        <template v-if="byUse">{{ formatTokens(used) }}</template>
+        <template v-else-if="pool.remaining !== null">{{ pool.remaining }}<small>%</small></template>
+        <template v-else>{{ t('common.unknown') }}</template>
+      </p>
+      <p class="tp-sub words">
+        {{ t(byUse ? 'quota.meteredToday' : 'pools.together') }} ·
+        <template v-if="next">
+          {{ t(pool.use === 'gateway' ? 'pools.usesNow' : 'pools.usesNext') }}
+          <b class="tp-strong">{{ next }}</b>
+          <template v-if="why"> · {{ why }}</template>
+        </template>
+        <template v-else>{{ reasonText(pool.next_reason) || t('pools.nobody') }}<template v-if="back"> · {{ back }}</template></template>
+      </p>
+      <div v-if="pool.members.length" class="pills">
+        <span v-if="readyMain" class="pill pill-ok">{{ t('pools.pillReady', { count: readyMain }) }}</span>
+        <span v-if="readyBackup" class="pill pill-backup">{{ t('pools.pillBackup', { count: readyBackup }) }}</span>
+        <span v-if="skippedCount" class="pill pill-warn">{{ t('pools.pillSkipped', { count: skippedCount }) }}</span>
+      </div>
+      <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
+    </div>
+    <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
+      {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
     </p>
-    <p class="tp-sub words">
-      {{ t(byUse ? 'quota.meteredToday' : 'pools.together') }} ·
-      <template v-if="next">
-        {{ t(pool.use === 'gateway' ? 'pools.usesNow' : 'pools.usesNext') }}
-        <b class="tp-strong">{{ next }}</b>
-        <template v-if="why"> · {{ why }}</template>
-      </template>
-      <template v-else>{{ reasonText(pool.next_reason) || t('pools.nobody') }}<template v-if="back"> · {{ back }}</template></template>
-    </p>
-    <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
-  </div>
-  <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
-    {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
-  </p>
-  <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
+    <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
+  </section>
 </template>
 
 <style scoped>
+.summary-card {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--tp-border);
+  border-radius: var(--tp-radius-card);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-raised-shadow);
+}
+
 .summary {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 4px 14px;
-  margin: 10px 0 12px;
+  gap: 6px 14px;
 }
 
 .other {
-  margin: -6px 0 12px;
+  margin: -4px 0 0;
 }
 
 .number {
-  font-size: 42px;
+  font-size: 40px;
   font-weight: 660;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
@@ -88,5 +108,34 @@ small {
 .words {
   flex: 1;
   min-width: 200px;
+}
+
+.pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.pill-ok {
+  background: color-mix(in srgb, var(--tp-success) 13%, transparent);
+  color: var(--tp-success);
+}
+
+.pill-backup {
+  background: color-mix(in srgb, var(--tp-secondary) 13%, transparent);
+  color: var(--tp-secondary);
+}
+
+.pill-warn {
+  background: color-mix(in srgb, var(--tp-warning) 16%, transparent);
+  color: var(--tp-warning);
 }
 </style>

@@ -35,6 +35,7 @@ from .schemas import (
     GatewayModelTestOut,
     GatewayModelUpdate,
     GatewayOut,
+    GatewayRequestOriginFilter,
     GatewayRequestOut,
     GatewayRequestStats,
     GatewayRequestStatusFilter,
@@ -169,11 +170,19 @@ def list_requests(
     app_id: uuid.UUID | None = None,
     status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
     model: Annotated[str | None, Query(max_length=200)] = None,
+    origin: GatewayRequestOriginFilter = "all",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[GatewayRequestOut]:
     """The latest requests, newest first. What was asked and answered is not kept."""
     return records.list_requests(
-        session, ctx, before=before, limit=limit, app_id=app_id, status_filter=status_filter, model=model
+        session,
+        ctx,
+        before=before,
+        limit=limit,
+        app_id=app_id,
+        status_filter=status_filter,
+        model=model,
+        origin=origin,
     )
 
 
@@ -200,12 +209,19 @@ def export_requests(
     app_id: uuid.UUID | None = None,
     status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
     model: Annotated[str | None, Query(max_length=200)] = None,
+    origin: GatewayRequestOriginFilter = "all",
     limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
 ) -> Response:
     """Export filtered gateway request metadata as CSV (never conversation contents)."""
     return Response(
         records.export_csv(
-            session, ctx, app_id=app_id, status_filter=status_filter, model=model, limit=limit
+            session,
+            ctx,
+            app_id=app_id,
+            status_filter=status_filter,
+            model=model,
+            origin=origin,
+            limit=limit,
         ),
         media_type="text/csv; charset=utf-8",
         headers={

@@ -156,6 +156,8 @@ class GatewayRouteStep(BaseModel):
 
 
 GatewayRequestStatusFilter = Literal["all", "ok", "error", "fallback"]
+GatewayClientOrigin = Literal["local", "lan", "remote"]
+GatewayRequestOriginFilter = Literal["all", "local", "lan", "remote"]
 
 
 class GatewayRequestStats(BaseModel):
@@ -186,3 +188,5 @@ class GatewayRequestOut(BaseModel):
     duration_ms: int | None
     first_output_ms: int | None
     trace_id: str | None
+    client_ip: str | None = None
+    client_scope: GatewayClientOrigin | None = None

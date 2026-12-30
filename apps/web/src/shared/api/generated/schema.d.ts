@@ -6236,6 +6236,10 @@ export interface components {
              * Format: date-time
              */
             at: string;
+            /** Client Ip */
+            client_ip?: string | null;
+            /** Client Scope */
+            client_scope?: ("local" | "lan" | "remote") | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** First Output Ms */
@@ -25484,6 +25488,7 @@ export interface operations {
                 app_id?: string | null;
                 status?: "all" | "ok" | "error" | "fallback";
                 model?: string | null;
+                origin?: "all" | "local" | "lan" | "remote";
                 limit?: number;
             };
             header?: never;
@@ -25592,6 +25597,7 @@ export interface operations {
                 app_id?: string | null;
                 status?: "all" | "ok" | "error" | "fallback";
                 model?: string | null;
+                origin?: "all" | "local" | "lan" | "remote";
                 limit?: number;
             };
             header?: never;

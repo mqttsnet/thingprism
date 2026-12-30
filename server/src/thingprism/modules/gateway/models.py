@@ -129,3 +129,6 @@ class GatewayRequest(Base):
     first_output_ms: Mapped[int | None]
     duration_ms: Mapped[int | None]
     trace_id: Mapped[str | None] = mapped_column(String(64))
+    client_ip: Mapped[str | None] = mapped_column(String(64), default=None)
+    client_scope: Mapped[str | None] = mapped_column(String(16), default=None)
+    """``local``, ``lan`` or ``remote``."""

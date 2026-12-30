@@ -5,7 +5,6 @@ import secrets
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from fastapi import Request
 from sqlalchemy import Select, delete, select
@@ -27,6 +26,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from .callers import Caller, Refused
 from .models import GatewayApp, GatewaySettings
+from .origin import classify_origin, docker_host
 from .reasons import reason
 from .running import REQUESTS
 from .schemas import GatewayAppCreated, GatewayAppIn, GatewayAppOut, GatewayAppUpdate, GatewayScope
@@ -70,6 +70,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         raise Refused(reason("gateway_person_disabled"), 403)
     if pool_gone(row):
         raise Refused(reason("gateway_pool_gone"), 403)
+    origin_ip, origin_scope = classify_origin(client_ip)
     return Caller(
         app_id=row.id,
         workspace_id=row.workspace_id,
@@ -81,6 +82,8 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         user_id=row.created_by,
         by_admin=_is_admin(session, row.workspace_id, row.created_by),
         rpm_limit=row.rpm_limit,
+        client_ip=origin_ip,
+        client_scope=origin_scope,
     )
 
 
@@ -114,21 +117,7 @@ def _from_inside(scope: str, client_ip: str | None) -> bool:
     except ValueError:
         # In-process clients have no address; a real connection always has one.
         return ip in ("", "testclient")
-    return loopback or ip == _docker_host() or (scope == "lan" and is_local(ip))
-
-
-def _docker_host() -> str | None:
-    """Inside a container, connections from the computer itself come from the network's gateway."""
-    if not Path("/.dockerenv").exists():
-        return None
-    try:
-        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
-            fields = line.split()
-            if fields[1] == "00000000":
-                return str(ipaddress.ip_address(int.from_bytes(bytes.fromhex(fields[2])[::-1], "big")))
-    except (OSError, ValueError, IndexError):
-        pass
-    return None
+    return loopback or ip == docker_host() or (scope == "lan" and is_local(ip))
 
 
 def _may_use(session: Session, caller: Caller, user_id: uuid.UUID) -> bool:

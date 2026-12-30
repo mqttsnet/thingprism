@@ -46,7 +46,7 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
-from . import quota
+from . import expiring, quota
 from . import watching as watching  # what open pages hear is said there
 from .arriving import (
     Brought,
@@ -757,7 +757,11 @@ def update(
     environments.change(session, row.workspace_id, row.identity_id, region_given)
     if row.proxy_id != proxy_before:
         note_environment(group, "env_proxy_changed")
-    row.updated_at = utcnow()
+    now = utcnow()
+    if given & {"expires_on", "paused"}:
+        for member in group if "paused" in given else (row,):
+            expiring.tell(session, now, member.id)
+    row.updated_at = now
     session.flush()
     changed = sorted(given - {"api_key", "paused"} | ({"api_key"} if data.api_key else set()))
     if changed:
@@ -887,6 +891,7 @@ def remove(session: Session, row: Account) -> None:
             None,
         )
     notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
+    expiring.clear(session, row.workspace_id, row.id)
     session.delete(row)
     session.flush()
     if not logins(session, row):

@@ -5085,6 +5085,33 @@
             "title": "At",
             "type": "string"
           },
+          "client_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Ip"
+          },
+          "client_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "local",
+                  "lan",
+                  "remote"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Scope"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -35526,6 +35553,22 @@
           },
           {
             "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "local",
+                "lan",
+                "remote"
+              ],
+              "title": "Origin",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -35712,6 +35755,22 @@
                 }
               ],
               "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "local",
+                "lan",
+                "remote"
+              ],
+              "title": "Origin",
+              "type": "string"
             }
           },
           {

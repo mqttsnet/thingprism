@@ -24,7 +24,7 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.web import Outbound
 from thingprism.modules.devices import service as devices
 
-from . import quota, service, sign_ins
+from . import expiring, quota, service, sign_ins
 from .models import Account, QuotaState
 from .schemas import AccountStatus
 
@@ -68,6 +68,7 @@ class AccountKeeper:
         """One round. Returns how many readings were asked for."""
         with self._factory.begin() as session:
             sign_ins.sweep(session, now)
+            expiring.tell(session, now)
             due = due_accounts(session, now, AT_ONCE)
             for row in due:
                 ask(session, row, self._box, now)

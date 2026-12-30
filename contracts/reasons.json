@@ -2148,6 +2148,31 @@
     "params": [],
     "text": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次"
   },
+  "note_account_expired": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」已过期"
+  },
+  "note_account_expires": {
+    "params": [
+      "days",
+      "name"
+    ],
+    "text": "账号「{name}」{days} 天后到期"
+  },
+  "note_account_expires_today": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」今天到期"
+  },
+  "note_account_expires_tomorrow": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」明天到期"
+  },
   "note_account_low": {
     "params": [
       "name"

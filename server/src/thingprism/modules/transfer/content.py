@@ -51,6 +51,8 @@ class Place(BaseModel):
     backup: bool = False
     paused: bool = False
     limit_five_hour: int | None = Field(default=None, ge=0, le=100)
+    weight: int = Field(default=1, ge=1, le=10)
+    max_concurrency: int | None = Field(default=None, ge=1, le=500)
 
 
 class SealedSignIn(BaseModel):

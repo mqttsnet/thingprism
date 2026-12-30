@@ -19,10 +19,12 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import {
   gatewayRequestsExportUrl,
+  useGateway,
   useGatewayApps,
   useGatewayRequests,
   useGatewayRequestStats,
   type GatewayRequest,
+  type GatewayRequestOriginFilter,
   type GatewayRequestStatusFilter,
 } from '../api'
 import RouteSteps from './RouteSteps.vue'
@@ -31,22 +33,25 @@ import RouteSteps from './RouteSteps.vue'
 defineProps<{ now: Date }>()
 
 const statusFilter = ref<GatewayRequestStatusFilter | null>('all')
+const originFilter = ref<GatewayRequestOriginFilter>('all')
 const appFilter = ref('')
 const modelQuery = ref('')
 const limit = ref(50)
 
-watch([statusFilter, appFilter, modelQuery], () => {
+watch([statusFilter, originFilter, appFilter, modelQuery], () => {
   limit.value = 50
 })
 
 const filters = computed(() => ({
   status: statusFilter.value ?? 'all',
+  origin: originFilter.value,
   appId: appFilter.value || null,
   model: modelQuery.value,
   limit: limit.value,
 }))
 
 const workspaceId = useWorkspaceId()
+const gateway = useGateway()
 const apps = useGatewayApps()
 const requests = useGatewayRequests(filters)
 const stats = useGatewayRequestStats(() => appFilter.value || null)
@@ -72,6 +77,27 @@ const appOptions = computed(() => [
   { value: '', label: t('gateway.filter.allApps') },
   ...(apps.data.value ?? []).map((a) => ({ value: a.id, label: a.name })),
 ])
+
+const showOriginFilter = computed(
+  () =>
+    (gateway.data.value && gateway.data.value.scope !== 'local') ||
+    originFilter.value !== 'all' ||
+    (requests.data.value ?? []).some((r) => r.client_scope === 'lan' || r.client_scope === 'remote'),
+)
+
+const originOptions = computed(() => [
+  { value: 'all', label: t('gateway.origin.all') },
+  { value: 'local', label: t('gateway.origin.local') },
+  { value: 'lan', label: t('gateway.origin.lan') },
+  { value: 'remote', label: t('gateway.origin.remote') },
+])
+
+function originText(r: GatewayRequest): string {
+  if (!r.client_scope) return ''
+  if (r.client_scope === 'local') return showOriginFilter.value ? t('gateway.origin.local') : ''
+  if (r.client_scope === 'lan') return r.client_ip ? t('gateway.origin.lanWithIp', { ip: r.client_ip }) : t('gateway.origin.lan')
+  return r.client_ip ? t('gateway.origin.remoteWithIp', { ip: r.client_ip }) : t('gateway.origin.remote')
+}
 
 const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value && limit.value < 200)
 </script>
@@ -111,6 +137,7 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
       ]"
     />
     <SelectField v-if="(apps.data.value?.length ?? 0) > 1" v-model="appFilter" :label="t('gateway.column.app')" :options="appOptions" class="app-select" />
+    <SelectField v-if="showOriginFilter" v-model="originFilter" :label="t('gateway.origin.label')" :options="originOptions" class="origin-select" />
     <SearchField v-model="modelQuery" :label="t('gateway.filter.model')" :placeholder="t('gateway.filter.modelPlaceholder')" class="model-search" />
     <IconButton
       v-if="requests.data.value?.length"
@@ -137,7 +164,10 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
         <tbody>
           <tr v-for="r in requests.data.value" :key="r.id" :class="{ 'is-link': traceLog(r.trace_id) }" @click="traceLog(r.trace_id)?.()">
             <td class="tp-sub cell-nowrap" :title="dateTimeText(r.at)">{{ stampText(r.at, now) }}</td>
-            <td>{{ r.app_name }}</td>
+            <td>
+              <div>{{ r.app_name }}</div>
+              <div v-if="originText(r)" class="tp-sub origin-meta">{{ originText(r) }}</div>
+            </td>
             <td>
               {{ r.model }}
               <div v-if="why(r)" class="tp-sub" :class="{ 'tp-warn': failed(r) }">{{ why(r) }}</div>
@@ -172,14 +202,15 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
 .stat {
   display: grid;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-m);
+  border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
+  box-shadow: var(--tp-raised-shadow);
 }
 
 .stat b {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 600;
 }
 
@@ -191,8 +222,14 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
   margin-bottom: 10px;
 }
 
-.app-select {
-  min-width: 150px;
+.app-select,
+.origin-select {
+  min-width: 140px;
+}
+
+.origin-meta {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .model-search {
