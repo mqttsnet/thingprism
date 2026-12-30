@@ -33,12 +33,15 @@ from thingprism.modules.identity.schemas import (
 from thingprism.modules.sharing.schemas import ShareRef
 
 from . import permissions
-from .models import Invitation, Membership, Workspace, WorkspaceDefaults
+from .models import CustomRole, Invitation, Membership, Workspace, WorkspaceDefaults
 from .schemas import (
     ROLE_LABELS,
     ROLE_RANK,
     AdminWorkspace,
     AdminWorkspacePage,
+    CustomRoleIn,
+    CustomRoleOut,
+    CustomRoleUpdate,
     Feature,
     InvitationAccept,
     InvitationCreate,
@@ -63,22 +66,43 @@ class WorkspaceContext:
     features: frozenset[Feature]
     """What the workspace may use. Code acting for a member checks it before reaching into a
     feature's data the route did not already gate (MCP tools, for one)."""
+    custom_role_id: uuid.UUID | None = None
+    custom_role_name: str | None = None
+    custom_permissions: frozenset[str] | None = None
 
 
 def features_of(workspace: Workspace) -> frozenset[Feature]:
     return frozenset(ordered_features(workspace.features))
 
 
-def context(session: Session, workspace_id: uuid.UUID, user: UserOut, role: Role) -> WorkspaceContext:
+def context(
+    session: Session,
+    workspace_id: uuid.UUID,
+    user: UserOut,
+    role: Role,
+    custom_role: CustomRole | None = None,
+) -> WorkspaceContext:
     """Act in a workspace as ``user`` with ``role`` (background work that already checked both)."""
     workspace = session.get(Workspace, workspace_id)
     if workspace is None:
         raise NotFound("工作区不存在", code="workspace_not_found")
-    return WorkspaceContext(workspace_id=workspace_id, user=user, role=role, features=features_of(workspace))
+    return WorkspaceContext(
+        workspace_id=workspace_id,
+        user=user,
+        role=role,
+        features=features_of(workspace),
+        custom_role_id=custom_role.id if custom_role is not None else None,
+        custom_role_name=custom_role.name if custom_role is not None else None,
+        custom_permissions=frozenset(str(p) for p in custom_role.permissions)
+        if custom_role is not None
+        else None,
+    )
 
 
 def permissions_of(ctx: WorkspaceContext) -> frozenset[str]:
-    """The permissions ``ctx`` holds: the role's preset, less those of features the workspace lacks."""
+    """The permissions ``ctx`` holds: their custom role or role preset, less features the workspace lacks."""
+    if ctx.custom_permissions is not None:
+        return permissions.filter_for_features(ctx.custom_permissions, ctx.features)
     return permissions.permissions_for(ctx.role, ctx.features)
 
 
@@ -142,25 +166,33 @@ def create_workspace(
     return workspace.id
 
 
-def _workspace_out(workspace: Workspace, role: Role) -> WorkspaceOut:
+def _workspace_out(workspace: Workspace, role: Role, custom_role: CustomRole | None = None) -> WorkspaceOut:
     features = features_of(workspace)
+    perms = (
+        permissions.filter_for_features([str(p) for p in custom_role.permissions], features)
+        if custom_role is not None
+        else permissions.permissions_for(role, features)
+    )
     return WorkspaceOut(
         id=workspace.id,
         name=workspace.name,
         role=role,
+        custom_role_id=custom_role.id if custom_role is not None else None,
+        custom_role_name=custom_role.name if custom_role is not None else None,
         features=ordered_features(list(features)),
-        permissions=sorted(permissions.permissions_for(role, features)),
+        permissions=sorted(perms),
     )
 
 
 def list_workspaces(session: Session, user: UserOut) -> list[WorkspaceOut]:
     rows = session.execute(
-        select(Workspace, Membership.role)
+        select(Workspace, Membership.role, CustomRole)
         .join(Membership, Membership.workspace_id == Workspace.id)
+        .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
         .where(Membership.user_id == user.id)
         .order_by(Workspace.created_at)
     ).all()
-    return [_workspace_out(ws, role) for ws, role in rows]
+    return [_workspace_out(ws, role, custom_role) for ws, role, custom_role in rows]
 
 
 def has_workspace(session: Session, user_id: uuid.UUID) -> bool:
@@ -180,11 +212,17 @@ def member_context(
 ) -> WorkspaceContext | None:
     """Act for a member with the role they have now (finishing what they started earlier); ``None``
     when they are no longer a member."""
-    role = role_of(session, workspace_id, user_id) if user_id is not None else None
-    if user_id is None or role is None:
+    if user_id is None:
+        return None
+    row = session.execute(
+        select(Membership.role, CustomRole)
+        .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
+        .where(Membership.workspace_id == workspace_id, Membership.user_id == user_id)
+    ).first()
+    if row is None:
         return None
     user = identity.users_by_id(session, [user_id]).get(user_id)
-    return context(session, workspace_id, user, role) if user is not None else None
+    return context(session, workspace_id, user, row[0], row[1]) if user is not None else None
 
 
 def workspace_name(session: Session, workspace_id: uuid.UUID) -> str:
@@ -195,19 +233,23 @@ def get_workspace(session: Session, ctx: WorkspaceContext) -> WorkspaceOut:
     workspace = session.get(Workspace, ctx.workspace_id)
     if workspace is None:  # pragma: no cover - membership row implies the workspace exists
         raise NotFound("工作区不存在", code="workspace_not_found")
-    return _workspace_out(workspace, ctx.role)
+    custom_role = session.get(CustomRole, ctx.custom_role_id) if ctx.custom_role_id else None
+    return _workspace_out(workspace, ctx.role, custom_role)
 
 
-def _membership_of(session: Session, workspace_id: uuid.UUID, user: UserOut) -> tuple[Workspace, Role]:
+def _membership_of(
+    session: Session, workspace_id: uuid.UUID, user: UserOut
+) -> tuple[Workspace, Role, CustomRole | None]:
     row = session.execute(
-        select(Workspace, Membership.role)
+        select(Workspace, Membership.role, CustomRole)
         .join(Membership, Membership.workspace_id == Workspace.id)
+        .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
         .where(Membership.workspace_id == workspace_id, Membership.user_id == user.id)
     ).first()
     # Non-members get 404 so workspace IDs cannot be probed.
     if row is None:
         raise NotFound("工作区不存在", code="workspace_not_found")
-    return row[0], row[1]
+    return row[0], row[1], row[2]
 
 
 def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
@@ -220,12 +262,20 @@ def require_role(minimum: Role) -> Callable[..., WorkspaceContext]:
         request: Request,
     ) -> WorkspaceContext:
         checked = signed_in.now()
-        workspace, role = _membership_of(session, workspace_id, user)
+        workspace, role, custom_role = _membership_of(session, workspace_id, user)
         if ROLE_RANK[role] < ROLE_RANK[minimum]:
             raise PermissionDenied("你在这个工作区的角色不能做这件事")
         signed_in.remember(request, (workspace_id, user.id), checked)
         return WorkspaceContext(
-            workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
+            workspace_id=workspace_id,
+            user=user,
+            role=role,
+            features=features_of(workspace),
+            custom_role_id=custom_role.id if custom_role is not None else None,
+            custom_role_name=custom_role.name if custom_role is not None else None,
+            custom_permissions=frozenset(str(p) for p in custom_role.permissions)
+            if custom_role is not None
+            else None,
         )
 
     return dependency
@@ -297,10 +347,18 @@ def requires_feature(feature: Feature) -> Callable[..., None]:
             workspace_id = uuid.UUID(str(raw))
         except ValueError:
             raise NotFound("工作区不存在", code="workspace_not_found") from None
-        workspace, role = _membership_of(session, workspace_id, user)
+        workspace, role, custom_role = _membership_of(session, workspace_id, user)
         require_feature(
             WorkspaceContext(
-                workspace_id=workspace_id, user=user, role=role, features=features_of(workspace)
+                workspace_id=workspace_id,
+                user=user,
+                role=role,
+                features=features_of(workspace),
+                custom_role_id=custom_role.id if custom_role is not None else None,
+                custom_role_name=custom_role.name if custom_role is not None else None,
+                custom_permissions=frozenset(str(p) for p in custom_role.permissions)
+                if custom_role is not None
+                else None,
             ),
             feature,
         )
@@ -339,19 +397,23 @@ def member_ids(
 
 def list_members(session: Session, ctx: WorkspaceContext) -> list[MemberOut]:
     rows = session.execute(
-        select(Membership).where(Membership.workspace_id == ctx.workspace_id).order_by(Membership.created_at)
-    ).scalars()
-    memberships = list(rows)
-    users = identity.users_by_id(session, [m.user_id for m in memberships])
+        select(Membership, CustomRole.name)
+        .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
+        .where(Membership.workspace_id == ctx.workspace_id)
+        .order_by(Membership.created_at)
+    ).all()
+    users = identity.users_by_id(session, [m.user_id for m, _ in rows])
     out = [
         MemberOut(
             user_id=m.user_id,
             email=users[m.user_id].email,
             display_name=users[m.user_id].display_name,
             role=m.role,
+            custom_role_id=m.custom_role_id,
+            custom_role_name=role_name,
             joined_at=m.created_at,
         )
-        for m in memberships
+        for m, role_name in rows
         if m.user_id in users
     ]
     return sorted(out, key=lambda m: (-ROLE_RANK[m.role], m.joined_at))
@@ -362,6 +424,14 @@ def _can_manage(own: Role, role: Role) -> bool:
     if own == Role.OWNER:
         return True
     return own == Role.ADMIN and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+
+
+def _can_manage_ctx(ctx: WorkspaceContext, target: Role) -> bool:
+    if ctx.role == Role.OWNER:
+        return True
+    if "workspace.members" in permissions_of(ctx) and ROLE_RANK[target] < ROLE_RANK[Role.ADMIN]:
+        return True
+    return _can_manage(ctx.role, target)
 
 
 def hold(session: Session, workspace_id: uuid.UUID) -> None:
@@ -392,20 +462,35 @@ def _membership(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> 
     return member
 
 
-def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID, role: Role) -> MemberOut:
+def update_member_role(
+    session: Session,
+    ctx: WorkspaceContext,
+    user_id: uuid.UUID,
+    role: Role,
+    *,
+    custom_role_id: uuid.UUID | None = None,
+) -> MemberOut:
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx.role, member.role) or not _can_manage(ctx.role, role):
+    if not _can_manage_ctx(ctx, member.role) or not _can_manage_ctx(ctx, role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
+    if (custom_role_id is not None or member.custom_role_id is not None) and ctx.role != Role.OWNER:
+        raise Forbidden("只有所有者可以分配或调整自定义角色", code="custom_role_owner_only")
+    if role == Role.OWNER and custom_role_id is not None:
+        raise Conflict("所有者始终拥有全部权限，不能同时绑定自定义角色", code="owner_no_custom_role")
+    custom_role: CustomRole | None = None
+    if custom_role_id is not None:
+        custom_role = _custom_role(session, ctx.workspace_id, custom_role_id)
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
-    before = member.role
+    before, before_custom = member.role, member.custom_role_id
     member.role = role
+    member.custom_role_id = custom_role.id if custom_role is not None else None
     session.flush()
     if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER] <= ROLE_RANK[before]:
         for handler in _only_watching:
             handler(session, ctx.workspace_id, user_id)
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
-    if before != role:
+    if before != role or before_custom != member.custom_role_id:
         signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
         audit.record(
             session,
@@ -414,9 +499,167 @@ def update_member_role(session: Session, ctx: WorkspaceContext, user_id: uuid.UU
             target_type="member",
             target_id=user_id,
             target_label=out.display_name,
-            details={"from": before.value, "to": role.value},
+            details={
+                "from": before.value,
+                "to": custom_role.name if custom_role is not None else role.value,
+            },
         )
     return out
+
+
+# ---------------------------------------------------------------- custom roles
+
+
+def _custom_role(session: Session, workspace_id: uuid.UUID, role_id: uuid.UUID) -> CustomRole:
+    row = session.get(CustomRole, role_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise NotFound("这个自定义角色不存在", code="custom_role_not_found")
+    return row
+
+
+def _validate_custom_permissions(keys: Sequence[str]) -> list[str]:
+    bad = [k for k in keys if k not in permissions.ASSIGNABLE_CUSTOM_PERMISSIONS]
+    if bad:
+        raise Conflict(
+            "自定义角色包含无效或不可分配的权限",
+            code="custom_role_invalid_permission",
+            details={"permissions": bad},
+        )
+    chosen = set(keys)
+    ordered = [p.key for p in permissions.PERMISSIONS if p.key in chosen]
+    if not ordered:
+        raise Conflict("自定义角色至少要选择一项权限", code="custom_role_invalid_permission")
+    return ordered
+
+
+def _custom_role_out(row: CustomRole, count: int) -> CustomRoleOut:
+    return CustomRoleOut(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        permissions=[str(p) for p in row.permissions],
+        member_count=count,
+        created_at=row.created_at,
+    )
+
+
+def list_custom_roles(session: Session, ctx: WorkspaceContext) -> list[CustomRoleOut]:
+    rows = list(
+        session.scalars(
+            select(CustomRole)
+            .where(CustomRole.workspace_id == ctx.workspace_id)
+            .order_by(CustomRole.created_at, CustomRole.id)
+        )
+    )
+    counts = dict(
+        session.execute(
+            select(Membership.custom_role_id, func.count())
+            .where(Membership.workspace_id == ctx.workspace_id, Membership.custom_role_id.is_not(None))
+            .group_by(Membership.custom_role_id)
+        ).all()
+    )
+    return [_custom_role_out(row, int(counts.get(row.id, 0))) for row in rows]
+
+
+def create_custom_role(session: Session, ctx: WorkspaceContext, data: CustomRoleIn) -> CustomRoleOut:
+    cleaned = data.name.strip()
+    if not cleaned:
+        raise Conflict("角色名称不能为空", code="custom_role_exists")
+    exists = session.scalar(
+        select(CustomRole.id).where(CustomRole.workspace_id == ctx.workspace_id, CustomRole.name == cleaned)
+    )
+    if exists is not None:
+        raise Conflict("已经有同名的自定义角色了", code="custom_role_exists")
+    perms = _validate_custom_permissions(data.permissions)
+    row = CustomRole(
+        workspace_id=ctx.workspace_id,
+        name=cleaned,
+        description=data.description.strip(),
+        permissions=perms,
+    )
+    session.add(row)
+    session.flush()
+    audit.record(
+        session,
+        ctx,
+        "team.role_created",
+        target_type="custom_role",
+        target_id=row.id,
+        target_label=row.name,
+        details={"permissions": len(perms)},
+    )
+    return _custom_role_out(row, 0)
+
+
+def update_custom_role(
+    session: Session, ctx: WorkspaceContext, role_id: uuid.UUID, data: CustomRoleUpdate
+) -> CustomRoleOut:
+    row = _custom_role(session, ctx.workspace_id, role_id)
+    if "name" in data.model_fields_set and data.name is not None:
+        cleaned = data.name.strip()
+        if cleaned != row.name:
+            exists = session.scalar(
+                select(CustomRole.id).where(
+                    CustomRole.workspace_id == ctx.workspace_id,
+                    CustomRole.name == cleaned,
+                    CustomRole.id != row.id,
+                )
+            )
+            if exists is not None:
+                raise Conflict("已经有同名的自定义角色了", code="custom_role_exists")
+            row.name = cleaned
+    if "description" in data.model_fields_set and data.description is not None:
+        row.description = data.description.strip()
+    perms_changed = False
+    if "permissions" in data.model_fields_set and data.permissions is not None:
+        next_perms = _validate_custom_permissions(data.permissions)
+        perms_changed = next_perms != list(row.permissions)
+        row.permissions = next_perms
+    session.flush()
+    holders = list(
+        session.scalars(
+            select(Membership.user_id).where(
+                Membership.workspace_id == ctx.workspace_id, Membership.custom_role_id == row.id
+            )
+        )
+    )
+    if perms_changed and holders:
+        signed_in.ended(session, [(ctx.workspace_id, uid) for uid in holders])
+    audit.record(
+        session,
+        ctx,
+        "team.role_updated",
+        target_type="custom_role",
+        target_id=row.id,
+        target_label=row.name,
+        details={"permissions": len(row.permissions)},
+    )
+    return _custom_role_out(row, len(holders))
+
+
+def delete_custom_role(session: Session, ctx: WorkspaceContext, role_id: uuid.UUID) -> None:
+    row = _custom_role(session, ctx.workspace_id, role_id)
+    holders = list(
+        session.scalars(
+            select(Membership.user_id).where(
+                Membership.workspace_id == ctx.workspace_id, Membership.custom_role_id == row.id
+            )
+        )
+    )
+    name = row.name
+    session.delete(row)
+    session.flush()
+    if holders:
+        signed_in.ended(session, [(ctx.workspace_id, uid) for uid in holders])
+    audit.record(
+        session,
+        ctx,
+        "team.role_deleted",
+        target_type="custom_role",
+        target_id=role_id,
+        target_label=name,
+        details={"members": len(holders)},
+    )
 
 
 JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uuid.UUID | None], None]
@@ -452,7 +695,7 @@ def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
 def remove_member(session: Session, ctx: WorkspaceContext, user_id: uuid.UUID) -> list[LeftToDo]:
     """Remove someone from the workspace. Returns what is left for an admin to do."""
     member = _membership(session, ctx, user_id)
-    if not _can_manage(ctx.role, member.role):
+    if not _can_manage_ctx(ctx, member.role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     return _take_out(session, ctx, member, "member.removed")
 
@@ -516,7 +759,7 @@ def _invitation_out(session: Session, invitation: Invitation, names: dict[uuid.U
 
 
 def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationCreate) -> InvitationCreated:
-    if not _can_manage(ctx.role, data.role):
+    if not _can_manage_ctx(ctx, data.role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
     token = new_token()
     invitation = Invitation(

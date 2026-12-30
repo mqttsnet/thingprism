@@ -70,7 +70,7 @@ const seatText = (member: TeamMember) =>
               </span>
             </span>
           </td>
-          <td class="cell-nowrap">{{ t(`roles.${member.role}`) }}</td>
+          <td class="cell-nowrap">{{ member.custom_role_name || t(`roles.${member.role}`) }}</td>
           <td>
             <span class="month">
               <Meter

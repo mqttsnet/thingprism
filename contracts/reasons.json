@@ -490,6 +490,22 @@
     "params": [],
     "text": "请写程序的名字，或者从头写完整的路径"
   },
+  "custom_role_exists": {
+    "params": [],
+    "text": "已经有同名的自定义角色了"
+  },
+  "custom_role_invalid_permission": {
+    "params": [],
+    "text": "自定义角色包含无效或不可分配的权限"
+  },
+  "custom_role_not_found": {
+    "params": [],
+    "text": "这个自定义角色不存在"
+  },
+  "custom_role_owner_only": {
+    "params": [],
+    "text": "只有所有者可以分配或调整自定义角色"
+  },
   "custom_too_many": {
     "params": [
       "limit"
@@ -1359,6 +1375,10 @@
   "hint/switch_undone": {
     "params": [],
     "text": "看看新账号为什么没有打开，再试一次"
+  },
+  "hint/team_group_limit_reached": {
+    "params": [],
+    "text": "请管理员提高该分组的月度预算，或者等到下个月"
   },
   "hint/temporary_open": {
     "params": [],
@@ -2379,6 +2399,10 @@
     "params": [],
     "text": "这个验证码的格式不常见，暂时不支持"
   },
+  "owner_no_custom_role": {
+    "params": [],
+    "text": "所有者始终拥有全部权限，不能同时绑定自定义角色"
+  },
   "page.device": {
     "params": [],
     "text": "在这台电脑上打开网页"
@@ -2786,6 +2810,10 @@
   "seat_needs_subscription": {
     "params": [],
     "text": "API Key 不分席位，放进号池再共享就行"
+  },
+  "seat_not_for_group": {
+    "params": [],
+    "text": "公司席位按个人分配，不能按分组共享"
   },
   "seat_not_yours": {
     "params": [],
@@ -3216,6 +3244,20 @@
   "target_unreachable": {
     "params": [],
     "text": "代理能连上，但经过它连不上外网"
+  },
+  "team_group_exists": {
+    "params": [],
+    "text": "已经有同名的分组了"
+  },
+  "team_group_gone": {
+    "params": [],
+    "text": "这个分组不存在"
+  },
+  "team_group_limit_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "所在分组「{name}」这个月的预算已用完，下个月 1 日恢复"
   },
   "technical_log_not_yours": {
     "params": [],

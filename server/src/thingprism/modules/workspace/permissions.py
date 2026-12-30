@@ -9,6 +9,7 @@ role with ``require_role``, and the presets here describe the same rules. The me
 """
 
 import enum
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from .schemas import ROLE_RANK, Feature, Role
@@ -88,6 +89,10 @@ PERMISSIONS: tuple[Permission, ...] = (
 )
 
 BY_KEY = {p.key: p for p in PERMISSIONS}
+ASSIGNABLE_CUSTOM_PERMISSIONS: frozenset[str] = frozenset(
+    p.key for p in PERMISSIONS if p.key != "workspace.owner"
+)
+"""Permissions a custom role may grant; ownership transfer stays on the built-in Owner role."""
 
 ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
     role: frozenset(p.key for p in PERMISSIONS if ROLE_RANK[role] >= ROLE_RANK[p.minimum]) for role in Role
@@ -99,8 +104,13 @@ def feature_of(key: str) -> Feature | None:
     return BY_KEY[key].feature
 
 
+def filter_for_features(keys: Collection[str], features: frozenset[Feature]) -> frozenset[str]:
+    """Known permissions from ``keys`` that belong to ``features`` (or every workspace)."""
+    return frozenset(
+        key for key in keys if key in BY_KEY and ((feature := feature_of(key)) is None or feature in features)
+    )
+
+
 def permissions_for(role: Role, features: frozenset[Feature]) -> frozenset[str]:
     """What ``role`` may do in a workspace that has ``features``."""
-    return frozenset(
-        key for key in ROLE_PERMISSIONS[role] if (feature := feature_of(key)) is None or feature in features
-    )
+    return filter_for_features(ROLE_PERMISSIONS[role], features)

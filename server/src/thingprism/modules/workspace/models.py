@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, String, text
+from sqlalchemy import JSON, Enum, ForeignKey, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped
@@ -37,6 +37,21 @@ class WorkspaceDefaults(Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
+class CustomRole(Timestamped, Base):
+    """A workspace-defined permission set assigned to a member instead of a built-in preset."""
+
+    __tablename__ = "custom_roles"
+    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_custom_roles_workspace_id_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(200), default="")
+    permissions: Mapped[list[Any]] = mapped_column(JSON, default=list)
+
+
 class Membership(Timestamped, Base):
     __tablename__ = "memberships"
 
@@ -48,6 +63,9 @@ class Membership(Timestamped, Base):
     )
     role: Mapped[Role] = mapped_column(
         Enum(Role, name="role", native_enum=False, length=16, values_callable=lambda e: [r.value for r in e])
+    )
+    custom_role_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("custom_roles.id", ondelete="SET NULL"), index=True, default=None
     )
 
 

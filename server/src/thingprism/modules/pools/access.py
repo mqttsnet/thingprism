@@ -18,7 +18,7 @@ from .models import Pool
 
 
 def admin(ctx: WorkspaceContext) -> bool:
-    return ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    return "pools.manage" in workspace.permissions_of(ctx)
 
 
 def given(session: Session, ctx: WorkspaceContext) -> set[uuid.UUID]:

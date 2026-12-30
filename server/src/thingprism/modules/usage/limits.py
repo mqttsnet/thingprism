@@ -16,6 +16,7 @@ from thingprism.core.trace import register_hints
 from thingprism.modules.identity import service as identity
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 
 from .models import MemberLimit, UsageRecord, UsageSettings
@@ -30,6 +31,10 @@ register_reasons(
             "这个月的用量到上限了，下个月 1 日恢复",
             "This month's limit is reached. It starts again on the 1st",
         ),
+        "team_group_limit_reached": (
+            "所在分组「{name}」这个月的预算已用完，下个月 1 日恢复",
+            "Your group “{name}” has reached its monthly token budget. It starts again on the 1st",
+        ),
         "note_limit_near": (
             "你这个月用了 {percent}% 的用量",
             "You have used {percent}% of this month's limit",
@@ -42,7 +47,12 @@ register_reasons(
         "note_member_reached": ("{name} 这个月的用量用完了", "{name} has used up this month's limit"),
     }
 )
-register_hints({"member_limit_reached": ("请管理员提高你的上限，或者等到下个月", None)})
+register_hints(
+    {
+        "member_limit_reached": ("请管理员提高你的上限，或者等到下个月", None),
+        "team_group_limit_reached": ("请管理员提高该分组的月度预算，或者等到下个月", None),
+    }
+)
 
 
 def month_start(now: datetime) -> datetime:
@@ -103,12 +113,18 @@ def used(
 
 def reached(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, now: datetime) -> Reason | None:
     """Why this member has to wait for the next month; ``None``: they may go on."""
+    if settings_of(session, workspace_id).at_limit == "tell":
+        return None
     limit = limits(session, workspace_id, [user_id])[user_id]
-    if limit is None or settings_of(session, workspace_id).at_limit == "tell":
-        return None
-    if used(session, workspace_id, now, user_id).get(user_id, 0) < limit:
-        return None
-    return reason("member_limit_reached")
+    if limit is not None and used(session, workspace_id, now, user_id).get(user_id, 0) >= limit:
+        return reason("member_limit_reached")
+    budgets = sharing.group_budgets_for(session, workspace_id, user_id)
+    if budgets:
+        spent = used(session, workspace_id, now)
+        for name, budget, member_ids in budgets:
+            if sum(spent.get(uid, 0) for uid in member_ids) >= budget:
+                return reason("team_group_limit_reached", name=name)
+    return None
 
 
 def tell(session: Session, now: datetime) -> None:

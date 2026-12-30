@@ -22,6 +22,9 @@ from thingprism.modules.notifications import service as notifications
 
 from . import permissions, service
 from .schemas import (
+    CustomRoleIn,
+    CustomRoleOut,
+    CustomRoleUpdate,
     InvitationAccept,
     InvitationCreate,
     InvitationCreated,
@@ -166,7 +169,29 @@ def get_workspace(
 
 
 Viewer = Annotated[service.WorkspaceContext, Depends(service.require_role(Role.VIEWER))]
-Admin = Annotated[service.WorkspaceContext, Depends(service.require_role(Role.ADMIN))]
+Admin = Annotated[service.WorkspaceContext, Depends(service.require_permission("workspace.members"))]
+Owner = Annotated[service.WorkspaceContext, Depends(service.require_permission("workspace.owner"))]
+
+
+@router.get("/workspaces/{workspace_id}/roles", operation_id="listCustomRoles")
+def list_custom_roles(ctx: Viewer, session: DB) -> list[CustomRoleOut]:
+    """Custom permission roles defined in this workspace."""
+    return service.list_custom_roles(session, ctx)
+
+
+@router.post("/workspaces/{workspace_id}/roles", status_code=201, operation_id="createCustomRole")
+def create_custom_role(body: CustomRoleIn, ctx: Owner, session: DB) -> CustomRoleOut:
+    return service.create_custom_role(session, ctx, body)
+
+
+@router.patch("/workspaces/{workspace_id}/roles/{role_id}", operation_id="updateCustomRole")
+def update_custom_role(role_id: uuid.UUID, body: CustomRoleUpdate, ctx: Owner, session: DB) -> CustomRoleOut:
+    return service.update_custom_role(session, ctx, role_id, body)
+
+
+@router.delete("/workspaces/{workspace_id}/roles/{role_id}", status_code=204, operation_id="deleteCustomRole")
+def delete_custom_role(role_id: uuid.UUID, ctx: Owner, session: DB) -> None:
+    service.delete_custom_role(session, ctx, role_id)
 
 
 @router.get("/workspaces/{workspace_id}/members", operation_id="listMembers")
@@ -176,7 +201,7 @@ def list_members(ctx: Viewer, session: DB) -> list[MemberOut]:
 
 @router.patch("/workspaces/{workspace_id}/members/{user_id}", operation_id="updateMember")
 def update_member(user_id: uuid.UUID, body: MemberUpdate, ctx: Admin, session: DB) -> MemberOut:
-    return service.update_member_role(session, ctx, user_id, body.role)
+    return service.update_member_role(session, ctx, user_id, body.role, custom_role_id=body.custom_role_id)
 
 
 @router.delete("/workspaces/{workspace_id}/members/{user_id}", operation_id="removeMember")

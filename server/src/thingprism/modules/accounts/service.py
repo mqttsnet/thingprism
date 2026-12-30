@@ -43,7 +43,6 @@ from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
@@ -426,7 +425,7 @@ def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | N
         return None if row.owner_id == ctx.user.id else reason("account_private")
     if row.device_id is not None and row.device_id not in devices.usable_by(session, ctx):
         return reason("account_private")
-    admin = ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    admin = "accounts.manage" in workspace.permissions_of(ctx)
     if row.kind == ProviderKind.API and not admin and row.id not in pools().shared_with(session, ctx):
         return reason("account_not_shared")
     return None
