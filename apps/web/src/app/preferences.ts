@@ -25,7 +25,11 @@ export function stored<T extends string | boolean>(key: string, initial: T): Ref
 export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
   hideEmails: stored<boolean>('hide-emails', true),
-  accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
+  accountsView: stored<'rows' | 'cards'>('accounts-view', 'cards'),
+  proxiesView: stored<'cards' | 'rows'>('proxies-view', 'cards'),
+  windowsView: stored<'cards' | 'rows'>('windows-view', 'cards'),
+  gatewayView: stored<'cards' | 'rows'>('gateway-view', 'cards'),
+  devicesView: stored<'cards' | 'rows'>('devices-view', 'cards'),
   toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
   /** The terminal new windows open in; empty: the system's own. */

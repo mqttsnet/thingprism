@@ -86,18 +86,27 @@ defineExpose({ focus: () => input.value?.focus() })
 
 label {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   color: var(--tp-text-muted);
   font-size: 12.5px;
+  font-weight: 550;
 }
 
 input,
 textarea {
   width: 100%;
-  border: 1px solid transparent;
+  border: 1px solid var(--tp-border);
   border-radius: var(--tp-radius);
   background: var(--tp-soft);
-  transition: border-color 0.16s;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s,
+    box-shadow 0.16s;
+}
+
+input:hover:not(:focus),
+textarea:hover:not(:focus) {
+  border-color: var(--tp-text-faint);
 }
 
 input {
@@ -132,13 +141,13 @@ textarea {
 }
 
 ::placeholder {
-  color: var(--tp-text-muted);
+  color: var(--tp-text-faint);
 }
 
 input:focus,
 textarea:focus {
   border-color: var(--tp-focus);
-  box-shadow: 0 0 0 1px var(--tp-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-focus) 24%, transparent);
   background: var(--tp-surface);
   outline: none;
 }
@@ -149,5 +158,7 @@ textarea:focus {
 
 p {
   margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 </style>

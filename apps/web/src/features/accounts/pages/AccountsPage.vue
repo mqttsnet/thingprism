@@ -75,23 +75,27 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
 
   <AsyncState :query="accounts" :what="t('nav.accounts')">
     <EmptyState v-if="list.length === 0" icon="users" :title="t('accounts.emptyTitle')" :description="t(manages ? 'accounts.emptyHint' : 'accounts.emptyOwn')">
-      <UiButton v-if="manages" icon="radar" @click="importing = true">{{ t('accounts.importing.scan') }}</UiButton>
+      <div class="empty-actions">
+        <UiButton v-if="uses" kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('accounts.add') }}</UiButton>
+        <UiButton v-if="manages" icon="radar" @click="importing = true">{{ t('accounts.importing.scan') }}</UiButton>
+      </div>
     </EmptyState>
     <template v-else>
       <AccountFilters v-model="filter" :accounts="list" :context="context" />
       <EmptyState v-if="shown.length === 0" :title="t('accounts.noMatch')">
         <UiButton kind="link" @click="filter = { ...NO_FILTER }">{{ t('accounts.clearFilters') }}</UiButton>
       </EmptyState>
+      <div v-else-if="preferences.accountsView === 'cards'" class="tp-scroll">
+        <AccountCards v-model:selected="selected" :accounts="shown" :context="context" :current="current" @open="toggle" />
+      </div>
       <div v-else class="tp-scroll tp-table-box list">
         <AccountTable
-          v-if="preferences.accountsView === 'rows'"
           v-model:selected="selected"
           :accounts="shown"
           :context="context"
           :current="current"
           @open="toggle"
         />
-        <AccountCards v-else :accounts="shown" :context="context" @open="toggle" />
       </div>
       <BatchBar v-if="chosen.length" :accounts="chosen" @clear="selected = new Set()" />
     </template>
@@ -104,5 +108,12 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
 <style scoped>
 .list {
   margin: 0 -10px;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 </style>

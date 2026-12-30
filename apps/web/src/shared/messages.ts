@@ -48,6 +48,10 @@ export default defineMessages({
       checksFine: '最近 {count} 次检测，都连上了',
       checksFailed: '最近 {total} 次检测，{failed} 次没连上',
       checksNone: '还没有检测过',
+      viewMode: '展示方式',
+      cards: '卡片',
+      rows: '列表',
+      clearSearch: '清空搜索',
     },
     time: {
       now: '刚刚',
@@ -149,6 +153,10 @@ export default defineMessages({
       checksFine: 'The last check connected | The last {count} checks all connected',
       checksFailed: '{failed} of the last {total} checks failed',
       checksNone: 'Not checked yet',
+      viewMode: 'View mode',
+      cards: 'Cards',
+      rows: 'List',
+      clearSearch: 'Clear search',
     },
     time: {
       now: 'just now',

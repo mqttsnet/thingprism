@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { leadWindow, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
+import { useDevices } from '@/features/devices/api'
 import NeedsComputer from '@/features/devices/components/NeedsComputer.vue'
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
@@ -17,12 +19,16 @@ import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
+import PillFilter, { type PillOption } from '@/shared/ui/PillFilter.vue'
+import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
+import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useInstances } from '../api'
 import ConversationTable from '../components/ConversationTable.vue'
+import WindowCards from '../components/WindowCards.vue'
 import WindowTable from '../components/WindowTable.vue'
 import { isLive, isWorthShowing } from '../state'
 import { useLaunch } from '../useLaunch'
@@ -30,11 +36,13 @@ import { useWindowActions } from '../useWindowActions'
 import { useWindowForm } from '../windowForm'
 
 /** 工作: the tools that work on somebody's computer, several at once, each with its own account. */
+const preferences = usePreferences()
 const { canEdit } = useWorkspace()
 const windows = useInstances()
 const accounts = useAccounts()
 const pools = usePools()
-const { vendorIcon, providerIcon, vendorById } = useVendors()
+const devices = useDevices()
+const { vendorIcon, providerIcon, providerName, vendorById } = useVendors()
 const signIn = useSignInFlow()
 const { launchAccount, launchPool } = useLaunch()
 const now = useNow()
@@ -47,6 +55,43 @@ const starts = computed(() => canEdit.value && lacks.value === 'computer')
 
 const list = computed(() => (windows.data.value ?? []).filter(isWorthShowing))
 const mine = computed(() => list.value.filter((w) => w.mine))
+
+type WindowStatusFilter = 'all' | 'live' | 'attention' | 'stopped'
+const search = ref('')
+const statusFilter = ref<WindowStatusFilter>('all')
+
+const liveCount = computed(() => list.value.filter(isLive).length)
+const attentionCount = computed(() => list.value.filter((w) => w.state === 'failed' || w.state === 'waiting').length)
+const stoppedCount = computed(() => list.value.filter((w) => !isLive(w) && w.state !== 'failed').length)
+
+const statusOptions = computed<PillOption<WindowStatusFilter>[]>(() => {
+  const opts: PillOption<WindowStatusFilter>[] = [
+    { value: 'all', label: t('common.all'), count: list.value.length },
+    { value: 'live', label: t('windows.filter.live'), count: liveCount.value },
+  ]
+  if (attentionCount.value > 0) opts.push({ value: 'attention', label: t('windows.filter.attention'), count: attentionCount.value })
+  opts.push({ value: 'stopped', label: t('windows.filter.stopped'), count: stoppedCount.value })
+  return opts
+})
+
+const shown = computed(() => {
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+  return list.value.filter((w) => {
+    if (statusFilter.value === 'live' && !isLive(w)) return false
+    if (statusFilter.value === 'attention' && w.state !== 'failed' && w.state !== 'waiting') return false
+    if (statusFilter.value === 'stopped' && (isLive(w) || w.state === 'failed')) return false
+    if (!words.length) return true
+    const device = w.device_id ? devices.byId.value.get(w.device_id)?.name ?? '' : ''
+    const text = [w.name, providerName(w.provider), w.working_dir, device].join(' ').toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+})
+const hasFilters = computed(() => !!search.value.trim() || statusFilter.value !== 'all')
+function clearFilters() {
+  search.value = ''
+  statusFilter.value = 'all'
+}
+
 const launchPools = computed(() => (pools.data.value ?? []).filter((p) => p.use === 'launch' && p.members.length > 0))
 const workAccounts = computed(() =>
   (accounts.data.value ?? [])
@@ -119,9 +164,23 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
         </div>
       </section>
     </div>
-    <div v-else class="tp-scroll tp-table-box">
-      <WindowTable :windows="list" :now="now" :editable="canEdit" @edit="form.edit" />
-    </div>
+    <template v-else>
+      <div class="bar">
+        <SearchField v-model="search" :label="t('windows.search')" :placeholder="t('windows.searchHint')" />
+        <PillFilter v-model="statusFilter" :label="t('windows.statusFilter')" :options="statusOptions" />
+        <span class="tp-spacer" />
+        <ViewToggle v-model="preferences.windowsView" />
+      </div>
+      <EmptyState v-if="!shown.length && hasFilters" icon="search" :title="t('windows.noMatch')">
+        <UiButton kind="link" @click="clearFilters">{{ t('windows.clearFilters') }}</UiButton>
+      </EmptyState>
+      <div v-else-if="preferences.windowsView === 'cards'" class="tp-scroll">
+        <WindowCards :windows="shown" :now="now" :editable="canEdit" @edit="form.edit" />
+      </div>
+      <div v-else class="tp-scroll tp-table-box">
+        <WindowTable :windows="shown" :now="now" :editable="canEdit" @edit="form.edit" />
+      </div>
+    </template>
   </AsyncState>
 </template>
 
@@ -129,6 +188,15 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
 .needs {
   flex: none;
   margin-bottom: 10px;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
 }
 
 .work-empty {

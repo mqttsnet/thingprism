@@ -5,7 +5,7 @@ import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
 import PillFilter, { type PillOption } from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
-import Segmented from '@/shared/ui/Segmented.vue'
+import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import type { Account } from '../api'
 import type { AccountFilter } from '../filters'
@@ -59,14 +59,7 @@ const status = computed<string>({
       ]"
       :label="t('accounts.status')"
     />
-    <Segmented
-      v-model="preferences.accountsView"
-      :label="t('accounts.view')"
-      :options="[
-        { value: 'rows', label: t('accounts.rows'), icon: 'rows' },
-        { value: 'cards', label: t('accounts.cards'), icon: 'cards' },
-      ]"
-    />
+    <ViewToggle v-model="preferences.accountsView" />
   </div>
 </template>
 

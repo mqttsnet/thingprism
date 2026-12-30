@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { countryName } from '@/shared/icons/flags'
@@ -16,6 +17,7 @@ import PillFilter from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
+import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useProxies, useProxySettings, type Proxy } from '../api'
 import AddProxySheet from '../components/AddProxySheet.vue'
@@ -23,12 +25,14 @@ import AssignSheet from '../components/AssignSheet.vue'
 import CheckSettings from '../components/CheckSettings.vue'
 import PasteSheet from '../components/PasteSheet.vue'
 import ProxyBatchBar from '../components/ProxyBatchBar.vue'
+import ProxyCards from '../components/ProxyCards.vue'
 import ProxyDrawer from '../components/ProxyDrawer.vue'
 import ProxyTable from '../components/ProxyTable.vue'
 import { countriesOf, crowded, filterAndSortProxies, isProblem, type ProxySort, type ProxyStatusFilter } from '../state'
 import { useProxyActions } from '../useProxyActions'
 
 /** 代理: the ways out, whether they work and how clean they are, and who uses which. */
+const preferences = usePreferences()
 const { allowed } = useWorkspace()
 const canEdit = computed(() => allowed('proxies.manage'))
 const proxies = useProxies()
@@ -112,7 +116,12 @@ async function checkAll() {
     </template>
   </PageHead>
   <AsyncState :query="proxies" :what="t('nav.proxies')">
-    <EmptyState v-if="!list.length" icon="globe" :title="t('proxies.emptyTitle')" :description="t('proxies.emptyHint')" />
+    <EmptyState v-if="!list.length" icon="globe" :title="t('proxies.emptyTitle')" :description="t('proxies.emptyHint')">
+      <div v-if="canEdit" class="empty-actions">
+        <UiButton kind="primary" icon="plus" @click="adding = true">{{ t('proxies.add') }}</UiButton>
+        <UiButton icon="copy" @click="pasting = true">{{ t('proxies.paste') }}</UiButton>
+      </div>
+    </EmptyState>
     <template v-else>
       <div class="bar">
         <SearchField v-model="words" :label="t('proxies.search')" :placeholder="t('proxies.search')" />
@@ -152,6 +161,7 @@ async function checkAll() {
           {{ t('proxies.checkProblems') }} ({{ problems.length }})
         </UiButton>
         <UiButton v-if="checkedText" kind="link" icon="clock" @click="configuring = true">{{ checkedText }}</UiButton>
+        <ViewToggle v-model="preferences.proxiesView" />
       </div>
       <Banner v-if="shared" icon="users" class="shared">
         <b>{{ t('proxies.sharedBy', { count: shared.count, name: shared.proxy.name }) }}</b>
@@ -161,6 +171,19 @@ async function checkAll() {
       <EmptyState v-if="!shown.length && hasFilters" icon="globe" :title="t('proxies.noMatch')">
         <UiButton kind="link" @click="clearFilters">{{ t('proxies.clearFilters') }}</UiButton>
       </EmptyState>
+      <div v-else-if="preferences.proxiesView === 'cards'" class="tp-scroll">
+        <ProxyCards
+          v-model:selected="selected"
+          :proxies="shown"
+          :now="now"
+          :current="current"
+          :default-proxy-id="settings.data.value?.default_proxy_id"
+          :checking="checking"
+          :editable="canEdit"
+          @open="(id) => (current = current === id ? null : id)"
+          @assign="(proxy) => (assigning = proxy)"
+        />
+      </div>
       <div v-else class="tp-scroll tp-table-box list">
         <ProxyTable
           v-model:selected="selected"
@@ -206,5 +229,12 @@ async function checkAll() {
 
 .list {
   margin: 0 -10px;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 </style>

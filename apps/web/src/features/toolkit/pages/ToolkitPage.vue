@@ -18,6 +18,7 @@ import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
+import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useToolkit, useToolkitSources, type Kind } from '../api'
 import AddSheet from '../components/AddSheet.vue'
@@ -155,15 +156,7 @@ async function testAll() {
         <UiButton v-else-if="canEdit && updatable.length" kind="link" @click="actions.upgrade(updatable)">
           {{ t('toolkit.updateAll', { count: updatable.length }) }}
         </UiButton>
-        <Segmented
-          v-if="items.length"
-          v-model="preferences.toolkitView"
-          :label="t('toolkit.viewMode')"
-          :options="[
-            { value: 'cards', label: t('accounts.cards'), icon: 'cards' },
-            { value: 'rows', label: t('accounts.rows'), icon: 'rows' },
-          ]"
-        />
+        <ViewToggle v-if="items.length" v-model="preferences.toolkitView" />
       </div>
     </div>
 
