@@ -18,7 +18,7 @@ import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useProxies, type Proxy } from '../api'
+import { useProxies, useProxySettings, type Proxy } from '../api'
 import { exitOf, PROXY_TONES } from '../state'
 import { placeText } from '../texts'
 import { useProxyActions } from '../useProxyActions'
@@ -35,11 +35,13 @@ const id = defineModel<string | null>('id', { required: true })
 const { allowed } = useWorkspace()
 const canEdit = computed(() => allowed('proxies.manage'))
 const proxies = useProxies()
+const settings = useProxySettings()
 const actions = useProxyActions()
 
 const current = computed(() => (id.value ? proxies.byId.value.get(id.value) : undefined))
 const open = computed({ get: () => !!current.value, set: (is) => is || (id.value = null) })
 const proxy = useLast(() => current.value)
+const isDefault = computed(() => !!proxy.value && settings.data.value?.default_proxy_id === proxy.value.id)
 
 const exit = computed(() => proxy.value && exitOf(proxy.value))
 const subtitle = computed(() => {
@@ -108,6 +110,7 @@ async function remove() {
       <TraceMiniList :ref-id="proxy.id" area="proxy" :now="now" />
       <div v-if="canEdit" class="foot">
         <UiButton icon="radar" @click="actions.check(proxy)">{{ t('proxies.checkAgain') }}</UiButton>
+        <UiButton v-if="!isDefault" icon="star" @click="actions.makeDefault(proxy)">{{ t('proxies.makeDefault') }}</UiButton>
         <UiButton icon="trash" @click="remove">{{ t('common.remove') }}</UiButton>
       </div>
     </template>
@@ -128,6 +131,7 @@ async function remove() {
 
 .foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 </style>
