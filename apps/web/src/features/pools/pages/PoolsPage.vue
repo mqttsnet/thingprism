@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
+import { parsePinned, pinnedFirst } from '@/shared/lib/pinned'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
@@ -24,6 +26,7 @@ import { poolSuggestions, type PoolSuggestion } from '../suggestions'
 
 /** Accounts that stand in for each other: pick a pool at the left, see and change it at the right. */
 const { allowed } = useWorkspace()
+const preferences = usePreferences()
 const canEdit = computed(() => allowed('pools.manage'))
 const pools = usePools()
 const poolApi = usePoolApi()
@@ -36,11 +39,14 @@ const quickBusy = ref<string | null>(null)
 const search = ref('')
 
 const list = computed(() => pools.data.value ?? [])
+const pinnedSet = computed(() => parsePinned(preferences.pinnedPools))
 const suggestions = computed(() => poolSuggestions(accounts.data.value ?? [], providers.value))
 const shown = computed(() => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return list.value
-  return list.value.filter((p) => words.every((w) => [p.name, p.provider ?? ''].join(' ').toLowerCase().includes(w)))
+  const filtered = words.length
+    ? list.value.filter((p) => words.every((w) => [p.name, p.provider ?? ''].join(' ').toLowerCase().includes(w)))
+    : list.value
+  return pinnedFirst(filtered, pinnedSet.value)
 })
 const current = computed(() => shown.value.find((p) => p.id === chosen.value) ?? shown.value[0] ?? list.value[0])
 
@@ -93,7 +99,7 @@ async function createSuggested(suggestion: PoolSuggestion) {
         <SearchField v-if="list.length > 1" v-model="search" :label="t('pools.search')" :placeholder="t('pools.searchHint')" class="pool-search" />
         <nav :aria-label="t('pools.title')" class="tp-scroll">
           <p v-if="!shown.length" class="tp-sub none">{{ t('pools.noMatch') }}</p>
-          <PoolCard v-for="pool in shown" :key="pool.id" :pool="pool" :current="pool.id === current?.id" @click="chosen = pool.id" />
+          <PoolCard v-for="pool in shown" :key="pool.id" :pool="pool" :current="pool.id === current?.id" :pinned="pinnedSet.has(pool.id)" @click="chosen = pool.id" />
         </nav>
       </aside>
       <PoolDetails v-if="current" :key="current.id" :pool="current" :now="now" />

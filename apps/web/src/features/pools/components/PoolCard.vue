@@ -12,7 +12,7 @@ import type { Pool } from '../api'
 import { meteredPool, poolShares } from '../members'
 
 /** A pool in the list at the left: remaining quota, member health summary and active highlight. */
-const props = defineProps<{ pool: Pool; current: boolean }>()
+const props = defineProps<{ pool: Pool; current: boolean; pinned?: boolean }>()
 const accounts = useAccounts()
 const { providerIcon } = useVendors()
 const hex = useAccountColors()
@@ -27,6 +27,7 @@ const readyCount = computed(() => props.pool.members.length - skippedCount.value
     <span class="head">
       <Icon :name="providerIcon(pool.provider) ?? 'key'" :size="17" />
       <b class="tp-ellipsis">{{ pool.name }}</b>
+      <Icon v-if="pinned" name="pin" :size="13" class="pin-mark" />
       <span class="tp-sub tp-number pct">{{ byUse ? t('quota.metered') : pool.remaining === null ? t('common.unknown') : `${pool.remaining}%` }}</span>
     </span>
     <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" />
@@ -84,6 +85,11 @@ b {
 
 .pct {
   font-weight: 600;
+}
+
+.pin-mark {
+  flex: none;
+  color: var(--tp-secondary);
 }
 
 .meta {

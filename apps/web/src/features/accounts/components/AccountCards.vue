@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
+import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
+import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import { daysLeft, expiryText } from '@/shared/lib/time'
+import Icon from '@/shared/ui/Icon.vue'
 
 import type { Account } from '../api'
 import type { StateContext } from '../state'
@@ -13,7 +18,13 @@ import QuotaBars from './QuotaBars.vue'
 defineProps<{ accounts: readonly Account[]; context: StateContext; current?: string | null }>()
 const selected = defineModel<ReadonlySet<string>>('selected')
 const emit = defineEmits<{ open: [id: string] }>()
+const preferences = usePreferences()
+const pinned = computed(() => parsePinned(preferences.pinnedAccounts))
 const SOON_DAYS = 7
+
+function togglePin(id: string) {
+  preferences.pinnedAccounts = togglePinned(preferences.pinnedAccounts, id)
+}
 
 function expiryBadge(account: Account, now: Date): string | null {
   const left = daysLeft(account.expires_on, now)
@@ -43,6 +54,16 @@ function toggle(id: string) {
           />
         </label>
         <button type="button" class="open" @click.stop="emit('open', account.id)"><AccountName :account="account" plain /></button>
+        <button
+          v-if="pinned.has(account.id)"
+          type="button"
+          class="pin-chip"
+          :title="t('accounts.action.unpin')"
+          :aria-label="t('accounts.action.unpin')"
+          @click.stop="togglePin(account.id)"
+        >
+          <Icon name="pin" :size="12" />
+        </button>
         <span v-if="expiryBadge(account, context.now)" class="expiry-badge">{{ expiryBadge(account, context.now) }}</span>
         <span v-else-if="account.plan" class="plan">{{ account.plan }}</span>
       </div>
@@ -126,6 +147,18 @@ li:active:not(:has(button:active)) {
   background: var(--tp-soft-strong);
   font-size: 11.5px;
   font-weight: 600;
+}
+
+.pin-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tp-secondary) 14%, transparent);
+  color: var(--tp-secondary);
+  cursor: pointer;
 }
 
 .expiry-badge {

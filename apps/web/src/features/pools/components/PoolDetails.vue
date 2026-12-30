@@ -2,12 +2,14 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useAccountActions } from '@/features/accounts/useAccountActions'
 import { useLaunch } from '@/features/instances/useLaunch'
 import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { t } from '@/shared/i18n/text'
+import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import { sinceText } from '@/shared/lib/time'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -25,7 +27,12 @@ import StrategyPicker from './StrategyPicker.vue'
 /** Everything about one pool: what it has, who is in it, and how it chooses. */
 const props = defineProps<{ pool: Pool; now: Date }>()
 const { allowed, workspaceId } = useWorkspace()
+const preferences = usePreferences()
 const canEdit = computed(() => allowed('pools.manage'))
+const isPoolPinned = computed(() => parsePinned(preferences.pinnedPools).has(props.pool.id))
+function togglePoolPin() {
+  preferences.pinnedPools = togglePinned(preferences.pinnedPools, props.pool.id)
+}
 const router = useRouter()
 const accounts = useAccounts()
 const accountActions = useAccountActions()
@@ -66,6 +73,12 @@ async function wakeCooling() {
   <div class="details tp-scroll">
     <header>
       <h2 class="tp-ellipsis">{{ pool.name }}</h2>
+      <IconButton
+        icon="pin"
+        :pressed="isPoolPinned"
+        :label="t(isPoolPinned ? 'pools.unpinPool' : 'pools.pinPool')"
+        @click="togglePoolPin"
+      />
       <template v-if="canEdit">
         <IconButton icon="edit" :label="t('common.rename')" @click="actions.rename(pool)" />
         <IconButton icon="trash" :label="t('pools.dissolve')" @click="actions.remove(pool)" />

@@ -12,6 +12,12 @@ export default defineMessages({
     tray: {
       open: '开着的窗口',
       start: '用号池开一个窗口',
+      quick: '快捷切号与恢复',
+      wakeCooling: '解除冷却（{count} 个账号）',
+      switch: '切换下一主力 · {pool}',
+      switchNamed: '切换下一主力 · {pool}（当前 {account}）',
+      unpin: '恢复自动选号 · {pool}',
+      unpinNamed: '恢复自动选号 · {pool}（已固定 {account}）',
       balance: '余额 {amount}',
       poolEmpty: '{name} · 现在没有能用的账号',
       quit: {
@@ -33,6 +39,12 @@ export default defineMessages({
     tray: {
       open: 'Open windows',
       start: 'Open a window with a pool',
+      quick: 'Quick switch & recovery',
+      wakeCooling: 'Clear cooldown ({count} account) | Clear cooldown ({count} accounts)',
+      switch: 'Switch to next account · {pool}',
+      switchNamed: 'Switch to next · {pool} (now {account})',
+      unpin: 'Resume auto-pick · {pool}',
+      unpinNamed: 'Resume auto-pick · {pool} (pinned {account})',
       balance: '{amount} left',
       poolEmpty: '{name} · no usable account now',
       quit: {

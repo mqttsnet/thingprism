@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
 import { download } from '@/shared/lib/download'
+import { parsePinned, pinnedFirst } from '@/shared/lib/pinned'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
@@ -44,14 +45,18 @@ const importing = ref(false)
 const checkingHealth = ref(false)
 
 const list = computed(() => accounts.data.value ?? [])
+const pinnedSet = computed(() => parsePinned(preferences.pinnedAccounts))
 const health = computed(() => diagnoseAccounts(list.value, context.value))
 const shown = computed(() =>
-  sortAccounts(
-    list.value.filter((a) =>
-      matchesFilter(a, filter.value, context.value, [vendorLabel(a.vendor_id), ...a.logins.map((l) => providerName(l.provider))]),
+  pinnedFirst(
+    sortAccounts(
+      list.value.filter((a) =>
+        matchesFilter(a, filter.value, context.value, [vendorLabel(a.vendor_id), ...a.logins.map((l) => providerName(l.provider))]),
+      ),
+      preferences.accountsSort,
+      context.value,
     ),
-    preferences.accountsSort,
-    context.value,
+    pinnedSet.value,
   ),
 )
 /** Only what is still there and on the page: a hidden row must not be changed unseen. */

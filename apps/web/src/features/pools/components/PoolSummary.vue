@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
+import { useUsage, type Days } from '@/features/usage/api'
 import { useTokensToday } from '@/features/usage/today'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -12,7 +13,7 @@ import StackMeter from '@/shared/ui/StackMeter.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Pool } from '../api'
-import { meteredPool, poolShares } from '../members'
+import { memberLoadShares, meteredPool, poolShares } from '../members'
 
 /** What the pool has left, whom it will use next and why. */
 const props = defineProps<{ pool: Pool; now: Date; editable: boolean }>()
@@ -34,6 +35,10 @@ const back = computed(() => {
 const readyMain = computed(() => props.pool.members.filter((m) => !m.backup && m.state !== 'skipped').length)
 const readyBackup = computed(() => props.pool.members.filter((m) => m.backup && m.state !== 'skipped').length)
 const skippedCount = computed(() => props.pool.members.filter((m) => m.state === 'skipped').length)
+const weekUsage = useUsage(ref<Days>(7), undefined, computed(() => props.pool.members.length >= 2))
+const loadShares = computed(() =>
+  memberLoadShares(props.pool, weekUsage.data.value?.by_account ?? [], accounts.byId.value, hex),
+)
 </script>
 
 <template>
@@ -64,6 +69,20 @@ const skippedCount = computed(() => props.pool.members.filter((m) => m.state ===
       {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
     </p>
     <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
+    <div v-if="pool.members.length >= 2 && loadShares.shares.length" class="load-share">
+      <div class="load-head">
+        <span class="tp-sub">{{ t('pools.loadShareTitle') }}</span>
+        <span class="tp-sub tp-number">{{ formatTokens(loadShares.totalTokens) }} · {{ t('pools.loadShareRequests', { count: loadShares.totalRequests }) }}</span>
+      </div>
+      <StackMeter :shares="loadShares.shares" :label="t('pools.loadShareTitle')" :height="7" />
+      <div class="legend">
+        <span v-for="item in loadShares.items.slice(0, 5)" :key="item.id" class="legend-item tp-sub">
+          <i class="swatch" :style="{ background: item.color }" />
+          <span class="tp-ellipsis">{{ item.name }}</span>
+          <b class="tp-number">{{ item.pct }}%</b>
+        </span>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -137,5 +156,47 @@ small {
 .pill-warn {
   background: color-mix(in srgb, var(--tp-warning) 16%, transparent);
   color: var(--tp-warning);
+}
+
+.load-share {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tp-border);
+}
+
+.load-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+}
+
+.legend-item b {
+  color: var(--tp-text);
+  font-weight: 600;
+}
+
+.swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 </style>

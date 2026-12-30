@@ -1,22 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
 import { expectedRemaining, isStaleQuota, mainWindows, metered, paceText, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
+import { useGatewayApi, useGatewayModels } from '@/features/gateway/api'
 import { useProxies } from '@/features/proxies/api'
 import { useTokensToday } from '@/features/usage/today'
+import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { elapsedText } from '@/shared/lib/time'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
 import Tile from '@/shared/ui/Tile.vue'
+import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Pool, PoolMember } from '../api'
@@ -30,7 +35,40 @@ const { vendorIcon } = useVendors()
 const proxies = useProxies()
 const signIn = useSignInFlow()
 const actions = usePoolActions()
+const gatewayApi = useGatewayApi()
+const gatewayModels = useGatewayModels()
+const queryClient = useQueryClient()
 const hex = useAccountColors()
+const probing = ref(false)
+
+const probeModelName = computed(() => {
+  if (props.pool.use !== 'gateway') return null
+  const list = gatewayModels.data.value ?? []
+  const offered = list.find(
+    (m) => m.enabled && !m.name.endsWith('*') && m.order.some((step) => step.account_id === props.member.account_id),
+  )
+  return offered?.name ?? list.find((m) => m.enabled && !m.name.endsWith('*'))?.name ?? null
+})
+
+async function probeMember() {
+  const model = probeModelName.value
+  if (!model || probing.value) return
+  probing.value = true
+  const answer = await attempt(
+    gatewayApi.testModel({ model, account_id: props.member.account_id }),
+    t('common.failed'),
+  )
+  probing.value = false
+  if (!answer) return
+  const out = answer.value
+  if (out.ok) {
+    void queryClient.invalidateQueries({ queryKey: ['pools'] })
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    toastDone(t('gateway.probeOk', { ms: elapsedText(out.latency_ms), account: out.account_name || props.account?.name || '' }))
+  } else {
+    toastError(reasonText(out.error) || out.detail || t('gateway.requestFailed', { status: out.status }))
+  }
+}
 
 const login = computed(() => props.account?.logins.find((l) => l.account_id === props.member.account_id))
 const quota = computed(() => ({ quota: login.value?.quota ?? null }))
@@ -63,6 +101,9 @@ const state = computed(() => (active.value ? t(`pools.state.${props.member.state
 const menu = computed<MenuAction[]>(() => {
   const { pool, member } = props
   return [
+    ...(pool.use === 'gateway' && probeModelName.value
+      ? [{ key: 'probe', icon: 'radar', label: t('pools.action.probe'), run: () => void probeMember() }]
+      : []),
     {
       key: 'backup',
       icon: member.backup ? 'up' : 'down',
@@ -127,6 +168,13 @@ function signInAgain() {
       <span v-else :class="active ? ['active', member.state] : 'tp-sub'">{{ state }}</span>
     </span>
     <span v-if="editable" class="buttons">
+      <IconButton
+        v-if="pool.use === 'gateway' && probeModelName && member.state === 'skipped' && !signedOut"
+        icon="radar"
+        :loading="probing"
+        :label="t('pools.action.probe')"
+        @click="probeMember"
+      />
       <IconButton
         icon="pin"
         :label="t(pinned ? 'pools.unpin' : 'pools.pin')"

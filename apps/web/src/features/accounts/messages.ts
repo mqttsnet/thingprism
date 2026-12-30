@@ -56,6 +56,8 @@ export default defineMessages({
       chatOn: '打开 {site} 对话',
       moreFor: '{name} 的更多操作',
       action: {
+        pin: '置顶账号',
+        unpin: '取消置顶',
         makeDefault: '设为默认',
         pool: '加入号池…',
         proxy: '分配代理…',
@@ -412,6 +414,8 @@ export default defineMessages({
       chatOn: 'Chat on {site}',
       moreFor: 'More for {name}',
       action: {
+        pin: 'Pin to top',
+        unpin: 'Unpin',
         makeDefault: 'Make default',
         pool: 'Put in a pool…',
         proxy: 'Choose proxy…',
