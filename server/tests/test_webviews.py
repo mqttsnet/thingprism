@@ -257,12 +257,14 @@ def open_in_app(hub: Hub, account: str) -> dict[str, Any]:
 def test_which_way_a_page_opens_depends_on_what_the_account_relies_on(
     hub: Hub, computer: Computer, account: str, in_app: None
 ) -> None:
-    assert open_in_app(hub, account)["engine"] == "browser", "its own time zone needs the browser on a Mac"
+    assert open_in_app(hub, account)["engine"] == "embedded", "in-app by default when safe behind a proxy"
     simple = open_in_app(hub, direct_account(hub))
     assert (simple["engine"], simple["applies"]["signed_in"]) == ("embedded", True)
     assert (
         hub.call("POST", "/web-views", json={"account_id": direct_account(hub, "b")})["engine"] == "browser"
     )
+    hub.call("PATCH", f"/accounts/{account}/environment", json={"timezone": "America/New_York"})
+    assert open_in_app(hub, account)["engine"] == "browser", "explicit time zone needs the browser"
     hub.call("PATCH", f"/accounts/{account}/environment", json={"engine": "embedded"})
     assert open_in_app(hub, account)["engine"] == "embedded", "the user's word counts"
 
