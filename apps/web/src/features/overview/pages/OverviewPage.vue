@@ -2,9 +2,11 @@
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useLook } from '@/app/look'
 import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccountApi, useAccounts, type Account } from '@/features/accounts/api'
+import ClientAuthSwitchSheet from '@/features/accounts/components/ClientAuthSwitchSheet.vue'
 import ImportSheet from '@/features/accounts/components/ImportSheet.vue'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { usable } from '@/features/accounts/state'
@@ -23,6 +25,7 @@ import { rem } from '@/shared/lib/rem'
 import { sinceText } from '@/shared/lib/time'
 import { useBox } from '@/shared/lib/useBox'
 import AsyncState from '@/shared/ui/AsyncState.vue'
+import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
@@ -34,8 +37,6 @@ import FlowPanel from '../components/FlowPanel.vue'
 import KeyNumbers from '../components/KeyNumbers.vue'
 import OverviewEmpty from '../components/OverviewEmpty.vue'
 import QuickChatBar from '../components/QuickChatBar.vue'
-import SingleAccountSpotlight from '../components/SingleAccountSpotlight.vue'
-import StarterChecklist from '../components/StarterChecklist.vue'
 import TodayPanel from '../components/TodayPanel.vue'
 import { accountRows, MOST_ROWS, poolRows, type Row } from '../rows'
 import { ACCOUNT_ROW, fit, SOURCE_ROW, wished } from '../room'
@@ -44,16 +45,16 @@ import { comparison } from '../statistics'
 import { useActivity } from '../useActivity'
 import { useMinute } from '../useMinute'
 
-/** 总览: progressive from zero-account launchpad -> single-account workbench -> live multi-account flow. */
+/** 总览: ThingPrism prototype layout — typographic KPIs, live Glass Prism light flow, and 3-column Today summary. */
 const MOST_SOURCES = 6
 /** Below this width there is no picture, only two lists that take the height they need. */
 const NARROW = 43 * 16
 const NOTHING = nowOf({ sources: [], minute: [], today: { tokens: 0, requests: 0 } }, 0)
-const CHECKLIST_KEY = 'tp-overview-checklist-hidden'
 
 const router = useRouter()
 const workspaceId = useWorkspaceId()
 const { has } = useWorkspace()
+const look = useLook()
 const preferences = usePreferences()
 const accounts = useAccounts()
 const pools = usePools()
@@ -79,7 +80,17 @@ const list = computed(() => accounts.data.value ?? [])
 const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
 const importing = ref(false)
 const customizing = ref(false)
-const preferFlow = ref(false)
+const demoActive = ref(false)
+const switchingClientProviderId = ref<string | null>(null)
+const switchingClientProvider = computed(() =>
+  switchingClientProviderId.value ? (providerById.value.get(switchingClientProviderId.value) ?? null) : null,
+)
+const switchSheetOpen = computed({
+  get: () => switchingClientProvider.value !== null,
+  set: (open) => {
+    if (!open) switchingClientProviderId.value = null
+  },
+})
 
 const coolingCount = computed(() => {
   const nowMs = clock.value.getTime()
@@ -96,26 +107,8 @@ const avgPoolRemaining = computed<number | null>(() => {
 const proxyList = computed(() => proxies.data.value ?? [])
 const proxiesBad = computed(() => proxyList.value.filter(isProblem).length)
 const proxiesOk = computed(() => proxyList.value.length - proxiesBad.value)
-const checklistHidden = ref(typeof localStorage !== 'undefined' && localStorage.getItem(CHECKLIST_KEY) === '1')
-function setChecklistHidden(hidden: boolean) {
-  checklistHidden.value = hidden
-  if (typeof localStorage !== 'undefined') {
-    if (hidden) localStorage.setItem(CHECKLIST_KEY, '1')
-    else localStorage.removeItem(CHECKLIST_KEY)
-  }
-}
 
-const mode = computed(() =>
-  overviewMode({
-    totalAccounts: list.value.length,
-    activeAccounts: on.value.length,
-    activeSources: now.value.sources.length,
-    todayRequests: today.value.requests,
-    preferFlow: preferFlow.value,
-  }),
-)
-const soloAccount = computed(() => (on.value.length === 1 ? on.value[0]! : null))
-const showChecklist = computed(() => list.value.length > 0 && list.value.length <= 2 && !checklistHidden.value)
+const mode = computed(() => overviewMode({ totalAccounts: list.value.length }))
 
 const sheet = ref<HTMLElement | null>(null)
 const pageBox = useBox(() => sheet.value)
@@ -152,12 +145,19 @@ const hasWorkAccount = computed(() =>
 const firstChatAccount = computed(() =>
   on.value.find((a) => vendorById.value.get(a.vendor_id)?.chat || a.logins.some((l) => l.use === 'chat')),
 )
+const canPreviewDemo = computed(() => !look.still && rows.value.length > 0 && (sources.value.length === 0 || demoActive.value))
 
 const refreshing = ref(false)
 async function refresh() {
   refreshing.value = true
+  panel.value?.pulse()
   await attempt(api.batch({ ids: list.value.map((a) => a.id), action: 'refresh' }), t('common.failed'))
   refreshing.value = false
+}
+
+function toggleDemo() {
+  if (demoActive.value) panel.value?.stopDemo()
+  else panel.value?.startDemo()
 }
 
 function act(row: Row) {
@@ -203,38 +203,60 @@ function act(row: Row) {
         :proxies-total="proxyList.length"
         :proxies-bad="proxiesBad"
       />
-      <QuickChatBar :accounts="list" :proxies="proxies.byId.value" :context="context" />
-
-      <SingleAccountSpotlight
-        v-if="mode === 'spotlight' && soloAccount"
-        :account="soloAccount"
-        :proxy="soloAccount.proxy_id ? proxies.byId.value.get(soloAccount.proxy_id) : undefined"
+      <QuickChatBar
+        :accounts="list"
+        :proxies="proxies.byId.value"
         :context="context"
-        :today="tokensOf(soloAccount)"
-        @show-flow="preferFlow = true"
+        @switch-client="switchingClientProviderId = $event"
       />
 
-      <template v-else>
-        <div class="heads tp-sub">
-          <span>{{ t('overview.using') }}</span>
-          <span class="legend" aria-hidden="true"><i class="request" />{{ t('overview.request') }}<i class="answer" />{{ t('overview.answer') }}</span>
-          <div class="by-wrap">
-            <UiButton v-if="soloAccount && preferFlow" kind="link" @click="preferFlow = false">{{ t('overview.spotlight.backToCard') }}</UiButton>
-            <Segmented
-              v-model="preferences.overviewBy"
-              class="by"
-              :label="t('overview.by')"
-              :options="[
-                { value: 'account', label: t('overview.byAccount') },
-                { value: 'pool', label: t('overview.byPool') },
-              ]"
-            />
-          </div>
+      <div class="heads tp-sub">
+        <span>{{ demoActive ? t('overview.demo.using') : t('overview.using') }}</span>
+        <div class="legend">
+          <span class="legend-marks" aria-hidden="true">
+            <i class="request" />{{ t('overview.request') }}
+            <i class="answer" />{{ t('overview.answer') }}
+          </span>
+          <button
+            v-if="canPreviewDemo"
+            type="button"
+            class="demo-pill"
+            :class="{ active: demoActive }"
+            :aria-pressed="demoActive"
+            :title="t(demoActive ? 'overview.demo.stopHint' : 'overview.demo.playHint')"
+            @click="toggleDemo"
+          >
+            <Icon :name="demoActive ? 'stop' : 'play'" :size="11" />
+            <span>{{ t(demoActive ? 'overview.demo.stop' : 'overview.demo.play') }}</span>
+          </button>
         </div>
-        <FlowPanel ref="panel" :now="now" :at="at" :sources="sources" :rows="rows" :proxies="proxies.byId.value" :context="context" :today="tokensOf" @act="act">
-          <template #nothing>
-            <div class="nothing">
-              <p class="tp-sub">{{ t(activity.isError.value ? 'overview.unknownNow' : 'overview.nobody') }}</p>
+        <Segmented
+          v-model="preferences.overviewBy"
+          class="by"
+          :label="t('overview.by')"
+          :options="[
+            { value: 'account', label: t('overview.byAccount') },
+            { value: 'pool', label: t('overview.byPool') },
+          ]"
+        />
+      </div>
+
+      <FlowPanel
+        ref="panel"
+        :now="now"
+        :at="at"
+        :sources="sources"
+        :rows="rows"
+        :proxies="proxies.byId.value"
+        :context="context"
+        :today="tokensOf"
+        @act="act"
+        @demo-change="demoActive = $event"
+      >
+        <template #nothing>
+          <div class="nothing">
+            <p class="tp-sub">{{ t(activity.isError.value ? 'overview.unknownNow' : 'overview.nobody') }}</p>
+            <div class="nothing-actions">
               <UiButton v-if="hasWorkAccount" icon="plus" @click="windowForm.create()">{{ t('windows.create') }}</UiButton>
               <UiButton v-else-if="firstChatAccount && router.hasRoute('chat')" icon="chat" @click="router.push(page('chat', { id: firstChatAccount.id }))">
                 {{ t('overview.quickStart.openChat') }}
@@ -242,32 +264,30 @@ function act(row: Row) {
               <UiButton v-else-if="has('gateway') && router.hasRoute('gateway')" icon="gate" @click="router.push(page('gateway'))">
                 {{ t('overview.quickStart.openGateway') }}
               </UiButton>
+              <UiButton v-if="canPreviewDemo && !demoActive" kind="link" @click="toggleDemo">
+                {{ t('overview.demo.tryFlow') }}
+              </UiButton>
             </div>
-          </template>
-          <template #moreSources>
-            <p v-if="now.sources.length > sources.length" class="more left"><RouterLink :to="page('instances')" class="tp-sub">{{ t('overview.moreSources', { count: now.sources.length - sources.length }) }}</RouterLink></p>
-          </template>
-          <template #more>
-            <li v-if="hidden > 0" class="more"><RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink></li>
-          </template>
-        </FlowPanel>
-        <TodayPanel :usage="usage.data.value" :extra="extra" :accounts="on" :now="clock" />
-      </template>
+          </div>
+        </template>
+        <template #moreSources>
+          <p v-if="now.sources.length > sources.length" class="more left">
+            <RouterLink :to="page('instances')" class="tp-sub">{{ t('overview.moreSources', { count: now.sources.length - sources.length }) }}</RouterLink>
+          </p>
+        </template>
+        <template #more>
+          <li v-if="hidden > 0" class="more">
+            <RouterLink :to="page('accounts')" class="tp-sub">{{ t('overview.moreAccounts', { count: hidden }) }}</RouterLink>
+          </li>
+        </template>
+      </FlowPanel>
 
-      <StarterChecklist
-        v-if="showChecklist"
-        :account-count="list.length"
-        :proxy-count="proxies.data.value?.length ?? 0"
-        :pool-count="pools.data.value?.length ?? 0"
-        @dismiss="setChecklistHidden(true)"
-      />
-      <div v-else-if="list.length <= 2 && checklistHidden" class="restore-guide">
-        <UiButton kind="link" @click="setChecklistHidden(false)">{{ t('overview.checklist.restore') }}</UiButton>
-      </div>
+      <TodayPanel :usage="usage.data.value" :extra="extra" :accounts="on" :now="clock" />
     </div>
   </AsyncState>
   <ImportSheet v-model:open="importing" />
   <DashboardCustomizeSheet v-model:open="customizing" />
+  <ClientAuthSwitchSheet v-model:open="switchSheetOpen" :provider="switchingClientProvider" />
 </template>
 
 <style scoped>
@@ -286,17 +306,20 @@ function act(row: Row) {
   margin-top: 12px;
 }
 
-.by-wrap {
-  display: flex;
-  align-items: center;
+.by {
   justify-self: end;
-  gap: 10px;
 }
 
 .legend {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+}
+
+.legend-marks {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 
@@ -316,10 +339,44 @@ function act(row: Row) {
   background: radial-gradient(circle, var(--tp-text-muted) 1.4px, transparent 1.7px) 0 50% / 6px 3px;
 }
 
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-left: 12px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--tp-soft);
+  color: var(--tp-text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
+.demo-pill:hover {
+  background: var(--tp-soft-strong);
+  color: var(--tp-text);
+}
+
+.demo-pill.active {
+  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
+  color: var(--tp-text);
+}
+
 .nothing {
   display: grid;
   gap: 10px;
   justify-items: start;
+}
+
+.nothing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
 .more {
@@ -339,12 +396,6 @@ function act(row: Row) {
 
 .more a:hover {
   color: var(--tp-text);
-}
-
-.restore-guide {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 8px;
 }
 
 @container page (max-width: 68rem) {

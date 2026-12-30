@@ -3,12 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { overviewMode, primaryActionFor, starterSteps } from './starter'
 
 describe('progressive overview modes and starter guidance', () => {
-  it('picks empty for 0 accounts, spotlight for 1 idle account, and flow when busy or multi-account', () => {
+  it('picks empty for 0 accounts and always renders the Prism flow for 1+ accounts', () => {
     expect(overviewMode({ totalAccounts: 0, activeAccounts: 0, activeSources: 0, todayRequests: 0, preferFlow: false })).toBe('empty')
-    expect(overviewMode({ totalAccounts: 1, activeAccounts: 1, activeSources: 0, todayRequests: 0, preferFlow: false })).toBe('spotlight')
+    expect(overviewMode({ totalAccounts: 1, activeAccounts: 1, activeSources: 0, todayRequests: 0, preferFlow: false })).toBe('flow')
     expect(overviewMode({ totalAccounts: 1, activeAccounts: 1, activeSources: 1, todayRequests: 0, preferFlow: false })).toBe('flow')
-    expect(overviewMode({ totalAccounts: 1, activeAccounts: 1, activeSources: 0, todayRequests: 3, preferFlow: false })).toBe('flow')
-    expect(overviewMode({ totalAccounts: 1, activeAccounts: 1, activeSources: 0, todayRequests: 0, preferFlow: true })).toBe('flow')
     expect(overviewMode({ totalAccounts: 2, activeAccounts: 2, activeSources: 0, todayRequests: 0, preferFlow: false })).toBe('flow')
   })
 

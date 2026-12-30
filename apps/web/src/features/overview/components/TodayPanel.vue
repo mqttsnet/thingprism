@@ -3,8 +3,10 @@ import { computed, ref } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
 import { useAccounts } from '@/features/accounts/api'
+import { useAccountColors } from '@/features/accounts/colors'
 import { useVendors } from '@/features/accounts/vendors'
 import type { Usage } from '@/features/usage/api'
+import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { untilText } from '@/shared/lib/time'
@@ -26,8 +28,13 @@ const root = ref<HTMLElement | null>(null)
 const box = useBox(() => root.value)
 const lines = computed(() => Math.min(MOST_LINES, Math.max(LEAST_LINES, Math.floor(((box.value?.height ?? 0) - HEADING) / LINE))))
 
+const workspaceId = useWorkspaceId()
 const { byId } = useAccounts()
+const hex = useAccountColors()
 const { vendorIcon, providerIcon } = useVendors()
+
+const accountLink = (id: string) => ({ name: 'accounts', params: { workspaceId: workspaceId.value }, query: { id } })
+const usageLink = computed(() => ({ name: 'usage', params: { workspaceId: workspaceId.value } }))
 
 const hours = computed(() => hoursOf(props.usage?.hours ?? [], props.extra))
 const most = computed((): ShortLine[] => {
@@ -40,6 +47,8 @@ const most = computed((): ShortLine[] => {
       name: account?.name ?? row.name,
       value: formatTokens(row.total.total),
       share: (row.total.total / rows[0]!.total.total) * 100,
+      color: account ? `color-mix(in oklab, ${hex(account.color)} 68%, var(--tp-text-muted))` : undefined,
+      to: account ? accountLink(account.id) : undefined,
     }
   })
 })
@@ -49,6 +58,7 @@ const resets = computed((): ShortLine[] =>
     icon: vendorIcon(account.vendor_id),
     name: account.name,
     value: untilText(at, props.now),
+    to: accountLink(account.id),
   })),
 )
 </script>
@@ -56,7 +66,7 @@ const resets = computed((): ShortLine[] =>
 <template>
   <div ref="root" class="today">
     <section>
-      <h2>{{ t('overview.hours.title') }}</h2>
+      <h2><RouterLink :to="usageLink" class="head-link">{{ t('overview.hours.title') }}</RouterLink></h2>
       <HoursChart :hours="hours" />
     </section>
     <section>
@@ -73,11 +83,12 @@ const resets = computed((): ShortLine[] =>
 <style scoped>
 .today {
   display: grid;
-  flex: 1 1 188px;
+  flex: 1 1 172px;
   grid-template-columns: 1.35fr 1.25fr 1fr;
-  gap: 14px;
-  min-height: 188px;
-  max-height: 360px;
+  gap: 28px;
+  min-height: 172px;
+  max-height: 340px;
+  margin-top: auto;
   padding: 14px 0 4px;
 }
 
@@ -86,18 +97,23 @@ section {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 15px 17px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
-  box-shadow: var(--tp-raised-shadow);
 }
 
 h2 {
-  margin-bottom: 9px;
+  margin-bottom: 7px;
   color: var(--tp-text-muted);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.head-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.14s;
+}
+
+.head-link:hover {
+  color: var(--tp-text);
 }
 
 @container page (max-width: 43rem) {

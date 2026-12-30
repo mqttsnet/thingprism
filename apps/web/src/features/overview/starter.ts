@@ -2,26 +2,21 @@ import type { Account } from '@/features/accounts/api'
 import type { AccountState } from '@/features/accounts/state'
 import type { VendorInfo } from '@/features/accounts/vendors'
 
-export type OverviewMode = 'empty' | 'spotlight' | 'flow'
+export type OverviewMode = 'empty' | 'flow'
 
 /**
  * Decide which Overview layout serves the user best:
- * - 0 accounts: zero-friction launchpad (scan, vendor shortcuts, workspace readiness).
- * - 1 active account with no live activity and no forced flow view: rich single-account spotlight.
- * - Otherwise (2+ accounts, active running streams, or user toggled flow): full live Prism flow dashboard.
+ * - 0 accounts: zero-friction launchpad with animated Prism spectrum hero.
+ * - 1+ accounts: always show the signature live Prism Flow dashboard (matching the ThingPrism prototype).
  */
 export function overviewMode(input: {
   totalAccounts: number
-  activeAccounts: number
-  activeSources: number
-  todayRequests: number
-  preferFlow: boolean
+  activeAccounts?: number
+  activeSources?: number
+  todayRequests?: number
+  preferFlow?: boolean
 }): OverviewMode {
-  if (input.totalAccounts === 0) return 'empty'
-  if (input.activeAccounts === 1 && input.activeSources === 0 && input.todayRequests === 0 && !input.preferFlow) {
-    return 'spotlight'
-  }
-  return 'flow'
+  return input.totalAccounts === 0 ? 'empty' : 'flow'
 }
 
 export type PrimaryActionKind = 'relogin' | 'proxy' | 'work' | 'chat' | 'gateway'

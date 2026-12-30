@@ -22,7 +22,7 @@ export const ALL_DASHBOARD_METRICS: readonly DashboardMetricMeta[] = [
   { id: 'requests', icon: 'gate', tone: 'primary', labelKey: 'overview.metrics.requests', route: 'usage' },
 ]
 
-export const DEFAULT_OVERVIEW_METRICS: readonly DashboardMetricId[] = ['usable', 'pools', 'tokens', 'minute']
+export const DEFAULT_OVERVIEW_METRICS: readonly DashboardMetricId[] = ['tokens', 'minute', 'requests', 'usable']
 export const FLOATING_DASHBOARD_METRICS: readonly DashboardMetricMeta[] = ALL_DASHBOARD_METRICS.filter((m) => m.id !== 'minute')
 export const DEFAULT_FLOATING_METRICS: readonly DashboardMetricId[] = ['usable', 'pools', 'tokens']
 export const MAX_FLOATING_METRICS = 4

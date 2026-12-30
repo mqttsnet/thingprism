@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { PRISM } from '@/app/theme'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useAccountRights } from '@/features/accounts/useAccountRights'
@@ -17,9 +18,10 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import PrismGlass from './PrismGlass.vue'
 
-/** Zero-account launchpad: fast onboarding actions, quick vendor shortcuts, and live workspace readiness. */
+/** Zero-account launchpad featuring the prototype's animated prism spectrum refraction + quick setup. */
 const emit = defineEmits<{ import: [] }>()
 
+const id = useId()
 const router = useRouter()
 const workspaceId = useWorkspaceId()
 const { has } = useWorkspace()
@@ -59,10 +61,42 @@ function capabilityTags(v: VendorInfo): string {
 <template>
   <div class="tp-scroll start">
     <section class="hero">
-      <div class="hero-mark" aria-hidden="true">
+      <div class="hero-stage" aria-hidden="true">
         <i class="hero-glow" />
+        <svg class="spectrum" viewBox="0 0 260 128" fill="none">
+          <defs>
+            <linearGradient :id="`${id}-in`" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="var(--tp-beam)" stop-opacity="0.15" />
+              <stop offset="1" stop-color="var(--tp-beam-end)" stop-opacity="0.92" />
+            </linearGradient>
+          </defs>
+          <!-- Incoming white/coral beam entering the glass prism -->
+          <path d="M4 68 C 40 68, 56 68, 86 68" :stroke="`url(#${id}-in)`" stroke-width="2.4" stroke-linecap="round" />
+          <path
+            class="beam-pulse"
+            d="M4 68 C 40 68, 56 68, 86 68"
+            :stroke="PRISM.coral"
+            stroke-width="2.8"
+            stroke-linecap="round"
+            pathLength="100"
+          />
+          <!-- Refracted spectrum fan exiting the prism -->
+          <g class="fan">
+            <path d="M132 42 C 176 34, 206 18, 252 16" :stroke="PRISM.coral" stroke-opacity="0.88" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M138 52 C 180 48, 210 42, 252 40" stroke="var(--tp-hue-1)" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round" />
+            <path d="M142 64 C 184 64, 214 64, 252 64" stroke="var(--tp-hue-2)" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round" />
+            <path d="M138 76 C 180 80, 210 86, 252 88" :stroke="PRISM.cyan" stroke-opacity="0.88" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M132 86 C 176 94, 206 110, 252 112" :stroke="PRISM.violet" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round" />
+            <circle cx="252" cy="16" r="3" :fill="PRISM.coral" />
+            <circle cx="252" cy="40" r="2.6" fill="var(--tp-hue-1)" />
+            <circle cx="252" cy="64" r="2.6" fill="var(--tp-hue-2)" />
+            <circle cx="252" cy="88" r="3" :fill="PRISM.cyan" />
+            <circle cx="252" cy="112" r="2.6" :fill="PRISM.violet" />
+          </g>
+        </svg>
         <PrismGlass class="hero-prism" />
       </div>
+
       <div class="hero-body">
         <h1>{{ t('overview.heroTitle') }}</h1>
         <p class="tp-sub hint">{{ t('overview.heroHint') }}</p>
@@ -161,9 +195,9 @@ function capabilityTags(v: VendorInfo): string {
 .start {
   display: grid;
   align-content: start;
-  gap: 20px;
-  max-width: 980px;
-  padding-top: 6px;
+  gap: 22px;
+  max-width: 1020px;
+  padding-top: 8px;
   padding-bottom: 24px;
 }
 
@@ -172,54 +206,115 @@ function capabilityTags(v: VendorInfo): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 20px 28px;
-  padding: 24px 26px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
+  gap: 20px 34px;
+  padding: 20px 6px 12px;
   overflow: hidden;
 }
 
-.hero-mark {
+.hero-stage {
   position: relative;
   display: grid;
   place-items: center;
-  width: 96px;
-  height: 92px;
+  width: 260px;
+  height: 128px;
   flex: none;
+}
+
+.spectrum {
+  position: absolute;
+  inset: 0;
+  width: 260px;
+  height: 128px;
+  overflow: visible;
 }
 
 .hero-glow {
   position: absolute;
-  width: 160px;
-  height: 160px;
+  left: 112px;
+  top: 64px;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(251 150 120 / 0.3), rgb(155 125 240 / 0.14) 55%, transparent);
-  opacity: 0.45;
+  background: radial-gradient(closest-side, rgb(251 150 120 / 0.34), rgb(155 125 240 / 0.16) 52%, transparent);
+  opacity: 0.42;
   pointer-events: none;
 }
 
 .hero-prism {
-  width: 94px;
-  height: 88px;
+  position: absolute;
+  left: 112px;
+  top: 64px;
+  width: 110px;
+  height: 102px;
+  margin: -54px 0 0 -55px;
+  pointer-events: none;
+}
+
+.beam-pulse {
+  opacity: 0;
+  stroke-dasharray: 22 100;
+  filter: drop-shadow(0 0 5px rgb(251 150 120 / 0.85));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fan {
+    animation: fan-in 0.72s 0.1s var(--tp-spring) backwards;
+  }
+
+  .beam-pulse {
+    animation: beam-travel 2.8s 0.4s ease-in-out infinite;
+  }
+
+  @keyframes fan-in {
+    from {
+      clip-path: inset(-12px 100% -12px 0);
+    }
+
+    to {
+      clip-path: inset(-12px -12px -12px 0);
+    }
+  }
+
+  @keyframes beam-travel {
+    0% {
+      stroke-dashoffset: 24;
+      opacity: 0;
+    }
+
+    12% {
+      opacity: 1;
+    }
+
+    45% {
+      stroke-dashoffset: -102;
+      opacity: 1;
+    }
+
+    52%,
+    100% {
+      stroke-dashoffset: -102;
+      opacity: 0;
+    }
+  }
 }
 
 .hero-body {
   display: grid;
   flex: 1;
-  min-width: 240px;
+  min-width: 260px;
   gap: 8px;
 }
 
 .hero-body h1 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 640;
+  font-size: 22px;
+  font-weight: 650;
   letter-spacing: -0.02em;
 }
 
 .hint {
-  max-width: 600px;
+  max-width: 580px;
   line-height: 1.55;
 }
 
@@ -227,7 +322,7 @@ function capabilityTags(v: VendorInfo): string {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .vendors {
@@ -245,8 +340,8 @@ function capabilityTags(v: VendorInfo): string {
 .section-head h2 {
   margin: 0;
   color: var(--tp-text-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 550;
 }
 
 .link-btn {
@@ -287,6 +382,7 @@ function capabilityTags(v: VendorInfo): string {
 
 .vendor-card:active {
   transform: scale(0.98);
+  transition-duration: 0.06s;
 }
 
 .vendor-text {
@@ -312,7 +408,7 @@ function capabilityTags(v: VendorInfo): string {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px;
+  padding: 13px 14px;
   border: 1px solid var(--tp-border);
   border-radius: var(--tp-radius-m);
   background: var(--tp-surface);

@@ -33,8 +33,8 @@ export const usePreferences = defineStore('preferences', () => ({
   devicesView: stored<'cards' | 'rows'>('devices-view', 'cards'),
   toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
-  /** Comma-separated metric IDs shown on Overview KPI cards and floating HUD. */
-  overviewMetrics: stored<string>('overview-metrics', 'usable,pools,tokens,minute'),
+  /** Comma-separated metric IDs shown on Overview KPI strip and floating HUD. */
+  overviewMetrics: stored<string>('overview-metrics', 'tokens,minute,requests,usable'),
   floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', true),
   floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
   floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),

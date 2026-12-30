@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 
 import { useLook } from '@/app/look'
 import { FLOW } from '@/app/theme'
 import { useAccounts, type Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
-import type { StateContext } from '@/features/accounts/state'
+import { leadWindow, windowValue } from '@/features/accounts/quota'
+import { stateText, type StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
 import type { Proxy } from '@/features/proxies/api'
+import { exitOf } from '@/features/proxies/state'
+import { placeText } from '@/features/proxies/texts'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 
 import { minuteOf, type Now, type Source } from '../activity'
+import { buildDemoCues, buildDemoSetup, type DemoTarget } from '../flow/demo'
 import type { Aim, FlowSource, FlowTarget } from '../flow/engine'
 import { useFlow, type FlowView } from '../flow/useFlow'
 import { rowOf, type Row } from '../rows'
@@ -24,7 +28,8 @@ import SourceRow from './SourceRow.vue'
 
 /**
  * Who uses an account now, the prism that chooses, and the accounts with what they have left. The lines
- * say which way everything goes; light runs on them only while something really does.
+ * say which way everything goes; light runs on them only while something really does — or while the
+ * user explicitly previews the refraction choreography.
  */
 const props = defineProps<{
   now: Now
@@ -37,7 +42,7 @@ const props = defineProps<{
   /** Tokens of an account since midnight. */
   today: (account: Account) => number | undefined
 }>()
-const emit = defineEmits<{ act: [row: Row] }>()
+const emit = defineEmits<{ act: [row: Row]; demoChange: [active: boolean] }>()
 
 const look = useLook()
 const accounts = useAccounts()
@@ -47,6 +52,7 @@ const { providerName } = useVendors()
 
 const root = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
+const glow = ref<HTMLElement | null>(null)
 const highlight = ref<string | null>(null)
 
 const base = computed(() => (look.dark ? FLOW.line.dark : FLOW.line.light))
@@ -56,17 +62,141 @@ const colorOf = (id: string | null | undefined) => {
   return account ? hex(account.color) : base.value
 }
 
+// ---------------------------------------------------------------- optional interactive Prism preview
+
+const demoActive = ref(false)
+const demoSources = ref<Source[]>([])
+const demoTargets = ref<DemoTarget[]>([])
+const demoTargetBySource = ref<Record<string, string>>({})
+let demoTimers: ReturnType<typeof setTimeout>[] = []
+let demoCycle = 0
+
+function clearDemoTimers() {
+  for (const timer of demoTimers) clearTimeout(timer)
+  demoTimers = []
+}
+
+function stopDemo() {
+  clearDemoTimers()
+  if (!demoActive.value) return
+  demoActive.value = false
+  demoSources.value = []
+  demoTargets.value = []
+  demoTargetBySource.value = {}
+  happened.value = ''
+  emit('demoChange', false)
+}
+
+function scheduleDemoCycle() {
+  clearDemoTimers()
+  const targets = demoTargets.value
+  if (!demoActive.value || !targets.length) return
+  const { cues, durationMs } = buildDemoCues(targets.length, ++demoCycle)
+  for (const cue of cues) {
+    demoTimers.push(
+      setTimeout(() => {
+        if (!demoActive.value) return
+        const nowMs = performance.now()
+        const { action } = cue
+        const src = demoSources.value.find((s) => s.id === action.sourceId)
+        if (!src) return
+        if (action.kind === 'request') {
+          const target = targets[action.targetIndex]
+          if (!target) return
+          engine.request(action.sourceId, { target: target.key, color: target.color }, nowMs, action.requestId)
+          if (action.caption === 'uses') {
+            say(t('overview.demo.uses', { name: src.name, account: target.name }), 3200)
+          }
+          wake()
+        } else if (action.kind === 'first_output') {
+          const target = targets[action.targetIndex]
+          if (!target) return
+          engine.firstOutput(action.sourceId, { target: target.key, color: target.color }, nowMs, action.requestId)
+          wake()
+        } else if (action.kind === 'answer') {
+          const target = targets[action.targetIndex]
+          if (!target) return
+          engine.answer(action.sourceId, { target: target.key, color: target.color }, action.tokens, nowMs, action.requestId)
+          wake()
+        } else if (action.kind === 'reroute') {
+          const from = targets[action.fromIndex]
+          const to = targets[action.toIndex]
+          if (!from || !to) return
+          engine.rerouted(action.sourceId, from.key, { target: to.key, color: to.color }, nowMs, action.requestId)
+          say(t('overview.demo.rerouted', { from: from.name, to: to.name }), 3400)
+          wake()
+        } else if (action.kind === 'switch') {
+          const from = targets[action.fromIndex]
+          const to = targets[action.toIndex]
+          if (!from || !to) return
+          demoTargetBySource.value = { ...demoTargetBySource.value, [action.sourceId]: to.key }
+          demoSources.value = demoSources.value.map((s) =>
+            s.id === action.sourceId ? { ...s, account_id: to.accountId, pool_id: to.poolId } : s,
+          )
+          say(t('overview.demo.switched', { name: src.name, from: from.name, to: to.name }), 3200)
+        }
+      }, cue.atMs),
+    )
+  }
+  demoTimers.push(setTimeout(() => scheduleDemoCycle(), durationMs))
+}
+
+function startDemo() {
+  if (look.still || props.sources.length > 0 || !props.rows.length) return
+  const setup = buildDemoSetup(
+    props.rows,
+    {
+      work: t('overview.demo.work'),
+      gateway: t('overview.demo.gateway'),
+      chat: t('overview.demo.chat'),
+    },
+    (color) => (color ? hex(color) : base.value),
+  )
+  if (!setup) return
+  clearDemoTimers()
+  demoTargets.value = setup.targets
+  demoSources.value = setup.sources
+  demoTargetBySource.value = Object.fromEntries(
+    setup.sources.map((s, idx) => [s.id, setup.targets[Math.min(idx, setup.targets.length - 1)]!.key]),
+  )
+  demoActive.value = true
+  emit('demoChange', true)
+  void nextTick(() => scheduleDemoCycle())
+}
+
+// Live workspace activity or reduced motion always takes priority over preview mode.
+watch(
+  () => [props.sources.length, look.still] as const,
+  ([liveCount, still]) => {
+    if (demoActive.value && (liveCount > 0 || still)) stopDemo()
+  },
+)
+watch(
+  () => props.rows.map((r) => r.key).join(','),
+  () => {
+    if (demoActive.value) stopDemo()
+  },
+)
+onScopeDispose(() => clearDemoTimers())
+
+const shownList = computed(() => (demoActive.value ? demoSources.value : props.sources))
+
 const flowSources = computed(() =>
-  props.sources.map((s): FlowSource => ({
-    id: s.id,
-    target: rowOf(props.rows, s)?.key ?? '',
-    state: s.state,
-    color: colorOf(s.account_id),
-    tokens: minuteOf(props.now, props.at, s),
-    // Official tools do not tell each request; the gateway does.
-    repeats: s.kind === 'window',
-    roams: s.kind === 'app',
-  })),
+  shownList.value.map((s): FlowSource => {
+    const isDemo = s.id.startsWith('demo:')
+    const demoKey = isDemo ? demoTargetBySource.value[s.id] : undefined
+    const demoTarget = demoKey ? demoTargets.value.find((d) => d.key === demoKey) : undefined
+    return {
+      id: s.id,
+      target: demoKey ?? rowOf(props.rows, s)?.key ?? '',
+      state: s.state,
+      color: demoTarget?.color ?? colorOf(s.account_id),
+      tokens: isDemo ? (s.minute?.[0]?.tokens ?? 0) : minuteOf(props.now, props.at, s),
+      // Official tools do not tell each request; the gateway and preview choreography do.
+      repeats: !isDemo && s.kind === 'window',
+      roams: s.kind === 'app',
+    }
+  }),
 )
 const flowTargets = computed(() =>
   props.rows.map((row): FlowTarget =>
@@ -83,22 +213,58 @@ const view = computed((): FlowView => ({
   base: base.value,
   highlight: highlight.value,
 }))
-const { engine, wake } = useFlow(root, canvas, view)
+const { engine, wake, pulse } = useFlow(root, canvas, view, glow)
 
 // ---------------------------------------------------------------- what just happened, in words
 
 const happened = ref('')
 let quiet: ReturnType<typeof setTimeout> | undefined
-function say(text: string) {
+function say(text: string, duration = 8000) {
   happened.value = text
   clearTimeout(quiet)
-  quiet = setTimeout(() => (happened.value = ''), 8000)
+  quiet = setTimeout(() => (happened.value = ''), duration)
 }
 onScopeDispose(() => clearTimeout(quiet))
 
+const hoverCaption = computed(() => {
+  const key = highlight.value
+  if (!key) return ''
+  const source = shownList.value.find((s) => s.id === key)
+  if (source) {
+    const targetKey = demoTargetBySource.value[source.id] ?? rowOf(props.rows, source)?.key
+    const row = props.rows.find((r) => r.key === targetKey)
+    const targetName = nameOf(source.account_id) ?? (row?.kind === 'pool' ? row.pool.name : row?.account.name)
+    return targetName ? t('overview.caption.uses', { name: source.name, account: targetName }) : ''
+  }
+  const row = props.rows.find((r) => r.key === key)
+  if (!row) return ''
+  if (row.kind === 'pool') {
+    const parts = [row.pool.name]
+    if (row.current) parts.push(t('overview.uses', { name: row.current.name }))
+    else parts.push(t('overview.poolSize', { count: row.pool.members.length }))
+    if (row.pool.remaining !== null) parts.push(`${row.pool.remaining}%`)
+    return parts.join(' · ')
+  }
+  const { account, state, stuck } = row
+  const parts = [account.name]
+  if (stuck || state.code === 'cooldown') {
+    parts.push(stateText(state, account))
+  } else {
+    const lead = leadWindow(account)
+    const quota = lead ? windowValue(lead) : ''
+    if (quota) parts.push(t('overview.caption.remaining', { value: quota }))
+    else parts.push(stateText(state, account))
+    const proxy = account.proxy_id ? props.proxies.get(account.proxy_id) : undefined
+    const place = proxy ? placeText(exitOf(proxy)) || proxy.name : ''
+    if (place) parts.push(t('overview.exit', { place }))
+  }
+  return parts.join(' · ')
+})
+
 const caption = computed(() => {
   if (happened.value) return happened.value
-  const named = props.sources.filter((s) => nameOf(s.account_id))
+  if (hoverCaption.value) return hoverCaption.value
+  const named = shownList.value.filter((s) => nameOf(s.account_id))
   const source = named.find((s) => s.state === 'busy') ?? named.find((s) => s.pool_id) ?? named[0]
   return source ? t('overview.caption.uses', { name: source.name, account: nameOf(source.account_id)! }) : ''
 })
@@ -112,6 +278,7 @@ function aimOf(sourceId: string, accountId: string | null | undefined): Aim | un
 }
 
 function hear(event: ActivityEvent) {
+  if (demoActive.value) stopDemo()
   const now = performance.now()
   const aim = 'account_id' in event ? aimOf(event.source_id, event.account_id) : undefined
   const id = ('request_id' in event && event.request_id) || undefined
@@ -134,7 +301,8 @@ function hear(event: ActivityEvent) {
   }
   wake()
 }
-defineExpose({ hear })
+
+defineExpose({ hear, pulse, startDemo, stopDemo, demoActive })
 
 const point = (event: Event) => (highlight.value = (event.target as Element | null)?.closest<HTMLElement>('[data-flow]')?.dataset.flow ?? null)
 </script>
@@ -152,20 +320,20 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
   >
     <div class="sources">
       <SourceRow
-        v-for="source in sources"
+        v-for="source in shownList"
         :key="source.id"
         :source="source"
         :icon="iconOf(source)"
-        :title="source.tool ? providerName(source.tool) : undefined"
-        :tokens="minuteOf(now, at, source)"
-        :to="linkOf(source)"
+        :title="source.id.startsWith('demo:') ? undefined : source.tool ? providerName(source.tool) : undefined"
+        :tokens="source.id.startsWith('demo:') ? (source.minute?.[0]?.tokens ?? 0) : minuteOf(now, at, source)"
+        :to="source.id.startsWith('demo:') ? undefined : linkOf(source)"
       />
-      <slot v-if="!sources.length" name="nothing" />
-      <slot name="moreSources" />
+      <slot v-if="!shownList.length" name="nothing" />
+      <slot v-if="!demoActive" name="moreSources" />
     </div>
     <div class="middle" aria-hidden="true">
       <canvas ref="canvas" />
-      <i class="glow" />
+      <i ref="glow" class="glow" />
       <PrismGlass class="prism" />
       <Transition name="caption" mode="out-in"><p :key="caption" class="caption">{{ caption }}</p></Transition>
     </div>
@@ -191,8 +359,8 @@ const point = (event: Event) => (highlight.value = (event.target as Element | nu
 .flow {
   display: grid;
   grid-template-columns: var(--flow-columns);
-  flex: 8 1 236px;
-  min-height: 236px;
+  flex: 8 1 280px;
+  min-height: 280px;
   max-height: calc(var(--wished) * 1.15);
 }
 
@@ -238,7 +406,8 @@ canvas {
   margin: -115px 0 0 -115px;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(251 150 120 / 0.34), rgb(155 125 240 / 0.16) 52%, transparent);
-  opacity: 0.35;
+  opacity: 0.16;
+  transition: opacity 0.6s;
   pointer-events: none;
 }
 

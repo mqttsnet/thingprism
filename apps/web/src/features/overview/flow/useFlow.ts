@@ -29,7 +29,12 @@ export interface FlowView {
   highlight: string | null
 }
 
-export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonly<Ref<HTMLCanvasElement | null>>, view: Readonly<Ref<FlowView>>) {
+export function useFlow(
+  root: Readonly<Ref<HTMLElement | null>>,
+  canvas: Readonly<Ref<HTMLCanvasElement | null>>,
+  view: Readonly<Ref<FlowView>>,
+  glow?: Readonly<Ref<HTMLElement | null>>,
+) {
   const engine = new FlowEngine()
   const widths = new Map<string, number>()
   const gradients = new Map<string, CanvasGradient>()
@@ -40,6 +45,10 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
   let resting: ReturnType<typeof setTimeout> | undefined
   let last = 0
   let watcher: ResizeObserver | undefined
+
+  function syncGlow() {
+    if (glow?.value) glow.value.style.opacity = String(engine.glowOpacity)
+  }
 
   function wake() {
     if (resting) return
@@ -61,6 +70,7 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     last = now
     const moving = engine.step(now, seconds)
     const easing = paint(context, ratio, engine, { ...view.value, widths, gradients }, now)
+    syncGlow()
     if (moving || easing) return rest()
     const next = engine.nextWake(now)
     if (next !== null) alarm = setTimeout(wake, next - now)
@@ -90,7 +100,16 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     engine.layout(stageOf(width - MARGIN, height), at(view.value.sources.map((s) => s.id)), at(view.value.targets.map((t) => t.key)))
     root.value.style.setProperty('--prism-scale', String(engine.stage!.scale))
     // A canvas of a new size is empty: not even for one frame.
-    if (resized && context) paint(context, ratio, engine, { ...view.value, widths, gradients }, performance.now())
+    if (resized && context) {
+      paint(context, ratio, engine, { ...view.value, widths, gradients }, performance.now())
+      syncGlow()
+    }
+  }
+
+  function pulse() {
+    engine.pulse(performance.now())
+    syncGlow()
+    wake()
   }
 
   function show() {
@@ -98,6 +117,7 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     engine.still = still
     engine.show(sources, targets, performance.now())
     measure()
+    syncGlow()
     wake()
   }
 
@@ -124,5 +144,5 @@ export function useFlow(root: Readonly<Ref<HTMLElement | null>>, canvas: Readonl
     context = null
   })
 
-  return { engine, wake }
+  return { engine, wake, pulse }
 }
