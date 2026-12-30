@@ -21,8 +21,11 @@ from datetime import UTC, datetime
 from ..base import QuotaReading, QuotaWindow
 
 SOURCE = "page"
-NEAR = r"\d+(\.\d+)?\s*%\s*used|已(使)?用\s*\d+(\.\d+)?\s*%"
+NEAR = r"\d+(\.\d+)?\s*%\s*(?:used|remaining|left)|(?:已(?:使)?用|剩余|剩餘)\s*\d+(\.\d+)?\s*%"
 USED = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*used\b|已(?:使)?用\s*(\d+(?:\.\d+)?)\s*%", re.I)
+REMAINING = re.compile(
+    r"(\d+(?:\.\d+)?)\s*%\s*(?:remaining|left)\b|(?:剩余|剩餘)\s*(\d+(?:\.\d+)?)\s*%", re.I
+)
 RESETS = re.compile(
     r"weekly limit resets? on (.+)|每(?:星期|周|週)[^0-9]*?(\d{1,2}\s*月\s*\d{1,2}\s*日)\s*(?:重設|重置)",
     re.I,
@@ -49,13 +52,17 @@ def parse_quota(lines: list[str], now: datetime) -> QuotaReading | None:
         if found is not None:
             resets, in_extra = _day(found.group(1) or found.group(2), now), False
         used = USED.search(line)
-        if used is None:
+        rem = None if used else REMAINING.search(line)
+        if used is None and rem is None:
             continue
         if in_extra:
             left = LEFT.search(line)
             extra = left.group(1)[:60] if left else None
         elif week is None:
-            week = round(100 - min(100.0, float(used.group(1) or used.group(2))))
+            if used is not None:
+                week = round(100 - min(100.0, float(used.group(1) or used.group(2))))
+            elif rem is not None:
+                week = round(min(100.0, max(0.0, float(rem.group(1) or rem.group(2)))))
     if week is None:
         return None
     windows = [QuotaWindow(kind="week", remaining=week, resets_at=resets)]

@@ -42,6 +42,11 @@ export default defineMessages({
       moreSources: '还有 {count} 个在用',
       left: '{name} 的剩余额度',
       start: '启动 {name}',
+      openChat: '打开 {name} 对话',
+      quickChat: '对话直达',
+      alertProxies: '{count} 个代理异常',
+      alertAccounts: '{count} 个账号需处理',
+      alertWindows: '{count} 个窗口异常',
       signInAgain: '重新登录 {name}',
       changeProxy: '给 {name} 换代理',
       hours: {
@@ -60,6 +65,7 @@ export default defineMessages({
       emptyTitle: '还没有账号',
       emptyHint: '添加一个，额度就会出现在这里',
       addAccount: '添加账号',
+      addChatAccount: '添加对话账号（Muse 等）',
     },
     launch: {
       started: '已用「{account}」打开 {tool}',
@@ -117,6 +123,11 @@ export default defineMessages({
       moreSources: '{count} more in use',
       left: 'Quota left of {name}',
       start: 'Start {name}',
+      openChat: 'Open {name} chat',
+      quickChat: 'Quick chat',
+      alertProxies: '{count} proxy issue | {count} proxy issues',
+      alertAccounts: '{count} account needs attention | {count} accounts need attention',
+      alertWindows: '{count} window failed | {count} windows failed',
       signInAgain: 'Sign in to {name} again',
       changeProxy: 'Change the proxy of {name}',
       hours: {
@@ -135,6 +146,7 @@ export default defineMessages({
       emptyTitle: 'No accounts yet',
       emptyHint: 'Add one and its quota appears here',
       addAccount: 'Add account',
+      addChatAccount: 'Add chat account (Muse, etc.)',
     },
     launch: {
       started: 'Opened {tool} with “{account}”',

@@ -28,6 +28,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import { minuteOf, nowOf, shownSources, todayOf } from '../activity'
 import FlowPanel from '../components/FlowPanel.vue'
 import KeyNumbers from '../components/KeyNumbers.vue'
+import QuickChatBar from '../components/QuickChatBar.vue'
 import TodayPanel from '../components/TodayPanel.vue'
 import { accountRows, MOST_ROWS, poolRows, type Row } from '../rows'
 import { ACCOUNT_ROW, fit, SOURCE_ROW, wished } from '../room'
@@ -48,7 +49,7 @@ const accounts = useAccounts()
 const pools = usePools()
 const usage = useUsage(ref<Days>(1))
 const { context, now: clock, proxies } = useAccountContext()
-const { providerById } = useVendors()
+const { providerById, vendorById } = useVendors()
 const api = useAccountApi()
 const signIn = useSignInFlow()
 const windowForm = useWindowForm()
@@ -107,6 +108,10 @@ function act(row: Row) {
     return signIn.open({ kind: 'login', account, use: providerById.value.get(account.provider)?.use ?? 'work' })
   }
   if (row.stuck) return router.push(page('proxies', { id: account.proxy_id! }))
+  const vendor = vendorById.value.get(account.vendor_id)
+  if (!vendor?.work && (vendor?.chat || account.logins.some((l) => l.use === 'chat'))) {
+    return router.push(page('chat', { id: account.id }))
+  }
   return launchAccount(account)
 }
 </script>
@@ -120,7 +125,10 @@ function act(row: Row) {
   </PageHead>
   <AsyncState :query="accounts" :what="t('nav.accounts')">
     <EmptyState v-if="list.length === 0" icon="users" :title="t('overview.emptyTitle')" :description="t('overview.emptyHint')">
-      <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
+      <div class="empty-actions">
+        <UiButton kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
+        <UiButton icon="chat" @click="signIn.open({ kind: 'add', use: 'chat' })">{{ t('overview.addChatAccount') }}</UiButton>
+      </div>
     </EmptyState>
     <div v-else ref="sheet" class="tp-scroll page" :style="sizes">
       <KeyNumbers
@@ -132,6 +140,7 @@ function act(row: Row) {
         :usable="on.filter((a) => usable(a, context)).length"
         :accounts="on.length"
       />
+      <QuickChatBar :accounts="list" :proxies="proxies.byId.value" :context="context" />
       <div class="heads tp-sub">
         <span>{{ t('overview.using') }}</span>
         <span class="legend" aria-hidden="true"><i class="request" />{{ t('overview.request') }}<i class="answer" />{{ t('overview.answer') }}</span>
@@ -230,6 +239,13 @@ function act(row: Row) {
 
 .more a:hover {
   color: var(--tp-text);
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 @container page (max-width: 68rem) {
