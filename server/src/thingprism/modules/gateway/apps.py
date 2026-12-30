@@ -266,7 +266,9 @@ def update(
     _audit(session, ctx, "gateway.app_updated", row, fields=sorted(sent))
     session.flush()
     if was_enabled and not row.enabled:
-        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_app_paused"))
+        REQUESTS.stop_after_commit(
+            session, lambda c: c.app_id == app_id, reason("gateway_app_paused"), app_id=app_id
+        )
     return out(row)
 
 
@@ -306,7 +308,9 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
         row.revoked_at = utcnow()
         _audit(session, ctx, "gateway.app_deleted", row)
         session.flush()
-        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_stopped"))
+        REQUESTS.stop_after_commit(
+            session, lambda c: c.app_id == app_id, reason("gateway_stopped"), app_id=app_id
+        )
         TELLING.forget(row.id)
         gone = ActivitySource(
             id=row.id,
@@ -343,6 +347,8 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
         session,
         lambda c: (c.workspace_id, c.user_id) == (workspace_id, user_id),
         reason("gateway_member_removed"),
+        user_id=user_id,
+        workspace_id=workspace_id,
     )
 
 
@@ -350,7 +356,9 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
 def _person_disabled(session: Session, user_id: uuid.UUID) -> None:
     """Their applications are refused from now on (``authenticate``) and are as before when the person is
     let in again. What is being answered at this moment ends."""
-    REQUESTS.stop_after_commit(session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"))
+    REQUESTS.stop_after_commit(
+        session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"), user_id=user_id
+    )
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

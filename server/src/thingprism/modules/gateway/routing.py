@@ -172,7 +172,7 @@ def _first(
 def _choose(session: Session, caller: Caller, wanted: Wanted, offers: list[Offer], now: datetime) -> Found:
     by_id = {offer.account_id: offer for offer in offers}
     if caller.pool_id is not None:
-        busy = REQUESTS.busy_accounts(caller.workspace_id)
+        busy = REQUESTS.busy_accounts(caller.workspace_id, session=session)
         choice = pools.pick(
             session,
             caller.workspace_id,

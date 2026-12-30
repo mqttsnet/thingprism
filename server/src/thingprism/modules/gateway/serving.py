@@ -298,7 +298,7 @@ class Gateway:
                 tried_here.add(route.account_id)
                 step = Step(route.provider, route.account_id, route.account_name, model=current_model)
                 story.steps.append(step)
-                running.account_id = route.account_id
+                REQUESTS.set_account(running, route.account_id)
                 _tell_asked(story)
                 effective_json = {**json_body, "model": route.target.model} if json_body is not None else None
                 try:
@@ -533,7 +533,7 @@ class Gateway:
                 tried_here.add(route.account_id)
                 step = Step(route.provider, route.account_id, route.account_name, model=current_model)
                 story.steps.append(step)
-                running.account_id = route.account_id
+                REQUESTS.set_account(running, route.account_id)
                 _tell_asked(story)
                 try:
                     return await self._one(route, story.protocol, body, headers)
