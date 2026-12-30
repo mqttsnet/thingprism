@@ -126,7 +126,7 @@ em {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--tp-ground);
+  box-shadow: 0 0 0 2px var(--tp-surface);
 }
 
 .health.error {

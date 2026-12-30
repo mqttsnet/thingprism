@@ -361,9 +361,7 @@ class LiveRelay:
 
     def start(self) -> None:
         with contextlib.suppress(Exception), self._factory() as session:
-            self._last_id = session.scalar(
-                select(LiveEventRow.id).order_by(LiveEventRow.id.desc()).limit(1)
-            )
+            self._last_id = session.scalar(select(LiveEventRow.id).order_by(LiveEventRow.id.desc()).limit(1))
         self._channel.attach_relay(self)
         self._thread.start()
 
