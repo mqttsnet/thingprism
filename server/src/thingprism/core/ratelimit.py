@@ -38,13 +38,14 @@ class RateLimit:
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
-    def wait(self, key: str) -> int:
+    def wait(self, key: str, *, limit: int | None = None) -> int:
         """Seconds until ``key`` may go again; 0 if it may go now."""
+        cap = self.limit if limit is None else max(1, limit)
         with self._lock:
             hits = self._prune(key, time.monotonic())
-            if len(hits) < self.limit:
+            if len(hits) < cap:
                 return 0
-            return max(1, math.ceil(hits[0] + self.window - time.monotonic()))
+            return max(1, math.ceil(hits[-cap] + self.window - time.monotonic()))
 
     def hit(self, key: str) -> None:
         with self._lock:
@@ -82,9 +83,10 @@ class SharedRateLimit(RateLimit):
         self._factory = factory
         self.shared = shared
 
-    def wait(self, key: str) -> int:
+    def wait(self, key: str, *, limit: int | None = None) -> int:
         if not self.shared:
-            return super().wait(key)
+            return super().wait(key, limit=limit)
+        cap = self.limit if limit is None else max(1, limit)
         now = utcnow()
         cutoff = now - timedelta(seconds=self.window)
         trimmed = key[:200]
@@ -97,13 +99,13 @@ class SharedRateLimit(RateLimit):
                         RateLimitHit.key == trimmed,
                         RateLimitHit.at > cutoff,
                     )
-                    .order_by(RateLimitHit.at.asc())
-                    .limit(self.limit)
+                    .order_by(RateLimitHit.at.desc())
+                    .limit(cap)
                 )
             )
-        if len(hits) < self.limit:
+        if len(hits) < cap:
             return 0
-        until = hits[0] + timedelta(seconds=self.window)
+        until = hits[-1] + timedelta(seconds=self.window)
         return max(1, math.ceil((until - now).total_seconds()))
 
     def hit(self, key: str) -> None:

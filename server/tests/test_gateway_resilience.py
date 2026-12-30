@@ -277,3 +277,72 @@ def test_cooldown_never_shrinks_and_instant_wake(hub: Hub) -> None:
     assert batch_res["done"] == [str(acc_id)]
     after_all = hub.call("GET", f"/accounts/{acc_id}")
     assert after_all["cooldown_until"] is None
+
+
+def test_gateway_app_guardrails_pause_rpm_daily_expiry_and_csv_export(
+    hub: Hub, upstream: ScriptedUpstream
+) -> None:
+    _add_key(hub, "Guardrail Key", KEY_PRIMARY)
+    lists: ModelLists = hub.app.state.gateway_models
+    lists.refresh(hub.ws)
+
+    created = hub.call(
+        "POST",
+        "/gateway/apps",
+        status=201,
+        json={"name": "CI Bot", "rpm_limit": 2, "daily_token_limit": 100},
+    )
+    app_id, app_key = created["id"], created["key"]
+    assert created["enabled"] is True
+    assert created["rpm_limit"] == 2
+    assert created["daily_token_limit"] == 100
+
+    client = TestClient(hub.app)
+    req_headers = {"Authorization": f"Bearer {app_key}"}
+    payload = {"model": "gpt-5-pro", "messages": [{"role": "user", "content": "hi"}]}
+
+    # 1. Pause toggle blocks immediately without revoking key; resuming restores it.
+    paused = hub.call("PATCH", f"/gateway/apps/{app_id}", json={"enabled": False})
+    assert paused["enabled"] is False
+    res_paused = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    assert res_paused.status_code == 403
+    assert res_paused.json()["error"]["code"] == "gateway_app_paused"
+    hub.call("PATCH", f"/gateway/apps/{app_id}", json={"enabled": True})
+
+    # 2. Per-app RPM limit: 2 succeed (with X-RateLimit-Limit-Requests: 2), 3rd gets 429 + Retry-After.
+    r1 = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    r2 = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    r3 = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    assert r1.status_code == 200 and r1.headers["X-RateLimit-Limit-Requests"] == "2"
+    assert r2.status_code == 200
+    assert r3.status_code == 429
+    assert r3.json()["error"]["code"] == "gateway_rpm_limit_reached"
+    assert int(r3.headers["Retry-After"]) >= 1
+
+    # 3. Daily token limit: each test response uses 7 tokens -> 14 used today; lowering cap to 10 blocks!
+    hub.app.state.gateway.requests.reset()
+    updated = hub.call("PATCH", f"/gateway/apps/{app_id}", json={"daily_token_limit": 10, "rpm_limit": None})
+    assert updated["used_tokens_today"] == 14
+    r_daily = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    assert r_daily.status_code == 429
+    assert r_daily.json()["error"]["code"] == "gateway_daily_limit_reached"
+
+    # 4. Key expiration blocks with 401 gateway_key_expired and surfaces expired=True.
+    past = (utcnow() - timedelta(hours=1)).isoformat()
+    exp = hub.call("PATCH", f"/gateway/apps/{app_id}", json={"daily_token_limit": None, "expires_at": past})
+    assert exp["expired"] is True
+    r_exp = client.post("/v1/chat/completions", headers=req_headers, json=payload)
+    assert r_exp.status_code == 401
+    assert r_exp.json()["error"]["code"] == "gateway_key_expired"
+
+    # Clearing expiry restores access.
+    hub.call("PATCH", f"/gateway/apps/{app_id}", json={"expires_at": None})
+    assert client.post("/v1/chat/completions", headers=req_headers, json=payload).status_code == 200
+
+    # 5. CSV export returns clean metadata lines matching filters.
+    csv_res = hub.client.get(f"/api/workspaces/{hub.workspace_id}/gateway/requests/export?status=ok")
+    assert csv_res.status_code == 200
+    assert csv_res.headers["content-type"].startswith("text/csv")
+    lines = csv_res.text.strip().splitlines()
+    assert lines[0].startswith("at,app_name,model,status,provider,account_id,fallback,")
+    assert len(lines) >= 4

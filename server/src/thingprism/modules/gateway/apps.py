@@ -62,6 +62,10 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
     check_place(session, row.workspace_id, client_ip)
+    if not row.enabled:
+        raise Refused(reason("gateway_app_paused"), 403)
+    if row.expires_at is not None and row.expires_at <= utcnow():
+        raise Refused(reason("gateway_key_expired"), 401)
     if row.created_by is not None and not identity.is_active(session, row.created_by):
         raise Refused(reason("gateway_person_disabled"), 403)
     if pool_gone(row):
@@ -76,6 +80,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         mcp=row.mcp,
         user_id=row.created_by,
         by_admin=_is_admin(session, row.workspace_id, row.created_by),
+        rpm_limit=row.rpm_limit,
     )
 
 
@@ -140,12 +145,18 @@ def check_still_welcome(session: Session, caller: Caller, now: datetime) -> None
     row = session.get(GatewayApp, caller.app_id)
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
+    if not row.enabled:
+        raise Refused(reason("gateway_app_paused"), 403)
+    if row.expires_at is not None and row.expires_at <= now:
+        raise Refused(reason("gateway_key_expired"), 401)
     if caller.user_id is not None:
         if not _may_use(session, caller, caller.user_id):
             raise Refused(reason("gateway_pool_taken"), 403)
         why = usage.limit_reached(session, caller.workspace_id, caller.user_id, now)
         if why is not None:
             raise Refused(why, 429)
+    if row.daily_token_limit is not None and used_today(row, now) >= row.daily_token_limit:
+        raise Refused(reason("gateway_daily_limit_reached", limit=row.daily_token_limit), 429)
     if row.monthly_token_limit is None:
         return
     if used_this_month(row, now) >= row.monthly_token_limit:
@@ -156,8 +167,16 @@ def month(now: datetime) -> str:
     return now.strftime("%Y-%m")
 
 
+def day(now: datetime) -> str:
+    return now.strftime("%Y-%m-%d")
+
+
 def used_this_month(row: GatewayApp, now: datetime) -> int:
     return row.used_tokens if row.used_month == month(now) else 0
+
+
+def used_today(row: GatewayApp, now: datetime) -> int:
+    return row.used_tokens_today if row.used_day == day(now) else 0
 
 
 def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> None:
@@ -168,6 +187,8 @@ def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> No
     if row is not None:
         row.used_tokens = used_this_month(row, now) + tokens
         row.used_month = month(now)
+        row.used_tokens_today = used_today(row, now) + tokens
+        row.used_day = day(now)
         row.last_used_at = now
 
 
@@ -199,6 +220,7 @@ def list_apps(session: Session, ctx: WorkspaceContext) -> list[GatewayAppOut]:
 
 
 def out(row: GatewayApp) -> GatewayAppOut:
+    now = utcnow()
     return GatewayAppOut(
         id=row.id,
         name=row.name,
@@ -206,8 +228,14 @@ def out(row: GatewayApp) -> GatewayAppOut:
         key_hint=row.key_hint,
         pool_id=row.pool_id,
         pool_gone=pool_gone(row),
+        enabled=row.enabled,
+        rpm_limit=row.rpm_limit,
+        daily_token_limit=row.daily_token_limit,
+        used_tokens_today=used_today(row, now),
         monthly_token_limit=row.monthly_token_limit,
-        used_tokens=used_this_month(row, utcnow()),
+        used_tokens=used_this_month(row, now),
+        expires_at=row.expires_at,
+        expired=row.expires_at is not None and row.expires_at <= now,
         models=row.models,
         mcp=row.mcp,
         last_used_at=row.last_used_at,
@@ -237,15 +265,19 @@ def update(
     session: Session, ctx: WorkspaceContext, app_id: uuid.UUID, data: GatewayAppUpdate
 ) -> GatewayAppOut:
     row = get(session, ctx, app_id)
+    was_enabled = row.enabled
     sent = data.model_dump(exclude_unset=True)
     if "pool_id" in sent:
         _check_pool(session, ctx, data.pool_id)
         row.every_key = data.pool_id is None
+    nullable = ("pool_id", "rpm_limit", "daily_token_limit", "monthly_token_limit", "expires_at", "models")
     for name, value in _values(sent).items():
-        if value is not None or name in ("pool_id", "monthly_token_limit", "models"):
+        if value is not None or name in nullable:
             setattr(row, name, value)
     _audit(session, ctx, "gateway.app_updated", row, fields=sorted(sent))
     session.flush()
+    if was_enabled and not row.enabled:
+        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_app_paused"))
     return out(row)
 
 

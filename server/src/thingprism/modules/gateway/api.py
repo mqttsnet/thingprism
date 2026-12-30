@@ -188,6 +188,33 @@ def request_stats(
     return records.stats(session, ctx, hours=int(hours), app_id=app_id)
 
 
+@router.get(
+    "/requests/export",
+    operation_id="exportGatewayRequests",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}, "description": "Filtered request metadata as CSV"}},
+)
+def export_requests(
+    ctx: Reader,
+    session: DB,
+    app_id: uuid.UUID | None = None,
+    status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
+    model: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+) -> Response:
+    """Export filtered gateway request metadata as CSV (never conversation contents)."""
+    return Response(
+        records.export_csv(
+            session, ctx, app_id=app_id, status_filter=status_filter, model=model, limit=limit
+        ),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="thingprism-gateway-requests.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 # ------------------------------------------------------------------ what applications call
 
 protocol = APIRouter(tags=["gateway"], include_in_schema=False)

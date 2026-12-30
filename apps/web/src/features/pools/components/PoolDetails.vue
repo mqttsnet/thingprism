@@ -36,16 +36,29 @@ const adding = ref(false)
 const strategy = computed({ get: () => props.pool.strategy, set: (value) => void actions.change(props.pool, { strategy: value }) })
 
 const members = computed(() => props.pool.members.flatMap((m) => accounts.byId.value.get(m.account_id) ?? []))
+const coolingMembers = computed(() => {
+  const nowMs = props.now.getTime()
+  return members.value.filter(
+    (a) => (a.cooldown_until && new Date(a.cooldown_until).getTime() > nowMs) || (a.resting_models?.length ?? 0) > 0,
+  )
+})
 /** When the oldest of the numbers above was read. */
 const readAt = computed(() => {
   const times = members.value.flatMap((a) => a.quota?.observed_at ?? []).sort()
   return times[0] ? t('pools.updated', { when: sinceText(times[0], props.now) }) : ''
 })
 const refreshing = ref(false)
+const waking = ref(false)
 async function refresh() {
   refreshing.value = true
   await accountActions.refresh(members.value)
   refreshing.value = false
+}
+async function wakeCooling() {
+  if (!coolingMembers.value.length) return
+  waking.value = true
+  await accountActions.wake(coolingMembers.value)
+  waking.value = false
 }
 </script>
 
@@ -71,6 +84,9 @@ async function refresh() {
     <DrawerSection :title="t('pools.members')" class="members">
       <template #action>
         <span class="tp-sub">{{ readAt }}</span>
+        <UiButton v-if="canEdit && coolingMembers.length" kind="link" icon="play" :loading="waking" @click="wakeCooling">
+          {{ t('pools.wakeCooling', { count: coolingMembers.length }) }}
+        </UiButton>
         <IconButton v-if="members.length" icon="refresh" :size="16" :label="t('accounts.refresh')" :loading="refreshing" @click="refresh" />
         <UiButton v-if="canEdit" kind="link" icon="plus" @click="adding = true">{{ t('pools.addMember') }}</UiButton>
       </template>

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from thingprism.core.schemas import Reason, TokenCount
 
@@ -38,7 +38,10 @@ class GatewayAppIn(BaseModel):
     icon: str = Field(default="", max_length=32)
     pool_id: uuid.UUID | None = None
     """Empty: every API key of the workspace."""
+    rpm_limit: int | None = Field(default=None, ge=1, le=10_000)
+    daily_token_limit: int | None = Field(default=None, ge=1)
     monthly_token_limit: int | None = Field(default=None, ge=1)
+    expires_at: AwareDatetime | None = None
     models: list[str] | None = Field(default=None, max_length=500)
     """Empty: all."""
     mcp: bool = False
@@ -50,7 +53,11 @@ class GatewayAppUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=32)
     pool_id: uuid.UUID | None = None
+    enabled: bool | None = None
+    rpm_limit: int | None = Field(default=None, ge=1, le=10_000)
+    daily_token_limit: int | None = Field(default=None, ge=1)
     monthly_token_limit: int | None = Field(default=None, ge=1)
+    expires_at: AwareDatetime | None = None
     models: list[str] | None = Field(default=None, max_length=500)
     mcp: bool | None = None
 
@@ -64,9 +71,15 @@ class GatewayAppOut(BaseModel):
     """Empty: every API key of the workspace, unless ``pool_gone``."""
     pool_gone: bool
     """Its pool was dissolved. It gets no answers until another one is chosen."""
+    enabled: bool = True
+    rpm_limit: int | None = None
+    daily_token_limit: int | None = None
+    used_tokens_today: int = 0
     monthly_token_limit: int | None
     used_tokens: int
     """This month."""
+    expires_at: datetime | None = None
+    expired: bool = False
     models: list[str] | None
     mcp: bool
     last_used_at: datetime | None

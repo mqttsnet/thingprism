@@ -823,9 +823,19 @@
     "params": [],
     "text": "应用不存在"
   },
+  "gateway_app_paused": {
+    "params": [],
+    "text": "这个应用已暂停使用网关"
+  },
   "gateway_client_left": {
     "params": [],
     "text": "应用在回答结束前断开了"
+  },
+  "gateway_daily_limit_reached": {
+    "params": [
+      "limit"
+    ],
+    "text": "这个应用今天的用量到了上限（{limit} tokens）"
   },
   "gateway_fallback_self": {
     "params": [],
@@ -845,6 +855,10 @@
       "second"
     ],
     "text": "「{first}」不可用，已自动回退到模型「{model}」（{second}）"
+  },
+  "gateway_key_expired": {
+    "params": [],
+    "text": "这个应用的密钥已经到期"
   },
   "gateway_key_wrong": {
     "params": [],
@@ -941,6 +955,12 @@
   "gateway_restore_late": {
     "params": [],
     "text": "断开超过十分钟，不能恢复了，请重新连接"
+  },
+  "gateway_rpm_limit_reached": {
+    "params": [
+      "limit"
+    ],
+    "text": "这个应用每分钟请求次数到了上限（{limit} 次/分）"
   },
   "gateway_same_name": {
     "params": [
@@ -1140,6 +1160,18 @@
     "params": [],
     "text": "看看这次请求的记录里每个账号的原因"
   },
+  "hint/gateway_app_paused": {
+    "params": [],
+    "text": "在网关的应用列表里重新开启它"
+  },
+  "hint/gateway_daily_limit_reached": {
+    "params": [],
+    "text": "在网关里提高这个应用的每日上限，或者等明天自动恢复"
+  },
+  "hint/gateway_key_expired": {
+    "params": [],
+    "text": "在网关里延长密钥有效期，或重新连接应用"
+  },
   "hint/gateway_limit_reached": {
     "params": [],
     "text": "在网关里提高这个应用的上限，或者等下个月"
@@ -1163,6 +1195,10 @@
   "hint/gateway_port_busy": {
     "params": [],
     "text": "关掉占用端口的程序，再重新打开网关"
+  },
+  "hint/gateway_rpm_limit_reached": {
+    "params": [],
+    "text": "放慢请求频率，或在网关里调高该应用的每分钟请求上限"
   },
   "hint/grok_desktop_unproven": {
     "params": [],

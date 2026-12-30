@@ -71,6 +71,15 @@ export function useGatewayRequests(filters: MaybeRefOrGetter<RequestFilters> = {
   })
 }
 
+export function gatewayRequestsExportUrl(workspaceId: string, filters: RequestFilters = {}): string {
+  const params = new URLSearchParams()
+  if (filters.appId) params.set('app_id', filters.appId)
+  if (filters.status && filters.status !== 'all') params.set('status', filters.status)
+  if (filters.model?.trim()) params.set('model', filters.model.trim())
+  const qs = params.toString()
+  return `/api/workspaces/${workspaceId}/gateway/requests/export${qs ? `?${qs}` : ''}`
+}
+
 export function useGatewayRequestStats(appId: MaybeRefOrGetter<string | null> = null) {
   const workspaceId = useWorkspaceId()
   const currentApp = computed(() => toValue(appId))

@@ -28,7 +28,17 @@ const actions = useGatewayActions()
 const GONE = 'gone'
 const shown = useLast(() => app.value ?? undefined)
 const open = computed({ get: () => !!app.value, set: (is) => is || (app.value = null) })
-const form = reactive({ name: '', poolId: '', limit: '', which: 'all' as 'all' | 'some', models: new Set<string>(), mcp: false })
+const form = reactive({
+  name: '',
+  poolId: '',
+  limit: '',
+  dailyLimit: '',
+  rpmLimit: '',
+  expiresDate: '',
+  which: 'all' as 'all' | 'some',
+  models: new Set<string>(),
+  mcp: false,
+})
 const newKey = ref<string | null>(null)
 
 watch(app, (a) => {
@@ -38,6 +48,9 @@ watch(app, (a) => {
     name: a.name,
     poolId: a.pool_gone ? GONE : (a.pool_id ?? ''),
     limit: limitToText(a.monthly_token_limit),
+    dailyLimit: limitToText(a.daily_token_limit),
+    rpmLimit: a.rpm_limit ? String(a.rpm_limit) : '',
+    expiresDate: a.expires_at ? a.expires_at.slice(0, 10) : '',
     which: a.models ? 'some' : 'all',
     models: new Set(a.models ?? []),
     mcp: a.mcp,
@@ -45,18 +58,31 @@ watch(app, (a) => {
 })
 
 const limit = computed(() => limitFromText(form.limit))
+const dailyLimit = computed(() => limitFromText(form.dailyLimit))
+const rpmLimit = computed<number | null | undefined>(() => {
+  const raw = form.rpmLimit.trim()
+  if (!raw) return null
+  const num = Number(raw)
+  return Number.isInteger(num) && num >= 1 && num <= 10_000 ? num : undefined
+})
 /** Names it may use already stay in the list, even when the model is off now. */
 const names = computed(() => [...new Set([...(models.data.value ?? []).filter((m) => m.enabled).map((m) => m.name), ...form.models])])
 const which = computed({ get: () => form.which, set: (value) => value && (form.which = value) })
 const none = computed(() => form.which === 'some' && form.models.size === 0)
-const ready = computed(() => limit.value !== undefined && !none.value && form.poolId !== GONE)
+const ready = computed(
+  () => limit.value !== undefined && dailyLimit.value !== undefined && rpmLimit.value !== undefined && !none.value && form.poolId !== GONE,
+)
 
 async function save() {
-  if (!shown.value || !ready.value || limit.value === undefined) return
+  if (!shown.value || !ready.value || limit.value === undefined || dailyLimit.value === undefined || rpmLimit.value === undefined) return
+  const expiresAt = form.expiresDate.trim() ? `${form.expiresDate.trim()}T23:59:59Z` : null
   const done = await actions.changeApp(shown.value, {
     name: form.name.trim() || shown.value.name,
     pool_id: form.poolId || null,
     monthly_token_limit: limit.value,
+    daily_token_limit: dailyLimit.value,
+    rpm_limit: rpmLimit.value,
+    expires_at: expiresAt,
     models: form.which === 'all' ? null : [...form.models],
     mcp: form.mcp,
   })
@@ -88,6 +114,31 @@ async function rotate() {
       :hint="t('gateway.monthLimitHint')"
       :error="limit === undefined ? t('gateway.limitWrong') : null"
       autocomplete="off"
+    />
+    <TextField
+      v-model="form.dailyLimit"
+      :label="t('gateway.dailyLimit')"
+      :placeholder="t('gateway.noLimit')"
+      :hint="t('gateway.dailyLimitHint')"
+      :error="dailyLimit === undefined ? t('gateway.limitWrong') : null"
+      autocomplete="off"
+    />
+    <TextField
+      v-model="form.rpmLimit"
+      type="number"
+      min="1"
+      max="10000"
+      :label="t('gateway.rpmLimit')"
+      :placeholder="t('gateway.noLimit')"
+      :hint="t('gateway.rpmLimitHint')"
+      :error="rpmLimit === undefined ? t('gateway.rpmWrong') : null"
+      autocomplete="off"
+    />
+    <TextField
+      v-model="form.expiresDate"
+      type="date"
+      :label="t('gateway.expiresAt')"
+      :hint="t('gateway.expiresAtHint')"
     />
     <SettingRow :title="t('gateway.whichModels')" dense class="models">
       <Segmented

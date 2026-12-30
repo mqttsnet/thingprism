@@ -2413,6 +2413,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/gateway/requests/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Requests
+         * @description Export filtered gateway request metadata as CSV (never conversation contents).
+         */
+        get: operations["exportGatewayRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/gateway/requests/stats": {
         parameters: {
             query?: never;
@@ -5950,6 +5970,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Daily Token Limit */
+            daily_token_limit?: number | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+            /** Expires At */
+            expires_at?: string | null;
             /** Icon */
             icon: string;
             /**
@@ -5975,11 +6009,22 @@ export interface components {
             pool_gone: boolean;
             /** Pool Id */
             pool_id: string | null;
+            /** Rpm Limit */
+            rpm_limit?: number | null;
             /** Used Tokens */
             used_tokens: number;
+            /**
+             * Used Tokens Today
+             * @default 0
+             */
+            used_tokens_today: number;
         };
         /** GatewayAppIn */
         GatewayAppIn: {
+            /** Daily Token Limit */
+            daily_token_limit?: number | null;
+            /** Expires At */
+            expires_at?: string | null;
             /**
              * Icon
              * @default
@@ -5998,6 +6043,8 @@ export interface components {
             name: string;
             /** Pool Id */
             pool_id?: string | null;
+            /** Rpm Limit */
+            rpm_limit?: number | null;
         };
         /** GatewayAppOut */
         GatewayAppOut: {
@@ -6008,6 +6055,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Daily Token Limit */
+            daily_token_limit?: number | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+            /** Expires At */
+            expires_at?: string | null;
             /** Icon */
             icon: string;
             /**
@@ -6031,14 +6092,27 @@ export interface components {
             pool_gone: boolean;
             /** Pool Id */
             pool_id: string | null;
+            /** Rpm Limit */
+            rpm_limit?: number | null;
             /** Used Tokens */
             used_tokens: number;
+            /**
+             * Used Tokens Today
+             * @default 0
+             */
+            used_tokens_today: number;
         };
         /**
          * GatewayAppUpdate
          * @description Only the fields that are sent change.
          */
         GatewayAppUpdate: {
+            /** Daily Token Limit */
+            daily_token_limit?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Icon */
             icon?: string | null;
             /** Mcp */
@@ -6051,6 +6125,8 @@ export interface components {
             name?: string | null;
             /** Pool Id */
             pool_id?: string | null;
+            /** Rpm Limit */
+            rpm_limit?: number | null;
         };
         /** GatewayCatalogRefreshOut */
         GatewayCatalogRefreshOut: {
@@ -25411,6 +25487,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayRequestOut"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exportGatewayRequests: {
+        parameters: {
+            query?: {
+                app_id?: string | null;
+                status?: "all" | "ok" | "error" | "fallback";
+                model?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered request metadata as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Bad Request */

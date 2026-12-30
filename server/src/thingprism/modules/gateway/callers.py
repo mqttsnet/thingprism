@@ -20,6 +20,8 @@ class Caller:
     user_id: uuid.UUID | None
     """Who has connected it."""
     by_admin: bool = True
+    rpm_limit: int | None = None
+    """Optional per-app requests-per-minute cap."""
 
 
 class Refused(Exception):

@@ -3,18 +3,22 @@ import { computed, ref, watch } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
 import { traceLog } from '@/shared/api/attempt'
+import { useWorkspaceId } from '@/shared/api/workspace'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
+import { download } from '@/shared/lib/download'
 import { formatTokens } from '@/shared/lib/format'
 import { dateTimeText, elapsedText, stampText } from '@/shared/lib/time'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import SelectField from '@/shared/ui/SelectField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import {
+  gatewayRequestsExportUrl,
   useGatewayApps,
   useGatewayRequests,
   useGatewayRequestStats,
@@ -42,6 +46,7 @@ const filters = computed(() => ({
   limit: limit.value,
 }))
 
+const workspaceId = useWorkspaceId()
 const apps = useGatewayApps()
 const requests = useGatewayRequests(filters)
 const stats = useGatewayRequestStats(() => appFilter.value || null)
@@ -107,6 +112,12 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
     />
     <SelectField v-if="(apps.data.value?.length ?? 0) > 1" v-model="appFilter" :label="t('gateway.column.app')" :options="appOptions" class="app-select" />
     <SearchField v-model="modelQuery" :label="t('gateway.filter.model')" :placeholder="t('gateway.filter.modelPlaceholder')" class="model-search" />
+    <IconButton
+      v-if="requests.data.value?.length"
+      icon="up2"
+      :label="t('gateway.exportRequests')"
+      @click="download(gatewayRequestsExportUrl(workspaceId, filters))"
+    />
   </div>
 
   <AsyncState :query="requests" :what="t('gateway.tab.requests')">

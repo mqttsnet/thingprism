@@ -42,10 +42,20 @@ class GatewayApp(Timestamped, Base):
     tells the two apart, so that nobody gets more because something was deleted."""
     every_key: Mapped[bool] = mapped_column(default=False)
     """Every API key account of the workspace."""
+    enabled: Mapped[bool] = mapped_column(default=True)
+    """Temporarily pause an app without revoking its key."""
+    rpm_limit: Mapped[int | None] = mapped_column(default=None)
+    """Optional per-app requests-per-minute limit to stop runaway loops."""
+    daily_token_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    used_day: Mapped[str | None] = mapped_column(String(10), default=None)
+    """The UTC date (``2026-12-30``) that ``used_tokens_today`` counts."""
+    used_tokens_today: Mapped[int] = mapped_column(BigInteger, default=0)
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     used_month: Mapped[str | None] = mapped_column(String(7))
     """The month (UTC, ``2026-12``) that ``used_tokens`` counts."""
     used_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(default=None)
+    """Optional expiry timestamp after which the key stops working."""
     models: Mapped[list[str] | None] = mapped_column(JSON)
     """The only models it may use; ``NULL``: all."""
     mcp: Mapped[bool] = mapped_column(default=False)

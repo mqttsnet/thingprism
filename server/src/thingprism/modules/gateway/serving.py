@@ -139,8 +139,14 @@ class Gateway:
                 raise Refused(reason("gateway_too_often"), 429, wait) from None
             self.wrong_keys.hit(place)
             raise
-        if wait := self.requests.wait(str(caller.app_id)):
-            raise Refused(reason("gateway_too_often"), 429, wait)
+        effective_rpm = min(PER_MINUTE, caller.rpm_limit) if caller.rpm_limit is not None else PER_MINUTE
+        if wait := self.requests.wait(str(caller.app_id), limit=effective_rpm):
+            why = (
+                reason("gateway_rpm_limit_reached", limit=caller.rpm_limit)
+                if caller.rpm_limit is not None
+                else reason("gateway_too_often")
+            )
+            raise Refused(why, 429, wait)
         self.requests.hit(str(caller.app_id))
         return caller
 
@@ -665,6 +671,8 @@ def _reply_headers(story: Story) -> dict[str, str]:
         out["X-ThingPrism-Model"] = served_model
     if len(story.steps) > 1 or (answered.model and story.model and answered.model != story.model):
         out["X-ThingPrism-Fallback"] = "true"
+    if story.caller.rpm_limit is not None:
+        out["X-RateLimit-Limit-Requests"] = str(story.caller.rpm_limit)
     return out
 
 

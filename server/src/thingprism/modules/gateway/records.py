@@ -1,6 +1,8 @@
 """What is kept of a request: which application asked for which model, who answered, how many tokens.
 Never what was said."""
 
+import csv
+import io
 import time
 import uuid
 from collections.abc import Sequence
@@ -264,6 +266,66 @@ def _steps(route: Sequence[dict[str, str | None]]) -> list[GatewayRouteStep]:
         )
         for step in route
     ]
+
+
+def export_csv(
+    session: Session,
+    ctx: WorkspaceContext,
+    *,
+    app_id: uuid.UUID | None = None,
+    status_filter: GatewayRequestStatusFilter = "all",
+    model: str | None = None,
+    limit: int = 2000,
+) -> str:
+    """Export filtered gateway request metadata (never conversation contents) as UTF-8 CSV."""
+    rows = list_requests(
+        session,
+        ctx,
+        before=None,
+        limit=limit,
+        app_id=app_id,
+        status_filter=status_filter,
+        model=model,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "at",
+            "app_name",
+            "model",
+            "status",
+            "provider",
+            "account_id",
+            "fallback",
+            "duration_ms",
+            "first_output_ms",
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "note",
+        ]
+    )
+    for item in rows:
+        answered = next((s for s in item.route if s.reason is None), item.route[-1] if item.route else None)
+        writer.writerow(
+            [
+                item.at.isoformat(),
+                item.app_name,
+                item.model,
+                item.status,
+                answered.provider if answered else "",
+                str(answered.account_id) if answered and answered.account_id else "",
+                "true" if len(item.route) > 1 else "false",
+                "" if item.duration_ms is None else item.duration_ms,
+                "" if item.first_output_ms is None else item.first_output_ms,
+                "" if item.tokens is None else item.tokens.input,
+                "" if item.tokens is None else item.tokens.output,
+                "" if item.tokens is None else item.tokens.total,
+                item.note.code if item.note else "",
+            ]
+        )
+    return buf.getvalue()
 
 
 def forget_old(session: Session, now: datetime) -> None:
