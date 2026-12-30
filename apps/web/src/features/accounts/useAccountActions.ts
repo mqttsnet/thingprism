@@ -1,3 +1,5 @@
+import { useDeviceApi, useDevices } from '@/features/devices/api'
+import { compatibleCliProviders } from '@/features/devices/cliTools'
 import { useProxies } from '@/features/proxies/api'
 import { usePools } from '@/features/pools/api'
 import { attempt } from '@/shared/api/attempt'
@@ -16,9 +18,11 @@ import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
  */
 export function useAccountActions() {
   const api = useAccountApi()
+  const deviceApi = useDeviceApi()
+  const devices = useDevices()
   const pools = usePools()
   const proxies = useProxies()
-  const { providerName, providerById } = useVendors()
+  const { providers, providerName, providerById, providerIcon } = useVendors()
 
   const change = (account: Account, body: AccountUpdate) => attempt(api.update(account.id, body), t('common.failed'))
 
@@ -158,6 +162,42 @@ export function useAccountActions() {
     }
   }
 
+  function canApplyToCli(account: Account | null | undefined): boolean {
+    if (!account || account.kind !== 'api') return false
+    const ownDevices = (devices.data.value ?? []).filter((d) => d.own && d.online && !d.container)
+    if (!ownDevices.length) return false
+    return compatibleCliProviders(account, providerById.value.get(account.provider), providers.value).length > 0
+  }
+
+  async function applyToCli(account: Account) {
+    const targets = compatibleCliProviders(account, providerById.value.get(account.provider), providers.value)
+    if (!targets.length) return
+    const ownOnline = (devices.data.value ?? []).filter((d) => d.own && d.online && !d.container)
+    const device = ownOnline.find((d) => d.is_this) ?? ownOnline[0]
+    if (!device) {
+      toastError(t('signIn.noComputer'))
+      return
+    }
+    const installedById = new Map(device.tools.filter((tool) => tool.mode === 'cli').map((tool) => [tool.provider, tool]))
+    const ordered = [...targets].sort((a, b) => Number(installedById.has(b.id)) - Number(installedById.has(a.id)))
+    const cliId = await choose({
+      title: t('accounts.applyCliTitle', { name: account.name }),
+      description: t('accounts.applyCliHint', { device: device.name }),
+      options: ordered.map((cli) => {
+        const installed = installedById.get(cli.id)
+        const hint = installed
+          ? [installed.version ? `v${installed.version}` : t('accounts.cliInstalled'), installed.path].filter(Boolean).join(' · ')
+          : t('devices.cli.notInstalled')
+        return { value: cli.id, label: cli.name, icon: providerIcon(cli.id) ?? 'run', hint }
+      }),
+    })
+    if (!cliId) return
+    const res = await attempt(deviceApi.applyToolAccount(device.id, cliId, { account_id: account.id }), t('common.failed'))
+    if (res) {
+      toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: providerName(cliId), path: res.value.config_path }))
+    }
+  }
+
   async function makeDefault(account: Account) {
     if (await attempt(api.makeDefault(account.id), t('common.failed'))) {
       toastDone(t('accounts.madeDefault', { tool: providerName(account.provider), name: account.name }))
@@ -220,6 +260,8 @@ export function useAccountActions() {
     setExpiry,
     setNote,
     setProtocol,
+    canApplyToCli,
+    applyToCli,
     makeDefault,
     togglePaused,
     pause,

@@ -28,7 +28,11 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.EXISTING,),
         order=30,
     ),
-    cli=CliProgram(command="agy", folders=("~/.local/bin",)),
+    cli=CliProgram(
+        command="agy",
+        folders=("~/.local/bin",),
+        homepage="https://antigravity.google/docs/cli",
+    ),
     isolation=AntigravityIsolation(),
     tells_identity=False,
     # Look again now and then: https://github.com/google-antigravity/antigravity-cli/issues/875

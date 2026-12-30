@@ -28,6 +28,9 @@ class Kind(enum.StrEnum):
 
     DETECT = "detect"
     CANDIDATES = "candidates"
+    TOOL_INSTALL = "tool_install"
+    TOOL_UPGRADE = "tool_upgrade"
+    TOOL_APPLY_ACCOUNT = "tool_apply_account"
     SIGN_IN = "sign_in"
     SIGN_IN_PASTE = "sign_in_paste"
     SIGN_IN_CANCEL = "sign_in_cancel"

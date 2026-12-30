@@ -55,6 +55,9 @@ const menu = computed<MenuAction[]>(() => {
     ...(rights.manages.value && works && account.kind === 'tool' && !account.is_default
       ? [{ key: 'default', icon: 'star', label: t('accounts.action.makeDefault'), run: () => void actions.makeDefault(account) }]
       : []),
+    ...(actions.canApplyToCli(account)
+      ? [{ key: 'apply-cli', icon: 'swap', label: t('accounts.action.applyCli'), run: () => void actions.applyToCli(account) }]
+      : []),
     ...(rights.mayPool.value && works ? [{ key: 'pool', icon: 'pool', label: t('accounts.action.pool'), run: () => void actions.setPool([account]) }] : []),
     { key: 'proxy', icon: 'globe', label: t('accounts.action.proxy'), run: () => void actions.setProxy([account]) },
     { key: 'tags', icon: 'tag', label: t('accounts.action.tags'), run: () => void actions.setTags(account) },

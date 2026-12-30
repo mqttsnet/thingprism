@@ -34,7 +34,12 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.DEVICE_CODE, LoginMethod.API_KEY, LoginMethod.EXISTING),
         order=40,
     ),
-    cli=CliProgram(command="grok", folders=("~/.grok/bin",), version_args=("version",)),
+    cli=CliProgram(
+        command="grok",
+        folders=("~/.grok/bin",),
+        version_args=("version",),
+        homepage="https://docs.grok.com/build",
+    ),
     desktop=DESKTOP,
     isolation=GrokIsolation(),
     tells_identity=False,

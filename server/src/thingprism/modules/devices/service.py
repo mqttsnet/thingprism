@@ -92,6 +92,8 @@ WAITS: dict[str, timedelta] = {
     Kind.SIGN_IN: timedelta(minutes=15),
     Kind.CONVERSATION_PACK: timedelta(minutes=5),
     Kind.CONVERSATION_PLACE: timedelta(minutes=5),
+    Kind.TOOL_INSTALL: timedelta(minutes=5),
+    Kind.TOOL_UPGRADE: timedelta(minutes=5),
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first
 }
 """How long a command may take, from asking to the last answer."""
@@ -111,6 +113,18 @@ class Accounts(Protocol):
 
     def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
         """Every sign-in made here for this computer goes, there as well."""
+        ...
+
+    def api_target(
+        self,
+        session: Session,
+        ctx: WorkspaceContext,
+        box: SecretBox,
+        account_id: uuid.UUID,
+        protocols: tuple[str, ...],
+        tool_name: str,
+    ) -> tuple[str, str, str, str]:
+        """Resolve ``(account_name, protocol, base_url, api_key)`` for writing a CLI config."""
         ...
 
 
@@ -139,6 +153,18 @@ def connect_accounts(accounts: Accounts) -> None:
 
 def uses_provider(session: Session, workspace_id: uuid.UUID, provider: str) -> bool:
     return _accounts is not None and _accounts.uses_provider(session, workspace_id, provider)
+
+
+def resolve_api_target(
+    session: Session,
+    ctx: WorkspaceContext,
+    account_id: uuid.UUID,
+    protocols: tuple[str, ...],
+    tool_name: str,
+) -> tuple[str, str, str, str]:
+    if _accounts is None or _box is None:
+        raise AppError("无法读取账号配置", code="accounts_unavailable")
+    return _accounts.api_target(session, ctx, _box, account_id, protocols, tool_name)
 
 
 def on_result(kind: str) -> Callable[[ResultHandler], ResultHandler]:
@@ -544,6 +570,17 @@ def _detected(session: Session, device: Device, _ref: str | None, result: dict[s
     device.terminals = result.get("terminals") or []
     device.sign_ins = result.get("sign_ins") or []
     device.updated_at = utcnow()
+
+
+def _tools_only(session: Session, device: Device, _ref: str | None, result: dict[str, Any]) -> None:
+    if not isinstance(result.get("tools"), list):
+        return
+    device.tools = result["tools"]
+    device.updated_at = utcnow()
+
+
+on_result(Kind.TOOL_INSTALL)(_tools_only)
+on_result(Kind.TOOL_UPGRADE)(_tools_only)
 
 
 # ------------------------------------------------------------------ commands

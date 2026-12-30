@@ -33,7 +33,21 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.EXISTING,),
         order=50,
     ),
-    cli=CliProgram(command="copilot", folders=("~/.local/bin",)),
+    cli=CliProgram(
+        command="copilot",
+        folders=("~/.local/bin",),
+        install={
+            "macos": ("npm", "install", "-g", "@github/copilot"),
+            "linux": ("npm", "install", "-g", "@github/copilot"),
+            "windows": ("npm", "install", "-g", "@github/copilot"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "@github/copilot@latest"),
+            "linux": ("npm", "install", "-g", "@github/copilot@latest"),
+            "windows": ("npm", "install", "-g", "@github/copilot@latest"),
+        },
+        homepage="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    ),
     isolation=CopilotIsolation(),
     tells_identity=False,
     # Look again now and then: https://github.com/github/copilot-cli/issues/5245

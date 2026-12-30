@@ -19,6 +19,7 @@ import { useDevices, type Device } from '../api'
 import DeviceCards from '../components/DeviceCards.vue'
 import DeviceDrawer from '../components/DeviceDrawer.vue'
 import DeviceTable from '../components/DeviceTable.vue'
+import DeviceToolsSection from '../components/DeviceToolsSection.vue'
 import ServerList from '../components/ServerList.vue'
 import { useConnectFlow } from '../connectFlow'
 
@@ -86,6 +87,12 @@ function clearFilters() {
     </div>
 
     <div class="tp-scroll">
+      <DeviceToolsSection
+        v-if="devices.here.value && !devices.here.value.container && !hasFilters"
+        :device="devices.here.value"
+        :editable="canEdit && devices.here.value.own"
+        panel
+      />
       <EmptyState v-if="!list.length" icon="pc" :title="t('devices.emptyTitle')" :description="t('devices.emptyHint')">
         <UiButton v-if="allowed('instances.use')" kind="primary" icon="plus" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
       </EmptyState>

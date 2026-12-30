@@ -109,6 +109,10 @@
     "params": [],
     "text": "请填写邮箱、名字和密码"
   },
+  "accounts_unavailable": {
+    "params": [],
+    "text": "无法读取账号配置"
+  },
   "action_failed": {
     "params": [],
     "text": "没有做成，请看日志"
@@ -3491,6 +3495,25 @@
     ],
     "text": "{tool} 不会完全走代理，会露出这台电脑的真实 IP，所以有代理的账号不能用它"
   },
+  "tool_install_failed": {
+    "params": [
+      "exit_code",
+      "tool"
+    ],
+    "text": "安装 {tool} 失败（退出码 {exit_code}）"
+  },
+  "tool_install_unsupported": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 暂不支持一键安装，请按官网指引安装"
+  },
+  "tool_installer_missing": {
+    "params": [
+      "command"
+    ],
+    "text": "这台电脑上找不到 {command}，请先安装后再试"
+  },
   "tool_not_found": {
     "params": [
       "tool"
@@ -3523,6 +3546,25 @@
     ],
     "text": "这台电脑上的 {tool} 是微软商店版，多开还没有实测过，请先用命令行"
   },
+  "tool_switch_incompatible": {
+    "params": [
+      "account",
+      "tool"
+    ],
+    "text": "账号「{account}」的协议与 {tool} 不兼容"
+  },
+  "tool_switch_needs_key": {
+    "params": [
+      "tool"
+    ],
+    "text": "只有 API Key 账号可以直接写入 {tool} 配置文件"
+  },
+  "tool_switch_unsupported": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 暂不支持直接写入 API 账号配置"
+  },
   "tool_timeout": {
     "params": [
       "tool"
@@ -3538,6 +3580,19 @@
   "tool_unknown": {
     "params": [],
     "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+  },
+  "tool_upgrade_failed": {
+    "params": [
+      "exit_code",
+      "tool"
+    ],
+    "text": "升级 {tool} 失败（退出码 {exit_code}）"
+  },
+  "tool_upgrade_unsupported": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 暂不支持一键升级，请按官网指引升级"
   },
   "toolkit.apply": {
     "params": [

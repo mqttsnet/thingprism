@@ -1,6 +1,7 @@
 """Claude Code by Anthropic: the command line tool, and Claude's desktop app (not offered yet)."""
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from .config_switch import API_SWITCH
 from .conversations import ClaudeConversations
 from .desktop import DESKTOP
 from .isolation import ClaudeIsolation
@@ -21,7 +22,23 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.BROWSER, LoginMethod.LINK, LoginMethod.API_KEY, LoginMethod.EXISTING),
         order=20,
     ),
-    cli=CliProgram(command="claude", folders=("~/.claude/local", "~/.claude/bin"), says="claude"),
+    cli=CliProgram(
+        command="claude",
+        folders=("~/.claude/local", "~/.claude/bin"),
+        says="claude",
+        install={
+            "macos": ("npm", "install", "-g", "@anthropic-ai/claude-code"),
+            "linux": ("npm", "install", "-g", "@anthropic-ai/claude-code"),
+            "windows": ("npm", "install", "-g", "@anthropic-ai/claude-code"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "@anthropic-ai/claude-code@latest"),
+            "linux": ("npm", "install", "-g", "@anthropic-ai/claude-code@latest"),
+            "windows": ("npm", "install", "-g", "@anthropic-ai/claude-code@latest"),
+        },
+        homepage="https://docs.anthropic.com/en/docs/claude-code/overview",
+        api_switch=API_SWITCH,
+    ),
     desktop=DESKTOP,
     isolation=ClaudeIsolation(),
     sign_in=ClaudeSignIn(),

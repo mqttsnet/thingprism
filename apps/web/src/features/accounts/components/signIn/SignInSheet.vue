@@ -10,6 +10,7 @@ import Halo from '@/shared/ui/Halo.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
+import { useAccountActions } from '../../useAccountActions'
 import { useSignInFlow } from '../../signInFlow'
 import { whereOf } from '../../signInForm'
 import { useSignInSteps } from '../../useSignInSteps'
@@ -26,6 +27,7 @@ const SignInWindow = defineAsyncComponent(() => import('@/features/chat/componen
 
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
+const accountActions = useAccountActions()
 const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, ready, choice, run, method, ...go } = useSignInSteps()
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
@@ -122,6 +124,10 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
       </UiButton>
       <UiButton v-else-if="step === 'failed'" kind="primary" wide @click="run.stop()">{{ t('signIn.tryAgain') }}</UiButton>
       <UiButton v-else-if="provider" kind="primary" wide @click="go.next">{{ t('signIn.next', { tool: provider.name }) }}</UiButton>
+      <div v-else-if="account && accountActions.canApplyToCli(account)" class="done-actions">
+        <UiButton kind="primary" wide icon="swap" @click="accountActions.applyToCli(account)">{{ t('accounts.action.applyCli') }}</UiButton>
+        <UiButton wide @click="open = false">{{ t('common.done') }}</UiButton>
+      </div>
       <UiButton v-else kind="primary" wide @click="open = false">{{ t('common.done') }}</UiButton>
     </template>
   </Sheet>
@@ -131,5 +137,12 @@ const result = computed(() => [account.value?.name, vendorText.value].filter(Boo
 .middle {
   margin-top: 14px;
   text-align: center;
+}
+
+.done-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
 }
 </style>

@@ -67,6 +67,10 @@ const protocolLabel = computed(() => {
         {{ protocolLabel }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setProtocol(account)">{{ t('common.change') }}</UiButton></template>
       </KeyValue>
+      <KeyValue v-if="actions.canApplyToCli(account)" :name="t('accounts.drawer.cliSwitch')">
+        {{ t('accounts.drawer.cliSwitchHint') }}
+        <template #action><UiButton kind="link" @click="actions.applyToCli(account)">{{ t('accounts.action.applyCli') }}</UiButton></template>
+      </KeyValue>
       <KeyValue v-if="account.plan" :name="t('accounts.drawer.plan')">{{ account.plan }}</KeyValue>
       <KeyValue v-if="editable || account.expires_on" :name="t('accounts.drawer.expiresOn')">
         <span :class="{ 'tp-warn': (expiryDays ?? Infinity) <= SOON_DAYS }">{{ expiryLabel }}</span>

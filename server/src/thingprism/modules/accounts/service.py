@@ -1040,6 +1040,31 @@ class _DeviceAccounts:
         for row in session.scalars(select(Account).where(Account.device_id == device_id)).all():
             remove(session, row)
 
+    def api_target(
+        self,
+        session: Session,
+        ctx: WorkspaceContext,
+        box: SecretBox,
+        account_id: uuid.UUID,
+        protocols: tuple[str, ...],
+        tool_name: str,
+    ) -> tuple[str, str, str, str]:
+        row = get(session, ctx, account_id)
+        if row.kind != ProviderKind.API:
+            raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))
+        found = provider(row.provider)
+        if found.gateway is None:
+            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+        upstream = found.gateway.configured(row.options)
+        matched = next((p for p in protocols if p in upstream.addresses), None)
+        if matched is None:
+            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+        resolved = upstream.address(matched, row.base_url)  # type: ignore[arg-type]
+        if not resolved:
+            raise AppError.because(reason("base_url_invalid"))
+        api_key = secret(session, box, row.id)
+        return row.name, matched, resolved, api_key
+
 
 proxies.connect_users(_ProxyUsers())
 devices.connect_accounts(_DeviceAccounts())

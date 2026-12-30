@@ -82,5 +82,11 @@ export function useDeviceApi() {
           api.PUT('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}', { ...tool(id, provider), body: { mode, path } }),
         ),
       ),
+    installTool: (id: string, provider: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/install', tool(id, provider)))),
+    upgradeTool: (id: string, provider: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/upgrade', tool(id, provider)))),
+    applyToolAccount: (id: string, provider: string, body: Schemas['ToolApplyAccountIn']) =>
+      unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/apply-account', { ...tool(id, provider), body })),
   }
 }

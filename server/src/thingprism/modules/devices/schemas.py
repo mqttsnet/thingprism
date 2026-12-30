@@ -88,6 +88,31 @@ class ToolPath(BaseModel):
     mode: Literal["desktop", "cli"] = "cli"
 
 
+class ToolActionOut(BaseModel):
+    """Result of installing or upgrading an official CLI on a computer."""
+
+    ok: bool
+    output: str = ""
+    tool: DeviceTool | None = None
+    reason: Reason | None = None
+
+
+class ToolApplyAccountIn(BaseModel):
+    """Switch a local CLI program directly to a ThingPrism API key / custom gateway account."""
+
+    account_id: uuid.UUID
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ToolApplyAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    account_name: str
+    protocol: str
+    base_url: str
+    config_path: str
+
+
 class PairingOut(BaseModel):
     """Shown once. ``link`` holds everything; the rest are other ways to hand it over."""
 

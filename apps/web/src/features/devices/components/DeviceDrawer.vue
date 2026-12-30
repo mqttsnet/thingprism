@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
-import { useVendors } from '@/features/accounts/vendors'
 import ToolSection from '@/features/customTools/components/ToolSection.vue'
 import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import DeviceWindows from '@/features/terminal/components/DeviceWindows.vue'
@@ -12,7 +11,6 @@ import { useLast } from '@/shared/lib/useLast'
 import Drawer from '@/shared/ui/Drawer.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
-import KeyValue from '@/shared/ui/KeyValue.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -26,12 +24,12 @@ import { deviceIcon } from '../icon'
 import { useDeviceActions } from '../useDeviceActions'
 import AwakeSetting from './AwakeSetting.vue'
 import DeviceAccounts from './DeviceAccounts.vue'
+import DeviceToolsSection from './DeviceToolsSection.vue'
 
 /** One computer: what the team may do on it, and which tools it has. */
 const id = defineModel<string | null>('id', { required: true })
 const { canEdit } = useWorkspace()
 const devices = useDevices()
-const { providerName } = useVendors()
 const actions = useDeviceActions()
 
 const current = computed(() => (id.value ? devices.byId.value.get(id.value) : undefined))
@@ -44,7 +42,6 @@ const mine = computed(() => canEdit.value && (device.value?.own ?? false))
 const manageable = computed(() => canEdit.value && !!device.value && may(device.value, 'manage'))
 /** Another version, or a clock that is wrong. */
 const faults = computed(() => [device.value?.problem, device.value?.clock].map((r) => reasonText(r)).filter(Boolean))
-const where = (path: string | null | undefined) => path || t('devices.notFound')
 
 async function disconnect() {
   if (device.value && (await actions.disconnect(device.value))) id.value = null
@@ -77,13 +74,7 @@ async function disconnect() {
         </template>
       </DrawerSection>
 
-      <DrawerSection v-if="device.tools.length" :title="t('devices.installed')">
-        <dl>
-          <KeyValue v-for="tool in device.tools" :key="`${tool.provider}/${tool.mode}`" :name="providerName(tool.provider)">
-            {{ tool.version ?? '' }} <code class="tp-sub">{{ where(tool.path) }}</code>
-          </KeyValue>
-        </dl>
-      </DrawerSection>
+      <DeviceToolsSection v-if="!device.container" :device="device" :editable="mine" />
       <ToolSection v-if="mine && !device.container" :key="device.id" :device-id="device.id" />
       <TraceMiniList :ref-id="device.id" area="device" />
       <div v-if="manageable" class="foot">
