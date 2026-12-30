@@ -105,6 +105,7 @@ async function checkAll() {
 <template>
   <PageHead :title="t('nav.proxies')" :count="proxies.data.value?.length">
     <template v-if="canEdit">
+      <UiButton v-if="list.length" icon="users" @click="actions.distribute">{{ t('proxies.distribute') }}</UiButton>
       <UiButton v-if="list.length" icon="radar" :loading="checking" @click="checkAll">{{ t('proxies.checkAll') }}</UiButton>
       <UiButton icon="copy" @click="pasting = true">{{ t('proxies.paste') }}</UiButton>
       <UiButton kind="primary" icon="plus" @click="adding = true">{{ t('proxies.add') }}</UiButton>

@@ -5,12 +5,14 @@ import { computed, ref, watch } from 'vue'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import Banner from '@/shared/ui/Banner.vue'
+import SettingRow from '@/shared/ui/SettingRow.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import TextField from '@/shared/ui/TextField.vue'
 import { toastDone, toastInfo } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
+import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useProxyApi, type Proxy } from '../api'
+import { useProxyApi, useProxySettings, type Proxy } from '../api'
 import { qualityLevel } from '../state'
 import { placeText } from '../texts'
 import SourceField from './SourceField.vue'
@@ -19,25 +21,27 @@ import SourceField from './SourceField.vue'
 const emit = defineEmits<{ added: [proxy: Proxy] }>()
 const open = defineModel<boolean>('open', { required: true })
 const api = useProxyApi()
+const settings = useProxySettings()
 
 const address = ref('')
 const name = ref('')
 const source = ref('')
+const expiresOn = ref('')
+const asDefault = ref(false)
 const tried = ref(false)
 const busy = ref(false)
 
 const local = useQuery({ queryKey: ['local-proxies'], queryFn: api.localProxies, enabled: open, retry: false })
-const found = computed(() => (address.value ? undefined : local.data.value?.find((p) => !p.added)))
+const locals = computed(() => (address.value ? [] : (local.data.value ?? []).filter((p) => !p.added)))
 
 watch(open, (is) => {
   if (!is) return
-  address.value = name.value = source.value = ''
+  address.value = name.value = source.value = expiresOn.value = ''
+  asDefault.value = false
   tried.value = false
 })
 
-function useLocal() {
-  const p = found.value
-  if (!p) return
+function useLocal(p: NonNullable<typeof local.data.value>[number]) {
   address.value = `${p.kind}://${p.host}:${p.port}`
   name.value = p.program || t('proxies.localName')
 }
@@ -64,10 +68,14 @@ async function add() {
     address: address.value.trim(),
     name: name.value.trim() || null,
     quality_source: source.value || null,
+    expires_on: expiresOn.value || null,
     on_down: 'pause' as const,
     hold_on_country_change: true,
   }
   const answer = await attempt(api.create(body), t('common.failed'))
+  if (answer && asDefault.value && settings.data.value) {
+    await attempt(api.saveSettings({ ...settings.data.value, default_proxy_id: answer.value.id }), t('common.failed'))
+  }
   busy.value = false
   if (!answer) return
   open.value = false
@@ -79,10 +87,10 @@ async function add() {
 
 <template>
   <Sheet v-model:open="open" :title="t('proxies.add')" :description="t('proxies.addHint')">
-    <Banner v-if="found" icon="laptop" class="local">
+    <Banner v-for="found in locals" :key="`${found.kind}:${found.host}:${found.port}`" icon="laptop" class="local">
       <b>{{ found.program ? t('proxies.localFoundNamed', { program: found.program }) : t('proxies.localFound') }}</b>
-      <span class="tp-sub tp-number"> {{ found.host }}:{{ found.port }}</span>
-      <template #action><UiButton size="s" @click="useLocal">{{ t('proxies.useIt') }}</UiButton></template>
+      <span class="tp-sub tp-number"> {{ found.kind }}://{{ found.host }}:{{ found.port }}</span>
+      <template #action><UiButton size="s" @click="useLocal(found)">{{ t('proxies.useIt') }}</UiButton></template>
     </Banner>
     <form id="tp-add-proxy" @submit.prevent="add">
       <TextField
@@ -95,7 +103,11 @@ async function add() {
         autofocus
       />
       <TextField v-model="name" :label="t('common.name')" :placeholder="t('proxies.nameHint')" autocomplete="off" />
+      <TextField v-model="expiresOn" :label="t('proxies.expiry')" :placeholder="t('proxies.expiryHint')" type="date" />
       <SourceField v-model="source" />
+      <SettingRow :title="t('proxies.makeDefaultOnAdd')" dense>
+        <UiSwitch v-model="asDefault" :label="t('proxies.makeDefaultOnAdd')" />
+      </SettingRow>
     </form>
     <template #footer>
       <UiButton kind="primary" type="submit" form="tp-add-proxy" wide :loading="busy">{{ t('proxies.checkAndAdd') }}</UiButton>

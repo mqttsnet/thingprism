@@ -55,6 +55,17 @@ export function useProxyActions() {
     if (await attempt(api.acceptExit(proxy.id), t('common.failed'))) toastDone(t('proxies.accepted', { name: proxy.name }))
   }
 
+  async function acceptExitMany(list: readonly Proxy[]): Promise<boolean> {
+    const changed = list.filter((p) => p.state === 'changed')
+    if (!changed.length) return false
+    const work = async () => {
+      for (const p of changed) await api.acceptExit(p.id)
+    }
+    if (!(await attempt(work(), t('common.failed')))) return false
+    toastDone(t('proxies.acceptedMany', { count: changed.length }))
+    return true
+  }
+
   async function distribute() {
     const answer = await attempt(api.distribute(), t('common.failed'))
     if (answer) toastDone(t('proxies.distributed', { count: answer.value.accounts }))
@@ -209,6 +220,7 @@ export function useProxyActions() {
     check,
     checkMany,
     acceptExit,
+    acceptExitMany,
     distribute,
     remove,
     removeUnusedMany,

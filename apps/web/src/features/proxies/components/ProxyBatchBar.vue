@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
@@ -13,10 +13,18 @@ const props = defineProps<{ proxies: readonly Proxy[] }>()
 const emit = defineEmits<{ clear: [] }>()
 const actions = useProxyActions()
 const busy = ref(false)
+const changedCount = computed(() => props.proxies.filter((p) => p.state === 'changed').length)
 
 async function checkSelected() {
   busy.value = true
   const ok = await actions.checkMany(props.proxies.map((p) => p.id))
+  busy.value = false
+  if (ok) emit('clear')
+}
+
+async function acceptSelected() {
+  busy.value = true
+  const ok = await actions.acceptExitMany(props.proxies)
   busy.value = false
   if (ok) emit('clear')
 }
@@ -34,6 +42,9 @@ async function removeIdle() {
     <b>{{ t('proxies.selected', { count: proxies.length }) }}</b>
     <button type="button" :disabled="busy" :title="t('proxies.checkSelected')" @click="checkSelected">
       <Icon name="radar" :size="16" /><span>{{ t('proxies.checkSelected') }}</span>
+    </button>
+    <button v-if="changedCount" type="button" :disabled="busy" :title="t('proxies.acceptSelected')" @click="acceptSelected">
+      <Icon name="check" :size="16" /><span>{{ t('proxies.acceptSelected') }}</span>
     </button>
     <button type="button" :disabled="busy" :title="t('proxies.removeIdle')" @click="removeIdle">
       <Icon name="trash" :size="16" /><span>{{ t('proxies.removeIdle') }}</span>
