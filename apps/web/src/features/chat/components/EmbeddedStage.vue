@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import Halo from '@/shared/ui/Halo.vue'
-import { covered } from '@/shared/ui/overlays'
+import { covered, overlayDepth } from '@/shared/ui/overlays'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { WebView } from '../api'
@@ -15,7 +15,7 @@ import { embedded, onEmbedded, rectangleOf, whyNot } from '../embedded'
  * changing tabs flips native webviews atomically (reveal new tab -> hide old tab) without tearing down or
  * flashing blank space underneath.
  */
-const props = defineProps<{ view: WebView; icon?: string }>()
+const props = defineProps<{ view: WebView; icon?: string; inDialog?: boolean }>()
 const emit = defineEmits<{ outside: [] }>()
 const place = ref<HTMLElement>()
 /** The view did not open: why, as far as it is known. */
@@ -24,7 +24,9 @@ const detached = defineModel<boolean>('detached', { required: true })
 const arrival = computed(() => embedded.arrival(props.view.id))
 
 const cut = computed(() => props.view.state === 'cut')
-const visible = computed(() => !covered.value && !cut.value && !detached.value && problem.value === null && arrival.value !== 'silent')
+/** A dialog-hosted view (e.g. sign-in sheet) stays visible until another overlay stacks above its sheet. */
+const blockedByOverlay = computed(() => (props.inDialog ? overlayDepth.value > 1 : covered.value))
+const visible = computed(() => !blockedByOverlay.value && !cut.value && !detached.value && problem.value === null && arrival.value !== 'silent')
 
 async function showCurrent() {
   if (!place.value) return
@@ -92,7 +94,7 @@ watch(arrival, (is) => {
 </script>
 
 <template>
-  <div ref="place" class="place" :aria-busy="arrival === 'waiting'">
+  <div ref="place" class="place" :class="{ dialog: inDialog }" :aria-busy="arrival === 'waiting'">
     <Halo v-if="cut" icon="warn" state="bad" :title="t('chat.cut')" :description="reasonText(view.reason)" />
     <Halo v-else-if="arrival === 'silent'" icon="warn" state="bad" :title="t('chat.silent')" :description="t('chat.silentHint')">
       <UiButton kind="primary" icon="refresh" @click="embedded.retry(view.id)">{{ t('common.retry') }}</UiButton>
@@ -117,6 +119,10 @@ watch(arrival, (is) => {
   place-items: center;
   min-height: 0;
   padding: 24px;
+}
+
+.place.dialog {
+  min-height: 520px;
 }
 
 .actions {

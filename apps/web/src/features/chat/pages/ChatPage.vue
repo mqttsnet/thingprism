@@ -8,6 +8,7 @@ import { useVendors, vendorName } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
+import { currentShell } from '@/shared/native/platform'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -21,7 +22,7 @@ import ChatTabs, { type OpenChatTab } from '../components/ChatTabs.vue'
 import EmbeddedStage from '../components/EmbeddedStage.vue'
 import WindowStage from '../components/WindowStage.vue'
 import { embedded, nextZoom } from '../embedded'
-import { chatGroups, findRow, inOrder, shortcutIndex, type ChatRow } from '../list'
+import { chatGroups, chatShortcut, findRow, inOrder, type ChatRow } from '../list'
 import { useChatChoice, useChatPages } from '../useChat'
 
 /** 对话: every account that can chat in one list, and the official page of the one that is chosen. */
@@ -69,6 +70,9 @@ const openTabs = computed<OpenChatTab[]>(() => {
 })
 /** Stable left-to-right browser tab order so clicking a tab never reorders the strip. */
 const tabOrder = ref<string[]>([])
+const restoreDismissed = ref(false)
+const restoring = ref(false)
+
 watch(
   () => pages.views.data.value,
   (list) => {
@@ -81,9 +85,42 @@ watch(
   { immediate: true },
 )
 
+watch(openTabs, (tabs) => {
+  if (tabs.length > 0) choice.rememberTabs(tabs.map((tab) => tab.row.login.account_id))
+})
+
+const restorableRows = computed(() => {
+  if (restoreDismissed.value || openTabs.value.length > 0) return []
+  return choice.savedTabs
+    .map((id) => rowByLoginId.value.get(id))
+    .filter((row): row is ChatRow => !!row && row.login.status !== 'needs_login')
+})
+
+async function restoreLastTabs() {
+  const list = restorableRows.value
+  if (!list.length || restoring.value) return
+  restoring.value = true
+  restoreDismissed.value = true
+  try {
+    for (const row of list) {
+      await pages.open(row.login.account_id)
+    }
+    const target = list.find((r) => r.account.id === choice.chosen) ?? list[0]!
+    choice.chosen = target.account.id
+  } finally {
+    restoring.value = false
+  }
+}
+
+function dismissRestore() {
+  restoreDismissed.value = true
+  choice.rememberTabs([])
+}
+
 async function closeTab(v: NonNullable<typeof view.value>) {
   const wasActive = current.value?.login.account_id === v.account_id
   const remaining = openTabs.value.filter((tab) => tab.view.id !== v.id)
+  if (remaining.length === 0) choice.rememberTabs([])
   await pages.close(v)
   if (wasActive && remaining[0]) {
     choice.chosen = remaining[0].row.account.id
@@ -129,11 +166,44 @@ const stop = watch(
   { immediate: true },
 )
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
 function onKeydown(event: KeyboardEvent) {
-  const row = covered.value ? undefined : rows.value[shortcutIndex(event) ?? -1]
-  if (!row) return
-  event.preventDefault()
-  choose(row)
+  if (covered.value) return
+  const action = chatShortcut(event, { inDesktop: currentShell() === 'desktop' })
+  if (!action) return
+  if (action.kind === 'accountIndex') {
+    const row = rows.value[action.index]
+    if (!row) return
+    event.preventDefault()
+    choose(row)
+    return
+  }
+  if (action.kind === 'tabDelta') {
+    const tabs = openTabs.value
+    if (tabs.length < 2) return
+    event.preventDefault()
+    const currentIdx = tabs.findIndex((tab) => tab.row.login.account_id === current.value?.login.account_id)
+    const nextIdx = (currentIdx + action.delta + tabs.length) % tabs.length
+    choose(tabs[nextIdx]!.row)
+    return
+  }
+  if (isEditableTarget(event.target)) return
+  if (action.kind === 'closeTab') {
+    const activeTab = openTabs.value.find((tab) => tab.row.login.account_id === current.value?.login.account_id)
+    if (!activeTab) return
+    event.preventDefault()
+    void closeTab(activeTab.view)
+    return
+  }
+  if (action.kind === 'nav' && inApp.value) {
+    event.preventDefault()
+    if (action.action === 'back') void embedded.back(inApp.value.id)
+    else void embedded.forward(inApp.value.id)
+  }
 }
 onMounted(() => globalThis.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
@@ -185,6 +255,13 @@ onBeforeUnmount(() => {
         @add="signIn.open({ kind: 'add', use: 'chat' })"
       />
       <section v-if="current" class="page">
+        <div v-if="restorableRows.length" class="restore-bar">
+          <span class="tp-sub">{{ t('chat.restoreHint', { count: restorableRows.length }) }}</span>
+          <UiButton size="s" kind="primary" icon="refresh" :loading="restoring" @click="restoreLastTabs">
+            {{ t('chat.restoreTabs', { count: restorableRows.length }) }}
+          </UiButton>
+          <IconButton icon="x" :label="t('chat.dismissRestore')" @click="dismissRestore" />
+        </div>
         <ChatTabs
           :tabs="openTabs"
           :active-account-id="current.login.account_id"
@@ -244,6 +321,20 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.restore-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 18px;
+  border-bottom: 1px solid var(--tp-border);
+  background: var(--tp-soft);
+}
+
+.restore-bar .tp-sub {
+  flex: 1;
 }
 
 .zoom {

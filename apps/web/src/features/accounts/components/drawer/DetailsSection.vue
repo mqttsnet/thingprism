@@ -15,6 +15,7 @@ import { accountHint } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
 import { useVendors } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
+import EndpointSheet from './EndpointSheet.vue'
 
 /** 资料: how to recognise the account, and what people wrote about it. */
 const props = defineProps<{ account: Account; now: Date; editable: boolean }>()
@@ -22,6 +23,7 @@ const actions = useAccountActions()
 const preferences = usePreferences()
 const hex = useAccountColors()
 const { providerById } = useVendors()
+const editingEndpoint = ref(false)
 
 /** Follows the slider; the server hears of it when a colour is chosen. */
 const color = ref(props.account.color)
@@ -62,7 +64,12 @@ const protocolLabel = computed(() => {
       <KeyValue v-if="accountHint(account, true)" :name="t(account.email ? 'accounts.drawer.email' : 'accounts.drawer.key')">
         {{ accountHint(account, preferences.hideEmails) }}
       </KeyValue>
-      <KeyValue v-if="account.base_url" :name="t('accounts.drawer.address')">{{ account.base_url }}</KeyValue>
+      <KeyValue v-if="account.kind === 'api' || account.base_url" :name="t('accounts.drawer.address')">
+        {{ account.base_url || t('accounts.drawer.officialAddress') }}
+        <template v-if="editable && account.kind === 'api'" #action>
+          <UiButton kind="link" @click="editingEndpoint = true">{{ t('common.change') }}</UiButton>
+        </template>
+      </KeyValue>
       <KeyValue v-if="protocolField" :name="t('accounts.drawer.protocol')">
         {{ protocolLabel }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setProtocol(account)">{{ t('common.change') }}</UiButton></template>
@@ -85,6 +92,7 @@ const protocolLabel = computed(() => {
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setNote(account)">{{ t('common.change') }}</UiButton></template>
       </KeyValue>
     </dl>
+    <EndpointSheet v-if="editable && account.kind === 'api'" v-model:open="editingEndpoint" :account="account" />
   </DrawerSection>
 </template>
 

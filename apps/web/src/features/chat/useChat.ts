@@ -15,13 +15,19 @@ export const useChatChoice = defineStore('chat-choice', () => {
   const chosen = storedChoice<string>('chat-chosen', '')
   const folded = storedChoice<string>('chat-folded', '')
   const narrow = storedChoice<boolean>('chat-narrow', false)
+  /** Account IDs that had live tabs open during the last session, for one-click restore after restart. */
+  const savedTabsRaw = storedChoice<string>('chat-open-tabs', '')
   const foldedVendors = computed(() => folded.value.split(' ').filter(Boolean))
+  const savedTabs = computed(() => savedTabsRaw.value.split(' ').filter(Boolean))
 
   function fold(vendorId: string) {
     const now = foldedVendors.value
     folded.value = (now.includes(vendorId) ? now.filter((v) => v !== vendorId) : [...now, vendorId]).join(' ')
   }
-  return { chosen, narrow, foldedVendors, fold }
+  function rememberTabs(ids: readonly string[]) {
+    savedTabsRaw.value = [...new Set(ids)].slice(0, 16).join(' ')
+  }
+  return { chosen, narrow, foldedVendors, savedTabs, fold, rememberTabs }
 })
 
 /**
