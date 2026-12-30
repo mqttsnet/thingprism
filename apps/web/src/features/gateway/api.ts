@@ -14,21 +14,23 @@ export type GatewayRequestStats = Schemas['GatewayRequestStats']
 export type GatewayRequestStatusFilter = 'all' | 'ok' | 'error' | 'fallback'
 export type Scope = Gateway['scope']
 
-export function useGateway() {
+export function useGateway(enabled: MaybeRefOrGetter<boolean> = true) {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['gateway', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway', { params: inWorkspace(workspaceId.value) })),
+    enabled: computed(() => toValue(enabled)),
     refetchInterval: 30_000,
   })
 }
 
 /** `everyMs`: more often while somebody waits for an application's first request. */
-export function useGatewayApps(everyMs = 15_000) {
+export function useGatewayApps(everyMs = 15_000, enabled: MaybeRefOrGetter<boolean> = true) {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['gateway-apps', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/apps', { params: inWorkspace(workspaceId.value) })),
+    enabled: computed(() => toValue(enabled)),
     refetchInterval: everyMs,
   })
 }
