@@ -70,6 +70,18 @@ export function chatShortcut(
   return null
 }
 
+/** Move `fromId` to the position currently occupied by `toId`, preserving every other tab's relative order. */
+export function reorderTabIds(order: readonly string[], fromId: string, toId: string): string[] {
+  if (fromId === toId) return [...order]
+  const from = order.indexOf(fromId)
+  const to = order.indexOf(toId)
+  if (from < 0 || to < 0) return [...order]
+  const next = [...order]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
 /** The letter on an account's coloured disc. A name that starts with its vendor says nothing by its first letter. */
 export function initial(name: string, vendor: string): string {
   const rest = name.toLowerCase().startsWith(vendor.toLowerCase()) ? name.slice(vendor.length).trim() : name.trim()

@@ -10,6 +10,7 @@ import { operatingSystem } from '@/shared/native/platform'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import Meter from '@/shared/ui/Meter.vue'
 
 import { initial, type ChatGroup, type ChatRow } from '../list'
 
@@ -43,11 +44,19 @@ const shortcut = (row: ChatRow) => {
   return at >= 0 && at < 9 ? `${key}${at + 1}` : undefined
 }
 
-function second({ login }: ChatRow): string {
+function quotaPercent({ account, login }: ChatRow): number | null {
+  if (login.status === 'needs_login') return null
+  const quota = login.quota?.windows?.length ? login.quota : account.quota
+  const remaining = leadWindow({ quota })?.remaining
+  return remaining == null ? null : remaining
+}
+
+function second({ account, login }: ChatRow): string {
   if (login.status === 'needs_login') return t('chat.signInFirst')
-  const window = leadWindow(login)
+  const quota = login.quota?.windows?.length ? login.quota : account.quota
+  const window = leadWindow({ quota })
   if (window && (window.remaining != null || window.amount != null)) {
-    return [leftText(login), resetText(window, props.now)].filter(Boolean).join(' · ')
+    return [leftText({ quota }), resetText(window, props.now)].filter(Boolean).join(' · ')
   }
   return login.plan ?? t('chat.ready')
 }
@@ -97,6 +106,14 @@ function second({ login }: ChatRow): string {
                 <Flag v-if="flagOf(row)" :country="flagOf(row)" size="xs" />
               </span>
               <span class="tp-sub tp-ellipsis" :class="{ 'tp-warn': row.login.status === 'needs_login' }">{{ second(row) }}</span>
+              <Meter
+                v-if="quotaPercent(row) !== null"
+                class="mini-meter"
+                :value="quotaPercent(row)"
+                :label="row.account.name"
+                :color="quotaPercent(row)! <= 20 ? 'var(--tp-warning-fill)' : colour(row.account.color)"
+                :height="3"
+              />
             </span>
             <span v-else class="tp-visually-hidden">{{ row.account.name }}</span>
             <span v-if="open.has(row.login.account_id)" class="tp-visually-hidden">{{ t('chat.isOpen') }}</span>
@@ -240,6 +257,10 @@ h1 {
 
 .words .tp-sub {
   font-size: 12px;
+}
+
+.mini-meter {
+  margin-top: 3px;
 }
 
 kbd {

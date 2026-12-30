@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Account } from '@/features/accounts/api'
 
-import { chatGroups, chatShortcut, findRow, initial, inOrder, shortcutIndex } from './list'
+import { chatGroups, chatShortcut, findRow, initial, inOrder, reorderTabIds, shortcutIndex } from './list'
 
 const account = (id: string, vendor: string, uses: string[], more: Partial<Account> = {}) =>
   ({
@@ -66,5 +66,14 @@ describe('the letter of an account', () => {
     expect(initial('Muse', 'Muse')).toBe('M')
     expect(initial('home', 'Muse')).toBe('H')
     expect(initial('🙂 fun', 'Muse')).toBe('🙂')
+  })
+})
+
+describe('reordering chat tabs', () => {
+  it('moves the dragged tab to the target slot without dropping tabs', () => {
+    expect(reorderTabIds(['v1', 'v2', 'v3'], 'v3', 'v1')).toEqual(['v3', 'v1', 'v2'])
+    expect(reorderTabIds(['v1', 'v2', 'v3'], 'v1', 'v3')).toEqual(['v2', 'v3', 'v1'])
+    expect(reorderTabIds(['v1', 'v2'], 'v1', 'v1')).toEqual(['v1', 'v2'])
+    expect(reorderTabIds(['v1', 'v2'], 'missing', 'v1')).toEqual(['v1', 'v2'])
   })
 })

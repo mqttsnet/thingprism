@@ -22,7 +22,7 @@ import ChatTabs, { type OpenChatTab } from '../components/ChatTabs.vue'
 import EmbeddedStage from '../components/EmbeddedStage.vue'
 import WindowStage from '../components/WindowStage.vue'
 import { embedded, nextZoom } from '../embedded'
-import { chatGroups, chatShortcut, findRow, inOrder, type ChatRow } from '../list'
+import { chatGroups, chatShortcut, findRow, inOrder, reorderTabIds, type ChatRow } from '../list'
 import { useChatChoice, useChatPages } from '../useChat'
 
 /** 对话: every account that can chat in one list, and the official page of the one that is chosen. */
@@ -130,6 +130,10 @@ async function closeTab(v: NonNullable<typeof view.value>) {
     choice.chosen = remaining[0].row.account.id
     asked.value = null
   }
+}
+
+function reorderTabs(fromViewId: string, toViewId: string) {
+  tabOrder.value = reorderTabIds(tabOrder.value, fromViewId, toViewId)
 }
 
 async function closeOtherTabs(keepViewId: string) {
@@ -279,9 +283,12 @@ onBeforeUnmount(() => {
         <ChatTabs
           :tabs="openTabs"
           :active-account-id="current.login.account_id"
+          :can-add="canAdd"
           @select="choose"
           @close="closeTab"
           @close-others="closeOtherTabs"
+          @reorder="reorderTabs"
+          @add="signIn.open({ kind: 'add', use: 'chat' })"
         />
         <ChatBar :row="current" :provider="provider" :view-id="inApp?.id">
           <template v-if="inApp">

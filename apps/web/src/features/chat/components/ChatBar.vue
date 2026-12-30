@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useAccountColors } from '@/features/accounts/colors'
 import ProxyName from '@/features/accounts/components/ProxyName.vue'
 import { leadWindow, windowValue } from '@/features/accounts/quota'
 import { useAccountUses } from '@/features/accounts/useAccountUses'
@@ -15,6 +16,7 @@ import type { ChatRow } from '../list'
 /** Above the page: whose it is, on which site, live quota & thread title, and the way it goes out. */
 const props = defineProps<{ row: ChatRow; provider: Provider | undefined; viewId?: string }>()
 const { usesOf } = useAccountUses()
+const colour = useAccountColors()
 const workspaceId = useWorkspaceId()
 
 /** The same account's coding tool, where it is signed in for work as well. */
@@ -34,9 +36,17 @@ const pageTitle = computed(() => {
 
 <template>
   <header class="bar">
+    <i class="hue" :style="{ background: colour(row.account.color) }" aria-hidden="true" />
     <b class="tp-ellipsis">{{ row.account.name }}</b>
     <span class="tp-sub">{{ provider?.name }}</span>
-    <span v-if="quota" class="tp-tag quota">{{ quota }}</span>
+    <RouterLink
+      v-if="quota"
+      class="tp-tag quota"
+      :to="{ name: 'accounts', params: { workspaceId }, query: { id: row.account.id } }"
+      :title="t('chat.details')"
+    >
+      {{ quota }}
+    </RouterLink>
     <ProxyName class="tp-sub" :proxy-id="row.account.proxy_id" />
     <span v-if="pageTitle" class="page-title tp-sub tp-ellipsis" :title="pageTitle">{{ pageTitle }}</span>
     <span class="space" />
@@ -59,6 +69,13 @@ const pageTitle = computed(() => {
   border-bottom: 1px solid var(--tp-border);
 }
 
+.hue {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
 b {
   max-width: 240px;
   font-weight: 600;
@@ -66,7 +83,14 @@ b {
 
 .quota {
   flex: none;
+  color: inherit;
   font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  transition: background-color 0.14s;
+}
+
+.quota:hover {
+  background: var(--tp-soft-strong);
 }
 
 .page-title {

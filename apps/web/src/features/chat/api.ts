@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
@@ -10,11 +10,12 @@ export type WebView = Schemas['WebViewOut']
 
 const KEY = 'web-views'
 
-export function useWebViews() {
+export function useWebViews(enabled?: Readonly<Ref<boolean>>) {
   const workspaceId = useWorkspaceId()
   const query = useQuery({
     queryKey: [KEY, workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/web-views', { params: inWorkspace(workspaceId.value) })),
+    enabled,
   })
   useLiveQueries({ what: ['web_views'], keys: () => [[KEY, workspaceId.value]] })
   const byAccount = computed(() => new Map((query.data.value ?? []).map((view) => [view.account_id, view])))

@@ -22,11 +22,18 @@ const router = useRouter()
 const workspaceId = useWorkspaceId()
 const form = useWindowForm()
 const { vendorIcon, vendorLabel } = useVendors()
-const limits = computed(() => mainWindows({ quota: props.entry.login.quota }))
+const limits = computed(() => {
+  const quota = props.entry.login.quota?.windows?.length ? props.entry.login.quota : props.entry.account.quota
+  return mainWindows({ quota })
+})
 
 function change(windowId: string) {
   emit('done')
   form.switching = windowId
+}
+function openChat() {
+  emit('done')
+  void router.push({ name: 'chat', params: { workspaceId: workspaceId.value }, query: { id: props.entry.account.id } })
 }
 function details() {
   emit('done')
@@ -56,6 +63,15 @@ function details() {
     </div>
     <p v-if="!limits.length" class="tp-sub unknown">{{ t(metered({ kind: entry.account.kind, quota: entry.login.quota }) ? 'quota.metered' : 'quota.unknown') }}</p>
     <hr />
+    <div v-if="entry.chatView" class="window">
+      <span class="words">
+        <span class="tp-ellipsis">{{ entry.chatView.title || t('chat.title') }}</span>
+        <span class="tp-sub" :class="{ 'tp-warn': entry.chatView.state === 'cut' }">
+          {{ t(entry.chatView.state === 'cut' ? 'chat.cut' : 'chat.isOpen') }}
+        </span>
+      </span>
+      <UiButton size="s" icon="chat" @click="openChat">{{ t('chat.open') }}</UiButton>
+    </div>
     <div v-for="window in entry.windows" :key="window.id" class="window">
       <span class="words">
         <span class="tp-ellipsis">{{ window.name }}</span>

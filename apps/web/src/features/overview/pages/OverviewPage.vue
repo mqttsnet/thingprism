@@ -161,7 +161,12 @@ function toggleDemo() {
 }
 
 function act(row: Row) {
-  if (row.kind === 'pool') return launchPool(row.pool)
+  if (row.kind === 'pool') {
+    if (row.pool.use === 'gateway' && !row.pool.provider && router.hasRoute('gateway')) {
+      return router.push(page('gateway'))
+    }
+    return launchPool(row.pool)
+  }
   const { account, state } = row
   if (state.code === 'needs_login') {
     return signIn.open({ kind: 'login', account, use: providerById.value.get(account.provider)?.use ?? 'work' })

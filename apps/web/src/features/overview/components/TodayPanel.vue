@@ -12,7 +12,7 @@ import { formatTokens } from '@/shared/lib/format'
 import { untilText } from '@/shared/lib/time'
 import { useBox } from '@/shared/lib/useBox'
 
-import { hoursOf, nextResets, withoutResets } from '../statistics'
+import { hoursOf, nextResets, withoutResets, type Hour } from '../statistics'
 import HoursChart from './HoursChart.vue'
 import ShortList, { type ShortLine } from './ShortList.vue'
 
@@ -25,8 +25,15 @@ const LINE = 22
 const HEADING = 45
 
 const root = ref<HTMLElement | null>(null)
+const hoveredHour = ref<Hour | null>(null)
 const box = useBox(() => root.value)
 const lines = computed(() => Math.min(MOST_LINES, Math.max(LEAST_LINES, Math.floor(((box.value?.height ?? 0) - HEADING) / LINE))))
+
+const hoveredHourText = computed(() => {
+  const h = hoveredHour.value
+  if (!h) return ''
+  return t(h.state === 'ahead' ? 'overview.hours.ahead' : 'overview.hours.of', { hour: h.hour, tokens: formatTokens(h.tokens) })
+})
 
 const workspaceId = useWorkspaceId()
 const { byId } = useAccounts()
@@ -66,8 +73,11 @@ const resets = computed((): ShortLine[] =>
 <template>
   <div ref="root" class="today">
     <section>
-      <h2><RouterLink :to="usageLink" class="head-link">{{ t('overview.hours.title') }}</RouterLink></h2>
-      <HoursChart :hours="hours" />
+      <div class="section-head">
+        <h2><RouterLink :to="usageLink" class="head-link">{{ t('overview.hours.title') }}</RouterLink></h2>
+        <span v-if="hoveredHourText" class="tp-sub tp-number hover-readout">{{ hoveredHourText }}</span>
+      </div>
+      <HoursChart :hours="hours" @hover="hoveredHour = $event" />
     </section>
     <section>
       <h2>{{ t('overview.mostUsed') }}</h2>
@@ -97,6 +107,23 @@ section {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.section-head h2 {
+  margin-bottom: 0;
+}
+
+.hover-readout {
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 h2 {
