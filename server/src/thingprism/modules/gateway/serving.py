@@ -22,7 +22,14 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import transaction_again, utcnow
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.schemas import Reason
-from thingprism.integrations.llm import Protocol, RequestError, UpstreamFailure, send
+from thingprism.integrations.llm import (
+    MediaAnswer,
+    Protocol,
+    RequestError,
+    UpstreamFailure,
+    send,
+    send_endpoint,
+)
 from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
@@ -77,6 +84,8 @@ class Reply:
     body: dict[str, Any] | None = None
     chunks: AsyncIterator[bytes] | None = None
     retry_after: int | None = None
+    raw: bytes | None = None
+    media_type: str | None = None
 
 
 class Gateway:
@@ -148,6 +157,181 @@ class Gateway:
         if reply.chunks is None:  # a stream goes on, and ends it itself
             REQUESTS.over(running)
         return reply
+
+    async def answer_endpoint(
+        self,
+        caller: Caller,
+        path: str,
+        model: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        raw_body: bytes | None = None,
+        content_type: str | None = None,
+        headers: Mapping[str, str],
+    ) -> Reply:
+        """OpenAI-compatible non-chat endpoint (embeddings, images, audio) with full routing and failover."""
+        story = Story(caller, "chat", streamed=False)
+        running = REQUESTS.begin(caller, story.id)
+        story.shown = TELLING.begins(caller)
+        try:
+            reply = await self._answer_endpoint(
+                story,
+                running,
+                path,
+                model,
+                json_body=json_body,
+                raw_body=raw_body,
+                content_type=content_type,
+                headers=headers,
+            )
+        except BaseException:
+            REQUESTS.over(running)
+            _tell_ended(story)
+            raise
+        REQUESTS.over(running)
+        return reply
+
+    async def _answer_endpoint(
+        self,
+        story: Story,
+        running: Running,
+        path: str,
+        model: str,
+        *,
+        json_body: dict[str, Any] | None,
+        raw_body: bytes | None,
+        content_type: str | None,
+        headers: Mapping[str, str],
+    ) -> Reply:
+        if REQUESTS.of_app(story.caller.app_id) > AT_ONCE:
+            return await self._refuse(story, reason("gateway_too_many_at_once", limit=AT_ONCE), 429, 2)
+        person = story.caller.user_id
+        if person is not None and REQUESTS.of_person(person) > AT_ONCE_PERSON:
+            why = reason("gateway_person_too_many_at_once", limit=AT_ONCE_PERSON)
+            return await self._refuse(story, why, 429, 2)
+        try:
+            answer = await running.unless_cut(
+                self._ask_endpoint(
+                    story,
+                    running,
+                    path,
+                    model,
+                    json_body=json_body,
+                    raw_body=raw_body,
+                    content_type=content_type,
+                    headers=headers,
+                )
+            )
+        except Refused as exc:
+            if story.steps and story.steps[-1].left_because is None:
+                story.steps[-1].left_because = exc.reason.code
+            return await self._refuse(story, exc.reason, exc.status, exc.retry_after)
+        except UpstreamFailure as exc:
+            status = STATUS.get(exc.kind, 502)
+            wait = round(exc.retry_after) if exc.retry_after is not None else None
+            detail = exc.detail if not exc.switches else ""
+            return await self._refuse(story, reason(exc.reason_code), status, wait, detail)
+        except asyncio.CancelledError:
+            story.status, story.note = 499, reason("gateway_client_left")
+            with anyio.CancelScope(shield=True):
+                await self._write(story)
+            raise
+        story.outcome = answer.outcome
+        if story.shown:
+            TELLING.speaks(story.caller, story.id, story.steps[-1].account_id)
+        await self._write(story)
+        return Reply(200, raw=answer.content, media_type=answer.media_type)
+
+    async def _ask_endpoint(
+        self,
+        story: Story,
+        running: Running,
+        path: str,
+        model: str,
+        *,
+        json_body: dict[str, Any] | None,
+        raw_body: bytes | None,
+        content_type: str | None,
+        headers: Mapping[str, str],
+    ) -> MediaAnswer:
+        story.asked = "".join(c for c in model[:200] if c.isprintable())
+        probe = {"model": model}
+
+        def settle(session: Session) -> routing.Wanted:
+            apps.check_still_welcome(session, story.caller, utcnow())
+            return routing.settle(session, story.caller, "chat", probe, "")
+
+        wanted = await self._with_session(settle)
+        story.model, story.conversation = wanted.model, wanted.conversation
+        last: UpstreamFailure | None = None
+        for _ in range(MOST_ACCOUNTS):
+            tried = {step.account_id for step in story.steps}
+            try:
+                route = await self._with_session(
+                    lambda session, tried=tried: routing.next_route(
+                        session, self._box, story.caller, wanted, tried, utcnow()
+                    )
+                )
+            except Refused:
+                if last is not None:
+                    raise last from None
+                raise
+            step = Step(route.provider, route.account_id, route.account_name)
+            story.steps.append(step)
+            running.account_id = route.account_id
+            _tell_asked(story)
+            try:
+                return await self._one_endpoint(
+                    route,
+                    path,
+                    json_body=json_body,
+                    raw_body=raw_body,
+                    content_type=content_type,
+                    headers=headers,
+                )
+            except UpstreamFailure as exc:
+                step.left_because = exc.reason_code
+                if not exc.switches and (route.listed or exc.kind != "model_not_found"):
+                    raise
+                if last is None or exc.switches:
+                    last = exc
+        assert last is not None  # noqa: S101 - the loop ran at least once
+        raise last
+
+    async def _one_endpoint(
+        self,
+        route: Route,
+        path: str,
+        *,
+        json_body: dict[str, Any] | None,
+        raw_body: bytes | None,
+        content_type: str | None,
+        headers: Mapping[str, str],
+    ) -> MediaAnswer:
+        client = self._client(route.proxy)
+        for attempt in range(AGAIN + 1):
+            try:
+                answer = await send_endpoint(
+                    client,
+                    route.target,
+                    path,
+                    json_body=json_body,
+                    raw_body=raw_body,
+                    content_type=content_type,
+                    headers=headers,
+                )
+            except UpstreamFailure as exc:
+                if exc.kind == "too_many_parallel" and attempt < AGAIN:
+                    await asyncio.sleep(min(exc.retry_after or AGAIN_AFTER, 5.0))
+                    continue
+                if exc.switches and exc.kind not in ("proxy_down", "address_refused", "no_room"):
+                    await self._with_session(lambda session, exc=exc: _failed(session, route, exc))
+                raise
+            await self._with_session(
+                lambda session: accounts.succeeded(session, route.account_id, route.scope)
+            )
+            return answer
+        raise AssertionError("unreachable")
 
     async def _answer(
         self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
