@@ -97,7 +97,7 @@ def restore_if_wanted(settings: Settings) -> None:
     aside = settings.data_dir / "backups" / f"before-restore-{stamp}"
     made_at = str(wanted.get("made_at") or "")
     database = Path(make_url(settings.resolved_database_url).database or "")
-    if (aside / database.name).is_file() and database.is_file():
+    if settings.is_sqlite and (aside / database.name).is_file() and database.is_file():
         log.info("The restore was finished before the server was stopped")
         _finish(settings, ok=True, text="", made_at=made_at)
         return
@@ -137,7 +137,7 @@ class _Teller:
 
 def _give_up(settings: Settings, aside: Path, database: Path, text: str) -> None:
     """Back to where it was, if anything was moved: the database, and the key that opens its secrets."""
-    if aside.is_dir() and not database.exists():
+    if settings.is_sqlite and aside.is_dir() and not database.exists():
         for file in sorted(aside.iterdir()):
             folder = database.parent if file.name.startswith(database.name) else settings.data_dir
             file.replace(folder / file.name)

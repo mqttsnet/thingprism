@@ -134,8 +134,8 @@ def _by_command(settings: Settings) -> list[str]:
 
 
 def _why_not_here(settings: Settings) -> Reason | None:
-    if not settings.is_sqlite:
-        return reason("restore_needs_command")
+    """Both SQLite and PostgreSQL can restore from the page whenever the runner can restart the server
+    so ``restarting.restore_if_wanted`` runs before anything opens the database."""
     return None if restarting.can_restart() else reason("restore_cannot_restart")
 
 
