@@ -178,7 +178,7 @@ class AccountUpdate(BaseModel):
 
 
 BatchAction = Literal[
-    "pause", "resume", "delete", "refresh", "set_proxy", "set_pool", "add_tag", "remove_tag"
+    "pause", "resume", "wake", "delete", "refresh", "set_proxy", "set_pool", "add_tag", "remove_tag"
 ]
 
 

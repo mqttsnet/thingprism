@@ -133,6 +133,24 @@ export function useAccountActions() {
     return !!done
   }
 
+  async function resume(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'resume')
+    if (done) toastDone(t('accounts.resumedMany', { count: list.length }))
+    return !!done
+  }
+
+  async function wake(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'wake')
+    if (done) toastDone(t('accounts.wokeMany', { count: list.length }))
+    return !!done
+  }
+
+  async function wakeOne(account: Account, model?: string) {
+    if (await attempt(api.wake(account.id, model), t('common.failed'))) {
+      toastDone(t('accounts.wokeOne', { name: model ? `${account.name} · ${model}` : account.name }))
+    }
+  }
+
   async function refresh(list: readonly Account[]): Promise<boolean> {
     const done = await changeMany(list, 'refresh')
     if (done) toastDone(t('accounts.refreshed'))
@@ -148,5 +166,5 @@ export function useAccountActions() {
     })
   }
 
-  return { change, setPool, setProxy, setTags, addTag, setNote, makeDefault, togglePaused, pause, refresh, remove }
+  return { change, setPool, setProxy, setTags, addTag, setNote, makeDefault, togglePaused, pause, resume, wake, wakeOne, refresh, remove }
 }

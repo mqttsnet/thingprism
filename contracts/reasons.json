@@ -827,12 +827,24 @@
     "params": [],
     "text": "应用在回答结束前断开了"
   },
+  "gateway_fallback_self": {
+    "params": [],
+    "text": "模型不能把自己设为回退目标"
+  },
   "gateway_fell_back": {
     "params": [
       "first",
       "second"
     ],
     "text": "{first} 没有回答，改由 {second} 回答"
+  },
+  "gateway_fell_back_model": {
+    "params": [
+      "first",
+      "model",
+      "second"
+    ],
+    "text": "「{first}」不可用，已自动回退到模型「{model}」（{second}）"
   },
   "gateway_key_wrong": {
     "params": [],

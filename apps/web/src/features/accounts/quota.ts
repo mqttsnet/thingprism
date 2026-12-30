@@ -100,6 +100,47 @@ export function paceText(window: Pick<QuotaWindow, 'kind' | 'remaining' | 'reset
   return pace ? t(`quota.pace.${pace.kind}`) : ''
 }
 
+export type BurnProjection = { kind: 'exhausts'; at: string } | { kind: 'unused'; remaining: number }
+
+/**
+ * Deterministic projection from vendor-reported remaining % and reset time:
+ * - If burning fast enough to hit 0% before reset, estimate when it runs out.
+ * - If <20% of the window remains with >=40% quota unused, flag expiring unused allowance.
+ */
+export function burnProjection(
+  window: Pick<QuotaWindow, 'kind' | 'remaining' | 'resets_at'> | undefined,
+  now: Date,
+): BurnProjection | null {
+  if (!window?.resets_at || window.remaining == null) return null
+  const span = WINDOW_MS[window.kind]
+  if (!span) return null
+  const leftMs = new Date(window.resets_at).getTime() - now.getTime()
+  if (!Number.isFinite(leftMs) || leftMs <= 0 || leftMs > span) return null
+  const elapsedMs = span - leftMs
+  const used = 100 - window.remaining
+  if (elapsedMs >= span * 0.1 && used >= 10 && window.remaining > 0) {
+    const etaMs = (window.remaining / used) * elapsedMs
+    if (etaMs < leftMs) {
+      return { kind: 'exhausts', at: new Date(now.getTime() + etaMs).toISOString() }
+    }
+  }
+  if (leftMs <= span * 0.2 && window.remaining >= 40) {
+    return { kind: 'unused', remaining: window.remaining }
+  }
+  return null
+}
+
+export function projectionText(
+  window: Pick<QuotaWindow, 'kind' | 'remaining' | 'resets_at'> | undefined,
+  now: Date,
+): string {
+  const proj = burnProjection(window, now)
+  if (!proj) return ''
+  return proj.kind === 'exhausts'
+    ? t('quota.projection.exhausts', { when: untilText(proj.at, now) })
+    : t('quota.projection.unused', { percent: proj.remaining })
+}
+
 /** Whether a quota reading is stale or its last refresh failed with a real error. */
 export function isStaleQuota(quota: Account['quota'] | null | undefined): boolean {
   if (!quota) return false

@@ -1,0 +1,279 @@
+"""Gateway cross-model fallback, live model probe, catalog refresh, request stats/filters,
+diagnostic headers, and account cooldown hardening + instant wake-up."""
+
+import json
+import uuid
+from collections.abc import Iterator
+from datetime import timedelta
+
+import httpx2
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from thingprism.core.db import utcnow
+from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.cooldown import ErrorKind
+from thingprism.modules.gateway.models import GatewayRequest
+from thingprism.modules.gateway.worker import ModelLists
+
+from .hub import Hub
+
+KEY_PRIMARY = "sk-canary-resilience-0001"
+KEY_BACKUP = "sk-canary-resilience-0002"
+
+
+class ScriptedUpstream:
+    def __init__(self) -> None:
+        self.models_by_key = {
+            KEY_PRIMARY: ["gpt-5-pro"],
+            KEY_BACKUP: ["gpt-5-mini"],
+        }
+        self.fail_model: dict[str, tuple[int, str]] = {}
+        self.calls: list[tuple[str, str]] = []
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        auth = request.headers.get("authorization", "")
+        key = KEY_PRIMARY if KEY_PRIMARY in auth else KEY_BACKUP
+        if request.url.path.endswith("/models"):
+            return httpx2.Response(200, json={"data": [{"id": m} for m in self.models_by_key[key]]})
+        body = json.loads(request.content or b"{}")
+        model = str(body.get("model") or "")
+        self.calls.append((key, model))
+        if model in self.fail_model:
+            status_code, err_type = self.fail_model[model]
+            headers = {"retry-after": "60"} if status_code == 429 else {}
+            return httpx2.Response(
+                status_code,
+                json={"error": {"message": f"failed {model}", "type": err_type}},
+                headers=headers,
+            )
+        return httpx2.Response(
+            200,
+            json={
+                "id": "chatcmpl-test",
+                "object": "chat.completion",
+                "model": model,
+                "choices": [
+                    {"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}
+                ],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7},
+            },
+        )
+
+
+@pytest.fixture
+def upstream(app: FastAPI) -> Iterator[ScriptedUpstream]:
+    svc = ScriptedUpstream()
+    gateway = app.state.gateway
+    gateway.transport = httpx2.MockTransport(svc.handle)
+    gateway._clients.clear()
+    gateway.requests.reset()
+    gateway.wrong_keys.reset()
+    yield svc
+    gateway.transport = None
+
+
+def _add_key(hub: Hub, name: str, api_key: str) -> uuid.UUID:
+    account_id = hub.account(name, provider="openai")
+    with hub.session() as session:
+        row = accounts.get(session, hub.ws, account_id)
+        accounts.keep_key(hub.app.state.secret_box, row, api_key)
+    return account_id
+
+
+def test_cross_model_fallback_headers_and_client_error_stop(hub: Hub, upstream: ScriptedUpstream) -> None:
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    _add_key(hub, "Backup Key", KEY_BACKUP)
+    lists: ModelLists = hub.app.state.gateway_models
+    lists.refresh(hub.ws)
+
+    # Self-fallback is rejected.
+    hub.call("PATCH", "/gateway/models/gpt-5-pro", status=409, json={"fallbacks": ["gpt-5-pro"]})
+
+    # Configure gpt-5-pro -> gpt-5-mini fallback chain.
+    updated = hub.call("PATCH", "/gateway/models/gpt-5-pro", json={"fallbacks": ["gpt-5-mini"]})
+    assert updated["fallbacks"] == ["gpt-5-mini"]
+
+    app_key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Coder"})["key"]
+    client = TestClient(hub.app)
+
+    # Primary model returns 429 -> seamlessly falls back to gpt-5-mini with diagnostic headers.
+    upstream.fail_model["gpt-5-pro"] = (429, "rate_limit_error")
+    res = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": f"Bearer {app_key}"},
+        json={"model": "gpt-5-pro", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-ThingPrism-Model"] == "gpt-5-mini"
+    assert res.headers["X-ThingPrism-Provider"] == "openai"
+    assert res.headers["X-ThingPrism-Fallback"] == "true"
+
+    # Request log records cross-model fallback note and step models.
+    reqs = hub.call("GET", "/gateway/requests?status=fallback")
+    assert len(reqs) == 1
+    assert reqs[0]["note"]["code"] == "gateway_fell_back_model"
+    assert [s["model"] for s in reqs[0]["route"]] == ["gpt-5-pro", "gpt-5-mini"]
+
+    # Client-side 400 (bad_request) must NOT trigger fallback to another model!
+    upstream.calls.clear()
+    # Clear cooldown on primary first so primary is actually called.
+    accounts_list = hub.call("GET", "/accounts")
+    primary_id = next(a["id"] for a in accounts_list if a["name"] == "Primary Key")
+    hub.call("POST", f"/accounts/{primary_id}/wake")
+    upstream.fail_model["gpt-5-pro"] = (400, "invalid_request_error")
+    res_bad = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": f"Bearer {app_key}"},
+        json={"model": "gpt-5-pro", "messages": [{"role": "user", "content": "hi"}]},
+    )
+    assert res_bad.status_code == 400
+    assert upstream.calls == [(KEY_PRIMARY, "gpt-5-pro")]
+
+
+def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: ScriptedUpstream) -> None:
+    acc_id = _add_key(hub, "Probe Key", KEY_PRIMARY)
+    refreshed = hub.call("POST", "/gateway/models/refresh")
+    assert refreshed["accounts"] == 1
+    assert refreshed["models"] >= 1
+
+    # Probe healthy model.
+    ok_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
+    assert ok_res["ok"] is True
+    assert ok_res["status"] == 200
+    assert ok_res["provider"] == "openai"
+    assert ok_res["account_id"] == str(acc_id)
+    assert ok_res["latency_ms"] >= 0
+
+    # Probe failing model returns diagnostic payload cleanly (HTTP 200 with ok=False).
+    upstream.fail_model["gpt-5-pro"] = (500, "server_error")
+    fail_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
+    assert fail_res["ok"] is False
+    assert fail_res["status"] == 502
+    assert fail_res["error"] is not None
+
+    # Adding a new model upstream appears immediately after on-demand refresh.
+    upstream.models_by_key[KEY_PRIMARY].append("gpt-5-turbo")
+    refreshed2 = hub.call("POST", "/gateway/models/refresh")
+    assert refreshed2["models"] >= 2
+    model_names = [m["name"] for m in hub.call("GET", "/gateway/models")]
+    assert "gpt-5-turbo" in model_names
+
+
+def test_gateway_request_stats_exclude_499_from_errors(hub: Hub) -> None:
+    created = hub.call("POST", "/gateway/apps", status=201, json={"name": "Stats App"})
+    app_id = uuid.UUID(created["id"])
+    now = utcnow()
+    with hub.session() as session:
+        session.add_all(
+            [
+                GatewayRequest(
+                    workspace_id=hub.ws,
+                    app_id=app_id,
+                    app_name="Stats App",
+                    at=now,
+                    protocol="chat",
+                    model="gpt-5",
+                    route=[{"provider": "openai", "account_id": None, "code": None}],
+                    status=200,
+                    duration_ms=400,
+                    first_output_ms=120,
+                    streamed=True,
+                ),
+                GatewayRequest(
+                    workspace_id=hub.ws,
+                    app_id=app_id,
+                    app_name="Stats App",
+                    at=now,
+                    protocol="chat",
+                    model="gpt-5",
+                    route=[
+                        {"provider": "openai", "account_id": None, "code": "rate_limited"},
+                        {"provider": "openai", "account_id": None, "code": None},
+                    ],
+                    status=200,
+                    duration_ms=1000,
+                    first_output_ms=280,
+                    streamed=True,
+                ),
+                GatewayRequest(
+                    workspace_id=hub.ws,
+                    app_id=app_id,
+                    app_name="Stats App",
+                    at=now,
+                    protocol="chat",
+                    model="gpt-5",
+                    route=[{"provider": "openai", "account_id": None, "code": None}],
+                    status=499,
+                    duration_ms=50,
+                    streamed=True,
+                ),
+                GatewayRequest(
+                    workspace_id=hub.ws,
+                    app_id=app_id,
+                    app_name="Stats App",
+                    at=now,
+                    protocol="chat",
+                    model="claude-sonnet",
+                    route=[{"provider": "anthropic", "account_id": None, "code": "upstream_failing"}],
+                    status=502,
+                    duration_ms=300,
+                    streamed=False,
+                ),
+            ]
+        )
+        session.commit()
+
+    stats = hub.call("GET", "/gateway/requests/stats?hours=24")
+    assert stats["total"] == 4
+    assert stats["succeeded"] == 2
+    assert stats["failed"] == 1  # 499 client cancel is NOT counted as a gateway failure!
+    assert stats["cancelled"] == 1
+    assert stats["fell_back"] == 1
+    assert stats["avg_ttft_ms"] == 200
+    assert stats["avg_duration_ms"] == 700
+    assert stats["p95_duration_ms"] == 1000
+
+    # Filters: error excludes 499, model filters by substring.
+    errors = hub.call("GET", "/gateway/requests?status=error")
+    assert len(errors) == 1 and errors[0]["model"] == "claude-sonnet"
+    by_model = hub.call("GET", "/gateway/requests?model=sonnet")
+    assert len(by_model) == 1 and by_model[0]["model"] == "claude-sonnet"
+
+
+def test_cooldown_never_shrinks_and_instant_wake(hub: Hub) -> None:
+    acc_id = _add_key(hub, "Cooling Key", KEY_PRIMARY)
+    now = utcnow()
+
+    with hub.session() as session:
+        # First failure sets a 30-minute cooldown.
+        first_until = accounts.failed(
+            session, acc_id, "", ErrorKind.RATE_LIMITED, now, retry_after=timedelta(minutes=30)
+        )
+        assert first_until is not None
+        # A concurrent failure with a shorter 10s Retry-After must NOT shrink the active 30m deadline!
+        second_until = accounts.failed(
+            session, acc_id, "", ErrorKind.RATE_LIMITED, now, retry_after=timedelta(seconds=10)
+        )
+        assert second_until == first_until
+        # Also add a per-model cooldown.
+        accounts.failed(
+            session, acc_id, "gpt-5-pro", ErrorKind.RATE_LIMITED, now, retry_after=timedelta(minutes=10)
+        )
+        session.commit()
+
+    before = hub.call("GET", f"/accounts/{acc_id}")
+    assert before["cooldown_until"] is not None
+    assert len(before["resting_models"]) == 1
+
+    # Wake only the per-model cooldown first -> whole-account cooldown remains.
+    after_model = hub.call("POST", f"/accounts/{acc_id}/wake?model=gpt-5-pro")
+    assert after_model["resting_models"] == []
+    assert after_model["cooldown_until"] is not None
+
+    # Batch wake clears whole-account cooldown immediately.
+    batch_res = hub.call("POST", "/accounts/batch", json={"ids": [str(acc_id)], "action": "wake"})
+    assert batch_res["done"] == [str(acc_id)]
+    after_all = hub.call("GET", f"/accounts/{acc_id}")
+    assert after_all["cooldown_until"] is None

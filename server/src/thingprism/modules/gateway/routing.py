@@ -225,3 +225,15 @@ def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account
     offer = Offer(account_id, "", "", listed=False)
     nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
     return _route(session, box, nobody, Wanted("", "", ""), offer)
+
+
+def route_for_account(
+    session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID, model: str
+) -> Route:
+    """Build a direct route for a specific API key account and model, used by live connectivity probes."""
+    offers = catalog.offers(session, workspace_id)
+    offer = next((o for o in offers if o.account_id == account_id), None)
+    if offer is None:
+        offer = Offer(account_id, "", "", listed=False)
+    nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
+    return _route(session, box, nobody, Wanted(model, model, ""), offer)

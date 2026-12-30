@@ -70,7 +70,7 @@ function remove() {
       </UiButton>
     </template>
     <template v-if="account">
-      <QuotaSection :account="account" :context="context" />
+      <QuotaSection :account="account" :context="context" :editable="editable" />
       <UsageBars :account-id="account.id" />
       <UsesSection :account="account" :editable="editable" />
       <component :is="panel" v-for="(panel, i) in panels" :key="i" :account="account" />

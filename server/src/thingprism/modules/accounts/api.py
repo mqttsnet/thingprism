@@ -156,6 +156,12 @@ def refresh_account(account_id: uuid.UUID, ctx: User, session: DB, box: Box, req
     return service.account_out(session, ctx, row)
 
 
+@router.post("/accounts/{account_id}/wake", operation_id="wakeAccount")
+def wake_account(account_id: uuid.UUID, ctx: User, session: DB, model: str | None = None) -> AccountOut:
+    """Clear active cooldown(s) immediately so the account or a single model can be tried again."""
+    return service.wake(session, ctx, account_id, model=model)
+
+
 @router.post("/accounts/{account_id}/default", operation_id="setDefaultAccount")
 def set_default_account(account_id: uuid.UUID, ctx: Manager, session: DB) -> AccountOut:
     """The one of its provider that is used when nothing else is said."""

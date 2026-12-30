@@ -258,7 +258,9 @@ def test_every_protocol_is_answered_and_counted(desk: Desk) -> None:
     rows = desk.requests()
     assert [row["tokens"] and row["tokens"]["total"] for row in rows] == [None, 120, 120]
     assert all(row["app_name"] == "Cherry Studio" and row["status"] == 200 for row in rows)
-    assert rows[2]["route"] == [{"provider": "deepseek", "account_id": str(account), "reason": None}]
+    assert rows[2]["route"] == [
+        {"provider": "deepseek", "account_id": str(account), "model": "deepseek-flash", "reason": None}
+    ]
     assert rows[2]["note"] is None and rows[2]["trace_id"] is None and rows[2]["first_output_ms"] is not None
     assert desk.hub.call("GET", "/gateway/apps")[0]["used_tokens"] == 240
     with desk.hub.session() as session:

@@ -24,7 +24,12 @@ from . import apps
 from .callers import Caller
 from .models import GatewayApp, GatewayRequest
 from .reasons import reason
-from .schemas import GatewayRequestOut, GatewayRouteStep
+from .schemas import (
+    GatewayRequestOut,
+    GatewayRequestStats,
+    GatewayRequestStatusFilter,
+    GatewayRouteStep,
+)
 
 KEEP = timedelta(days=30)
 
@@ -36,6 +41,7 @@ class Step:
     provider: str
     account_id: uuid.UUID
     account_name: str
+    model: str = ""
     left_because: str | None = None
     """A registered reason; ``None``: it answered."""
 
@@ -71,8 +77,16 @@ def write(session: Session, story: Story) -> None:
     tokens = outcome.tokens if outcome is not None else None
     answered = next((step for step in story.steps if step.left_because is None), None)
     if story.note is None and answered is not None and answered is not story.steps[0]:
-        first = story.steps[0].account_name
-        story.note = reason("gateway_fell_back", first=first, second=answered.account_name)
+        if answered.model and story.model and answered.model != story.model:
+            story.note = reason(
+                "gateway_fell_back_model",
+                first=story.model,
+                model=answered.model,
+                second=answered.account_name,
+            )
+        else:
+            first = story.steps[0].account_name
+            story.note = reason("gateway_fell_back", first=first, second=answered.account_name)
     trace_id = _log(story, story.note) if story.note is not None else None
     session.add(
         GatewayRequest(
@@ -84,7 +98,12 @@ def write(session: Session, story: Story) -> None:
             protocol=story.protocol,
             model=(story.asked or "?")[:200],
             route=[
-                {"provider": s.provider, "account_id": str(s.account_id), "code": s.left_because}
+                {
+                    "provider": s.provider,
+                    "account_id": str(s.account_id),
+                    **({"model": s.model} if s.model else {}),
+                    "code": s.left_because,
+                }
                 for s in story.steps
             ],
             status=story.status,
@@ -152,7 +171,14 @@ def _log(story: Story, note: Reason) -> str:
 
 
 def list_requests(
-    session: Session, ctx: WorkspaceContext, *, before: datetime | None, limit: int, app_id: uuid.UUID | None
+    session: Session,
+    ctx: WorkspaceContext,
+    *,
+    before: datetime | None,
+    limit: int,
+    app_id: uuid.UUID | None,
+    status_filter: GatewayRequestStatusFilter = "all",
+    model: str | None = None,
 ) -> list[GatewayRequestOut]:
     query = select(GatewayRequest).where(GatewayRequest.workspace_id == ctx.workspace_id)
     if not apps.manages(ctx):
@@ -161,8 +187,54 @@ def list_requests(
         query = query.where(GatewayRequest.at < before)
     if app_id is not None:
         query = query.where(GatewayRequest.app_id == app_id)
-    rows = session.scalars(query.order_by(GatewayRequest.at.desc(), GatewayRequest.id.desc()).limit(limit))
+    if model and (needle := model.strip()):
+        query = query.where(GatewayRequest.model.ilike(f"%{needle}%"))
+    if status_filter == "ok":
+        query = query.where(GatewayRequest.status < 400)
+    elif status_filter == "error":
+        query = query.where(GatewayRequest.status >= 400, GatewayRequest.status != 499)
+    fetch_limit = limit * 4 if status_filter == "fallback" else limit
+    rows = list(
+        session.scalars(query.order_by(GatewayRequest.at.desc(), GatewayRequest.id.desc()).limit(fetch_limit))
+    )
+    if status_filter == "fallback":
+        rows = [row for row in rows if len(row.route or []) > 1][:limit]
     return [_out(row) for row in rows]
+
+
+def stats(
+    session: Session, ctx: WorkspaceContext, *, hours: int = 24, app_id: uuid.UUID | None = None
+) -> GatewayRequestStats:
+    """Compact gateway health metrics over the last ``hours`` hours, separating 499 cancels from errors."""
+    since = utcnow() - timedelta(hours=hours)
+    query = select(GatewayRequest).where(
+        GatewayRequest.workspace_id == ctx.workspace_id, GatewayRequest.at >= since
+    )
+    if not apps.manages(ctx):
+        query = query.where(GatewayRequest.app_id.in_(apps.seen_by(ctx).with_only_columns(GatewayApp.id)))
+    if app_id is not None:
+        query = query.where(GatewayRequest.app_id == app_id)
+    rows = list(session.scalars(query))
+    succeeded = sum(1 for r in rows if r.status < 400)
+    cancelled = sum(1 for r in rows if r.status == 499)
+    failed = sum(1 for r in rows if r.status >= 400 and r.status != 499)
+    fell_back = sum(1 for r in rows if len(r.route or []) > 1)
+    durations = sorted(r.duration_ms for r in rows if r.status < 400 and r.duration_ms is not None)
+    ttfts = [r.first_output_ms for r in rows if r.status < 400 and r.first_output_ms is not None]
+    avg_dur = round(sum(durations) / len(durations)) if durations else None
+    p95_dur = durations[min(len(durations) - 1, int(len(durations) * 0.95))] if durations else None
+    avg_ttft = round(sum(ttfts) / len(ttfts)) if ttfts else None
+    return GatewayRequestStats(
+        hours=hours,
+        total=len(rows),
+        succeeded=succeeded,
+        failed=failed,
+        cancelled=cancelled,
+        fell_back=fell_back,
+        avg_duration_ms=avg_dur,
+        p95_duration_ms=p95_dur,
+        avg_ttft_ms=avg_ttft,
+    )
 
 
 def _out(row: GatewayRequest) -> GatewayRequestOut:
@@ -187,6 +259,7 @@ def _steps(route: Sequence[dict[str, str | None]]) -> list[GatewayRouteStep]:
         GatewayRouteStep(
             provider=step["provider"] or "",
             account_id=uuid.UUID(step["account_id"]) if step.get("account_id") else None,
+            model=step.get("model") or None,
             reason=reason(code) if (code := step.get("code")) else None,
         )
         for step in route

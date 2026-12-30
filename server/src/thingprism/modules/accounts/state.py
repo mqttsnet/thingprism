@@ -297,6 +297,9 @@ def failed(
         return None
     if result.until is None or result.reason is None:
         return None
+    # Never shorten an active longer cooldown when a concurrent request fails with a shorter retry window.
+    if row.until is not None and row.until > result.until:
+        return row.until
     if row.until is None or row.until <= now:
         event(
             "account.resting",
@@ -310,6 +313,19 @@ def failed(
         )
     row.until, row.reason = result.until, result.reason
     return result.until
+
+
+def wake(session: Session, account_id: uuid.UUID, *, model: str | None = None) -> bool:
+    """Clear active cooldown(s) immediately so the account (or one of its models) can be used again."""
+    query = select(Cooldown).where(Cooldown.account_id == account_id)
+    if model is not None:
+        query = query.where(Cooldown.scope == model)
+    rows = list(session.scalars(query))
+    for row in rows:
+        session.delete(row)
+    if rows:
+        session.flush()
+    return bool(rows)
 
 
 def succeeded(session: Session, account_id: uuid.UUID, scope: str) -> None:

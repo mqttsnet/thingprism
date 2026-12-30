@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anyio.to_thread
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -29,10 +29,15 @@ from .schemas import (
     GatewayAppIn,
     GatewayAppOut,
     GatewayAppUpdate,
+    GatewayCatalogRefreshOut,
     GatewayModelOut,
+    GatewayModelTestIn,
+    GatewayModelTestOut,
     GatewayModelUpdate,
     GatewayOut,
     GatewayRequestOut,
+    GatewayRequestStats,
+    GatewayRequestStatusFilter,
     GatewaySettingsIn,
 )
 from .serving import Gateway
@@ -124,6 +129,21 @@ def list_models(ctx: Reader, session: DB, lists: Lists) -> list[GatewayModelOut]
     return catalog.list_models(session, ctx.workspace_id)
 
 
+@router.post("/models/refresh", operation_id="refreshGatewayModels")
+def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRefreshOut:
+    """Refresh vendor model catalogs for every API key account in this workspace immediately."""
+    count = lists.refresh_now(ctx.workspace_id)
+    models = catalog.list_models(session, ctx.workspace_id)
+    return GatewayCatalogRefreshOut(accounts=count, models=len(models))
+
+
+@router.post("/models/test", operation_id="testGatewayModel")
+async def test_model(data: GatewayModelTestIn, ctx: Manager, request: Request) -> GatewayModelTestOut:
+    """Run a minimal live connectivity and latency probe for a gateway model."""
+    gateway: Gateway = request.app.state.gateway
+    return await gateway.probe(ctx.workspace_id, data.model, data.account_id)
+
+
 @router.patch("/models/{name:path}", operation_id="updateGatewayModel")
 def update_model(name: str, data: GatewayModelUpdate, ctx: Manager, session: DB) -> GatewayModelOut:
     return catalog.update(session, ctx, name, data)
@@ -147,10 +167,25 @@ def list_requests(
     session: DB,
     before: datetime | None = None,
     app_id: uuid.UUID | None = None,
+    status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
+    model: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[GatewayRequestOut]:
     """The latest requests, newest first. What was asked and answered is not kept."""
-    return records.list_requests(session, ctx, before=before, limit=limit, app_id=app_id)
+    return records.list_requests(
+        session, ctx, before=before, limit=limit, app_id=app_id, status_filter=status_filter, model=model
+    )
+
+
+@router.get("/requests/stats", operation_id="getGatewayRequestStats")
+def request_stats(
+    ctx: Reader,
+    session: DB,
+    hours: Literal["1", "24", "168"] = "24",
+    app_id: uuid.UUID | None = None,
+) -> GatewayRequestStats:
+    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window."""
+    return records.stats(session, ctx, hours=int(hours), app_id=app_id)
 
 
 # ------------------------------------------------------------------ what applications call
@@ -177,14 +212,14 @@ async def _answer(request: Request, speaks: Protocol) -> Response:
         )
         return JSONResponse(error, status_code=400)
     reply = await gateway.answer(caller, speaks, body, request.headers)
-    headers = {"Retry-After": str(reply.retry_after)} if reply.retry_after else {}
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
     if reply.chunks is None:
         return JSONResponse(reply.body, status_code=reply.status, headers=headers)
     return StreamingResponse(
         reply.chunks,
         media_type="text/event-stream",
         # Proxies in between must neither keep nor collect it.
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -220,7 +255,7 @@ async def _answer_json_endpoint(request: Request, path: str) -> Response:
         return JSONResponse(error, status_code=400)
     model = str(body.get("model") or "")
     reply = await gateway.answer_endpoint(caller, path, model, json_body=body, headers=request.headers)
-    headers = {"Retry-After": str(reply.retry_after)} if reply.retry_after else {}
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
     if reply.raw is not None:
         return Response(
             content=reply.raw,
@@ -268,7 +303,7 @@ async def audio_transcriptions(request: Request) -> Response:
         content_type=content_type,
         headers=request.headers,
     )
-    headers = {"Retry-After": str(reply.retry_after)} if reply.retry_after else {}
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
     if reply.raw is not None:
         return Response(
             content=reply.raw,

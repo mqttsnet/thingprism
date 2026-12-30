@@ -77,6 +77,14 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/batch', { ...here(), body }))),
     refresh: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/refresh', at(id)))),
+    wake: (id: string, model?: string) =>
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/wake', {
+            params: { ...at(id).params, ...(model ? { query: { model } } : {}) },
+          }),
+        ),
+      ),
     makeDefault: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/default', at(id)))),
     importKeys: (text: string) =>

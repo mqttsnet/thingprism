@@ -31,6 +31,8 @@ register_reasons(
         "gateway_account_failed": "{account} 没有回答",
         "gateway_account_answered": "{account} 回答了",
         "gateway_fell_back": "{first} 没有回答，改由 {second} 回答",
+        "gateway_fell_back_model": "「{first}」不可用，已自动回退到模型「{model}」（{second}）",
+        "gateway_fallback_self": "模型不能把自己设为回退目标",
         "gateway_client_left": "应用在回答结束前断开了",
         "gateway_member_removed": "连接这个应用的人已经离开工作区，回答没有写完",
         "gateway_pool_taken": "这个应用用的号池不再共享给连接它的人",

@@ -88,6 +88,21 @@ class Choices:
         row = self.rows.get(name)
         return [uuid.UUID(id) for id in row.order or []] if row is not None else []
 
+    def fallbacks(self, asked: str, resolved: str) -> list[str]:
+        """Ordered fallback model targets configured on ``asked`` or its resolved target ``resolved``."""
+        seen: set[str] = {asked, resolved}
+        out: list[str] = []
+        for candidate_key in (asked, resolved):
+            row = self.rows.get(candidate_key)
+            if row is None or not row.fallback_models:
+                continue
+            for item in row.fallback_models:
+                target = self.resolve(item)
+                if target not in seen and not self.is_off(item) and not self.is_off(target):
+                    seen.add(target)
+                    out.append(target)
+        return out
+
 
 def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
     """The accounts the gateway may use, in the order they were added."""
@@ -134,6 +149,7 @@ def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelO
                     GatewayModelStep(provider=o.provider, account_id=o.account_id, account_name=o.name)
                     for o in steps
                 ],
+                fallbacks=list(row.fallback_models or []) if row is not None else [],
             )
         )
     return out
@@ -170,6 +186,16 @@ def update(session: Session, ctx: WorkspaceContext, name: str, data: GatewayMode
         if not set(data.order) <= known:
             raise NotFound("账号不存在", code="account_not_found")
         row.order = [str(id) for id in dict.fromkeys(data.order)] or None
+    if data.fallbacks is not None:
+        known_models = {m.name for m in list_models(session, ctx.workspace_id) if not m.name.endswith("*")}
+        cleaned: list[str] = []
+        for item in dict.fromkeys(s.strip() for s in data.fallbacks if s.strip()):
+            if item == name or (row.alias_of and item == row.alias_of):
+                raise Conflict.because(reason("gateway_fallback_self"))
+            if item not in known_models:
+                raise ModelNotFound("没有这个模型")
+            cleaned.append(item)
+        row.fallback_models = cleaned or None
     session.flush()
     _audit(session, ctx, shown.name)
     return _shown(session, ctx, name)
@@ -214,6 +240,11 @@ def _audit(session: Session, ctx: WorkspaceContext, name: str) -> None:
 
 
 # ------------------------------------------------------------------ the vendors' lists
+
+
+def all_api_account_ids(session: Session, workspace_id: uuid.UUID) -> list[uuid.UUID]:
+    """Every API key account in the workspace, for an on-demand catalog refresh."""
+    return [row.id for row in accounts.api_accounts(session, workspace_id)]
 
 
 def outdated(session: Session, now: datetime, workspace_id: uuid.UUID) -> list[uuid.UUID]:

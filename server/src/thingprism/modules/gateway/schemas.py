@@ -92,12 +92,40 @@ class GatewayModelOut(BaseModel):
     enabled: bool
     order: list[GatewayModelStep]
     """Which accounts answer it, the first one first."""
+    fallbacks: list[str] = Field(default_factory=list)
+    """Ordered fallback models tried when no account can answer this model."""
 
 
 class GatewayModelUpdate(BaseModel):
     enabled: bool | None = None
     order: list[uuid.UUID] | None = Field(default=None, max_length=200)
     """Accounts in the order to try them. An empty list lets the pool decide again."""
+    fallbacks: list[str] | None = Field(default=None, max_length=10)
+    """Fallback models in priority order. An empty list clears cross-model fallbacks."""
+
+
+class GatewayModelTestIn(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+    account_id: uuid.UUID | None = None
+    """Optional specific API key account to test; omit to test the gateway's active route."""
+
+
+class GatewayModelTestOut(BaseModel):
+    ok: bool
+    model: str
+    resolved_model: str
+    account_id: uuid.UUID | None = None
+    account_name: str = ""
+    provider: str = ""
+    latency_ms: int
+    status: int
+    error: Reason | None = None
+    detail: str = ""
+
+
+class GatewayCatalogRefreshOut(BaseModel):
+    accounts: int
+    models: int
 
 
 class GatewayAliasIn(BaseModel):
@@ -109,8 +137,26 @@ class GatewayAliasIn(BaseModel):
 class GatewayRouteStep(BaseModel):
     provider: str
     account_id: uuid.UUID | None
+    model: str | None = None
     reason: Reason | None = None
     """Why it was left; empty for the one that answered."""
+
+
+GatewayRequestStatusFilter = Literal["all", "ok", "error", "fallback"]
+
+
+class GatewayRequestStats(BaseModel):
+    hours: int
+    total: int
+    succeeded: int
+    failed: int
+    """HTTP >= 400 excluding client disconnects (499)."""
+    cancelled: int
+    """Client disconnects (499), kept separate so they do not pollute error rates."""
+    fell_back: int
+    avg_duration_ms: int | None
+    p95_duration_ms: int | None
+    avg_ttft_ms: int | None
 
 
 class GatewayRequestOut(BaseModel):

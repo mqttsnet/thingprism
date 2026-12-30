@@ -87,6 +87,9 @@ from .state import (
     succeeded,
     touch,
 )
+from .state import (
+    wake as wake_cooldown,
+)
 
 __all__ = [
     "Account",
@@ -415,6 +418,17 @@ def usable(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> 
     row = get(session, workspace_id, account_id)
     now = utcnow()
     return states(session, [row], now)[row.id].why_not(now)
+
+
+def wake(
+    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, *, model: str | None = None
+) -> AccountOut:
+    """Clear active cooldowns on an account (or a single resting model) so it can be tried right away."""
+    row = get(session, ctx, account_id)
+    require_change(ctx, row)
+    for login in logins(session, row):
+        wake_cooldown(session, login.id, model=model)
+    return account_out(session, ctx, row)
 
 
 def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | None:

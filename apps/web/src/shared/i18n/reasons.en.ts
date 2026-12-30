@@ -194,6 +194,8 @@ export const REASONS_EN: Record<string, string> = {
   gateway_app_not_found: 'This app does not exist',
   gateway_client_left: 'The app disconnected before the answer was complete',
   gateway_fell_back: '{first} did not answer, so {second} did',
+  gateway_fell_back_model: '“{first}” could not answer; fell back to “{model}” ({second})',
+  gateway_fallback_self: 'A model cannot fall back to itself',
   gateway_key_wrong: 'The key is wrong, or this app was disconnected',
   gateway_limit_reached: 'This app reached its limit for the month ({limit} tokens)',
   gateway_member_removed: 'The person who connected this app has left the workspace, so the answer was not finished',

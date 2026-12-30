@@ -2,18 +2,21 @@
 import { computed, ref } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
+import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
+import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useGateway, useGatewayApps, useGatewayModels, type GatewayApp } from '../api'
+import { useGateway, useGatewayApi, useGatewayApps, useGatewayModels, type GatewayApp } from '../api'
 import { mcpAddress, modelAddress } from '../clients'
 import AddressCard from '../components/AddressCard.vue'
 import AliasSheet from '../components/AliasSheet.vue'
@@ -31,10 +34,19 @@ const { allowed } = useWorkspace()
 const manages = computed(() => allowed('gateway.manage'))
 const connects = computed(() => allowed('gateway.connect'))
 const gateway = useGateway()
+const gatewayApi = useGatewayApi()
 const apps = useGatewayApps()
 const models = useGatewayModels()
 const now = useNow()
 const actions = useGatewayActions()
+const refreshingModels = ref(false)
+
+async function refreshModels() {
+  refreshingModels.value = true
+  const done = await attempt(gatewayApi.refreshModels(), t('common.failed'))
+  refreshingModels.value = false
+  if (done) toastDone(t('gateway.modelsRefreshed', { count: done.value.models }))
+}
 
 type Tab = 'apps' | 'models' | 'requests'
 const query = useQueryParam<Tab>('tab')
@@ -91,6 +103,13 @@ function nameModel(name = '') {
           @update:model-value="(value) => value && (tab = value)"
         />
         <span class="tp-spacer" />
+        <IconButton
+          v-if="tab === 'models' && manages"
+          icon="refresh"
+          :label="t('gateway.refreshModels')"
+          :loading="refreshingModels"
+          @click="refreshModels"
+        />
         <UiButton v-if="tab === 'models' && manages && models.data.value?.length" icon="plus" @click="nameModel()">{{ t('gateway.alias') }}</UiButton>
       </div>
 

@@ -69,6 +69,8 @@ class GatewayModel(Base):
     enabled: Mapped[bool] = mapped_column(default=True)
     order: Mapped[list[str] | None] = mapped_column(JSON)
     """Account ids in the order they are tried; ``NULL``: the pool decides."""
+    fallback_models: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    """Ordered model names tried when every account offering this model fails or is resting."""
 
 
 class GatewayCatalog(Base):
