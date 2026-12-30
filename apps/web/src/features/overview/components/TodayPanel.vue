@@ -73,11 +73,11 @@ const resets = computed((): ShortLine[] =>
 <style scoped>
 .today {
   display: grid;
-  flex: 1 1 172px;
+  flex: 1 1 188px;
   grid-template-columns: 1.35fr 1.25fr 1fr;
-  gap: 28px;
-  min-height: 172px;
-  max-height: 340px;
+  gap: 14px;
+  min-height: 188px;
+  max-height: 360px;
   padding: 14px 0 4px;
 }
 
@@ -86,13 +86,18 @@ section {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  padding: 15px 17px;
+  border: 1px solid var(--tp-border);
+  border-radius: var(--tp-radius-card);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-raised-shadow);
 }
 
 h2 {
-  margin-bottom: 7px;
+  margin-bottom: 9px;
   color: var(--tp-text-muted);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 @container page (max-width: 43rem) {

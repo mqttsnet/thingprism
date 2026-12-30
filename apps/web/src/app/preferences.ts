@@ -26,12 +26,18 @@ export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
   hideEmails: stored<boolean>('hide-emails', true),
   accountsView: stored<'rows' | 'cards'>('accounts-view', 'cards'),
+  accountsSort: stored<'default' | 'quota_desc' | 'reset_asc' | 'attention_first' | 'recent'>('accounts-sort', 'default'),
   proxiesView: stored<'cards' | 'rows'>('proxies-view', 'cards'),
   windowsView: stored<'cards' | 'rows'>('windows-view', 'cards'),
   gatewayView: stored<'cards' | 'rows'>('gateway-view', 'cards'),
   devicesView: stored<'cards' | 'rows'>('devices-view', 'cards'),
   toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
+  /** Comma-separated metric IDs shown on Overview KPI cards and floating HUD. */
+  overviewMetrics: stored<string>('overview-metrics', 'usable,pools,tokens,minute'),
+  floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', true),
+  floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
+  floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
   /** The terminal new windows open in; empty: the system's own. */
   terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */

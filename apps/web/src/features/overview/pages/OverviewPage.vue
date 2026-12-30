@@ -14,6 +14,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import { useLaunch } from '@/features/instances/useLaunch'
 import { useWindowForm } from '@/features/instances/windowForm'
 import { usePools } from '@/features/pools/api'
+import { isProblem } from '@/features/proxies/state'
 import { useUsage, type Days } from '@/features/usage/api'
 import { attempt } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
@@ -28,6 +29,7 @@ import Segmented from '@/shared/ui/Segmented.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { minuteOf, nowOf, shownSources, todayOf } from '../activity'
+import DashboardCustomizeSheet from '../components/DashboardCustomizeSheet.vue'
 import FlowPanel from '../components/FlowPanel.vue'
 import KeyNumbers from '../components/KeyNumbers.vue'
 import OverviewEmpty from '../components/OverviewEmpty.vue'
@@ -76,7 +78,24 @@ const extra = computed(() => now.value.answers.filter((a) => a.at > usage.dataUp
 const list = computed(() => accounts.data.value ?? [])
 const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
 const importing = ref(false)
+const customizing = ref(false)
 const preferFlow = ref(false)
+
+const coolingCount = computed(() => {
+  const nowMs = clock.value.getTime()
+  return on.value.filter(
+    (a) => (a.cooldown_until && new Date(a.cooldown_until).getTime() > nowMs) || (a.resting_models?.length ?? 0) > 0,
+  ).length
+})
+const poolList = computed(() => pools.data.value ?? [])
+const avgPoolRemaining = computed<number | null>(() => {
+  const scored = poolList.value.map((p) => p.remaining).filter((n): n is number => n !== null)
+  if (!scored.length) return null
+  return Math.round(scored.reduce((sum, n) => sum + n, 0) / scored.length)
+})
+const proxyList = computed(() => proxies.data.value ?? [])
+const proxiesBad = computed(() => proxyList.value.filter(isProblem).length)
+const proxiesOk = computed(() => proxyList.value.length - proxiesBad.value)
 const checklistHidden = ref(typeof localStorage !== 'undefined' && localStorage.getItem(CHECKLIST_KEY) === '1')
 function setChecklistHidden(hidden: boolean) {
   checklistHidden.value = hidden
@@ -162,6 +181,7 @@ function act(row: Row) {
       {{ refreshing ? t('overview.refreshing') : t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), clock) }) }}
     </span>
     <IconButton v-if="list.length" icon="refresh" :label="t('overview.refreshAll')" :loading="refreshing" @click="refresh" />
+    <IconButton v-if="list.length" icon="sliders" :label="t('overview.floating.customize')" @click="customizing = true" />
     <IconButton v-if="list.length && rights.manages.value" icon="radar" :label="t('overview.importOrScan')" @click="importing = true" />
     <UiButton v-if="list.length && rights.uses.value" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
   </PageHead>
@@ -176,6 +196,12 @@ function act(row: Row) {
         :samples="samples"
         :usable="on.filter((a) => usable(a, context)).length"
         :accounts="on.length"
+        :cooling="coolingCount"
+        :pool-remaining="avgPoolRemaining"
+        :pool-count="poolList.length"
+        :proxies-ok="proxiesOk"
+        :proxies-total="proxyList.length"
+        :proxies-bad="proxiesBad"
       />
       <QuickChatBar :accounts="list" :proxies="proxies.byId.value" :context="context" />
 
@@ -241,6 +267,7 @@ function act(row: Row) {
     </div>
   </AsyncState>
   <ImportSheet v-model:open="importing" />
+  <DashboardCustomizeSheet v-model:open="customizing" />
 </template>
 
 <style scoped>

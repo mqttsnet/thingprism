@@ -18,7 +18,7 @@ import AccountFilters from '../components/AccountFilters.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
 import ImportSheet from '../components/ImportSheet.vue'
-import { matchesFilter, NO_FILTER, type AccountFilter } from '../filters'
+import { matchesFilter, NO_FILTER, sortAccounts, type AccountFilter } from '../filters'
 import { useSignInFlow } from '../signInFlow'
 import { useAccountActions } from '../useAccountActions'
 import { useAccountContext } from '../useAccountContext'
@@ -42,12 +42,21 @@ const importing = ref(false)
 
 const list = computed(() => accounts.data.value ?? [])
 const shown = computed(() =>
-  list.value.filter((a) =>
-    matchesFilter(a, filter.value, context.value, [vendorLabel(a.vendor_id), ...a.logins.map((l) => providerName(l.provider))]),
+  sortAccounts(
+    list.value.filter((a) =>
+      matchesFilter(a, filter.value, context.value, [vendorLabel(a.vendor_id), ...a.logins.map((l) => providerName(l.provider))]),
+    ),
+    preferences.accountsSort,
+    context.value,
   ),
 )
 /** Only what is still there and on the page: a hidden row must not be changed unseen. */
 const chosen = computed(() => shown.value.filter((a) => selected.value.has(a.id)))
+
+function toggleSelectAll() {
+  if (chosen.value.length === shown.value.length) selected.value = new Set()
+  else selected.value = new Set(shown.value.map((a) => a.id))
+}
 
 const refreshing = ref(false)
 async function refresh() {
@@ -81,7 +90,14 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       </div>
     </EmptyState>
     <template v-else>
-      <AccountFilters v-model="filter" :accounts="list" :context="context" />
+      <AccountFilters
+        v-model="filter"
+        :accounts="list"
+        :context="context"
+        :shown-count="shown.length"
+        :selected-count="chosen.length"
+        @toggle-all="toggleSelectAll"
+      />
       <EmptyState v-if="shown.length === 0" :title="t('accounts.noMatch')">
         <UiButton kind="link" @click="filter = { ...NO_FILTER }">{{ t('accounts.clearFilters') }}</UiButton>
       </EmptyState>
