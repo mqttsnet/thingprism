@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
@@ -19,7 +19,9 @@ from .schemas import (
     ToolActionOut,
     ToolApplyAccountIn,
     ToolApplyAccountOut,
+    ToolApplyGatewayIn,
     ToolPath,
+    ToolRevertAccountOut,
 )
 
 router = APIRouter(
@@ -81,6 +83,18 @@ def apply_tool_account(
     ctx: User, session: DB, device_id: uuid.UUID, provider: str, data: ToolApplyAccountIn
 ) -> ToolApplyAccountOut:
     return tools.apply_account(session, ctx, device_id, provider, data)
+
+
+@router.post("/{device_id}/tools/{provider}/apply-gateway", operation_id="applyToolGateway")
+def apply_tool_gateway(
+    ctx: User, session: DB, request: Request, device_id: uuid.UUID, provider: str, data: ToolApplyGatewayIn
+) -> ToolApplyAccountOut:
+    return tools.apply_gateway(session, ctx, request.app.state.settings, device_id, provider, data)
+
+
+@router.post("/{device_id}/tools/{provider}/revert-account", operation_id="revertToolAccount")
+def revert_tool_account(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolRevertAccountOut:
+    return tools.revert_account(session, ctx, device_id, provider)
 
 
 @router.get("/{device_id}/custom-tools", operation_id="listCustomTools")

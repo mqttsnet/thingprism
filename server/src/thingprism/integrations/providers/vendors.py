@@ -49,6 +49,7 @@ VENDORS = {
             "intl",
             "https://knowledge.workspace.google.com/admin/billing/assign-remove-and-reassign-licenses",
         ),
+        Vendor("gemini_cli", "Gemini CLI", "gemini", 35, "intl"),
         Vendor("xai", "Grok", "grok", 40, "intl"),
         Vendor(
             "github",

@@ -31,6 +31,7 @@ class Kind(enum.StrEnum):
     TOOL_INSTALL = "tool_install"
     TOOL_UPGRADE = "tool_upgrade"
     TOOL_APPLY_ACCOUNT = "tool_apply_account"
+    TOOL_REVERT_ACCOUNT = "tool_revert_account"
     SIGN_IN = "sign_in"
     SIGN_IN_PASTE = "sign_in_paste"
     SIGN_IN_CANCEL = "sign_in_cancel"

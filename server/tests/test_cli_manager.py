@@ -103,6 +103,35 @@ def test_cli_config_switch_writes_atomically_with_backups_preserving_existing_ke
     assert kimi_data["providers"]["thingprism"]["base_url"] == "https://thingroute.com"
     assert kimi_data["default_model"] == "thingprism"
 
+    # 5. Inspect detects non-secret active endpoint/model and revert cleans only ThingPrism entries.
+    for provider, expected_url, expected_model in (
+        (claude, "https://thingroute.com", "claude-opus-4-6"),
+        (codex, "https://thingroute.com/v1", "gpt-5.4"),
+        (opencode, "https://thingroute.com/v1", "gpt-5"),
+        (kimi, "https://thingroute.com", "kimi-k2.5"),
+    ):
+        assert provider.cli is not None and provider.cli.api_switch is not None
+        assert provider.cli.api_switch.inspect is not None
+        assert provider.cli.api_switch.revert is not None
+        seen_cfg = provider.cli.api_switch.inspect(machine)
+        assert seen_cfg is not None
+        assert seen_cfg.base_url == expected_url
+        assert seen_cfg.model == expected_model
+        assert seen_cfg.managed is True
+        provider.cli.api_switch.revert(machine, backups)
+        assert provider.cli.api_switch.inspect(machine) is None
+
+    # Existing user keys survive revert.
+    assert json.loads(claude_file.read_text())["env"]["KEEP_ME"] == "1"
+    assert tomllib.loads(codex_cfg.read_text())["approval_policy"] == "on-request"
+    assert json.loads(oc_file.read_text())["theme"] == "system"
+
+    # 6. Gemini CLI is registered with install/upgrade metadata and toolkit.
+    gemini = registry.get("gemini")
+    assert gemini is not None and gemini.cli is not None
+    assert "@google/gemini-cli" in " ".join(gemini.cli.install["macos"])
+    assert gemini.toolkit is not None
+
 
 def test_runner_install_upgrade_and_apply_account(tmp_path: Path) -> None:
     home = tmp_path / "home"
@@ -214,3 +243,66 @@ def test_device_apply_account_api_resolves_protocol_and_rejects_incompatible(hub
     assert seen[0].payload["protocol"] == "messages"
     assert seen[0].payload["base_url"] == "https://thingroute.com"
     assert seen[0].payload["api_key"] == "sk-good-tr-0001"
+
+
+def test_device_apply_gateway_pool_and_revert_account(hub: Hub) -> None:
+    hub.serve_keys()
+    computer = hub.computer()
+    pool_id = hub.call(
+        "POST",
+        "/pools",
+        status=201,
+        json={"name": "主力池", "use": "gateway"},
+    )["id"]
+    hub.call("PUT", "/gateway", json={"enabled": True, "scope": "local"})
+
+    seen: list[Command] = []
+
+    def answer_next(count: int) -> None:
+        handled = 0
+        for _ in range(80):
+            cmds = computer.commands()
+            for cmd in cmds:
+                seen.append(cmd)
+                computer.answer(cmd, ok=True, config_path="/home/me/.claude/settings.json", tools=[])
+                handled += 1
+            if handled >= count:
+                return
+            threading.Event().wait(0.05)
+
+    worker = threading.Thread(target=answer_next, args=(3,), daemon=True)
+    worker.start()
+
+    first = hub.call(
+        "POST",
+        f"/devices/{computer.id}/tools/claude/apply-gateway",
+        json={"pool_id": pool_id, "model": "claude-opus-4-6"},
+    )
+    assert first["ok"] is True
+    assert first["protocol"] == "messages"
+    assert first["base_url"].startswith("http://127.0.0.1:")
+
+    # Second switch reuses and rotates the same gateway app instead of creating duplicates.
+    hub.call(
+        "POST",
+        f"/devices/{computer.id}/tools/claude/apply-gateway",
+        json={"pool_id": pool_id},
+    )
+    apps_list = hub.call("GET", "/gateway/apps")
+    assert len(apps_list) == 1
+    assert apps_list[0]["pool_id"] == pool_id
+
+    reverted = hub.call("POST", f"/devices/{computer.id}/tools/claude/revert-account")
+    worker.join(timeout=5)
+    assert reverted == {
+        "ok": True,
+        "provider": "claude",
+        "config_path": "/home/me/.claude/settings.json",
+    }
+    assert [c.kind for c in seen] == [
+        Kind.TOOL_APPLY_ACCOUNT,
+        Kind.TOOL_APPLY_ACCOUNT,
+        Kind.TOOL_REVERT_ACCOUNT,
+    ]
+    assert seen[0].payload["api_key"].startswith("tpg_")
+    assert seen[0].payload["api_key"] != seen[1].payload["api_key"]

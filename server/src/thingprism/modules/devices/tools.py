@@ -9,11 +9,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from thingprism.core.config import Settings
 from thingprism.core.errors import AppError
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
+from thingprism.modules.gateway import service as gateway
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
@@ -25,7 +27,9 @@ from .schemas import (
     ToolActionOut,
     ToolApplyAccountIn,
     ToolApplyAccountOut,
+    ToolApplyGatewayIn,
     ToolPath,
+    ToolRevertAccountOut,
 )
 
 PACKAGE_SECONDS = 185.0
@@ -111,6 +115,106 @@ def apply_account(
         account_name=account_name,
         protocol=protocol,
         base_url=base_url,
+        config_path=config_path,
+    )
+
+
+def apply_gateway(
+    session: Session,
+    ctx: WorkspaceContext,
+    settings: Settings,
+    device_id: uuid.UUID,
+    provider: str,
+    data: ToolApplyGatewayIn,
+) -> ToolApplyAccountOut:
+    """Connect a local CLI directly to ThingPrism's local gateway (backed by a pool for auto-failover)."""
+    device = service.require_own(session, ctx, device_id)
+    found = registry.get(provider)
+    if found is None or found.cli is None:
+        raise AppError.because(reason("tool_unknown"))
+    switcher = found.cli.api_switch
+    if switcher is None:
+        raise AppError.because(reason("tool_switch_unsupported", tool=found.descriptor.name))
+    protocol = switcher.protocols[0]
+    label = device.label
+    app_name, base_url, api_key = gateway.provision_cli_key(
+        session,
+        ctx,
+        settings,
+        tool_name=found.descriptor.name,
+        pool_id=data.pool_id,
+        protocol=protocol,
+    )
+    model = (data.model or "").strip() or None
+    with hiding(api_key):
+        result = service.ask(
+            session,
+            device_id,
+            Kind.TOOL_APPLY_ACCOUNT,
+            {
+                "provider": provider,
+                "protocol": protocol,
+                "base_url": base_url,
+                "api_key": api_key,
+                "model": model,
+            },
+            by=ctx.user.id,
+        )
+    config_path = str(result.get("config_path") or "")
+    audit.record(
+        session,
+        ctx,
+        "device.tool_account_applied",
+        target_type="device",
+        target_id=device_id,
+        target_label=label,
+        details={"provider": provider, "account": app_name, "protocol": protocol, "via": "gateway"},
+    )
+    return ToolApplyAccountOut(
+        ok=bool(result.get("ok", True)),
+        provider=provider,
+        account_name=app_name,
+        protocol=protocol,
+        base_url=base_url,
+        config_path=config_path,
+    )
+
+
+def revert_account(
+    session: Session,
+    ctx: WorkspaceContext,
+    device_id: uuid.UUID,
+    provider: str,
+) -> ToolRevertAccountOut:
+    """Remove ThingPrism-managed gateway overrides so the CLI returns to its official default login."""
+    device = service.require_own(session, ctx, device_id)
+    found = registry.get(provider)
+    if found is None or found.cli is None:
+        raise AppError.because(reason("tool_unknown"))
+    switcher = found.cli.api_switch
+    if switcher is None or switcher.revert is None:
+        raise AppError.because(reason("tool_switch_unsupported", tool=found.descriptor.name))
+    label = device.label
+    result = service.ask(
+        session,
+        device_id,
+        Kind.TOOL_REVERT_ACCOUNT,
+        {"provider": provider},
+        by=ctx.user.id,
+    )
+    config_path = str(result["config_path"]) if result.get("config_path") else None
+    audit.record(
+        session,
+        ctx,
+        "device.tool_account_reverted",
+        target_type="device",
+        target_id=device_id,
+        target_label=label,
+        details={"provider": provider},
+    )
+    return ToolRevertAccountOut(
+        ok=bool(result.get("ok", True)),
+        provider=provider,
         config_path=config_path,
     )
 

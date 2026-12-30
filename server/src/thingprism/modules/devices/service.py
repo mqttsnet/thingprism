@@ -581,6 +581,8 @@ def _tools_only(session: Session, device: Device, _ref: str | None, result: dict
 
 on_result(Kind.TOOL_INSTALL)(_tools_only)
 on_result(Kind.TOOL_UPGRADE)(_tools_only)
+on_result(Kind.TOOL_APPLY_ACCOUNT)(_tools_only)
+on_result(Kind.TOOL_REVERT_ACCOUNT)(_tools_only)
 
 
 # ------------------------------------------------------------------ commands

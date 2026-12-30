@@ -104,6 +104,7 @@ class Host:
             Kind.TOOL_INSTALL: self._tool_install,
             Kind.TOOL_UPGRADE: self._tool_upgrade,
             Kind.TOOL_APPLY_ACCOUNT: self._tool_apply_account,
+            Kind.TOOL_REVERT_ACCOUNT: self._tool_revert_account,
             Kind.SIGN_IN: self.sign_ins.start,
             Kind.SIGN_IN_PASTE: self.sign_ins.paste,
             Kind.SIGN_IN_CANCEL: self.sign_ins.cancel,
@@ -340,7 +341,39 @@ class Host:
                 )
         except EditFailed as exc:
             raise ToolFailed(reason(exc.code)) from None
-        reply({"ok": True, "config_path": str(written)})
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        found = tools.scan(self.vendors.all(), machine, chosen)
+        reply(
+            {
+                "ok": True,
+                "config_path": str(written),
+                "tools": [t.model_dump(mode="json") for t in found],
+            }
+        )
+
+    def _tool_revert_account(self, command: Command, reply: Reply) -> None:
+        """Remove ThingPrism-managed gateway config entries so the CLI falls back to default sign-in."""
+        provider = self.vendors.get(str(command.payload.get("provider")))
+        if provider is None or provider.cli is None:
+            raise ToolFailed(reason("tool_unknown"))
+        switcher = provider.cli.api_switch
+        if switcher is None or switcher.revert is None:
+            raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
+        machine = self.machine()
+        backups = self.profiles.root / "backups"
+        try:
+            reverted = switcher.revert(machine, backups)
+        except EditFailed as exc:
+            raise ToolFailed(reason(exc.code)) from None
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        found = tools.scan(self.vendors.all(), machine, chosen)
+        reply(
+            {
+                "ok": True,
+                "config_path": str(reverted) if reverted else None,
+                "tools": [t.model_dump(mode="json") for t in found],
+            }
+        )
 
     # ------------------------------------------------------------ windows
 

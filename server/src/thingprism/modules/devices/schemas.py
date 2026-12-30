@@ -19,6 +19,10 @@ class DeviceTool(BaseModel):
     mode: str
     version: str | None = None
     path: str | None = None
+    active_base_url: str | None = None
+    active_model: str | None = None
+    active_managed: bool = False
+    active_config_path: str | None = None
 
 
 class DeviceTerminal(BaseModel):
@@ -104,6 +108,13 @@ class ToolApplyAccountIn(BaseModel):
     model: str | None = Field(default=None, max_length=120)
 
 
+class ToolApplyGatewayIn(BaseModel):
+    """Switch a local CLI program directly to ThingPrism's local gateway (with pool auto-failover)."""
+
+    pool_id: uuid.UUID | None = None
+    model: str | None = Field(default=None, max_length=120)
+
+
 class ToolApplyAccountOut(BaseModel):
     ok: bool
     provider: str
@@ -111,6 +122,12 @@ class ToolApplyAccountOut(BaseModel):
     protocol: str
     base_url: str
     config_path: str
+
+
+class ToolRevertAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    config_path: str | None = None
 
 
 class PairingOut(BaseModel):

@@ -87,7 +87,21 @@ describe('local CLI tool matching and partitioning', () => {
     const customTool = makeProvider({ id: 'custom:123' })
 
     const { installed, available } = splitCliTools(
-      { os: 'macOS 15.1', tools: [{ provider: 'cli-one', mode: 'cli', version: '2.1.0', path: '/usr/local/bin/one' }] },
+      {
+        os: 'macOS 15.1',
+        tools: [
+          {
+            provider: 'cli-one',
+            mode: 'cli',
+            version: '2.1.0',
+            path: '/usr/local/bin/one',
+            active_base_url: 'https://thingroute.com',
+            active_model: 'claude-opus-4-6',
+            active_managed: true,
+            active_config_path: '/Users/me/.claude/settings.json',
+          },
+        ],
+      },
       [installedTool, missingTool, customTool],
     )
     expect(installed).toHaveLength(1)
@@ -96,6 +110,9 @@ describe('local CLI tool matching and partitioning', () => {
       path: '/usr/local/bin/one',
       upgradeCmd: 'npm install -g one@latest',
       canSwitch: true,
+      activeBaseUrl: 'https://thingroute.com',
+      activeModel: 'claude-opus-4-6',
+      activeManaged: true,
     })
     expect(available).toHaveLength(1)
     expect(available[0]).toMatchObject({

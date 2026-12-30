@@ -88,6 +88,7 @@ ACTION_LABELS: dict[str, str] = {
     "device.tool_installed": "安装官方 CLI 工具",
     "device.tool_upgraded": "升级官方 CLI 工具",
     "device.tool_account_applied": "一键切换 CLI 账号配置",
+    "device.tool_account_reverted": "还原 CLI 默认登录配置",
     "proxy.created": "添加代理",
     "proxy.updated": "修改代理",
     "proxy.deleted": "删除代理",

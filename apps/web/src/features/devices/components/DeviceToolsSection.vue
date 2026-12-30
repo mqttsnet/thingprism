@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { useAccounts } from '@/features/accounts/api'
-import { useVendors } from '@/features/accounts/vendors'
+import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -12,13 +11,15 @@ import { askText, choose } from '@/shared/ui/dialogs'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import StatusDot from '@/shared/ui/StatusDot.vue'
 import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
-import { compatibleAccounts, splitCliTools, type AvailableCliRow, type InstalledCliRow } from '../cliTools'
+import { splitCliTools, type AvailableCliRow, type InstalledCliRow } from '../cliTools'
+import CliSwitchSheet from './CliSwitchSheet.vue'
 
-/** CC-Switch style CLI manager: detected version & path, one-click switch, upgrade, and install for supported CLIs. */
+/** CC-Switch style CLI manager: detected version, path, active endpoint, switch/revert, upgrade & install. */
 const props = defineProps<{
   device: Device
   editable: boolean
@@ -27,14 +28,33 @@ const props = defineProps<{
 }>()
 
 const api = useDeviceApi()
-const accounts = useAccounts()
-const { providers, providerById, providerIcon } = useVendors()
+const { providers, providerIcon } = useVendors()
 
 const busyKey = ref<string | null>(null)
 const lastOutput = ref<{ title: string; ok: boolean; text: string } | null>(null)
+const switching = ref<{ provider: Provider; activeModel: string | null } | null>(null)
+const switchOpen = computed({
+  get: () => switching.value !== null,
+  set: (v) => {
+    if (!v) switching.value = null
+  },
+})
 
 const ready = computed(() => props.editable && props.device.online && !props.device.container)
 const groups = computed(() => splitCliTools(props.device, providers.value))
+
+function endpointLabel(url: string | null): string {
+  if (!url) return ''
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      return t('devices.cli.localGatewayBadge', { port: parsed.port || '80' })
+    }
+    return parsed.host
+  } catch {
+    return url
+  }
+}
 
 async function copy(text: string) {
   if (await copyText(text)) toastDone(t('devices.cli.copied'))
@@ -96,33 +116,11 @@ async function install(row: AvailableCliRow) {
   }
 }
 
-async function switchAccount(row: InstalledCliRow) {
-  const candidates = compatibleAccounts(row.provider, accounts.data.value ?? [], providerById.value)
-  if (!candidates.length) {
-    toastError(t('devices.cli.noCompatibleAccount', { tool: row.provider.name }))
-    return
-  }
-  const accountId = await choose({
-    title: t('devices.cli.switchTitle', { tool: row.provider.name }),
-    description: t('devices.cli.switchHint'),
-    options: candidates.map((acc) => {
-      const p = providerById.value.get(acc.provider)
-      const hint = [p?.name ?? acc.provider, acc.base_url].filter(Boolean).join(' · ')
-      return {
-        value: acc.id,
-        label: acc.name,
-        icon: providerIcon(acc.provider) ?? 'key',
-        hint,
-      }
-    }),
-  })
-  if (!accountId) return
-  busyKey.value = `switch:${row.provider.id}`
+async function revert(row: InstalledCliRow) {
+  busyKey.value = `revert:${row.provider.id}`
   try {
-    const res = await attempt(api.applyToolAccount(props.device.id, row.provider.id, { account_id: accountId }), t('common.failed'))
-    if (res) {
-      toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: row.provider.name, path: res.value.config_path }))
-    }
+    const res = await attempt(api.revertToolAccount(props.device.id, row.provider.id), t('common.failed'))
+    if (res) toastDone(t('devices.cli.reverted', { tool: row.provider.name }))
   } finally {
     busyKey.value = null
   }
@@ -150,6 +148,13 @@ async function switchAccount(row: InstalledCliRow) {
             <span class="tp-spacer" />
             <IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" />
           </div>
+          <div v-if="row.activeBaseUrl || row.activeModel" class="active-row" :title="[row.activeBaseUrl, row.activeConfigPath].filter(Boolean).join('\n')">
+            <StatusDot tone="ok" />
+            <span class="tp-ellipsis">
+              {{ t('devices.cli.activeEndpoint', { target: endpointLabel(row.activeBaseUrl) || t('devices.cli.customActive') }) }}
+              <template v-if="row.activeModel"> · {{ row.activeModel }}</template>
+            </span>
+          </div>
           <div class="path-row">
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
@@ -160,11 +165,20 @@ async function switchAccount(row: InstalledCliRow) {
               size="s"
               kind="primary"
               icon="swap"
-              :loading="busyKey === `switch:${row.provider.id}`"
               :disabled="!!busyKey"
-              @click="switchAccount(row)"
+              @click="switching = { provider: row.provider, activeModel: row.activeModel }"
             >
               {{ t('devices.cli.switchAccount') }}
+            </UiButton>
+            <UiButton
+              v-if="row.canSwitch && (row.activeManaged || row.activeBaseUrl)"
+              size="s"
+              icon="turn"
+              :loading="busyKey === `revert:${row.provider.id}`"
+              :disabled="!!busyKey"
+              @click="revert(row)"
+            >
+              {{ t('devices.cli.revert') }}
             </UiButton>
             <UiButton
               v-if="row.upgradeCmd"
@@ -224,6 +238,13 @@ async function switchAccount(row: InstalledCliRow) {
       </div>
       <pre>{{ lastOutput.text }}</pre>
     </div>
+
+    <CliSwitchSheet
+      v-model:open="switchOpen"
+      :device="device"
+      :provider="switching?.provider ?? null"
+      :active-model="switching?.activeModel ?? null"
+    />
   </component>
 </template>
 
@@ -306,6 +327,17 @@ async function switchAccount(row: InstalledCliRow) {
   flex: none;
   font-family: var(--tp-mono);
   font-size: 11.5px;
+}
+
+.active-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tp-success) 10%, var(--tp-surface));
+  font-size: 12px;
+  color: var(--tp-text);
 }
 
 .path-row {

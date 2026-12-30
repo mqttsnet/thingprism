@@ -151,6 +151,15 @@ class Machine:
     """Where desktop apps are installed (``/Applications``, ``%LOCALAPPDATA%\\Programs`` …)."""
 
 
+class CliActiveConfig(BaseModel):
+    """Non-secret summary of what a local CLI's configuration currently points to."""
+
+    base_url: str | None = None
+    model: str | None = None
+    managed: bool = False
+    config_path: str = ""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CliApiSwitch:
     """Writes an API gateway account directly into this CLI's own config file (with backup)."""
@@ -159,6 +168,10 @@ class CliApiSwitch:
     """Gateway protocols this CLI speaks natively, preferred first."""
     apply: Callable[[Machine, GatewayProtocol, str, str, str | None, Path], Path]
     """(machine, protocol, base_url, api_key, model, backups) -> primary config file written."""
+    inspect: Callable[[Machine], CliActiveConfig | None] | None = None
+    """Reads non-secret active endpoint/model info from the CLI's config (never returns keys)."""
+    revert: Callable[[Machine, Path], Path | None] | None = None
+    """Removes only ThingPrism-managed gateway entries (with backup) to restore default CLI sign-in."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

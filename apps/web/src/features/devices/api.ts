@@ -87,6 +87,20 @@ export function useDeviceApi() {
     upgradeTool: (id: string, provider: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/upgrade', tool(id, provider)))),
     applyToolAccount: (id: string, provider: string, body: Schemas['ToolApplyAccountIn']) =>
-      unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/apply-account', { ...tool(id, provider), body })),
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/apply-account', { ...tool(id, provider), body }),
+        ),
+      ),
+    applyToolGateway: (id: string, provider: string, body: Schemas['ToolApplyGatewayIn']) =>
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/apply-gateway', { ...tool(id, provider), body }),
+        ),
+      ),
+    revertToolAccount: (id: string, provider: string) =>
+      after(
+        unwrap(api.POST('/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/revert-account', tool(id, provider))),
+      ),
   }
 }

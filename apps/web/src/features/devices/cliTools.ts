@@ -68,6 +68,10 @@ export interface InstalledCliRow {
   upgradeCmd: string
   homepage: string
   canSwitch: boolean
+  activeBaseUrl: string | null
+  activeModel: string | null
+  activeManaged: boolean
+  activeConfigPath: string | null
 }
 
 export interface AvailableCliRow {
@@ -106,6 +110,10 @@ export function splitCliTools(
         upgradeCmd: provider.cli_upgrade?.[system] ?? '',
         homepage: provider.homepage ?? '',
         canSwitch: (provider.cli_switch_protocols?.length ?? 0) > 0,
+        activeBaseUrl: found.cli?.active_base_url ?? null,
+        activeModel: found.cli?.active_model ?? null,
+        activeManaged: found.cli?.active_managed ?? false,
+        activeConfigPath: found.cli?.active_config_path ?? null,
       })
     } else {
       available.push({
