@@ -2,7 +2,7 @@
 
 Read in its documentation (December 2026): the three addresses; that Messages is only for
 Anthropic's models; the levels of thinking; that a setting a model does not know is ignored; that
-streams count tokens without being asked.
+streams count tokens without being asked; that its list says what comes out of each model.
 
 Not confirmed, to be tried with a real key: how a model answers that always thinks when it is told
 ``none`` (the documentation says it refuses).
@@ -27,6 +27,14 @@ class OpenRouter(Upstream):
         if client == "messages" and not model.startswith("anthropic/"):
             return "chat"
         return super().protocol(client, model)
+
+    def endpoint(self, path: str) -> str:
+        """The same question and the same answer, at a shorter address."""
+        return {"/images/generations": "/images"}.get(path, path)
+
+    def models_url(self, base_url: str | None) -> str:
+        """Without the word it names only models that write text."""
+        return f"{super().models_url(base_url)}?output_modalities=all"
 
     def name_of(self, id: str) -> str:
         """``anthropic/claude-opus-4.6`` is what Anthropic itself calls ``claude-opus-4-6``."""

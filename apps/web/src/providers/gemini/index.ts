@@ -3,6 +3,7 @@ import { defineVendor } from '../vendor'
 export default defineVendor({
   id: 'gemini',
   installGuide: 'https://geminicli.com/docs/get-started/installation/',
+  switchNote: 'gemini.switchNote',
   gateway: {
     name: 'Gemini CLI',
     icon: 'gemini',

@@ -36,11 +36,19 @@ export function useGatewayApps(everyMs = 15_000, enabled: MaybeRefOrGetter<boole
   })
 }
 
-export function useGatewayModels() {
+const WHICH = {
+  talk: (all: GatewayModel[]) => all.filter((m) => !m.makes),
+  other: (all: GatewayModel[]) => all.filter((m) => m.makes),
+  all: undefined,
+}
+
+/** Models that hold a conversation, unless somebody asks for the `other` ones (embeddings, pictures, speech). */
+export function useGatewayModels(which: keyof typeof WHICH = 'talk') {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['gateway-models', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/models', { params: inWorkspace(workspaceId.value) })),
+    select: WHICH[which],
   })
 }
 

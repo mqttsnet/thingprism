@@ -129,7 +129,7 @@ async def send_endpoint(
     vendor = target.vendor
     if "chat" not in vendor.addresses:  # it speaks another language, which has no such endpoints
         raise UpstreamFailure("model_not_found")
-    url = vendor.address("chat", target.base_url) + path
+    url = vendor.address("chat", target.base_url) + vendor.endpoint(path)
     req_headers = dict(vendor.headers("chat", target.key, given))
     if isinstance(body, dict):
         sent = {**body, "model": target.model}

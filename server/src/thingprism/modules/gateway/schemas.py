@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, Field
 
 from thingprism.core.schemas import Reason, TokenCount
+from thingprism.integrations.llm import Kind
 
 GatewayScope = Literal["local", "lan", "server"]
 
@@ -107,6 +108,9 @@ class GatewayModelOut(BaseModel):
     """Which accounts answer it, the first one first."""
     fallbacks: list[str] = Field(default_factory=list)
     """Ordered fallback models tried when no account can answer this model."""
+    makes: Kind | None = None
+    """What it makes when it holds no conversation. Such a model is asked by its name at an endpoint of its
+    own, and is never offered for a conversation."""
 
 
 class GatewayModelUpdate(BaseModel):
