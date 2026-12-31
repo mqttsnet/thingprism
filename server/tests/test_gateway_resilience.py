@@ -1,6 +1,9 @@
 """Gateway cross-model fallback, live model probe, catalog refresh, request stats/filters,
 diagnostic headers, and account cooldown hardening + instant wake-up."""
 
+import asyncio
+import csv
+import io
 import json
 import uuid
 from collections.abc import Iterator
@@ -10,12 +13,14 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.cooldown import ErrorKind
 from thingprism.modules.gateway.models import GatewayRequest
 from thingprism.modules.gateway.worker import ModelLists
+from thingprism.modules.usage.models import UsageRecord
 
 from .hub import Hub
 
@@ -145,6 +150,11 @@ def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: Scri
     assert ok_res["provider"] == "openai"
     assert ok_res["account_id"] == str(acc_id)
     assert ok_res["latency_ms"] >= 0
+    with hub.session() as session:
+        [record] = session.scalars(select(UsageRecord)).all()
+        assert (record.account_id, record.total, record.model) == (acc_id, 7, "gpt-5-pro"), (
+            "it costs, so it counts"
+        )
 
     # Probe failing model returns diagnostic payload cleanly (HTTP 200 with ok=False).
     upstream.fail_model["gpt-5-pro"] = (500, "server_error")
@@ -346,3 +356,77 @@ def test_gateway_app_guardrails_pause_rpm_daily_expiry_and_csv_export(
     lines = csv_res.text.strip().splitlines()
     assert lines[0].startswith("at,app_name,model,status,provider,account_id,fallback,")
     assert len(lines) >= 4
+
+
+# ------------------------------------------------------------------ as many at once as an account may answer
+
+
+def _pool(hub: Hub, *members: dict) -> str:
+    pool = hub.call("POST", "/pools", status=201, json={"name": "P", "use": "gateway", "strategy": "order"})
+    hub.call("PUT", f"/pools/{pool['id']}/members", json=list(members))
+    app = {"name": "Coder", "pool_id": pool["id"]}
+    return hub.call("POST", "/gateway/apps", status=201, json=app)["key"]
+
+
+def test_requests_that_come_together_do_not_all_get_the_last_place(
+    hub: Hub, upstream: ScriptedUpstream
+) -> None:
+    upstream.models_by_key = {key: ["gpt-5-pro"] for key in (KEY_PRIMARY, KEY_BACKUP)}
+    first, second = _add_key(hub, "First", KEY_PRIMARY), _add_key(hub, "Second", KEY_BACKUP)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    key = _pool(hub, {"account_id": str(first), "max_concurrency": 1}, {"account_id": str(second)})
+    at_first: list[int] = []
+    now = 0
+
+    async def slowly(request: httpx2.Request) -> httpx2.Response:
+        nonlocal now
+        if KEY_PRIMARY not in request.headers["authorization"]:
+            return upstream.handle(request)
+        now += 1
+        at_first.append(now)
+        await asyncio.sleep(0.3)
+        now -= 1
+        return upstream.handle(request)
+
+    gateway = hub.app.state.gateway
+    gateway.transport = httpx2.MockTransport(slowly)
+    gateway._clients.clear()
+
+    async def scenario() -> list[int]:
+        caller = await gateway.caller(key, "127.0.0.1")
+
+        async def one(number: int) -> int:
+            said = [{"role": "user", "content": f"Question {number}"}]
+            reply = await gateway.answer(caller, "chat", {"model": "gpt-5-pro", "messages": said}, {})
+            return reply.status
+
+        return await asyncio.gather(*(one(n) for n in range(8)))
+
+    assert asyncio.run(scenario()) == [200] * 8
+    assert at_first and max(at_first) == 1
+
+
+def test_a_request_is_not_in_its_own_way(hub: Hub, upstream: ScriptedUpstream) -> None:
+    """One place, and the account has the model that stands in: the request that has left it may come back."""
+    upstream.models_by_key[KEY_PRIMARY] = ["gpt-5-pro", "gpt-5-mini"]
+    only = _add_key(hub, "Only", KEY_PRIMARY)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    hub.call("PATCH", "/gateway/models/gpt-5-pro", json={"fallbacks": ["gpt-5-mini"]})
+    key = _pool(hub, {"account_id": str(only), "max_concurrency": 1})
+    upstream.fail_model["gpt-5-pro"] = (429, "rate_limit_error")
+    body = {"model": "gpt-5-pro", "messages": [{"role": "user", "content": "hi"}]}
+    answer = TestClient(hub.app).post(
+        "/v1/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body
+    )
+    assert answer.status_code == 200 and answer.headers["X-ThingPrism-Model"] == "gpt-5-mini"
+
+
+def test_a_table_starts_no_formula(hub: Hub, upstream: ScriptedUpstream) -> None:
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    app = {"name": '=HYPERLINK("http://x.test")'}
+    key = hub.call("POST", "/gateway/apps", status=201, json=app)["key"]
+    asked = {"model": "=cmd|' /C calc'!A0", "messages": [{"role": "user", "content": "hi"}]}
+    TestClient(hub.app).post("/v1/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=asked)
+    table = hub.call("GET", "/gateway/requests/export").text
+    [_, row] = list(csv.reader(io.StringIO(table)))
+    assert row[1].startswith("'=HYPERLINK") and row[2].startswith("'=cmd")

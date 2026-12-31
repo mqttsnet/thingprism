@@ -97,7 +97,8 @@ class ModelLists:
             return exc
         except AppError:  # its key or its proxy cannot be used now
             return UpstreamFailure("proxy_down")
-        return route.target.vendor.read_models(data)
+        vendor = route.target.vendor
+        return vendor.read_models(data) + vendor.read_others(data)
 
     async def _list(self, route: routing.Route) -> object:
         async with self._gateway.new_client(route.proxy) as client:

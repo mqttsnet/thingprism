@@ -126,6 +126,23 @@ class Requests:
                     .values(account_id=account_id)
                 )
 
+    def take(self, one: Running, account_id: uuid.UUID, at_once: int | None) -> bool:
+        """``set_account``, unless as many requests as the account may answer at the same time are with it
+        already. Whoever chose it looked before, but requests that come together all saw a place free."""
+        with self._lock:
+            if at_once is not None:
+                others = sum(o.account_id == account_id for o in self._all if o is not one)
+                if others >= at_once:
+                    return False
+            one.account_id = account_id
+        self.set_account(one, account_id)
+        return True
+
+    def let_go(self, one: Running) -> None:
+        """The account did not answer it: its place is free, also for this request with another model."""
+        with self._lock:
+            one.account_id = None
+
     def over(self, one: Running) -> None:
         with self._lock:
             self._all.discard(one)

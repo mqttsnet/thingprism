@@ -95,7 +95,8 @@ class GatewayCatalog(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     models: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
-    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``."""
+    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``; with ``"for": "other"``
+    when it is not for conversations."""
     fetched_at: Mapped[datetime | None]
     error_code: Mapped[str | None] = mapped_column(String(48))
     """Why the last question for the list got no answer; the list before it stays."""

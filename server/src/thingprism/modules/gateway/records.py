@@ -26,6 +26,7 @@ from . import apps
 from .callers import Caller
 from .models import GatewayApp, GatewayRequest
 from .reasons import reason
+from .routing import Route
 from .schemas import (
     GatewayClientOrigin,
     GatewayRequestOriginFilter,
@@ -131,7 +132,7 @@ def write(session: Session, story: Story) -> None:
             response_id=outcome.response_id[:200] or None,
             account_id=answered.account_id,
             user_id=story.caller.user_id,
-            model=(outcome.model or story.model)[:120],
+            model=(outcome.model or answered.model or story.model)[:120],
             conversation_id=story.conversation[:32],
             at=story.at,
             duration_ms=duration_ms,
@@ -140,6 +141,33 @@ def write(session: Session, story: Story) -> None:
         )
         usage.record(session, story.caller.workspace_id, [report])
     session.flush()
+
+
+def count_probe(
+    session: Session,
+    workspace_id: uuid.UUID,
+    route: Route,
+    outcome: Outcome,
+    *,
+    by: uuid.UUID,
+    at: datetime,
+    took: int,
+) -> None:
+    """Somebody has tried a model on the page: no application asked, but the account paid for it."""
+    report = UsageReport(
+        source="gateway",
+        provider=route.provider,
+        external_id=str(uuid7()),
+        response_id=outcome.response_id[:200] or None,
+        account_id=route.account_id,
+        user_id=by,
+        model=(outcome.model or route.target.model)[:120],
+        at=at,
+        duration_ms=took,
+        tokens=outcome.tokens,
+        raw=outcome.usage,
+    )
+    usage.record(session, workspace_id, [report])
 
 
 def _log(story: Story, note: Reason) -> str:
@@ -334,8 +362,8 @@ def export_csv(
         writer.writerow(
             [
                 item.at.isoformat(),
-                item.app_name,
-                item.model,
+                usage.cell(item.app_name),
+                usage.cell(item.model),
                 item.status,
                 answered.provider if answered else "",
                 str(answered.account_id) if answered and answered.account_id else "",

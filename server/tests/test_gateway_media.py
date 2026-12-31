@@ -1,5 +1,6 @@
 """Gateway non-chat endpoints: embeddings, image generations, audio speech and transcriptions."""
 
+import json
 from collections.abc import Iterator
 
 import httpx2
@@ -8,7 +9,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.integrations.llm import field_of, read_form
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.gateway import reading
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.usage.models import UsageRecord
 
@@ -17,7 +20,8 @@ from .hub import Hub
 OPENAI = "api.openai.com"
 KEY_1 = "sk-canary-media-0001"
 KEY_2 = "sk-canary-media-0002"
-MODELS = ["text-embedding-3-small", "gpt-image-1", "gpt-4o-mini-tts", "whisper-1"]
+SPOKEN = {"input_tokens": 14, "output_tokens": 3, "total_tokens": 17}
+MODELS = ["text-embedding-3-small", "gpt-image-1", "gpt-4o-mini-tts", "whisper-1", "gpt-5.5", "gpt-hears-1"]
 
 
 class MediaUpstream:
@@ -59,6 +63,10 @@ class MediaUpstream:
         if path.endswith("/audio/speech"):
             return httpx2.Response(200, content=b"ID3-fake-mp3-bytes", headers={"content-type": "audio/mpeg"})
         if path.endswith("/audio/transcriptions"):
+            if b'name="stream"' in request.content:
+                done = {"type": "transcript.text.done", "text": "hi", "usage": {"type": "tokens"} | SPOKEN}
+                events = f'data: {{"type": "transcript.text.delta"}}\n\ndata: {json.dumps(done)}\n\n'
+                return httpx2.Response(200, text=events, headers={"content-type": "text/event-stream"})
             return httpx2.Response(200, json={"text": "hello world"})
         return httpx2.Response(404, json={"error": {"message": "not found"}})
 
@@ -141,3 +149,117 @@ def test_images_and_audio_endpoints(hub: Hub, upstream: MediaUpstream) -> None:
     assert stt.status_code == 200
     assert stt.json() == {"text": "hello world"}
     assert upstream.calls[-1][0].endswith("/audio/transcriptions")
+
+
+def test_what_does_not_talk_is_no_model_for_a_conversation(hub: Hub, upstream: MediaUpstream) -> None:
+    """A real list names both kinds. Those for conversations are what people and applications choose from."""
+    key = _setup_app(hub)
+    client = TestClient(hub.app)
+    headers = {"Authorization": f"Bearer {key}"}
+    listed = [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]]
+    assert listed == ["gpt-5.5", "gpt-hears-1"]
+    said = [{"role": "user", "content": "hi"}]
+    answer = client.post(
+        "/v1/chat/completions", headers=headers, json={"model": "whisper-1", "messages": said}
+    )
+    assert answer.status_code == 404 and not upstream.calls
+    unknown = client.post("/v1/embeddings", headers=headers, json={"model": "nobody-has-it", "input": "x"})
+    assert unknown.status_code == 404 and not upstream.calls
+
+
+def test_a_service_that_has_no_such_endpoint_is_not_asked(hub: Hub, upstream: MediaUpstream) -> None:
+    hub.account("Claude", provider="anthropic")
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "App"})["key"]
+    client = TestClient(hub.app, raise_server_exceptions=False)
+    asked = {"model": "text-embedding-3-small", "input": "x"}
+    answer = client.post("/v1/embeddings", headers={"Authorization": f"Bearer {key}"}, json=asked)
+    assert answer.status_code == 404 and not upstream.calls
+    assert answer.json()["error"]["code"] == "upstream_model_not_found"
+    assert hub.call("GET", "/gateway/requests")[0]["status"] == 404, "it is kept like any other"
+
+
+# ------------------------------------------------------------------ speech is sent as a form
+
+
+def _speech(hub: Hub, key: str, **fields: str) -> httpx2.Response:
+    return TestClient(hub.app).post(
+        "/v1/audio/transcriptions",
+        headers={"Authorization": f"Bearer {key}"},
+        data=fields,
+        files={"file": ("Aufnahme 1.wav", b"RIFF\r\n--fake\x00\xff", "audio/wav")},
+    )
+
+
+def _sent(upstream: MediaUpstream) -> dict[str, tuple[bytes, str | None]]:
+    """The form the service got, read the way it would."""
+    raw = upstream.calls[-1][2]
+    boundary = raw.split(b"\r\n", 1)[0][2:].decode()
+    parts = read_form(raw, f"multipart/form-data; boundary={boundary}")
+    assert parts is not None and len({p.name for p in parts}) == len(parts)
+    return {p.name: (p.content, p.file_name) for p in parts}
+
+
+def test_a_form_names_the_model_that_was_chosen(hub: Hub, upstream: MediaUpstream) -> None:
+    key = _setup_app(hub)
+    hub.call("POST", "/gateway/aliases", status=201, json={"name": "diktat", "alias_of": "gpt-hears-1"})
+    answer = _speech(hub, key, model="diktat", language="de")
+    assert answer.status_code == 200
+    assert _sent(upstream) == {
+        "model": (b"gpt-hears-1", None),
+        "language": (b"de", None),
+        "file": (b"RIFF\r\n--fake\x00\xff", "Aufnahme 1.wav"),
+    }
+
+
+def test_no_form_gets_past_the_models_of_an_application(hub: Hub, upstream: MediaUpstream) -> None:
+    """Whatever is read here as the model is what the service is asked for."""
+    _setup_app(hub)
+    body = {"name": "Only whisper", "models": ["whisper-1"]}
+    key = hub.call("POST", "/gateway/apps", status=201, json=body)["key"]
+    refused = _speech(hub, key, model="gpt-image-1")
+    assert refused.status_code == 403 and not upstream.calls
+    hidden = _speech(hub, key, prompt='name="model"\r\n\r\nwhisper-1\r\n--', model="gpt-image-1")
+    assert hidden.status_code == 403 and not upstream.calls
+    mark = b"--x\r\nContent-Disposition: form-data; "
+    twice = b'name="model"\r\n\r\nwhisper-1\r\n%sname="model"\r\n\r\ngpt-image-1\r\n--x--\r\n' % mark
+    answer = TestClient(hub.app).post(
+        "/v1/audio/transcriptions",
+        headers={"Authorization": f"Bearer {key}", "content-type": "multipart/form-data; boundary=x"},
+        content=mark + twice,
+    )
+    assert answer.status_code == 400 and not upstream.calls
+
+
+def test_a_form_is_read_with_the_same_limit(
+    hub: Hub, upstream: MediaUpstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = _setup_app(hub)
+    monkeypatch.setattr(reading._read, "__defaults__", None)
+    monkeypatch.setattr(reading.read_a_form, "__defaults__", (100,))
+    answer = _speech(hub, key, model="whisper-1")
+    assert answer.status_code == 400 and not upstream.calls
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"",
+        b"--x--",
+        b"--x\r\n\r\nno name\r\n--x--",
+        b'--x\r\nContent-Disposition: attachment; name="model"\r\n\r\na\r\n--x--',
+        b'--x\r\nContent-Disposition: form-data; name="model"\r\n\r\na',
+        b'--x\nContent-Disposition: form-data; name="model"\n\na\n--x--',
+    ],
+)
+def test_what_is_no_form(raw: bytes) -> None:
+    parts = read_form(raw, "multipart/form-data; boundary=x")
+    assert parts is None or field_of(parts, "model") is None
+    assert read_form(raw, "application/json") is None and read_form(raw, "") is None
+
+
+def test_tokens_in_the_last_event_are_counted(hub: Hub, upstream: MediaUpstream) -> None:
+    key = _setup_app(hub)
+    assert _speech(hub, key, model="whisper-1", stream="true").status_code == 200
+    with hub.session() as session:
+        [record] = session.scalars(select(UsageRecord)).all()
+    assert (record.input, record.output) == (14, 3)
