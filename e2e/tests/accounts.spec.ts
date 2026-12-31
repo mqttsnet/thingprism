@@ -15,7 +15,7 @@ test('an API key is tried before it is kept, and never shown again', async ({ pa
     await dialog(page).getByLabel('接口地址').fill(AI_URL)
     await dialog(page).getByLabel('API Key', { exact: true }).fill('sk-wrong-key-0001')
     await dialog(page).getByRole('button', { name: '测试并添加' }).click()
-    await expect(dialog(page).getByText('没有登录成功')).toBeVisible()
+    await expect(dialog(page).getByText('服务商不认这个 Key')).toBeVisible()
   })
 
   await test.step('the right one is added', async () => {
