@@ -21,6 +21,7 @@ from typing import Any
 from ..base import Homes, Machine, Shared
 from ..common.files import read_json, write_json
 from ..common.links import OWN, Links, is_link, remove_link
+from ..common.merged import merge
 
 PROFILE = ".claude.json"
 SETTINGS = "settings.json"
@@ -109,24 +110,10 @@ def _settings(homes: Homes, state: dict[str, Any]) -> None:
     mine = read_json(own)
     mine = mine if isinstance(mine, dict) else {}
     last = state.get("settings")
-    merged = _merge(clean, mine, last if isinstance(last, dict) else None)
+    merged = merge(clean, mine, last if isinstance(last, dict) else None)
     if merged != mine:
         write_json(own, merged, mode=0o600)
     state["settings"] = clean
-
-
-def _merge(original: dict[str, Any], mine: dict[str, Any], last: dict[str, Any] | None) -> dict[str, Any]:
-    """Per entry: the original's value, unless only the account's changed since the last time."""
-    if last is None:
-        return original
-    merged = dict(original)
-    for name, value in mine.items():
-        if value != last.get(name) and original.get(name) == last.get(name):
-            merged[name] = value
-    for name in last:
-        if name not in mine and original.get(name) == last[name]:
-            merged.pop(name, None)
-    return merged
 
 
 # ------------------------------------------------------------------ .claude.json
