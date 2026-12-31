@@ -17,14 +17,15 @@ import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import FilterMenu from '@/shared/ui/FilterMenu.vue'
 import Icon from '@/shared/ui/Icon.vue'
+import { FEW, viewGroup } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import PillFilter, { type PillOption } from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
-import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useInstances } from '../api'
 import ConversationTable from '../components/ConversationTable.vue'
@@ -112,6 +113,7 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
         { value: 'history', label: t('windows.history') },
       ]"
     />
+    <FilterMenu v-if="tab === 'windows' && list.length" :groups="[viewGroup(preferences.windowsView, (view) => (preferences.windowsView = view))]" />
     <template v-if="canEdit">
       <UiButton v-if="mine.some(isLive)" icon="stop" @click="actions.stopAll">{{ t('windows.stopAll') }}</UiButton>
       <UiButton v-if="!starts" kind="primary" icon="plus" @click="form.create()">{{ t('windows.create') }}</UiButton>
@@ -165,11 +167,9 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
       </section>
     </div>
     <template v-else>
-      <div class="bar">
+      <div v-if="list.length > FEW" class="bar">
         <SearchField v-model="search" :label="t('windows.search')" :placeholder="t('windows.searchHint')" />
         <PillFilter v-model="statusFilter" :label="t('windows.statusFilter')" :options="statusOptions" />
-        <span class="tp-spacer" />
-        <ViewToggle v-model="preferences.windowsView" />
       </div>
       <EmptyState v-if="!shown.length && hasFilters" icon="search" :title="t('windows.noMatch')">
         <UiButton kind="link" @click="clearFilters">{{ t('windows.clearFilters') }}</UiButton>

@@ -10,6 +10,7 @@ import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useConversations, useInstances, type Conversation } from '../api'
@@ -56,8 +57,10 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
             <td class="col-low tp-sub cell-nowrap">{{ stampText(c.updated_at, now) }}</td>
             <td class="end">
               <span v-if="editable" class="ways">
-                <IconButton v-if="canMove(c)" icon="swap" :label="t('terminal.move.action')" @click="elsewhere.open(c)" />
-                <UiButton size="s" icon="play" @click="actions.resume(c)">{{ t('windows.goOn') }}</UiButton>
+                <RowOf :name="c.title || t('windows.untitled')">
+                  <IconButton v-if="canMove(c)" icon="swap" :label="t('terminal.move.action')" @click="elsewhere.open(c)" />
+                  <UiButton size="s" icon="play" @click="actions.resume(c)">{{ t('windows.goOn') }}</UiButton>
+                </RowOf>
               </span>
             </td>
           </tr>
