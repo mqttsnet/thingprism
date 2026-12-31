@@ -6,6 +6,7 @@ import { PROVIDER_NAMES, type OAuthProvider } from '@/app/auth/oauth'
 import { useSession } from '@/app/auth/session'
 import { attempt } from '@/shared/api/attempt'
 import { listText, t } from '@/shared/i18n/text'
+import { formatBytes } from '@/shared/lib/format'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import CopyRow from '@/shared/ui/CopyRow.vue'
 import { askText, confirm, splitWords } from '@/shared/ui/dialogs'
@@ -16,7 +17,7 @@ import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { putRegistration, sendTestMail, useSystem, type RegistrationMode, type RegistrationSettings } from '../api'
+import { allowSync, putRegistration, sendTestMail, useSystem, type RegistrationMode, type RegistrationSettings } from '../api'
 import SignupLinks from './SignupLinks.vue'
 
 /** 注册与登录: how people get an account here. Administrators see it, the super administrator changes it. */
@@ -59,6 +60,15 @@ async function changeDomains() {
   })
   if (text !== null) await change({ domains: splitWords(text).map((d) => d.replace(/^@/, '')) })
 }
+
+async function switchSync(allowed: boolean) {
+  if (await attempt(allowSync(allowed), t('common.failed'))) await client.invalidateQueries({ queryKey: ['admin-system'] })
+}
+const stored = computed(() => {
+  const sync = system.data.value?.sync
+  const kept = sync?.people ? t('sync.admin.stored', { people: sync.people, size: formatBytes(sync.size) }) : ''
+  return [t('sync.admin.hint'), kept].filter(Boolean).join(' · ')
+})
 
 const testing = ref(false)
 async function testMail() {
@@ -136,6 +146,12 @@ const providers = computed(() => {
           <CopyRow :name="t('admin.registration.callback')" :value="provider.callback" />
         </template>
         <p v-if="!system.data.value.public_url" class="tp-sub note">{{ t('admin.registration.noPublicUrl') }}</p>
+      </DrawerSection>
+
+      <DrawerSection :title="t('sync.title')" :inert="!editable">
+        <SettingRow icon="cloud" :title="t('sync.admin.title')" :description="stored" data-testid="sync-allowed">
+          <UiSwitch :model-value="system.data.value.sync.allowed" :label="t('sync.admin.title')" @update:model-value="switchSync" />
+        </SettingRow>
       </DrawerSection>
     </div>
   </AsyncState>
