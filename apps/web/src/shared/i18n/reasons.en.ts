@@ -123,7 +123,7 @@ export const REASONS_EN: Record<string, string> = {
   custom_not_absolute: 'Write the name of the program, or its path from the very beginning',
   custom_role_empty_permissions: 'Choose at least one permission for the custom role',
   custom_role_exists: 'There is a custom role with that name already',
-  custom_role_invalid_permission: 'This custom role has an unknown or disallowed permission',
+  custom_role_invalid_permission: 'A custom role cannot hold this permission: it does not exist, or only owners have it',
   custom_role_name_empty: 'Role name cannot be empty',
   custom_role_not_found: 'This custom role does not exist',
   custom_role_owner_only: 'Only owners can assign or change custom roles',

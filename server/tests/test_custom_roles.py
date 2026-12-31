@@ -7,7 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.core.reasons import reason
 from thingprism.modules.devices.models import Device
+from thingprism.modules.notifications import service as notifications
+from thingprism.modules.notifications.models import Notification
+from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace import service as workspace
 
@@ -42,13 +46,12 @@ def test_custom_role_crud_enforcement_and_cleanup(hub: Hub) -> None:
         json={"name": "Nope", "permissions": ["proxies.read"]},
     )
 
-    # Custom roles can never grant workspace.owner.
-    hub.call(
-        "POST",
-        "/roles",
-        status=409,
-        json={"name": "Super", "permissions": ["workspace.owner"]},
-    )
+    # What only owners have is in no custom role: who owns the workspace, and the accounts with their keys.
+    for only_owners in ("workspace.owner", "accounts.export"):
+        body = {"name": "Super", "permissions": ["accounts.read", only_owners]}
+        refused = hub.refused("POST", "/roles", json=body)
+        assert refused["code"] == "custom_role_invalid_permission" and "所有者" in refused["message"]
+        assert refused["details"] == {"permissions": [only_owners]}
 
     # Create a "Proxy Operator" role that can manage proxies and read accounts, but cannot manage accounts.
     role = hub.call(
@@ -106,6 +109,9 @@ def test_custom_role_crud_enforcement_and_cleanup(hub: Hub) -> None:
     assert alice_row["custom_role_name"] == "Proxy Operator"
     roles_list = hub.call("GET", "/roles")
     assert roles_list[0]["member_count"] == 1
+
+    late = hub.refused("PATCH", f"/roles/{role['id']}", json={"permissions": ["accounts.export"]})
+    assert late["code"] == "custom_role_invalid_permission"
 
     # Updating the custom role's permissions takes effect immediately.
     edited = hub.call(
@@ -214,6 +220,34 @@ def test_an_admin_with_a_custom_role_is_none_underneath(hub: Hub) -> None:
     hub.call("DELETE", f"/roles/{role['id']}", status=204)
     held = kim.get(f"/api/workspaces/{hub.workspace_id}").json()["permissions"]
     assert "accounts.use" in held and "accounts.manage" not in held
+
+
+def test_who_looks_after_something_hears_of_it(hub: Hub) -> None:
+    """By the right it takes, not by what the role is called."""
+    lea_id, lea = _member(hub, "lea")
+    max_id, max_ = _member(hub, "max")
+    _member(hub, "ned")
+    _limited(hub, lea_id, "member", "proxies.read", "proxies.manage")
+    _limited(hub, max_id, "member", "accounts.read", "accounts.manage", "workspace.members")
+
+    def told(category: Category) -> set[uuid.UUID]:
+        with hub.session() as session:
+            title = reason("note_quota_back", name="x")
+            notifications.notify_admins(session, hub.ws, category, title=title)
+        with hub.session() as session:
+            found = select(Notification.user_id).where(Notification.category == category.value)
+            return set(session.scalars(found))
+
+    owner = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
+    assert told(Category.PROXY_PROBLEM) == {owner, lea_id}
+    assert told(Category.SIGN_IN_NEEDED) == {owner, max_id}
+    assert told(Category.MEMBER_LIMIT) == {owner}
+
+    def offered(client: TestClient) -> set[str]:
+        shown = hub.call("GET", "/notifications/preferences", client=client)["categories"]
+        return {c["key"] for c in shown} & {"proxy_problem", "member_joined"}
+
+    assert (offered(lea), offered(max_)) == ({"proxy_problem"}, {"member_joined"})
 
 
 # ------------------------------------------------------------------ inviting

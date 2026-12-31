@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session
 
 from thingprism.core import signed_in
@@ -107,16 +107,20 @@ def permissions_of(ctx: WorkspaceContext) -> frozenset[str]:
 
 
 def held_by_all(
-    session: Session, workspace_id: uuid.UUID, user_ids: Collection[uuid.UUID]
+    session: Session, workspace_id: uuid.UUID, user_ids: Collection[uuid.UUID] | None = None
 ) -> dict[uuid.UUID, frozenset[str]]:
-    """What these members may do as it is now, by their custom role or the preset of their role: for what goes
-    on without them, such as an application that asks with a key of theirs. The role alone does not say it: an
-    admin with a custom role may do less than an admin, a member with one more than a member. Which features
-    the workspace has is asked elsewhere. Who is no member is not in it."""
+    """What these members (``None``: all of them) may do as it is now, by their custom role or the preset of
+    their role: for what goes on without them, such as an application that asks with a key of theirs, or a
+    note about something they look after. The role alone does not say it: a member with a custom role may do
+    more than a member, or less. Which features the workspace has is asked elsewhere. Who is no member is not
+    in it."""
     rows = session.execute(
         select(Membership.user_id, Membership.role, CustomRole.permissions)
         .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
-        .where(Membership.workspace_id == workspace_id, Membership.user_id.in_(set(user_ids)))
+        .where(
+            Membership.workspace_id == workspace_id,
+            Membership.user_id.in_(set(user_ids)) if user_ids is not None else true(),
+        )
     )
     return {
         user_id: permissions.ROLE_PERMISSIONS[role] if custom is None else frozenset(str(p) for p in custom)
@@ -563,7 +567,7 @@ def _validate_custom_permissions(keys: Sequence[str]) -> list[str]:
     bad = [k for k in keys if k not in permissions.ASSIGNABLE_CUSTOM_PERMISSIONS]
     if bad:
         raise Conflict(
-            "自定义角色包含无效或不可分配的权限",
+            "自定义角色里有不存在的权限，或者只有所有者才有的权限",
             code="custom_role_invalid_permission",
             details={"permissions": bad},
         )

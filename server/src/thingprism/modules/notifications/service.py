@@ -48,6 +48,7 @@ from .models import (
     OutboundMail,
 )
 from .schemas import (
+    LOOKED_AFTER,
     AnnouncementAdminOut,
     AnnouncementIn,
     AnnouncementOut,
@@ -610,8 +611,11 @@ def notify_superadmins(
     )
 
 
-def _admins(session: Session, workspace_id: uuid.UUID) -> set[uuid.UUID | None]:
-    return set(workspace.member_ids(session, workspace_id, Role.ADMIN))
+def _looking_after(session: Session, workspace_id: uuid.UUID, category: Category) -> set[uuid.UUID | None]:
+    right = LOOKED_AFTER[category]
+    return {
+        user_id for user_id, held in workspace.held_by_all(session, workspace_id).items() if right in held
+    }
 
 
 def notify_admins(
@@ -629,11 +633,13 @@ def notify_admins(
     owner_id: uuid.UUID | None = None,
     but_not: uuid.UUID | None = None,
 ) -> int:
-    """``notify`` for whoever looks after the matter: the admins and owners, or only ``owner_id`` when it
-    belongs to one person (their own account or pool). ``but_not`` is left out. With ``quiet_for``,
-    somebody who was told the same thing (category and ``ref_id``) that recently is not told again, so a
-    state that is checked every few minutes is reported once."""
-    people = ({owner_id} if owner_id is not None else _admins(session, workspace_id)) - {but_not}
+    """``notify`` for whoever looks after the matter: who has the right to in this workspace
+    (``LOOKED_AFTER``), or only ``owner_id`` when it belongs to one person (their own account or pool).
+    ``but_not`` is left out. With ``quiet_for``, somebody who was told the same thing (category and
+    ``ref_id``) that recently is not told again, so a state that is checked every few minutes is reported
+    once."""
+    theirs = {owner_id} if owner_id is not None else _looking_after(session, workspace_id, category)
+    people = theirs - {but_not}
     if quiet_for is not None and ref_id is not None:
         people -= set(
             session.scalars(
@@ -675,7 +681,7 @@ def on_audit(session: Session, event: Recorded) -> None:
         notify(
             session,
             ws,
-            _admins(session, ws) - {event.target_id},
+            _looking_after(session, ws, Category.MEMBER_JOINED) - {event.target_id},
             Category.MEMBER_JOINED,
             title=reason("note_member_joined", name=label),
             detail=reason(f"note_role_{role}") if role in Role._value2member_map_ else None,

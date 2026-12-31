@@ -510,7 +510,7 @@
   },
   "custom_role_invalid_permission": {
     "params": [],
-    "text": "自定义角色包含无效或不可分配的权限"
+    "text": "自定义角色里有不存在的权限，或者只有所有者才有的权限"
   },
   "custom_role_name_empty": {
     "params": [],

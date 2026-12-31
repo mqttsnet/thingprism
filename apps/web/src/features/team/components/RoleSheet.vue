@@ -21,7 +21,8 @@ const busy = ref(false)
 const isNew = ref(true)
 const open = computed({ get: () => target.value !== null, set: (is) => is || (target.value = null) })
 
-const assignable = computed(() => (catalog.data.value ?? []).filter((p) => p.key !== 'workspace.owner'))
+// What only owners have stays with them; the server refuses it, too.
+const assignable = computed(() => (catalog.data.value ?? []).filter((p) => p.roles.includes('admin')))
 
 const grouped = computed(() => {
   const map = new Map<string, PermissionItem[]>()
