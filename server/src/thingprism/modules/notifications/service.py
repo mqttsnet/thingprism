@@ -685,7 +685,7 @@ def on_audit(session: Session, event: Recorded) -> None:
             Category.MEMBER_JOINED,
             title=reason("note_member_joined", name=label),
             detail=reason(f"note_role_{role}") if role in Role._value2member_map_ else None,
-            link=f"/w/{ws}/settings/members",
+            link=f"/w/{ws}/settings/team",
             ref_id=event.target_id,
         )
     elif event.target_id and event.target_id != event.actor_id:
