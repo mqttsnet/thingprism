@@ -126,3 +126,16 @@ def test_how_long_until_it_resets_does_not_say_which_limit_it_is(resets: str) ->
     assert (window.kind, window.remaining) == ("week", 10) and window.resets_at is not None
     both = parse_quota(["Weekly limit", "resets in 5 hours", "90% used"], NOW)
     assert both is not None and both.windows[0].kind == "week"
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["How is the battery?", "It has 20% left"],
+        ["Today I read the book", "I have 35% remaining"],
+        ["本周的进度", "剩余 40%"],
+    ],
+)
+def test_what_somebody_talks_about_is_no_quota(lines: list[str]) -> None:
+    """The lines come from the whole page, a conversation among them."""
+    assert parse_quota(lines, NOW) is None
