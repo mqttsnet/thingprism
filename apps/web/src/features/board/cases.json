@@ -1,0 +1,379 @@
+{
+  "about": "What a content has to say, for everybody who draws one: the board (surface/cases.test.ts) and the widgets of macOS (apps/desktop/widgets/Tests/CasesTests.swift). Two places never show two numbers. `back`: the line below counts down to then.",
+  "now": "2027-01-01T10:00:00.000Z",
+  "cases": [
+    {
+      "name": "ok",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 81, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [
+          {"id": "phone", "name": "手机端", "vendor": "claude", "account": "main", "state": "waiting"},
+          {"id": "shop", "name": "商城后端", "vendor": "openai", "account": "office", "state": "busy"},
+          {"id": "site", "name": "官网改版", "vendor": "openai", "account": "office", "state": "idle"}
+        ],
+        "tokens": {"today": 18400000, "minute": 6100, "hours": [2, 1, 1, 0, 0, 0, 1, 3, 5, 9, 12], "hour": 10},
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 81, "value": "81", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office",
+        "tokens": "18.4M",
+        "windows": {"busy": 1, "waiting": 1, "idle": 1}
+      }
+    },
+    {
+      "name": "low",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 12.4, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "low", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 12.4, "value": "12", "unit": "%", "level": "low", "pressing": true, "back": "2027-01-01T12:14:00.000Z"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office"
+      }
+    },
+    {
+      "name": "low: the week decides",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 90, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 4, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "low", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 4, "value": "4", "unit": "%", "level": "low", "pressing": true, "back": "2027-01-04T09:40:00.000Z"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office"
+      }
+    },
+    {
+      "name": "just enough is not little",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 100, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 20, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 100, "value": "100", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "main"
+      }
+    },
+    {
+      "name": "out",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 0, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "out", "back_at": "2027-01-01T21:40:00.000Z"},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 0, "value": "0", "unit": "%", "level": "out", "pressing": true, "back": "2027-01-01T21:40:00.000Z"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "main"
+      }
+    },
+    {
+      "name": "out: nobody knows until when but the quota",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 0, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "out", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 0, "value": "0", "unit": "%", "level": "out", "pressing": true, "back": "2027-01-01T12:14:00.000Z"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office"
+      }
+    },
+    {
+      "name": "signin",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 12, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "signin", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 12, "value": "12", "unit": "%", "level": "low", "pressing": true, "note": "需要重新登录"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "main"
+      }
+    },
+    {
+      "name": "held",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 81, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "held", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 81, "value": "81", "unit": "%", "level": "plain", "pressing": true, "note": "代理不可用"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office"
+      }
+    },
+    {
+      "name": "off",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 81, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "off", "back_at": null},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["main"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "main",
+        "standings": {
+          "office": {"left": 81, "value": "81", "unit": "%", "level": "plain", "pressing": false, "note": "已停用"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "main"
+      }
+    },
+    {
+      "name": "api",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [], "amount": "¥67.20", "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": null, "value": "¥67.20", "unit": "", "level": "plain", "pressing": false, "note": "余额"}
+        },
+        "next_reset": null
+      }
+    },
+    {
+      "name": "metered",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [], "amount": null, "used_today": 1240000, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": null, "value": "1.2", "unit": "M", "level": "plain", "pressing": false, "note": "今天用了"}
+        },
+        "next_reset": null
+      }
+    },
+    {
+      "name": "unknown",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": null, "value": "—", "unit": "", "level": "plain", "pressing": false, "note": "额度未知"}
+        },
+        "next_reset": null
+      }
+    },
+    {
+      "name": "empty",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [],
+        "in_use": [],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null
+      },
+      "says": {
+        "account": null,
+        "standings": {},
+        "next_reset": null
+      }
+    },
+    {
+      "name": "from a newer app: a state and fields nobody here knows",
+      "content": {
+        "v": 1,
+        "language": "zh-CN",
+        "at": "2027-01-01T10:00:00.000Z",
+        "low": 20,
+        "accounts": [
+          {"id": "office", "name": "公司", "vendor": "openai", "vendor_name": "ChatGPT", "color": "#007AFF", "color_dark": "#0A84FF", "use": "商城后端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 81, "resets_at": "2027-01-01T12:14:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 64, "resets_at": "2027-01-04T09:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "resting", "back_at": null, "mood": "good"},
+          {"id": "main", "name": "主力", "vendor": "claude", "vendor_name": "Claude", "color": "#AF52DE", "color_dark": "#BF5AF2", "use": "手机端", "quotas": [{"label": "5 小时", "title": "5 小时额度", "left": 93, "resets_at": "2027-01-01T13:21:00.000Z"}, {"label": "本周", "title": "本周额度", "left": 71, "resets_at": "2027-01-06T11:40:00.000Z"}], "amount": null, "used_today": null, "proxy": null, "state": "ok", "back_at": null}
+        ],
+        "in_use": ["office"],
+        "windows": [],
+        "tokens": null,
+        "pools": [],
+        "proxies": [],
+        "gateway": null,
+        "weather": "fine"
+      },
+      "says": {
+        "account": "office",
+        "standings": {
+          "office": {"left": 81, "value": "81", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"},
+          "main": {"left": 93, "value": "93", "unit": "%", "level": "plain", "pressing": false, "note": "5 小时额度"}
+        },
+        "next_reset": "office"
+      }
+    }
+  ]
+}

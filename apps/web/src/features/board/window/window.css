@@ -1,0 +1,10 @@
+/* The two small windows on the desktop are clear: what is seen of them are the cards. */
+.board-window,
+.board-window body {
+  background: none;
+}
+
+.board-window #board {
+  position: relative;
+  height: 100%;
+}
