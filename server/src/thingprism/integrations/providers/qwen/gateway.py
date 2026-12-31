@@ -15,7 +15,7 @@ from typing import Any
 from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.errors import FailureKind, UpstreamFailure
 from thingprism.integrations.llm.shapes import Protocol
-from thingprism.integrations.llm.upstream import Upstream
+from thingprism.integrations.llm.upstream import Kind, Upstream
 
 _WORDS: tuple[tuple[re.Pattern[str], FailureKind], ...] = (
     (re.compile(r"arrearage|overdue|FreeTierOnly|BudgetLimitExceeded", re.I), "quota_exhausted"),
@@ -55,6 +55,10 @@ class Qwen(Upstream):
 
     def converses(self, id: str) -> bool:
         return super().converses(id) and not re.search(r"-mt-|wan|paraformer|cosyvoice|-asr", id)
+
+    def makes(self, id: str) -> Kind | None:
+        """Pictures and speech have an interface of their own there, which is not OpenAI's."""
+        return "embeddings" if super().makes(id) == "embeddings" else None
 
 
 GATEWAY = Qwen()

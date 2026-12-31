@@ -15,12 +15,14 @@ from .errors import RequestError, UpstreamFailure
 from .exchange import Answer, MediaAnswer, Outcome, Target, count_tokens, send, send_endpoint
 from .forms import Part, field_of, read_form
 from .shapes import PROTOCOLS, Protocol
-from .upstream import Model, Upstream
+from .upstream import KINDS, Kind, Model, Upstream
 
 __all__ = [
+    "KINDS",
     "PROTOCOLS",
     "Answer",
     "InvalidBaseURL",
+    "Kind",
     "MediaAnswer",
     "Model",
     "Outcome",

@@ -4040,6 +4040,10 @@
     "params": [],
     "text": "这个编号已经有电脑在用"
   },
+  "vault_number_too_high": {
+    "params": [],
+    "text": "这次更新的编号高得不合理，没有收下"
+  },
   "vault_stranger": {
     "params": [],
     "text": "这台电脑已经不在同步里了"

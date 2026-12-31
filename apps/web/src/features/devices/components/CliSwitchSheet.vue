@@ -5,6 +5,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { usePools } from '@/features/pools/api'
+import { vendor } from '@/providers/registry'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import SelectField from '@/shared/ui/SelectField.vue'
@@ -42,6 +43,7 @@ const matchingAccounts = computed(() =>
     ? compatibleAccounts(props.provider, accounts.data.value ?? [], providerById.value)
     : [],
 )
+const note = computed(() => vendor(props.provider?.id).switchNote)
 const needsModel = computed(() => !!props.provider?.cli_switch_needs_model)
 const complete = computed(() => !!target.value && (!needsModel.value || !!model.value.trim()))
 
@@ -128,6 +130,7 @@ async function submit() {
         :placeholder="t('devices.cli.modelExample')"
         mono
       />
+      <p v-if="note" class="tp-sub">{{ t(note) }}</p>
     </template>
     <template #footer>
       <UiButton kind="primary" wide icon="swap" :loading="busy" :disabled="!complete" @click="submit">

@@ -9,7 +9,7 @@ methods with a default, do not change existing ones.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from thingprism.core.schemas import TokenCount
@@ -30,6 +30,23 @@ _NOT_FOR_TALKING = re.compile(
 )
 
 
+Kind = Literal["embeddings", "image", "speech", "transcription"]
+KINDS: tuple[Kind, ...] = ("embeddings", "image", "speech", "transcription")
+"""What a model makes that holds no conversation, in OpenRouter's words. For each there is an endpoint."""
+
+_KINDS: tuple[tuple[re.Pattern[str], Kind | None], ...] = (
+    (re.compile(r"rerank|moderation|realtime|video", re.I), None),
+    (re.compile(r"embed|\b(bge|gte|m3e|e5|voyage)-", re.I), "embeddings"),
+    (re.compile(r"whisper|transcri|sensevoice|[-_]asr\b", re.I), "transcription"),
+    (re.compile(r"[-_]tts|\btts|speech|cosyvoice", re.I), "speech"),
+    (
+        re.compile(r"image|imagen|dall-?e|\bflux|kolors|cogview|seedream|stable-diffusion|\bsd(xl|3)", re.I),
+        "image",
+    ),
+)
+"""By the name, which is all that most lists give. The first that fits."""
+
+
 @dataclass(frozen=True, slots=True)
 class Model:
     id: str
@@ -38,6 +55,8 @@ class Model:
     """The same model's name without the vendor's prefix, so that vendors can stand in for each other."""
     talks: bool = True
     """``False``: it is for speech, pictures, embeddings and the like."""
+    makes: Kind | None = None
+    """What it is for instead, as far as there is an endpoint for it."""
 
 
 class Upstream:
@@ -88,6 +107,10 @@ class Upstream:
         if beta := client.get("anthropic-beta"):
             out["anthropic-beta"] = beta
         return out
+
+    def endpoint(self, path: str) -> str:
+        """Where it has one of OpenAI's endpoints that hold no conversation (``/images/generations``)."""
+        return path
 
     # -------------------------------------------------------------- requests
 
@@ -166,23 +189,33 @@ class Upstream:
 
     def read_models(self, data: Any) -> list[Model]:
         """The models a list names, without those that do not hold conversations."""
-        return [Model(id, self.name_of(id)) for id, talks in self._listed(data) if talks]
+        return [Model(id, self.name_of(id)) for id, (talks, _) in self._listed(data) if talks]
 
     def read_others(self, data: Any) -> list[Model]:
         """The rest of the same list: nobody chooses them for a conversation, but the endpoints for speech,
         pictures and embeddings ask for them by name."""
-        return [Model(id, self.name_of(id), talks=False) for id, talks in self._listed(data) if not talks]
+        return [
+            Model(id, self.name_of(id), False, makes)
+            for id, (talks, makes) in self._listed(data)
+            if not talks
+        ]
 
-    def _listed(self, data: Any) -> list[tuple[str, bool]]:
-        """Every model of a list, and whether it holds conversations. Google's kind of list has another
-        name for everything, and says of each model what it can be asked."""
-        found: dict[str, bool] = {}
+    def _listed(self, data: Any) -> list[tuple[str, tuple[bool, Kind | None]]]:
+        """Every model of a list, whether it holds conversations, and what it makes if not. Google's kind of
+        list has another name for everything, and says of each model what it can be asked; OpenRouter's says
+        what comes out of it."""
+        found: dict[str, tuple[bool, Kind | None]] = {}
         listed = (data.get("data") or data.get("models")) if isinstance(data, dict) else data
         for item in items(listed):
-            if id := text(item.get("id")) or text(item.get("name")):
-                asked = item.get("supportedGenerationMethods")
-                can = not isinstance(asked, list) or "generateContent" in asked
-                found[id] = can and self.converses(id)
+            if not (id := text(item.get("id")) or text(item.get("name"))):
+                continue
+            made = mapping(item.get("architecture")).get("output_modalities")
+            if isinstance(made, list) and made:
+                found[id] = "text" in made, next((kind for kind in KINDS if kind in made), None)
+                continue
+            asked, makes = item.get("supportedGenerationMethods"), self.makes(id)
+            can = not isinstance(asked, list) or "generateContent" in asked
+            found[id] = can and makes is None and self.converses(id), makes
         return sorted(found.items())
 
     def name_of(self, id: str) -> str:
@@ -191,6 +224,13 @@ class Upstream:
     def converses(self, id: str) -> bool:
         """Lists also name models for speech, pictures, embeddings and the like."""
         return not _NOT_FOR_TALKING.search(id)
+
+    def makes(self, id: str) -> Kind | None:
+        """What a model is for that holds no conversation. Only what the service answers in the way of
+        OpenAI, which is how it is asked."""
+        if "chat" not in self.addresses:
+            return None
+        return next((kind for words, kind in _KINDS if words.search(id)), None)
 
 
 def with_version(base_url: str, protocol: Protocol) -> str:

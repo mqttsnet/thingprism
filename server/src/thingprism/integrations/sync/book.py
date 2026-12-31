@@ -70,7 +70,7 @@ class Record(BaseModel):
     kind: Kind
     by: uuid.UUID
     """The computer that made it."""
-    fields: dict[Name, Value] = Field(default_factory=dict, max_length=MAX_FIELDS)
+    fields: dict[Name, Value] = Field(default_factory=dict, max_length=MAX_FIELDS, repr=False)
 
     def get(self, name: str, default: Any = None) -> Any:
         found = self.fields.get(name)
