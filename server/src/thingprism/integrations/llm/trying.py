@@ -185,6 +185,8 @@ async def _ask_around(
             good[protocol] = await _ask_one(client, there, protocol, told)
         except UpstreamFailure as exc:
             failures.append(exc)
+            if exc.kind == "unauthorized" and formats:
+                continue  # each format sends the key in its own place
             if exc.kind in _ENDS_IT or exc.unreached or exc.about_model:
                 break
     if not good:
@@ -249,6 +251,9 @@ def _nothing(failures: list[UpstreamFailure], target: Target, names: Sequence[st
     model = target.vendor.name_of(target.model)
     if last.kind in _ENDS_IT or last.unreached or last.about_model:
         return _wrong(last, model, own_address)
+    refused = next((exc for exc in failures if exc.kind == "unauthorized"), None)
+    if refused is not None:
+        return _wrong(refused, model, own_address)
     unknown = next((exc for exc in failures if exc.kind == "model_not_found" and _names_it(exc)), None)
     if unknown is not None or (names and target.model not in names):
         near = difflib.get_close_matches(target.model, [n for n in names if n != target.model], 1, 0.75)

@@ -87,7 +87,12 @@ def check_key(
             if transport is not None
             else (addresses or AddressRule()).client(proxy=proxy.url if proxy else None, timeout=TIMEOUT)
         ) as client:
-            response = client.get(vendor.models_url(base_url), headers=vendor.models_headers(key))
+            url, (first, *others) = vendor.models_url(base_url), vendor.ways_to_list(key)
+            response = client.get(url, headers=first)
+            for headers in others:
+                if not _refused(vendor, response):
+                    break
+                response = client.get(url, headers=headers)
     except Exception as exc:
         return connection_failure(exc)
     if is_page(response.content) and response.status_code < 500:
@@ -97,6 +102,12 @@ def check_key(
     if response.status_code < 300:
         return None
     return vendor.failure(response.status_code, response.headers, response.content)
+
+
+def _refused(vendor: Upstream, response: httpx2.Response) -> bool:
+    if response.status_code < 300:
+        return False
+    return vendor.failure(response.status_code, response.headers, response.content).kind == "unauthorized"
 
 
 def _names_any(vendor: Upstream, response: httpx2.Response) -> bool:

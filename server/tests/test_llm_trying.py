@@ -61,8 +61,10 @@ def tried(
     model: str = "gpt-5.5",
     vendor: Upstream | None = None,
     base_url: str | None = "https://relay.test/v1",
+    key_in: str | None = None,
 ) -> tuple[Found, list[str], list[Outcome]]:
-    """What was found, what was asked, and what took tokens."""
+    """What was found, what was asked, and what took tokens. ``key_in``: the only header the service looks
+    into for the key."""
     asked: list[str] = []
     told: list[Outcome] = []
 
@@ -75,6 +77,8 @@ def tried(
         )
         asked.append(which)
         script = answers.get(which, refuses(404, "Not Found"))
+        if key_in and KEY not in request.headers.get(key_in, ""):
+            script = refuses(401, "Incorrect API key provided")
         if not isinstance(script, Script):
             script = script(json.loads(request.content))
         return FakeService([script]).handle(request)
@@ -94,6 +98,36 @@ def tried(
 
 def says(found: Found) -> tuple[str | None, str | None]:
     return found.problem.code if found.problem else None, found.fix
+
+
+@pytest.mark.parametrize(
+    ("speaks", "right", "key_in", "name"),
+    [
+        ("messages", "chat", "authorization", "OpenAI Chat"),
+        ("generate", "chat", "authorization", "OpenAI Chat"),
+        ("chat", "messages", "x-api-key", "Anthropic"),
+    ],
+)
+def test_a_good_key_is_not_blamed_for_the_wrong_format(
+    speaks: str, right: Protocol, key_in: str, name: str
+) -> None:
+    """A service that looks for the key in one place only refuses it in any other."""
+    turns = iter([calls(right), Script(chat_stream({"content": "done"}))])
+    answer: Callable[[dict[str, Any]], Script] = lambda _: next(turns) if right == "chat" else calls(right)  # noqa: E731
+    found, _, _ = tried({"models": LIST, right: answer}, speaks=speaks, key_in=key_in)
+    assert says(found) == ("try_other_format", "format") and found.works and found.format == right
+    assert found.problem and found.problem.params == {"right": name}
+    assert found.models, "and its list is read"
+
+
+@pytest.mark.parametrize("speaks", ["chat", "messages", "auto"])
+def test_a_key_that_is_refused_everywhere_is_what_is_wrong(speaks: str) -> None:
+    found, asked, told = tried({"models": LIST, "chat": calls("chat")}, speaks=speaks, key_in="x-nobody")
+    assert says(found) == ("try_key_refused", "key") and set(asked) == {"models"} and not told
+    # The same without a list: only the formats can tell.
+    without = {name: refuses(401) for name in ("chat", "messages", "responses", "generate")}
+    found, _, _ = tried(without, speaks=speaks)
+    assert says(found) == ("try_key_refused", "key")
 
 
 def test_a_key_that_works_uses_a_tool_and_goes_on() -> None:
@@ -127,7 +161,7 @@ def test_a_key_that_works_uses_a_tool_and_goes_on() -> None:
 def test_the_free_list_tells_most_of_it(script: Script, problem: str, fix: str | None) -> None:
     found, asked, told = tried({"models": script})
     assert says(found) == (problem, fix) and not found.works
-    assert asked == ["models"] and told == [], "nothing was spent"
+    assert set(asked) == {"models"} and told == [], "nothing was spent"
     assert KEY not in found.said and "Error" not in found.said, "only what the service itself said"
 
 
