@@ -2,10 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
 import { useSession } from '@/app/auth/session'
+import { useUpdates } from '@/app/updates/useUpdates'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import type { Tone } from '@/shared/ui/StatusDot.vue'
-
-import { useDevices } from './api'
 
 /** Servers this computer is connected to. Asked of the app on this computer, by its super administrator. */
 export type ConnectedServer = Schemas['ServerOut']
@@ -22,12 +21,12 @@ export const SERVER_TONES: Record<ConnectedServer['state'], Tone> = {
 export function useConnectedServers() {
   const session = useSession()
   const client = useQueryClient()
-  const { here } = useDevices()
+  const { status } = useUpdates()
   const query = useQuery({
     queryKey: ['connected-servers'],
     queryFn: () => unwrap(api.GET('/api/computer/servers')),
-    // A server in Docker is no computer of somebody's and would refuse.
-    enabled: computed(() => session.user?.platform_role === 'superadmin' && !!here.value && !here.value.container),
+    // A server in Docker is no computer of somebody's and would refuse. What it runs as is told to the same person.
+    enabled: computed(() => session.user?.platform_role === 'superadmin' && !!status.value && status.value.deployment !== 'docker'),
     retry: false,
     refetchInterval: (q) => (q.state.status === 'error' ? false : q.state.data?.some((s) => s.state === 'connecting') ? 2_000 : 20_000),
   })
