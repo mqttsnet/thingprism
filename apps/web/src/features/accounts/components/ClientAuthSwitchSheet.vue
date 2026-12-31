@@ -8,6 +8,7 @@ import { useLaunch } from '@/features/instances/useLaunch'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import { RowOf } from '@/shared/ui/row'
 import Sheet from '@/shared/ui/Sheet.vue'
 import StatusDot, { type Tone } from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -146,7 +147,7 @@ function addAuthorized() {
           <div class="copy">
             <div class="top">
               <b class="tp-strong tp-ellipsis">{{ entry.account.name }}</b>
-              <span v-if="entry.isDefault" class="tp-tag current">{{ t('accounts.clientAuth.currentBadge') }}</span>
+              <span v-if="entry.isDefault" class="tp-tag">{{ t('common.default') }}</span>
               <span v-if="entry.account.plan" class="tp-tag">{{ entry.account.plan }}</span>
             </div>
             <div class="meta tp-sub">
@@ -160,23 +161,24 @@ function addAuthorized() {
           </div>
         </div>
         <div class="ops">
-          <UiButton v-if="entry.needsLogin" size="s" kind="primary" icon="key" @click="reauthorize(entry)">
-            {{ t('accounts.signInAgain') }}
-          </UiButton>
-          <UiButton
-            v-else-if="!entry.isDefault && !entry.paused && rights.manages.value"
-            size="s"
-            kind="primary"
-            icon="swap"
-            :loading="busyId === entry.loginAccountId"
-            :disabled="!!busyId"
-            @click="activate(entry)"
-          >
-            {{ t('accounts.clientAuth.switchHere') }}
-          </UiButton>
-          <UiButton v-if="entry.ready" size="s" icon="play" :disabled="!!busyId" @click="launch(entry)">
-            {{ t('accounts.drawer.open') }}
-          </UiButton>
+          <RowOf :name="entry.account.name">
+            <UiButton v-if="entry.needsLogin" size="s" icon="key" @click="reauthorize(entry)">
+              {{ t('accounts.signInAgain') }}
+            </UiButton>
+            <UiButton
+              v-else-if="!entry.isDefault && !entry.paused && rights.manages.value"
+              size="s"
+              icon="swap"
+              :loading="busyId === entry.loginAccountId"
+              :disabled="!!busyId"
+              @click="activate(entry)"
+            >
+              {{ t('accounts.clientAuth.switchHere') }}
+            </UiButton>
+            <UiButton v-if="entry.ready" size="s" icon="play" :disabled="!!busyId" @click="launch(entry)">
+              {{ t('accounts.drawer.open') }}
+            </UiButton>
+          </RowOf>
         </div>
       </li>
     </ul>
@@ -250,12 +252,6 @@ li.muted {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.current {
-  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
-  color: var(--tp-secondary);
-  font-weight: 600;
 }
 
 .meta {

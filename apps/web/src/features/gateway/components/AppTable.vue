@@ -5,6 +5,7 @@ import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
@@ -79,13 +80,15 @@ const may = (app: GatewayApp) =>
         <td class="col-low tp-sub cell-nowrap">{{ app.last_used_at ? sinceText(app.last_used_at, now) : t('gateway.neverUsed') }}</td>
         <td class="cell-actions">
           <div v-if="editable" @click.stop>
-            <UiSwitch
-              :model-value="app.enabled ?? true"
-              :label="t('gateway.appEnabled', { name: app.name })"
-              @update:model-value="(enabled) => actions.changeApp(app, { enabled })"
-            />
-            <IconButton icon="sliders" :label="t('gateway.appSettings')" @click="emit('open', app)" />
-            <IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" />
+            <RowOf :name="app.name">
+              <UiSwitch
+                :model-value="app.enabled ?? true"
+                :label="t('gateway.appEnabled', { name: app.name })"
+                @update:model-value="(enabled) => actions.changeApp(app, { enabled })"
+              />
+              <IconButton icon="sliders" :label="t('gateway.appSettings')" @click="emit('open', app)" />
+              <IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" />
+            </RowOf>
           </div>
         </td>
       </tr>

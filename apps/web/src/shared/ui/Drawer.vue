@@ -7,6 +7,7 @@ import { useOverlay } from './overlays'
 import { usePresence } from './usePresence'
 import { useSwipeAway } from './useSwipeAway'
 import { useVisit } from './useVisit'
+import { provideRow } from './row'
 
 /**
  * Details of a row, beside the list and without dimming it: another row can be clicked while it is
@@ -27,6 +28,8 @@ function close() {
 useOverlay(open, close)
 useVisit(panel, computed(() => open.value && mounted.value), () => props.title)
 const swipe = useSwipeAway(panel, close)
+// Whatever row it was opened from: what is in here is not about that row.
+provideRow(null)
 </script>
 
 <template>

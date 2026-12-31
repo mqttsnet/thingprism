@@ -6,6 +6,7 @@ import { t } from '@/shared/i18n/text'
 import { daysLeft, expiryText } from '@/shared/lib/time'
 import HistoryBars from '@/shared/ui/HistoryBars.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -17,8 +18,8 @@ import { useProxyActions } from '../useProxyActions'
 import ExitCell from './ExitCell.vue'
 import QualityCell from './QualityCell.vue'
 
-/** Card grid for proxies: exit location, IP purity, latency history, assigned accounts and quick checks. */
-defineProps<{
+/** The same proxies as cards. The box to select one lies under its dot and shows itself when it is wanted. */
+const props = defineProps<{
   proxies: readonly Proxy[]
   now: Date
   current: string | null
@@ -33,6 +34,9 @@ const { vendorIcon } = useVendors()
 const actions = useProxyActions()
 const SHOWN = 5
 const SOON_DAYS = 7
+
+/** The table has every date; a card tells only what is near. */
+const expiresSoon = (proxy: Proxy) => (daysLeft(proxy.expires_on, props.now) ?? Infinity) <= SOON_DAYS
 
 const checkingIds = ref<ReadonlySet<string>>(new Set())
 
@@ -56,7 +60,7 @@ async function checkOne(proxy: Proxy) {
 </script>
 
 <template>
-  <ul class="cards">
+  <ul class="cards" :class="{ picking: selected.size }">
     <li
       v-for="proxy in proxies"
       :key="proxy.id"
@@ -66,6 +70,7 @@ async function checkOne(proxy: Proxy) {
       @click="emit('open', proxy.id)"
     >
       <div class="head">
+        <StatusDot :tone="PROXY_TONES[proxy.state]" />
         <label v-if="editable" class="pick" @click.stop>
           <input
             type="checkbox"
@@ -75,25 +80,18 @@ async function checkOne(proxy: Proxy) {
             @change="toggle(proxy.id)"
           />
         </label>
-        <StatusDot :tone="PROXY_TONES[proxy.state]" />
-        <div class="title-block">
+        <button type="button" class="open title-block" @click.stop="emit('open', proxy.id)">
           <span class="name-row">
             <b class="tp-strong tp-ellipsis">{{ proxy.name }}</b>
             <span v-if="proxy.id === defaultProxyId" class="tp-tag">{{ t('proxies.defaultTag') }}</span>
           </span>
           <span class="tp-sub tp-ellipsis addr">{{ addressText(proxy) }}</span>
-        </div>
+        </button>
       </div>
 
-      <div class="metrics">
-        <div class="metric">
-          <span class="tp-sub label">{{ t('proxies.column.exit') }}</span>
-          <ExitCell :proxy="proxy" />
-        </div>
-        <div class="metric">
-          <span class="tp-sub label">{{ t('proxies.column.quality') }}</span>
-          <QualityCell :proxy="proxy" />
-        </div>
+      <div class="facts">
+        <ExitCell :proxy="proxy" />
+        <QualityCell v-if="proxy.quality?.score != null" :proxy="proxy" />
       </div>
 
       <div class="latency-row">
@@ -104,13 +102,7 @@ async function checkOne(proxy: Proxy) {
         </span>
         <HistoryBars :values="proxy.history" />
         <span class="tp-spacer" />
-        <span
-          v-if="proxy.expires_on"
-          class="tp-sub expiry"
-          :class="{ 'tp-warn': (daysLeft(proxy.expires_on, now) ?? Infinity) <= SOON_DAYS }"
-        >
-          {{ expiryText(daysLeft(proxy.expires_on, now)!) }}
-        </span>
+        <span v-if="expiresSoon(proxy)" class="tp-warn expiry">{{ expiryText(daysLeft(proxy.expires_on, now)!) }}</span>
       </div>
 
       <div class="foot" @click.stop>
@@ -128,9 +120,11 @@ async function checkOne(proxy: Proxy) {
           <span v-else-if="proxy.accounts === 0" class="tp-sub">{{ t('proxies.idle') }}</span>
         </span>
         <div v-if="editable" class="actions">
-          <UiButton v-if="proxy.state === 'changed'" size="s" @click="actions.acceptExit(proxy)">{{ t('proxies.accept') }}</UiButton>
-          <IconButton v-else icon="radar" :label="t('proxies.checkOne')" :loading="checkingIds.has(proxy.id)" @click="checkOne(proxy)" />
-          <IconButton icon="users" :label="t('proxies.assign')" @click="emit('assign', proxy)" />
+          <RowOf :name="proxy.name">
+            <UiButton v-if="proxy.state === 'changed'" size="s" @click="actions.acceptExit(proxy)">{{ t('proxies.accept') }}</UiButton>
+            <IconButton v-else icon="refresh" :label="t('proxies.checkOne')" :loading="checkingIds.has(proxy.id)" @click="checkOne(proxy)" />
+            <IconButton icon="users" :label="t('proxies.assign')" @click="emit('assign', proxy)" />
+          </RowOf>
         </div>
       </div>
     </li>
@@ -175,15 +169,34 @@ async function checkOne(proxy: Proxy) {
 }
 
 .head {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 13px;
 }
 
+/* Over the dot, which it takes the place of. */
 .pick {
-  display: inline-flex;
-  flex: none;
+  position: absolute;
+  inset: 0 auto 0 -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  background: var(--tp-surface);
+  opacity: 0;
   cursor: pointer;
+  transition: opacity 0.14s;
+}
+
+.card:hover .pick,
+.pick:focus-within,
+.picking .pick {
+  opacity: 1;
+}
+
+/* The whole card opens it; this is the way in for the keyboard. */
+.open {
+  text-align: left;
 }
 
 .title-block {
@@ -204,23 +217,11 @@ async function checkOne(proxy: Proxy) {
   font-size: 12px;
 }
 
-.metrics {
+.facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
-}
-
-.metric {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.label {
-  font-size: 11.5px;
 }
 
 .latency-row {
@@ -245,8 +246,6 @@ async function checkOne(proxy: Proxy) {
   justify-content: space-between;
   gap: 8px;
   margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
 }
 
 .users {
@@ -260,5 +259,14 @@ async function checkOne(proxy: Proxy) {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* A finger has nothing to hover with. */
+@media (hover: none) {
+  .pick {
+    position: static;
+    order: 1;
+    opacity: 1;
+  }
 }
 </style>

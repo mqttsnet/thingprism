@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
+import { provideRow } from './row'
 
 /** One setting: what it is at the left, its control at the right. */
-defineProps<{ title: string; description?: string; icon?: string; dense?: boolean }>()
+const props = defineProps<{ title: string; description?: string; icon?: string; dense?: boolean }>()
+provideRow(() => props.title)
 </script>
 
 <template>

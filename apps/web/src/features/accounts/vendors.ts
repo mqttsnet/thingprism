@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { vendor as vendorExtras } from '@/providers/registry'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
-import { hasText, t } from '@/shared/i18n/text'
+import { hasText, i18n, locale, t } from '@/shared/i18n/text'
 import { hasIcon } from '@/shared/icons/sprite'
 import { remember, rememberById } from '@/shared/lib/remember'
 
@@ -66,6 +66,14 @@ export function vendorName(vendor: Pick<VendorInfo, 'id' | 'name'>): string {
   return hasText(key) ? t(key) : vendor.name
 }
 
+/** The providers with their names in the interface language, so that no page has to think of it. */
+const inWords = remember((providers: readonly Provider[] | undefined, language: string): readonly Provider[] =>
+  (providers ?? []).map((p) => {
+    const key = `providerNames.${p.id}`
+    return i18n.global.te(key, language) ? { ...p, name: i18n.global.t(key, {}, { locale: language }) } : p
+  }),
+)
+
 /** Every row asks for these; they change only with the lists they come from. */
 const grouped = remember((vendors: readonly Schemas['VendorOut'][] | undefined, providers: readonly Provider[] | undefined, canChat: boolean) =>
   groupVendors(vendors ?? [], providers ?? [], canChat),
@@ -100,13 +108,14 @@ export function useVendors() {
     queryFn: async () => (await unwrap(api.GET('/api/workspaces/{workspace_id}/providers', { params: inWorkspace(workspaceId.value) }))).map((p) => ownVendor(p, p.id)),
     staleTime: Infinity,
   })
-  const list = computed(() => grouped(vendors.data.value, providers.data.value, canChat))
+  const named = computed(() => inWords(providers.data.value, locale.value))
+  const list = computed(() => grouped(vendors.data.value, named.value, canChat))
   const byId = computed(() => vendorsById(list.value))
-  const providerById = computed(() => providersById(providers.data.value))
+  const providerById = computed(() => providersById(named.value))
   return {
     vendors: list,
     vendorById: byId,
-    providers: computed(() => providers.data.value ?? []),
+    providers: named,
     providerById,
     /** A provider's name, or its id while the list is loading. */
     providerName: (id: string | null | undefined) => (id ? (providerById.value.get(id)?.name ?? id) : ''),

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed } from 'vue'
 
 import { useSession } from '@/app/auth/session'
+import { useUpdates } from '@/app/updates/useUpdates'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import type { Tone } from '@/shared/ui/StatusDot.vue'
 
@@ -20,11 +21,12 @@ export const SERVER_TONES: Record<ConnectedServer['state'], Tone> = {
 export function useConnectedServers() {
   const session = useSession()
   const client = useQueryClient()
+  const { status } = useUpdates()
   const query = useQuery({
     queryKey: ['connected-servers'],
     queryFn: () => unwrap(api.GET('/api/computer/servers')),
-    enabled: computed(() => session.user?.platform_role === 'superadmin'),
-    // A server in Docker is no computer of somebody's and refuses; that is no fault worth telling.
+    // A server in Docker is no computer of somebody's and would refuse. What it runs as is told to the same person.
+    enabled: computed(() => session.user?.platform_role === 'superadmin' && !!status.value && status.value.deployment !== 'docker'),
     retry: false,
     refetchInterval: (q) => (q.state.status === 'error' ? false : q.state.data?.some((s) => s.state === 'connecting') ? 2_000 : 20_000),
   })

@@ -79,7 +79,7 @@ test('with a second step: an authenticator, and a recovery code once', async ({ 
   const me = await signInQuietly(page, user)
   await open(page, me, 'settings/security')
   const card = page.getByTestId('mfa-card')
-  await card.getByRole('button', { name: '开启', exact: true }).click()
+  await card.getByRole('button', { name: /^开启/ }).click()
   const box = dialog(page)
   await box.getByLabel('当前密码').fill(user.password)
   await box.getByRole('button', { name: '继续' }).click()

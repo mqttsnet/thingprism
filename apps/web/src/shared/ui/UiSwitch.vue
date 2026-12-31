@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useRowName } from './row'
+
 /** On or off, at once. `label` names it when the words beside it are not its label. */
 defineProps<{ label: string; disabled?: boolean }>()
 const model = defineModel<boolean>({ required: true })
+const { named } = useRowName()
 </script>
 
 <template>
@@ -10,7 +13,7 @@ const model = defineModel<boolean>({ required: true })
     class="switch"
     role="switch"
     :aria-checked="model"
-    :aria-label="label"
+    :aria-label="named(label)"
     :disabled="disabled"
     @click.stop="model = !model"
   />

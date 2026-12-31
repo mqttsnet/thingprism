@@ -20,6 +20,7 @@ import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -168,20 +169,22 @@ function signInAgain() {
       <span v-else :class="active ? ['active', member.state] : 'tp-sub'">{{ state }}</span>
     </span>
     <span v-if="editable" class="buttons">
-      <IconButton
-        v-if="pool.use === 'gateway' && probeModelName && member.state === 'skipped' && !signedOut"
-        icon="radar"
-        :loading="probing"
-        :label="t('pools.action.probe')"
-        @click="probeMember"
-      />
-      <IconButton
-        icon="pin"
-        :label="t(pinned ? 'pools.unpin' : 'pools.pin')"
-        :pressed="pinned"
-        @click="actions.pin(pool, pinned ? null : member.account_id, account?.name ?? '')"
-      />
-      <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account?.name ?? '' })" />
+      <RowOf :name="account?.name ?? ''">
+        <IconButton
+          v-if="pool.use === 'gateway' && probeModelName && member.state === 'skipped' && !signedOut"
+          icon="radar"
+          :loading="probing"
+          :label="t('pools.action.probe')"
+          @click="probeMember"
+        />
+        <IconButton
+          icon="pin"
+          :label="t(pinned ? 'pools.unpin' : 'pools.pin')"
+          :pressed="pinned"
+          @click="actions.pin(pool, pinned ? null : member.account_id, account?.name ?? '')"
+        />
+        <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account?.name ?? '' })" />
+      </RowOf>
     </span>
   </div>
 </template>

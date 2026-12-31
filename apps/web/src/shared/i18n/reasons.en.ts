@@ -616,7 +616,7 @@ export const REASONS_EN: Record<string, string> = {
   proxy_auth: 'The proxy did not accept the user name and password',
   proxy_back: 'Proxy “{name}” works again',
   proxy_check_silent: 'The computer that checks did not answer',
-  proxy_down: 'Proxy “{name}” cannot connect',
+  proxy_down: 'Proxy “{name}” is down',
   proxy_exit_moved: 'The exit of proxy “{name}” moved from {before} to {after}. Confirm it before it is used again',
   proxy_in_use: '{count} accounts still use this proxy. Choose another exit for them first',
   proxy_is_default: 'New accounts use this proxy by default. Choose another default first, then delete it',

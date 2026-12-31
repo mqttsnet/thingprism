@@ -8,6 +8,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -77,7 +78,7 @@ function details() {
         <span class="tp-ellipsis">{{ window.name }}</span>
         <span class="tp-sub">{{ t(`windows.state.${window.state}`) }}</span>
       </span>
-      <UiButton v-if="window.mine" size="s" icon="swap" @click="change(window.id)">{{ t('windows.switch') }}</UiButton>
+      <RowOf :name="window.name"><UiButton v-if="window.mine" size="s" icon="swap" @click="change(window.id)">{{ t('windows.switch') }}</UiButton></RowOf>
     </div>
     <UiButton kind="link" @click="details">{{ t('windows.accountDetails') }}</UiButton>
   </div>

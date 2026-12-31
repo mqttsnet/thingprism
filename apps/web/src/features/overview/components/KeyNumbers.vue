@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 
 import { usePreferences } from '@/app/preferences'
 import { useWorkspaceId } from '@/shared/api/workspace'
@@ -22,6 +23,7 @@ const props = defineProps<{
   samples: readonly number[]
   usable: number
   accounts: number
+  attention: number
   cooling: number
   poolRemaining: number | null
   poolCount: number
@@ -36,9 +38,14 @@ const page = (name: string) => ({ name, params: { workspaceId: workspaceId.value
 const curve = computed(() => curvePath(props.samples, 76, 24, SAMPLES))
 const against = computed(() => props.compared && t(`overview.compared.${props.compared.kind}`, { value: props.compared.value }))
 
+const usableNote = computed(() => {
+  if (props.attention) return t('overview.alertAccounts', { count: props.attention })
+  return props.cooling ? t('overview.metrics.cooling', { count: props.cooling }) : undefined
+})
+
 interface MetricCell {
   id: DashboardMetricId
-  to?: ReturnType<typeof page>
+  to?: RouteLocationRaw
   value: string
   suffix?: string
   label: string
@@ -69,12 +76,13 @@ const byId = computed<Record<DashboardMetricId, MetricCell>>(() => ({
   },
   usable: {
     id: 'usable',
-    to: page('accounts'),
+    // Whoever presses it wants to see those that need something.
+    to: { ...page('accounts'), query: props.attention ? { show: 'attention' } : undefined },
     value: String(props.usable),
     suffix: `/ ${props.accounts}`,
     label: t('overview.usable'),
-    note: props.cooling > 0 ? t('overview.metrics.cooling', { count: props.cooling }) : undefined,
-    warn: props.cooling > 0 || props.usable < props.accounts,
+    note: usableNote.value,
+    warn: true,
   },
   pools: {
     id: 'pools',
@@ -115,7 +123,7 @@ const gridClass = computed(() => (cells.value.length === 4 ? 'quad' : 'auto'))
         <small v-if="cell.suffix">{{ cell.suffix }}</small>
         <svg v-if="cell.spark" viewBox="0 0 76 24" aria-hidden="true"><path :d="curve" /></svg>
       </b>
-      <span class="tp-sub caption tp-ellipsis">
+      <span class="tp-sub caption tp-ellipsis" :title="[cell.label, cell.note].filter(Boolean).join(' · ')">
         <span>{{ cell.label }}</span>
         <template v-if="cell.note">
           <span> · </span>
@@ -207,6 +215,14 @@ path {
 @media (max-width: 760px) {
   .quad {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .cell {
+    justify-content: flex-start;
+  }
+
+  .caption {
+    white-space: normal;
   }
 }
 </style>

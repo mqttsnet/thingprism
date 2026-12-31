@@ -3,22 +3,40 @@ import { usePools } from '@/features/pools/api'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
+import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
-import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import type { GatewayApp } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
 
-/** Card grid for connected gateway apps: key status, scope/pool, usage meter, guardrails and quick pause. */
-defineProps<{ apps: readonly GatewayApp[]; now: Date; editable: boolean }>()
+/** The connected apps as cards: what each uses, how much of it this month, and whether it may. */
+const props = defineProps<{ apps: readonly GatewayApp[]; now: Date; editable: boolean }>()
 const emit = defineEmits<{ open: [app: GatewayApp] }>()
 const pools = usePools()
 const actions = useGatewayActions()
 
 const HIGH = 85
+/** Whose keys it uses, and only the limits it has. */
+const limits = (app: GatewayApp) =>
+  [
+    app.pool_id ? (pools.byId.value.get(app.pool_id)?.name ?? '…') : t('gateway.everyKey'),
+    app.models && t('gateway.someModels'),
+    app.mcp && 'MCP',
+    app.rpm_limit && t('gateway.rpmBadge', { limit: app.rpm_limit }),
+    app.daily_token_limit && t('gateway.todayUsed', { used: formatTokens(app.used_tokens_today ?? 0), limit: formatTokens(app.daily_token_limit) }),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+function noteOf(app: GatewayApp) {
+  if (app.expired) return t('gateway.appExpired')
+  if (!app.enabled) return t('gateway.appPaused')
+  if (app.expires_at) return t('gateway.expiresOn', { date: app.expires_at.slice(0, 10) })
+  return app.last_used_at ? sinceText(app.last_used_at, props.now) : t('gateway.neverUsed')
+}
 const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.used_tokens / app.monthly_token_limit) * 100) : 0)
 </script>
 
@@ -34,15 +52,10 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
     >
       <div class="head">
         <Tile :icon="app.icon" />
-        <div class="title-block">
+        <component :is="editable ? 'button' : 'div'" class="open title-block" @click.stop="editable && emit('open', app)">
           <b class="tp-strong tp-ellipsis">{{ app.name }}</b>
-          <span class="tp-sub tp-ellipsis sub">
-            {{ app.key_hint }}
-            <template v-if="app.expired"> · <span class="tp-warn">{{ t('gateway.appExpired') }}</span></template>
-            <template v-else-if="!app.enabled"> · {{ t('gateway.appPaused') }}</template>
-            <template v-else-if="app.expires_at"> · {{ t('gateway.expiresOn', { date: app.expires_at.slice(0, 10) }) }}</template>
-          </span>
-        </div>
+          <span class="tp-sub tp-ellipsis">{{ app.key_hint }}</span>
+        </component>
         <div v-if="editable" @click.stop>
           <UiSwitch
             :model-value="app.enabled ?? true"
@@ -52,38 +65,29 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
         </div>
       </div>
 
-      <div class="chips">
-        <span class="chip">{{ t(app.models ? 'gateway.someModels' : 'gateway.allModels') }}</span>
-        <span v-if="app.mcp" class="chip">MCP</span>
-        <span v-if="app.rpm_limit" class="chip tp-number">{{ t('gateway.rpmBadge', { limit: app.rpm_limit }) }}</span>
-        <span v-if="app.pool_gone" class="chip chip-warn">{{ t('gateway.poolGone') }}</span>
-        <span v-else class="chip">{{ app.pool_id ? (pools.byId.value.get(app.pool_id)?.name ?? '…') : t('gateway.everyKey') }}</span>
+      <div class="uses tp-sub">
+        <Icon :name="app.pool_id ? 'pool' : 'key'" :size="14" />
+        <span v-if="app.pool_gone" class="tp-warn">{{ t('gateway.poolGone') }}</span>
+        <span v-else class="tp-ellipsis">{{ limits(app) }}</span>
       </div>
 
-      <div class="usage-box">
-        <div class="usage-row">
-          <span class="tp-sub">{{ t('gateway.column.month') }}</span>
-          <span class="tp-number usage-val">
-            {{ formatTokens(app.used_tokens) }} / {{ app.monthly_token_limit ? formatTokens(app.monthly_token_limit) : t('gateway.noLimit') }}
+      <div class="foot">
+        <div class="month">
+          <span class="tp-number">
+            <b>{{ formatTokens(app.used_tokens) }}</b>
+            <span class="tp-sub">{{ app.monthly_token_limit ? t('gateway.ofMonth', { limit: formatTokens(app.monthly_token_limit) }) : t('gateway.thisMonth') }}</span>
           </span>
+          <Meter
+            v-if="app.monthly_token_limit"
+            :value="used(app)"
+            :label="t('gateway.column.month')"
+            :height="4"
+            :color="used(app) > HIGH ? 'var(--tp-warning-fill)' : undefined"
+          />
         </div>
-        <Meter
-          v-if="app.monthly_token_limit"
-          :value="used(app)"
-          :label="t('gateway.column.month')"
-          :height="5"
-          :color="used(app) > HIGH ? 'var(--tp-warning-fill)' : undefined"
-        />
-        <div v-if="app.daily_token_limit" class="tp-sub tp-number daily">
-          {{ t('gateway.todayUsed', { used: formatTokens(app.used_tokens_today ?? 0), limit: formatTokens(app.daily_token_limit) }) }}
-        </div>
-      </div>
-
-      <div class="foot" @click.stop>
-        <span class="tp-sub last-used">{{ app.last_used_at ? sinceText(app.last_used_at, now) : t('gateway.neverUsed') }}</span>
-        <div v-if="editable" class="actions">
-          <UiButton size="s" icon="sliders" @click="emit('open', app)">{{ t('gateway.appSettings') }}</UiButton>
-          <IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" />
+        <span v-if="noteOf(app)" class="tp-sub" :class="{ 'tp-warn': app.expired }">{{ noteOf(app) }}</span>
+        <div v-if="editable" @click.stop>
+          <RowOf :name="app.name"><IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" /></RowOf>
         </div>
       </div>
     </li>
@@ -108,7 +112,7 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
   background: var(--tp-surface);
   transition: border-color 0.16s;
   content-visibility: auto;
-  contain-intrinsic-size: auto 210px;
+  contain-intrinsic-size: auto 150px;
 }
 
 .card.clickable {
@@ -123,10 +127,16 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
   background: color-mix(in srgb, var(--tp-surface) 92%, var(--tp-soft));
 }
 
-.head {
+.head,
+.foot {
   display: flex;
   align-items: center;
   gap: 11px;
+}
+
+/* The whole card opens it; this is the way in for the keyboard. */
+.open {
+  text-align: left;
 }
 
 .title-block {
@@ -136,72 +146,24 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
   gap: 2px;
 }
 
-.sub {
-  font-size: 12px;
-}
-
-.chips {
+.uses {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--tp-radius-s);
-  background: var(--tp-soft);
-  color: var(--tp-text-muted);
-  font-size: 12px;
-}
-
-.chip-warn {
-  background: color-mix(in srgb, var(--tp-warning) 14%, transparent);
-  color: var(--tp-warning);
-}
-
-.usage-box {
+.month {
   display: grid;
-  gap: 6px;
-  padding: 9px 11px;
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
 }
 
-.usage-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
+b {
+  font-weight: 600;
 }
 
-.usage-val {
-  font-weight: 550;
-}
-
-.daily {
-  font-size: 12px;
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
-}
-
-.last-used {
-  font-size: 12px;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.month .tp-sub {
+  margin-left: 6px;
 }
 </style>
