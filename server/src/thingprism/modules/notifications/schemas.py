@@ -80,9 +80,23 @@ FOLLOWS = {Category.ALL_USED_UP: Category.QUOTA_LOW}
 """These have no choice of their own: whoever wants to hear that a quota runs low wants to hear that
 nothing is left."""
 
-FOR_ADMINS = frozenset({Category.PROXY_PROBLEM, Category.MEMBER_JOINED})
-"""Categories only admins and owners get. Everything else can concern every member: they have accounts,
-pools and windows of their own."""
+LOOKED_AFTER: dict[Category, str] = {
+    Category.QUOTA_LOW: "accounts.manage",
+    Category.QUOTA_BACK: "accounts.manage",
+    Category.SIGN_IN_NEEDED: "accounts.manage",
+    Category.WAITING: "pools.manage",
+    Category.ACCOUNT_SWITCHED: "pools.manage",
+    Category.ALL_USED_UP: "pools.manage",
+    Category.PROXY_PROBLEM: "proxies.manage",
+    Category.MEMBER_LIMIT: "team.manage",
+    Category.MEMBER_JOINED: "workspace.members",
+}
+"""Who hears of what belongs to the workspace and not to one person: whoever has this right in it, whatever
+their role is called."""
+
+ONLY_WITH_THE_RIGHT = frozenset({Category.PROXY_PROBLEM, Category.MEMBER_JOINED})
+"""Categories nobody else ever gets. All the others can concern every member: they have accounts, pools and
+windows of their own."""
 
 FOR_OWNERS = frozenset({Category.ACCOUNTS_EXPORTED})
 

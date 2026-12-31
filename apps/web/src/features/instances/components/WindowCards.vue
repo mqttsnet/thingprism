@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
@@ -10,7 +12,6 @@ import Icon from '@/shared/ui/Icon.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
 import type { Instance } from '../api'
-import { isLive } from '../state'
 import BindingButton from './BindingButton.vue'
 import WindowButtons from './WindowButtons.vue'
 import WindowState from './WindowState.vue'
@@ -22,6 +23,10 @@ const { providerName, providerIcon } = useVendors()
 const devices = useDevices()
 const accounts = useAccounts()
 const proxies = useProxies()
+
+/** With one computer it goes without saying. */
+const several = computed(() => (devices.data.value?.length ?? 0) > 1)
+const computerOf = (window: Instance) => (window.device_id ? devices.byId.value.get(window.device_id)?.name : undefined)
 
 function cutOf(window: Instance): 'down' | 'changed' | undefined {
   const account = window.active_account_id ?? window.account_id
@@ -39,47 +44,41 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
       class="card"
       :class="{
         clickable: editable && window.mine,
-        live: isLive(window),
         warn: window.state === 'failed' || window.state === 'waiting' || !!cutOf(window),
       }"
       @click="editable && window.mine && emit('edit', window)"
     >
       <div class="head">
         <Tile :icon="providerIcon(window.provider)" />
-        <div class="title-block">
+        <component :is="editable && window.mine ? 'button' : 'div'" class="open title-block" @click.stop="editable && window.mine && emit('edit', window)">
           <b class="tp-strong tp-ellipsis">{{ window.theirs ? t('terminal.theirs') : window.name }}</b>
-          <span class="tp-sub tp-ellipsis sub">
+          <span class="tp-sub tp-ellipsis">
             {{ providerName(window.provider) }} · {{ t(`windows.mode.${window.open_mode}`) }}
             <template v-if="window.space === 'original'"> · {{ t('windows.originalShort') }}</template>
           </span>
-        </div>
-        <div class="state-slot">
-          <WindowState :window="window" :now="now" :cut="cutOf(window)" />
-        </div>
+        </component>
       </div>
 
-      <div class="binding" @click.stop>
-        <span class="tp-sub label">{{ t('windows.column.binding') }}</span>
-        <span v-if="window.theirs" class="tp-sub">{{ t('windows.theirAccount') }}</span>
-        <BindingButton v-else :window="window" :editable="editable && window.mine" />
-      </div>
+      <span v-if="window.theirs" class="tp-sub">{{ t('windows.theirAccount') }}</span>
+      <BindingButton v-else :window="window" :editable="editable && window.mine" class="binding" />
 
-      <div class="meta">
-        <span class="meta-item tp-sub" :title="window.working_dir">
+      <div class="meta tp-sub">
+        <span class="meta-item" :title="window.working_dir">
           <Icon name="folder" :size="14" />
           <span v-if="window.temporary" class="tp-ellipsis">
             {{ window.temporary_until ? t('windows.temporary.until', { when: untilText(window.temporary_until, now) }) : t('windows.temporary.name') }}
           </span>
           <code v-else class="tp-ellipsis">{{ shortPath(window.working_dir) }}</code>
         </span>
-        <span v-if="window.device_id && devices.byId.value.get(window.device_id)" class="meta-item tp-sub">
+        <span v-if="several && computerOf(window)" class="meta-item">
           <Icon name="pc" :size="14" />
-          <span class="tp-ellipsis">{{ devices.byId.value.get(window.device_id)?.name }}</span>
+          <span class="tp-ellipsis" :title="computerOf(window)">{{ computerOf(window) }}</span>
         </span>
       </div>
 
-      <div v-if="editable && window.mine" class="foot" @click.stop>
-        <WindowButtons :window="window" />
+      <div class="foot">
+        <div class="how"><WindowState :window="window" :now="now" :cut="cutOf(window)" /></div>
+        <WindowButtons v-if="editable && window.mine" :window="window" />
       </div>
     </li>
   </ul>
@@ -116,10 +115,6 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
   border-color: var(--tp-text-faint);
 }
 
-.card.live {
-  border-color: color-mix(in srgb, var(--tp-success) 38%, var(--tp-border));
-}
-
 .card.warn {
   border-color: color-mix(in srgb, var(--tp-warning) 48%, var(--tp-border));
 }
@@ -130,6 +125,11 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
   gap: 11px;
 }
 
+/* The whole card opens it; this is the way in for the keyboard. */
+.open {
+  text-align: left;
+}
+
 .title-block {
   display: grid;
   flex: 1;
@@ -137,34 +137,14 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
   gap: 2px;
 }
 
-.sub {
-  font-size: 12px;
-}
-
-.state-slot {
-  flex: none;
-}
-
 .binding {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 11px;
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
-}
-
-.label {
-  flex: none;
-  font-size: 12px;
+  max-width: none;
 }
 
 .meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 14px;
 }
 
 .meta-item {
@@ -172,8 +152,12 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 100%;
-  font-size: 12.5px;
+}
+
+/* The name of the computer is short; the folder gives way. */
+.meta-item + .meta-item {
+  flex: none;
+  max-width: 45%;
 }
 
 .meta-item code {
@@ -183,10 +167,13 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
 .foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
+  min-height: 38px;
   margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
+}
+
+.how {
+  flex: 1;
+  min-width: 0;
 }
 </style>

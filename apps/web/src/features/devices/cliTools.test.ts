@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/features/accounts/api'
 import type { Provider } from '@/features/accounts/vendors'
 
-import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, splitCliTools } from './cliTools'
+import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, endedSince, splitCliTools, type ToolPackage } from './cliTools'
 
 const makeProvider = (fields: Partial<Provider>): Provider =>
   ({
@@ -26,6 +26,7 @@ const makeProvider = (fields: Partial<Provider>): Provider =>
     cli_upgrade: {},
     homepage: '',
     cli_switch_protocols: [],
+    cli_switch_needs_model: false,
     gateway_protocols: [],
     ...fields,
   }) as Provider
@@ -119,5 +120,13 @@ describe('local CLI tool matching and partitioning', () => {
       installCmd: 'npm install -g two',
       homepage: 'https://example.com/two',
     })
+  })
+
+  it('says once how an installation ended', () => {
+    const at = (provider: string, state: ToolPackage['state']): ToolPackage => ({ provider, state, action: 'install', output: '', started_at: '2026-12-31T00:00:00Z' })
+    const before = [at('a', 'running'), at('b', 'running'), at('c', 'failed')]
+    const now = [at('a', 'done'), at('b', 'running'), at('c', 'failed'), at('d', 'done')]
+    expect(endedSince(before, now).map((p) => p.provider)).toEqual(['a'])
+    expect(endedSince(now, now)).toEqual([])
   })
 })

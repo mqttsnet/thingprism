@@ -6,9 +6,11 @@ import { t } from '@/shared/i18n/text'
 import { download } from '@/shared/lib/download'
 import { parsePinned, pinnedFirst } from '@/shared/lib/pinned'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
+import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { FEW } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -16,9 +18,9 @@ import { useAccountApi, useAccounts } from '../api'
 import AccountCards from '../components/AccountCards.vue'
 import AccountDrawer from '../components/AccountDrawer.vue'
 import AccountFilters from '../components/AccountFilters.vue'
+import AccountMenu from '../components/AccountMenu.vue'
 import AccountTable from '../components/AccountTable.vue'
 import BatchBar from '../components/BatchBar.vue'
-import ClientAuthBar from '../components/ClientAuthBar.vue'
 import HealthCheckSheet from '../components/HealthCheckSheet.vue'
 import ImportSheet from '../components/ImportSheet.vue'
 import { matchesFilter, NO_FILTER, sortAccounts, type AccountFilter } from '../filters'
@@ -39,7 +41,10 @@ const { vendorLabel, providerName } = useVendors()
 const actions = useAccountActions()
 const signIn = useSignInFlow()
 
-const filter = ref<AccountFilter>({ ...NO_FILTER })
+/** 总览 leads to those that need somebody. */
+const show = useQueryParam<'attention'>('show')
+const filter = ref<AccountFilter>({ ...NO_FILTER, status: show.value === 'attention' ? 'attention' : '' })
+show.value = null
 const selected = ref<ReadonlySet<string>>(new Set())
 const current = useQueryParam('id')
 const importing = ref(false)
@@ -63,17 +68,22 @@ const shown = computed(() =>
 /** Only what is still there and on the page: a hidden row must not be changed unseen. */
 const chosen = computed(() => shown.value.filter((a) => selected.value.has(a.id)))
 
-function toggleSelectAll() {
-  if (chosen.value.length === shown.value.length) selected.value = new Set()
-  else selected.value = new Set(shown.value.map((a) => a.id))
-}
-
 const refreshing = ref(false)
 async function refresh() {
   refreshing.value = true
   await actions.refresh(list.value)
   refreshing.value = false
 }
+
+const more = computed<MenuAction[]>(() => [
+  {
+    key: 'health',
+    icon: 'warn',
+    label: health.value.findings.length ? t('accounts.healthIssues', { count: health.value.findings.length }) : t('accounts.healthCheck'),
+    run: () => (checkingHealth.value = true),
+  },
+  ...(manages.value ? [{ key: 'export', icon: 'up2', label: t('accounts.export'), run: () => download(api.exportUrl()) }] : []),
+])
 
 const toggle = (id: string) => (current.value = current.value === id ? null : id)
 </script>
@@ -87,11 +97,8 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       @click="preferences.hideEmails = !preferences.hideEmails"
     />
     <IconButton v-if="uses && list.length" icon="refresh" :label="t('accounts.refresh')" :loading="refreshing" @click="refresh" />
-    <UiButton v-if="list.length && health.findings.length" icon="warn" @click="checkingHealth = true">
-      {{ t('accounts.healthIssues', { count: health.findings.length }) }}
-    </UiButton>
-    <IconButton v-else-if="list.length" icon="check" :label="t('accounts.healthCheck')" @click="checkingHealth = true" />
-    <IconButton v-if="manages && list.length" icon="up2" :label="t('accounts.export')" @click="download(api.exportUrl())" />
+    <AccountMenu v-if="list.length" v-model="filter" :accounts="list" :context="context" />
+    <ActionMenu v-if="list.length" :actions="more" />
     <UiButton v-if="manages" icon="down2" @click="importing = true">{{ t('accounts.import') }}</UiButton>
     <UiButton v-if="uses" kind="primary" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('accounts.add') }}</UiButton>
   </PageHead>
@@ -104,15 +111,7 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
       </div>
     </EmptyState>
     <template v-else>
-      <ClientAuthBar :accounts="list" />
-      <AccountFilters
-        v-model="filter"
-        :accounts="list"
-        :context="context"
-        :shown-count="shown.length"
-        :selected-count="chosen.length"
-        @toggle-all="toggleSelectAll"
-      />
+      <AccountFilters v-if="list.length > FEW || filter.status === 'attention'" v-model="filter" :accounts="list" :context="context" />
       <EmptyState v-if="shown.length === 0" :title="t('accounts.noMatch')">
         <UiButton kind="link" @click="filter = { ...NO_FILTER }">{{ t('accounts.clearFilters') }}</UiButton>
       </EmptyState>
@@ -128,7 +127,7 @@ const toggle = (id: string) => (current.value = current.value === id ? null : id
           @open="toggle"
         />
       </div>
-      <BatchBar v-if="chosen.length" :accounts="chosen" @clear="selected = new Set()" />
+      <BatchBar v-if="chosen.length" :accounts="chosen" :total="shown.length" @all="selected = new Set(shown.map((a) => a.id))" @clear="selected = new Set()" />
     </template>
   </AsyncState>
 

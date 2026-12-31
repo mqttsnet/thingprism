@@ -95,7 +95,8 @@ class GatewayCatalog(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     models: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
-    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``."""
+    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``; with ``"for": "other"``
+    when it is not for conversations."""
     fetched_at: Mapped[datetime | None]
     error_code: Mapped[str | None] = mapped_column(String(48))
     """Why the last question for the list got no answer; the list before it stays."""
@@ -132,20 +133,3 @@ class GatewayRequest(Base):
     client_ip: Mapped[str | None] = mapped_column(String(64), default=None)
     client_scope: Mapped[str | None] = mapped_column(String(16), default=None)
     """``local``, ``lan`` or ``remote``."""
-
-
-class GatewayInFlight(Base):
-    """Active gateway requests mirrored across replicas for shared concurrency limits and remote stops."""
-
-    __tablename__ = "gateway_in_flight"
-
-    request_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    app_id: Mapped[uuid.UUID] = mapped_column(index=True)
-    user_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
-    account_id: Mapped[uuid.UUID | None] = mapped_column(index=True, default=None)
-    replica_id: Mapped[str] = mapped_column(String(64), index=True)
-    started_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
-    stop_reason: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)

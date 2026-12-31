@@ -118,6 +118,9 @@ class Agent:
                     awake.want(str(self.welcome.device_id), work.keep_awake)
                 for command in work.commands:
                     self._take(command)
+                for number in work.not_understood:
+                    why = reason("command_unknown")
+                    self.outbox.answer(CommandResult(id=number, ok=False, reason=why))
             except LinkError as exc:
                 log.log(logging.ERROR if exc.lasting else logging.INFO, "%s: %s", self.name, exc)
                 self.welcome = None

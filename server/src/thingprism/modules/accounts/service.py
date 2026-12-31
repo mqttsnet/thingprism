@@ -78,7 +78,6 @@ from .state import (
     cool_down,
     failed,
     in_use,
-    probeable_api_cooldowns,
     proxy_problems,
     resting_models,
     set_status,
@@ -87,7 +86,6 @@ from .state import (
     status,
     succeeded,
     touch,
-    touch_cooldown_probe,
 )
 from .state import (
     wake as wake_cooldown,
@@ -109,7 +107,6 @@ __all__ = [
     "keep_otp",
     "left",
     "otp_secret",
-    "probeable_api_cooldowns",
     "read_soon",
     "record_quota",
     "resting_models",
@@ -122,7 +119,6 @@ __all__ = [
     "succeeded",
     "tool_spec",
     "touch",
-    "touch_cooldown_probe",
     "usable",
 ]
 
@@ -873,11 +869,22 @@ def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: s
     sign_ins.page_state(session, account_id, signed_in, plan)
 
 
+def hold(session: Session, *account_ids: uuid.UUID | None) -> bool:
+    """Before something begins with these logins on a computer: none of them goes until that is written down.
+    Whoever removes one waits, so the computer hears first what to do with it, and then to delete it. The
+    other way round it would work with a sign-in that nobody has any more. ``False``: somebody was faster.
+
+    The computer is held before (``devices.hold``), and what hangs on the logins is changed after."""
+    wanted = {each for each in account_ids if each is not None}
+    rows = select(Account.id).where(Account.id.in_(wanted)).order_by(Account.id)
+    return len(session.scalars(rows.with_for_update(read=True, key_share=True)).all()) == len(wanted)
+
+
 def remove(session: Session, row: Account) -> None:
     """Delete one login, here and on its computer."""
     if row.device_id is not None:
         devices.hold(session, row.device_id)
-    if hold_row(session, Account, row.id) is None:
+    if hold_row(session, Account, row.id, to_delete=True) is None:
         return  # somebody else was faster
     for handler in _removed:
         handler(session, row)
@@ -913,6 +920,19 @@ def _audit(
         details={"provider": row.provider, **(details or {})},
         private_to=row.owner_id,
     )
+
+
+@workspace.on_member_going
+def _hold_theirs(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    rows = session.execute(
+        select(Account.id, Account.device_id)
+        .where(Account.workspace_id == workspace_id, Account.owner_id == user_id)
+        .order_by(Account.id)
+    ).all()
+    for device_id in sorted({row.device_id for row in rows if row.device_id is not None}):
+        devices.hold(session, device_id)
+    for row in rows:
+        hold_row(session, Account, row.id, to_delete=True)
 
 
 @workspace.on_member_removed
@@ -1049,6 +1069,7 @@ class _DeviceAccounts:
         protocols: tuple[str, ...],
         tool_name: str,
     ) -> tuple[str, str, str, str]:
+        require_manage(ctx)  # it writes the key where whoever has the computer can read it
         row = get(session, ctx, account_id)
         if row.kind != ProviderKind.API:
             raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))

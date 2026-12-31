@@ -82,11 +82,12 @@ watch(() => route.fullPath, () => (searching.value = false))
   padding: 8px 14px;
   border-radius: var(--tp-radius);
   background: var(--tp-surface);
-  box-shadow: var(--tp-pop-shadow);
   translate: -50% -200%;
 }
 
+/* Its shadow comes with it: from above the edge it would lie on the window like a stain. */
 .skip:focus {
+  box-shadow: var(--tp-pop-shadow);
   translate: -50% 0;
 }
 

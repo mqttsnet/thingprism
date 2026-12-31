@@ -6,6 +6,7 @@ import { t } from '@/shared/i18n/text'
 import { daysLeft, expiryText } from '@/shared/lib/time'
 import HistoryBars from '@/shared/ui/HistoryBars.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -126,9 +127,11 @@ async function checkOne(proxy: Proxy) {
         </td>
         <td class="cell-actions">
           <div v-if="editable" @click.stop>
-            <UiButton v-if="proxy.state === 'changed'" size="s" @click="actions.acceptExit(proxy)">{{ t('proxies.accept') }}</UiButton>
-            <IconButton v-else icon="radar" :label="t('proxies.checkOne')" :loading="checkingIds.has(proxy.id)" @click="checkOne(proxy)" />
-            <IconButton icon="users" :label="t('proxies.assign')" @click="emit('assign', proxy)" />
+            <RowOf :name="proxy.name">
+              <UiButton v-if="proxy.state === 'changed'" size="s" @click="actions.acceptExit(proxy)">{{ t('proxies.accept') }}</UiButton>
+              <IconButton v-else icon="refresh" :label="t('proxies.checkOne')" :loading="checkingIds.has(proxy.id)" @click="checkOne(proxy)" />
+              <IconButton icon="users" :label="t('proxies.assign')" @click="emit('assign', proxy)" />
+            </RowOf>
           </div>
         </td>
       </tr>

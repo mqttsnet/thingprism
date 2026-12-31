@@ -121,8 +121,8 @@ def show(session: Session, settings: Settings) -> BackupsOut:
 
 
 def _by_command(settings: Settings) -> list[str]:
-    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. The page cannot
-    do it on PostgreSQL: the server would have to take its own tables away while it runs."""
+    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. For
+    PostgreSQL, whose server may not be able to restart itself, and for one that does not start any more."""
     if settings.is_sqlite:
         return []
     restore = "thingprism restore --replace {file}"

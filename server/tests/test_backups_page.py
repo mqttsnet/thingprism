@@ -38,7 +38,8 @@ from .conftest import OWNER, SECRET_KEY, add_member, login_as
 
 PASSWORD = "correct horse"
 ONLY_SQLITE = pytest.mark.skipif(
-    bool(os.environ.get("THINGPRISM_TEST_DATABASE_URL")), reason="the page restores SQLite only"
+    bool(os.environ.get("THINGPRISM_TEST_DATABASE_URL")),
+    reason="its files are SQLite's; PostgreSQL is in test_backups_postgresql.py",
 )
 
 

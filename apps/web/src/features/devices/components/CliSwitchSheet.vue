@@ -36,9 +36,14 @@ const busy = ref(false)
 
 const canGateway = computed(() => !!workspace.value?.features.includes('gateway') && allowed('gateway.connect'))
 const gatewayPools = computed(() => (canGateway.value ? (pools.data.value ?? []).filter((p) => p.use === 'gateway') : []))
+/** A key written to a computer can be read there, so only who may change the keys chooses one; the others use the gateway. */
 const matchingAccounts = computed(() =>
-  props.provider ? compatibleAccounts(props.provider, accounts.data.value ?? [], providerById.value) : [],
+  props.provider && allowed('accounts.manage')
+    ? compatibleAccounts(props.provider, accounts.data.value ?? [], providerById.value)
+    : [],
 )
+const needsModel = computed(() => !!props.provider?.cli_switch_needs_model)
+const complete = computed(() => !!target.value && (!needsModel.value || !!model.value.trim()))
 
 const options = computed(() => {
   const list: { value: string; label: string; hint?: string }[] = []
@@ -77,7 +82,7 @@ watch(
 )
 
 async function submit() {
-  if (!props.provider || !target.value || busy.value) return
+  if (!props.provider || !complete.value || busy.value) return
   busy.value = true
   try {
     const cleanModel = model.value.trim() || null
@@ -118,14 +123,14 @@ async function submit() {
       <SelectField v-model="target" :label="t('devices.cli.targetLabel')" :options="options" />
       <TextField
         v-model="model"
-        :label="t('devices.cli.modelOptional')"
-        :hint="t('devices.cli.modelHint')"
+        :label="t(needsModel ? 'devices.cli.model' : 'devices.cli.modelOptional')"
+        :hint="needsModel ? undefined : t('devices.cli.modelHint')"
         :placeholder="t('devices.cli.modelExample')"
         mono
       />
     </template>
     <template #footer>
-      <UiButton kind="primary" wide icon="swap" :loading="busy" :disabled="!target" @click="submit">
+      <UiButton kind="primary" wide icon="swap" :loading="busy" :disabled="!complete" @click="submit">
         {{ t('devices.cli.applyNow') }}
       </UiButton>
     </template>

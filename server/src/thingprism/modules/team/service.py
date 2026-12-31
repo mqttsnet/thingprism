@@ -31,7 +31,7 @@ from thingprism.modules.sharing.schemas import SeatPlanIn, SeatPlanOut, SeatPlan
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.schemas import UsageSettingsIO
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, LeftToDo, MemberOut, Role
+from thingprism.modules.workspace.schemas import LeftToDo, MemberOut
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .schemas import (
@@ -203,7 +203,7 @@ def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
     person = _member(session, ctx, data.user_id)
     ref = ShareRef(kind=data.kind, target_id=data.target_id)
     if data.shared:
-        name = _check(session, ctx.workspace_id, person.role, ref)
+        name = _check(session, ctx.workspace_id, _works(session, ctx.workspace_id, person.user_id), ref)
         done = sharing.give(session, ctx.workspace_id, person.user_id, ref, by=ctx.user.id)
         _needed_again(session, person.user_id, ref)
     else:
@@ -214,9 +214,14 @@ def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
         _audit(session, ctx, "team.shared" if data.shared else "team.unshared", person, details)
 
 
-def _check(session: Session, workspace_id: uuid.UUID, role: Role, ref: ShareRef) -> str:
+def _works(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Whether what is given to them would be of any use: a viewer opens and connects nothing."""
+    return bool(workspace.held_by(session, workspace_id, user_id) & {"instances.use", "gateway.connect"})
+
+
+def _check(session: Session, workspace_id: uuid.UUID, works: bool, ref: ShareRef) -> str:
     """The name of the thing. Raises when it is not there or cannot be given to this person."""
-    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER]:
+    if not works:
         raise Conflict("只读成员不能使用账号，先把角色改成「成员」", code="share_viewer")
     if ref.kind == "toolkit":
         return ""
@@ -329,11 +334,11 @@ def _joined(
 ) -> None:
     """Give what the invitation promised. What is gone meanwhile, or all taken, is left out: whoever
     invited them sees in the list what they have."""
-    role = workspace.member_ids(session, workspace_id)[user_id]
+    works = _works(session, workspace_id, user_id)
     for ref in promised:
         try:
             with session.begin_nested():
-                _check(session, workspace_id, role, ref)
+                _check(session, workspace_id, works, ref)
                 sharing.give(session, workspace_id, user_id, ref, by=inviter_id)
         except AppError as exc:
             log.info("a promised share was not given: %s", exc.code)
@@ -544,7 +549,7 @@ def change_group_share(
 ) -> None:
     row = sharing.get_group(session, ctx.workspace_id, group_id)
     ref = ShareRef(kind=data.kind, target_id=data.target_id)
-    name = _check(session, ctx.workspace_id, Role.MEMBER, ref) if data.shared else ""
+    name = _check(session, ctx.workspace_id, True, ref) if data.shared else ""
     changed = sharing.set_group_share(
         session, ctx.workspace_id, row.id, ref, shared=data.shared, by=ctx.user.id
     )

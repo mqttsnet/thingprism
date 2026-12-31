@@ -168,7 +168,7 @@ def sign_in_server() -> Iterator[SignInServer]:
         "revocation_endpoint": f"{state.base}/revoke",
         "code_challenge_methods_supported": ["S256"],
     }
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         yield state
     finally:

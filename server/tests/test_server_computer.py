@@ -22,12 +22,12 @@ from thingprism.core.errors import Forbidden
 from thingprism.core.schemas import TokenCount
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.devices import service as devices
-from thingprism.modules.devices import tools
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.instances.schemas import InstanceCreate
 from thingprism.modules.toolkit import asking
+from thingprism.modules.toolkit import service as toolkit
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.schemas import UsageReport
 from thingprism.modules.workspace.models import Membership
@@ -131,7 +131,7 @@ def test_no_route_leads_there(everybody: Everybody, monkeypatch: pytest.MonkeyPa
     computer where they can and hold a command wherever text goes. A route that is added is asked as well."""
     for ask in (devices.ask, asking.ask):  # nobody answers here
         monkeypatch.setitem(ask.__kwdefaults__, "seconds", 0.01)  # type: ignore[attr-defined]
-    monkeypatch.setattr(tools, "PACKAGE_SECONDS", 0.01)
+    monkeypatch.setattr(toolkit, "ANSWERS_AT_ONCE", 0.01)
     for role, client in everybody.clients.items():
         assert _walk(everybody, client, everybody.ids[role]) == {}, role
     with everybody.hub.session() as session:

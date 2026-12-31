@@ -3,13 +3,14 @@
 The answer has a window for five hours, one for seven days and two for the month (everything together, and
 Kimi Code alone), each with the part that was used. Whatever is not recognised is unknown, never zero.
 
-It is asked only when a person wants to know (``call.asked``): the page that described this way has been
-taken offline, so it is not documented any more. Kimi Code notes nothing about its quota down by itself, so
-in between the last reading stays, with its age.
+It is asked only when a person wants to know (``call.asked``), and at most once in five minutes for an
+account: the page that described this way has been taken offline, so it is not documented any more. Kimi Code
+notes nothing about its quota down by itself, so in between the last reading stays, with its age.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal
 
 from thingprism.core.reasons import register_reasons
@@ -18,19 +19,33 @@ from ..base import QuotaReading, QuotaWindow, ToolCall, ToolFailed
 from ..reasons import reason
 from .local_server import LocalServer
 
-register_reasons({"quota_when_asked": "{tool} 的额度只在你点「刷新」的时候读取"})
+register_reasons(
+    {
+        "quota_when_asked": "{tool} 的额度只在你点「刷新」的时候读取",
+        "quota_asked_lately": "{tool} 的额度最多 5 分钟读一次，过一会儿再点「刷新」",
+    }
+)
 
 SOURCE = "kimi_local_server"
+ASKED_EVERY = timedelta(minutes=5)
 PATH = "/api/v1/oauth/usage"
 SHORT: tuple[tuple[str, Literal["five_hour", "week"]], ...] = (("limit5h", "five_hour"), ("limit7d", "week"))
 
 
 class KimiQuota:
+    def __init__(self) -> None:
+        self._asked: dict[Path, datetime] = {}
+
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
         if not call.asked:
             return QuotaReading(
                 source=SOURCE, observed_at=now, error=reason("quota_when_asked", tool="Kimi Code")
             )
+        before = self._asked.get(call.homes.used)
+        if before is not None and now - before < ASKED_EVERY:
+            why = reason("quota_asked_lately", tool="Kimi Code")
+            return QuotaReading(source=SOURCE, observed_at=now, error=why)
+        self._asked[call.homes.used] = now
         try:
             with LocalServer(call) as server:
                 answer = server.get(PATH)

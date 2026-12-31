@@ -21,7 +21,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.pools import service as pools
 from thingprism.modules.usage import service as usage
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Feature, Role
+from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .callers import Caller, Refused
@@ -80,7 +80,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         models=tuple(row.models) if row.models is not None else None,
         mcp=row.mcp,
         user_id=row.created_by,
-        by_admin=_is_admin(session, row.workspace_id, row.created_by),
+        by_admin=_has_all(session, row.workspace_id, row.created_by),
         rpm_limit=row.rpm_limit,
         client_ip=origin_ip,
         client_scope=origin_scope,
@@ -91,9 +91,9 @@ def pool_gone(row: GatewayApp) -> bool:
     return row.pool_id is None and not row.every_key
 
 
-def _is_admin(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None) -> bool:
-    role = workspace.role_of(session, workspace_id, user_id) if user_id is not None else None
-    return role is not None and ROLE_RANK[role] >= ROLE_RANK[Role.ADMIN]
+def _has_all(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID | None) -> bool:
+    """Whether every application is this person's business, as ``manages`` says of whoever is asking."""
+    return user_id is not None and "gateway.manage" in workspace.held_by(session, workspace_id, user_id)
 
 
 def check_place(session: Session, workspace_id: uuid.UUID, client_ip: str | None) -> None:
@@ -121,9 +121,9 @@ def _from_inside(scope: str, client_ip: str | None) -> bool:
 
 
 def _may_use(session: Session, caller: Caller, user_id: uuid.UUID) -> bool:
-    """Every key is for admins: who was one and is a member now has only what was given to them."""
+    """Every key is for who manages the gateway: who did once has only what was given to them now."""
     if caller.pool_id is None:
-        return _is_admin(session, caller.workspace_id, user_id)
+        return _has_all(session, caller.workspace_id, user_id)
     return pools.open_to(session, caller.workspace_id, user_id, caller.pool_id)
 
 
@@ -266,9 +266,7 @@ def update(
     _audit(session, ctx, "gateway.app_updated", row, fields=sorted(sent))
     session.flush()
     if was_enabled and not row.enabled:
-        REQUESTS.stop_after_commit(
-            session, lambda c: c.app_id == app_id, reason("gateway_app_paused"), app_id=app_id
-        )
+        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_app_paused"))
     return out(row)
 
 
@@ -308,9 +306,7 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
         row.revoked_at = utcnow()
         _audit(session, ctx, "gateway.app_deleted", row)
         session.flush()
-        REQUESTS.stop_after_commit(
-            session, lambda c: c.app_id == app_id, reason("gateway_stopped"), app_id=app_id
-        )
+        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_stopped"))
         TELLING.forget(row.id)
         gone = ActivitySource(
             id=row.id,
@@ -321,7 +317,7 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
             pool_id=row.pool_id,
             state="gone",
         )
-        by_admin = _is_admin(session, row.workspace_id, row.created_by)
+        by_admin = _has_all(session, row.workspace_id, row.created_by)
         for permission, user_id in who_hears(row.created_by, by_admin):
             live.tell(
                 session, row.workspace_id, SourceEvent(source=gone), permission=permission, user_id=user_id
@@ -347,8 +343,6 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
         session,
         lambda c: (c.workspace_id, c.user_id) == (workspace_id, user_id),
         reason("gateway_member_removed"),
-        user_id=user_id,
-        workspace_id=workspace_id,
     )
 
 
@@ -356,9 +350,7 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
 def _person_disabled(session: Session, user_id: uuid.UUID) -> None:
     """Their applications are refused from now on (``authenticate``) and are as before when the person is
     let in again. What is being answered at this moment ends."""
-    REQUESTS.stop_after_commit(
-        session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"), user_id=user_id
-    )
+    REQUESTS.stop_after_commit(session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"))
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

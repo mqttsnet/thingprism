@@ -110,7 +110,7 @@ def test_one_at_an_address_is_looked_at_by_the_server_and_only_where_it_may(
     """An admin needs no computer of their own for it. No computer is asked: nobody looks around in Ben's
     network, or in the server's unless that is allowed."""
     site = HTTPServer(("127.0.0.1", 0), _Site)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
+    threading.Thread(target=site.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     monkeypatch.setattr(_Site, "asked", [])
     _person(hub, "ann@example.com", "admin")
     body = {"kind": "mcp", "text": f"http://127.0.0.1:{site.server_port}/mcp"}

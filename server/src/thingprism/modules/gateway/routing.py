@@ -8,7 +8,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -18,7 +18,7 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.errors import AppError
 from thingprism.core.reasons import reason as any_reason
 from thingprism.core.schemas import Reason
-from thingprism.integrations.llm import Protocol, Target
+from thingprism.integrations.llm import Target
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.modules.accounts import service as accounts
@@ -45,6 +45,8 @@ class Route:
     proxy: ProxyEndpoint | None = field(default=None, repr=False)
     listed: bool = True
     """``False``: nobody knows whether this account has the model."""
+    at_once: int | None = None
+    """How many requests its pool gives it at the same time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,11 +57,11 @@ class Wanted:
     model: str
     """Behind the alias."""
     conversation: str
+    talks: bool = True
+    """``False``: for speech, a picture or embeddings, which other models are for."""
 
 
-def settle(
-    session: Session, caller: Caller, protocol: Protocol, body: Mapping[str, Any], session_hint: str
-) -> Wanted:
+def settle(session: Session, caller: Caller, body: Mapping[str, Any], session_hint: str) -> Wanted:
     """Raises ``Refused`` when the application may not use this model."""
     asked = body.get("model")
     if not isinstance(asked, str) or not asked:
@@ -103,12 +105,14 @@ def next_route(
 ) -> Route:
     """Raises ``Refused`` when nobody is left, with the reason that says most."""
     everyone = catalog.offers(session, caller.workspace_id)
+    at_once: dict[uuid.UUID, int | None] = {}
     if caller.pool_id is not None:  # that others have this model is not said, and not hinted at
-        members = {m.account_id for m in pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])}
-        everyone = [o for o in everyone if o.account_id in members]
+        members = pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])
+        at_once = {m.account_id: m.max_concurrency for m in members}
+        everyone = [o for o in everyone if o.account_id in at_once]
         if not everyone:
             raise Refused(any_reason("pool_empty"), 503)
-    offers = [o for o in everyone if o.model(wanted.model) is not None]
+    offers = [o for o in everyone if o.model(wanted.model, talks=wanted.talks) is not None]
     if not everyone:
         raise Refused(reason("gateway_no_accounts"), 503)
     if not offers:
@@ -124,7 +128,8 @@ def next_route(
             if found is None:
                 break
             try:
-                return _route(session, box, caller, wanted, found)
+                route = _route(session, box, caller, wanted, found)
+                return replace(route, at_once=at_once.get(found.account_id))
             except AppError as exc:  # its key or its proxy cannot be used: that is no reason to give up
                 why = Reason(code=exc.code, text=exc.message, params=exc.params)
                 skipped.add(found.account_id)
@@ -172,7 +177,7 @@ def _first(
 def _choose(session: Session, caller: Caller, wanted: Wanted, offers: list[Offer], now: datetime) -> Found:
     by_id = {offer.account_id: offer for offer in offers}
     if caller.pool_id is not None:
-        busy = REQUESTS.busy_accounts(caller.workspace_id, session=session)
+        busy = REQUESTS.busy_accounts(caller.workspace_id)
         choice = pools.pick(
             session,
             caller.workspace_id,
@@ -219,7 +224,7 @@ def _route(session: Session, box: SecretBox, caller: Caller, wanted: Wanted, off
     proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
     target = Target(
         vendor=provider.gateway.configured(row.options or {}),
-        model=offer.model(wanted.model) or wanted.model,
+        model=offer.model(wanted.model, talks=wanted.talks) or wanted.model,
         key=accounts.secret(session, box, row.id),
         base_url=row.base_url,
     )

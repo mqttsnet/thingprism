@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.modules.identity.schemas import PlatformRole
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import NotificationPreference
@@ -17,9 +18,10 @@ from .schemas import (
     BY_MAIL,
     CATEGORY_LABELS,
     FOLLOWS,
-    FOR_ADMINS,
     FOR_OWNERS,
     FOR_SUPERADMINS,
+    LOOKED_AFTER,
+    ONLY_WITH_THE_RIGHT,
     Category,
     CategoryPreference,
     NotificationPreferences,
@@ -65,8 +67,8 @@ def _offered(ctx: WorkspaceContext) -> list[Category]:
     hidden = set(FOLLOWS)
     if ctx.user.platform_role != PlatformRole.SUPERADMIN:
         hidden |= FOR_SUPERADMINS
-    if ROLE_RANK[ctx.role] < ROLE_RANK[Role.ADMIN]:
-        hidden |= FOR_ADMINS
+    held = workspace.permissions_of(ctx)
+    hidden |= {category for category in ONLY_WITH_THE_RIGHT if LOOKED_AFTER[category] not in held}
     if ctx.role != Role.OWNER:
         hidden |= FOR_OWNERS
     return [c for c in CATEGORY_LABELS if c not in hidden]

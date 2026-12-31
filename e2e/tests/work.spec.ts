@@ -15,10 +15,10 @@ test('a window: created, started with its account, switched and stopped', async 
 
   const main = page.locator('main')
   await expect(main).toContainText('商城后端')
-  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '停止（商城后端）' })).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => started().length, { timeout: 30_000 }).toBe(1)
   expect(started()[0]!.env.CODEX_HOME, 'the window has a directory of its own').toContain('/.thingprism/')
 
-  await page.getByRole('button', { name: '停止', exact: true }).click()
-  await expect(page.getByRole('button', { name: '启动', exact: true })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: '停止（商城后端）' }).click()
+  await expect(page.getByRole('button', { name: '启动（商城后端）' })).toBeVisible({ timeout: 30_000 })
 })

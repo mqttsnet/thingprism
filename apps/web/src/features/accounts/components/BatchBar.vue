@@ -12,8 +12,8 @@ import { useAccountActions } from '../useAccountActions'
 import { useAccountRights } from '../useAccountRights'
 
 /** What to do with all selected accounts; it stands at the foot of the list while there are any. */
-const props = defineProps<{ accounts: readonly Account[] }>()
-const emit = defineEmits<{ clear: [] }>()
+const props = defineProps<{ accounts: readonly Account[]; /** How many could be selected. */ total: number }>()
+const emit = defineEmits<{ clear: []; all: [] }>()
 const actions = useAccountActions()
 const transfer = useTransferFlow()
 const { allowed } = useWorkspace()
@@ -54,6 +54,9 @@ function remove() {
 <template>
   <div class="batch tp-selection-toolbar" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
     <b>{{ t('accounts.selected', { count: accounts.length }) }}</b>
+    <button v-if="accounts.length < total" type="button" :title="t('accounts.selectAll')" @click="emit('all')">
+      <Icon name="check" :size="16" /><span>{{ t('accounts.selectAll') }}</span>
+    </button>
     <button v-for="button in buttons" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
       <Icon :name="button.icon" :size="16" /><span>{{ t(button.label) }}</span>
     </button>

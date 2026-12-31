@@ -11,18 +11,17 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import AuthLayout from './AuthLayout.vue'
 import AuthNote from './AuthNote.vue'
 import { useSession, type SetupForm } from './session'
+import { setupToken } from './setupToken'
 
 /** 初始化: the first person, who is the super administrator, and the first workspace. */
 const session = useSession()
 const router = useRouter()
 
-// The desktop app opens /setup#setup_token=… so local users never have to look the token up.
-// A fragment is never sent to the server; drop it from the address bar once read.
-const tokenFromHash = new URLSearchParams(window.location.hash.slice(1)).get('setup_token') ?? ''
-if (tokenFromHash) window.history.replaceState(window.history.state, '', window.location.pathname)
+/** The desktop app brought it along; then nobody has to type it. */
+const brought = setupToken()
 
 const form = reactive({
-  setup_token: tokenFromHash,
+  setup_token: brought,
   email: '',
   display_name: '',
   password: '',
@@ -51,7 +50,7 @@ async function submit() {
 <template>
   <AuthLayout :title="t('setup.title')" :subtitle="t('setup.hint')" :width="480">
     <form @submit.prevent="submit">
-      <template v-if="!tokenFromHash">
+      <template v-if="!brought">
         <TextField v-model="form.setup_token" name="setup_token" :label="t('setup.token')" mono />
         <p class="tp-sub hint">{{ t('setup.tokenHint') }}</p>
         <code class="tp-sub">docker compose exec thingprism cat /data/setup-token</code>

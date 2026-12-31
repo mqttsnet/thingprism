@@ -34,8 +34,8 @@
 ---
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" alt="概要画面：どのツールがどのアカウントを使っているか、各クォータの残量が一目で分かります。画像はデモデータです。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-en-dark.png">
+  <img src="docs/images/overview-en-light.png" alt="概要画面：どのツールがどのアカウントを使っているか、各クォータの残量が一目で分かります。画像はデモデータです。">
 </picture>
 
 <sub>概要画面：どのツールがどのアカウントを使っているか、各クォータの残量が一目で分かります。画像はデモデータです。</sub>

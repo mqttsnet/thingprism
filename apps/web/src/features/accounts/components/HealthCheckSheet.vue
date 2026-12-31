@@ -6,6 +6,7 @@ import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { expiryText } from '@/shared/lib/time'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import { RowOf } from '@/shared/ui/row'
 import Sheet from '@/shared/ui/Sheet.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -130,13 +131,15 @@ function actionLabel(kind: HealthFinding['kind']): string {
             {{ t(`accounts.health.kind.${finding.kind}`) }} · {{ detailOf(finding) }}
           </span>
         </div>
-        <UiButton
-          v-if="rights.mayChange(finding.account) || finding.kind === 'low' || finding.kind === 'proxy'"
-          size="s"
-          @click="fix(finding)"
-        >
-          {{ actionLabel(finding.kind) }}
-        </UiButton>
+        <RowOf :name="finding.account.name">
+          <UiButton
+            v-if="rights.mayChange(finding.account) || finding.kind === 'low' || finding.kind === 'proxy'"
+            size="s"
+            @click="fix(finding)"
+          >
+            {{ actionLabel(finding.kind) }}
+          </UiButton>
+        </RowOf>
       </li>
     </ul>
   </Sheet>

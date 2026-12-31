@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { attempt } from '@/shared/api/attempt'
-import { t } from '@/shared/i18n/text'
+import { hasText, t } from '@/shared/i18n/text'
 import Sheet from '@/shared/ui/Sheet.vue'
 import TextField from '@/shared/ui/TextField.vue'
 import { toastDone } from '@/shared/ui/toast'
@@ -10,6 +10,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { usePermissionsCatalog, useTeamApi, type CustomRole, type MemberRole, type PermissionItem } from '../api'
+import { permissionText } from '../texts'
 
 /** Create or edit a custom workspace role by selecting granular permissions from the catalogue. */
 const target = defineModel<CustomRole | 'new' | null>('target', { required: true })
@@ -21,7 +22,8 @@ const busy = ref(false)
 const isNew = ref(true)
 const open = computed({ get: () => target.value !== null, set: (is) => is || (target.value = null) })
 
-const assignable = computed(() => (catalog.data.value ?? []).filter((p) => p.key !== 'workspace.owner'))
+// What only owners have stays with them; the server refuses it, too.
+const assignable = computed(() => (catalog.data.value ?? []).filter((p) => p.roles.includes('admin')))
 
 const grouped = computed(() => {
   const map = new Map<string, PermissionItem[]>()
@@ -92,7 +94,7 @@ async function save() {
       <div class="presets">
         <span class="tp-sub">{{ t('team.customRole.copyPreset') }}</span>
         <div class="preset-buttons">
-          <UiButton v-for="preset in (['admin', 'member', 'viewer'] as const)" :key="preset" type="button" @click="applyPreset(preset)">
+          <UiButton v-for="preset in (['admin', 'member', 'viewer'] as const)" :key="preset" size="s" @click="applyPreset(preset)">
             {{ t(`roles.${preset}`) }}
           </UiButton>
         </div>
@@ -100,15 +102,12 @@ async function save() {
 
       <div class="groups">
         <div v-for="[domain, items] in grouped" :key="domain" class="domain">
-          <p class="domain-title">{{ domain }}</p>
+          <h3 class="tp-heading">{{ hasText(`team.permission.${domain}.title`) ? t(`team.permission.${domain}.title`) : domain }}</h3>
           <div v-for="item in items" :key="item.key" class="perm-row">
-            <span class="perm-text">
-              <span>{{ item.label }}</span>
-              <code class="perm-key">{{ item.key }}</code>
-            </span>
+            <span>{{ permissionText(item) }}</span>
             <UiSwitch
               :model-value="form.permissions.includes(item.key)"
-              :label="item.label"
+              :label="permissionText(item)"
               @update:model-value="(on) => togglePermission(item.key, on)"
             />
           </div>
@@ -152,31 +151,11 @@ async function save() {
   border-top: 1px solid var(--tp-border);
 }
 
-.domain-title {
-  margin: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--tp-text-muted);
-}
-
 .perm-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 4px 0;
-}
-
-.perm-text {
-  display: grid;
-  gap: 2px;
-  font-size: 0.88rem;
-}
-
-.perm-key {
-  font-size: 0.75rem;
-  color: var(--tp-text-muted);
 }
 </style>

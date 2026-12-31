@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import '@/app/i18n'
+import { i18n } from '@/shared/i18n/text'
 
 import { shareKey, tokensFrom, workedText } from './texts'
 
@@ -28,5 +29,19 @@ describe('what is shared', () => {
   it('has a key of its own, also without a target', () => {
     expect(shareKey({ kind: 'toolkit', target_id: null })).toBe('toolkit/')
     expect(shareKey({ kind: 'pool', target_id: 'p' })).toBe('pool/p')
+  })
+})
+
+describe('the permission catalogue', () => {
+  const files = import.meta.glob<string>('../../../../../server/src/thingprism/modules/workspace/permissions.py', { eager: true, query: '?raw', import: 'default' })
+  // Being the owner is no permission somebody can be given.
+  const keys = [...Object.values(files)[0]!.matchAll(/Permission\("([a-z]+\.[a-z]+)"/g)].map((m) => m[1]!).filter((key) => key !== 'workspace.owner')
+
+  it('has words in both languages for every key of the server', () => {
+    expect(keys.length).toBeGreaterThan(20)
+    for (const language of ['zh-CN', 'en'] as const) {
+      expect(keys.filter((key) => !i18n.global.te(`team.permission.${key}`, language))).toEqual([])
+      expect(keys.filter((key) => !i18n.global.te(`team.permission.${key.split('.')[0]}.title`, language))).toEqual([])
+    }
   })
 })

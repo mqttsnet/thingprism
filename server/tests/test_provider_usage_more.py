@@ -1,4 +1,5 @@
-"""Token usage and quota readers for OpenCode, Kimi Code, GitHub Copilot, Grok Build and Antigravity."""
+"""Readers of tokens for OpenCode, Kimi Code, GitHub Copilot, Grok Build and Antigravity, and of what is left
+for GitHub Copilot and Antigravity."""
 
 import hashlib
 import json
@@ -12,7 +13,6 @@ from thingprism.integrations.providers.antigravity.quota import parse as parse_a
 from thingprism.integrations.providers.antigravity.usage import AntigravityUsage
 from thingprism.integrations.providers.copilot.quota import CopilotQuota
 from thingprism.integrations.providers.copilot.usage import CopilotUsage
-from thingprism.integrations.providers.grok.quota import GrokQuota
 from thingprism.integrations.providers.grok.usage import GrokUsage
 from thingprism.integrations.providers.kimi_code.usage import KimiUsage
 from thingprism.integrations.providers.opencode.usage import OpenCodeUsage
@@ -338,6 +338,8 @@ def test_copilot_quota_via_headless_rpc(tmp_path: Path) -> None:
                         "resetDate": "2027-01-01T00:00:00Z",
                     },
                     "chat": {"isUnlimitedEntitlement": True, "remainingPercentage": 100},
+                    # As documented: -1 is "unlimited", and is not nothing.
+                    "completions": {"entitlementRequests": -1, "usedRequests": 9, "remainingPercentage": 0},
                 }
             }
         )
@@ -421,51 +423,6 @@ def test_grok_usage_per_turn_and_fork_cutoff(tmp_path: Path) -> None:
     assert (t1.tokens.output, t1.tokens.reasoning, t1.project) == (1250, 650, "/code/grok-app")
     assert "grok:g-fork:turn:2:grok-4.6" in by_id
     assert "grok:g-fork:turn:1:grok-4.6" not in by_id
-
-
-def test_grok_quota_via_acp_and_cli_fallback(tmp_path: Path) -> None:
-    computer = Computer(tmp_path)
-    try:
-        computer.tools.install("grok")
-        computer.tools.set(
-            grok_billing={
-                "subscription_tier": "SuperGrok",
-                "config": {
-                    "creditUsagePercent": 38.4,
-                    "currentPeriod": {
-                        "type": "USAGE_PERIOD_TYPE_WEEKLY",
-                        "end": "2027-01-04T00:00:00Z",
-                    },
-                    "prepaidBalance": {"val": 1250},
-                },
-            }
-        )
-        acc = computer.account("grok", existing=True)
-        reading = GrokQuota().read(computer.call(acc), NOW)
-        assert reading.error is None and reading.plan == "SuperGrok"
-        assert [(w.kind, w.remaining, w.amount) for w in reading.windows] == [
-            ("week", 62, None),
-            ("credits", None, "12.50 USD"),
-        ]
-
-        # When ACP returns -32601, falls back to `grok usage --json`.
-        computer.tools.set(
-            grok_billing_error={"code": -32601, "message": "Method not found"},
-            grok_usage_json={
-                "status": "ok",
-                "partialFailure": None,
-                "usedPercent": 20.0,
-                "period": "monthly",
-                "resetsAt": "2027-02-01T00:00:00Z",
-                "plan": "SuperGrok Heavy",
-            },
-        )
-        fallback = GrokQuota().read(computer.call(acc), NOW)
-        assert fallback.error is None and fallback.source == "grok_usage"
-        assert fallback.plan == "SuperGrok Heavy"
-        assert (fallback.windows[0].kind, fallback.windows[0].remaining) == ("month", 80)
-    finally:
-        computer.close()
 
 
 # ------------------------------------------------------------------ Antigravity

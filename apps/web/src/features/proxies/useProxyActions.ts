@@ -1,8 +1,10 @@
+import { computed } from 'vue'
+
 import { useAccounts, useAccountApi } from '@/features/accounts/api'
 import { attempt } from '@/shared/api/attempt'
 import { countryName } from '@/shared/icons/flags'
 import { t } from '@/shared/i18n/text'
-import { askText, choose, type Option } from '@/shared/ui/dialogs'
+import { askText, choose, confirm, type Option } from '@/shared/ui/dialogs'
 import { toastDone, toastInfo, toastUndo } from '@/shared/ui/toast'
 
 import { useProxies, useProxyApi, useProxySettings, type Proxy, type ProxyUpdate } from './api'
@@ -66,7 +68,17 @@ export function useProxyActions() {
     return true
   }
 
+  /** How many accounts go out without a proxy. */
+  const direct = computed(() => (accounts.data.value ?? []).filter((a) => !a.proxy_id).length)
+
+  /** Gives each of those the proxy with the fewest accounts. Their vendors then see another address. */
   async function distribute() {
+    const sure = await confirm({
+      title: t('proxies.distribute'),
+      description: t('proxies.distributeText', { count: direct.value }),
+      action: t('proxies.distributeDo'),
+    })
+    if (!sure) return
     const answer = await attempt(api.distribute(), t('common.failed'))
     if (answer) toastDone(t('proxies.distributed', { count: answer.value.accounts }))
   }
@@ -221,6 +233,7 @@ export function useProxyActions() {
     checkMany,
     acceptExit,
     acceptExitMany,
+    direct,
     distribute,
     remove,
     removeUnusedMany,

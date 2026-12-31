@@ -120,7 +120,7 @@ docker compose pull && docker compose up -d
 
 ### 备份与恢复
 
-超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复只支持 SQLite：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据移到 `backups/before-restore-<时间>/`，所有人要重新登录。没有设置自动重启的容器要手动启动。
+超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复在 SQLite 和 PostgreSQL 上都可以：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据留在 `backups/before-restore-<时间>/`（PostgreSQL 是 `before-restore-<时间>.tar.gz`），所有人要重新登录。没有设置自动重启的容器要手动启动。
 
 命令行做同样的备份。`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
 
@@ -162,7 +162,7 @@ docker compose up -d
 
 - **每天一份。** 默认开启：服务器时间 03:30，那时没开着就在之后第一次启动时，写到数据目录的 `backups/daily/`，保留 14 天；迁移前的自动备份也列出来，不算在内。写之前先看磁盘有没有数据库三倍大的空间；写完从头读到尾，读得通才算数，之后才删旧的。没成功时页面写明原因。
 - **下载的文件是锁着的**：`.tpb`，用下载时设的密码加密（Argon2id、AES-256-GCM），下载和恢复前都要再输一次自己的密码。`thingprism restore` 不认这种文件，在页面上「从文件恢复」。
-- **恢复要重启服务。** 页面核对备份后写下 `restore.json`，服务以退出码 86 结束，下次启动时在打开数据库之前恢复（`restarting.py`）。桌面版看到 86 会自己再启动；Docker 靠重启策略（compose 和 README 里的命令都有 `restart: unless-stopped`），没有重启策略或手动运行的，要自己再启动一次。中途被结束会在下次启动时重来，两次都没完成就放回原来的数据。
+- **恢复要重启服务。** 页面核对备份后写下 `restore.json`，服务以退出码 86 结束，下次启动时在打开数据库之前恢复（`restarting.py`）。桌面版看到 86 会自己再启动；Docker 靠重启策略（compose 和 README 里的命令都有 `restart: unless-stopped`），没有重启策略或手动运行的，要自己再启动一次。中途被结束会在下次启动时重来，两次都没完成就放回原来的数据。PostgreSQL 的数据在一个事务里换过去，事务里带着这次恢复的记号：看到记号就不再重来，只补上服务密钥，否则旧数据的那份备份会被新数据盖掉。
 - PostgreSQL 上页面只备份，恢复用上面的命令。
 
 ### 更新检查与提醒
@@ -243,7 +243,7 @@ A copy from before the upgrade is in /data/backups/20270110T161130Z-0052.sqlite3
 
 | 演练 | 通过条件 |
 | --- | --- |
-| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里建好用户、成员、邀请、邮件服务器和那个版本有的内容；新镜像的迁移中途被强制结束、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，人和工作区都在、能写入；最后用升级前的备份回到旧镜像，内容逐项还在 |
+| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里把人们会留下的东西各做一份（用户和角色、邀请、账号和密钥、号池、代理、网关的应用和请求、连接的电脑、窗口、技能·MCP、设置、用量）；新镜像的迁移中途被强制结束、没有空间备份、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，旧版本接口显示过的每个字段逐项比对，密码、两步验证、应用的密钥和电脑的连接都能用，也能写入；最后用升级前的备份回到旧镜像，逐项还在。容器所在的网络连不到外面。升级后本来就会不同的字段写在 `scripts/upgrade_check.py` 的 `MOVES`，迁移有意删掉的表写在 `GONE_TABLES`；新版本多了能保存的东西时，在 `_fill` 里补上 |
 | 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，用户、账号、号池和加密的 API Key 都能用（`e2e/tests/survived.spec.ts`） |
 | 备份与恢复 | 运行中的服务备份后恢复到新的安装，每张表的每一行和加密的密钥都能用；SQLite 和 PostgreSQL 之间互相恢复；截断的备份、比程序新的备份、密钥不对、服务还在运行时都拒绝并且不改动数据（`server/tests/test_backup.py`，SQLite 和 PostgreSQL 都跑；镜像里的命令由 `scripts/smoke.sh` 检查） |

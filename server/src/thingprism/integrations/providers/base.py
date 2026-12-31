@@ -109,6 +109,7 @@ class ProviderOut(BaseModel):
     homepage: str = ""
     """Official docs or download page for installing this CLI."""
     cli_switch_protocols: list[str] = Field(default_factory=list)
+    cli_switch_needs_model: bool = False
     """Gateway protocols this CLI accepts directly via one-click account switch."""
     gateway_protocols: list[str] = Field(default_factory=list)
     """Gateway protocols this API vendor speaks (empty for non-API providers)."""
@@ -162,16 +163,20 @@ class CliActiveConfig(BaseModel):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CliApiSwitch:
-    """Writes an API gateway account directly into this CLI's own config file (with backup)."""
+    """Points the user's own copy of this tool at an API key, and back. Only our entries change, after a
+    backup; what stood in their place comes back with ``revert``. The files are those the vendor documents,
+    and a sign-in of a subscription is neither read nor sent to the other service."""
 
     protocols: tuple[GatewayProtocol, ...]
     """Gateway protocols this CLI speaks natively, preferred first."""
     apply: Callable[[Machine, GatewayProtocol, str, str, str | None, Path], Path]
     """(machine, protocol, base_url, api_key, model, backups) -> primary config file written."""
-    inspect: Callable[[Machine], CliActiveConfig | None] | None = None
-    """Reads non-secret active endpoint/model info from the CLI's config (never returns keys)."""
+    inspect: Callable[[Machine, Path], CliActiveConfig | None] | None = None
+    """(machine, backups): where it points now and whether that is ours. Never a key."""
     revert: Callable[[Machine, Path], Path | None] | None = None
-    """Removes only ThingPrism-managed gateway entries (with backup) to restore default CLI sign-in."""
+    """(machine, backups) -> the file, or None when nothing of ours was there any more."""
+    needs_model: bool = False
+    """The tool has to be told a model of the other service by name; there is no default."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -759,6 +764,7 @@ class Provider:
             cli_switch_protocols=list(self.cli.api_switch.protocols)
             if self.cli and self.cli.api_switch
             else [],
+            cli_switch_needs_model=bool(self.cli and self.cli.api_switch and self.cli.api_switch.needs_model),
             gateway_protocols=list(self.gateway.addresses) if self.gateway else [],
         )
 

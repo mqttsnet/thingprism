@@ -9,17 +9,17 @@ import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import FilterMenu from '@/shared/ui/FilterMenu.vue'
+import { FEW, viewGroup } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import PillFilter from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
-import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useDevices, type Device } from '../api'
 import DeviceCards from '../components/DeviceCards.vue'
 import DeviceDrawer from '../components/DeviceDrawer.vue'
 import DeviceTable from '../components/DeviceTable.vue'
-import DeviceToolsSection from '../components/DeviceToolsSection.vue'
 import ServerList from '../components/ServerList.vue'
 import { useConnectFlow } from '../connectFlow'
 
@@ -68,10 +68,11 @@ function clearFilters() {
 
 <template>
   <PageHead :title="t('nav.devices')" :count="devices.data.value?.length" :description="t('devices.hint')">
+    <FilterMenu v-if="list.length" :groups="[viewGroup(preferences.devicesView, (view) => (preferences.devicesView = view))]" />
     <UiButton v-if="allowed('instances.use')" kind="primary" icon="plus" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
   </PageHead>
   <AsyncState :query="devices" :what="t('nav.devices')">
-    <div v-if="list.length" class="bar">
+    <div v-if="list.length > FEW" class="bar">
       <SearchField v-model="query" :label="t('devices.search')" :placeholder="t('devices.searchHint')" />
       <PillFilter
         v-model="status"
@@ -82,17 +83,9 @@ function clearFilters() {
           { value: 'offline', label: t('devices.offline'), count: offlineCount },
         ]"
       />
-      <span class="tp-spacer" />
-      <ViewToggle v-model="preferences.devicesView" />
     </div>
 
     <div class="tp-scroll">
-      <DeviceToolsSection
-        v-if="devices.here.value && !devices.here.value.container && !hasFilters"
-        :device="devices.here.value"
-        :editable="canEdit && devices.here.value.own"
-        panel
-      />
       <EmptyState v-if="!list.length" icon="pc" :title="t('devices.emptyTitle')" :description="t('devices.emptyHint')">
         <UiButton v-if="allowed('instances.use')" kind="primary" icon="plus" @click="connect.start">{{ t('devices.connect.title') }}</UiButton>
       </EmptyState>

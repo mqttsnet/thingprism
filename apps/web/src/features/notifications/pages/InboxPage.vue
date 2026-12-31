@@ -13,6 +13,7 @@ import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import PageHead from '@/shared/ui/PageHead.vue'
+import { RowOf } from '@/shared/ui/row'
 import Segmented from '@/shared/ui/Segmented.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -98,7 +99,7 @@ async function remove(item: NotificationItem) {
             :unread="!item.read"
             @click="pick(item)"
           />
-          <IconButton icon="trash" :label="t('notifications.inbox.delete')" @click="remove(item)" />
+          <RowOf :name="titleOf(item)"><IconButton icon="trash" :label="t('notifications.inbox.delete')" @click="remove(item)" /></RowOf>
         </li>
       </ul>
       <UiButton v-if="pages.hasNextPage.value" :loading="pages.isFetchingNextPage.value" class="more" @click="pages.fetchNextPage()">

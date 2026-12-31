@@ -360,7 +360,8 @@ class _here:
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        often = {"poll_interval": 0.02}
+        threading.Thread(target=self.server.serve_forever, kwargs=often, daemon=True).start()
         return self.server.server_address[1], asked
 
     def __exit__(self, *_: object) -> None:

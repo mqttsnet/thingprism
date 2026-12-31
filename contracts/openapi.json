@@ -3176,6 +3176,14 @@
             ],
             "title": "Owner Id"
           },
+          "packages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ToolPackage"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
           "problem": {
             "anyOf": [
               {
@@ -5481,7 +5489,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -6452,7 +6460,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -6488,7 +6496,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -9441,6 +9449,11 @@
             },
             "title": "Cli Install",
             "type": "object"
+          },
+          "cli_switch_needs_model": {
+            "default": false,
+            "title": "Cli Switch Needs Model",
+            "type": "boolean"
           },
           "cli_switch_protocols": {
             "items": {
@@ -13846,45 +13859,6 @@
         "title": "TokenCount",
         "type": "object"
       },
-      "ToolActionOut": {
-        "description": "Result of installing or upgrading an official CLI on a computer.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "output": {
-            "default": "",
-            "title": "Output",
-            "type": "string"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Reason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tool": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeviceTool"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ToolActionOut",
-        "type": "object"
-      },
       "ToolApplyAccountIn": {
         "description": "Switch a local CLI program directly to a ThingPrism API key / custom gateway account.",
         "properties": {
@@ -13979,6 +13953,94 @@
           }
         },
         "title": "ToolApplyGatewayIn",
+        "type": "object"
+      },
+      "ToolPackage": {
+        "description": "An official tool that is being installed or upgraded on a computer, or was in the last day.",
+        "properties": {
+          "action": {
+            "enum": [
+              "install",
+              "upgrade"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "output": {
+            "default": "",
+            "title": "Output",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "provider",
+          "action",
+          "state",
+          "started_at"
+        ],
+        "title": "ToolPackage",
         "type": "object"
       },
       "ToolPath": {
@@ -16481,6 +16543,14 @@
               }
             ],
             "title": "Keep Awake"
+          },
+          "not_understood": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Not Understood",
+            "type": "array"
           }
         },
         "title": "Work",
@@ -16595,7 +16665,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -33239,6 +33309,7 @@
     },
     "/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/install": {
       "post": {
+        "description": "Begins it; ``packages`` of the computer says how it goes on. While it does, asking again starts\nnothing.",
         "operationId": "installTool",
         "parameters": [
           {
@@ -33272,11 +33343,11 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ToolActionOut"
+                  "$ref": "#/components/schemas/ToolPackage"
                 }
               }
             },
@@ -33523,6 +33594,7 @@
     },
     "/api/workspaces/{workspace_id}/devices/{device_id}/tools/{provider}/upgrade": {
       "post": {
+        "description": "The same for one that is there.",
         "operationId": "upgradeTool",
         "parameters": [
           {
@@ -33556,11 +33628,11 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ToolActionOut"
+                  "$ref": "#/components/schemas/ToolPackage"
                 }
               }
             },

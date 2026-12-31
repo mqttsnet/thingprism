@@ -357,6 +357,10 @@
     "params": [],
     "text": "验证码不正确，请重新获取一个"
   },
+  "command_unknown": {
+    "params": [],
+    "text": "那台电脑上的 ThingPrism 太旧，做不了这一步，请先更新它"
+  },
   "command_unreadable": {
     "params": [],
     "text": "这台电脑读不懂这个操作，两边的版本可能不一样"
@@ -510,7 +514,7 @@
   },
   "custom_role_invalid_permission": {
     "params": [],
-    "text": "自定义角色包含无效或不可分配的权限"
+    "text": "自定义角色里有不存在的权限，或者只有所有者才有的权限"
   },
   "custom_role_name_empty": {
     "params": [],
@@ -541,6 +545,18 @@
   "default_not_possible": {
     "params": [],
     "text": "只有工作用的账号可以设为默认"
+  },
+  "device.tool_install": {
+    "params": [
+      "tool"
+    ],
+    "text": "安装 {tool}"
+  },
+  "device.tool_upgrade": {
+    "params": [
+      "tool"
+    ],
+    "text": "升级 {tool}"
   },
   "device_clock_ahead": {
     "params": [
@@ -2823,6 +2839,12 @@
     "params": [],
     "text": "查询网站暂时连不上"
   },
+  "quota_asked_lately": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的额度最多 5 分钟读一次，过一会儿再点「刷新」"
+  },
   "quota_exhausted": {
     "params": [],
     "text": "额度用完了，等它重置"
@@ -2890,10 +2912,6 @@
   "restore_cannot_restart": {
     "params": [],
     "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
-  },
-  "restore_needs_command": {
-    "params": [],
-    "text": "用的是 PostgreSQL，要在服务器上用命令恢复，命令在下面每个备份的菜单里"
   },
   "role_not_allowed": {
     "params": [],
@@ -3513,6 +3531,10 @@
     ],
     "text": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里"
   },
+  "tool_gateway_only_there": {
+    "params": [],
+    "text": "网关现在只接受服务器那台电脑上的连接，请先在网关里放开范围"
+  },
   "tool_ignores_proxy": {
     "params": [
       "tool"
@@ -3582,6 +3604,12 @@
       "tool"
     ],
     "text": "只有 API Key 账号可以直接写入 {tool} 配置文件"
+  },
+  "tool_switch_needs_model": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 要写明用哪个模型"
   },
   "tool_switch_unsupported": {
     "params": [

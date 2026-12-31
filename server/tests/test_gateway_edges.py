@@ -406,7 +406,7 @@ def endless(desk: Desk) -> Iterator[Callable[[str], tuple[str, list[int]]]]:
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Service)
         servers.append(server)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         gateway.transport = None
         gateway._clients.clear()
         desk.hub.account("Own", provider="custom", base_url=f"http://127.0.0.1:{server.server_port}/v1")

@@ -58,7 +58,8 @@ const dragging = ref(false)
 const dragOffset = ref({ x: 0, y: 0 })
 let dragMoved = false
 
-const hiddenRoute = computed(() => route.name === 'chat' || route.name === 'terminal')
+/** 总览 has the same figures at its top; a chat and a terminal need the whole page. */
+const hiddenRoute = computed(() => ['overview', 'chat', 'terminal'].includes(String(route.name)))
 const activeAccounts = computed(() => (accounts.data.value ?? []).filter((a) => a.status !== 'paused'))
 const visible = computed(
   () =>

@@ -108,6 +108,8 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
         copied = get(session, ctx, row.copy_from)
         if copied.provider != row.provider or copied.device_id != row.device_id:
             raise Conflict("只能复制同一台电脑上同一个工具的窗口", code="copy_other_tool")
+    if devices.hold(session, device_id) is None or not accounts.hold(session, row.account_id):
+        raise Conflict.because(reason("changed_meanwhile"))
     session.add(row)
     session.flush()
     record(session, ctx, "instance.created", row)

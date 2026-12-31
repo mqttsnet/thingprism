@@ -3,6 +3,7 @@ import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Kind, ToolkitItem } from '../api'
@@ -71,9 +72,11 @@ const { providerIcon } = useVendors()
         </td>
         <td class="cell-actions">
           <div @click.stop>
-            <UiButton v-if="editable && item.status === 'differs'" size="s" @click="actions.unify(item)">{{ t('toolkit.unify') }}</UiButton>
-            <UiButton v-else-if="editable && item.update_to" size="s" @click="actions.upgrade([item])">{{ t('toolkit.updateTo', { version: item.update_to }) }}</UiButton>
-            <IconButton v-else icon="next" :label="t('common.details')" @click="emit('open', item.id)" />
+            <RowOf :name="item.name">
+              <UiButton v-if="editable && item.status === 'differs'" size="s" @click="actions.unify(item)">{{ t('toolkit.unify') }}</UiButton>
+              <UiButton v-else-if="editable && item.update_to" size="s" @click="actions.upgrade([item])">{{ t('toolkit.updateTo', { version: item.update_to }) }}</UiButton>
+              <IconButton v-else icon="next" :label="t('common.details')" @click="emit('open', item.id)" />
+            </RowOf>
           </div>
         </td>
       </tr>

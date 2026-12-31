@@ -73,6 +73,18 @@ const successRate = computed(() => {
   return Math.round((s.succeeded / counted) * 1000) / 10
 })
 
+const cancelled = computed(() => (stats.data.value?.cancelled ? t('gateway.stats.cancelled', { count: stats.data.value.cancelled }) : undefined))
+const figures = computed(() => {
+  const s = stats.data.value
+  const time = (ms?: number | null) => (ms != null ? elapsedText(ms) : '—')
+  return [
+    { label: t('gateway.stats.successRate'), value: successRate.value !== null ? `${successRate.value}%` : '—' },
+    { label: t('gateway.stats.fallbacks'), value: String(s?.fell_back ?? 0) },
+    { label: t('gateway.stats.avgTtft'), value: time(s?.avg_ttft_ms) },
+    { label: t('gateway.stats.p95'), value: time(s?.p95_duration_ms) },
+  ]
+})
+
 const appOptions = computed(() => [
   { value: '', label: t('gateway.filter.allApps') },
   ...(apps.data.value ?? []).map((a) => ({ value: a.id, label: a.name })),
@@ -103,27 +115,12 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
 </script>
 
 <template>
-  <div v-if="stats.data.value && stats.data.value.total > 0" class="stats-strip">
-    <div class="stat">
-      <span class="tp-sub">{{ t('gateway.stats.successRate') }}</span>
-      <b class="tp-number">{{ successRate !== null ? `${successRate}%` : '—' }}</b>
-      <span v-if="stats.data.value.cancelled > 0" class="tp-sub">
-        {{ t('gateway.stats.cancelled', { count: stats.data.value.cancelled }) }}
-      </span>
+  <dl v-if="stats.data.value && stats.data.value.total > 0" class="stats" :title="cancelled">
+    <div v-for="stat in figures" :key="stat.label">
+      <dt class="tp-sub">{{ stat.label }}</dt>
+      <dd class="tp-number">{{ stat.value }}</dd>
     </div>
-    <div class="stat">
-      <span class="tp-sub">{{ t('gateway.stats.fallbacks') }}</span>
-      <b class="tp-number">{{ stats.data.value.fell_back }}</b>
-    </div>
-    <div class="stat">
-      <span class="tp-sub">{{ t('gateway.stats.avgTtft') }}</span>
-      <b class="tp-number">{{ stats.data.value.avg_ttft_ms != null ? elapsedText(stats.data.value.avg_ttft_ms) : '—' }}</b>
-    </div>
-    <div class="stat">
-      <span class="tp-sub">{{ t('gateway.stats.p95') }}</span>
-      <b class="tp-number">{{ stats.data.value.p95_duration_ms != null ? elapsedText(stats.data.value.p95_duration_ms) : '—' }}</b>
-    </div>
-  </div>
+  </dl>
 
   <div class="filters">
     <Segmented
@@ -192,26 +189,24 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
 </template>
 
 <style scoped>
-.stats-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
-  margin: 10px 0 14px;
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 34px;
+  margin: 10px 0 16px;
 }
 
-.stat {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
-  box-shadow: var(--tp-raised-shadow);
+/* The figure stands above its name, as on 用量. */
+.stats > div {
+  display: flex;
+  flex-direction: column-reverse;
 }
 
-.stat b {
-  font-size: 1.15rem;
-  font-weight: 600;
+dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
 }
 
 .filters {

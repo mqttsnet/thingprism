@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /** A titled part of a drawer or a long page, with room for a quiet action at the right. */
-defineProps<{ title: string }>()
+withDefaults(defineProps<{ title: string; /** 2 on a page, right below its name. */ level?: 2 | 3 }>(), { level: 3 })
 </script>
 
 <template>
   <section class="section">
     <header>
-      <h3 class="tp-heading">{{ title }}</h3>
+      <component :is="`h${level}`" class="tp-heading">{{ title }}</component>
       <slot name="action" />
     </header>
     <slot />

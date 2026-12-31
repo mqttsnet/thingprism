@@ -3,17 +3,17 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
+import VendorTiles from '@/features/accounts/components/VendorTiles.vue'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
-import { useVendors, vendorName } from '@/features/accounts/vendors'
+import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import { currentShell } from '@/shared/native/platform'
 import AsyncState from '@/shared/ui/AsyncState.vue'
-import Icon from '@/shared/ui/Icon.vue'
+import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { covered } from '@/shared/ui/overlays'
-import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import ChatBar from '../components/ChatBar.vue'
@@ -232,31 +232,12 @@ onBeforeUnmount(() => {
 
 <template>
   <AsyncState :query="accounts" :what="t('chat.accounts')">
-    <div v-if="rows.length === 0" class="tp-scroll chat-empty">
-      <section class="empty-hero">
-        <Tile icon="chat" size="l" />
-        <div class="empty-copy">
-          <h1>{{ t('chat.emptyTitle') }}</h1>
-          <p class="tp-sub">{{ t('chat.emptyHint') }}</p>
-        </div>
+    <div v-if="rows.length === 0" class="tp-scroll nobody">
+      <h1 class="tp-visually-hidden">{{ t('chat.title') }}</h1>
+      <EmptyState icon="chat" :title="t('chat.emptyTitle')" :description="t('chat.emptyHint')">
         <UiButton v-if="canAdd" kind="primary" icon="plus" @click="signIn.open({ kind: 'add', use: 'chat' })">{{ t('chat.addAccount') }}</UiButton>
-      </section>
-      <section v-if="canAdd && chatVendors.length" class="empty-vendors">
-        <h2>{{ t('chat.pickSite') }}</h2>
-        <div class="site-grid">
-          <button
-            v-for="v in chatVendors"
-            :key="v.id"
-            type="button"
-            class="site-card"
-            @click="signIn.open({ kind: 'add', vendorId: v.id, use: 'chat' })"
-          >
-            <Tile :icon="v.icon" />
-            <b class="tp-strong tp-ellipsis">{{ vendorName(v) }}</b>
-            <Icon name="plus" :size="15" class="site-plus" />
-          </button>
-        </div>
-      </section>
+      </EmptyState>
+      <VendorTiles v-if="canAdd" :vendors="chatVendors" :label="t('chat.pickSite')" @pick="(vendorId) => signIn.open({ kind: 'add', vendorId, use: 'chat' })" />
     </div>
     <div v-else class="chat" :class="{ narrow: choice.narrow }">
       <ChatList
@@ -371,85 +352,10 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.chat-empty {
+.nobody {
   display: grid;
-  align-content: start;
-  gap: 20px;
-  max-width: 860px;
-  padding-top: 8px;
-}
-
-.empty-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding: 20px 22px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
-}
-
-.empty-copy {
-  display: grid;
-  flex: 1;
-  min-width: 220px;
-  gap: 4px;
-}
-
-.empty-copy h1 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 640;
-}
-
-.empty-vendors {
-  display: grid;
-  gap: 10px;
-}
-
-.empty-vendors h2 {
-  margin: 0;
-  color: var(--tp-text-muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.site-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 10px;
-}
-
-.site-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-m);
-  background: var(--tp-surface);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.16s,
-    background-color 0.16s;
-}
-
-.site-card:hover {
-  border-color: var(--tp-secondary);
-  background: var(--tp-soft);
-}
-
-.site-card b {
-  flex: 1;
-  min-width: 0;
-}
-
-.site-plus {
-  flex: none;
-  color: var(--tp-text-faint);
+  align-content: center;
+  justify-items: center;
 }
 
 @media (max-width: 860px) {

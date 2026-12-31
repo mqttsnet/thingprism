@@ -12,13 +12,14 @@ import { formatTokens } from '@/shared/lib/format'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import FilterMenu, { type FilterGroup } from '@/shared/ui/FilterMenu.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
+import { FEW, viewGroup } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
-import PillFilter, { type PillOption } from '@/shared/ui/PillFilter.vue'
+import PillFilter from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
-import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
-import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useToolkit, useToolkitSources, type Kind } from '../api'
 import AddSheet from '../components/AddSheet.vue'
@@ -79,26 +80,42 @@ const updatable = computed(() => items.value.filter((i) => i.update_to))
 const linked = computed(() => (sources.data.value ?? []).filter((s) => s.enabled && s.present).length)
 const mcpCost = computed(() => (kind.value === 'mcp' ? costOf(items.value) : 0))
 
-const statusOptions = computed<PillOption<ToolkitStatusFilter>[]>(() => {
-  const list: PillOption<ToolkitStatusFilter>[] = [
-    { value: 'all', label: t('common.all'), count: summary.value.total },
-    { value: 'enabled', label: t('toolkit.filter.enabled'), count: summary.value.enabled },
-    { value: 'disabled', label: t('toolkit.filter.disabled'), count: summary.value.disabled },
-  ]
-  if (summary.value.attention > 0) {
-    list.push({ value: 'attention', label: t('toolkit.filter.attention'), count: summary.value.attention })
-  }
-  return list
+/** Pressing it again takes the filter off. */
+const attention = computed<string>({
+  get: () => filter.value.status,
+  set: () => (filter.value = { ...filter.value, status: filter.value.status === 'attention' ? 'all' : 'attention' }),
 })
-
-const toolOptions = computed<PillOption<string>[]>(() => [
-  { value: '', label: t('common.all') },
-  ...tools.value.map((tool) => ({
-    value: tool.id,
-    label: tool.name,
-    icon: providerIcon(tool.id),
-    count: items.value.filter((item) => item.enabled_for.includes(tool.id)).length,
-  })),
+/** What is not used every day. */
+const filters = computed<FilterGroup[]>(() => [
+  viewGroup(preferences.toolkitView, (view) => (preferences.toolkitView = view)),
+  {
+    key: 'status',
+    label: t('toolkit.filterStatus'),
+    value: filter.value.status === 'attention' ? 'all' : filter.value.status,
+    rest: 'all',
+    set: (value) => (filter.value = { ...filter.value, status: value as ToolkitStatusFilter }),
+    options: [
+      { value: 'all', label: t('common.all') },
+      { value: 'enabled', label: t('toolkit.filter.enabled'), count: summary.value.enabled },
+      { value: 'disabled', label: t('toolkit.filter.disabled'), count: summary.value.disabled },
+    ],
+  },
+  {
+    key: 'tool',
+    label: t('toolkit.filterTool'),
+    value: filter.value.tool,
+    rest: '',
+    set: (value) => (filter.value = { ...filter.value, tool: value }),
+    options: [
+      { value: '', label: t('common.all') },
+      ...tools.value.map((tool) => ({
+        value: tool.id,
+        label: tool.name,
+        icon: providerIcon(tool.id),
+        count: items.value.filter((item) => item.enabled_for.includes(tool.id)).length,
+      })),
+    ],
+  },
 ])
 
 function clearFilters() {
@@ -126,44 +143,21 @@ async function testAll() {
   <AsyncState v-if="!(toolkit.isError.value && lacks === 'computer')" :query="toolkit" :what="t('toolkit.title')">
     <div class="nav-bar">
       <Segmented :model-value="kind" :label="t('toolkit.title')" :options="kindOptions" @update:model-value="chooseKind" />
-
-      <div v-if="items.length" class="summary">
-        <span class="stat-pill tp-sub tp-number">
-          <StatusDot :tone="summary.enabled > 0 ? 'ok' : 'off'" />
-          {{ t('toolkit.summaryEnabled', { enabled: summary.enabled, total: summary.total }) }}
-        </span>
-        <span v-if="kind === 'mcp' && mcpCost > 0" class="stat-pill tp-sub tp-number" :title="t('toolkit.costHint')">
-          {{ t('toolkit.costEach', { tokens: formatTokens(mcpCost) }) }}
-        </span>
-        <button
-          v-if="summary.attention > 0"
-          type="button"
-          class="stat-pill stat-warn"
-          :aria-pressed="filter.status === 'attention'"
-          @click="filter.status = filter.status === 'attention' ? 'all' : 'attention'"
-        >
-          <StatusDot tone="warn" />
-          {{ t('toolkit.filter.attention') }} {{ summary.attention }}
-        </button>
-      </div>
-
+      <span v-if="mcpCost > 0" class="tp-sub tp-number" :title="t('toolkit.costHint')">{{ t('toolkit.costEach', { tokens: formatTokens(mcpCost) }) }}</span>
       <span class="tp-spacer" />
-
-      <div class="nav-actions">
-        <UiButton v-if="kind === 'mcp' && items.length && canEdit" kind="link" icon="radar" :loading="testing" @click="testAll">
-          {{ t('toolkit.testAll') }}
-        </UiButton>
-        <UiButton v-else-if="canEdit && updatable.length" kind="link" @click="actions.upgrade(updatable)">
-          {{ t('toolkit.updateAll', { count: updatable.length }) }}
-        </UiButton>
-        <ViewToggle v-if="items.length" v-model="preferences.toolkitView" />
-      </div>
+      <PillFilter
+        v-if="summary.attention || filter.status === 'attention'"
+        v-model="attention"
+        :label="t('toolkit.filterStatus')"
+        :options="[{ value: 'attention', label: t('toolkit.filter.attention'), count: summary.attention }]"
+      />
+      <UiButton v-if="canEdit && updatable.length" @click="actions.upgrade(updatable)">{{ t('toolkit.updateAll', { count: updatable.length }) }}</UiButton>
+      <IconButton v-if="kind === 'mcp' && items.length && canEdit" icon="refresh" :label="t('toolkit.testAll')" :loading="testing" @click="testAll" />
+      <FilterMenu v-if="items.length" :groups="filters" />
     </div>
 
-    <div v-if="items.length" class="filters">
+    <div v-if="items.length > FEW" class="filters">
       <SearchField v-model="filter.query" :label="t('toolkit.search')" :placeholder="t('toolkit.searchHint')" />
-      <PillFilter v-model="filter.status" :label="t('toolkit.filterStatus')" :options="statusOptions" />
-      <PillFilter v-if="tools.length > 1" v-model="filter.tool" :label="t('toolkit.filterTool')" :options="toolOptions" compact />
     </div>
 
     <EmptyState
@@ -206,43 +200,6 @@ async function testAll() {
   align-items: center;
   gap: 10px 14px;
   margin: 10px 0 8px;
-}
-
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--tp-radius-m);
-  background: var(--tp-soft);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.stat-warn {
-  border: 1px solid color-mix(in srgb, var(--tp-warning) 35%, transparent);
-  background: color-mix(in srgb, var(--tp-warning) 12%, transparent);
-  color: var(--tp-warning);
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.stat-warn[aria-pressed='true'] {
-  border-color: var(--tp-warning);
-}
-
-.nav-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .filters {

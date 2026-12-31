@@ -34,8 +34,8 @@
 ---
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" alt="개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-en-dark.png">
+  <img src="docs/images/overview-en-light.png" alt="개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.">
 </picture>
 
 <sub>개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.</sub>

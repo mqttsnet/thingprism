@@ -14,10 +14,12 @@ import webbrowser
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import replace
+from ipaddress import ip_address
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from thingprism.core.db import utcnow
 from thingprism.core.redact import hiding, redact
@@ -26,6 +28,7 @@ from thingprism.core.trace import Trace, event, trace
 from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.providers.base import (
     ActionContext,
+    CliApiSwitch,
     Machine,
     OpenMode,
     Provider,
@@ -49,7 +52,7 @@ from .instances.profiles import Profiles, window_key
 from .instances.records import Record
 from .instances.supervisor import Supervisor
 from .moving import Moves
-from .protocol import Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
+from .protocol import PACKAGE_SECONDS, Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
 from .reasons import reason
 from .screens import known as screens
 from .screens.known import ScreenId
@@ -76,6 +79,30 @@ class UsageSpec(BaseModel):
     limit: int = 500
 
 
+def _is_here(host: str) -> bool:
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+class GatewayAt(BaseModel):
+    """The gateway of the server this computer works for."""
+
+    path: str = Field(pattern=r"^(/v1)?$")
+    only_there: bool
+    """It answers only programs on the server's own computer."""
+
+
+class ToolSwitchSpec(BaseModel):
+    protocol: GatewayProtocol
+    base_url: str = ""
+    gateway: GatewayAt | None = None
+    """Instead of an address."""
+    api_key: SecretStr
+    model: str = ""
+
+
 class Host:
     def __init__(
         self,
@@ -86,8 +113,11 @@ class Host:
         supervisor: Supervisor | None = None,
         open_url: Callable[[str], object] = lambda url: webbrowser.open(url),
         environments: Environments | None = None,
+        server: str = "",
     ) -> None:
         self.profiles = profiles
+        self.server = server.rstrip("/")
+        """Where the server is, as this computer reaches it."""
         self.vendors = vendors
         self.machine = machine or ThisMachine()
         self.supervisor = supervisor or Supervisor(Preparer(profiles, vendors, self.machine))
@@ -198,8 +228,7 @@ class Host:
         if isinstance(self.machine, ThisMachine):
             self.machine.forget()
         machine = self.machine()
-        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
-        found = tools.scan(self.vendors.all(), machine, chosen)
+        found = self._tools(machine, command)
         reply(
             {
                 "tools": [t.model_dump(mode="json") for t in found],
@@ -207,6 +236,14 @@ class Host:
                 "sign_ins": self._existing(command),
             }
         )
+
+    @property
+    def _backups(self) -> Path:
+        return self.profiles.root / "backups"
+
+    def _tools(self, machine: Machine, command: Command) -> list[tools.FoundTool]:
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        return tools.scan(self.vendors.all(), machine, chosen, backups=self._backups)
 
     def _existing(self, command: Command) -> list[dict[str, Any]]:
         """Who is signed in in the tools' own directories. A tool that does not answer is left out."""
@@ -282,7 +319,7 @@ class Host:
                 env=dict(machine.environ),
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                timeout=180.0,
+                timeout=PACKAGE_SECONDS,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
         except subprocess.TimeoutExpired:
@@ -304,8 +341,7 @@ class Host:
         if isinstance(self.machine, ThisMachine):
             self.machine.forget()
         fresh = self.machine()
-        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
-        found = tools.scan(self.vendors.all(), fresh, chosen)
+        found = self._tools(fresh, command)
         matched = next((t for t in found if t.provider == provider.id and t.mode is OpenMode.CLI), None)
         reply(
             {
@@ -316,57 +352,60 @@ class Host:
             }
         )
 
-    def _tool_apply_account(self, command: Command, reply: Reply) -> None:
-        """Write an API gateway account directly into the official CLI's own config file (with backup)."""
+    def _switcher(self, command: Command) -> tuple[Provider, CliApiSwitch]:
         provider = self.vendors.get(str(command.payload.get("provider")))
         if provider is None or provider.cli is None:
             raise ToolFailed(reason("tool_unknown"))
-        switcher = provider.cli.api_switch
-        if switcher is None:
+        if provider.cli.api_switch is None:
             raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
-        protocol = str(command.payload.get("protocol") or "")
-        if protocol not in switcher.protocols:
+        return provider, provider.cli.api_switch
+
+    def _tool_apply_account(self, command: Command, reply: Reply) -> None:
+        """Point the user's own copy of a tool at an API key, or at the gateway of our server."""
+        spec = ToolSwitchSpec.model_validate(command.payload)
+        provider, switcher = self._switcher(command)
+        if spec.protocol not in switcher.protocols:
             raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
-        base_url = str(command.payload.get("base_url") or "").strip()
-        api_key = str(command.payload.get("api_key") or "")
-        model = str(command.payload.get("model") or "").strip() or None
+        if switcher.needs_model and not spec.model:
+            raise ToolFailed(reason("tool_switch_needs_model", tool=provider.descriptor.name))
+        base_url = spec.base_url if spec.gateway is None else self._gateway(spec.gateway)
         if not base_url:
             raise ToolFailed(reason("base_url_invalid"))
-        machine = self.machine()
-        backups = self.profiles.root / "backups"
+        machine, api_key = self.machine(), spec.api_key.get_secret_value()
         try:
             with hiding(api_key):
                 written = switcher.apply(
-                    machine, cast(GatewayProtocol, protocol), base_url, api_key, model, backups
+                    machine, spec.protocol, base_url, api_key, spec.model or None, self._backups
                 )
         except EditFailed as exc:
             raise ToolFailed(reason(exc.code)) from None
-        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
-        found = tools.scan(self.vendors.all(), machine, chosen)
+        found = self._tools(machine, command)
         reply(
             {
                 "ok": True,
                 "config_path": str(written),
+                "base_url": base_url,
                 "tools": [t.model_dump(mode="json") for t in found],
             }
         )
 
+    def _gateway(self, at: GatewayAt) -> str:
+        """The gateway as this computer reaches it, which is where it reaches the server."""
+        if at.only_there and not _is_here(urlsplit(self.server).hostname or ""):
+            raise ToolFailed(reason("tool_gateway_only_there"))
+        return self.server + at.path if self.server else ""
+
     def _tool_revert_account(self, command: Command, reply: Reply) -> None:
-        """Remove ThingPrism-managed gateway config entries so the CLI falls back to default sign-in."""
-        provider = self.vendors.get(str(command.payload.get("provider")))
-        if provider is None or provider.cli is None:
-            raise ToolFailed(reason("tool_unknown"))
-        switcher = provider.cli.api_switch
-        if switcher is None or switcher.revert is None:
+        """Take our entries out again and put back what stood there before."""
+        provider, switcher = self._switcher(command)
+        if switcher.revert is None:
             raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
         machine = self.machine()
-        backups = self.profiles.root / "backups"
         try:
-            reverted = switcher.revert(machine, backups)
+            reverted = switcher.revert(machine, self._backups)
         except EditFailed as exc:
             raise ToolFailed(reason(exc.code)) from None
-        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
-        found = tools.scan(self.vendors.all(), machine, chosen)
+        found = self._tools(machine, command)
         reply(
             {
                 "ok": True,

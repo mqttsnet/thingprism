@@ -1,17 +1,36 @@
-"""One-click API gateway config switching, inspection and revert for OpenCode."""
+"""Adding an API key to the user's own OpenCode as a provider of ours, and taking it out again."""
 
 from pathlib import Path
+from typing import Any
 
 from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.toolkit import editing, jsonc
 
 from ..base import CliActiveConfig, CliApiSwitch, Machine
+from ..common.before import Before
+
+OURS = "thingprism"
+PACKAGES: dict[GatewayProtocol, str] = {
+    "chat": "@ai-sdk/openai-compatible",
+    "responses": "@ai-sdk/openai",
+    "messages": "@ai-sdk/anthropic",
+}
 
 
 def _path(machine: Machine) -> Path:
     folder = machine.home / ".config" / "opencode"
     jsonc_path = folder / "opencode.jsonc"
     return jsonc_path if jsonc_path.exists() else folder / "opencode.json"
+
+
+def _model(text: str) -> str | None:
+    data = jsonc.loads(text) if text.strip() else {}
+    model = data.get("model") if isinstance(data, dict) else None
+    return model if isinstance(model, str) else None
+
+
+def _is_ours(model: str | None) -> bool:
+    return model is not None and model.startswith(f"{OURS}/")
 
 
 def apply_api_config(
@@ -22,62 +41,64 @@ def apply_api_config(
     model: str | None,
     backups: Path,
 ) -> Path:
-    """Atomically write our ``provider.thingprism`` entry into OpenCode's config after a backup."""
-    path = _path(machine)
-    npm = "@ai-sdk/anthropic" if protocol == "messages" else "@ai-sdk/openai-compatible"
+    assert model is not None  # noqa: S101 - ``needs_model``
+    path, before = _path(machine), Before(backups, "opencode")
+    # The package for Anthropic's format wants the version in the address, as the others do.
+    address = f"{base_url.rstrip('/')}/v1" if protocol == "messages" else base_url
+    entry = {
+        "npm": PACKAGES[protocol],
+        "name": "ThingPrism",
+        "options": {"baseURL": address, "apiKey": api_key},
+        "models": {model: {"name": model}},
+    }
 
     def edit(text: str) -> str:
-        out = jsonc.set_entry(text, ("provider", "thingprism", "npm"), npm)
-        out = jsonc.set_entry(out, ("provider", "thingprism", "name"), "ThingPrism")
-        out = jsonc.set_entry(out, ("provider", "thingprism", "options", "baseURL"), base_url)
-        out = jsonc.set_entry(out, ("provider", "thingprism", "options", "apiKey"), api_key)
-        if model:
-            out = jsonc.set_entry(out, ("provider", "thingprism", "models", model), {"name": model})
-            out = jsonc.set_entry(out, ("model",), f"thingprism/{model}")
-        return out
+        chosen = _model(text)
+        if not _is_ours(chosen):
+            before.keep({"model": chosen} if chosen else {})
+        before.point_to(address)
+        return jsonc.set_entry(
+            jsonc.set_entry(text, ("provider", OURS), entry), ("model",), f"{OURS}/{model}"
+        )
 
     editing.change(path, edit, backups)
     return path
 
 
-def inspect_api_config(machine: Machine) -> CliActiveConfig | None:
-    """Read non-secret ``provider.thingprism`` endpoint/model from OpenCode config."""
+def inspect_api_config(machine: Machine, backups: Path) -> CliActiveConfig | None:
+    del backups
     path = _path(machine)
-    if not path.is_file():
-        return None
     try:
-        data = jsonc.loads(path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
+        data, model = jsonc.loads(text), _model(text)
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
+    entry: Any = data
+    for name in ("provider", OURS):
+        entry = entry.get(name) if isinstance(entry, dict) else None
+    if not isinstance(entry, dict):
         return None
-    providers = data.get("provider")
-    tp = providers.get("thingprism") if isinstance(providers, dict) else None
-    if not isinstance(tp, dict):
-        return None
-    raw_opts = tp.get("options")
-    opts = raw_opts if isinstance(raw_opts, dict) else {}
-    base_url = str(opts["baseURL"]).strip() if opts.get("baseURL") else None
-    raw_model = str(data.get("model") or "").strip()
-    model = raw_model.removeprefix("thingprism/") if raw_model.startswith("thingprism/") else None
-    return CliActiveConfig(base_url=base_url, model=model, managed=True, config_path=str(path))
+    options = entry.get("options")
+    base_url = str(options["baseURL"]) if isinstance(options, dict) and options.get("baseURL") else None
+    chosen = model.removeprefix(f"{OURS}/") if model is not None and _is_ours(model) else None
+    return CliActiveConfig(base_url=base_url, model=chosen, managed=True, config_path=str(path))
 
 
 def revert_api_config(machine: Machine, backups: Path) -> Path | None:
-    """Remove our ``provider.thingprism`` entry from OpenCode config."""
-    path = _path(machine)
+    path, before = _path(machine), Before(backups, "opencode")
     if not path.is_file():
         return None
 
     def edit(text: str) -> str:
-        data = jsonc.loads(text) if text.strip() else {}
-        out = jsonc.remove_entry(text, ("provider", "thingprism"))
-        if isinstance(data, dict) and str(data.get("model") or "").startswith("thingprism/"):
-            out = jsonc.remove_entry(out, ("model",))
-        return out
+        out = jsonc.remove_entry(text, ("provider", OURS))
+        if not _is_ours(_model(text)):
+            return out
+        earlier = before.values.get("model")
+        return jsonc.set_entry(out, ("model",), earlier) if earlier else jsonc.remove_entry(out, ("model",))
 
-    editing.change(path, edit, backups)
-    return path
+    changed = editing.change(path, edit, backups)
+    before.forget()
+    return path if changed else None
 
 
 API_SWITCH = CliApiSwitch(
@@ -85,4 +106,5 @@ API_SWITCH = CliApiSwitch(
     apply=apply_api_config,
     inspect=inspect_api_config,
     revert=revert_api_config,
+    needs_model=True,
 )

@@ -1,10 +1,13 @@
+import os
 import platform
 import subprocess
 import sys
 
 import pytest
 
+from thingprism import cli
 from thingprism.core import memory
+from thingprism.core.child_env import child_env
 
 COUNT = """
 import ctypes, threading
@@ -48,3 +51,25 @@ def test_it_is_left_alone_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MALLOC_ARENA_MAX")
     monkeypatch.setattr(sys, "platform", "darwin")
     assert not memory.few_arenas()
+
+
+class Begun(Exception):
+    pass
+
+
+@pytest.mark.parametrize("command", ["all", "api"])
+def test_the_server_begins_with_it(monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+    """Later there are threads, each with a pool of its own already. It holds for this process alone: nothing
+    is set that a program we start would inherit."""
+    done: list[str] = []
+
+    def settings() -> None:
+        raise Begun
+
+    monkeypatch.delenv("MALLOC_ARENA_MAX", raising=False)
+    monkeypatch.setattr(memory, "few_arenas", lambda: done.append("few"))
+    monkeypatch.setattr(cli, "Settings", settings)
+    with pytest.raises(Begun):
+        cli.main([command])
+    assert done == ["few"]
+    assert "MALLOC_ARENA_MAX" not in child_env() and "MALLOC_ARENA_MAX" not in os.environ

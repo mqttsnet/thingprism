@@ -96,7 +96,7 @@ Built thingprism:local. Restart ThingPrism on it:
   personal mode:  make up
   team mode:      take a pg_dump, then
                   THINGPRISM_IMAGE=thingprism:local docker compose -f deploy/compose/compose.team.yaml up -d
-Remote runners run the published image: update them to the same version (see the 执行节点 page).
+Computers that are connected to this server: update ThingPrism on them to the same version, too.
 EOF
 }
 

@@ -302,7 +302,7 @@ def test_the_wrong_type_is_explained(web: Site) -> None:
             ("http", web.port),
         ):
             endpoint = ProxyEndpoint(kind, "127.0.0.1", port)  # type: ignore[arg-type]
-            with Relay(endpoint, secret=False, connect_timeout=3) as relay:
+            with Relay(endpoint, secret=False, connect_timeout=1) as relay:
                 with socket.create_connection(("127.0.0.1", relay.port), timeout=10) as sock:
                     sock.sendall(b"CONNECT site.test:443 HTTP/1.1\r\n\r\n")
                     assert _all(sock).startswith(b"HTTP/1.1 502")
