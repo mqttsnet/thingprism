@@ -125,7 +125,7 @@ def upgrade(
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
     cannot read the database can say which image migrated it. All migrations are one transaction: when
     one fails, or the process is killed, none has happened. On PostgreSQL the whole check and upgrade
-    holds an advisory lock so replicas starting together migrate sequentially. Raises
+    holds an advisory lock, so two that start at the same moment go one after the other. Raises
     ``SchemaMismatch`` or ``MigrationFailed``.
     """
     with _exclusive(engine):

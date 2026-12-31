@@ -514,7 +514,7 @@
   },
   "custom_role_invalid_permission": {
     "params": [],
-    "text": "自定义角色包含无效或不可分配的权限"
+    "text": "自定义角色里有不存在的权限，或者只有所有者才有的权限"
   },
   "custom_role_name_empty": {
     "params": [],
@@ -2826,6 +2826,12 @@
   "quality_unavailable": {
     "params": [],
     "text": "查询网站暂时连不上"
+  },
+  "quota_asked_lately": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的额度最多 5 分钟读一次，过一会儿再点「刷新」"
   },
   "quota_exhausted": {
     "params": [],

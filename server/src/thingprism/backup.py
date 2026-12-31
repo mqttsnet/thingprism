@@ -98,8 +98,8 @@ KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
 CLEARED_BY = "0025"
 """The migration that clears what earlier versions kept and this one does not use."""
-RESET_ON_RESTORE = ("auth_sessions", "server_leases", "gateway_in_flight")
-"""Login sessions, scheduler leases and active gateway requests start afresh after restore."""
+RESET_ON_RESTORE = ("auth_sessions", "server_leases")
+"""Login sessions and the scheduler's lease start afresh after a restore."""
 KEY_MEMBER = "secret-key"
 MAX_MEMBER = 16 * 2**20
 """What is read whole: the description, the key and the counts. They are a few kilobytes."""
