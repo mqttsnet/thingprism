@@ -34,11 +34,11 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 ---
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" alt="The overview: which tool uses which account right now, and what is left of every quota. Demo data, Chinese interface; English is built in.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-en-dark.png">
+  <img src="docs/images/overview-en-light.png" alt="The overview: which tool uses which account right now, and what is left of every quota. Demo data.">
 </picture>
 
-<sub>The overview: which tool uses which account right now, and what is left of every quota. Demo data, Chinese interface; English is built in.</sub>
+<sub>The overview: which tool uses which account right now, and what is left of every quota. Demo data.</sub>
 
 ## About
 
