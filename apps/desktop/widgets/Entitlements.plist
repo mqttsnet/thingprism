@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The system starts an extension only in a sandbox. -->
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <!--
+    The one file of the app that widgets read, and nothing beside it. Not a shared container: that needs a
+    certificate, and macOS would ask the person about it. scripts/build-widgets.mjs puts the app's identifier in.
+  -->
+  <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+  <array>
+    <string>/Library/Application Support/APP_IDENTIFIER/board.json</string>
+  </array>
+</dict>
+</plist>

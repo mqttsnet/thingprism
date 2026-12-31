@@ -37,6 +37,12 @@ ThingPrism (Tauri 2 shell)                     thingprism-server (sidecar)
   - macOS needs version 14; before that the page opens in the installed browser. The switch for WebRTC on macOS is not public. Language and time zone: Windows takes both per view, macOS and Linux take neither.
   - A page that was closed or whose proxy refuses shows nothing: after 20 seconds without a sign of the site our page is told so.
 - **Links** (`links.rs`): `thingprism://join?…` brings the window up and opens the page that asks whether to connect this computer to that server; the link is handed on as untrusted text, and any other link only shows the window. The page changes without reloading (the `thingprism:open` event). The system knows the scheme once the app is installed: from `/Applications` on macOS, through the installers on Windows, the `.deb` and `.rpm` on Linux; an AppImage does not register it.
+- **Widgets of macOS** (`widgets/`, macOS 14 and later; the app itself starts on macOS 11, without them): what is left of an account, several accounts, the tokens of today, the next reset, a pool and the work windows, for Notification Center and the desktop. It is a WidgetKit extension in `Contents/PlugIns`, written in SwiftUI. It asks nobody for anything: the page works the facts out for the board (`apps/web/src/features/board/content.ts`), the shell writes them to `board.json` in the app's data folder, and the widgets read that one file.
+  - The system runs an extension only in a sandbox, whose entitlement (`widgets/Entitlements.plist`) opens this one file for reading. Measured on macOS 27.3 with ad-hoc signatures: the file is read without a question to the user, also after an update with another signature; the file beside it, the list of the folder and writing are refused. A shared container would need a certificate, and writing into the extension's own makes macOS ask.
+  - Telling the system to look again needs Swift, and WidgetKit listens to the app's own program only: from a second one in the bundle it answers with an error. So the shell loads `Contents/Frameworks/libthingprism_widgets.dylib` and calls `thingprism_widgets_reload` (`widgets/Reload/`). It works for an app that is only in the menu bar.
+  - A widget is not live, the board is. Apple allows one that is looked at about 40 to 70 looks at its data in a day, and does not count those while the app is in front. So the shell asks at once when an account became low, used up or usable again and when the app is locked or unlocked, for mere numbers at most every 15 minutes, and the widgets look by themselves every 30. Countdowns are texts of the system that run by themselves, and what changes at a known time is drawn ahead. When the app has given no sign for 45 minutes, the widgets say from when their figures are; so the shell writes the file every 15 minutes while it runs, also when nothing changed.
+  - While the app is locked the file names nobody, and when nobody is signed in there is none: the widgets then show the vendor's name, or one line that says what to do. The gallery shows made-up figures, never one's own.
+  - A click opens `thingprism://open?page=…` in the app. The logos are the files of the web app, made into a catalog at build time.
 - What the shell keeps for itself (whether it stays in the tray, the language of the menu) is in `desktop.json` in the data folder.
 - A server that ends with exit code 86 is started again on the same port: it asks for that to put a backup back before it opens the database. Asking twice within ten seconds ends it.
 - The pages served by the sidecar get only these Tauri permissions, and only in the main window and from `http://127.0.0.1:<port>`: send, take back and ask about system notifications, open the system's settings for them, ask how long nobody has touched the computer (the commands `notice_*` and `idle_seconds` of `src-tauri/src/notices/`), set the badge on the Dock or taskbar icon, choose a folder in the system's dialog, the commands for the tray, starting with the system, the identity check, the lock and the official pages described above, and the four update commands of [Updates](#updates) (their permissions come from the list in `src-tauri/src/commands.rs`). Nothing else: no shell, no files. The capabilities are added at run time in `src-tauri/src/grants.rs`, because the port is only known then.
@@ -73,7 +79,7 @@ This installs an older AppImage into `~/Applications`, completes first-run setup
 
 ## Build
 
-Requirements: Node.js 22 or 24 with corepack, [uv](https://docs.astral.sh/uv/) 0.13+, Rust stable, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+Requirements: Node.js 22 or 24 with corepack, [uv](https://docs.astral.sh/uv/) 0.13+, Rust stable, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system. On macOS also Xcode 16 or later, not only its command line tools: it builds the widgets.
 
 ```bash
 pnpm install
@@ -83,11 +89,19 @@ pnpm --filter @thingprism/desktop build
 This runs two steps:
 
 1. `scripts/build-sidecar.mjs` builds the web UI, installs the server into `apps/desktop/.build/venv` with the `desktop` dependency group, and freezes both into one folder with PyInstaller (`sidecar/thingprism-server.spec`), which the app carries as a resource. The result is written to `src-tauri/binaries/server/`. A folder and not one file, because relays and terminals (`relay`, `screen`) are the same program and keep running when the app is closed: one file unpacks itself into a folder that is deleted when the server ends, under the helpers it started. `sidecar/check.py` looks at what a frozen server can lose without any other sign: time zones, vendors, helpers, and that tools started from it load their own libraries.
-2. `tauri build` compiles the shell and produces the installers under `src-tauri/target/release/bundle/`.
+2. `tauri build` compiles the shell and produces the installers under `src-tauri/target/release/bundle/`. On macOS it first builds the widgets for Apple silicon and Intel (`scripts/build-widgets.mjs`, named in `src-tauri/tauri.macos.conf.json`) and signs them with their own entitlements, ad hoc or with `APPLE_SIGNING_IDENTITY`; signing the app then seals them.
 
 To build only some formats, run the steps separately, for example `pnpm --filter @thingprism/desktop sidecar` and then `pnpm --filter @thingprism/desktop tauri build --bundles app`.
 
 PyInstaller needs a CPython built with a shared `libpython`. The python.org installers, the official Docker images and `actions/setup-python` all qualify. Set `UV_PYTHON` to choose the interpreter.
+
+### Tests of the widgets
+
+```bash
+WIDGET_PICTURES=/tmp/widgets node apps/desktop/scripts/build-widgets.mjs --test
+```
+
+They check the rules and draw every widget in both sizes, both languages, light, dark and in one colour, as the system draws them behind windows. With `WIDGET_PICTURES` the pictures stay in that folder. What only the system can show, the gallery, a placed widget and 编辑小组件, is tried by hand. A build to try beside an installed app needs an identifier of its own (`tauri build --config '{"identifier": "…"}'`); the widgets follow it.
 
 ### Linux packages in Docker
 
