@@ -2398,6 +2398,23 @@
     ],
     "text": "{accounts}"
   },
+  "note_group_near": {
+    "params": [
+      "name",
+      "percent"
+    ],
+    "text": "分组「{name}」这个月用了 {percent}% 的预算"
+  },
+  "note_group_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "分组「{name}」这个月的预算用完了"
+  },
+  "note_group_waits": {
+    "params": [],
+    "text": "组里的人要等到下个月 1 日，或者你提高预算"
+  },
   "note_limit_near": {
     "params": [
       "percent"
