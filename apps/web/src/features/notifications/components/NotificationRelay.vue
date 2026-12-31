@@ -9,16 +9,16 @@ import { chime } from '@/shared/native/chime'
 import { systemNotifications, type NoticeClick } from '@/shared/native/notifications'
 import { currentShell } from '@/shared/native/platform'
 import { inFront } from '@/shared/native/presence'
-import { closeNotice, noticesHeld, showNotice } from '@/shared/ui/notices'
+import { closeNotice, noticesHeld, showNotice, type NoticeFace } from '@/shared/ui/notices'
 
-import { openLink, type NotificationLevel, type PopUp } from '../api'
+import type { NotificationLevel } from '../api'
 import { useDeviceNotifications } from '../device'
-import { CARD, CATEGORY_ICONS } from '../levels'
+import { actionText, useFaces, type CardAction, type CardDo } from '../faces'
+import { CARD } from '../levels'
 import { useLiveNotifications, type Arrivals } from '../live'
 import { mine } from '../once'
-import { detailOf, titleOf } from '../texts'
 import { TODO_AREAS, useTodo } from '../todo'
-import { useTodoActions } from '../useTodoActions'
+import { useTodoActions, type Lead } from '../useTodoActions'
 import AnnouncementSheet from './AnnouncementSheet.vue'
 
 /**
@@ -31,12 +31,15 @@ const live = useLiveNotifications()
 const device = useDeviceNotifications()
 const router = useRouter()
 const todo = useTodo(() => props.workspaceId)
-const { run } = useTodoActions()
+const { run, follow: lead } = useTodoActions()
+const faces = useFaces()
 
 /** More than this at once become one: twenty banners are read by nobody. */
 const SHOWN_AT_ONCE = 3
 const MORE = 'more'
-const SECONDS: Record<NotificationLevel, number> = { info: 8, success: 8, warning: 10, error: 15 }
+const SECONDS: Record<NotificationLevel, number> = { info: 7, success: 7, warning: 10, error: 15 }
+/** What cannot be done at once can be left for later; the bell keeps it. */
+const CAN_WAIT: ReadonlySet<CardDo> = new Set(['change_proxy', 'check_exit'])
 const ASKED_KEY = 'thingprism.notifications.asked'
 
 watch(() => props.workspaceId, (id) => live.start(id), { immediate: true })
@@ -57,68 +60,68 @@ watch(() => transfer.moving, (id) => id === null && void todo.refetch())
 const openInbox = (query?: Record<string, string>) =>
   void router.push({ name: 'notifications', params: { workspaceId: props.workspaceId }, query })
 
-interface Item {
+interface Item extends Lead {
   id: string
-  title: string
-  body: string
-  icon: string
+  face: NoticeFace
   level: NotificationLevel
   banner: boolean
   sound: boolean
-  link: string
-}
-
-const SHORT = 120
-const shorten = (text: string) => (text.length > SHORT ? `${text.slice(0, SHORT)}…` : text)
-
-function fromPopUp(item: PopUp): Item {
-  const { id, level, banner, sound, link, category } = item
-  return { id, level, banner, sound, link, title: titleOf(item), body: detailOf(item), icon: CATEGORY_ICONS[category] }
+  actions: readonly CardAction[]
+  matter: string | null
 }
 
 function items({ popUp, announcements }: Arrivals): Item[] {
+  const now = new Date()
   return [
-    ...popUp.map(fromPopUp),
+    ...popUp.map((item) => ({
+      id: item.id,
+      face: faces.ofNotification(item, { now }),
+      level: item.level,
+      banner: item.banner,
+      sound: item.sound,
+      link: item.link,
+      about: item.ref_id,
+      actions: item.card?.actions ?? [],
+      matter: item.matter,
+    })),
     // Everybody gets an announcement on every page; one that asks for a dialog opens it by itself.
     ...announcements
       .filter((a) => a.display !== 'popup')
-      .map((a) => ({
-        id: a.id,
-        title: t('notifications.relay.newAnnouncement', { title: a.title }),
-        body: shorten(a.body),
-        icon: CATEGORY_ICONS.announcement,
-        level: a.level,
-        banner: true,
-        sound: false,
-        link: '',
-      })),
+      .map((a) => ({ id: a.id, face: faces.ofAnnouncement(a), level: a.level, banner: true, sound: false, link: '', actions: [], matter: null })),
   ]
 }
 
-/** What waits for the user is done right away; anything else is opened. */
-function follow({ id, link }: NoticeClick) {
-  if (id === MORE) return openInbox()
-  if (live.announcements.some((a) => a.id === id)) return openInbox({ tab: 'announcements' })
-  void live.markRead([id])
-  const matter = matters.get(id)
-  const task = matter && todo.items.value.find((item) => item.id === matter)
-  if (task) void run(task)
-  else if (link) openLink(router, link, props.workspaceId)
+/** The to-do behind it, as long as it is open. It may have come in after the list was fetched. */
+async function taskOf(matter: string | null) {
+  const found = () => todo.items.value.find((item) => item.id === matter)
+  if (matter && !found()) await todo.refetch()
+  return found()
+}
+
+/** Without `what` it was a press on the notification itself, which leads to the thing. */
+async function press(item: Pick<Item, 'id' | 'matter'> & Lead, what?: CardDo) {
+  if (item.id === MORE) return openInbox()
+  if (live.announcements.some((a) => a.id === item.id)) return openInbox({ tab: 'announcements' })
+  void live.markRead([item.id])
+  const task = await taskOf(item.matter)
+  if (task) await run(task, what)
+  else if (what || item.link) await lead(item, what)
   else openInbox()
 }
-/** Which to-do a notification that was shown is about. */
-const matters = new Map<string, string>()
+
+/** What was shown lately, for a click on the system's notification of it. */
+const shown = new Map<string, Item>()
 
 const cardId = (id: string) => `${CARD}${id}`
 
-function showCard({ id, title, body, icon, level, link }: Item) {
+function showCard(item: Item) {
+  const later = item.actions.some((action) => CAN_WAIT.has(action.do)) ? [{ label: t('notifications.relay.later') }] : []
   showNotice({
-    id: cardId(id),
-    title,
-    text: body || undefined,
-    icon,
-    seconds: SECONDS[level],
-    actions: [{ label: t('notifications.relay.view'), main: true, run: () => follow({ id, link }) }, { label: t('notifications.relay.later') }],
+    ...item.face,
+    id: cardId(item.id),
+    seconds: SECONDS[item.level],
+    open: () => void press(item),
+    actions: [...item.actions.map((action, at) => ({ label: actionText(action), main: at === 0, run: () => void press(item, action.do) })), ...later],
   })
 }
 
@@ -133,7 +136,7 @@ const stopListening = live.onArrival(async (news) => {
 
   const due: Item[] = []
   for (const item of items(news)) if (await mine(item.id)) due.push(item)
-  for (const { id, matter } of news.popUp) if (matter) matters.set(id, matter)
+  for (const item of due) shown.set(item.id, item)
   if (!due.length) return
   const banners = due.filter((item) => item.banner)
   const loud = due.some((item) => item.sound)
@@ -147,10 +150,10 @@ const stopListening = live.onArrival(async (news) => {
     if (loud) chime()
     return
   }
-  const shown = banners.slice(0, SHOWN_AT_ONCE)
-  for (const { id, title, body, sound, link } of shown) await systemNotifications.show({ id, title, body, sound, link })
-  const more = banners.length - shown.length
-  if (more) await systemNotifications.show({ id: MORE, title: 'ThingPrism', body: t('notifications.relay.more', { count: more }) })
+  for (const { id, face, sound, link } of banners.slice(0, SHOWN_AT_ONCE))
+    await systemNotifications.show({ id, title: face.title, body: face.text ?? '', sound, link })
+  const more = banners.length - SHOWN_AT_ONCE
+  if (more > 0) await systemNotifications.show({ id: MORE, title: 'ThingPrism', body: t('notifications.relay.more', { count: more }) })
 })
 onBeforeUnmount(stopListening)
 
@@ -166,15 +169,17 @@ async function offer() {
   showNotice({
     id: 'notifications-allow',
     icon: 'bell',
+    tint: 'info',
     title: t('notifications.relay.offer'),
     text: t('notifications.relay.offerText'),
     actions: [{ label: t('notifications.device.allow'), main: true, run: () => void device.request() }, { label: t('notifications.relay.notNow') }],
   })
 }
 
+const clicked = ({ id, link }: NoticeClick) => void press(shown.get(id) ?? { id, link, matter: null })
 let stopClicks: (() => void) | undefined
 onMounted(() => {
-  stopClicks = systemNotifications.onClick(follow)
+  stopClicks = systemNotifications.onClick(clicked)
   void device.check()
 })
 onBeforeUnmount(() => stopClicks?.())

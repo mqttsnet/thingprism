@@ -3,16 +3,22 @@ import { useRouter } from 'vue-router'
 
 import { fetchAccounts } from '@/features/accounts/api'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
-import { fetchInstances, useInstanceApi } from '@/features/instances/api'
+import { fetchInstances, useInstanceApi, type Instance } from '@/features/instances/api'
+import { isOpen } from '@/features/instances/state'
+import { useWindowActions } from '@/features/instances/useWindowActions'
 import { usePoolApi } from '@/features/pools/api'
 import { useTerminal } from '@/features/terminal/useTerminal'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
-import { attempt } from '@/shared/api/attempt'
-import { api, unwrap } from '@/shared/api/client'
+import { attempt, reportError } from '@/shared/api/attempt'
+import { api, ApiError, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
-import { toastDone, toastUndo } from '@/shared/ui/toast'
+import { openExternal } from '@/shared/lib/openExternal'
+import { inDesktopApp } from '@/shared/native/desktop'
+import { toastDone, toastInfo, toastUndo } from '@/shared/ui/toast'
 
+import { openLink } from './api'
+import type { CardDo } from './faces'
 import { tickedOff, type Todo } from './todo'
 
 /** The page an entry belongs to, opened at the thing it is about. */
@@ -30,13 +36,37 @@ export function placeOf(item: Todo): { name: string; id?: string } {
   }
 }
 
-/** What the one button of an entry does. */
+/** What a notification says about where it leads. */
+export interface Lead {
+  link: string
+  /** The thing it is about. */
+  about?: string | null
+}
+
+/** These are answered where they are: nobody has to see the window for them. */
+const QUIET: ReadonlySet<CardDo> = new Set(['accept_switch', 'decline_switch'])
+export const isQuiet = (what: CardDo) => QUIET.has(what)
+
+/** Being done right now, so that a second press does nothing. */
+const going = new Set<string>()
+async function once(key: string, work: () => Promise<void>): Promise<void> {
+  if (going.has(key)) return
+  going.add(key)
+  try {
+    await work()
+  } finally {
+    going.delete(key)
+  }
+}
+
+/** What the buttons of to-dos and notifications do: the same in the bell, on a card and in the system's own. */
 export function useTodoActions() {
   const router = useRouter()
   const workspaceId = useWorkspaceId()
   const client = useQueryClient()
   const signIn = useSignInFlow()
   const windows = useInstanceApi()
+  const windowActions = useWindowActions()
   const pools = usePoolApi()
   const transfer = useTransferFlow()
   const terminal = useTerminal()
@@ -57,12 +87,36 @@ export function useTodoActions() {
     else look(item)
   }
 
+  /** `null`: it could not be asked for, which was said. */
+  async function windowOf(id: string): Promise<Instance | null | undefined> {
+    const found = await attempt(client.fetchQuery({ queryKey: ['instances', workspaceId.value], queryFn: () => fetchInstances(workspaceId.value) }), t('common.failed'))
+    return found ? found.value.find((w) => w.id === id) : null
+  }
+
+  /** Its own window is on the screen in front of the person. */
+  function isHere(window: Instance): boolean {
+    const computers = client.getQueryData<Schemas['DeviceOut'][]>(['devices', workspaceId.value])
+    return inDesktopApp() && isOpen(window) && !!computers?.some((one) => one.is_this && one.id === window.device_id)
+  }
+
   /** Where it can be seen in the page it is answered there, wherever it runs; else its own window comes up. */
   async function approve(id: string) {
-    const found = await attempt(client.fetchQuery({ queryKey: ['instances', workspaceId.value], queryFn: () => fetchInstances(workspaceId.value) }), t('common.failed'))
-    const window = found?.value.find((w) => w.id === id)
+    const window = await windowOf(id)
     if (window?.screen) terminal.open(window)
-    else if (found) await attempt(windows.focus(id), t('common.failed'))
+    else if (window !== null) await attempt(windows.focus(id), t('common.failed'))
+  }
+
+  /** Two people, or one person at two computers, may answer the same question: the first one counts. */
+  async function answer(poolId: string, yes: boolean) {
+    try {
+      await pools.answerSuggestion(poolId, yes)
+      toastDone(t(yes ? 'notifications.todo.switching' : 'notifications.todo.staying'))
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'pool_suggestion_gone') toastInfo(t('notifications.todo.settled'))
+      else reportError(error, t('common.failed'))
+    } finally {
+      again()
+    }
   }
 
   /** Off the list at once, and said to the server only when it can no longer be taken back. */
@@ -80,23 +134,32 @@ export function useTodoActions() {
     })
   }
 
-  async function run(item: Todo): Promise<void> {
-    const { instance_id: windowId, pool_id: poolId, move_id: moveId, removal_id: removalId } = item.refs
-    if (item.action === 'finish_move' && moveId) {
-      transfer.openMove(moveId)
-    } else if (item.action === 'done' && removalId) {
-      tickOff(item, removalId)
-    } else if (item.action === 'approve' && windowId) {
-      await approve(windowId)
-    } else if (item.action === 'accept_switch' && poolId) {
-      if (await attempt(pools.answerSuggestion(poolId, true), t('common.failed'))) toastDone(t('notifications.todo.switching'))
-      again()
-    } else if (item.action === 'relogin') {
-      await relogin(item)
-    } else {
-      look(item)
-    }
+  /** `what`: the button that was pressed; without it, the one that settles the matter or leads to it. */
+  function run(item: Todo, what: CardDo = item.action): Promise<void> {
+    return once(item.id, async () => {
+      const { instance_id: windowId, pool_id: poolId, move_id: moveId, removal_id: removalId } = item.refs
+      if (what === 'finish_move' && moveId) transfer.openMove(moveId)
+      else if (what === 'open_page' && item.url) openExternal(item.url)
+      else if (what === 'done' && removalId) tickOff(item, removalId)
+      // On another computer it cannot be brought to the front from here.
+      else if (what === 'approve' && windowId && item.action === 'approve') await approve(windowId)
+      else if (isQuiet(what) && poolId) await answer(poolId, what === 'accept_switch')
+      else if (what === 'relogin' || what === 'replace_key') await relogin(item)
+      else look(item)
+    })
   }
 
-  return { run, look }
+  /** The button of a notification that has no to-do (any more). */
+  function follow({ link, about }: Lead, what?: CardDo): Promise<void> {
+    return once(about ?? link, async () => {
+      if (what && isQuiet(what)) return void toastInfo(t('notifications.todo.settled'))
+      const window = about && (what === 'see_result' || what === 'keep_files') ? await windowOf(about) : undefined
+      if (window && what === 'keep_files' && window.temporary) await windowActions.keep(window)
+      else if (window?.screen) terminal.open(window)
+      else if (window && what === 'see_result' && isHere(window)) await attempt(windows.focus(window.id), t('common.failed'))
+      else openLink(router, link, workspaceId.value)
+    })
+  }
+
+  return { run, look, follow }
 }

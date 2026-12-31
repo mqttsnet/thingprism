@@ -2780,7 +2780,8 @@ export interface paths {
         };
         /**
          * Request Stats
-         * @description Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window.
+         * @description Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With
+         *     the reader's time zone also how many requests came in each hour of today.
          */
         get: operations["getGatewayRequestStats"];
         put?: never;
@@ -7022,6 +7023,8 @@ export interface components {
             p95_duration_ms: number | null;
             /** Succeeded */
             succeeded: number;
+            /** Today */
+            today?: number[] | null;
             /** Total */
             total: number;
         };
@@ -29160,6 +29163,7 @@ export interface operations {
             query?: {
                 hours?: "1" | "24" | "168";
                 app_id?: string | null;
+                tz?: string | null;
             };
             header?: never;
             path: {

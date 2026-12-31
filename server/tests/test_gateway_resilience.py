@@ -7,7 +7,7 @@ import io
 import json
 import uuid
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -18,6 +18,7 @@ from sqlalchemy import select
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.cooldown import ErrorKind
+from thingprism.modules.gateway import records
 from thingprism.modules.gateway.models import GatewayRequest
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.usage.models import UsageRecord
@@ -255,6 +256,39 @@ def test_gateway_request_stats_exclude_499_from_errors(hub: Hub) -> None:
     assert len(errors) == 1 and errors[0]["model"] == "claude-sonnet"
     by_model = hub.call("GET", "/gateway/requests?model=sonnet")
     assert len(by_model) == 1 and by_model[0]["model"] == "claude-sonnet"
+
+
+def test_requests_by_the_hour_of_the_readers_day(hub: Hub) -> None:
+    def came(at: datetime) -> GatewayRequest:
+        return GatewayRequest(
+            workspace_id=hub.ws,
+            app_name="App",
+            at=at,
+            protocol="chat",
+            model="gpt-5",
+            route=[],
+            status=200,
+            duration_ms=1,
+            streamed=False,
+        )
+
+    # 01:30 on 2 March in Shanghai is still the evening before in UTC.
+    now = datetime(2026, 3, 1, 17, 30, tzinfo=UTC)
+    midnight = datetime(2026, 3, 1, 16, 0, tzinfo=UTC)
+    with hub.session() as session:
+        moments = (midnight - timedelta(seconds=1), midnight, midnight + timedelta(minutes=59), now)
+        session.add_all([came(at) for at in moments])
+        session.flush()
+        here = [GatewayRequest.workspace_id == hub.ws]
+        assert records.today_by_hour(session, here, now, "Asia/Shanghai") == [2, 1]
+        assert records.today_by_hour(session, here, now, "UTC") == [0] * 15 + [1, 2, 1]
+        # The night on which the clocks go forward has no third hour.
+        spring = datetime(2026, 3, 29, 1, 30, tzinfo=UTC)
+        assert records.today_by_hour(session, here, spring, "Europe/Berlin") == [0, 0, 0]
+
+    assert hub.call("GET", "/gateway/requests/stats")["today"] is None
+    assert sum(hub.call("GET", "/gateway/requests/stats?tz=UTC")["today"]) == 0
+    assert hub.refused("GET", "/gateway/requests/stats?tz=Nowhere")["code"] == "time_zone_unknown"
 
 
 def test_cooldown_never_shrinks_and_instant_wake(hub: Hub) -> None:

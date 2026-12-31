@@ -47,7 +47,6 @@ const variables = computed(() => ({ ...boardVariables(boardPalette(props.dark, m
     0 0 0 0.5px var(--tp-board-edge),
     var(--tp-board-shadow);
   backdrop-filter: blur(34px) saturate(1.8);
-  -webkit-backdrop-filter: blur(34px) saturate(1.8);
 }
 
 /* Light on the edge at the upper left and the lower right. */
@@ -70,14 +69,12 @@ const variables = computed(() => ({ ...boardVariables(boardPalette(props.dark, m
     0 0 0 0.5px var(--tp-board-edge),
     0 5px 16px -6px rgb(0 0 0 / 0.3);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .tp-board[data-material='native'] .glass {
   background: none;
   box-shadow: none;
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .tp-board[data-material='native'] .glass::before {
@@ -86,7 +83,6 @@ const variables = computed(() => ({ ...boardVariables(boardPalette(props.dark, m
 
 .tp-board[data-plain] .glass {
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 @media (prefers-contrast: more) {

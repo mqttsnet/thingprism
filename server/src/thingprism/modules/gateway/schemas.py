@@ -195,6 +195,8 @@ class GatewayRequestStats(BaseModel):
     avg_duration_ms: int | None
     p95_duration_ms: int | None
     avg_ttft_ms: int | None
+    today: list[int] | None = None
+    """Requests in each hour of today that has begun, where the reader is; only when a time zone was given."""
 
 
 class GatewayRequestOut(BaseModel):

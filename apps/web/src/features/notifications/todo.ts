@@ -3,9 +3,6 @@ import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace } from '@/shared/api/workspace'
-import { t } from '@/shared/i18n/text'
-import { reasonText } from '@/shared/i18n/reasons'
-import { durationText } from '@/shared/lib/time'
 
 export type Todo = Schemas['TodoOut']
 
@@ -33,23 +30,4 @@ export function useTodo(workspaceId: MaybeRefOrGetter<string>) {
   })
   const items = computed(() => (query.data.value ?? []).filter((item) => !tickedOff.value.includes(item.id)))
   return { ...query, items, count: computed(() => items.value.length) }
-}
-
-/** What an entry is about when no tool or site stands for it. */
-export const TODO_ICONS: Record<Todo['kind'], string> = {
-  waiting: 'run',
-  switch: 'swap',
-  proxy: 'globe',
-  sign_in: 'key',
-  moved: 'laptop',
-  seat: 'users',
-  sync: 'cloud',
-  expiring: 'clock',
-}
-
-/** The second line: facts beside each other, each in the reader's language. */
-export function todoDetail(item: Todo, toolName: string, now: Date): string {
-  const long = !!item.since && now.getTime() - new Date(item.since).getTime() >= 60_000
-  const waited = item.kind === 'waiting' && item.since && long ? t('notifications.todo.waited', { time: durationText(item.since, now) }) : ''
-  return [toolName, item.detail ? reasonText(item.detail) : '', waited].filter(Boolean).join(' · ')
 }

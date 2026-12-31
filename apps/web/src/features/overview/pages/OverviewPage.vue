@@ -170,7 +170,7 @@ function act(row: Row) {
       {{ refreshing ? t('overview.refreshing') : t('overview.updated', { when: sinceText(new Date(accounts.dataUpdatedAt.value), clock) }) }}
     </span>
     <IconButton v-if="list.length" icon="refresh" :label="t('overview.refreshAll')" :loading="refreshing" @click="refresh" />
-    <IconButton v-if="list.length" icon="sliders" :label="t('overview.floating.customize')" @click="customizing = true" />
+    <IconButton v-if="list.length" icon="sliders" :label="t('overview.customize.title')" @click="customizing = true" />
   </PageHead>
   <AsyncState :query="accounts" :what="t('nav.accounts')">
     <OverviewEmpty v-if="!list.length" @import="importing = true" />

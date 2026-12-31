@@ -36,7 +36,7 @@ export function deedOf(item: BoardItem, content: BoardContent, now: Date): Board
     case 'tokens':
       return 'page:usage'
     case 'work':
-      return item.size === 's' || !content.windows.length ? 'page:instances' : null
+      return item.size === 's' || !content.windows.length ? 'page:work' : null
     case 'pool':
       return 'page:pools'
     case 'proxy':
