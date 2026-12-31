@@ -27,10 +27,8 @@ from thingprism.core import datalock, migrate
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import create_db_engine
-from thingprism.core.ids import uuid7
 from thingprism.models import Base
 from thingprism.modules.accounts.models import Account
-from thingprism.modules.gateway.models import GatewayInFlight
 
 from .conftest import OWNER, SECRET_KEY, use_csrf
 
@@ -135,9 +133,8 @@ def _assert_restored(target: Settings, source: Settings) -> None:
     """Persistent data is restored, and the target starts with fresh runtime state."""
     before, after = _rows(source.resolved_database_url), _rows(target.resolved_database_url)
     assert before.pop("auth_sessions") and after.pop("auth_sessions") == []
-    for name in ("server_leases", "gateway_in_flight"):
-        assert after.pop(name) == []
-        before.pop(name)
+    before.pop("server_leases")
+    assert after.pop("server_leases") == []
     assert after == before
 
 
@@ -160,17 +157,6 @@ def test_a_restored_installation_has_everything_back(
     new_database: Callable[[], str | None],
     tmp_path: Path,
 ) -> None:
-    if not settings.is_sqlite:
-        with app.state.session_factory.begin() as session:
-            session.add(
-                GatewayInFlight(
-                    request_id=uuid7(),
-                    workspace_id=uuid.UUID(workspace_id),
-                    app_id=uuid7(),
-                    account_id=populated,
-                    replica_id="original-replica",
-                )
-            )
     made = backup.create(settings, tmp_path)
 
     assert made.path is not None and made.path.parent == tmp_path
@@ -178,7 +164,7 @@ def test_a_restored_installation_has_everything_back(
     assert made.secret_key is False  # the tests' key comes from the environment, not the data folder
     if not settings.is_sqlite:
         rows = backup.inspect_archive(made.path).rows
-        assert rows["server_leases"] == rows["gateway_in_flight"] == 1
+        assert rows["server_leases"] == 1
 
     target = _settings(tmp_path / "restored", new_database())
     restored = backup.restore(target, made.path)

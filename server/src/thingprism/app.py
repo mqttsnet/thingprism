@@ -22,7 +22,7 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
 from thingprism.core.lease import Leadership
-from thingprism.core.ratelimit import SharedRateLimit
+from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
 from thingprism.core.shell import EntryCodes
 from thingprism.housekeeping import Housekeeper
@@ -154,7 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             return stop_scheduled
 
-        leadership = Leadership(
+        app.state.leadership = leadership = Leadership(
             session_factory,
             start_scheduled,
             shared=not settings.is_sqlite,
@@ -195,10 +195,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The other servers this computer works for. A server in a container is nobody's computer.
     here = settings.embedded_runner and settings.deployment != "docker"
     app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
-    shared_limits = not settings.is_sqlite
-    app.state.join_limit = SharedRateLimit(
-        10, 600, bucket="join", factory=session_factory, shared=shared_limits
-    )  # per address: wrong codes for connecting a computer
+    app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
@@ -223,18 +220,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
     app.state.system_mailer = _system_mailer(settings)
     # Per user: messages to a place notifications are forwarded to, sent to try it.
-    app.state.forward_limit = SharedRateLimit(
-        20, 3600, bucket="forward", factory=session_factory, shared=shared_limits
-    )
+    app.state.forward_limit = RateLimit(20, 3600)
     # Per client address: sign-ups and emailed codes (each code request also counts per address).
-    app.state.signup_limits = {
-        "register": SharedRateLimit(
-            10, 3600, bucket="signup_register", factory=session_factory, shared=shared_limits
-        ),
-        "code": SharedRateLimit(
-            20, 3600, bucket="signup_code", factory=session_factory, shared=shared_limits
-        ),
-    }
+    app.state.signup_limits = {"register": RateLimit(10, 3600), "code": RateLimit(20, 3600)}
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)

@@ -24,7 +24,6 @@ or the computer it is about.
 
 import asyncio
 import contextlib
-import logging
 import secrets
 import threading
 import time
@@ -32,44 +31,16 @@ import uuid
 from collections import deque
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Index, String, Text, delete, select
 from sqlalchemy import event as db_events
-from sqlalchemy.orm import Mapped, Session, SessionTransaction, mapped_column, sessionmaker
-
-from .db import Base, utcnow
-from .ids import uuid7
-
-log = logging.getLogger("thingprism.live")
+from sqlalchemy.orm import Session, SessionTransaction
 
 KEEP_SECONDS = 120.0
 KEEP_MOST = 5000
 WAITING_MOST = 500
 """A page that is this far behind is better off asking for everything."""
-RELAY_KEEP = timedelta(minutes=5)
-RELAY_POLL_SECONDS = 0.5
-RELAY_PRUNE_EVERY = 60.0
-
-
-class LiveEventRow(Base):
-    """An event on its way to another process (``LiveRelay``)."""
-
-    __tablename__ = "live_events"
-    __table_args__ = (Index("ix_live_events_at", "at"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
-    workspace_id: Mapped[uuid.UUID]
-    source: Mapped[str] = mapped_column(String(32))
-    kind: Mapped[str] = mapped_column(String(64))
-    payload: Mapped[str] = mapped_column(Text)
-    permission: Mapped[str | None] = mapped_column(String(64))
-    user_id: Mapped[uuid.UUID | None]
-    device_id: Mapped[uuid.UUID | None]
-    at: Mapped[datetime]
-
 
 _kinds: dict[str, type["Live"]] = {}
 
@@ -267,14 +238,8 @@ class Channel:
         """The highest number that is no longer kept."""
         self._listeners: set[Listener] = set()
         self._lock = threading.Lock()
-        self._relay: LiveRelay | None = None
 
-    def attach_relay(self, relay: "LiveRelay | None") -> None:
-        with self._lock:
-            self._relay = relay
-
-    def send(self, told: Told, *, from_relay: bool = False) -> None:
-        relay = self._relay
+    def send(self, told: Told) -> None:
         with self._lock:
             self._number += 1
             sent = Sent(self._number, time.monotonic(), told)
@@ -288,8 +253,6 @@ class Channel:
                     listener.loop.call_soon_threadsafe(listener.put, sent)
                 except RuntimeError:  # its loop is closed, so nobody is there any more
                     self._listeners.discard(listener)
-        if not from_relay and relay is not None:
-            relay.publish(told)
 
     @contextlib.asynccontextmanager
     async def listen(self, workspace_id: uuid.UUID, after: str | None = None) -> AsyncIterator[Listener]:
@@ -338,104 +301,6 @@ class Channel:
         if start != self._start or not number.isdecimal() or len(number) > 18:
             return None
         return int(number) if self._forgotten <= int(number) <= self._number else None
-
-
-class LiveRelay:
-    """Hands live events to other processes through the ``live_events`` table. Not started: one process serves
-    an installation (``core.lease``), and for that one it would only write down every event once more."""
-
-    def __init__(
-        self,
-        factory: sessionmaker[Session],
-        target: Channel,
-        *,
-        poll_seconds: float = RELAY_POLL_SECONDS,
-    ) -> None:
-        self._factory = factory
-        self._channel = target
-        self._source = target._start
-        self._poll = poll_seconds
-        self._last_id: uuid.UUID | None = None
-        self._last_pruned = 0.0
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="live-relay", daemon=True)
-
-    def start(self) -> None:
-        with contextlib.suppress(Exception), self._factory() as session:
-            self._last_id = session.scalar(select(LiveEventRow.id).order_by(LiveEventRow.id.desc()).limit(1))
-        self._channel.attach_relay(self)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-        self._channel.attach_relay(None)
-        if self._thread.is_alive():
-            self._thread.join(timeout=5.0)
-
-    def publish(self, told: Told) -> None:
-        kind = getattr(told.event, "kind", "")
-        if not isinstance(kind, str) or not kind:
-            return
-        try:
-            with self._factory.begin() as session:
-                session.add(
-                    LiveEventRow(
-                        workspace_id=told.workspace_id,
-                        source=self._source,
-                        kind=kind[:64],
-                        payload=told.event.model_dump_json(),
-                        permission=told.permission,
-                        user_id=told.user_id,
-                        device_id=told.device_id,
-                        at=utcnow(),
-                    )
-                )
-        except Exception:
-            log.debug("Could not publish live event %s to relay", kind, exc_info=True)
-
-    def poll_once(self) -> int:
-        delivered = 0
-        with self._factory() as session:
-            query = select(LiveEventRow).order_by(LiveEventRow.id.asc()).limit(200)
-            if self._last_id is not None:
-                query = query.where(LiveEventRow.id > self._last_id)
-            rows = list(session.scalars(query))
-        for row in rows:
-            self._last_id = row.id
-            if row.source == self._source:
-                continue
-            model = _kinds.get(row.kind)
-            if model is None:
-                continue
-            try:
-                event = model.model_validate_json(row.payload)
-            except Exception:
-                log.debug("Skipping malformed relayed live event %s", row.kind)
-                continue
-            self._channel.send(
-                Told(
-                    workspace_id=row.workspace_id,
-                    event=event,
-                    permission=row.permission,
-                    user_id=row.user_id,
-                    device_id=row.device_id,
-                ),
-                from_relay=True,
-            )
-            delivered += 1
-        now = time.monotonic()
-        if now - self._last_pruned >= RELAY_PRUNE_EVERY:
-            self._last_pruned = now
-            with contextlib.suppress(Exception), self._factory.begin() as session:
-                session.execute(delete(LiveEventRow).where(LiveEventRow.at < utcnow() - RELAY_KEEP))
-        return delivered
-
-    def _run(self) -> None:
-        while not self._stop.wait(self._poll):
-            try:
-                self.poll_once()
-            except Exception:
-                log.debug("Live relay poll failed", exc_info=True)
 
 
 channel = Channel()
