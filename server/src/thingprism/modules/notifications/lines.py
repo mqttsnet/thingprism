@@ -56,6 +56,11 @@ register_reasons(
         "line_proxy_unclean": "{source} 只给它的出口 {score} 分，低于你设的 {limit} 分",
         # A computer.
         "line_computer_lost": "连不上了，上面还开着 {count} 个窗口",
+        # The list that is the same on several computers.
+        "line_sync_there": "另一台电脑删掉了 {count} 个账号，这里还留着，等你决定",
+        "line_sync_here": "删掉了 {count} 个账号，其他电脑上也删掉吗",
+        "line_sync_conflicts": "{count} 处和另一台电脑改得不一样，选一个",
+        "line_sync_stopped": "同步停下来了，看看怎么继续",
         # What somebody, or a group together, may use in a month.
         "line_month_near": "这个月用了 {percent}%，用完要等下个月 1 日",
         "line_month_near_only": "这个月用了 {percent}%，用完也能接着用",

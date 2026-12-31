@@ -4,6 +4,7 @@ import { appLink, hostOf, looksLikeLink } from './links'
 
 describe('the link that connects a computer', () => {
   it('has a form for the app', () => {
+    expect(appLink('https://tp.example.com', 'sync/K7QF-2M9P-X4TD')).toBe('thingprism://join?server=https%3A%2F%2Ftp.example.com&code=K7QF-2M9P-X4TD&for=sync')
     expect(appLink('https://tp.example.com', 'K7QF-2M9P-X4TD')).toBe('thingprism://join?server=https%3A%2F%2Ftp.example.com&code=K7QF-2M9P-X4TD')
   })
 

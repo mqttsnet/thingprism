@@ -46,6 +46,7 @@ const TODO_SIGNS: Record<Todo['kind'], Sign> = {
   sign_in: SIGNS.sign_in_needed,
   moved: { icon: 'laptop', tint: 'info' },
   seat: { icon: 'users', tint: 'wait' },
+  sync: { icon: 'cloud', tint: 'wait' },
   expiring: { icon: 'clock', tint: 'wait' },
 }
 

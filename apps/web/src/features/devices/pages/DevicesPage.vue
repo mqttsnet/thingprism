@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useInstances } from '@/features/instances/api'
+import { isSyncLink } from '@/features/sync/entry'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
@@ -31,8 +33,10 @@ const windows = useInstances()
 const connect = useConnectFlow()
 const now = useNow()
 const current = useQueryParam('id')
-/** The system opened the app with a link (`thingprism://join?…`). */
+/** The system opened the app with a link (`thingprism://join?…`). One for sync belongs to another page. */
 const joinLink = useQueryParam('join')
+const router = useRouter()
+watch(joinLink, (link) => link && isSyncLink(link) && router.replace({ name: 'settings-sync', query: { link } }), { immediate: true })
 
 const query = ref('')
 const status = ref<'all' | 'online' | 'offline'>('all')

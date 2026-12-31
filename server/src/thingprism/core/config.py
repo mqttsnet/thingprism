@@ -3,7 +3,6 @@
 import logging
 import os
 import secrets
-from functools import cached_property
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -188,8 +187,9 @@ class Settings(BaseSettings):
                 )
         return self
 
-    @cached_property
+    @property
     def resolved_database_url(self) -> str:
+        # Not kept: ``model_copy`` would hand it on to settings that name another database.
         if self.database_url:
             return self.database_url
         return f"sqlite:///{(self.data_dir / 'thingprism.db').resolve()}"
