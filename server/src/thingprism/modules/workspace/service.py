@@ -718,7 +718,7 @@ def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
     return handler
 
 
-def on_member_going(handler: GoingHandler) -> GoingHandler:
+def on_member_going[H: GoingHandler](handler: H) -> H:
     """``handler(session, workspace_id, user_id)`` before anything of somebody who is removed is changed: it
     takes the rows that others may be working with at this moment. The modules that others build on are asked
     first, which is the order of ``core.db``: the computers, then the accounts. Those that take things back
