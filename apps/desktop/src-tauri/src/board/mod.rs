@@ -55,6 +55,7 @@ const RESTS_WITHIN: Duration = Duration::from_secs(2);
 const GLANCE_CLEAR: f64 = 32.0;
 /// The main page is loaded again: so long it has to say what is on the board.
 const PAGE_IS_BACK: Duration = Duration::from_secs(10);
+const NOBODY_AFTER: Duration = Duration::from_secs(60);
 /// A click on the icon takes the keyboard from the glance first: what was open a moment ago is not opened again.
 const SAME_CLICK: Duration = Duration::from_millis(400);
 
@@ -114,8 +115,8 @@ struct State {
     filled: Filled,
     /// Counts what the main page has brought.
     fills: u64,
-    /// The main page is gone and says nothing any more. Not the same as nobody being signed in.
-    silent: bool,
+    /// Nobody is signed in. Not the same as a page that has not said anything yet.
+    nobody: bool,
     /// It was closed on the board itself; that counts until the main page brings the next.
     off: bool,
     held: bool,
@@ -197,8 +198,11 @@ pub fn again(app: &AppHandle) {
     let glance = with(|state| state.filled.glance.clone());
     beside::show(app, may.then_some(&glance), may && able.glance);
     #[cfg(target_os = "macos")]
-    if let Some(content) = with(|state| (state.fills > 0 && !state.silent).then(|| state.filled.content.clone())) {
-        widgets::keep(app, content, lock::is_locked(app));
+    {
+        let (content, nobody) = with(|state| (state.filled.content.clone(), state.nobody));
+        if content.is_some() || nobody {
+            widgets::keep(app, content, lock::is_locked(app));
+        }
     }
 }
 
@@ -542,17 +546,24 @@ fn follow(app: &AppHandle) {
     beside::mark(app, shown);
 }
 
-/// The main page is loaded again or has died. It says soon what is to be shown, or nobody is there to say it.
+/// The main page is loaded, for the first time, again or after it has died. It says soon what is to be shown. When
+/// it does not, nothing is; and when it still says nothing after a minute it is the one that asks for the sign-in:
+/// then the widgets show nothing of the last person either.
 pub fn page_left(app: &AppHandle) {
-    let fills = with(|state| state.fills);
-    if with(|state| state.filled.content.is_some()) {
-        after(app, PAGE_IS_BACK, move |app| {
-            if with(|state| state.fills == fills) {
-                with(|state| (state.filled, state.silent) = (Filled::default(), true));
-                again(app);
-            }
-        });
+    if !window::has_page(app) {
+        return; // what the window shows while the server starts
     }
+    let fills = with(|state| state.fills);
+    after(app, PAGE_IS_BACK, move |app| {
+        if with(|state| state.fills == fills && state.filled.content.take().is_some()) {
+            again(app);
+        }
+    });
+    after(app, NOBODY_AFTER, move |app| {
+        if with(|state| state.fills == fills && !std::mem::replace(&mut state.nobody, true)) {
+            again(app);
+        }
+    });
 }
 
 /// Lets the main page do something it knows: `page:<name>` or `account:<id>`, from a link. Whether it was
@@ -582,7 +593,7 @@ pub fn board_fill(app: AppHandle, content: String, look: Value, glance: Value) -
     let waiting = with(|state| {
         state.filled = filled;
         state.fills += 1;
-        (state.off, state.silent) = (false, false);
+        (state.off, state.nobody) = (false, state.filled.content.is_none());
         state.waiting.take()
     });
     again(&app);
