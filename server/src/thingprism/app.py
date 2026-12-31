@@ -362,6 +362,8 @@ def _mount_spa(app: FastAPI, dist: Path) -> None:
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
         candidate = (dist / path).resolve()
+        # A page names the scripts of its own build, so an old one must not be kept (index.html, board.html).
+        fresh = {"Cache-Control": "no-cache"}
         if path and candidate.is_file() and candidate.is_relative_to(dist):
-            return FileResponse(candidate)
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+            return FileResponse(candidate, headers=fresh if candidate.suffix == ".html" else None)
+        return FileResponse(index, headers=fresh)
