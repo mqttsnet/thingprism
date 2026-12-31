@@ -72,6 +72,7 @@ class Server:
 def server(app: FastAPI, client: TestClient, workspace_id: str, request: Any) -> Iterator[Server]:
     app.state.join_limit.reset()
     app.state.vault_writes.reset()
+    app.state.vault_tries.reset()
     if request.param == "https":
         outside = TestClient(app, base_url="https://sync.example.com")
 
@@ -270,6 +271,22 @@ def test_not_too_often(server: Server) -> None:
         a.write(n, n + 1, BOX)
     assert refused(lambda: a.write(10, 11, BOX)) == "vault_busy"
     b.write(10, 11, OTHER_BOX)  # each for itself
+
+
+def test_tries_that_come_to_nothing_count_too(server: Server) -> None:
+    a = server.join(server.link())
+    a.write(0, 1, BOX)
+    found = [refused(lambda: a.write(0, 2, BOX)) for _ in range(40)]
+    assert found == ["vault_moved_on"] * 39 + ["vault_busy"]
+
+
+def test_nobody_can_use_up_the_numbers(server: Server) -> None:
+    a = server.join(server.link())
+    now = keeping.HIGHEST - 10**9
+    a.write(0, now, BOX)  # the first one says where it begins: the box may have been lost here
+    assert refused(lambda: a.write(now, now + keeping.JUMP + 1, BOX)) == "vault_number_too_high"
+    a.write(now, now + keeping.JUMP, OTHER_BOX)
+    assert a.read(0) == (now + keeping.JUMP, OTHER_BOX)
 
 
 # ---------------------------------------------------------------- letters between two computers

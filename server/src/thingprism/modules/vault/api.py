@@ -131,13 +131,16 @@ async def read(
 
 @computers.post("/write", operation_id="vaultWrite", status_code=status.HTTP_204_NO_CONTENT)
 def write(computer: Computer, session: DB, request: Request, data: keeping.VaultWrite) -> None:
-    limit: RateLimit = request.app.state.vault_writes
-    if wait := limit.wait(str(computer.id)):
+    taken: RateLimit = request.app.state.vault_writes
+    tried: RateLimit = request.app.state.vault_tries
+    who = str(computer.id)
+    if wait := max(taken.wait(who), tried.wait(who)):
         raise TooManyRequests(
             "改得太频繁了，过一会儿再同步", code="vault_busy", details={"retry_after": wait}
         )
+    tried.hit(who)
     service.write(session, computer, data)
-    limit.hit(str(computer.id))
+    taken.hit(who)
 
 
 @computers.post("/invite", operation_id="vaultInvite")
