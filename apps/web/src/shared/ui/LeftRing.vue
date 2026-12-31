@@ -2,13 +2,14 @@
 import { computed } from 'vue'
 
 import { rem } from '../lib/rem'
+import { tintOfLeft } from './notices'
 
 /** What is left, as a small ring with the number in it. Orange below twenty, red at nothing, as the system's own. */
 const props = withDefaults(defineProps<{ left: number; size?: number }>(), { size: 38 })
 
 const WIDTH = 6
 const RADIUS = 28
-const color = computed(() => (props.left <= 0 ? 'var(--tp-tint-bad)' : props.left < 20 ? 'var(--tp-tint-wait)' : 'var(--tp-tint-good)'))
+const color = computed(() => `var(--tp-tint-${tintOfLeft(props.left)})`)
 </script>
 
 <template>

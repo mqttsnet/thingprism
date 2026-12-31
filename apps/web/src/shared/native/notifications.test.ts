@@ -66,6 +66,15 @@ describe('system notifications', () => {
     ])
   })
 
+  it('say in a browser whose it is beside the name, and never come up a second time quietly', async () => {
+    install(true)
+    FakeNotification.permission = 'granted'
+    await systemNotifications.show({ id: 'n1', title: '公司', subtitle: 'OpenAI', body: '还剩 12%', buttons: [{ id: 'look', label: '去看看' }] })
+    expect(FakeNotification.shown.map((n) => n.title)).toEqual(['公司 · OpenAI'])
+    await systemNotifications.show({ id: 'n1', title: '额度快用完', quiet: true })
+    expect(FakeNotification.shown.map((n) => [n.title, n.closed])).toEqual([['公司 · OpenAI', true]])
+  })
+
   it('are taken back, and say what was clicked', async () => {
     install(true)
     FakeNotification.permission = 'granted'
@@ -77,7 +86,7 @@ describe('system notifications', () => {
     systemNotifications.close(['n2', 'unknown'])
     expect(FakeNotification.shown.map((n) => n.closed)).toEqual([false, true])
     FakeNotification.shown[0]!.onclick?.()
-    expect(clicks).toEqual([{ id: 'n1', link: '/w/1/proxies' }])
+    expect(clicks).toEqual([{ id: 'n1', link: '/w/1/proxies', matter: '' }])
     stop()
     FakeNotification.shown[0]!.onclick?.()
     expect(clicks).toHaveLength(1)
@@ -85,17 +94,24 @@ describe('system notifications', () => {
 
   it('go through the shell in the desktop app, whatever the page address', async () => {
     install(false)
+    const clicked: unknown[] = [{ id: 'n0', link: '/w/1/accounts' }]
     const answers: Record<string, unknown> = {
       notice_permission: 'granted',
       notice_show: null,
       notice_close: null,
-      notice_clicked: { id: 'n0', link: '/w/1/accounts' },
+      get notice_clicked() {
+        return clicked.shift() ?? null
+      },
       'plugin:window|set_badge_count': null,
     }
     const invoke = desktop(answers)
     expect(systemNotifications.support()).toBe('supported')
     expect(await systemNotifications.show({ id: 'n1', title: '等你批准', sound: true, link: '/w/1/work' })).toBe(true)
-    expect(invoke).toHaveBeenCalledWith('notice_show', { notice: { id: 'n1', title: '等你批准', body: '', sound: true, link: '/w/1/work' } })
+    const plain = { subtitle: '', body: '', matter: '', thread: '', buttons: [], picture: [], quiet: false }
+    expect(invoke).toHaveBeenCalledWith('notice_show', { notice: { ...plain, id: 'n1', title: '等你批准', sound: true, link: '/w/1/work' } })
+    const full = { subtitle: 'OpenAI', body: '还剩 12%', sound: false, link: '', matter: 'switch:p', thread: 'a', buttons: [{ id: 'accept_switch', label: '换成「个人」' }], quiet: true }
+    await systemNotifications.show({ id: 'n2', title: '公司', ...full, picture: new Blob([new Uint8Array([137, 80, 78, 71])]) })
+    expect(invoke).toHaveBeenCalledWith('notice_show', { notice: { ...full, id: 'n2', title: '公司', picture: [137, 80, 78, 71] } })
     expect(FakeNotification.shown).toEqual([])
     systemNotifications.close(['n1'])
     expect(invoke).toHaveBeenCalledWith('notice_close', { ids: ['n1'] })
@@ -106,13 +122,13 @@ describe('system notifications', () => {
     const clicks: string[] = []
     const stop = systemNotifications.onClick((click) => clicks.push(click.link))
     await vi.waitFor(() => expect(clicks).toEqual(['/w/1/accounts']))
-    answers.notice_clicked = { id: 'n1', link: '/w/1/work' }
+    // Two at once, before the page got to it.
+    clicked.push({ id: 'n1', link: '/w/1/work' }, { id: 'n2', link: '/w/1/pools', button: 'accept_switch' })
     dispatchEvent(new Event('thingprism:notice'))
-    await vi.waitFor(() => expect(clicks).toEqual(['/w/1/accounts', '/w/1/work']))
-    answers.notice_clicked = null // another page took it
-    dispatchEvent(new Event('thingprism:notice'))
+    await vi.waitFor(() => expect(clicks).toEqual(['/w/1/accounts', '/w/1/work', '/w/1/pools']))
+    dispatchEvent(new Event('thingprism:notice')) // another page took it
     await new Promise((resolve) => setTimeout(resolve))
-    expect(clicks).toHaveLength(2)
+    expect(clicks).toHaveLength(3)
     stop()
   })
 

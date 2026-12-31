@@ -13,6 +13,9 @@ export interface NoticeAction {
 
 export type Tint = 'wait' | 'good' | 'bad' | 'info'
 
+/** Orange below twenty percent, red at nothing, as the system's own. */
+export const tintOfLeft = (left: number): Tint => (left <= 0 ? 'bad' : left < 20 ? 'wait' : 'good')
+
 /** What a card shows, wherever it lies: on the page, in the bell, in the list (./NoticeCard.vue). */
 export interface NoticeFace {
   /** Who it is about: the account, the window. */

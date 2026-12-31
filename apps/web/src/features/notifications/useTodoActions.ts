@@ -14,7 +14,8 @@ import { api, ApiError, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
-import { inDesktopApp } from '@/shared/native/desktop'
+import { inDesktopApp, showWindow } from '@/shared/native/desktop'
+import { inFront } from '@/shared/native/presence'
 import { toastDone, toastInfo, toastUndo } from '@/shared/ui/toast'
 
 import { openLink } from './api'
@@ -59,6 +60,14 @@ async function once(key: string, work: () => Promise<void>): Promise<void> {
   }
 }
 
+/**
+ * The app may be in the menu bar only, and the button one of the system's notification. Its window comes up when
+ * there is something to do or to read in it, and never for an answer that is given already.
+ */
+async function comeUp(): Promise<void> {
+  if (inDesktopApp() && !inFront()) await showWindow().catch(() => undefined)
+}
+
 /** What the buttons of to-dos and notifications do: the same in the bell, on a card and in the system's own. */
 export function useTodoActions() {
   const router = useRouter()
@@ -72,6 +81,7 @@ export function useTodoActions() {
   const terminal = useTerminal()
 
   const look = (item: Todo) => {
+    void comeUp()
     const { name, id } = placeOf(item)
     if (router.hasRoute(name)) void router.push({ name, params: { workspaceId: workspaceId.value }, query: id ? { id } : {} })
   }
@@ -83,6 +93,7 @@ export function useTodoActions() {
     const found = await attempt(client.ensureQueryData({ queryKey: ['accounts', workspaceId.value], queryFn: () => fetchAccounts(workspaceId.value) }), t('common.failed'))
     const account = found?.value.find((a) => a.logins.some((l) => l.account_id === id))
     const login = account?.logins.find((l) => l.account_id === id)
+    await comeUp()
     if (account && login) signIn.open({ kind: 'login', account, use: login.use }, again)
     else look(item)
   }
@@ -102,8 +113,18 @@ export function useTodoActions() {
   /** Where it can be seen in the page it is answered there, wherever it runs; else its own window comes up. */
   async function approve(id: string) {
     const window = await windowOf(id)
-    if (window?.screen) terminal.open(window)
-    else if (window !== null) await attempt(windows.focus(id), t('common.failed'))
+    if (window?.screen) show(window)
+    else if (window !== null) await bringUp(id)
+  }
+
+  function show(window: Instance) {
+    void comeUp()
+    terminal.open(window)
+  }
+
+  /** The window of the official tool: ours stays where it is, unless there is something to say. */
+  async function bringUp(id: string) {
+    if (!(await attempt(windows.focus(id), t('common.failed')))) await comeUp()
   }
 
   /** Two people, or one person at two computers, may answer the same question: the first one counts. */
@@ -113,7 +134,10 @@ export function useTodoActions() {
       toastDone(t(yes ? 'notifications.todo.switching' : 'notifications.todo.staying'))
     } catch (error) {
       if (error instanceof ApiError && error.code === 'pool_suggestion_gone') toastInfo(t('notifications.todo.settled'))
-      else reportError(error, t('common.failed'))
+      else {
+        await comeUp()
+        reportError(error, t('common.failed'))
+      }
     } finally {
       again()
     }
@@ -138,9 +162,14 @@ export function useTodoActions() {
   function run(item: Todo, what: CardDo = item.action): Promise<void> {
     return once(item.id, async () => {
       const { instance_id: windowId, pool_id: poolId, move_id: moveId, removal_id: removalId } = item.refs
-      if (what === 'finish_move' && moveId) transfer.openMove(moveId)
-      else if (what === 'open_page' && item.url) openExternal(item.url)
-      else if (what === 'done' && removalId) tickOff(item, removalId)
+      if (what === 'finish_move' && moveId) {
+        await comeUp()
+        transfer.openMove(moveId)
+      } else if (what === 'open_page' && item.url) openExternal(item.url)
+      else if (what === 'done' && removalId) {
+        await comeUp() // it can be taken back there
+        tickOff(item, removalId)
+      }
       // On another computer it cannot be brought to the front from here.
       else if (what === 'approve' && windowId && item.action === 'approve') await approve(windowId)
       else if (isQuiet(what) && poolId) await answer(poolId, what === 'accept_switch')
@@ -154,10 +183,15 @@ export function useTodoActions() {
     return once(about ?? link, async () => {
       if (what && isQuiet(what)) return void toastInfo(t('notifications.todo.settled'))
       const window = about && (what === 'see_result' || what === 'keep_files') ? await windowOf(about) : undefined
-      if (window && what === 'keep_files' && window.temporary) await windowActions.keep(window)
-      else if (window?.screen) terminal.open(window)
-      else if (window && what === 'see_result' && isHere(window)) await attempt(windows.focus(window.id), t('common.failed'))
-      else openLink(router, link, workspaceId.value)
+      if (window && what === 'keep_files' && window.temporary) {
+        await comeUp()
+        await windowActions.keep(window)
+      } else if (window?.screen) show(window)
+      else if (window && what === 'see_result' && isHere(window)) await bringUp(window.id)
+      else {
+        void comeUp()
+        openLink(router, link, workspaceId.value)
+      }
     })
   }
 
