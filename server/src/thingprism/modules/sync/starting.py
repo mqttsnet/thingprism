@@ -29,7 +29,7 @@ from thingprism.integrations.web.addresses import AddressRule
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner import joining, keeping
 from thingprism.runner.joining import JoinLink, JoinRefused
-from thingprism.runner.link import LinkError
+from thingprism.runner.link import STRANGER, LinkError
 
 from . import listing, people, places
 from .bringing import bring_in
@@ -83,7 +83,7 @@ class Started:
 def start(tools: Tools, ctx: WorkspaceContext, text: str, addresses: AddressRule) -> Started:
     found, about = look(tools, text, addresses)
     before = tools.load(ctx.workspace_id)
-    if before is not None and before.state not in ("stopped", "code"):
+    if before is not None and before.state not in ("stopped", "code") and not _shut_out(before):
         raise Conflict.because(reason("sync_on_already"))
     if before is not None and before.state == "code":
         _give_back(tools, before)
@@ -128,6 +128,12 @@ def start(tools: Tools, ctx: WorkspaceContext, text: str, addresses: AddressRule
     return Started()
 
 
+def _shut_out(here: Here) -> bool:
+    """The server does not know this computer any more, or is another one: without HTTPS nobody can prove
+    which. It goes on asking, since it may be a fault that passes, but a new link counts."""
+    return here.state == "on" and here.reason is not None and here.reason.code == STRANGER
+
+
 def _keep(tools: Tools, here: Here) -> None:
     with tools.factory.begin() as session:
         save(session, tools.box, here)
@@ -145,19 +151,24 @@ def _give_back(tools: Tools, here: Here) -> None:
 
 def _goes_on(tools: Tools, before: Here | None, here: Here, *, holds: bool, ours: bool) -> bool:
     """A computer the server had forgotten, or whose data was put back from a backup: it still has the key,
-    and what was changed here since is not lost in a first meeting of two lists. ``ours``: the number it had
-    is not used by the computer it was copied from."""
+    and what was changed here since is not lost in a first meeting of two lists. One that was removed has a
+    key that opens nothing any more, and comes in as a new one does. ``ours``: the number it had is not used
+    by the computer it was copied from."""
     if before is None or before.keys.key is None or before.keys.vault is None:
         return False
+    vault, key = before.keys.both
     if holds:
         with closing(here.link(tools.transport)) as link:
             _, box = link.read(0)
         try:
-            if box is None or boxes.read_label(box).vault != before.keys.vault:
+            label = boxes.read_label(box or b"")
+            if label.vault != vault:
                 return False
+            if label.epoch > key.epoch:  # it was changed while this computer was away, but also for it
+                key = boxes.key_for(label, before.computer_id, unb64(before.keys.private), key)
         except BoxRefused:
             return False
-    here.keys.take(*before.keys.both)
+    here.keys.take(vault, key)
     kept = before.kept
     kept.place, kept.marks, kept.behind = here.kept.place, [], True
     here.kept, here.state = kept, "on"

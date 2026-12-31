@@ -17,11 +17,12 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, make_url, select, text
+from sqlalchemy import create_engine, delete, make_url, select, text
 
 from thingprism import backup
 from thingprism.app import create_app
 from thingprism.core.crypto import SecretBox
+from thingprism.core.reasons import reason
 from thingprism.integrations.sync import boxes, codes
 from thingprism.integrations.sync.boxes import Key
 from thingprism.integrations.web import Outbound
@@ -529,6 +530,55 @@ def test_a_removed_computer_gets_nothing_any_more(scene: Scene) -> None:
     assert not b.exchange() and b.why == "sync_stranger" and b.sync()["state"] == "stopped"
     assert b.names() == {"工作"}  # what it has it keeps
     assert [c["is_this"] for c in a.sync()["computers"]] == [True]
+
+
+@pytest.mark.parametrize("https", [True, False])
+@pytest.mark.parametrize("way", ["link", "code"])
+def test_a_removed_computer_may_come_back(scene: Scene, https: bool, way: str) -> None:
+    """With the first link it is given, and without its old key, which opens nothing any more. Without HTTPS
+    nobody can prove to it that it was removed, so it goes on asking; a new link counts all the same."""
+    a, b = scene.a, scene.b
+    a.add("工作")
+    scene.both()
+    a.sync("DELETE", f"/computers/{b.here.computer_id}")
+    a.exchange()
+    a.change("工作", note="ohne B")
+    b.add("inzwischen auf B")
+    assert a.exchange() and not b.exchange()
+    if not https:
+        here = b.here
+        here.state, here.reason = "on", reason("join_stranger")
+        b.keep(here)
+    if way == "link":
+        now = scene.let_in(b)
+    else:
+        now = b.sync("POST", "/start", json={"link": scene.link()})["sync"]
+        assert now["state"] == "code"
+        now = b.sync("POST", "/code", json={"code": scene.code})
+    assert now["state"] == "choose" and now["meeting"] == {"here": 2, "there": 1, "both": 1}
+    assert b.sync("POST", "/begin")["state"] == "on"
+    scene.settle()
+    assert a.names() == b.names() == {"工作", "inzwischen auf B"} and b.named("工作").note == "ohne B"
+    assert len(a.sync()["computers"]) == 2
+
+
+def test_one_that_was_away_while_the_key_was_changed_goes_on_with_a_new_link(scene: Scene) -> None:
+    """The server has forgotten it, the others have not: the key of now is in the box for it."""
+    a, b = scene.a, scene.b
+    a.add("工作")
+    scene.both()
+    before = b.here
+    with a.syncer.tools.changing(a.ws) as (_, here):  # somebody else was removed meanwhile
+        here.kept.given = [*here.kept.given, uuid.uuid4()]
+        here.kept.behind = True
+    assert a.exchange() and boxes.read_label(unb64(scene.stored().box)).epoch == 2
+    with scene.server.state.session_factory.begin() as session:
+        session.execute(delete(SyncComputer).where(SyncComputer.id == before.computer_id))
+    assert not b.exchange() and b.sync()["state"] == "stopped"
+    b.add("inzwischen auf B")
+    assert b.sync("POST", "/start", json={"link": scene.link()})["sync"]["state"] == "on"
+    scene.settle()
+    assert a.names() == b.names() == {"工作", "inzwischen auf B"}
 
 
 def test_one_that_still_reaches_the_server_hears_that_it_is_out(scene: Scene) -> None:

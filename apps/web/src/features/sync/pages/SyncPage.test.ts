@@ -149,6 +149,15 @@ describe('the page of sync', () => {
     expect(answers.asked.find((a) => a.path.endsWith('/sync/choices'))?.body).toEqual({ id: 'a1', field: 'note', other: true })
   })
 
+  it('takes a new link once the server may have shut this computer out', async () => {
+    const at = (code: string, state: Sync['state'] = 'on') => page({ state, reason: { code, text: code, params: {} } })
+    expect((await at('server_silent')).find('[data-testid=sync-entry]').exists()).toBe(false)
+    expect((await at('sync_stranger', 'stopped')).find('[data-testid=sync-entry]').exists()).toBe(true)
+    const view = await at('join_stranger')
+    expect(view.find('[data-testid=sync-entry]').exists()).toBe(true)
+    expect(view.text()).toContain('再试一次')
+  })
+
   // The owner of a desktop app was asked for none at the first start.
   it.each([
     { door: '添加电脑', path: '/sync/invitations', then: 'https://sync.example.com/connect#sync/K7QF' },
