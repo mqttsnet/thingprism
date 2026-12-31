@@ -11,8 +11,11 @@ From its documentation (docs.github.com/copilot, "Copilot CLI", December 2026):
 It is not started for an account with a proxy: no page documents that it keeps to one, and its own
 repository has an open report of a part that does not (github/copilot-cli, issue 5245).
 
-Not documented in a form that could be read, so not offered: who is signed in, what is left of the plan,
-tokens (the interface shows them, the files of a session have no documented field for them).
+- What is left of the plan is ``account.getQuota`` of the server the SDK starts ("Usage and billing" of the
+  SDK's documentation). No session is opened for it.
+
+Not documented in a form that could be read, so not offered: who is signed in. Its tokens are read from the
+files of its sessions.
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use

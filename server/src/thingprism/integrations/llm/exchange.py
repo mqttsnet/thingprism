@@ -26,6 +26,7 @@ from .chat import ChatCodec
 from .codec import Codec, StreamBroken
 from .conversation import Event, Finished, Request, Started, collect
 from .errors import UpstreamFailure, connection_failure
+from .forms import Part
 from .messages import MessagesCodec
 from .reading_errors import is_about_model
 from .responses import ResponsesCodec
@@ -118,26 +119,24 @@ async def send_endpoint(
     target: Target,
     path: str,
     *,
-    json_body: dict[str, Any] | None = None,
-    raw_body: bytes | None = None,
-    content_type: str | None = None,
+    body: dict[str, Any] | list[Part],
     headers: Mapping[str, str] | None = None,
 ) -> MediaAnswer:
     """Forward an OpenAI-compatible endpoint (``/embeddings``, ``/images/generations``, ``/audio/...``)
-    to an API-key account, parsing vendor-reported token usage when present."""
+    to an API-key account, parsing vendor-reported token usage when present. ``body``: JSON, or a form."""
     given = {k: v for k, v in (headers or {}).items() if v.isascii() and v.isprintable()}
     vendor = target.vendor
+    if "chat" not in vendor.addresses:  # it speaks another language, which has no such endpoints
+        raise UpstreamFailure("model_not_found")
     url = vendor.address("chat", target.base_url) + path
     req_headers = dict(vendor.headers("chat", target.key, given))
-    if json_body is not None:
-        sent = {**json_body, "model": target.model}
+    if isinstance(body, dict):
+        sent = {**body, "model": target.model}
         built = client.build_request("POST", url, json=sent, headers=req_headers, timeout=TIMEOUT)
     else:
-        if content_type:
-            req_headers["Content-Type"] = content_type
-        built = client.build_request(
-            "POST", url, content=raw_body or b"", headers=req_headers, timeout=TIMEOUT
-        )
+        parts = [replace(p, content=target.model.encode()) if p.name == "model" else p for p in body]
+        files = [(p.name, (p.file_name, p.content, p.media_type)) for p in parts]
+        built = client.build_request("POST", url, files=files, headers=req_headers, timeout=TIMEOUT)
     try:
         response = await client.send(built, stream=True, follow_redirects=False)
     except Exception as exc:
@@ -153,19 +152,30 @@ async def send_endpoint(
         await response.aclose()
 
     outcome = Outcome("chat", model=target.model, complete=True)
-    if "json" in media_type.lower():
-        try:
-            parsed = json.loads(raw)
-        except ValueError:
-            parsed = None
-        if isinstance(parsed, Mapping):
-            if isinstance(parsed.get("model"), str) and parsed["model"]:
-                outcome.model = parsed["model"]
-            usage = parsed.get("usage")
-            if isinstance(usage, Mapping):
-                outcome.usage = dict(usage)
-                outcome.tokens = _media_tokens(usage)
+    for said in _said(raw, media_type.lower()):
+        if isinstance(said.get("model"), str) and said["model"]:
+            outcome.model = said["model"]
+        usage = said.get("usage")
+        if isinstance(usage, Mapping):
+            outcome.usage = dict(usage)
+            outcome.tokens = _media_tokens(usage)
     return MediaAnswer(outcome=outcome, content=raw, media_type=media_type)
+
+
+def _said(raw: bytes, media_type: str) -> list[dict[str, Any]]:
+    """What an answer says about itself: in one piece, or, when the application asked for events, in the
+    last of them. A picture or a voice says nothing."""
+    if "json" in media_type:
+        texts = [raw]
+    elif media_type.startswith("text/event-stream"):
+        texts = [line[5:] for line in raw.splitlines() if line.startswith(b"data:") and b'"usage"' in line]
+    else:
+        return []
+    found = []
+    for text in texts:
+        with contextlib.suppress(ValueError, RecursionError):
+            found.append(json.loads(text))
+    return [value for value in found if isinstance(value, dict)]
 
 
 def _media_tokens(usage: Mapping[str, Any]) -> TokenCount | None:

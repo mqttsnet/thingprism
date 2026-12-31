@@ -1,8 +1,8 @@
 """Rate limits for public and security-sensitive endpoints.
 
-``RateLimit`` counts in memory for a single process. ``SharedRateLimit`` stores hits in
-``rate_limit_hits`` when ``shared=True`` (PostgreSQL team mode with several replicas), so limits
-hold across every replica; with ``shared=False`` (SQLite) it behaves identically to ``RateLimit``.
+``RateLimit`` counts in memory. ``SharedRateLimit`` stores hits in ``rate_limit_hits`` when ``shared=True``
+(PostgreSQL), so a restart does not begin the count anew; with ``shared=False`` (SQLite) it behaves
+identically to ``RateLimit``.
 """
 
 import math
@@ -67,7 +67,7 @@ class RateLimit:
 
 
 class SharedRateLimit(RateLimit):
-    """Rate limit backed by ``rate_limit_hits`` across replicas when ``shared=True``."""
+    """Rate limit kept in ``rate_limit_hits`` when ``shared=True``."""
 
     def __init__(
         self,
@@ -117,11 +117,8 @@ class SharedRateLimit(RateLimit):
         trimmed = key[:200]
         with self._factory.begin() as session:
             session.execute(
-                delete(RateLimitHit).where(
-                    RateLimitHit.bucket == self.bucket,
-                    RateLimitHit.key == trimmed,
-                    RateLimitHit.at <= cutoff,
-                )
+                # Of everybody: an address that never comes back would stay for ever.
+                delete(RateLimitHit).where(RateLimitHit.bucket == self.bucket, RateLimitHit.at <= cutoff)
             )
             session.add(RateLimitHit(bucket=self.bucket, key=trimmed, at=now))
 

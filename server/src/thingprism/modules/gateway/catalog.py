@@ -50,17 +50,20 @@ class Offer:
     name: str
     models: Mapping[str, str] = field(default_factory=dict)
     """Name here -> the vendor's own name."""
+    others: Mapping[str, str] = field(default_factory=dict)
+    """The same for speech, pictures, embeddings and the like. They are in no list to choose from."""
     listed: bool = True
     """``False``: the vendor gave no list, so it may know any model."""
     has_own_address: bool = False
     """A service at an address the user has typed in. What it knows is anybody's guess."""
 
-    def model(self, name: str) -> str | None:
-        """What the vendor calls it, or ``None`` when it does not have it."""
-        if name in self.models:
-            return self.models[name]
-        if name in self.models.values():
-            return name
+    def model(self, name: str, *, talks: bool = True) -> str | None:
+        """What the vendor calls it, or ``None`` when it does not have it. ``talks``: for a conversation."""
+        for known in (self.models,) if talks else (self.models, self.others):
+            if name in known:
+                return known[name]
+            if name in known.values():
+                return name
         return None if self.listed else name
 
 
@@ -114,9 +117,11 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
     out = []
     for row in rows:
         known = lists.get(row.id)
-        models = {entry["name"]: entry["id"] for entry in known.models} if known is not None else {}
+        entries = known.models if known is not None else []
+        models = {e["name"]: e["id"] for e in entries if "for" not in e}
+        others = {e["name"]: e["id"] for e in entries if "for" in e}
         own = row.base_url is not None
-        out.append(Offer(row.id, row.provider, row.name, models, bool(models), own))
+        out.append(Offer(row.id, row.provider, row.name, models, others, bool(entries), own))
     return out
 
 
@@ -273,7 +278,8 @@ def store_list(
         return
     row.error_code = None
     # Two of the vendor's names may come down to one; the first is kept.
-    names: dict[str, str] = {}
+    names: dict[str, dict[str, str]] = {}
     for model in found:
-        names.setdefault(model.name, model.id)
-    row.models = [{"id": id, "name": name} for name, id in names.items()]
+        entry = {"id": model.id, "name": model.name}
+        names.setdefault(model.name, entry if model.talks else {**entry, "for": "other"})
+    row.models = list(names.values())

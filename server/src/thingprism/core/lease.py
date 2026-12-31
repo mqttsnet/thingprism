@@ -1,19 +1,22 @@
 """The scheduler lease: background work that must run once for the whole installation runs in one
 process at a time.
 
-Team mode may start several API processes (replicas) on one PostgreSQL database. Each of them
-serves requests, but the loops that would do the same work twice if two processes ran them (quota
-and proxy monitors, usage sweepers, mail, notifications forwarding, backups, update checks, and
-this server's embedded runner) run only in the process holding the lease ``scheduler`` in
-``server_leases``. The holder renews it every sixth of its length; another process takes it over
-once it has run out (the holder crashed, froze or lost the database), or at once when the holder
-gives it up on shutdown. A holder that cannot renew stops its loops before the lease runs out, so
-two processes never run them together.
+One process serves an installation: who waits for the answer of a computer (``devices.service.ask``), the
+screens of windows (``devices.lines``), what the gateway is answering and how often an application has asked
+are in its memory. But on PostgreSQL two are there for a moment, when an upgrade starts the new container
+before the old one is gone, or when somebody starts a second one by mistake. The loops that would do the
+same work twice then (quota and proxy monitors, usage sweepers, mail, notifications forwarding, backups,
+update checks, and this server's embedded runner) run only in the process holding the lease ``scheduler``
+in ``server_leases``. The holder renews it every sixth of its length; another process takes it over once it
+has run out (the holder crashed, froze or lost the database), or at once when the holder gives it up on
+shutdown. A holder that cannot renew stops its loops before the lease runs out, so two processes never run
+them together. A second one that stays is said in its log.
 
 Personal mode (SQLite) is one process: it leads from start to stop without the table.
 """
 
 import logging
+import math
 import os
 import socket
 import threading
@@ -111,6 +114,8 @@ class Leadership:
         self._end: Callable[[], None] | None = None
         self._valid_until = 0.0
         self._failing = False
+        self._waits_since: float | None = None
+        """When another process was first found to hold it. ``inf``: that was said."""
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"lease-{name}", daemon=True)
@@ -177,11 +182,25 @@ class Leadership:
                 # Looking only every ``every`` seconds, stop at least that long before the lease
                 # runs out, in case the clocks of the processes differ.
                 self._valid_until = asked + self.ttl.total_seconds() - 2 * self.every
+                self._waits_since = None
                 if not self.leading:
                     self._begin()
-            elif self.leading:
+                return
+            if self.leading:
                 log.warning("Another process took the %s lease over: stopping the work it covers", self.name)
                 self._finish()
+            self._not_alone(asked)
+
+    def _not_alone(self, now: float) -> None:
+        """An upgrade is over after a moment, and what a crashed process held runs out."""
+        if self._waits_since is None:
+            self._waits_since = now
+        elif now - self._waits_since > 2 * self.ttl.total_seconds():
+            self._waits_since = math.inf
+            log.error(
+                "Another ThingPrism server is running on this database. Only one can: a computer, a window "
+                "or an application that reaches the other one gets no answer. Stop one of them."
+            )
 
     def _claim(self) -> bool:
         with self._factory.begin() as session:

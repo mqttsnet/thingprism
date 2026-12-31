@@ -11,6 +11,8 @@ from typing import Any, NoReturn
 
 from fastapi import Request
 
+from thingprism.integrations.llm import Part, read_form
+
 MAX_BODY = 64 * 1024 * 1024
 """Conversations with pictures are large."""
 QUIET_SECONDS = 30.0
@@ -24,13 +26,24 @@ _HALF_PAIR = re.compile(r"\\u[dD][89a-fA-F]")
 
 async def read_json(request: Request, most: int = MAX_BODY) -> Any:
     """``None`` when it is no JSON that can be used."""
+    raw = await _read(request, most)
+    return parse(raw) if raw is not None else None
+
+
+async def read_a_form(request: Request, most: int = MAX_BODY) -> list[Part] | None:
+    """``None`` when it is no form that can be used."""
+    raw = await _read(request, most)
+    return read_form(raw, request.headers.get("content-type") or "") if raw is not None else None
+
+
+async def _read(request: Request, most: int) -> bytes | None:
     data, pieces = bytearray(), request.stream()
     try:
         while True:
             async with asyncio.timeout(QUIET_SECONDS):
                 piece = await anext(pieces, None)
             if piece is None:
-                return parse(bytes(data))
+                return bytes(data)
             data += piece
             if len(data) > most:
                 return None

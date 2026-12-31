@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     """How long a member's notifications wait before going out together in one mail."""
 
     scheduler_lease_seconds: float = 30.0
-    """How long the scheduler lease lasts in multi-replica team mode before another replica takes over."""
+    """How long the background work of a server that was killed stays its own (PostgreSQL, ``core.lease``)."""
 
     proxy_check_url: str = "https://ipinfo.io/json"
     """IP information service used to check proxy exits (JSON with ``ip``, ``city``, ``region``,

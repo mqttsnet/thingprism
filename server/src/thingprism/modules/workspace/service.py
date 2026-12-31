@@ -106,6 +106,29 @@ def permissions_of(ctx: WorkspaceContext) -> frozenset[str]:
     return permissions.permissions_for(ctx.role, ctx.features)
 
 
+def held_by_all(
+    session: Session, workspace_id: uuid.UUID, user_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, frozenset[str]]:
+    """What these members may do as it is now, by their custom role or the preset of their role: for what goes
+    on without them, such as an application that asks with a key of theirs. The role alone does not say it: an
+    admin with a custom role may do less than an admin, a member with one more than a member. Which features
+    the workspace has is asked elsewhere. Who is no member is not in it."""
+    rows = session.execute(
+        select(Membership.user_id, Membership.role, CustomRole.permissions)
+        .outerjoin(CustomRole, CustomRole.id == Membership.custom_role_id)
+        .where(Membership.workspace_id == workspace_id, Membership.user_id.in_(set(user_ids)))
+    )
+    return {
+        user_id: permissions.ROLE_PERMISSIONS[role] if custom is None else frozenset(str(p) for p in custom)
+        for user_id, role, custom in rows
+    }
+
+
+def held_by(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> frozenset[str]:
+    """``held_by_all`` for one person; nothing when they are no member."""
+    return held_by_all(session, workspace_id, [user_id]).get(user_id, frozenset())
+
+
 def run_setup(
     session: Session, data: SetupIn, expected_token: str | None, *, mail_configured: bool
 ) -> UserOut:
@@ -419,19 +442,13 @@ def list_members(session: Session, ctx: WorkspaceContext) -> list[MemberOut]:
     return sorted(out, key=lambda m: (-ROLE_RANK[m.role], m.joined_at))
 
 
-def _can_manage(own: Role, role: Role) -> bool:
-    """Owners manage everyone; admins manage members and viewers."""
-    if own == Role.OWNER:
-        return True
-    return own == Role.ADMIN and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN]
+def _can_manage(own: Role, held: Collection[str], role: Role) -> bool:
+    """Owners manage everyone; whoever may invite and remove people manages members and viewers."""
+    return own == Role.OWNER or ("workspace.members" in held and ROLE_RANK[role] < ROLE_RANK[Role.ADMIN])
 
 
 def _can_manage_ctx(ctx: WorkspaceContext, target: Role) -> bool:
-    if ctx.role == Role.OWNER:
-        return True
-    if "workspace.members" in permissions_of(ctx) and ROLE_RANK[target] < ROLE_RANK[Role.ADMIN]:
-        return True
-    return _can_manage(ctx.role, target)
+    return _can_manage(ctx.role, permissions_of(ctx), target)
 
 
 def hold(session: Session, workspace_id: uuid.UUID) -> None:
@@ -480,15 +497,16 @@ def update_member_role(
     custom_role: CustomRole | None = None
     if custom_role_id is not None:
         custom_role = _custom_role(session, ctx.workspace_id, custom_role_id)
+        if role == Role.ADMIN:  # what is underneath comes back when the custom role is deleted
+            role = Role.MEMBER
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     before, before_custom = member.role, member.custom_role_id
+    worked = _working(session, ctx.workspace_id, [user_id])
     member.role = role
     member.custom_role_id = custom_role.id if custom_role is not None else None
     session.flush()
-    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER] <= ROLE_RANK[before]:
-        for handler in _only_watching:
-            handler(session, ctx.workspace_id, user_id)
+    _end_work(session, ctx.workspace_id, worked)
     out = next(m for m in list_members(session, ctx) if m.user_id == user_id)
     if before != role or before_custom != member.custom_role_id:
         signed_in.ended(session, [(ctx.workspace_id, user_id)])  # its streams were allowed to the old role
@@ -507,6 +525,20 @@ def update_member_role(
     return out
 
 
+def _working(session: Session, workspace_id: uuid.UUID, user_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of them who may open windows here; the others only look."""
+    held = held_by_all(session, workspace_id, user_ids)
+    return {user_id for user_id, theirs in held.items() if "instances.use" in theirs}
+
+
+def _end_work(session: Session, workspace_id: uuid.UUID, worked: Collection[uuid.UUID]) -> None:
+    """``worked``: who could before the change. For those who only look from now on, by whatever way, what
+    they have running ends."""
+    for user_id in sorted(set(worked) - _working(session, workspace_id, worked)):
+        for handler in _only_watching:
+            handler(session, workspace_id, user_id)
+
+
 # ---------------------------------------------------------------- custom roles
 
 
@@ -515,6 +547,16 @@ def _custom_role(session: Session, workspace_id: uuid.UUID, role_id: uuid.UUID) 
     if row is None or row.workspace_id != workspace_id:
         raise NotFound("这个自定义角色不存在", code="custom_role_not_found")
     return row
+
+
+def _holders(session: Session, row: CustomRole) -> list[uuid.UUID]:
+    return list(
+        session.scalars(
+            select(Membership.user_id).where(
+                Membership.workspace_id == row.workspace_id, Membership.custom_role_id == row.id
+            )
+        )
+    )
 
 
 def _validate_custom_permissions(keys: Sequence[str]) -> list[str]:
@@ -610,20 +652,16 @@ def update_custom_role(
             row.name = cleaned
     if "description" in data.model_fields_set and data.description is not None:
         row.description = data.description.strip()
+    holders = _holders(session, row)
+    worked = _working(session, ctx.workspace_id, holders)
     perms_changed = False
     if "permissions" in data.model_fields_set and data.permissions is not None:
         next_perms = _validate_custom_permissions(data.permissions)
         perms_changed = next_perms != list(row.permissions)
         row.permissions = next_perms
     session.flush()
-    holders = list(
-        session.scalars(
-            select(Membership.user_id).where(
-                Membership.workspace_id == ctx.workspace_id, Membership.custom_role_id == row.id
-            )
-        )
-    )
     if perms_changed and holders:
+        _end_work(session, ctx.workspace_id, worked)
         signed_in.ended(session, [(ctx.workspace_id, uid) for uid in holders])
     audit.record(
         session,
@@ -639,17 +677,13 @@ def update_custom_role(
 
 def delete_custom_role(session: Session, ctx: WorkspaceContext, role_id: uuid.UUID) -> None:
     row = _custom_role(session, ctx.workspace_id, role_id)
-    holders = list(
-        session.scalars(
-            select(Membership.user_id).where(
-                Membership.workspace_id == ctx.workspace_id, Membership.custom_role_id == row.id
-            )
-        )
-    )
+    holders = _holders(session, row)
+    worked = _working(session, ctx.workspace_id, holders)
     name = row.name
     session.delete(row)
     session.flush()
     if holders:
+        _end_work(session, ctx.workspace_id, worked)
         signed_in.ended(session, [(ctx.workspace_id, uid) for uid in holders])
     audit.record(
         session,
@@ -686,8 +720,8 @@ def on_member_removed(handler: RemovedHandler) -> RemovedHandler:
 
 
 def on_only_watching(handler: RemovedHandler) -> RemovedHandler:
-    """The same shape, when somebody stays and may only look from now on (``Role.VIEWER``): what they had
-    running or connected has to end, what is theirs stays theirs."""
+    """The same shape, when somebody stays and may only look from now on (without ``instances.use``, as a
+    viewer or by a custom role): what they had running or connected ends, what is theirs stays theirs."""
     _only_watching.append(handler)
     return handler
 
@@ -740,9 +774,16 @@ def _invitation_status(session: Session, invitation: Invitation) -> str:
         return "expired"
     maker = invitation.created_by
     own = role_of(session, invitation.workspace_id, maker) if maker else None
-    if maker is None or own is None or not _can_manage(own, invitation.role):
+    if maker is None or own is None:
+        return "revoked"
+    held = held_by(session, invitation.workspace_id, maker)
+    if not _can_manage(own, held, invitation.role) or (invitation.shares and _SHARES not in held):
         return "revoked"
     return "pending" if identity.is_active(session, maker) else "revoked"
+
+
+_SHARES = "team.manage"
+"""What an invitation promises is given in the name of whoever made it, so they have to be able to give it."""
 
 
 def _invitation_out(session: Session, invitation: Invitation, names: dict[uuid.UUID, str]) -> InvitationOut:
@@ -761,6 +802,8 @@ def _invitation_out(session: Session, invitation: Invitation, names: dict[uuid.U
 def create_invitation(session: Session, ctx: WorkspaceContext, data: InvitationCreate) -> InvitationCreated:
     if not _can_manage_ctx(ctx, data.role):
         raise Forbidden("管理员和所有者只能由所有者邀请、修改和移出", code="role_not_allowed")
+    if data.shares:
+        require(ctx, _SHARES)
     token = new_token()
     invitation = Invitation(
         workspace_id=ctx.workspace_id,

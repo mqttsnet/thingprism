@@ -1,6 +1,5 @@
 """A fake ``grok`` (Grok Build): ``login --device-auth``, ``version`` and the conversation."""
 
-import json
 import os
 import sys
 import time
@@ -30,28 +29,6 @@ def login() -> None:
     write_json(home() / "auth.json", {"access_token": SECRET})
 
 
-def agent_stdio() -> None:
-    record("grok", mode="agent_stdio")
-    how = settings()
-    for raw in sys.stdin:
-        raw = raw.strip()
-        if not raw:
-            continue
-        msg = json.loads(raw)
-        req_id = msg.get("id")
-        method = msg.get("method")
-        if method == "initialize":
-            reply = {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": "1"}}
-            print(json.dumps(reply), flush=True)
-        elif method == "_x.ai/billing":
-            if how.get("grok_billing_error"):
-                reply = {"jsonrpc": "2.0", "id": req_id, "error": how["grok_billing_error"]}
-            else:
-                reply = {"jsonrpc": "2.0", "id": req_id, "result": how.get("grok_billing", {})}
-            print(json.dumps(reply), flush=True)
-            return
-
-
 def main() -> None:
     args = sys.argv[1:]
     if args[:1] == ["version"]:
@@ -60,11 +37,6 @@ def main() -> None:
         login()
     elif args[:1] == ["login"]:
         sys.exit("a test let Grok open the browser by itself")
-    elif args[:2] == ["agent", "stdio"]:
-        agent_stdio()
-    elif args[:2] == ["usage", "--json"]:
-        record("grok", mode="usage_json")
-        print(json.dumps(settings().get("grok_usage_json", {})))
     else:
         load()
         record("grok", mode="interactive", key=os.environ.get("XAI_API_KEY"))

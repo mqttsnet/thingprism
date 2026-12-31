@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from thingprism.integrations import bundle
-from thingprism.integrations.providers.base import Movable
+from thingprism.integrations.providers.base import Movable, ToolFailed
 from thingprism.integrations.providers.common.links import OWN
 from thingprism.integrations.providers.registry import registry
 from thingprism.runner.host import Host
@@ -117,6 +117,35 @@ def test_a_sign_in_moves_and_is_in_one_place_all_the_time(home: Computer, office
     )
     assert home.profiles.known_identity(folder) is None
     assert do(home, Kind.SIGN_IN_DROP, which(account))["ok"], "told twice, done once"
+
+
+def test_the_same_for_a_tool_that_does_not_say_who_is_signed_in(
+    home: Computer, office: Computer, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Grok Build. Nobody can compare the person there, and everything else holds."""
+    account, there = home.account("grok"), office.account("grok")
+    for computer in (home, office):
+        computer.tools.install("grok")
+    home.sign_in(account, "")
+    folder = home.homes(account).account
+    assert folder is not None
+    before = (folder / "auth.json").read_bytes()
+    private, public = bundle.new_pair()
+
+    packed = pack(home, account, public)
+    assert packed["answer_ok"] and not (folder / "auth.json").exists() and being_moved(folder)
+    assert (folder / OWN / SET_ASIDE / "auth.json").read_bytes() == before, "nothing is deleted yet"
+    with pytest.raises(ToolFailed, match="搬"):
+        home.call(account)
+    done = unpack(office, there, private, packed["sealed"])
+    other = office.homes(there).account
+    assert done["answer_ok"] and other is not None and (other / "auth.json").read_bytes() == before
+    assert (other / "auth.json").stat().st_mode & 0o777 == 0o600
+    again = unpack(office, there, private, packed["sealed"])
+    assert again["why"] == "move_signed_in_here"
+    assert do(home, Kind.SIGN_IN_DROP, which(account))["ok"]
+    assert not list(folder.rglob("auth.json"))
+    assert SECRET not in json.dumps([packed, done, again]) + caplog.text
 
 
 def test_put_back_as_it_was(home: Computer) -> None:

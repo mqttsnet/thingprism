@@ -2895,10 +2895,6 @@
     "params": [],
     "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
   },
-  "restore_needs_command": {
-    "params": [],
-    "text": "用的是 PostgreSQL，要在服务器上用命令恢复，命令在下面每个备份的菜单里"
-  },
   "role_not_allowed": {
     "params": [],
     "text": "管理员和所有者只能由所有者邀请、修改和移出"

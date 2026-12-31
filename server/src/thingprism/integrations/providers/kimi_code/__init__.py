@@ -7,8 +7,9 @@ From its documentation (www.kimi.com/code/docs, December 2026):
   the plan is asked of its own local server (``kimi web --json``). The page about that server is offline
   now, so it is asked only when a person wants to know.
 
-Not documented, so not offered: who is signed in (only that somebody is), how many tokens an answer took,
-whether a running window works or waits, and going on with a conversation as another account.
+Not documented, so not offered: who is signed in (only that somebody is), whether a running window works or
+waits, and going on with a conversation as another account. Its tokens are read from the files it writes for
+every conversation.
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use

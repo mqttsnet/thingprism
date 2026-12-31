@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from thingprism.modules.gateway import service as gateway
 from thingprism.modules.gateway.service import Refused
-from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -29,9 +28,7 @@ def of_app(session: Session, app: gateway.Caller) -> Caller:
     """Raises ``Refused``."""
     if not app.mcp:
         raise Refused(reason("gateway_no_mcp"), 403)
-    user = identity.users_by_id(session, [app.user_id]).get(app.user_id) if app.user_id else None
-    role = workspace.role_of(session, app.workspace_id, user.id) if user is not None else None
-    if user is None or role is None:
+    ctx = workspace.member_context(session, app.workspace_id, app.user_id)
+    if ctx is None:
         raise Refused(reason("mcp_app_owner_gone"), 403)
-    ctx = workspace.context(session, app.workspace_id, user, role)
     return Caller(ctx, app.app_id, app.name)

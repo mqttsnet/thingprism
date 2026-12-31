@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism import __version__, backup
-from thingprism.core import health, live, logbuffer
+from thingprism.core import health, logbuffer
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
@@ -49,7 +49,6 @@ from thingprism.modules.forwarding import api as forwarding_api
 from thingprism.modules.forwarding.worker import Forwarder
 from thingprism.modules.gateway import api as gateway_api
 from thingprism.modules.gateway.listener import GatewayListener
-from thingprism.modules.gateway.running import REQUESTS, InFlightRelay
 from thingprism.modules.gateway.serving import Gateway
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.identity import api as identity_api
@@ -124,12 +123,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.log_keeper,
             app.state.gateway_listener,
         ]
-        if not settings.is_sqlite:
-            REQUESTS.configure(session_factory, shared=True)
-            local_workers.append(live.LiveRelay(session_factory, live.channel))
-            local_workers.append(InFlightRelay(REQUESTS))
-        else:
-            REQUESTS.configure(None, shared=False)
         if app.state.workers is not None:
             local_workers.append(app.state.workers)
 

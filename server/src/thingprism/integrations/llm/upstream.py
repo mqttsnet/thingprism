@@ -35,6 +35,8 @@ class Model:
     """What the vendor calls it."""
     name: str
     """The same model's name without the vendor's prefix, so that vendors can stand in for each other."""
+    talks: bool = True
+    """``False``: it is for speech, pictures, embeddings and the like."""
 
 
 class Upstream:
@@ -144,6 +146,13 @@ class Upstream:
         listed = items(data.get("data") if isinstance(data, dict) else data)
         ids = sorted({id for item in listed if (id := text(item.get("id")))})
         return [Model(id, self.name_of(id)) for id in ids if self.converses(id)]
+
+    def read_others(self, data: Any) -> list[Model]:
+        """The rest of the same list: nobody chooses them for a conversation, but the endpoints for speech,
+        pictures and embeddings ask for them by name."""
+        listed = items(data.get("data") if isinstance(data, dict) else data)
+        ids = sorted({id for item in listed if (id := text(item.get("id")))})
+        return [Model(id, self.name_of(id), talks=False) for id in ids if not self.converses(id)]
 
     def name_of(self, id: str) -> str:
         return id

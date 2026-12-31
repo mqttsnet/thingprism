@@ -2,8 +2,11 @@
 
 Taking a key away keeps the next request out, but an answer that is being written can go on for many
 minutes. Whoever was removed, or an application that was disconnected, should not get the rest of it.
-In team multi-replica mode (PostgreSQL), in-flight rows are mirrored to ``gateway_in_flight`` so member
-concurrency caps and app/member stops work across API processes.
+
+``configure(shared=True)`` and ``InFlightRelay`` mirror them to ``gateway_in_flight``, for several processes
+on one PostgreSQL database. The server does not switch that on: one process serves an installation
+(``core.lease``), every request would write to the database three times on the event loop, which holds up all
+the others, and the rows of a process that was killed would keep an account busy for half an hour.
 """
 
 import asyncio
@@ -71,7 +74,7 @@ class Now(NamedTuple):
 
 
 class Requests:
-    """In-flight gateway requests for this process, optionally mirrored across replicas via PostgreSQL."""
+    """In-flight gateway requests of this process."""
 
     def __init__(self, *, replica_id: str | None = None) -> None:
         # Weak: an answer nobody ever reads is thrown away without a word, and is then not running.
@@ -122,6 +125,23 @@ class Requests:
                     .where(GatewayInFlight.request_id == one.request_id)
                     .values(account_id=account_id)
                 )
+
+    def take(self, one: Running, account_id: uuid.UUID, at_once: int | None) -> bool:
+        """``set_account``, unless as many requests as the account may answer at the same time are with it
+        already. Whoever chose it looked before, but requests that come together all saw a place free."""
+        with self._lock:
+            if at_once is not None:
+                others = sum(o.account_id == account_id for o in self._all if o is not one)
+                if others >= at_once:
+                    return False
+            one.account_id = account_id
+        self.set_account(one, account_id)
+        return True
+
+    def let_go(self, one: Running) -> None:
+        """The account did not answer it: its place is free, also for this request with another model."""
+        with self._lock:
+            one.account_id = None
 
     def over(self, one: Running) -> None:
         with self._lock:
