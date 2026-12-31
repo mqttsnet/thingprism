@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import Icon from './Icon.vue'
 
@@ -16,6 +16,18 @@ const props = defineProps<{ options: readonly SegmentOption<T>[]; label: string;
 const model = defineModel<T | null>({ required: true })
 
 const index = computed(() => props.options.findIndex((o) => o.value === model.value))
+
+/** More than fit on a phone scroll sideways; the chosen one is in sight. */
+const box = ref<HTMLElement | null>(null)
+const PEEK = 40
+watch(
+  [box, index],
+  () => {
+    const chosen = box.value?.querySelectorAll('button')[index.value]
+    if (box.value && chosen && box.value.scrollWidth > box.value.clientWidth) box.value.scrollLeft = chosen.offsetLeft - PEEK
+  },
+  { flush: 'post' },
+)
 
 function onKey(event: KeyboardEvent) {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
@@ -36,6 +48,7 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div
+    ref="box"
     class="segmented"
     :class="{ fill, none: index < 0 }"
     role="radiogroup"
@@ -125,5 +138,32 @@ button[aria-checked='true'] {
 
 button:disabled {
   opacity: 0.4;
+}
+
+/* Each as wide as its word: on a narrow screen equal ones would run into each other. */
+@media (max-width: 760px) {
+  .segmented {
+    grid-auto-columns: auto;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+
+  .fill {
+    grid-auto-columns: minmax(max-content, 1fr);
+  }
+
+  .segmented::before {
+    display: none;
+  }
+
+  button[aria-checked='true'] {
+    background: var(--tp-surface);
+    box-shadow: var(--tp-raised-shadow);
+  }
+
+  [data-theme='dark'] button[aria-checked='true'] {
+    background: var(--tp-soft-strong);
+  }
 }
 </style>

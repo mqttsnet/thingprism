@@ -216,5 +216,13 @@ path {
   .quad {
     grid-template-columns: 1fr 1fr;
   }
+
+  .cell {
+    justify-content: flex-start;
+  }
+
+  .caption {
+    white-space: normal;
+  }
 }
 </style>
