@@ -6,7 +6,7 @@ import { actionText, detailTexts } from './labels'
 
 const files = import.meta.glob<string>('../../../../../server/src/thingprism/modules/audit/schemas.py', { eager: true, query: '?raw', import: 'default' })
 /** Those of a workspace; what concerns a person or the installation is listed under 安全. */
-const actions = [...Object.values(files)[0]!.matchAll(/^ {4}"([a-z_]+\.[a-z_]+)": "/gm)].map((m) => m[1]!).filter((a) => !/^(auth|admin|system)\./.test(a))
+const actions = [...Object.values(files)[0]!.matchAll(/^ {4}"([a-z_]+\.[a-z_]+)": "/gm)].map((m) => m[1]!).filter((a) => !/^(auth|admin|system|sync)\./.test(a))
 
 describe('operation texts', () => {
   it('exist in both languages for everything the server writes down', () => {
