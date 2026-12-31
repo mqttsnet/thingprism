@@ -18,6 +18,8 @@
   --tp-rail: 76px;
   --tp-rail-item: 52px;
   --tp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Large figures on the floating board, as the system's widgets set them. */
+  --tp-round: ui-rounded, 'SF Pro Rounded', -apple-system, 'PingFang SC', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
 
   /* A critically damped spring (no overshoot) for everything that opens, moves or grows, and one with
      a little bounce for things that were thrown. `linear()` keeps them interruptible CSS transitions. */
@@ -31,6 +33,11 @@
     1.011, 1.011, 1.01, 1.009, 1.007, 1.006, 1.005, 1.004, 1.003, 1
   );
   --tp-fling-time: 0.42s;
+
+  /* How a card of the floating board goes to another place. The desktop app moves the glass under it along the
+     same curve (apps/desktop), so the two change together or not at all. */
+  --tp-board-spring: linear(0, 0.035 2.6%, 0.13 5.6%, 0.55 16.5%, 0.72 22.5%, 0.84 29.6%, 0.93 39%, 0.98 53%, 1);
+  --tp-board-spring-time: 0.42s;
 
   /* Layers, bottom to top. */
   --tp-z-drawer: 12;

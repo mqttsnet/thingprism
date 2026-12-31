@@ -75,6 +75,90 @@ export const FLOW = {
 /** A code for a camera, and other things that look like paper in every theme. */
 export const PAPER = { ink: '#11142D', light: '#FFFFFF' } as const
 
+/**
+ * What floats on the desktop, beside the system's own widgets and in its colours: orange for little, red for
+ * nothing left. It can be dark while the rest of the app is light, so it brings its colours along
+ * (`boardVariables`). `ground` is a triple, because how much shows through it is chosen.
+ */
+export interface BoardPalette {
+  ground: string
+  ink: string
+  muted: string
+  track: string
+  low: string
+  lowText: string
+  out: string
+  outText: string
+  /** The curve of the day, and the hour that runs in it. */
+  curve: string
+  now: string
+  /** Around a card, and the light on its edge. */
+  edge: string
+  shine: string
+  shadow: string
+  /** Under the board in the settings, where there is no desktop to see. */
+  wall: string
+}
+
+const boardLight: BoardPalette = {
+  ground: '255, 255, 255',
+  ink: '#11142D',
+  muted: '#5B616E',
+  track: 'rgba(17, 20, 45, 0.1)',
+  low: '#FF9500',
+  lowText: '#8F5200',
+  out: '#FF3B30',
+  outText: '#C0271E',
+  curve: '#30B0C7',
+  now: '#007AFF',
+  edge: 'rgba(17, 20, 45, 0.1)',
+  shine: 'linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.12) 32%, rgba(255, 255, 255, 0.05) 66%, rgba(255, 255, 255, 0.7))',
+  shadow: '0 18px 50px -14px rgba(17, 20, 45, 0.34)',
+  wall: 'radial-gradient(60% 70% at 12% 8%, #FFC4AE, transparent 70%), radial-gradient(55% 75% at 92% 88%, #8FE5EA, transparent 70%), radial-gradient(60% 70% at 85% 12%, #C9B8FA, transparent 72%), #DDE3F4',
+}
+
+const boardDark: BoardPalette = {
+  ground: '32, 34, 44',
+  ink: '#F1F2F7',
+  muted: '#B4B9C6',
+  track: 'rgba(255, 255, 255, 0.14)',
+  low: '#FF9F0A',
+  lowText: '#F2B658',
+  out: '#FF453A',
+  outText: '#FF8A82',
+  curve: '#40CBE0',
+  now: '#0A84FF',
+  edge: 'rgba(255, 255, 255, 0.13)',
+  shine: 'linear-gradient(135deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.05) 32%, rgba(255, 255, 255, 0.02) 66%, rgba(255, 255, 255, 0.3))',
+  shadow: '0 18px 50px -14px rgba(0, 0, 0, 0.6)',
+  wall: 'radial-gradient(60% 70% at 12% 8%, #6B3A35, transparent 70%), radial-gradient(55% 75% at 92% 88%, #12585F, transparent 70%), radial-gradient(60% 70% at 85% 12%, #43367A, transparent 72%), #161826',
+}
+
+export function boardPalette(dark: boolean, moreContrast = false): BoardPalette {
+  const palette = dark ? boardDark : boardLight
+  return moreContrast ? { ...palette, muted: palette.ink, edge: palette.ink } : palette
+}
+
+/** The same as CSS custom properties, for the element the cards lie in. */
+export function boardVariables(p: BoardPalette): Record<string, string> {
+  return {
+    '--tp-board-ground': p.ground,
+    '--tp-board-ink': p.ink,
+    '--tp-board-muted': p.muted,
+    '--tp-board-track': p.track,
+    '--tp-board-low': p.low,
+    '--tp-board-low-text': p.lowText,
+    '--tp-board-out': p.out,
+    '--tp-board-out-text': p.outText,
+    '--tp-board-curve': p.curve,
+    '--tp-board-now': p.now,
+    '--tp-board-edge': p.edge,
+    '--tp-board-shine': p.shine,
+    '--tp-board-shadow': p.shadow,
+    '--tp-board-wall': p.wall,
+  }
+}
+
 /** From risky to clean, left to right on the scale of an address's quality. */
 export const QUALITY_SCALE = ['#E2574C', '#F0A63A', '#8CC152', '#1FA97A'] as const
 
