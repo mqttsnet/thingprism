@@ -20,6 +20,7 @@ from thingprism.core import channel
 from thingprism.runner.link import (
     DEVICE,
     LARGEST,
+    PLACE,
     REQUEST,
     TURN,
     TURN_OVER,
@@ -28,18 +29,19 @@ from thingprism.runner.link import (
     about_request,
 )
 
-PREFIX = "/api/runner/"
 KeyOf = Callable[[uuid.UUID], bytes | None]
 
 
 class SealedRequests:
-    def __init__(self, app: ASGIApp, *, key_of: KeyOf) -> None:
+    def __init__(self, app: ASGIApp, *, key_of: KeyOf, place: str = PLACE) -> None:
+        """``place``: the routes it is for. ``key_of`` knows only the computers that belong there."""
         self._app = app
         self._key_of = key_of
+        self._place = f"{place}/"
         self._turns = Turns()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not scope["path"].startswith(PREFIX):
+        if scope["type"] != "http" or not scope["path"].startswith(self._place):
             return await self._app(scope, receive, send)
         headers = Headers(scope=scope)
         if DEVICE not in headers:
@@ -49,7 +51,7 @@ class SealedRequests:
         if opened is None:
             return await _refuse(send)
         device_id, key, body = opened
-        if scope["path"].removeprefix(PREFIX) == TURN_PATH.strip("/"):
+        if scope["path"].removeprefix(self._place) == TURN_PATH.strip("/"):
             return await _say(send, key, nonce, 200, {"turn": self._turns.begin(device_id)})
         if not self._turns.take(device_id, turn, nonce):
             return await _say(send, key, nonce, 409, _error(TURN_OVER, "请再打一次招呼"))
@@ -110,7 +112,7 @@ class SealedRequests:
                 return None
             more = message.get("more_body", False)
         try:
-            about = about_request(scope["path"].removeprefix(PREFIX), turn, nonce)
+            about = about_request(scope["path"].removeprefix(self._place), turn, nonce)
             return device_id, key, channel.unseal(key, b"".join(parts), about=about)
         except channel.NotForUs:
             return None
