@@ -41,6 +41,7 @@ from thingprism.modules.devices import api as devices_api
 from thingprism.modules.devices import pairing_api, runner_api
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.embedded import EmbeddedRunners, runner_folder
+from thingprism.modules.devices.newest import NewestTools
 from thingprism.modules.devices.sealed_requests import SealedRequests
 from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.environments import api as environments_api
@@ -134,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 mailer,
                 Forwarder(session_factory, box, lambda: app.state.outbound),
                 UpdateChecker(session_factory, app.state.update_context),
+                app.state.newest_tools,
                 app.state.proxy_monitor,
                 AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
                 InstanceKeeper(session_factory, box=box),
@@ -219,6 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
         count_remote=devices.count_remote,
     )
+    app.state.newest_tools = NewestTools(session_factory, app.state.update_context, settings.npm_registry_url)
     app.state.entry_codes = EntryCodes()
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;

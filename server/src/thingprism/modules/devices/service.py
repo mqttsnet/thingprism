@@ -16,7 +16,7 @@ import queue
 import threading
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Protocol
@@ -53,7 +53,7 @@ from thingprism.runner.protocol import (
 )
 
 from . import clocks, leaving, reported
-from .known_tools import LONGEST, custom_tools, packages
+from .known_tools import LONGEST, custom_tools, newer_than, newest_versions, packages
 from .known_tools import learn_custom_tools as learn_custom_tools
 from .lines import Line as Line
 from .lines import NoLine as NoLine
@@ -376,8 +376,8 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[DeviceOut]:
         select(Device).where(Device.workspace_id == ctx.workspace_id, Device.leaving_at.is_(None))
     ).all()
     counts = _accounts.count(session, ctx.workspace_id) if _accounts else {}
-    installing = packages(session, ctx.workspace_id, utcnow())
-    shown = [out(row, ctx, counts.get(row.id, 0), installing.get(row.id, [])) for row in rows]
+    installing, newest = packages(session, ctx.workspace_id, utcnow()), newest_versions(session)
+    shown = [out(row, ctx, counts.get(row.id, 0), installing.get(row.id, []), newest) for row in rows]
     return sorted(shown, key=lambda d: (not d.is_this, not d.mine, d.name.lower()))
 
 
@@ -385,10 +385,16 @@ def read(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> Devic
     row = get(session, ctx.workspace_id, device_id)
     counts = _accounts.count(session, ctx.workspace_id) if _accounts else {}
     installing = packages(session, ctx.workspace_id, utcnow())
-    return out(row, ctx, counts.get(row.id, 0), installing.get(row.id, []))
+    return out(row, ctx, counts.get(row.id, 0), installing.get(row.id, []), newest_versions(session))
 
 
-def out(row: Device, ctx: WorkspaceContext, accounts: int, installing: list[ToolPackage]) -> DeviceOut:
+def out(
+    row: Device,
+    ctx: WorkspaceContext,
+    accounts: int,
+    installing: list[ToolPackage],
+    newest: Mapping[str, str],
+) -> DeviceOut:
     now = utcnow()
     mine = _is_open_to(row, ctx.user.id)
     this = row.kind == "embedded"
@@ -410,7 +416,9 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int, installing: list[Tool
         mine=mine,
         route="self" if this else row.route if mine else None,  # type: ignore[arg-type]
         routes=(here if this else [DeviceRoute.model_validate(r) for r in row.routes]) if mine else [],
-        tools=[DeviceTool.model_validate(t) for t in row.tools] if mine else [],
+        tools=[DeviceTool.model_validate(t | {"newer_version": newer_than(t, newest)}) for t in row.tools]
+        if mine
+        else [],
         packages=installing if belongs_to(row, ctx.user) else [],
         terminals=[DeviceTerminal.model_validate(t) for t in row.terminals] if mine else [],
         accounts=accounts if mine else 0,
@@ -862,6 +870,7 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
     restarted = row.session_id is not None and row.session_id != hello.session_id
+    renewed = bool(row.version) and row.version != hello.version
     row.session_id, row.version, row.os = hello.session_id, hello.version, hello.os
     row.protocol, row.clock_ahead = hello.protocol, clocks.ahead(hello.clock, utcnow())
     row.addresses = [dict(a) for a in hello.addresses]
@@ -880,6 +889,8 @@ def greet(session: Session, device_id: uuid.UUID, hello: Hello) -> Device:
     happened(session, device_id, Happened(runs=hello.runs))
     for handler in _greetings if row.leaving_at is None else ():
         step_again(session, partial(handler, session, row, hello.runs))
+    if renewed and row.leaving_at is None:
+        send(session, device_id, Kind.DETECT, {}, None)  # another version may know more about its tools
     return row
 
 

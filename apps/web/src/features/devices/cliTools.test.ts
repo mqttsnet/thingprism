@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/features/accounts/api'
 import type { Provider } from '@/features/accounts/vendors'
 
-import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, endedSince, splitCliTools, type ToolPackage } from './cliTools'
+import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, endedSince, splitCliTools, type DeviceTool, type ToolPackage } from './cliTools'
 
 const makeProvider = (fields: Partial<Provider>): Provider =>
   ({
@@ -96,6 +96,8 @@ describe('local CLI tool matching and partitioning', () => {
             provider: 'cli-one',
             mode: 'cli',
             version: '2.1.0',
+            newer_version: '2.2.0',
+            installed_by: 'command',
             path: '/usr/local/bin/one',
             active_base_url: 'https://thingroute.com',
             active_model: 'claude-opus-4-6',
@@ -110,7 +112,8 @@ describe('local CLI tool matching and partitioning', () => {
     expect(installed[0]).toMatchObject({
       version: '2.1.0',
       path: '/usr/local/bin/one',
-      upgradeCmd: 'npm install -g one@latest',
+      newerVersion: '2.2.0',
+      upgradable: true,
       canSwitch: true,
       activeBaseUrl: 'https://thingroute.com',
       activeModel: 'claude-opus-4-6',
@@ -121,6 +124,15 @@ describe('local CLI tool matching and partitioning', () => {
       installCmd: 'npm install -g two',
       homepage: 'https://example.com/two',
     })
+  })
+
+  it('offers to upgrade only the copy that the fixed command upgrades', () => {
+    const provider = makeProvider({ id: 'cli-one', cli_upgrade: { macos: 'npm install -g one@latest' } })
+    const upgradable = (os: string, installed_by: DeviceTool['installed_by']) =>
+      splitCliTools({ os, tools: [{ provider: 'cli-one', mode: 'cli', version: '2.1.0', installed_by, active_managed: false }] }, [provider]).installed[0]?.upgradable
+    expect(upgradable('macOS 15.1', 'command')).toBe(true)
+    for (const other of ['other', 'app', null] as const) expect(upgradable('macOS 15.1', other)).toBe(false)
+    expect(upgradable('Windows 11', 'command')).toBe(false)
   })
 
   it('says once how an installation ended', () => {

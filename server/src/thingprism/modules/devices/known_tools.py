@@ -1,5 +1,6 @@
-"""What is known about the tools of a computer: which are being installed (``packages.py`` does it), and those
-people added by a command, as providers. ``custom.py`` is where they are added.
+"""What is known about the tools of a computer: which are being installed (``packages.py`` does it), which are
+behind the newest version (``newest.py`` asks for that), and those people added by a command, as providers.
+``custom.py`` is where they are added.
 
 The registry holds them while the server runs, so that all code asks for a provider in one way. A
 computer has no database: it gets its own tools along with every command (``service.send``).
@@ -7,7 +8,9 @@ computer has no database: it gets its own tools along with every command (``serv
 
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,9 +18,10 @@ from sqlalchemy.orm import Session
 from thingprism.integrations.providers.base import System
 from thingprism.integrations.providers.common.custom_tool import CustomTool, build
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.web.releases import is_newer
 from thingprism.runner.protocol import PACKAGE_SECONDS
 
-from .models import Device, DeviceCustomTool, DevicePackage
+from .models import Device, DeviceCustomTool, DevicePackage, NewestTool
 from .schemas import ToolPackage
 
 TOLD_FOR = timedelta(days=1)
@@ -62,6 +66,21 @@ def packages(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[u
         if goes_on(row, now) or (row.ended_at is not None and now - row.ended_at < TOLD_FOR):
             found[row.device_id].append(package_out(row))
     return found
+
+
+def newest_versions(session: Session) -> dict[str, str]:
+    rows = session.execute(select(NewestTool.provider, NewestTool.version))
+    return {provider: version for provider, version in rows if version is not None}
+
+
+def newer_than(tool: Mapping[str, Any], newest: Mapping[str, str]) -> str | None:
+    """The newest version of a tool that a computer has found, if that is newer than its own. Nothing is said
+    where the two cannot be compared, nor of the desktop apps: those have versions of their own, and so has
+    what came inside them."""
+    there, here = newest.get(str(tool.get("provider"))), tool.get("version")
+    if tool.get("mode") != "cli" or tool.get("installed_by") == "app" or there is None or not here:
+        return None
+    return there if is_newer(there, str(here)) else None
 
 
 def learn(row: DeviceCustomTool, device: Device) -> None:
