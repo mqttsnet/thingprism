@@ -1,0 +1,325 @@
+/*
+ * What lies on the cards of the board, the same wherever they are drawn: in the window on the desktop, in the
+ * settings, in the glance. Colours are those of `boardVariables` (app/theme.ts), set on `.tp-board`.
+ */
+.tp-board {
+  color: var(--tp-board-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tp-board :where(b) {
+  font-weight: 600;
+}
+
+.tp-board :where(em) {
+  font-style: normal;
+}
+
+.tp-board :where(small) {
+  color: var(--tp-board-muted);
+  font-size: 12px;
+}
+
+.tp-board .pressing {
+  color: var(--tp-board-low-text);
+}
+
+/* ------------------------------------------------------------------ words and figures */
+
+.tp-board .heading {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 5px;
+  color: var(--tp-board-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tp-board .head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+
+.tp-board .right {
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.tp-board :is(.big, .percent, .figure) {
+  font-family: var(--tp-round);
+  font-weight: 600;
+}
+
+.tp-board .big {
+  font-size: 30px;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+
+.tp-board .big.long {
+  font-size: 22px;
+  line-height: 1.47;
+}
+
+.tp-board :is(.big, .percent, .figure) em {
+  color: var(--tp-board-muted);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.tp-board .big em {
+  margin-left: 2px;
+  font-size: 14px;
+}
+
+.tp-board .note {
+  margin-top: auto;
+  color: var(--tp-board-muted);
+  font-size: 12.5px;
+}
+
+.tp-board .note.pressing {
+  color: var(--tp-board-low-text);
+}
+
+.tp-board .alone {
+  margin: auto;
+  text-align: center;
+}
+
+.tp-board .place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ an account */
+
+.tp-board .top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.tp-board .percent {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.tp-board .percent.long {
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.tp-board :is(.percent, .figure) em {
+  font-size: 12px;
+}
+
+.tp-board .caption {
+  display: grid;
+  margin-top: auto;
+  line-height: 1.3;
+}
+
+.tp-board .big + .below {
+  margin: 8px 0;
+}
+
+.tp-board .two {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 0;
+  margin-top: auto;
+  font-size: 12px;
+}
+
+.tp-board .two > span:not(.bar) {
+  color: var(--tp-board-muted);
+}
+
+.tp-board .two > .bar {
+  grid-column: 1 / -1;
+  margin-bottom: 7px;
+}
+
+.tp-board .two > .bar:last-child {
+  margin: 0;
+}
+
+.tp-board .wide {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+}
+
+.tp-board .figure {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+
+.tp-board .figure.long {
+  font-size: 14px;
+}
+
+.tp-board .who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tp-board .who b {
+  flex: 0 1 auto;
+}
+
+.tp-board .who small {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+.tp-board .line {
+  margin-top: 4px;
+}
+
+.tp-board .line p {
+  display: flex;
+  font-size: 12px;
+}
+
+.tp-board .line p b {
+  margin-left: auto;
+}
+
+.tp-board .line .bar {
+  margin: 2px 0;
+}
+
+.tp-board .line small {
+  display: block;
+  min-height: 13px;
+  font-size: 11px;
+  line-height: 1.18;
+}
+
+/* ------------------------------------------------------------------ several */
+
+.tp-board .rings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  height: 100%;
+  text-align: center;
+}
+
+.tp-board .rings .ring {
+  display: grid;
+  margin: 0 auto 6px;
+}
+
+.tp-board .rings :is(b, small) {
+  display: block;
+  line-height: 1.3;
+}
+
+.tp-board .list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  margin: auto 0;
+}
+
+.tp-board .list > * {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.tp-board .list .body {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tp-board .names {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tp-board .names b {
+  flex: none;
+  max-width: 60%;
+}
+
+.tp-board .windows em {
+  flex: none;
+  color: var(--tp-board-muted);
+  font-size: 12px;
+}
+
+.tp-board .windows em.waiting {
+  color: var(--tp-board-low-text);
+  font-weight: 600;
+}
+
+.tp-board .windows em.busy {
+  color: var(--tp-board-ink);
+}
+
+.tp-board .windows button {
+  margin: -4px -7px;
+  padding: 4px 7px;
+  width: calc(100% + 14px);
+  border-radius: 9px;
+}
+
+.tp-board .windows button:hover {
+  background: var(--tp-board-track);
+}
+
+/* ------------------------------------------------------------------ through the day, and members of a pool */
+
+.tp-board .hours {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 46px;
+  margin-top: auto;
+}
+
+.tp-board .hours i {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tp-board-ink) 22%, transparent);
+  transform-origin: 0 100%;
+  transition: transform 0.6s;
+}
+
+.tp-board .hours .now {
+  background: var(--tp-board-now);
+}
+
+.tp-board .parts {
+  display: grid;
+  grid-template-columns: repeat(var(--parts), 1fr);
+  gap: 3px;
+  margin-top: 8px;
+}
