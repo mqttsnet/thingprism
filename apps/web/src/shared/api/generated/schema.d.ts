@@ -2380,7 +2380,8 @@ export interface paths {
         };
         /**
          * List Models
-         * @description Every model the API keys offer, aliases first. Lists that are old are read again meanwhile.
+         * @description Every model the API keys offer, aliases first and those that hold no conversation (``makes``) last.
+         *     Lists that are old are read again meanwhile.
          */
         get: operations["listGatewayModels"];
         put?: never;
@@ -6200,6 +6201,8 @@ export interface components {
             enabled: boolean;
             /** Fallbacks */
             fallbacks?: string[];
+            /** Makes */
+            makes?: ("embeddings" | "image" | "speech" | "transcription") | null;
             /** Name */
             name: string;
             /** Order */

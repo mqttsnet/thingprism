@@ -18,7 +18,7 @@ from thingprism.core.schemas import TokenCount
 from thingprism.integrations.llm.conversation import Effort, Request
 from thingprism.integrations.llm.counting import inclusive
 from thingprism.integrations.llm.shapes import Protocol, effort, items, mapping, number
-from thingprism.integrations.llm.upstream import Upstream, nearest
+from thingprism.integrations.llm.upstream import Kind, Upstream, nearest
 
 NO_SIGNATURE = "skip_thought_signature_validator"
 """Google's own word for a tool call in the history that comes without the model's seal, because
@@ -88,6 +88,11 @@ class Google(Upstream):
 
     def converses(self, id: str) -> bool:
         return "gemini" in id and super().converses(id)
+
+    def makes(self, id: str) -> Kind | None:
+        """Its OpenAI-compatible interface has no speech."""
+        kind = "image" if "nano-banana" in id else super().makes(id)
+        return kind if kind in ("embeddings", "image") else None
 
 
 def _levels(model: str) -> tuple[Effort, ...]:

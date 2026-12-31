@@ -167,7 +167,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 ## 网关
 
-`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{模型}:generateContent`（Google 的格式，也有流式、`countTokens` 和模型列表）、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求，不出现在给人选的模型列表和 `/v1/models` 里。
+`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{模型}:generateContent`（Google 的格式，也有流式、`countTokens` 和模型列表）、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求。聊天程序会把 `/v1/models` 里的全部拿去给人选，所以那里只有能对话的；其余照 OpenRouter 的做法另外列出：`/v1/models?output_modalities=embeddings`（或 `image`、`speech`、`transcription`、`all`），以及 `/v1/embeddings/models`、`/v1/images/models`、`/v1/audio/speech/models`、`/v1/audio/transcriptions/models`。模型是哪一种看厂商的列表怎么说，没说就看名字（`integrations/llm/upstream.py`）。
 
 - **协议转换**（`integrations/llm/`）：四种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。Google 的格式里没有地方放别家的思考签名，它挂在下一个部分的 `thoughtSignature` 上带回来，换了厂商就去掉。`countTokens` 只问真的会数的服务，别家答「不会数」，不估算。
 - **地址里的密钥**：给 Gemini 写的程序可能把密钥放在 `?key=`。网关读完就从请求里去掉，请求日志本来也不写查询参数，回答带 `Referrer-Policy: no-referrer` 和 `no-store`。

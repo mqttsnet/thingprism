@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB, only_waiting
 from thingprism.core.errors import ERROR_RESPONSES
-from thingprism.integrations.llm import Protocol
+from thingprism.integrations.llm import Kind, Protocol
 from thingprism.integrations.llm.exchange import CODECS
 from thingprism.integrations.llm.sse import dumps
 from thingprism.modules.pools import service as pools
@@ -129,7 +129,8 @@ def restore_app(app_id: uuid.UUID, ctx: Connector, session: DB) -> GatewayAppOut
 
 @router.get("/models", operation_id="listGatewayModels")
 def list_models(ctx: Reader, session: DB, lists: Lists) -> list[GatewayModelOut]:
-    """Every model the API keys offer, aliases first. Lists that are old are read again meanwhile."""
+    """Every model the API keys offer, aliases first and those that hold no conversation (``makes``) last.
+    Lists that are old are read again meanwhile."""
     lists.refresh_soon(ctx.workspace_id)
     return catalog.list_models(session, ctx.workspace_id)
 
@@ -140,7 +141,7 @@ def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRef
     session.commit()
     with only_waiting(session):  # for the vendors
         count = lists.refresh_now(ctx.workspace_id)
-    models = catalog.list_models(session, ctx.workspace_id)
+    models = catalog.for_talking(session, ctx.workspace_id)
     return GatewayCatalogRefreshOut(accounts=count, models=len(models))
 
 
@@ -375,7 +376,34 @@ async def audio_transcriptions(request: Request) -> Response:
 
 @protocol.get("/v1/models")
 async def models(request: Request) -> Response:
-    """What this application may ask for, in a form that OpenAI's and Anthropic's clients both read."""
+    """What this application may ask for, in a form that OpenAI's and Anthropic's clients both read. A program
+    for conversations offers everything it finds here, so what makes something else is only named to who asks
+    for it (``output_modalities``), as OpenRouter does."""
+    asked = {word.strip() for word in request.query_params.get("output_modalities", "text").split(",")}
+    return await _models(request, asked)
+
+
+@protocol.get("/v1/embeddings/models")
+async def embedding_models(request: Request) -> Response:
+    return await _models(request, {"embeddings"})
+
+
+@protocol.get("/v1/images/models")
+async def image_models(request: Request) -> Response:
+    return await _models(request, {"image"})
+
+
+@protocol.get("/v1/audio/speech/models")
+async def speech_models(request: Request) -> Response:
+    return await _models(request, {"speech"})
+
+
+@protocol.get("/v1/audio/transcriptions/models")
+async def transcription_models(request: Request) -> Response:
+    return await _models(request, {"transcription"})
+
+
+async def _models(request: Request, asked: set[str]) -> Response:
     gateway: Gateway = request.app.state.gateway
     speaks: Protocol = "messages" if "anthropic-version" in request.headers else "chat"
     try:
@@ -383,7 +411,8 @@ async def models(request: Request) -> Response:
     except Refused as exc:
         return _refused(exc, speaks)
 
-    names = await _names_for(request, caller)
+    found = await _names_for(request, caller)
+    named = [(name, kind or "text") for name, kind in found if {"all", kind or "text"} & asked]
     data = [
         {
             "id": name,
@@ -393,10 +422,11 @@ async def models(request: Request) -> Response:
             "created": 0,
             "created_at": "1970-01-01T00:00:00Z",
             "owned_by": "thingprism",
+            "architecture": {"output_modalities": [made]},
         }
-        for name in names
+        for name, made in named
     ]
-    ends = {"first_id": names[0] if names else None, "last_id": names[-1] if names else None}
+    ends = {"first_id": data[0]["id"] if data else None, "last_id": data[-1]["id"] if data else None}
     return JSONResponse({"object": "list", "data": data, "has_more": False, **ends})
 
 
@@ -410,7 +440,7 @@ async def models_with_methods(request: Request, name: str = "") -> Response:
         caller = await gateway.caller(key, came_from(request))
     except Refused as exc:
         return _refused(exc, "generate", _UNKEPT)
-    names = await _names_for(request, caller)
+    names = [one for one, makes in await _names_for(request, caller) if makes is None]
     if not name:
         return JSONResponse({"models": [_with_methods(one) for one in names]}, headers=_UNKEPT)
     if name in names:
@@ -424,15 +454,15 @@ def _with_methods(name: str) -> dict[str, Any]:
     return {"name": f"models/{name}", "displayName": name, "supportedGenerationMethods": methods}
 
 
-async def _names_for(request: Request, caller: Caller) -> list[str]:
-    def look() -> list[str]:
+async def _names_for(request: Request, caller: Caller) -> list[tuple[str, Kind | None]]:
+    def look() -> list[tuple[str, Kind | None]]:
         with request.app.state.session_factory() as session:
             return _names(session, caller)
 
     return await anyio.to_thread.run_sync(look)
 
 
-def _names(session: Session, caller: Caller) -> list[str]:
+def _names(session: Session, caller: Caller) -> list[tuple[str, Kind | None]]:
     members = None
     if caller.pool_id is not None:
         rows = pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])
