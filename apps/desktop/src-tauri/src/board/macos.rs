@@ -9,7 +9,6 @@
 //! on, `NSVisualEffectView` before.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -20,36 +19,32 @@ use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath,
-    NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSGlassEffectView, NSImage,
-    NSImageResizingMode, NSNormalWindowLevel, NSPanel, NSPopUpMenuWindowLevel, NSScreen, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWorkspace,
+    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor,
+    NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel,
+    NSPopUpMenuWindowLevel, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
+    NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_foundation::{
-    ns_string, NSDistributedNotificationCenter, NSEdgeInsets, NSNotification, NSNotificationCenter, NSNumber,
+    ns_string, NSDistributedNotificationCenter, NSError, NSNotification, NSNotificationCenter, NSNumber,
     NSOperationQueue, NSPoint, NSProcessInfo, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
-    NSUserDefaults,
 };
-use objc2_quartz_core::{kCACornerCurveContinuous, CACurrentMediaTime, CADisplayLink};
-use objc2_web_kit::WKWebView;
+use objc2_quartz_core::{CACurrentMediaTime, CADisplayLink};
+use objc2_web_kit::{WKContentWorld, WKWebView};
 use tauri::{AppHandle, WebviewWindow};
 
 use super::geometry::{Point, Rect, Screen};
-use super::glide::eased;
-use super::told::{Colour, Look, Shape};
+use super::glass::{is_dark, Glass};
+use super::told::{Look, Shape};
 use super::{widgets, Able, Part};
 
-/// As large as what it lies in.
-const FILLS: NSAutoresizingMaskOptions =
-    NSAutoresizingMaskOptions::ViewWidthSizable.union(NSAutoresizingMaskOptions::ViewHeightSizable);
+/// The web view of the board is never smaller. When the window grows the page would be seen for a moment as it was
+/// before, in the wrong corner; so the view keeps its size when the pill opens, and only the window changes.
+const ROOM: NSSize = NSSize::new(640.0, 760.0);
 
 /// What glass draws around itself: a fine edge and a little shadow.
 const EDGE: f64 = 6.0;
 
-/// How long a card takes to its new place, as in the page.
-const CARD_MOVES: f64 = 0.42;
+/// How long a window takes to come and to go.
 const COMES: f64 = 0.18;
 const GOES: f64 = 0.22;
 
@@ -376,11 +371,15 @@ pub struct Surface {
     panel: Retained<Panel>,
     web: Retained<WKWebView>,
     part: Part,
-    glass: Rc<RefCell<HashMap<String, Glass>>>,
-    look: RefCell<Look>,
-    /// How large the page is, and the part of it the panel shows (`Shape::needed`).
-    page: Cell<NSSize>,
+    glass: RefCell<Glass>,
+    /// The shape the page gave itself, and the part of it the panel shows (`Shape::needed`).
+    shape: Cell<NSSize>,
     part_shown: Cell<Rect>,
+    /// How large the web view is, and on which corner of it the page hangs its cards: right, bottom.
+    room: Cell<NSSize>,
+    side: Cell<(bool, bool)>,
+    /// The page is not looked at until it has drawn itself again.
+    paints: Movement,
     window: Movement,
     cards: Movement,
     fade: Movement,
@@ -402,28 +401,6 @@ impl Movement {
         with_every_picture(panel, move |time| {
             current.get() == number && draws((time - begun).max(0.0))
         });
-    }
-}
-
-/// The glass under one card: where it was, where it goes and where it is, in CSS pixels of the page.
-struct Glass {
-    view: Retained<NSView>,
-    /// Lies on the glass and lets it through more or less.
-    veil: Retained<NSView>,
-    from: Rect,
-    to: Rect,
-    now: Cell<Rect>,
-}
-
-impl Glass {
-    /// So far on its way, in a window that shows this part of the page.
-    fn put(&self, part: f64, shown: Rect) {
-        let between = |from: f64, to: f64| from + (to - from) * part;
-        let (w, h) = (between(self.from.w, self.to.w), between(self.from.h, self.to.h));
-        let (x, y) = (between(self.from.x, self.to.x), between(self.from.y, self.to.y));
-        self.now.set(Rect::new(x, y, w, h));
-        let at = NSPoint::new(x - shown.x, shown.bottom() - y - h);
-        self.view.setFrame(NSRect::new(at, NSSize::new(w, h)));
     }
 }
 
@@ -449,10 +426,12 @@ impl Surface {
             panel,
             web,
             part,
-            glass: Rc::default(),
-            look: RefCell::default(),
-            page: Cell::new(NSSize::ZERO),
+            glass: RefCell::default(),
+            shape: Cell::new(NSSize::ZERO),
             part_shown: Cell::default(),
+            room: Cell::new(if part == Part::Board { ROOM } else { NSSize::ZERO }),
+            side: Cell::default(),
+            paints: Movement::default(),
             window: Movement::default(),
             cards: Movement::default(),
             fade: Movement::default(),
@@ -476,8 +455,8 @@ impl Surface {
     }
 
     fn page_of(&self, panel: Point) -> Rect {
-        let (shown, page) = (self.part_shown.get(), self.page.get());
-        Rect::new(panel.x - shown.x, panel.y - shown.y, page.width, page.height)
+        let (shown, shape) = (self.part_shown.get(), self.shape.get());
+        Rect::new(panel.x - shown.x, panel.y - shown.y, shape.width, shape.height)
     }
 
     /// How it looks and whom it lets through.
@@ -503,94 +482,126 @@ impl Surface {
         if self.panel.ignoresMouseEvents() != through {
             self.panel.setIgnoresMouseEvents(through);
         }
-        let dark = is_dark(look);
         // SAFETY: two names AppKit has.
         let name = unsafe {
-            if dark {
+            if is_dark(look) {
                 NSAppearanceNameDarkAqua
             } else {
                 NSAppearanceNameAqua
             }
         };
         self.panel.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        for glass in self.glass.borrow().values() {
-            cover(&glass.veil, look, dark);
-        }
-        *self.look.borrow_mut() = look.clone();
+        self.glass.borrow_mut().look(look);
     }
 
     /// The page is this large and lies there; the glass goes where the cards are, as the page lets them go there.
     /// `still`: at once.
-    pub fn lay(&self, shape: &Shape, frame: Rect, still: bool) {
-        let mtm = MainThreadMarker::from(&*self.panel);
-        self.window.end();
-        let shown = shape.needed(EDGE);
-        self.part_shown.set(shown);
-        self.page.set(NSSize::new(shape.w, shape.h));
-        let panel = Rect::new(frame.x + shown.x, frame.y + shown.y, shown.w, shown.h);
-        let panel = turned_back(mtm, panel);
-        if self.panel.frame() != panel {
-            self.panel.setFrame_display(panel, true);
-        }
-        let page = NSRect::new(NSPoint::new(-shown.x, shown.bottom() - shape.h), self.page.get());
-        if self.web.frame() != page {
-            self.web.setFrame(page);
-        }
+    pub fn lay(self: &Rc<Self>, shape: &Shape, frame: Rect, side: (bool, bool), still: bool) {
         let Some(content) = self.panel.contentView() else {
             return;
         };
-        let look = self.look.borrow().clone();
-        let mut glass = self.glass.borrow_mut();
-        glass.retain(|id, old| {
-            let stays = shape.cards.iter().any(|card| card.id == *id);
-            if !stays {
-                old.view.removeFromSuperview();
-            }
-            stays
-        });
-        let mut moves = false;
-        for card in &shape.cards {
-            let to = card.rect();
-            if let Some(known) = glass.get_mut(&card.id) {
-                if known.to != to {
-                    known.from = known.now.get();
-                    known.to = to;
-                    moves = true;
-                }
-                round(&known.view, &known.veil, card.r);
-                continue;
-            }
-            let (view, veil) = new_glass(mtm);
-            round(&view, &veil, card.r);
-            cover(&veil, &look, is_dark(&look));
-            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
-            glass.insert(
-                card.id.clone(),
-                Glass {
-                    view,
-                    veil,
-                    from: to,
-                    to,
-                    now: Cell::new(to),
-                },
-            );
+        self.window.end();
+        let (before, still) = (self.frame(), still || !self.is_shown());
+        let shifted = Point {
+            x: before.x - frame.x,
+            y: before.y - frame.y,
+        };
+        let changes = self.glass.borrow_mut().change(&content, shape, shifted, still);
+        self.shape.set(NSSize::new(shape.w, shape.h));
+        let needed = shape.needed(EDGE);
+        let mut shown = needed;
+        if self.glass.borrow().is_leaving() {
+            // Room for what is still seen of the cards before.
+            let old = self.part_shown.get();
+            let old = Rect::new(old.x + shifted.x, old.y + shifted.y, old.w, old.h);
+            shown = Rect::around([needed, old]).unwrap_or(needed);
         }
-        let begins = if moves && !still && self.is_shown() { 0.0 } else { 1.0 };
-        for glass in glass.values() {
-            glass.put(begins, shown);
-        }
-        drop(glass);
-        if begins < 1.0 {
-            let glass = self.glass.clone();
-            self.cards.begin(&self.panel, move |seconds| {
-                let part = seconds / CARD_MOVES;
-                for glass in glass.borrow().values() {
-                    glass.put(eased(part), shown);
-                }
-                part < 1.0
-            });
-        } else {
+        self.show_part(shown, Point { x: frame.x, y: frame.y }, side);
+        self.glass
+            .borrow()
+            .draw(if changes { 0.0 } else { f64::INFINITY }, shown);
+        if !changes {
             self.cards.end();
+            return;
+        }
+        let surface = Rc::downgrade(self);
+        self.cards.begin(&self.panel, move |seconds| {
+            let Some(surface) = surface.upgrade() else {
+                return false;
+            };
+            if surface.glass.borrow().has_faded(seconds) {
+                surface.tidy(needed);
+            }
+            let goes_on = surface.glass.borrow().draw(seconds, surface.part_shown.get());
+            goes_on
+        });
+    }
+
+    /// What was leaving is gone, and the window is only as large as it needs to be.
+    fn tidy(&self, needed: Rect) {
+        self.glass.borrow_mut().let_go();
+        let page = self.frame();
+        self.show_part(needed, Point { x: page.x, y: page.y }, self.side.get());
+    }
+
+    /// The window shows this part of the page, which lies there on the screen.
+    fn show_part(&self, shown: Rect, page: Point, side: (bool, bool)) {
+        self.part_shown.set(shown);
+        let panel = Rect::new(page.x + shown.x, page.y + shown.y, shown.w, shown.h);
+        let panel = turned_back(MainThreadMarker::from(&*self.panel), panel);
+        if self.panel.frame() != panel {
+            self.panel.setFrame_display(panel, true);
+        }
+        self.hang(side);
+    }
+
+    /// The page hangs its cards on this corner of the web view (right, bottom), which may be larger than they need.
+    /// The window goes on showing the cards.
+    pub fn hang(&self, side: (bool, bool)) {
+        let (shape, room) = (self.shape.get(), self.room.get());
+        let next = NSSize::new(room.width.max(shape.width), room.height.max(shape.height));
+        self.room.set(next);
+        let spare = NSSize::new(next.width - shape.width, next.height - shape.height);
+        let (left, above) = (
+            if side.0 { spare.width } else { 0.0 },
+            if side.1 { spare.height } else { 0.0 },
+        );
+        let shown = self.part_shown.get();
+        let at = NSPoint::new(-shown.x - left, shown.bottom() + above - next.height);
+        self.web.setFrame(NSRect::new(at, next));
+        // Then what it drew last is not where the cards are now.
+        let turned = side != self.side.replace(side) && spare != NSSize::ZERO;
+        let grown = (side.0 && next.width != room.width) || (side.1 && next.height != room.height);
+        if self.is_shown() && (turned || grown) {
+            self.look_away();
+        }
+    }
+
+    /// What is in the page is somewhere else in it now, but it has not drawn that yet: for these two pictures only
+    /// the glass is seen.
+    fn look_away(&self) {
+        let (paints, number) = (self.paints.0.clone(), self.paints.end());
+        self.web.setAlphaValue(0.0);
+        let web = self.web.clone();
+        let drawn = RcBlock::new(move |_: *mut AnyObject, _: *mut NSError| {
+            if paints.get() == number {
+                web.setAlphaValue(1.0);
+            }
+        });
+        // SAFETY: on the main thread; the script takes and gives nothing. It is answered in any case, also by a page
+        // that is gone.
+        unsafe {
+            self.web
+                .callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+                    ns_string!(
+                        "await Promise.race([new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))), \
+                         new Promise((late) => setTimeout(late, 200))])"
+                    ),
+                    None,
+                    None,
+                    &WKContentWorld::defaultClientWorld(MainThreadMarker::from(&*self.panel)),
+                    Some(&drawn),
+                );
         }
     }
 
@@ -644,6 +655,9 @@ impl Surface {
     /// The system moves the window with the pointer until the button is let go: nothing of ours is as close to it.
     pub fn drag(&self, _pointer: Point) {
         self.window.end();
+        if self.glass.borrow().is_leaving() {
+            self.glass.borrow_mut().let_go();
+        }
         let pressed = self.panel.ivars().pressed.borrow().clone();
         if let Some(pressed) = pressed {
             self.panel.performWindowDragWithEvent(&pressed);
@@ -695,7 +709,7 @@ impl Surface {
 
 impl Drop for Surface {
     fn drop(&mut self) {
-        for movement in [&self.window, &self.cards, &self.fade] {
+        for movement in [&self.paints, &self.window, &self.cards, &self.fade] {
             movement.end();
         }
         self.panel.orderOut(None);
@@ -718,8 +732,7 @@ fn take_page(host: &WebviewWindow, panel: &Retained<Panel>) -> Result<Retained<W
     let content = NSView::new(MainThreadMarker::from(&**panel));
     content.setWantsLayer(true);
     panel.setContentView(Some(&content));
-    web.setAutoresizingMask(FILLS);
-    web.setFrame(content.bounds());
+    web.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
     content.addSubview(&web);
     follow_pointer(&content, panel);
     // WebKit follows the pointer everywhere only for somebody whose scroll bars are always there, and else in the
@@ -751,92 +764,6 @@ fn follow_pointer(view: &NSView, tells: &AnyObject) {
         )
     };
     view.addTrackingArea(&area);
-}
-
-/// Glass, and the veil in it.
-fn new_glass(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSView>) {
-    let veil = NSView::new(mtm);
-    veil.setWantsLayer(true);
-    if has_glass() {
-        let glass = NSGlassEffectView::new(mtm);
-        glass.setContentView(Some(&veil));
-        return (Retained::into_super(glass), veil);
-    }
-    let effect = NSVisualEffectView::new(mtm);
-    effect.setMaterial(NSVisualEffectMaterial::Popover);
-    effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-    // The app is hardly ever the one in front, and the glass is to look awake all the same.
-    effect.setState(NSVisualEffectState::Active);
-    veil.setFrame(effect.bounds());
-    veil.setAutoresizingMask(FILLS);
-    effect.addSubview(&veil);
-    (Retained::into_super(effect), veil)
-}
-
-/// A build for development can be told to use the older kind, to look at it.
-fn has_glass() -> bool {
-    let older = cfg!(debug_assertions) && std::env::var_os("THINGPRISM_BOARD_OLD_GLASS").is_some();
-    objc2::available!(macos = 26.0) && !older
-}
-
-fn round(view: &NSView, veil: &NSView, radius: f64) {
-    let layer = veil.layer();
-    if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
-        glass.setCornerRadius(radius);
-        if let Some(layer) = &layer {
-            // SAFETY: a name Core Animation has.
-            layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
-        }
-    } else if let Some(effect) = view.downcast_ref::<NSVisualEffectView>() {
-        effect.setMaskImage(Some(&rounded(radius)));
-    }
-    if let Some(layer) = layer {
-        layer.setCornerRadius(radius);
-    }
-}
-
-/// A black square with round corners that can be pulled to any size.
-fn rounded(radius: f64) -> Retained<NSImage> {
-    let side = 2.0 * radius + 1.0;
-    let draws = RcBlock::new(move |rect: NSRect| {
-        NSColor::blackColor().set();
-        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, radius, radius).fill();
-        objc2::runtime::Bool::YES
-    });
-    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(side, side), false, &draws);
-    image.setCapInsets(NSEdgeInsets {
-        top: radius,
-        left: radius,
-        bottom: radius,
-        right: radius,
-    });
-    image.setResizingMode(NSImageResizingMode::Stretch);
-    image
-}
-
-/// How much shows through, as the page has it where it draws the glass itself. Not with the tint glass has: in a
-/// window that is not the one in front, more of that makes it grey and not more solid.
-fn cover(veil: &NSView, look: &Look, dark: bool) {
-    let (red, green, blue) = if dark { (0.125, 0.133, 0.173) } else { (1.0, 1.0, 1.0) };
-    let colour = NSColor::colorWithSRGBRed_green_blue_alpha(red, green, blue, solid(look.clear));
-    if let Some(layer) = veil.layer() {
-        layer.setBackgroundColor(Some(&colour.CGColor()));
-    }
-}
-
-fn solid(clear: f64) -> f64 {
-    1.0 - clear / 100.0 * 0.75
-}
-
-/// The appearance of the app follows the choice in our settings; the board has one of its own, or the system's.
-fn is_dark(look: &Look) -> bool {
-    match look.colour {
-        Colour::Light => false,
-        Colour::Dark => true,
-        Colour::Auto => NSUserDefaults::standardUserDefaults()
-            .stringForKey(ns_string!("AppleInterfaceStyle"))
-            .is_some_and(|style| style.to_string() == "Dark"),
-    }
 }
 
 /// Calls `changed` when a screen comes, goes or changes, and when the system gets dark or light.

@@ -8,13 +8,15 @@
 //! - `told`: what the pages may say, and how much
 //! - `geometry`: screens, edges and corners; `glide`: how a thrown board comes to rest; `hover`: when the glance
 //!   comes and goes. No window in any of them.
-//! - `macos`, `plain`: the windows themselves; `plain` is Windows and Linux
+//! - `macos` with `glass`, `plain`: the windows themselves; `plain` is Windows and Linux
 //! - `beside`: what stands by the icon; `widgets`: the file for the system's widgets (macOS)
 //!
 //! Everything about it happens on the main thread, where its state is.
 
 mod beside;
 mod geometry;
+#[cfg(target_os = "macos")]
+mod glass;
 mod glide;
 mod hover;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -364,15 +366,23 @@ fn arrange(app: &AppHandle, part: Part) {
     };
     let screens = system::screens(app);
     let seen = shape.body();
-    let body = match part {
+    let (body, side) = match part {
         // Its corner may be somewhere else until it rests; then this is called again.
         Part::Board if with(|state| state.held || state.glides) => return,
-        Part::Board => place(&screens, &settings::get(app).board_places).and_then(|at| at.on(&screens, seen.w, seen.h)),
-        Part::Glance => by_the_icon(&screens, with(|state| state.icon), seen.w, seen.h),
+        Part::Board => {
+            let Some(place) = place(&screens, &settings::get(app).board_places) else {
+                return;
+            };
+            (place.on(&screens, seen.w, seen.h), (place.right, place.bottom))
+        }
+        Part::Glance => {
+            let body = by_the_icon(&screens, with(|state| state.icon), seen.w, seen.h);
+            (body, (false, false))
+        }
     };
     let Some(body) = body else { return };
     let unit = screen_at(&screens, body.centre()).map_or(1.0, |screen| screen.unit);
-    surface.lay(&shape, window_around(&shape, body, unit), is_still());
+    surface.lay(&shape, window_around(&shape, body, unit), side, is_still());
     let shown = match part {
         Part::Board => wants_board(app),
         Part::Glance => with(|state| state.hover.shown),
@@ -410,6 +420,7 @@ fn let_go(app: &AppHandle, frame: Rect, speed: Point) {
     };
     let rests = Rect::new(to.x, to.y, seen.w * screen.unit, seen.h * screen.unit);
     let place = Place::of(screen, rests);
+    let side = (place.right, place.bottom);
     let kept = settings::change(app, |settings| settings.board_places.keep(&screens, place));
     if let Err(error) = kept {
         eprintln!("the place of the board is not kept: {error}");
@@ -421,6 +432,7 @@ fn let_go(app: &AppHandle, frame: Rect, speed: Point) {
     });
     surface.release();
     tell(app, Part::Board);
+    surface.hang(side);
     let rested = move |app: &AppHandle| {
         if with(|state| state.throws == number && std::mem::take(&mut state.glides)) {
             arrange(app, Part::Board);

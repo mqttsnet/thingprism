@@ -249,7 +249,10 @@ impl Surface {
         let _ = self.window.set_ignore_cursor_events(board && look.click_through);
     }
 
-    pub fn lay(&self, _shape: &Shape, frame: Rect, _still: bool) {
+    /// The page is as large as the window here, so it does not matter on which corner it hangs.
+    pub fn hang(&self, _side: (bool, bool)) {}
+
+    pub fn lay(&self, _shape: &Shape, frame: Rect, _side: (bool, bool), _still: bool) {
         self.moves.set(self.moves.get() + 1);
         if self.frame() != frame {
             let _ = self
