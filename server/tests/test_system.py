@@ -182,6 +182,7 @@ def test_spa_fallback_and_api_404(tmp_path: Path, settings: Settings) -> None:
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<html>spa</html>")
+    (dist / "board.html").write_text("<html>board</html>")
     (dist / "assets" / "app.js").write_text("console.log(1)")
     (tmp_path / "secret.txt").write_text("nope")
     spa = create_app(settings.model_copy(update={"web_dist": dist}))
@@ -189,6 +190,9 @@ def test_spa_fallback_and_api_404(tmp_path: Path, settings: Settings) -> None:
     with TestClient(spa) as client:
         assert client.get("/library/123").text == "<html>spa</html>"
         assert client.get("/assets/app.js").text == "console.log(1)"
+        # The page of the desktop app's small windows: nobody signs in there, and an old one is never kept.
+        board = client.get("/board.html?part=board")
+        assert (board.text, board.headers["cache-control"]) == ("<html>board</html>", "no-cache")
         assert "nope" not in client.get("/..%2Fsecret.txt").text
         missing = client.get("/api/does-not-exist")
         assert missing.status_code == 404

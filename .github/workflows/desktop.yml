@@ -274,6 +274,12 @@ jobs:
             sleep 15
           done
 
+      # The build above made the widgets of macOS (apps/desktop/widgets). One of the two Macs is enough
+      # for their rules and pictures.
+      - name: Widgets
+        if: matrix.target == 'macos-aarch64'
+        run: node apps/desktop/scripts/build-widgets.mjs --test
+
       - name: Smoke test
         shell: bash
         run: |
