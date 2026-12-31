@@ -1,22 +1,72 @@
 """Two installations of the same person, each with its own database, as on two computers."""
 
+import contextlib
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+import httpx2
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
+from thingprism.app import create_app
+from thingprism.core.config import Settings
+from thingprism.integrations.proxies import ProxyError
+from thingprism.integrations.proxies.device import CheckResult
 from thingprism.integrations.sync.book import Book, Record
+from thingprism.integrations.web import Outbound
+from thingprism.models import Base
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.identity.models import User
 from thingprism.modules.sync import bringing
 from thingprism.modules.sync.kept import SECRETS, Kept, Round
 from thingprism.modules.workspace import service as workspace
 
+from .conftest import OWNER, SECRET_KEY, SETUP_TOKEN, use_csrf
 from .hub import GOOD_KEY, KEY_PROVIDER, TOOL, Hub
 
 VAULT = uuid.UUID(int=0x5E77, version=4)
+
+
+def one_more_app(place: Path) -> FastAPI:
+    """Another computer, or a server. (What modules keep for the whole process is set again to the same.)"""
+    return create_app(
+        Settings(
+            data_dir=place,
+            database_url=f"sqlite:///{place / 'own.db'}",
+            setup_token=SETUP_TOKEN,
+            secret_key=SecretStr(SECRET_KEY),
+            embedded_runner=False,
+            runner_dir=place / "runner",
+        )
+    )
+
+
+@contextlib.contextmanager
+def set_up(app: FastAPI) -> Iterator[tuple[TestClient, str]]:
+    """Somebody has it, for one test. Nothing reaches the network."""
+
+    def down(*_a: Any, **_k: Any) -> CheckResult:
+        return CheckResult(None, ProxyError("proxy_unreachable", "连不上"), {}, None)
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise AssertionError("this test tried to go out to the network")
+
+    app.state.proxy_monitor.probe = down
+    app.state.outbound = Outbound(transport=httpx2.MockTransport(refuse))  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        assert client.post("/api/setup", json={**OWNER, "setup_token": SETUP_TOKEN}).status_code == 200
+        use_csrf(client)
+        yield client, client.get("/api/workspaces").json()[0]["id"]
+    app.state.log_keeper.flush()
+    with app.state.engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+    app.state.setup_token = SETUP_TOKEN
 
 
 def new_book(*, secrets: bool = False) -> Book:

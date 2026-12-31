@@ -68,6 +68,9 @@ from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.pools import api as pools_api
 from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
+from thingprism.modules.sync import api as sync_api
+from thingprism.modules.sync.exchanging import Tools
+from thingprism.modules.sync.syncer import Syncer
 from thingprism.modules.team import api as team_api
 from thingprism.modules.todo import api as todo_api
 from thingprism.modules.toolkit import api as toolkit_api
@@ -146,6 +149,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
             if settings.embedded_runner:
                 scheduled.append(EmbeddedRunners(session_factory, settings=settings))
+            if app.state.syncer is not None:
+                scheduled.append(app.state.syncer)
             with session_factory.begin() as session:
                 webviews.after_a_start(session)
             for worker in scheduled:
@@ -205,6 +210,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
     )
+    app.state.syncer = (
+        None
+        if settings.deployment == "docker"  # nobody's computer: it keeps the boxes of others
+        else Syncer(
+            Tools(session_factory, app.state.secret_box, settings.data_dir, app.state.proxy_monitor.check)
+        )
+    )
     app.state.gateway = Gateway(session_factory, app.state.secret_box, addresses=addresses)
     app.state.gateway_models = ModelLists(session_factory, app.state.secret_box, app.state.gateway)
     app.state.public_mcp = PublicServers.on_this_computer(addresses)
@@ -250,6 +262,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)
     app.include_router(transfer_api.router)
+    app.include_router(sync_api.router)
     app.include_router(environments_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
