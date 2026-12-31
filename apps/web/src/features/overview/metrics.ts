@@ -1,9 +1,8 @@
 /**
- * Curated dashboard KPI metrics shared by Overview cards and the floating live metrics dock.
+ * Curated dashboard KPI metrics of the Overview cards.
  * Kept intentionally small and focused so users can customize without option overload.
  */
 export type DashboardMetricId = 'usable' | 'pools' | 'tokens' | 'minute' | 'proxies' | 'requests'
-export type FloatingCorner = 'br' | 'bl' | 'tr' | 'tl'
 
 export interface DashboardMetricMeta {
   id: DashboardMetricId
@@ -23,9 +22,6 @@ export const ALL_DASHBOARD_METRICS: readonly DashboardMetricMeta[] = [
 ]
 
 export const DEFAULT_OVERVIEW_METRICS: readonly DashboardMetricId[] = ['tokens', 'minute', 'requests', 'usable']
-export const FLOATING_DASHBOARD_METRICS: readonly DashboardMetricMeta[] = ALL_DASHBOARD_METRICS.filter((m) => m.id !== 'minute')
-export const DEFAULT_FLOATING_METRICS: readonly DashboardMetricId[] = ['usable', 'pools', 'tokens']
-export const MAX_FLOATING_METRICS = 4
 
 const VALID_IDS = new Set<string>(ALL_DASHBOARD_METRICS.map((m) => m.id))
 
@@ -34,13 +30,12 @@ export function parseMetricList(
   raw: string,
   fallback: readonly DashboardMetricId[],
   max = ALL_DASHBOARD_METRICS.length,
-  allowed: ReadonlySet<string> = VALID_IDS,
 ): DashboardMetricId[] {
   const seen = new Set<DashboardMetricId>()
   const out: DashboardMetricId[] = []
   for (const part of raw.split(',')) {
     const id = part.trim()
-    if (!allowed.has(id)) continue
+    if (!VALID_IDS.has(id)) continue
     const metric = id as DashboardMetricId
     if (seen.has(metric)) continue
     seen.add(metric)
@@ -93,12 +88,4 @@ export function reorderMetric(
   const [moved] = next.splice(from, 1)
   next.splice(to, 0, moved!)
   return next
-}
-
-/** Snap a floating HUD center point to the nearest screen corner. */
-export function nearestCorner(x: number, y: number, viewportWidth: number, viewportHeight: number): FloatingCorner {
-  const left = x < viewportWidth / 2
-  const top = y < viewportHeight / 2
-  if (top) return left ? 'tl' : 'tr'
-  return left ? 'bl' : 'br'
 }

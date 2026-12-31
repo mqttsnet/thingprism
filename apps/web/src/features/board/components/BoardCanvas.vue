@@ -131,11 +131,10 @@ function pull(event: PointerEvent, item: BoardItem) {
             :aria-pressed="selected === item.id"
             aria-describedby="board-keys"
             @pointerdown="hand.down($event, () => item, $event.currentTarget as HTMLElement, false, () => press(item.id))"
-            @keydown.self="key($event, item, index)"
-          >
-            <button type="button" class="off" tabindex="-1" :aria-label="t('board.takeOff', { name: nameOf(item) })" @pointerdown.stop @click.stop="emit('remove', item.id)" />
-            <span v-if="BOARD_KINDS[item.kind].length > 1" class="corner" aria-hidden="true" @pointerdown="pull($event, item)" />
-          </div>
+            @keydown="key($event, item, index)"
+          />
+          <button type="button" class="off" tabindex="-1" :aria-label="t('board.takeOff', { name: nameOf(item) })" @click="emit('remove', item.id)" />
+          <span v-if="BOARD_KINDS[item.kind].length > 1" class="corner" aria-hidden="true" @pointerdown="pull($event, item)" />
         </template>
       </BoardGrid>
     </div>
@@ -199,8 +198,8 @@ function pull(event: PointerEvent, item: BoardItem) {
   z-index: 1;
   top: -7px;
   left: -7px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--tp-board-ink);
   opacity: 0;
@@ -220,15 +219,16 @@ function pull(event: PointerEvent, item: BoardItem) {
 .off::after {
   content: '';
   position: absolute;
-  top: 10px;
-  right: 6px;
-  left: 6px;
+  top: 11px;
+  right: 7px;
+  left: 7px;
   height: 2px;
   border-radius: 1px;
   background: rgb(var(--tp-board-ground));
 }
 
-.handle:is(:hover, :focus-visible, .on) .off {
+.handle:is(:hover, :focus-visible, .on) ~ .off,
+.off:is(:hover, :focus-visible) {
   opacity: 1;
   transform: none;
 }
@@ -258,7 +258,8 @@ function pull(event: PointerEvent, item: BoardItem) {
   opacity: 0.7;
 }
 
-.handle:is(:hover, :focus-visible, .on) .corner {
+.handle:is(:hover, :focus-visible, .on) ~ .corner,
+.corner:hover {
   opacity: 1;
 }
 

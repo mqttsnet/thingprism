@@ -1,6 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { usePreferences } from '@/app/preferences'
+
 import { DEFAULTS, nextId, readChoices, writeChoices } from './choices'
 import { MOST_ITEMS } from './content'
 import { targetOf } from './deeds'
@@ -75,6 +77,48 @@ describe('the board', () => {
     while (board.items.length < MOST_ITEMS) board.add('tokens')
     expect(board.add('tokens')).toBeNull()
     expect(board.items).toHaveLength(MOST_ITEMS)
+  })
+})
+
+describe('the strip there was before', () => {
+  const had = (values: Record<string, unknown>) => Object.entries(values).forEach(([key, value]) => localStorage.setItem(`thingprism.floating-metrics${key}`, JSON.stringify(value)))
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+  const now = () => ({ look: useBoard().look, kinds: useBoard().items.map((item) => item.kind), place: readPlace(usePreferences().boardPlace) })
+
+  it('becomes a board with the same figures at the same corner', async () => {
+    had({ '-enabled': true, '-corner': 'tl', '': 'proxies,usable,minute,requests' })
+    expect(now()).toMatchObject({ look: { on: true, shape: 'board' }, kinds: ['proxy', 'many', 'gate'], place: { x: 'left', y: 'top' } })
+    await Promise.resolve()
+    setActivePinia(createPinia())
+    expect(now()).toMatchObject({ look: { on: true }, kinds: ['proxy', 'many', 'gate'] })
+    expect(Object.keys(localStorage).filter((key) => key.includes('floating'))).toEqual([])
+  })
+
+  it('becomes a pill when it was folded, with its usual figures when none were chosen', () => {
+    had({ '-enabled': true, '-collapsed': true })
+    expect(now()).toMatchObject({ look: { on: true, shape: 'pill' }, kinds: ['many', 'pool', 'tokens'], place: { x: 'right', y: 'bottom' } })
+  })
+
+  it('stays off when it was off, whatever had been chosen', () => {
+    had({ '-enabled': false, '': 'tokens', '-corner': 'tr' })
+    expect(now()).toMatchObject({ look: { on: false }, kinds: ['quota', 'tokens', 'work', 'many'], place: null })
+  })
+
+  it('does not undo what was chosen since', () => {
+    localStorage.setItem('thingprism.board', JSON.stringify(writeChoices(DEFAULTS)))
+    had({ '-enabled': true })
+    expect(now().look.on).toBe(false)
+  })
+
+  it('does not stumble over what cannot be read', () => {
+    localStorage.setItem('thingprism.floating-metrics-enabled', '{')
+    expect(now().look.on).toBe(false)
+    setActivePinia(createPinia())
+    had({ '-enabled': true, '': 'weather', '-corner': 7 })
+    expect(now().kinds).toEqual(['many', 'pool', 'tokens'])
   })
 })
 

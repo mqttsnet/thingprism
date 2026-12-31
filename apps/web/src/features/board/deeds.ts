@@ -5,6 +5,7 @@ import type { BoardDeed } from '@/shared/native/board'
  * (`thingprism://…` and `page:…` say the same), and the route behind each.
  */
 export const PAGES = {
+  overview: 'overview',
   accounts: 'accounts',
   usage: 'usage',
   work: 'instances',

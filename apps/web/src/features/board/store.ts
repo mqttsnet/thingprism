@@ -5,15 +5,23 @@ import { usePreferences } from '@/app/preferences'
 
 import { DEFAULTS, newItem, nextId, readChoices, writeChoices, type Choices } from './choices'
 import { MOST_ITEMS, type BoardItem, type BoardKind, type BoardSize } from './content'
+import { takeOverFloatingPanel } from './floatingPanel'
 
 /** The board as somebody set it up. Every change shows at once and is kept on this computer. */
 export const useBoard = defineStore('board', () => {
   const preferences = usePreferences()
-  const choices = shallowRef<Choices>(readChoices(preferences.board) ?? DEFAULTS)
+  const saved = readChoices(preferences.board)
+  const choices = shallowRef<Choices>(saved ?? DEFAULTS)
 
   function keep(next: Choices) {
     choices.value = next
     preferences.board = writeChoices(next)
+  }
+
+  const before = takeOverFloatingPanel()
+  if (before && !saved) {
+    keep(before.choices)
+    preferences.boardPlace = JSON.stringify(before.place)
   }
 
   const look = computed(() => choices.value.look)

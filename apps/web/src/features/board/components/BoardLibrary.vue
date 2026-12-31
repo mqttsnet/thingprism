@@ -33,11 +33,12 @@ const byKey = (event: MouseEvent, kind: BoardKind) => event.detail === 0 && emit
 
 <template>
   <BoardGround :content="content" :dark="look.dark" :clear="0" class="library" role="group" :aria-label="t('board.library')">
-    <button v-for="card in cards" :key="card.kind" type="button" :aria-label="card.label" :title="t(`board.kinds.${card.kind}.about`)" @pointerdown="take($event, card.item)" @click="byKey($event, card.kind)">
+    <button v-for="card in cards" :key="card.kind" type="button" :title="t(`board.kinds.${card.kind}.about`)" @pointerdown="take($event, card.item)" @click="byKey($event, card.kind)">
       <span class="preview" :style="{ width: rem(card.w * SCALE), height: rem(card.h * SCALE) }" aria-hidden="true" inert>
         <span class="card-place" :style="{ width: rem(card.w), height: rem(card.h), transform: `scale(${SCALE})` }"><BoardCard :item="card.item" /></span>
       </span>
-      <b>{{ card.name }}</b>
+      <b aria-hidden="true">{{ card.name }}</b>
+      <span class="tp-visually-hidden">{{ card.label }}</span>
     </button>
   </BoardGround>
 </template>
@@ -54,6 +55,7 @@ const byKey = (event: MouseEvent, kind: BoardKind) => event.detail === 0 && emit
 }
 
 button {
+  position: relative;
   flex: none;
   border-radius: 14px;
   text-align: center;

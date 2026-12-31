@@ -88,11 +88,15 @@ function closeInspector() {
   void nextTick(() => document.querySelector<HTMLElement>(`[data-item="${id}"] .handle`)?.focus())
 }
 
+const about = computed(() => {
+  if (!board.look.on) return t(abilities.value?.board ? 'board.whenOn' : 'board.whenOnHere')
+  return t(abilities.value?.board ? 'board.about' : 'board.aboutHere')
+})
 const beside = computed({ get: () => board.glance.beside, set: (value) => value && board.setGlance('beside', value) })
 </script>
 
 <template>
-  <PageHead class="wide" :title="t('board.title')" :description="t(abilities?.board ? 'board.about' : 'board.aboutHere')">
+  <PageHead class="wide" :title="t('board.title')" :description="about">
     <UiSwitch :model-value="board.look.on" :label="t('board.turnOn')" @update:model-value="(on) => board.set('on', on)" />
   </PageHead>
   <div class="tp-scroll">
