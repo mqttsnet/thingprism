@@ -70,7 +70,7 @@ export default defineMessages({
       online: '在线',
       offline: '离线',
       search: '搜索电脑',
-      searchHint: '按电脑名称、系统或已装工具搜索',
+      searchHint: '名字、系统、工具',
       statusFilter: '在线状态',
       noMatch: '没有符合条件的电脑',
       clearFilters: '清除筛选',
@@ -93,7 +93,6 @@ export default defineMessages({
         battery: '现在用的是电池，不保持唤醒',
         unavailable: '这台电脑的系统不支持，照常休眠',
       },
-      installed: '装了什么',
       notFound: '没有找到',
       cli: {
         title: 'CLI 与 AI 应用',
@@ -225,7 +224,7 @@ export default defineMessages({
       online: 'Online',
       offline: 'offline',
       search: 'Search computers',
-      searchHint: 'Search by name, system, or installed tool',
+      searchHint: 'Name, system, tool',
       statusFilter: 'Online status',
       noMatch: 'No computers match these filters',
       clearFilters: 'Clear filters',
@@ -249,7 +248,6 @@ export default defineMessages({
         battery: 'On battery now, so not kept awake',
         unavailable: 'The system of this computer cannot do it; it sleeps as usual',
       },
-      installed: 'Installed tools',
       notFound: 'not found',
       cli: {
         title: 'CLI & AI Apps',

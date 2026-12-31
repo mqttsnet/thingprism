@@ -4,9 +4,9 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
-import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Device } from '../api'
 import { deviceIcon } from '../icon'
@@ -53,7 +53,7 @@ const about = (d: Device, now: Date) =>
     >
       <div class="head">
         <Tile :icon="deviceIcon(device)" />
-        <div class="title-block">
+        <button type="button" class="open title-block" @click.stop="emit('open', device.id)">
           <span class="name-row">
             <b class="tp-strong tp-ellipsis">{{ device.name }}</b>
             <span v-if="device.is_this" class="tp-tag">{{ t('devices.thisOne') }}</span>
@@ -62,33 +62,18 @@ const about = (d: Device, now: Date) =>
             <StatusDot :tone="device.problem ? 'warn' : device.online ? 'ok' : 'off'" />
             <span class="tp-ellipsis">{{ about(device, now) }}</span>
           </span>
-        </div>
+        </button>
         <span v-if="waiting.get(device.id)" class="tp-tag tp-warn">{{ t('devices.waiting', { count: waiting.get(device.id)! }) }}</span>
       </div>
 
-      <div class="tools-row">
-        <span class="tp-sub label">{{ t('devices.installed') }}</span>
+      <div class="foot">
         <ToolIcons :device="device" />
-      </div>
-
-      <div class="foot" @click.stop>
-        <div class="foot-actions">
-          <UiButton
-            v-if="editable && device.online && !device.container && may(device, 'run')"
-            size="s"
-            icon="plus"
-            @click="form.createOn(device.id)"
-          >
-            {{ t('terminal.newWindow') }}
-          </UiButton>
-          <IconButton
-            v-if="editable && device.online && may(device, 'manage')"
-            icon="radar"
-            :label="t('devices.scan')"
-            @click="actions.scan(device)"
-          />
+        <div v-if="editable && device.online" class="foot-actions" @click.stop>
+          <RowOf :name="device.name">
+            <IconButton v-if="may(device, 'manage')" icon="refresh" :label="t('devices.scan')" @click="actions.scan(device)" />
+            <IconButton v-if="!device.container && may(device, 'run')" icon="plus" :label="t('terminal.newWindow')" accent @click="form.createOn(device.id)" />
+          </RowOf>
         </div>
-        <UiButton size="s" kind="link" icon="next" @click="emit('open', device.id)">{{ t('common.details') }}</UiButton>
       </div>
     </li>
   </ul>
@@ -133,7 +118,7 @@ const about = (d: Device, now: Date) =>
 
 .head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 11px;
 }
 
@@ -153,24 +138,15 @@ const about = (d: Device, now: Date) =>
 
 .about {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 7px;
   font-size: 12.5px;
 }
 
-.tools-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
-}
-
-.label {
-  flex: none;
-  font-size: 12px;
+/* The whole card opens it; this is the way in for the keyboard. */
+.open {
+  text-align: left;
 }
 
 .foot {
@@ -178,9 +154,8 @@ const about = (d: Device, now: Date) =>
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 34px;
   margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
 }
 
 .foot-actions {

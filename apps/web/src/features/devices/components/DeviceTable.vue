@@ -4,6 +4,7 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
@@ -49,9 +50,11 @@ const about = (d: Device, now: Date) =>
         <td class="col-low"><ToolIcons :device="device" /></td>
         <td class="cell-actions">
           <div @click.stop>
-            <IconButton v-if="editable && device.online && !device.container && may(device, 'run')" icon="plus" :label="t('terminal.newWindow')" @click="form.createOn(device.id)" />
-            <IconButton v-if="editable && device.online && may(device, 'manage')" icon="radar" :label="t('devices.scan')" @click="actions.scan(device)" />
-            <IconButton icon="next" :label="t('common.details')" @click="emit('open', device.id)" />
+            <RowOf :name="device.name">
+              <IconButton v-if="editable && device.online && !device.container && may(device, 'run')" icon="plus" :label="t('terminal.newWindow')" @click="form.createOn(device.id)" />
+              <IconButton v-if="editable && device.online && may(device, 'manage')" icon="radar" :label="t('devices.scan')" @click="actions.scan(device)" />
+              <IconButton icon="next" :label="t('common.details')" @click="emit('open', device.id)" />
+            </RowOf>
           </div>
         </td>
       </tr>
