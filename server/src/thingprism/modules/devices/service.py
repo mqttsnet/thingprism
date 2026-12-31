@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core import signed_in
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import NoConnection, only_waiting, step_again, utcnow
+from thingprism.core.db import NoConnection, hold_row, only_waiting, step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import current_trace_id, deliver
@@ -859,23 +859,28 @@ def last_states(session: Session, refs: Collection[str], kinds: Collection[str])
 
 
 def sweep(session: Session, now: datetime) -> int:
-    """End commands nobody answered in time, and forget old ones."""
-    late = session.scalars(
-        select(DeviceCommand).where(
-            DeviceCommand.state.in_(("queued", "sent")), DeviceCommand.expires_at < now
-        )
-    ).all()
-    for row in late:
-        device = session.get(Device, row.device_id)
-        row.state, row.finished_at, row.payload_sealed = "expired", now, ""
-        why = reason("device_silent", name=device.label if device else "?")
-        _tell(session, row, CommandResult(id=row.id, ok=False, reason=why))
+    """End commands nobody answered in time, and forget old ones. The computer comes first, as everywhere
+    (``hold``): it may be disconnected at this moment, which ends its commands too."""
+    waits_no_longer = DeviceCommand.state.in_(("queued", "sent")), DeviceCommand.expires_at < now
+    ended = 0
+    for device_id in sorted(
+        session.scalars(select(DeviceCommand.device_id).where(*waits_no_longer).distinct())
+    ):
+        device = hold_row(session, Device, device_id)
+        if device is None:
+            continue
+        why = reason("device_silent", name=device.label)
+        of_it = select(DeviceCommand).where(DeviceCommand.device_id == device_id, *waits_no_longer)
+        for row in session.scalars(of_it.order_by(DeviceCommand.id)).all():
+            row.state, row.finished_at, row.payload_sealed = "expired", now, ""
+            _tell(session, row, CommandResult(id=row.id, ok=False, reason=why))
+            ended += 1
     old = select(DeviceCommand.id).where(DeviceCommand.finished_at < now - timedelta(days=1))
     for command_id in session.scalars(old).all():
         found = session.get(DeviceCommand, command_id)
         if found is not None:
             session.delete(found)
-    return len(late)
+    return ended
 
 
 # ------------------------------------------------------------------ what a computer tells

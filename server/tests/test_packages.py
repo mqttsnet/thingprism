@@ -167,3 +167,19 @@ def test_a_computer_goes_with_what_is_known_of_it(hub: Hub, laptop: Computer) ->
     with hub.session() as session:
         for model in (Device, DeviceCommand, DevicePackage):
             assert session.scalars(select(model)).all() == []
+
+
+@pytest.mark.parametrize("at", ["device_commands", "device_packages", "devices"])
+def test_it_is_given_up_while_the_computer_is_disconnected(hub: Hub, laptop: Computer, at: str) -> None:
+    begin(hub, laptop)
+    installs(laptop)
+
+    def gives_up() -> None:
+        with hub.session() as session:
+            devices.sweep(session, utcnow() + timedelta(minutes=6))
+
+    gone = f"/api/workspaces/{hub.workspace_id}/devices/{laptop.id}"
+    owner = person(hub.app)
+    with meeting(hub.app, at=at, seconds=0.7):
+        answers = at_once(gives_up, lambda: owner.delete(gone))
+    assert answers[0] is None and answers[1].status_code == 204, answers

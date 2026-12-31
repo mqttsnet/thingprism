@@ -371,6 +371,7 @@ async function revert(row: InstalledCliRow) {
 }
 
 .tool-card.muted {
+  --tp-inset: var(--tp-surface);
   background: var(--tp-soft);
 }
 
