@@ -215,6 +215,48 @@ class AccountImportResult(BaseModel):
     skipped: list[ImportSkipped]
 
 
+class CcSwitchService(BaseModel):
+    """A service with an API key that CC Switch has, once for all tools that use it there."""
+
+    rows: list[str]
+    """What to ask for to take it over."""
+    name: str
+    provider: str
+    """What the account will be of: the vendor whose address it is, or a service of one's own."""
+    base_url: str | None
+    """``None``: the vendor's own."""
+    speaks: list[str]
+    key_hint: str
+    """The end of the key. The key itself has not been sent."""
+    tools: list[str]
+    own_proxy: bool
+    """CC Switch reaches it through a proxy of its own. That is not taken along."""
+    known: bool
+    """This key is here already."""
+
+
+class CcSwitchSkipped(BaseModel):
+    name: str
+    reason: Reason
+
+
+class CcSwitchFound(BaseModel):
+    found: bool
+    """Whether CC Switch is on that computer."""
+    services: list[CcSwitchService]
+    left_out: list[CcSwitchSkipped]
+    """What cannot be taken over, a subscription's sign-in above all."""
+
+
+class CcSwitchTake(BaseModel):
+    rows: list[str] = Field(min_length=1, max_length=2000)
+
+
+class CcSwitchTaken(BaseModel):
+    created: list[AccountOut]
+    skipped: list[CcSwitchSkipped]
+
+
 # ---------------------------------------------------------------- signing in
 
 SignInStateName = Literal[

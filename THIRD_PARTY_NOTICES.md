@@ -10,7 +10,7 @@ in the page is drawn by [xterm.js](https://github.com/xtermjs/xterm.js) (MIT), a
 
 | Project | Used for | Licence |
 | --- | --- | --- |
-| [CC Switch](https://github.com/farion1231/cc-switch) | Signing in to Claude Code, shared settings, reading its usage, opening terminals; where the tools keep skills and MCP servers | MIT |
+| [CC Switch](https://github.com/farion1231/cc-switch) | Signing in to Claude Code, shared settings, reading its usage, opening terminals; where the tools keep skills and MCP servers; the shape of its own database | MIT |
 | [claude-swap](https://github.com/realiti4/claude-swap) | How a running process is recognised again | MIT |
 | [T3 Code](https://github.com/pingdotgg/t3code) | Layout of a separate Codex directory | MIT |
 | [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | Rules for quoting arguments on Windows | MIT |
