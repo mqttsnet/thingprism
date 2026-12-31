@@ -3513,6 +3513,10 @@
     ],
     "text": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里"
   },
+  "tool_gateway_only_there": {
+    "params": [],
+    "text": "网关现在只接受服务器那台电脑上的连接，请先在网关里放开范围"
+  },
   "tool_ignores_proxy": {
     "params": [
       "tool"
@@ -3582,6 +3586,12 @@
       "tool"
     ],
     "text": "只有 API Key 账号可以直接写入 {tool} 配置文件"
+  },
+  "tool_switch_needs_model": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 要写明用哪个模型"
   },
   "tool_switch_unsupported": {
     "params": [

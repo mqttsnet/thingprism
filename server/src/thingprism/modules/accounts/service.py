@@ -1049,6 +1049,7 @@ class _DeviceAccounts:
         protocols: tuple[str, ...],
         tool_name: str,
     ) -> tuple[str, str, str, str]:
+        require_manage(ctx)  # it writes the key where whoever has the computer can read it
         row = get(session, ctx, account_id)
         if row.kind != ProviderKind.API:
             raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))

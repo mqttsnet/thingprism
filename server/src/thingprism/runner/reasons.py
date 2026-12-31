@@ -27,6 +27,8 @@ register_reasons(
         "tool_switch_unsupported": "{tool} 暂不支持直接写入 API 账号配置",
         "tool_switch_incompatible": "账号「{account}」的协议与 {tool} 不兼容",
         "tool_switch_needs_key": "只有 API Key 账号可以直接写入 {tool} 配置文件",
+        "tool_switch_needs_model": "{tool} 要写明用哪个模型",
+        "tool_gateway_only_there": "网关现在只接受服务器那台电脑上的连接，请先在网关里放开范围",
         "tool_ended_early": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里",
         "tool_unknown": "这个版本的 ThingPrism 不认识这个工具，请先更新",
         "mode_not_supported": "{tool} 不能用这种方式打开",

@@ -9442,6 +9442,11 @@
             "title": "Cli Install",
             "type": "object"
           },
+          "cli_switch_needs_model": {
+            "default": false,
+            "title": "Cli Switch Needs Model",
+            "type": "boolean"
+          },
           "cli_switch_protocols": {
             "items": {
               "type": "string"

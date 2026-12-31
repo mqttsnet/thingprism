@@ -37,14 +37,14 @@ PROVIDER = Provider(
     cli=CliProgram(
         command="kimi",
         install={
-            "macos": ("uv", "tool", "install", "kimi-cli"),
-            "linux": ("uv", "tool", "install", "kimi-cli"),
-            "windows": ("uv", "tool", "install", "kimi-cli"),
+            "macos": ("npm", "install", "-g", "@moonshot-ai/kimi-code"),
+            "linux": ("npm", "install", "-g", "@moonshot-ai/kimi-code"),
+            "windows": ("npm", "install", "-g", "@moonshot-ai/kimi-code"),
         },
         upgrade={
-            "macos": ("uv", "tool", "upgrade", "kimi-cli"),
-            "linux": ("uv", "tool", "upgrade", "kimi-cli"),
-            "windows": ("uv", "tool", "upgrade", "kimi-cli"),
+            "macos": ("npm", "install", "-g", "@moonshot-ai/kimi-code@latest"),
+            "linux": ("npm", "install", "-g", "@moonshot-ai/kimi-code@latest"),
+            "windows": ("npm", "install", "-g", "@moonshot-ai/kimi-code@latest"),
         },
         homepage="https://www.kimi.com/code/docs",
         api_switch=API_SWITCH,

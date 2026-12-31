@@ -112,7 +112,9 @@ class EmbeddedRunners:
         self, factory: sessionmaker[Session], *, settings: Settings, host: Host | None = None
     ) -> None:
         self._factory = factory
-        self.host = host or Host(Profiles(runner_folder(settings)))
+        self.host = host or Host(
+            Profiles(runner_folder(settings)), server=f"http://127.0.0.1:{settings.port}"
+        )
         self._watch = Watch(self.host)
         lines.serve(self.host.screen)
         self._stop = threading.Event()

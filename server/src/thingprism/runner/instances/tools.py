@@ -165,6 +165,8 @@ def scan(
     machine: Machine,
     chosen: Mapping[str, str],
     version: Callable[[Path, Sequence[str], Mapping[str, str]], str | None] = version_output,
+    *,
+    backups: Path | None = None,
 ) -> list[FoundTool]:
     found: list[FoundTool] = []
     for provider in providers:
@@ -180,8 +182,9 @@ def scan(
             elif provider.cli is not None:
                 match = VERSION.search(version(path, provider.cli.version_args, machine.environ) or "")
                 number = match.group() if match else None
-                if provider.cli.api_switch is not None and provider.cli.api_switch.inspect is not None:
-                    active = provider.cli.api_switch.inspect(machine)
+                switcher = provider.cli.api_switch
+                if switcher is not None and switcher.inspect is not None and backups is not None:
+                    active = switcher.inspect(machine, backups)
             found.append(
                 FoundTool(
                     provider=provider.id,

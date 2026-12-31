@@ -26,6 +26,7 @@ const makeProvider = (fields: Partial<Provider>): Provider =>
     cli_upgrade: {},
     homepage: '',
     cli_switch_protocols: [],
+    cli_switch_needs_model: false,
     gateway_protocols: [],
     ...fields,
   }) as Provider

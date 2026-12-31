@@ -1,4 +1,9 @@
-"""One-click API gateway config switching, inspection and revert for Codex."""
+"""Pointing the user's own Codex at an API key, and back (``~/.codex/config.toml``).
+
+The key stands with our provider and nowhere else. Codex would send whatever sign-in it has to a provider
+that asks for one (``requires_openai_auth``), and with a ChatGPT account in ``auth.json`` that is the
+account's, whatever key stands next to it. So ``auth.json`` is neither read nor written here.
+"""
 
 import os
 from pathlib import Path
@@ -7,9 +12,25 @@ import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
 from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
-from thingprism.integrations.toolkit import editing, jsonc, tomlfile
+from thingprism.integrations.toolkit import editing, tomlfile
 
 from ..base import CliActiveConfig, CliApiSwitch, Machine
+from ..common.before import Before
+from .settings import CONFIG
+
+OURS = "thingprism"
+REPLACED = ("model_provider", "model")
+
+
+def _path(machine: Machine) -> Path:
+    return Path(machine.environ.get("CODEX_HOME") or machine.home / ".codex") / CONFIG
+
+
+def _parse(text: str) -> tomlkit.TOMLDocument:
+    try:
+        return tomlkit.parse(text)
+    except TOMLKitError as exc:
+        raise tomlfile.NotToml(str(exc)) from None
 
 
 def apply_api_config(
@@ -20,90 +41,79 @@ def apply_api_config(
     model: str | None,
     backups: Path,
 ) -> Path:
-    """Atomically point Codex at a ThingPrism-managed API provider, backing up both files first."""
-    codex_dir = machine.home / ".codex"
-    auth_path = codex_dir / "auth.json"
-    config_path = codex_dir / "config.toml"
+    del protocol  # Codex speaks one: ``chat`` is refused at its start
+    path, before = _path(machine), Before(backups, "codex")
 
-    editing.change(auth_path, lambda text: jsonc.set_entry(text, ("OPENAI_API_KEY",), api_key), backups)
-    if machine.system != "windows" and auth_path.exists():
-        os.chmod(auth_path, 0o600)
-
-    def edit_config(text: str) -> str:
-        try:
-            doc = tomlkit.parse(text) if text.strip() else tomlkit.document()
-        except TOMLKitError as exc:
-            raise tomlfile.NotToml(str(exc)) from None
-        doc["model_provider"] = "thingprism"
-        if model:
-            doc["model"] = model
+    def edit(text: str) -> str:
+        document = _parse(text)
+        if document.get("model_provider") != OURS:
+            before.keep({name: str(document[name]) for name in REPLACED if name in document})
+        before.point_to(base_url)
+        document["model_provider"] = OURS
+        chosen = model or before.values.get("model")
+        if chosen:
+            document["model"] = chosen
+        elif "model" in document:
+            del document["model"]
         return tomlfile.set_entry(
-            tomlkit.dumps(doc),
+            tomlkit.dumps(document),
             "model_providers",
-            "thingprism",
+            OURS,
             {
                 "name": "ThingPrism",
                 "base_url": base_url,
-                "wire_api": "responses" if protocol == "responses" else "chat",
-                "requires_openai_auth": True,
+                "wire_api": "responses",
+                "experimental_bearer_token": api_key,
             },
         )
 
-    editing.change(config_path, edit_config, backups)
-    return config_path
+    editing.change(path, edit, backups)
+    if machine.system != "windows":
+        os.chmod(path, 0o600)  # it holds a key now
+    return path
 
 
-def inspect_api_config(machine: Machine) -> CliActiveConfig | None:
-    """Read non-secret endpoint/model fields from ``~/.codex/config.toml``."""
-    config_path = machine.home / ".codex" / "config.toml"
-    if not config_path.is_file():
-        return None
+def inspect_api_config(machine: Machine, backups: Path) -> CliActiveConfig | None:
+    del backups
+    path = _path(machine)
     try:
-        data = tomlfile.loads(config_path.read_text(encoding="utf-8-sig"))
+        data = tomlfile.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
-    provider_key = str(data.get("model_provider") or "").strip()
+    name = str(data.get("model_provider") or "").strip()
     providers = data.get("model_providers")
-    entry = providers.get(provider_key) if isinstance(providers, dict) and provider_key else None
+    entry = providers.get(name) if isinstance(providers, dict) and name else None
     base_url = str(entry["base_url"]).strip() if isinstance(entry, dict) and entry.get("base_url") else None
-    model = str(data["model"]).strip() if data.get("model") else None
-    managed = provider_key == "thingprism"
-    if not base_url and not managed:
+    if not base_url and name != OURS:
         return None
-    return CliActiveConfig(base_url=base_url, model=model, managed=managed, config_path=str(config_path))
+    model = str(data["model"]).strip() if data.get("model") else None
+    return CliActiveConfig(base_url=base_url, model=model, managed=name == OURS, config_path=str(path))
 
 
 def revert_api_config(machine: Machine, backups: Path) -> Path | None:
-    """Remove our ``thingprism`` model provider and API key override so Codex returns to default login."""
-    codex_dir = machine.home / ".codex"
-    auth_path = codex_dir / "auth.json"
-    config_path = codex_dir / "config.toml"
-    changed_path: Path | None = None
+    path, before = _path(machine), Before(backups, "codex")
+    if not path.is_file():
+        return None
 
-    if auth_path.is_file():
-        editing.change(auth_path, lambda text: jsonc.remove_entry(text, ("OPENAI_API_KEY",)), backups)
-        changed_path = auth_path
+    def edit(text: str) -> str:
+        document = _parse(tomlfile.remove_entry(text, "model_providers", OURS))
+        if document.get("model_providers") == {}:
+            del document["model_providers"]
+        if document.get("model_provider") == OURS:
+            for name in REPLACED:
+                if name in before.values:
+                    document[name] = before.values[name]
+                elif name in document:
+                    del document[name]
+        return tomlkit.dumps(document)
 
-    if config_path.is_file():
-
-        def edit_config(text: str) -> str:
-            out = tomlfile.remove_entry(text, "model_providers", "thingprism")
-            try:
-                doc = tomlkit.parse(out) if out.strip() else tomlkit.document()
-            except TOMLKitError as exc:
-                raise tomlfile.NotToml(str(exc)) from None
-            if doc.get("model_provider") == "thingprism":
-                del doc["model_provider"]
-            return tomlkit.dumps(doc)
-
-        editing.change(config_path, edit_config, backups)
-        changed_path = config_path
-
-    return changed_path
+    changed = editing.change(path, edit, backups)
+    before.forget()
+    return path if changed else None
 
 
 API_SWITCH = CliApiSwitch(
-    protocols=("responses", "chat"),
+    protocols=("responses",),
     apply=apply_api_config,
     inspect=inspect_api_config,
     revert=revert_api_config,

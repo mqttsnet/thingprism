@@ -136,21 +136,22 @@ def save_settings(session: Session, ctx: WorkspaceContext, data: GatewaySettings
 def provision_cli_key(
     session: Session,
     ctx: WorkspaceContext,
-    settings: Settings,
     *,
     tool_name: str,
+    computer: str,
     pool_id: uuid.UUID | None,
-    protocol: str,
-) -> tuple[str, str, str]:
-    """Ensure a dedicated local gateway key for one CLI tool + pool, returning ``(label, base_url, key)``."""
+) -> tuple[str, str, bool]:
+    """A key of its own for one tool on one computer: ``(name of the app, key, only_there)``. Switching
+    again gives the same app a new key; ``only_there``: the gateway answers the server's computer only."""
     if Feature.GATEWAY not in ctx.features:
         raise Forbidden.because(reason("gateway_no_feature"))
     workspace.require(ctx, "gateway.connect")
-    enabled, _ = scope_of(session, ctx.workspace_id)
+    enabled, scope = scope_of(session, ctx.workspace_id)
     if not enabled:
         raise Conflict.because(reason("gateway_off"))
-    target_label = pools.get(session, ctx.workspace_id, pool_id).name if pool_id is not None else "全部号池"
-    app_name = f"{tool_name} · {target_label}"[:80]
+    if pool_id is not None:
+        pools.get(session, ctx.workspace_id, pool_id)
+    app_name = f"{tool_name} · {computer}"[:80]
     existing = session.scalar(
         select(GatewayApp).where(
             GatewayApp.workspace_id == ctx.workspace_id,
@@ -167,6 +168,4 @@ def provision_cli_key(
         created = apps.rotate(session, ctx, existing.id)
     else:
         created = apps.create(session, ctx, GatewayAppIn(name=app_name, pool_id=pool_id))
-    root = f"http://127.0.0.1:{settings.port}"
-    base_url = root if protocol == "messages" else f"{root}/v1"
-    return app_name, base_url, created.key
+    return app_name, created.key, scope == "local"

@@ -29,6 +29,8 @@ def _strip_block(text: str) -> str:
     lines = text.splitlines()
     out: list[str] = []
     inside = False
+    if END not in (line.strip() for line in lines):
+        return text.replace(START, "").strip("\n") + "\n" if START in text else text
     for line in lines:
         stripped = line.strip()
         if stripped == START:
@@ -87,12 +89,7 @@ def read_env_block(path: Path) -> tuple[dict[str, str], bool]:
 
 
 def revert_env_block(path: Path, backups: Path) -> Path | None:
-    """Remove only the managed ``# thingprism`` block from ``path`` after a backup."""
+    """Without our block again; None when there was none."""
     if not path.is_file():
         return None
-
-    def edit(text: str) -> str:
-        return _strip_block(text)
-
-    editing.change(path, edit, backups)
-    return path
+    return path if editing.change(path, _strip_block, backups) else None

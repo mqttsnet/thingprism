@@ -7751,6 +7751,11 @@ export interface components {
             cli_install?: {
                 [key: string]: string;
             };
+            /**
+             * Cli Switch Needs Model
+             * @default false
+             */
+            cli_switch_needs_model: boolean;
             /** Cli Switch Protocols */
             cli_switch_protocols?: string[];
             /** Cli Upgrade */

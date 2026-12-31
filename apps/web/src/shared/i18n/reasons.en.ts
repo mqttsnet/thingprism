@@ -808,6 +808,8 @@ export const REASONS_EN: Record<string, string> = {
   tool_switch_unsupported: '{tool} does not support switching directly to an API account',
   tool_switch_incompatible: 'Account “{account}” does not speak a protocol supported by {tool}',
   tool_switch_needs_key: 'Only API key accounts can be written directly into {tool} configuration',
+  tool_switch_needs_model: 'Say which model {tool} should use',
+  tool_gateway_only_there: 'The gateway only accepts programs on the server’s own computer. Open it up under Gateway first',
   tool_store_only: '{tool} on this computer is from the Microsoft Store; several windows of it are not tested yet. Use the command line for now',
   tool_timeout: '{tool} did not answer. Try again later',
   tool_too_old: 'This version of {tool} is too old. Update it first',

@@ -254,7 +254,7 @@ async function revert(row: InstalledCliRow) {
               {{ t('devices.cli.apiSwitch') }}
             </UiButton>
             <UiButton
-              v-if="ready && row.canSwitch && (row.activeManaged || row.activeBaseUrl)"
+              v-if="ready && row.canSwitch && row.activeManaged"
               size="s"
               icon="turn"
               :loading="busyKey === `revert:${row.provider.id}`"
