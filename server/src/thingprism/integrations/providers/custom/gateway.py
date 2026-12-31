@@ -10,8 +10,11 @@ from thingprism.integrations.llm.upstream import Upstream
 
 
 class CustomOptions(BaseModel):
-    speaks: Literal["auto", "chat", "responses", "messages"] = Field(default="chat", title="接口格式")
-    """OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, or auto (all three)."""
+    speaks: Literal["auto", "chat", "responses", "messages", "generate"] = Field(
+        default="chat", title="接口格式"
+    )
+    """OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Google's generateContent; auto: the
+    first three."""
 
 
 class Custom(Upstream):

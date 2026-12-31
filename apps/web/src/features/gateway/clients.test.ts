@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { baseAddress, CLIENTS, curlSnippet, freeName, limitFromText, limitToText, mcpAddress, modelAddress } from './clients'
+import { baseAddress, CLIENTS, curlSnippet, freeName, lacksAlias, limitFromText, limitToText, mcpAddress, modelAddress } from './clients'
 
 const addresses = { local: 'http://127.0.0.1:8736', lan: 'http://192.0.2.20:8736', server: null }
 
@@ -23,6 +23,14 @@ describe('applications', () => {
       const text = client.config!('http://127.0.0.1:8736', 'tpg_test')
       expect(text, client.id).toContain('http://127.0.0.1:8736')
     }
+  })
+
+  it('ask for an alias only while nothing here has a name they know', () => {
+    const picky = { alias: 'claude-*' }
+    expect(lacksAlias(picky, [{ name: 'gpt-5' }])).toBe(true)
+    expect(lacksAlias(picky, [{ name: 'claude-*' }])).toBe(false)
+    expect(lacksAlias(picky, [{ name: 'claude-opus-5-6' }])).toBe(false)
+    expect(lacksAlias({}, [])).toBe(false)
   })
 
   it('get a name that is free', () => {

@@ -30,7 +30,9 @@ from thingprism.integrations.llm import (
     Part,
     Protocol,
     RequestError,
+    Target,
     UpstreamFailure,
+    count_tokens,
     field_of,
     send,
     send_endpoint,
@@ -68,6 +70,8 @@ CONNECTIONS = 400
 """To all vendors together that are reached in the same way."""
 COUNT_ON_SECONDS = 5.0
 """How long an answer is read on after its client has left. The vendor counts the tokens at the very end."""
+
+AskWhole = Callable[[httpx2.AsyncClient, Target], Awaitable[MediaAnswer]]
 
 STATUS = {
     "rate_limited": 429,
@@ -181,11 +185,28 @@ class Gateway:
     ) -> Reply:
         """OpenAI-compatible non-chat endpoint (embeddings, images, audio) with full routing and failover.
         ``body``: JSON, or the parts of a form."""
-        story = Story(caller, "chat", streamed=False)
-        running = REQUESTS.begin(caller, story.id)
-        story.shown = TELLING.begins(caller)
+        model = body.get("model") if isinstance(body, dict) else field_of(body, "model")
+
+        def one(client: httpx2.AsyncClient, target: Target) -> Awaitable[MediaAnswer]:
+            return send_endpoint(client, target, path, body=body, headers=headers)
+
+        return await self._answer_whole(Story(caller, "chat"), model, one)
+
+    async def count(self, caller: Caller, body: dict[str, Any]) -> Reply:
+        """How many tokens a request would be, counted by a service that can. It is asked for free, so no
+        use of the account is written down."""
+
+        def one(client: httpx2.AsyncClient, target: Target) -> Awaitable[MediaAnswer]:
+            return count_tokens(client, target, body)
+
+        return await self._answer_whole(Story(caller, "generate"), body.get("model"), one, counts=True)
+
+    async def _answer_whole(self, story: Story, model: Any, ask: AskWhole, *, counts: bool = False) -> Reply:
+        """Everything that is no conversation: asked and answered in one piece."""
+        running = REQUESTS.begin(story.caller, story.id)
+        story.shown = TELLING.begins(story.caller)
         try:
-            reply = await self._answer_endpoint(story, running, path, body, headers)
+            reply = await self._answer_in_one_piece(story, running, model, ask, counts)
         except BaseException:
             REQUESTS.over(running)
             _tell_ended(story)
@@ -193,13 +214,8 @@ class Gateway:
         REQUESTS.over(running)
         return reply
 
-    async def _answer_endpoint(
-        self,
-        story: Story,
-        running: Running,
-        path: str,
-        body: dict[str, Any] | list[Part],
-        headers: Mapping[str, str],
+    async def _answer_in_one_piece(
+        self, story: Story, running: Running, model: Any, ask: AskWhole, counts: bool
     ) -> Reply:
         if REQUESTS.of_app(story.caller.app_id) > AT_ONCE:
             return await self._refuse(story, reason("gateway_too_many_at_once", limit=AT_ONCE), 429, 2)
@@ -208,11 +224,15 @@ class Gateway:
             why = reason("gateway_person_too_many_at_once", limit=AT_ONCE_PERSON)
             return await self._refuse(story, why, 429, 2)
         try:
-            answer = await running.unless_cut(self._ask_endpoint(story, running, path, body, headers))
+            answer = await running.unless_cut(self._ask_whole(story, running, model, ask, counts))
         except Refused as exc:
             if story.steps and story.steps[-1].left_because is None:
                 story.steps[-1].left_because = exc.reason.code
             return await self._refuse(story, exc.reason, exc.status, exc.retry_after)
+        except RequestError as exc:
+            story.status, story.note = 400, reason("upstream_bad_request")
+            await self._write(story)
+            return Reply(400, CODECS[story.protocol].write_error(400, exc.message, "invalid_request"))
         except UpstreamFailure as exc:
             status = STATUS.get(exc.kind, 502)
             wait = round(exc.retry_after) if exc.retry_after is not None else None
@@ -223,30 +243,23 @@ class Gateway:
             with anyio.CancelScope(shield=True):
                 await self._write(story)
             raise
-        story.outcome = answer.outcome
+        story.outcome = answer.outcome if not counts else None
         if story.shown:
             TELLING.speaks(story.caller, story.id, story.steps[-1].account_id)
         await self._write(story)
         return Reply(200, raw=answer.content, media_type=answer.media_type, headers=_reply_headers(story))
 
-    async def _ask_endpoint(
-        self,
-        story: Story,
-        running: Running,
-        path: str,
-        body: dict[str, Any] | list[Part],
-        headers: Mapping[str, str],
+    async def _ask_whole(
+        self, story: Story, running: Running, model: Any, ask: AskWhole, counts: bool
     ) -> MediaAnswer:
-        model = body.get("model") if isinstance(body, dict) else field_of(body, "model")
         named = {"model": model if isinstance(model, str) else ""}
 
         async def one(route: Route) -> MediaAnswer:
             client = self._client(route.proxy)
-            return await self._patiently(
-                route, lambda: send_endpoint(client, route.target, path, body=body, headers=headers)
-            )
+            return await self._patiently(route, lambda: ask(client, route.target))
 
-        return await self._whoever_can(story, running, named, "", one, talks=False)
+        speaks: Protocol | None = "generate" if counts else None
+        return await self._whoever_can(story, running, named, "", one, talks=counts, speaks=speaks)
 
     async def _answer(
         self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
@@ -418,15 +431,16 @@ class Gateway:
         ask: Callable[[Route], Awaitable[T]],
         *,
         talks: bool = True,
+        speaks: Protocol | None = None,
     ) -> T:
         """Ask one account after the other, first for the model that was asked for and then for those that
-        may stand in for it."""
+        may stand in for it. Nobody stands in when something is counted: they count differently."""
         story.asked = "".join(c for c in str(body.get("model") or "")[:200] if c.isprintable())
 
         def settle(session: Session) -> tuple[routing.Wanted, list[str]]:
             apps.check_still_welcome(session, story.caller, utcnow())
             wanted = routing.settle(session, story.caller, body, hint)
-            return wanted, _fallback_chain(session, story.caller, wanted)
+            return wanted, _fallback_chain(session, story.caller, wanted) if speaks is None else []
 
         wanted, fallbacks = await self._with_session(settle)
         story.model, story.conversation = wanted.model, wanted.conversation
@@ -435,7 +449,7 @@ class Gateway:
         last_refused: Refused | None = None
         remaining = MOST_ACCOUNTS
         for current_model in candidates:
-            model_wanted = routing.Wanted(wanted.asked, current_model, wanted.conversation, talks)
+            model_wanted = routing.Wanted(wanted.asked, current_model, wanted.conversation, talks, speaks)
             tried_here: set[uuid.UUID] = set()
             while remaining > 0:
                 try:

@@ -63,6 +63,7 @@ describe('local CLI tool matching and partitioning', () => {
 
     expect(accountProtocols(autoAccount, relayAuto)).toEqual(['chat', 'messages', 'responses'])
     expect(accountProtocols(pinnedMessages, relayAuto)).toEqual(['messages'])
+    expect(accountProtocols(makeAccount({ id: 'a5', provider: 'relay', options: { speaks: 'generate' } }), relayAuto)).toEqual(['generate'])
     expect(compatibleCliProviders(pinnedMessages, relayAuto, [cliMessages, cliOpenAi]).map((p) => p.id)).toEqual(['cli-m'])
     expect(compatibleCliProviders(autoAccount, relayAuto, [cliMessages, cliOpenAi]).map((p) => p.id)).toEqual(['cli-m', 'cli-o'])
 

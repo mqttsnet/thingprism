@@ -51,7 +51,7 @@
 | | 작업 | 대화 | 게이트웨이 |
 |---|---|---|---|
 | 용도 | 컴퓨터에서 할 일을 AI에 맡기기: 코드, 문서, 파일 | 제공사 사이트에서처럼 묻고 대화하기 | 다른 앱에서 AI 사용하기 |
-| 방법 | 제공사의 명령줄 실행, Codex는 데스크톱 앱도 가능 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원 |
+| 방법 | 제공사의 명령줄 실행, Codex는 데스크톱 앱도 가능 | 제공사의 공식 사이트를 계정마다 분리된 공간에서 열기 | 주소 하나와 키 하나. OpenAI, Anthropic, Gemini 프로토콜 지원 |
 | 지원 | Codex, Claude Code, Kimi Code, Grok Build, OpenCode, GitHub Copilot, Antigravity | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek 등 | OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama 및 기타 호환 API의 API 키 |
 
 로그인은 항상 공식 프로그램과 공식 사이트에서 이루어집니다. ThingPrism은 로그인 정보를 컴퓨터 사이에 복사하지 않으며(내 로그인을 내 다른 컴퓨터로 옮길 수는 있습니다) 대화 내용도 기록하지 않습니다.
@@ -71,7 +71,7 @@ flowchart LR
     API["api<br/>계정, 풀, 프록시"]
     WORKER["worker<br/>한도와 작업"]
     RUNNER["runner<br/>공식 도구 실행"]
-    GW["게이트웨이<br/>OpenAI / Anthropic 프로토콜"]
+    GW["게이트웨이<br/>OpenAI / Anthropic / Gemini 프로토콜"]
   end
   DB[("SQLite / PostgreSQL")]
   WEB --> API
@@ -98,7 +98,7 @@ flowchart LR
 | **대화** | 제공사의 공식 사이트를 계정마다 따로 로그인해 사용. 데스크톱 앱 안에서 보거나 Chrome, Edge의 별도 창으로 열기 |
 | **전용 공간** | 계정마다 전용 디렉터리, 브라우저 데이터, 설정. 시간대와 언어는 프록시를 따르며 변경 가능. 사이트에 무엇이 보이는지도 확인 |
 | **컴퓨터** | 내 컴퓨터를 서버에 연결해 그 안의 계정을 사용. 다른 컴퓨터로 옮길 때는 비밀번호로 잠근 파일에 계정을 담아 이동 |
-| **게이트웨이** | 다른 앱을 위한 주소 하나와 키 하나. OpenAI와 Anthropic 프로토콜 지원, 대체 순서와 앱별 토큰 한도. 구독 로그인이 아니라 API 키를 사용합니다 |
+| **게이트웨이** | 다른 앱을 위한 주소 하나와 키 하나. OpenAI, Anthropic, Gemini 프로토콜 지원, 대체 순서와 앱별 토큰 한도. 구독 로그인이 아니라 API 키를 사용합니다 |
 | **스킬과 MCP** | Codex, Claude Code 등이 함께 쓰는 목록. 항목마다 어떤 도구에서 쓸지 선택 |
 | **사용량** | 계정, 프로젝트, 모델별 토큰. 입력, 캐시, 출력, 추론을 따로 집계 |
 | **로그** | 작업 하나에 기록 하나: 각 단계, 실패한 곳, 이유, 해결 버튼. 키, 비밀번호, 대화는 기록하지 않습니다 |

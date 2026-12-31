@@ -11,7 +11,15 @@ from thingprism.integrations.llm.shapes import Protocol
 from thingprism.integrations.llm.sse import Decoder
 from thingprism.integrations.llm.upstream import Upstream
 
-from .llm_fakes import CHAT_USAGE, FakeService, Script, chat_stream, messages_stream, responses_stream
+from .llm_fakes import (
+    CHAT_USAGE,
+    FakeService,
+    Script,
+    chat_stream,
+    generate_stream,
+    messages_stream,
+    responses_stream,
+)
 
 KEY = "sk-canary-0123456789abcdef"
 SCHEMA = {"type": "object", "properties": {"path": {"type": "string"}}}
@@ -63,8 +71,45 @@ CLAUDE: dict[str, Any] = {
 }
 """The same step of Claude Code."""
 
+GEMINI: dict[str, Any] = {
+    "model": "m",
+    "stream": True,
+    "systemInstruction": {"role": "user", "parts": [{"text": "You are Gemini CLI."}]},
+    "contents": [
+        {"role": "user", "parts": [{"text": "read a.py"}]},
+        {
+            "role": "model",
+            "parts": [
+                {
+                    "functionCall": {"id": "read__1", "name": "read", "args": {"path": "a.py"}},
+                    "thoughtSignature": "skip_thought_signature_validator",
+                }
+            ],
+        },
+        {
+            "role": "user",
+            "parts": [
+                {"functionResponse": {"id": "read__1", "name": "read", "response": {"output": "print(1)"}}}
+            ],
+        },
+    ],
+    "tools": [{"functionDeclarations": [{"name": "read", "parametersJsonSchema": SCHEMA}]}],
+    "generationConfig": {
+        "temperature": 1,
+        "topP": 0.95,
+        "topK": 64,
+        "thinkingConfig": {"includeThoughts": True, "thinkingLevel": "HIGH"},
+    },
+}
+"""The same step of Gemini CLI."""
+
 CHAT: dict[str, Any] = {"model": "m", "messages": [{"role": "user", "content": "hi"}], "stream": True}
-REQUESTS: dict[Protocol, dict[str, Any]] = {"responses": CODEX, "messages": CLAUDE, "chat": CHAT}
+REQUESTS: dict[Protocol, dict[str, Any]] = {
+    "responses": CODEX,
+    "messages": CLAUDE,
+    "chat": CHAT,
+    "generate": GEMINI,
+}
 
 
 @dataclass
@@ -91,6 +136,8 @@ def answer(protocol: Protocol) -> Script:
                 "content": [{"type": "output_text", "text": "done"}],
             }
             return Script(responses_stream(item))
+        case "generate":
+            return Script(generate_stream({"text": "done"}))
 
 
 def ask(
@@ -127,5 +174,9 @@ def says_done(vendor: Upstream) -> None:
         sent = ask(vendor, client)
         assert sent.said == "done" and sent.outcome.tokens is not None, client
         spoken = vendor.protocol(client, "model-1")
-        assert sent.url == vendor.addresses[spoken] + CODECS[spoken].path
-        assert sent.body["model"] == "model-1" and sent.body["stream"] is True
+        path, _ = CODECS[spoken].addressed({"model": "model-1", "stream": True})
+        assert sent.url == vendor.addresses[spoken] + path
+        if spoken == "generate":  # both stand in the address
+            assert "model" not in sent.body and "stream" not in sent.body
+        else:
+            assert sent.body["model"] == "model-1" and sent.body["stream"] is True

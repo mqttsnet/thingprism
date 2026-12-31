@@ -6,14 +6,16 @@ import sys
 import tomllib
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import select
 
-from thingprism.integrations.providers.base import CliApiSwitch, Machine
+from thingprism.integrations.providers.base import CliApiSwitch, Machine, ToolFailed
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.modules.devices import service
 from thingprism.modules.identity.models import User
 from thingprism.runner.host import Host
@@ -101,6 +103,7 @@ MINE = {
         ".workbuddy/models.json",
         '{\n  "models": [{"id": "own", "name": "Mine"}],\n  "availableModels": ["own"]\n}\n',
     ),
+    "gemini": (".gemini/.env", '# mine\nGEMINI_API_KEY="sk-mine"\nOTHER="1"\n'),
     "deepseek_dsh": (".dsh/.env", '# mine\nDEEPSEEK_API_KEY="sk-mine"\nOTHER="1"\n'),
 }
 
@@ -225,6 +228,82 @@ def test_workbuddy_gets_a_model_in_the_documented_form(here: Here) -> None:
         "supportsToolCall": True,
     }
     assert whole["availableModels"] == ["own", "big"]
+
+
+SIGNED_IN_WITH_GOOGLE = (
+    '{\n  // mine\n  "ui": {"theme": "GitHub"},\n'
+    '  "security": {"auth": {"selectedType": "oauth-personal"}}\n}\n'
+)
+
+
+def gemini_settings(here: Here) -> dict[str, Any]:
+    return loaded(here.home / ".gemini/settings.json")
+
+
+def test_gemini_uses_the_key_although_google_was_chosen(here: Here) -> None:
+    """The choice made once wins over every variable, and a project's own ``.env`` hides ours."""
+    path = here.write(".gemini/settings.json", SIGNED_IN_WITH_GOOGLE)
+    google = here.write(".gemini/oauth_creds.json", '{"access_token": "canary-token"}')
+    written = here.switch("gemini", "big").read_text()
+    for line in (f'GEMINI_API_KEY="{KEY}"', f'GOOGLE_GEMINI_BASE_URL="{ADDRESS}"', 'GEMINI_MODEL="big"'):
+        assert line in written
+    ours = gemini_settings(here)
+    assert ours["security"]["auth"]["selectedType"] == "gemini-api-key"
+    assert ours["advanced"]["ignoreLocalEnv"] is True and "// mine" in path.read_text()
+    here.switch("gemini", address="https://second.example")
+    here.back("gemini")
+    assert path.read_text() == SIGNED_IN_WITH_GOOGLE and "canary-token" in google.read_text()
+    assert not any("canary-token" in p.read_text() for p in here.backups.rglob("*") if p.is_file())
+
+
+@pytest.mark.parametrize(
+    "mine",
+    [
+        {},
+        {"security": {}},
+        {"security": {"auth": {"selectedType": "gemini-api-key"}, "folderTrust": {"enabled": True}}},
+        {"advanced": {"ignoreLocalEnv": False}, "security": {"auth": {}}},
+        {"advanced": {"ignoreLocalEnv": True}},
+    ],
+)
+def test_geminis_settings_come_back_as_they_were(here: Here, mine: dict[str, Any]) -> None:
+    here.write(".gemini/settings.json", json.dumps(mine))
+    here.switch("gemini")
+    assert gemini_settings(here) != mine or "advanced" in mine
+    here.back("gemini")
+    assert gemini_settings(here) == mine
+
+
+def test_who_signs_in_to_google_again_keeps_that(here: Here) -> None:
+    here.switch("gemini")
+    changed = gemini_settings(here)
+    changed["security"]["auth"]["selectedType"] = "oauth-personal"  # chosen in the program itself
+    here.write(".gemini/settings.json", json.dumps(changed))
+    assert (here.seen("gemini") or ("", "", False))[2], "it can still be taken back"
+    here.back("gemini")
+    assert gemini_settings(here) == {"security": {"auth": {"selectedType": "oauth-personal"}}}
+    here.switch("gemini")
+    here.back("gemini")
+    assert gemini_settings(here) == {"security": {"auth": {"selectedType": "oauth-personal"}}}
+
+
+@pytest.mark.parametrize("name", ["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"])
+def test_a_key_in_the_shell_is_not_sent_to_another_service(here: Here, name: str) -> None:
+    here.machine = replace(here.machine, environ={name: "mine"})
+    with pytest.raises(ToolFailed) as caught:
+        here.switch("gemini")
+    assert (
+        caught.value.reason.code == "tool_switch_shell_first" and caught.value.reason.params["name"] == name
+    )
+    assert not (here.home / ".gemini").exists()
+
+
+def test_settings_that_cannot_be_read_leave_no_half_of_a_switch(here: Here) -> None:
+    here.write(".gemini/settings.json", "{ broken")
+    env = here.write(*MINE["gemini"])
+    with pytest.raises(EditFailed):
+        here.switch("gemini")
+    assert env.read_text() == MINE["gemini"][1]
 
 
 def test_a_block_without_an_end_takes_nothing_along(here: Here) -> None:

@@ -42,8 +42,10 @@ class StreamWriter(typing.Protocol):
 
 class Codec(typing.Protocol):
     protocol: Protocol
-    path: str
-    """Of the request, below the service's address."""
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Where a request goes, below the service's address, and what of it is sent there."""
+        ...
 
     def read_request(self, body: dict[str, Any]) -> Request:
         """Raises ``RequestError``."""

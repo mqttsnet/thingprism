@@ -51,7 +51,7 @@ Accounts are used in three ways:
 | | Work | Chat | Gateway |
 |---|---|---|---|
 | What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
-| How | Starts the vendor's own command line, for Codex also the desktop app | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
+| How | Starts the vendor's own command line, for Codex also the desktop app | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI, Anthropic and Gemini protocols |
 | With | Codex, Claude Code, Kimi Code, Grok Build, OpenCode, GitHub Copilot, Antigravity | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
 Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers, though you can move one of your own to another of your computers, and does not record what you talk about.
@@ -71,7 +71,7 @@ flowchart LR
     API["api<br/>accounts, pools, proxies"]
     WORKER["worker<br/>quota and jobs"]
     RUNNER["runner<br/>starts the official tools"]
-    GW["gateway<br/>OpenAI and Anthropic protocols"]
+    GW["gateway<br/>OpenAI, Anthropic and Gemini protocols"]
   end
   DB[("SQLite / PostgreSQL")]
   WEB --> API
@@ -98,7 +98,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Chat** | The vendors' own websites, each account signed in for itself, in the desktop app or in a window of your Chrome or Edge |
 | **Separate space** | Each account has its own directory, browser data and settings. Time zone and language follow the proxy and can be changed. A check shows what a website would see |
 | **Computers** | Connect your own computers to a server and work with the accounts on them. Take accounts to another computer in a file locked with a password |
-| **Gateway** | One address and one key for your other apps, speaking the OpenAI and Anthropic protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
+| **Gateway** | One address and one key for your other apps, speaking the OpenAI, Anthropic and Gemini protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
 | **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |

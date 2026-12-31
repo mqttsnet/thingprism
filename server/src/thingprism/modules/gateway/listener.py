@@ -2,7 +2,7 @@
 
 The desktop app's server listens on this computer only, and that stays so: opening it to the network
 would show the whole product to it. When the user lets the network in, a second, small server opens
-that answers nothing but ``/v1`` and ``/mcp``, both of which ask for a key.
+that answers nothing but ``/v1``, ``/v1beta`` and ``/mcp``, all of which ask for a key.
 """
 
 import logging

@@ -877,6 +877,12 @@
     "params": [],
     "text": "这个应用已暂停使用网关"
   },
+  "gateway_cannot_count": {
+    "params": [
+      "model"
+    ],
+    "text": "提供「{model}」的服务不会先数 token，ThingPrism 也不估算"
+  },
   "gateway_client_left": {
     "params": [],
     "text": "应用在回答结束前断开了"
@@ -1533,6 +1539,10 @@
   "hint/tool_store_only": {
     "params": [],
     "text": "改用命令行，或者安装官网下载的版本"
+  },
+  "hint/tool_switch_shell_first": {
+    "params": [],
+    "text": "从 ~/.zshrc 这类文件里去掉这一行，重启 ThingPrism 再切换"
   },
   "hint/tool_timeout": {
     "params": [],
@@ -3622,6 +3632,13 @@
       "tool"
     ],
     "text": "{tool} 要写明用哪个模型"
+  },
+  "tool_switch_shell_first": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "终端里已经设置了 {name}，{tool} 会先用它，写进配置文件的不会生效"
   },
   "tool_switch_unsupported": {
     "params": [

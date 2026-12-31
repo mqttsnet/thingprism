@@ -5,6 +5,7 @@ import secrets
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import Request
 from sqlalchemy import Select, delete, select
@@ -49,6 +50,18 @@ def key_of(request: Request) -> str:
     if scheme.lower() == "bearer" and token:
         return token.strip()
     return request.headers.get("x-api-key", "").strip()
+
+
+def key_in_address(request: Request) -> str:
+    """Programs made for Gemini send the key in a header of its own, or in the address. There it is taken
+    out at once, so that nobody who looks at the request later can write it down."""
+    found = request.headers.get("x-goog-api-key", "").strip()
+    asked = parse_qsl(request.scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True)
+    named = [value.strip() for name, value in asked if name == "key"]
+    if named:
+        rest = urlencode([(name, value) for name, value in asked if name != "key"])
+        request.scope["query_string"] = rest.encode("latin-1")
+    return found or key_of(request) or next(iter(named), "")
 
 
 def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
