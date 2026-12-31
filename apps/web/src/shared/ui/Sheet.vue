@@ -7,6 +7,7 @@ import IconButton from './IconButton.vue'
 import { useOverlay } from './overlays'
 import { useFocusTrap } from './useFocusTrap'
 import { usePresence } from './usePresence'
+import { provideRow } from './row'
 
 /**
  * One task on top of the page: it rises, the page behind dims. Closes with Escape, the cross, or a
@@ -44,6 +45,8 @@ function close() {
 
 const below = useOverlay(open, close)
 useFocusTrap(panel, active)
+// Whatever row it was opened from: what is in here is not about that row.
+provideRow(null)
 </script>
 
 <template>
@@ -139,6 +142,11 @@ h2 {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 24px 24px;
+}
+
+/* Whatever comes first keeps the same distance to the words above it. */
+.head + .content > :deep(:first-child) {
+  margin-top: 14px;
 }
 
 .sheet:not(:has(.head)) .content {

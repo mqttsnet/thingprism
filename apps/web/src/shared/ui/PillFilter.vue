@@ -16,6 +16,8 @@ defineProps<{
   label: string
   /** Icons and counts only, except the chosen one: for many options. */
   compact?: boolean
+  /** Every option keeps its name, however little room there is. */
+  names?: boolean
 }>()
 const model = defineModel<T>({ required: true })
 </script>
@@ -32,7 +34,7 @@ const model = defineModel<T>({ required: true })
     >
       <Icon v-if="option.icon" :name="option.icon" :size="16" />
       <Flag v-if="option.country" :country="option.country" />
-      <span :class="{ label: option.icon, 'tp-visually-hidden': compact && option.icon && option.value !== model }">{{ option.label }}</span>
+      <span :class="{ label: option.icon && !names, 'tp-visually-hidden': compact && option.icon && option.value !== model }">{{ option.label }}</span>
       <span v-if="option.count !== undefined" class="count">{{ option.count }}</span>
     </button>
   </div>
@@ -49,7 +51,7 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  height: var(--tp-pill-height, 36px);
   padding: 0 11px;
   border-radius: var(--tp-radius);
   color: var(--tp-text-muted);

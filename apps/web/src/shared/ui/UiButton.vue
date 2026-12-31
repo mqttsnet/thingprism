@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { t } from '../i18n/text'
 import Icon from './Icon.vue'
+import { useRowName } from './row'
 
 /**
  * A button with words. `primary` is the one coloured action of a page; `soft` everything beside it;
@@ -18,13 +20,14 @@ withDefaults(
   }>(),
   { kind: 'soft', icon: undefined, size: 'm', type: 'button' },
 )
+const { row } = useRowName()
 </script>
 
 <template>
   <button :type="type" :class="['button', kind, size, { wide }]" :disabled="disabled || loading" :aria-busy="loading || undefined">
     <Icon v-if="loading" name="refresh" :size="16" class="spin" />
     <Icon v-else-if="icon" :name="icon" :size="16" />
-    <span><slot /></span>
+    <span><slot /><span v-if="row" class="tp-visually-hidden">{{ t('ui.rowName', { name: row }) }}</span></span>
   </button>
 </template>
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
+import { useRowName } from './row'
 
 /** A button that is only an icon. `label` names it for screen readers and as a tooltip. */
 withDefaults(
@@ -16,13 +17,14 @@ withDefaults(
   }>(),
   { size: 19, pressed: undefined },
 )
+const { named } = useRowName()
 </script>
 
 <template>
   <button
     type="button"
     :class="['icon-button', { accent }]"
-    :aria-label="label"
+    :aria-label="named(label)"
     :title="label"
     :aria-pressed="pressed"
     :aria-busy="loading || undefined"

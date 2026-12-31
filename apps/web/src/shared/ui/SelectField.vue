@@ -180,7 +180,7 @@ useOverlay(open, close)
 </script>
 
 <template>
-  <div class="field">
+  <div class="field" :class="{ bare: hideLabel }">
     <label :for="id" :class="{ 'tp-visually-hidden': hideLabel }">{{ label }}</label>
     <button
       :id="id"
@@ -266,6 +266,11 @@ label {
   margin-bottom: 5px;
   color: var(--tp-text-muted);
   font-size: 12.5px;
+}
+
+/* Beside other controls, not below them. */
+.bare {
+  margin-top: 0;
 }
 
 .trigger {
