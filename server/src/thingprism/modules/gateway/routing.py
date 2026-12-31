@@ -127,7 +127,7 @@ def next_route(
     order = catalog.choices(session, caller.workspace_id).order(wanted.model)
     skipped = set(tried)
     refusals: list[Refused] = []
-    for group in _groups(offers, order):
+    for group in _groups(offers, order, wanted.model):
         why, wait = reason("gateway_all_tried"), None
         while left := [offer for offer in group if offer.account_id not in skipped]:
             found, problem, wait = _first(session, caller, wanted, left, order, now)
@@ -144,7 +144,7 @@ def next_route(
     raise refusals[0]  # about those that surely have the model
 
 
-def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
+def _groups(offers: list[Offer], order: list[uuid.UUID], model: str) -> list[list[Offer]]:
     """Who is asked first, and who when none of them can answer.
 
     Some accounts have no list of models: it has not been read yet, or the service has none. Such an
@@ -152,7 +152,7 @@ def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
     those that are likely to: of a vendor that has it, or a service whose address the user has typed in.
     The conversation is not sent to an unrelated vendor who can only refuse it.
     """
-    sure = [o for o in offers if o.listed or o.account_id in order]
+    sure = [o for o in offers if o.listed or model in o.typed or o.account_id in order]
     if not sure:
         return [offers]
     vendors = {o.provider for o in sure}

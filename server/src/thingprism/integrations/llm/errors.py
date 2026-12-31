@@ -80,6 +80,8 @@ class UpstreamFailure(Exception):
     """There was no answer at all: the name leads nowhere, nobody is there, or it took too long."""
     quoted: bool = False
     """``detail`` is what the service said, and not a word of ours."""
+    no_list: bool = False
+    """The service gave no list of its models, which says nothing about the key."""
     page: bool = False
     """A web page answered: something for people is there, not the service."""
 

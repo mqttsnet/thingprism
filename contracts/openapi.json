@@ -232,6 +232,15 @@
             ],
             "title": "Color"
           },
+          "models": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Models",
+            "type": "array"
+          },
           "name": {
             "default": "",
             "maxLength": 80,
@@ -383,6 +392,27 @@
           "is_default"
         ],
         "title": "AccountLoginOut",
+        "type": "object"
+      },
+      "AccountModels": {
+        "properties": {
+          "listed": {
+            "title": "Listed",
+            "type": "boolean"
+          },
+          "typed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Typed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "listed",
+          "typed"
+        ],
+        "title": "AccountModels",
         "type": "object"
       },
       "AccountOut": {
@@ -829,6 +859,22 @@
               }
             ],
             "title": "Locale"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models"
           },
           "name": {
             "anyOf": [
@@ -5048,6 +5094,11 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "typed": {
+            "default": false,
+            "title": "Typed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12700,6 +12751,15 @@
           },
           "method": {
             "$ref": "#/components/schemas/LoginMethod"
+          },
+          "models": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Models",
+            "type": "array"
           },
           "name": {
             "default": "",
@@ -31520,6 +31580,140 @@
           }
         },
         "summary": "Delete Login",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/models": {
+      "get": {
+        "description": "Whether the service of an API key lists its models, and the names somebody has typed instead.",
+        "operationId": "getAccountModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Get Account Models",
         "tags": [
           "accounts"
         ]

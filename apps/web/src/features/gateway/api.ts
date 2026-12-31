@@ -36,6 +36,9 @@ export function useGatewayApps(everyMs = 15_000, enabled: MaybeRefOrGetter<boole
   })
 }
 
+/** Nobody's service lists it: the name is there because somebody has typed it. */
+export const isTyped = (model: Pick<GatewayModel, 'order'>) => model.order.length > 0 && model.order.every((s) => s.typed)
+
 const WHICH = {
   talk: (all: GatewayModel[]) => all.filter((m) => !m.makes),
   other: (all: GatewayModel[]) => all.filter((m) => m.makes),

@@ -31,6 +31,7 @@ class Relay:
     def __init__(self) -> None:
         self.speaks = "messages"
         self.accepts = KEY
+        self.lists = True
         self.asked: list[str] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -39,7 +40,7 @@ class Relay:
         script = refuses(404, "Not Found")
         if self.accepts not in given:
             script = refuses(401, "invalid api key")
-        elif request.url.path.endswith("/models"):
+        elif request.url.path.endswith("/models") and self.lists:
             script = LIST
         elif request.url.path.endswith("/messages") and self.speaks == "messages":
             script = calls("messages")
@@ -122,6 +123,105 @@ def test_an_account_with_a_proxy_is_not_tried_without_it(hub: Hub, relay: Relay)
     out = tried(hub, account_id=id)
     assert not out["works"] and (out["problem"]["code"], out["fix"]) == ("proxy_down", "proxy")
     assert relay.asked == []
+
+
+def listed(hub: Hub) -> dict[str, tuple[bool, str | None]]:
+    """The models of the gateway: whether the name was typed, and what it makes."""
+    models = hub.call("GET", "/gateway/models")
+    return {m["name"]: (m["order"][0]["typed"], m["makes"]) for m in models}
+
+
+@pytest.fixture
+def unlisted(hub: Hub) -> list[httpx2.Response]:
+    """What the service answers where its list should be, the first one first."""
+    answers: list[httpx2.Response] = []
+    handle = lambda _: answers[0]  # noqa: E731
+    hub.app.state.outbound = type(hub.app.state.outbound)(transport=httpx2.MockTransport(handle))
+    return answers
+
+
+NEW = {"provider": "custom", "name": "Own", "api_key": KEY, "base_url": "https://own.test/v1"}
+PAGE = httpx2.Response(200, text="<!doctype html><html></html>")
+NONE = httpx2.Response(404, json={"error": "not found"})
+
+
+def begin(hub: Hub, **more: Any) -> dict[str, Any]:
+    return hub.call("POST", "/sign-ins", status=201, json={**NEW, "method": "api_key", **more})
+
+
+def test_a_page_stops_only_who_has_typed_no_names(hub: Hub, unlisted: list[httpx2.Response]) -> None:
+    unlisted.append(PAGE)
+    stopped = begin(hub)
+    assert (stopped["state"], stopped["message"]["code"]) == ("failed", "try_address_page")
+    assert hub.call("GET", "/accounts") == []
+
+    added = begin(hub, models=["maker/my-model", " my-embed-1 ", "maker/my-model", ""])
+    assert (added["state"], added["message"]["code"]) == ("done", "try_address_page"), (
+        "it is said all the same"
+    )
+    assert listed(hub) == {"my-model": (True, None), "my-embed-1": (True, "embeddings")}
+    known = hub.call("GET", f"/accounts/{added['account_id']}/models")
+    assert known == {"listed": False, "typed": ["maker/my-model", "my-embed-1"]}, "to be changed as typed"
+    # 刷新 sees the same page again, and it is no news.
+    hub.call("POST", f"/accounts/{added['account_id']}/refresh")
+    assert account(hub, added["account_id"])["status"] == "ok"
+
+
+def test_without_a_list_the_names_can_be_typed_later(hub: Hub, unlisted: list[httpx2.Response]) -> None:
+    unlisted.append(NONE)
+    added = begin(hub)
+    assert (added["state"], added["message"]["code"]) == ("done", "try_no_list")
+    assert added["help"]["code"] == "hint/try_no_list" and listed(hub) == {}
+    path = f"/accounts/{added['account_id']}"
+    hub.call("PATCH", path, json={"models": ["one", "two"]})
+    hub.call("PATCH", path, json={"models": ["two", "three"]})
+    assert listed(hub) == {"two": (True, None), "three": (True, None)}
+    hub.call("PATCH", path, json={"note": "x"})
+    assert len(listed(hub)) == 2, "what is not given stays"
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Chat"})["key"]
+    shown = TestClient(hub.app).get("/v1/models", headers={"authorization": f"Bearer {key}"}).json()
+    assert [m["id"] for m in shown["data"]] == ["three", "two"], "programs see them"
+
+
+def test_a_list_that_comes_later_wins_and_loses_nothing(hub: Hub, relay: Relay) -> None:
+    id = add(hub, speaks="messages")
+    hub.call("PATCH", f"/accounts/{id}", json={"models": ["gpt-5.5", "secret-model"]})
+    assert listed(hub) == {"gpt-5.5": (True, None), "secret-model": (True, None)}
+    hub.call("POST", "/gateway/models/refresh")
+    assert listed(hub) == {
+        "gpt-5.5": (False, None),
+        "gpt-5.5-mini": (False, None),
+        "secret-model": (True, None),
+    }
+    relay.lists = False  # the next one does not come
+    hub.call("POST", "/gateway/models/refresh")
+    assert len(listed(hub)) == 3
+    known = hub.call("GET", f"/accounts/{id}/models")
+    assert known == {"listed": True, "typed": ["secret-model"]}
+    hub.call("PATCH", f"/accounts/{id}", json={"models": []})
+    assert set(listed(hub)) == {"gpt-5.5", "gpt-5.5-mini"}
+
+
+def test_a_name_typed_while_the_list_is_read_is_kept(hub: Hub, relay: Relay) -> None:
+    id = add(hub, speaks="messages")
+    hub.call("POST", "/gateway/models/refresh")
+    with meeting(hub.app, at="gateway_catalogs"):
+        at_once(
+            lambda: hub.call("PATCH", f"/accounts/{id}", json={"models": ["secret-model"]}),
+            lambda: hub.app.state.gateway_models.refresh_now(hub.ws),
+        )
+    assert set(listed(hub)) == {"gpt-5.5", "gpt-5.5-mini", "secret-model"}
+
+
+def test_other_names_still_get_through_where_there_is_no_list(hub: Hub, relay: Relay) -> None:
+    """Typed names are those people want to see; the service may know more."""
+    relay.lists = False
+    id = add(hub, speaks="messages")
+    hub.call("PATCH", f"/accounts/{id}", json={"models": ["one"]})
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Chat"})["key"]
+    body = {"model": "two", "max_tokens": 9, "messages": [{"role": "user", "content": "x"}]}
+    answer = TestClient(hub.app).post("/v1/messages", json=body, headers={"x-api-key": key})
+    assert answer.status_code == 200
 
 
 def test_only_who_looks_after_the_gateway_may(hub: Hub, relay: Relay, client: TestClient) -> None:

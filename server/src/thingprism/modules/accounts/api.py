@@ -22,6 +22,7 @@ from .schemas import (
     AccountImport,
     AccountImportResult,
     AccountIn,
+    AccountModels,
     AccountOut,
     AccountSettingsIO,
     AccountUpdate,
@@ -126,6 +127,12 @@ def export_accounts(ctx: Manager, session: DB) -> Response:
 @router.get("/accounts/{account_id}", operation_id="getAccount")
 def get_account(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountOut:
     return service.account_out(session, ctx, service.get(session, ctx, account_id))
+
+
+@router.get("/accounts/{account_id}/models", operation_id="getAccountModels")
+def get_account_models(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountModels:
+    """Whether the service of an API key lists its models, and the names somebody has typed instead."""
+    return service.models_of(session, ctx, account_id)
 
 
 @router.patch("/accounts/{account_id}", operation_id="updateAccount")

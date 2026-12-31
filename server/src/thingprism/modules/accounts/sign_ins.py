@@ -47,7 +47,7 @@ from thingprism.runner.environments.sign_in import SignInPlace
 
 from . import service
 from .models import Account, SignIn
-from .ports import pools
+from .ports import models, pools
 from .schemas import (
     AccountIn,
     AccountOut,
@@ -336,12 +336,16 @@ def _try_key(
     key = (data.api_key or "").strip()
     base_url = service.address(data.base_url)
     sign_in.state = SignInState.CHECKING.value
-    problem = _key_problem(session, row, found, base_url, key, box, outbound)
-    if problem is not None:
+    problem, listed = _key_problem(session, row, found, base_url, key, box, outbound)
+    if problem is not None and (listed or not data.models):
         return problem
     row.base_url = base_url
     service.keep_key(box, row, key)
+    if data.models:
+        models().type_in(session, row, data.models)
     _done(session, ctx, sign_in, row, None)
+    if not listed and sign_in.message is None:
+        sign_in.message = problem or (reason("try_no_list") if not data.models else None)
     return None
 
 
@@ -353,9 +357,10 @@ def _key_problem(
     key: str,
     box: SecretBox,
     outbound: Outbound,
-) -> Reason | None:
+) -> tuple[Reason | None, bool]:
+    """What is wrong with the key, and whether the service has given a list of its models."""
     if found.gateway is None:
-        return None
+        return None, True
     proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
     with hiding(key):
         failure = check_key(
@@ -367,7 +372,11 @@ def _key_problem(
             addresses=outbound.addresses,
             transport=outbound.transport,
         )
-    return None if failure is None else what_is_wrong(failure, own_address=base_url is not None)[0]
+    if failure is None:
+        return None, True
+    if failure.no_list and not failure.page:
+        return None, False
+    return what_is_wrong(failure, own_address=base_url is not None)[0], not failure.no_list
 
 
 def add_key(
@@ -387,6 +396,7 @@ def add_key(
             api_key=data.api_key,
             base_url=data.base_url,
             options=data.options,
+            models=data.models,
         ),
         box,
         outbound=outbound,
@@ -405,8 +415,8 @@ def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Out
     """See whether a stored key still works (刷新)."""
     found = service.provider(row.provider)
     key = service.secret(session, box, row.id)
-    problem = _key_problem(session, row, found, row.base_url, key, box, outbound)
-    if problem is None:
+    problem, listed = _key_problem(session, row, found, row.base_url, key, box, outbound)
+    if problem is None or (not listed and models().known(session, row.id).typed):
         service.set_status(session, row, AccountStatus.OK)
     elif problem.code in ("try_key_refused", "try_place_refused"):
         service.set_status(session, row, AccountStatus.NEEDS_LOGIN, problem)
@@ -691,7 +701,7 @@ def _out(row: SignIn) -> SignInOut:
         url=row.url,
         user_code=row.user_code,
         message=row.message,
-        help=help_with(row.message) if row.state == SignInState.FAILED.value else None,
+        help=help_with(row.message) if row.state in (SignInState.FAILED, SignInState.DONE) else None,
         account_id=row.account_id,
         expires_at=row.created_at + TIMEOUT,
         trace_id=row.trace_id,

@@ -98,6 +98,8 @@ class GatewayModelStep(BaseModel):
     provider: str
     account_id: uuid.UUID
     account_name: str
+    typed: bool = False
+    """Somebody has typed the name for this account; its service does not list it."""
 
 
 class GatewayModelOut(BaseModel):

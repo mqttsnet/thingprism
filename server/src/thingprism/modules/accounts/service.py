@@ -62,10 +62,11 @@ from .arriving import (
 )
 from .cooldown import ErrorKind
 from .models import Account, AccountSettings
-from .ports import Pools, connect_pools, pools
+from .ports import Pools, connect_models, connect_pools, models, pools
 from .schemas import (
     AccountIn,
     AccountLoginOut,
+    AccountModels,
     AccountOut,
     AccountSettingsIO,
     AccountStatus,
@@ -99,6 +100,7 @@ __all__ = [
     "ErrorKind",
     "Pools",
     "arrived",
+    "connect_models",
     "connect_pools",
     "cool_down",
     "describe",
@@ -757,6 +759,8 @@ def update(
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
         keep_key(box, row, data.api_key.strip())
         set_status(session, row, AccountStatus.UNKNOWN)
+    if data.models is not None and row.kind == ProviderKind.API:
+        models().type_in(session, row, data.models)
     region_given = {name: getattr(data, name) for name in given & {"timezone", "locale"}}
     environments.change(session, row.workspace_id, row.identity_id, region_given)
     if row.proxy_id != proxy_before:
@@ -771,6 +775,10 @@ def update(
     if changed:
         _audit(session, ctx, "account.updated", row, {"fields": changed})
     return account_out(session, ctx, row)
+
+
+def models_of(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountModels:
+    return models().known(session, get(session, ctx, account_id).id)
 
 
 def _set_all(group: Iterable[Account], field: str, value: Any) -> None:

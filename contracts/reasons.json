@@ -1624,6 +1624,10 @@
     "params": [],
     "text": "到服务商那里充值，或者等额度恢复"
   },
+  "hint/try_no_list": {
+    "params": [],
+    "text": "写上模型的名字，应用才看得到它们"
+  },
   "hint/try_no_model": {
     "params": [],
     "text": "在上面写一个模型的名字再测"
@@ -4054,6 +4058,10 @@
   "try_no_credit": {
     "params": [],
     "text": "余额或额度用完了"
+  },
+  "try_no_list": {
+    "params": [],
+    "text": "它没有给出模型列表"
   },
   "try_no_model": {
     "params": [],

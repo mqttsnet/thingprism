@@ -320,11 +320,19 @@ def test_a_key_is_tried_with_the_free_list_of_models() -> None:
         transport = httpx2.MockTransport(service.handle)
         return check_key(Service(protocol), None, KEY, None, transport=transport), service
 
-    failure, service = ask(Script(body={"data": []}))
+    some = {"data": [{"id": "m"}]}
+    failure, service = ask(Script(body=some))
     assert failure is None and service.requests[0].method == "GET"
-    failure, service = ask(Script(body={"data": []}), "messages")
+    failure, service = ask(Script(body=some), "messages")
     assert failure is None and service.requests[0].headers["x-api-key"] == KEY
-    assert ask(Script(body="", status=404))[0] is None  # no list, which says nothing about the key
+    page = Script(body="<!doctype html><html></html>")
+    for script, wrong in (
+        (Script(body="", status=404), False),
+        (Script(body={"data": []}), False),
+        (page, True),
+    ):
+        failure, _ = ask(script)  # no list, which says nothing about the key
+        assert failure is not None and failure.no_list and failure.page is wrong
     for script, kind in (
         (Script(body={"error": {"message": KEY}}, status=401), "unauthorized"),
         (Script(body={}, status=503), "upstream_error"),

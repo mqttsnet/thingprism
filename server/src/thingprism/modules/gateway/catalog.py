@@ -15,11 +15,12 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.llm import KINDS, Kind, Model, Protocol, Upstream, UpstreamFailure
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountModels
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -55,6 +56,8 @@ class Offer:
     """The same for speech, pictures, embeddings and the like. Nobody chooses them for a conversation."""
     makes: Mapping[str, Kind] = field(default_factory=dict)
     """What those are for, by their name here; the ones no endpoint asks for are not in it."""
+    typed: frozenset[str] = frozenset()
+    """Those of all these names that somebody has typed."""
     listed: bool = True
     """``False``: the vendor gave no list, so it may know any model."""
     has_own_address: bool = False
@@ -135,7 +138,8 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
                 models,
                 {e["name"]: e["id"] for e in others},
                 {e["name"]: kind for e in others if (kind := _kind(e, vendor)) is not None},
-                listed=bool(entries),
+                frozenset(e["name"] for e in entries if "typed" in e),
+                listed=any("typed" not in e for e in entries),
                 has_own_address=own,
                 speaks=tuple(vendor.addresses) if vendor is not None else (),
             )
@@ -199,7 +203,12 @@ def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelO
                 alias_of=aliases[name].alias_of if name in aliases else None,
                 enabled=row.enabled if row is not None else True,
                 order=[
-                    GatewayModelStep(provider=o.provider, account_id=o.account_id, account_name=o.name)
+                    GatewayModelStep(
+                        provider=o.provider,
+                        account_id=o.account_id,
+                        account_name=o.name,
+                        typed=target in o.typed,
+                    )
                     for o in steps
                 ],
                 fallbacks=list(row.fallback_models or []) if row is not None else [],
@@ -328,10 +337,7 @@ def store_list(
     session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, found: list[Model] | UpstreamFailure
 ) -> None:
     """A list that could not be read leaves the last one in place."""
-    row = session.get(GatewayCatalog, account_id)
-    if row is None:
-        row = GatewayCatalog(account_id=account_id, workspace_id=workspace_id, models=[])
-        session.add(row)
+    row = _held(session, workspace_id, account_id)
     row.fetched_at = utcnow()
     if isinstance(found, UpstreamFailure):
         row.error_code = found.reason_code
@@ -343,4 +349,43 @@ def store_list(
     for model in found:
         entry = {"id": model.id, "name": model.name}
         names.setdefault(model.name, entry if model.talks else {**entry, "for": model.makes or "other"})
-    row.models = list(names.values())
+    for entry in row.models:
+        if "typed" in entry and names:  # what somebody has typed stays, unless the list has it now
+            names.setdefault(entry["name"], entry)
+    if names or not any("typed" in entry for entry in row.models):
+        row.models = list(names.values())
+
+
+def _held(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> GatewayCatalog:
+    """The list and what somebody types into it may come at the same moment, and both go into one row."""
+    get_or_add(session, GatewayCatalog, account_id, workspace_id=workspace_id, models=[])
+    row = hold_row(session, GatewayCatalog, account_id)
+    if row is None:
+        raise NotFound("账号不存在", code="account_not_found")
+    return row
+
+
+def known(session: Session, account_id: uuid.UUID) -> AccountModels:
+    row = session.get(GatewayCatalog, account_id)
+    entries = row.models if row is not None else []
+    return AccountModels(
+        listed=any("typed" not in entry for entry in entries),
+        typed=[entry["id"] for entry in entries if "typed" in entry],
+    )
+
+
+def type_in(session: Session, account: accounts.Account, names: Sequence[str]) -> None:
+    """The names somebody types for an account, in place of those typed before."""
+    provider = registry.get(account.provider)
+    if provider is None or provider.gateway is None:
+        return
+    vendor, row = provider.gateway, _held(session, account.workspace_id, account.id)
+    vendor = vendor.configured(account.options or {})
+    found = {entry["name"]: entry for entry in row.models if "typed" not in entry}
+    for name in names:
+        entry = {"id": name, "name": vendor.name_of(name), "typed": "yes"}
+        if (kind := vendor.makes(name)) is not None:
+            entry["for"] = kind
+        found.setdefault(entry["name"], entry)
+    row.models = list(found.values())
+    session.flush()

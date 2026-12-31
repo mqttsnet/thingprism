@@ -4,7 +4,7 @@ import zoneinfo
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 from thingprism.core.live import Live
 from thingprism.core.schemas import Reason
@@ -122,6 +122,23 @@ class AccountQuota(Live):
     account_id: uuid.UUID
 
 
+def _names(value: list[str]) -> list[str]:
+    return list(dict.fromkeys(name for one in value if (name := one.strip())))
+
+
+ModelNames = Annotated[
+    list[Annotated[str, Field(max_length=200)]], Field(max_length=200), AfterValidator(_names)
+]
+"""Names of models that somebody has typed, for a service that gives no list."""
+
+
+class AccountModels(BaseModel):
+    listed: bool
+    """Its service gives a list of its models."""
+    typed: list[str]
+    """Names that somebody has typed and the list does not have, as they were typed."""
+
+
 class AccountIn(BaseModel):
     """A new account with an API key. Every other kind is added by signing in (``POST /sign-ins``)."""
 
@@ -136,6 +153,7 @@ class AccountIn(BaseModel):
     proxy_id: uuid.UUID | None = None
     """Left out: the workspace's default proxy. ``null``: none, straight to the service."""
     pool_id: uuid.UUID | None = None
+    models: ModelNames = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
     note: str = Field(default="", max_length=500)
 
@@ -160,6 +178,8 @@ class AccountUpdate(BaseModel):
     options: dict[str, Any] | None = None
     api_key: str | None = Field(default=None, min_length=1, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
+    models: ModelNames | None = None
+    """The names somebody types in place of the ones typed before; what the service lists stays."""
 
     @field_validator("tags")
     @classmethod
@@ -240,6 +260,8 @@ class SignInCreate(BaseModel):
     api_key: str | None = Field(default=None, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
     options: dict[str, Any] = Field(default_factory=dict)
+    models: ModelNames = Field(default_factory=list)
+    """With these an API key is kept although its service shows a web page where the list should be."""
     place: Literal["builtin", "system_browser"] | None = None
     """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
     its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network
@@ -263,7 +285,7 @@ class SignInOut(BaseModel):
     user_code: str | None
     message: Reason | None
     help: Reason | None = None
-    """After it has failed: what to do about it."""
+    """What to do about it."""
     account_id: uuid.UUID
     expires_at: datetime
     trace_id: str | None
