@@ -37,6 +37,7 @@ RESETS_REL = re.compile(
     r"|(?:(\d+)\s*天\s*)?(?:(\d+)\s*小[时時]\s*)?(?:(\d+)\s*分[钟鐘]?\s*)?(?:后|後)\s*(?:重置|重設)",
     re.I,
 )
+FIVE_HOURS = re.compile(r"(?<!\d)5[- ]?(?:hour|小时|小時)")
 EXTRA = re.compile(r"^(additional|extra)\b.*tokens?|^額外|^额外", re.I)
 LEFT = re.compile(r"[（(]\s*(?:剩餘|剩余)?\s*(.+?)\s*(?:left)?\s*[)）]\s*$", re.I)
 PLAN = re.compile(r"\bplan$|計劃$|计划$|方案$|^muse\s+(?:free|plus|pro|max|team|enterprise)$", re.I)
@@ -46,8 +47,8 @@ WindowKind = Literal["five_hour", "day", "week", "month"]
 
 
 def _kind_of(line: str) -> WindowKind | None:
-    low = line.lower()
-    if "5-hour" in low or "5 hour" in low or "5小时" in low or "5小時" in low:
+    low = RESETS_REL.sub("", line).lower()  # "resets in 5 hours" is said of every limit
+    if FIVE_HOURS.search(low):
         return "five_hour"
     if "daily" in low or "today" in low or "每日" in low or "每天" in low or "今日" in low:
         return "day"

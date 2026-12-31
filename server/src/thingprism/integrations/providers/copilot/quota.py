@@ -1,8 +1,9 @@
 """What is left of a GitHub Copilot plan, from its own headless SDK JSON-RPC server.
 
 Invokes ``copilot --headless --no-auto-update --stdio`` and sends a single ``account.getQuota``
-request over ``Content-Length`` framed JSON-RPC 2.0. Copilot uses its own sign-in; ThingPrism never
-reads a GitHub OAuth token or calls internal GitHub endpoints directly.
+request over ``Content-Length`` framed JSON-RPC 2.0, as the SDK does. That is the documented way ("Usage and
+billing" of the Copilot SDK, docs.github.com), and opens no session. Copilot uses its own sign-in; ThingPrism
+never reads a GitHub OAuth token or calls internal GitHub endpoints directly.
 """
 
 import json
@@ -151,7 +152,7 @@ def parse(answer: Mapping[str, Any], now: datetime) -> QuotaReading:
 
 
 def _snapshot_window(name: str, snap: Mapping[str, Any]) -> QuotaWindow | None:
-    if snap.get("isUnlimitedEntitlement") is True:
+    if snap.get("isUnlimitedEntitlement") is True or snap.get("entitlementRequests") == -1:
         return None
     pct = snap.get("remainingPercentage")
     if isinstance(pct, int | float) and not isinstance(pct, bool):

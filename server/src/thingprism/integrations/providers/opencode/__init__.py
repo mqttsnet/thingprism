@@ -8,8 +8,9 @@ From its documentation (opencode.ai/docs, December 2026):
   with. ``--standalone`` gives a window a server of its own.
 - People sign in inside the window, with ``/connect``.
 
-Not documented, so not offered: who is signed in, what is left of a plan, tokens in a form that can be read,
-and taking up a conversation in the full window (only the small one has an option for it).
+Not documented, so not offered: who is signed in, what is left of a plan, and taking up a conversation in the
+full window (only the small one has an option for it). Its tokens are read from its database, which holds the
+sign-ins as well: only the tables of conversations are asked.
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
