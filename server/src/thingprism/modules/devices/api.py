@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from thingprism.core.db import DB
 from thingprism.core.errors import ERROR_RESPONSES
@@ -51,9 +51,11 @@ def remove_device(ctx: User, session: DB, device_id: uuid.UUID, sign_out: bool =
 
 
 @router.post("/{device_id}/scan", operation_id="scanDevice", status_code=status.HTTP_202_ACCEPTED)
-def scan_device(ctx: User, session: DB, device_id: uuid.UUID) -> None:
-    """Look for tools, terminals and sign-ins again. The list shows them when the computer has answered."""
+def scan_device(ctx: User, session: DB, device_id: uuid.UUID, request: Request) -> None:
+    """Look for tools, terminals and sign-ins again, and whether there are newer versions of the tools. The
+    list shows them when the computer has answered."""
     service.scan(session, ctx, device_id)
+    request.app.state.newest_tools.soon()
 
 
 @router.get("/{device_id}/tools/{provider}/candidates", operation_id="listToolCandidates")

@@ -811,6 +811,8 @@ export const REASONS_EN: Record<string, string> = {
   tool_path_invalid: 'The program there is not {tool}',
   tool_path_missing: 'There is no file there',
   tool_install_unsupported: '{tool} does not support one-click install on this system; install from its website',
+  tool_upgrade_another_way:
+    'This copy of {tool} was not installed with {command}. Upgrade it the way it was installed, or there will be two',
   tool_upgrade_unsupported: '{tool} does not support one-click upgrade on this system; upgrade from its website',
   tool_installer_missing: '{command} was not found on this computer; install it first and try again',
   tool_install_failed: 'Installing {tool} failed (exit code {exit_code})',

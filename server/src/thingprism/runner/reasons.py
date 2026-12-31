@@ -21,6 +21,7 @@ register_reasons(
         "tool_path_invalid": "这个位置的程序不是 {tool}",
         "tool_install_unsupported": "{tool} 暂不支持一键安装，请按官网指引安装",
         "tool_upgrade_unsupported": "{tool} 暂不支持一键升级，请按官网指引升级",
+        "tool_upgrade_another_way": "这里的 {tool} 不是用 {command} 装的，请用原来的方式升级，不然会多出一份",
         "tool_installer_missing": "这台电脑上找不到 {command}，请先安装后再试",
         "tool_install_failed": "安装 {tool} 失败（退出码 {exit_code}）",
         "tool_upgrade_failed": "升级 {tool} 失败（退出码 {exit_code}）",

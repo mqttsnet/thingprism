@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import get_or_add, hold_row, utcnow
-from thingprism.core.errors import AppError
+from thingprism.core.errors import AppError, Conflict
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event, trace
 from thingprism.integrations.providers.registry import registry
@@ -23,12 +23,13 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
 from . import service
-from .known_tools import goes_on, package_out
+from .known_tools import goes_on, package_out, system_of
 from .models import Device, DevicePackage
 from .reasons import reason
 from .schemas import PackageAction, ToolPackage
 
 KINDS: dict[PackageAction, Kind] = {"install": Kind.TOOL_INSTALL, "upgrade": Kind.TOOL_UPGRADE}
+OTHERS = ("app", "other")
 RECORDED = {"install": "device.tool_installed", "upgrade": "device.tool_upgraded"}
 
 
@@ -40,6 +41,11 @@ def start(
     found = registry.get(provider)
     if found is None or found.cli is None:
         raise AppError.because(reason("tool_unknown"))
+    if action == "upgrade" and _came_another_way(device, provider):
+        argv = found.cli.upgrade.get(system_of(device)) or ("",)
+        raise Conflict.because(
+            reason("tool_upgrade_another_way", tool=found.descriptor.name, command=argv[0])
+        )
     service.require_online(session, device_id)
     service.hold(session, device_id)
     key, now = (device_id, provider), utcnow()
@@ -61,6 +67,14 @@ def start(
         service.send(session, device_id, KINDS[action], {"provider": provider}, provider, by=ctx.user.id)
     session.flush()
     return package_out(row)
+
+
+def _came_another_way(device: Device, provider: str) -> bool:
+    """As far as the computer has said. It looks once more by itself (``runner/host.py``)."""
+    return any(
+        tool.get("provider") == provider and tool.get("mode") == "cli" and tool.get("installed_by") in OTHERS
+        for tool in device.tools
+    )
 
 
 def _named(provider: str, action: str) -> Reason:
