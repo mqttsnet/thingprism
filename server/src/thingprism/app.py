@@ -200,6 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
     app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
     app.state.vault_writes = RateLimit(10, 60)  # per computer: new boxes
+    app.state.vault_tries = RateLimit(40, 60)  # and all tries, also when somebody else was faster
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses

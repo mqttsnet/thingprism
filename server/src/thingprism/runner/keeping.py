@@ -24,6 +24,10 @@ PLACE = "/api/vault-computer"
 MAX_TEXT = (MAX_BOX + 2) // 3 * 4
 """A box in base64."""
 MAX_LETTER = 4096
+JUMP, HIGHEST = 100_000, 2**52
+"""How far above the present number the next one may be. Usually it is one more; it is further when the
+server was restored from an old backup and the computers go on from where they were. Without a limit one
+computer could take the last number there is, and nobody could write any more."""
 MOVED_ON, NOT_ALLOWED = "vault_moved_on", "vault_not_allowed"
 
 
@@ -68,7 +72,7 @@ class VaultKept(BaseModel):
 class VaultWrite(BaseModel):
     after: int = Field(ge=0)
     """The number of the box this one was made from. If there is another one by now, it is not taken."""
-    number: int = Field(ge=1, le=2**53)
+    number: int = Field(ge=1, le=HIGHEST)
     box: str = Field(max_length=MAX_TEXT, pattern=r"^[A-Za-z0-9+/]+={0,2}$", repr=False)
 
 

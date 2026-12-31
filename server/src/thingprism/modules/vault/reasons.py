@@ -22,6 +22,10 @@ register_reasons(
             "This link has expired, was used, or is wrong. Make a new one",
         ),
         "vault_number_taken": ("这个编号已经有电脑在用", "Another computer has this number already"),
+        "vault_number_too_high": (
+            "这次更新的编号高得不合理，没有收下",
+            "The number of this change is unreasonably high, so it was not taken",
+        ),
         "vault_not_last": (
             "还有别的电脑在同步，服务器上的内容留着",
             "Other computers still sync, so what is on the server stays",
