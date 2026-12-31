@@ -166,7 +166,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 ## 网关
 
-`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。
+`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求，不出现在给人选的模型列表和 `/v1/models` 里。
 
 - **协议转换**（`integrations/llm/`）：三种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。
 - **换下一个账号与跨模型回退**（`gateway/routing.py`、`serving.py`）：先按用户给模型排的顺序，再问号池。限流、余额不足或出错时先在同模型其他账号间切换，全部不可用时按配置的跨模型回退链依次尝试（仅在应用还没收到任何内容时）；请求记录写下走了谁、来源范围/IP（`local` / `lan` / `remote`）和原因，支持按状态/来源/模型筛选与 CSV 导出。

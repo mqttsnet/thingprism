@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import DB
+from thingprism.core.db import DB, only_waiting
 from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.integrations.llm import Protocol
 from thingprism.integrations.llm.exchange import CODECS
@@ -133,7 +133,9 @@ def list_models(ctx: Reader, session: DB, lists: Lists) -> list[GatewayModelOut]
 @router.post("/models/refresh", operation_id="refreshGatewayModels")
 def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRefreshOut:
     """Refresh vendor model catalogs for every API key account in this workspace immediately."""
-    count = lists.refresh_now(ctx.workspace_id)
+    session.commit()
+    with only_waiting(session):  # for the vendors
+        count = lists.refresh_now(ctx.workspace_id)
     models = catalog.list_models(session, ctx.workspace_id)
     return GatewayCatalogRefreshOut(accounts=count, models=len(models))
 

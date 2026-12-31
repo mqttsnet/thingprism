@@ -656,7 +656,6 @@ export const REASONS_EN: Record<string, string> = {
     'This system cannot tell which program uses the proxy. Nothing was opened, so that no other program can borrow it',
   resets_first: 'Its week resets first',
   restore_cannot_restart: 'A server that was started this way cannot restart itself. Stop it and restore with the command',
-  restore_needs_command: 'This installation uses PostgreSQL, so restoring takes a command on the server. It is in the menu of every backup below',
   role_not_allowed: 'Only owners can invite, change and remove admins and owners',
   same_conversation: 'Goes on in the same conversation',
   screen_not_reached: 'The screen of this window could not be reached. Try again',

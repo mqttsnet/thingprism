@@ -95,14 +95,14 @@ def limits(
 
 
 def used(
-    session: Session, workspace_id: uuid.UUID, now: datetime, user_id: uuid.UUID | None = None
+    session: Session, workspace_id: uuid.UUID, now: datetime, *user_ids: uuid.UUID
 ) -> dict[uuid.UUID, int]:
-    """Tokens of this month per member. For one member it reads an index only."""
+    """Tokens of this month per member; of these members only, which reads an index, when some are named."""
     query = (
         select(UsageRecord.user_id, func.sum(UsageRecord.total))
         .where(
             UsageRecord.workspace_id == workspace_id,
-            UsageRecord.user_id.is_not(None) if user_id is None else UsageRecord.user_id == user_id,
+            UsageRecord.user_id.in_(user_ids) if user_ids else UsageRecord.user_id.is_not(None),
             UsageRecord.slot >= int(month_start(now).timestamp()) // 900,
             UsageRecord.superseded.is_(False),
         )
@@ -119,8 +119,8 @@ def reached(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, now: 
     if limit is not None and used(session, workspace_id, now, user_id).get(user_id, 0) >= limit:
         return reason("member_limit_reached")
     budgets = sharing.group_budgets_for(session, workspace_id, user_id)
-    if budgets:
-        spent = used(session, workspace_id, now)
+    if budgets:  # asked before every request of an application, so only for those it is about
+        spent = used(session, workspace_id, now, *{uid for _, _, members in budgets for uid in members})
         for name, budget, member_ids in budgets:
             if sum(spent.get(uid, 0) for uid in member_ids) >= budget:
                 return reason("team_group_limit_reached", name=name)

@@ -244,14 +244,16 @@ def stats(
 ) -> GatewayRequestStats:
     """Compact gateway health metrics over the last ``hours`` hours, separating 499 cancels from errors."""
     since = utcnow() - timedelta(hours=hours)
-    query = select(GatewayRequest).where(
-        GatewayRequest.workspace_id == ctx.workspace_id, GatewayRequest.at >= since
+    r = GatewayRequest
+    # Not the whole rows: a busy week has very many.
+    query = select(r.status, r.route, r.duration_ms, r.first_output_ms).where(
+        r.workspace_id == ctx.workspace_id, r.at >= since
     )
     if not apps.manages(ctx):
         query = query.where(GatewayRequest.app_id.in_(apps.seen_by(ctx).with_only_columns(GatewayApp.id)))
     if app_id is not None:
         query = query.where(GatewayRequest.app_id == app_id)
-    rows = list(session.scalars(query))
+    rows = session.execute(query).all()
     succeeded = sum(1 for r in rows if r.status < 400)
     cancelled = sum(1 for r in rows if r.status == 499)
     failed = sum(1 for r in rows if r.status >= 400 and r.status != 499)

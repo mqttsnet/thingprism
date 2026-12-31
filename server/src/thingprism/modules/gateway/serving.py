@@ -295,8 +295,8 @@ class Gateway:
     async def probe(
         self, workspace_id: uuid.UUID, model: str, account_id: uuid.UUID | None = None, *, by: uuid.UUID
     ) -> GatewayModelTestOut:
-        """Send a minimal live probe to verify connectivity, routing and latency for a gateway model. It takes a
-        few tokens: so only when somebody (``by``) wants to know, and they are counted."""
+        """Send a minimal live probe to verify connectivity, routing and latency for a gateway model. It takes
+        a few tokens: so only when somebody (``by``) wants to know, and they are counted."""
         started, at = time.monotonic(), utcnow()
 
         def pick(session: Session) -> tuple[str, Route]:
