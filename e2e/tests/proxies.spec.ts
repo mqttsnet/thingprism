@@ -43,7 +43,7 @@ test('a proxy: where it leads, who uses it, and nothing goes around it', async (
     // One failure is a hiccup, three in a row mean that it is down.
     const row = page.getByTestId('proxy-item').filter({ hasText: '洛杉矶一号' })
     for (const failed of [1, 2, 3]) {
-      await row.getByRole('button', { name: '检测', exact: true }).click()
+      await row.getByRole('button', { name: '检测（洛杉矶一号）' }).click()
       await expect(row.getByRole('img', { name: new RegExp(`次检测，${failed} 次没连上`) })).toBeVisible({ timeout: 20_000 })
     }
     await expect(row).toContainText('连不上')
@@ -61,7 +61,7 @@ test('an exit in another country waits for a yes', async ({ page, owner, standIn
   await expect(row).toContainText('洛杉矶', { timeout: 20_000 })
 
   standIns.proxy.moveTo(proxy.user, EXITS.tokyo)
-  await row.getByRole('button', { name: '检测', exact: true }).click()
+  await row.getByRole('button', { name: '检测（会搬家的）' }).click()
   await expect(row).toContainText('变成了日本', { timeout: 20_000 })
   await row.getByRole('button', { name: '没问题' }).click()
   await said(page, '「会搬家的」已确认')

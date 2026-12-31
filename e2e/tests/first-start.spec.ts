@@ -24,7 +24,21 @@ test('an empty server asks for its token and makes the first user its super admi
     await expect(page.getByText('初始化令牌不正确')).toBeVisible()
   })
 
+  await test.step('one that comes with the address, as in the desktop app, leaves it at once', async () => {
+    await page.goto('about:blank')
+    await page.goto('/setup#setup_token=synthetic-token')
+    await expect(page.locator('input[name=email]')).toBeVisible()
+    await expect(page.locator('input[name=setup_token]')).toHaveCount(0)
+    expect(page.url()).not.toContain('token')
+    await page.goto('about:blank')
+    await page.goto('/setup')
+  })
+
   await test.step('the right one creates the workspace and signs in', async () => {
+    await page.locator('input[name=email]').fill(ADMIN.email)
+    await page.locator('input[name=display_name]').fill(ADMIN.name)
+    await page.locator('input[name=password]').fill(ADMIN.password)
+    await page.locator('input[name=workspace_name]').fill(WORKSPACE)
     await page.locator('input[name=setup_token]').fill(token)
     await page.locator('button[type=submit]').click()
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/overview$/)

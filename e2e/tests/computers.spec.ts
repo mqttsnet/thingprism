@@ -40,7 +40,7 @@ test("one's own computer: connected with the link from the page, windows run the
     await dialog(page).getByLabel('名字').fill('在我的电脑上')
     await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
     await dialog(page).getByRole('button', { name: '创建并启动' }).click()
-    await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: '停止（在我的电脑上）' })).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => windows(desk.tools), { timeout: 30_000 }).toBe(there + 1)
     expect(windows(tools)).toBe(here)
   })
@@ -48,7 +48,7 @@ test("one's own computer: connected with the link from the page, windows run the
   const connected = async () => (await owner.api.get<{ name: string; online: boolean }[]>(`${ws}/devices`)).some((d) => d.name === 'desk' && d.online)
   await test.step('sent away, it hears nothing more from this server', async () => {
     await open(page, owner, 'settings/devices')
-    await row.getByRole('button', { name: '详情' }).click()
+    await row.getByRole('button', { name: 'desk' }).first().click()
     await page.getByRole('complementary').getByRole('button', { name: '断开' }).click()
     // An account is signed in there, so what becomes of it is asked.
     await dialog(page).getByRole('button', { name: /只断开/ }).click()
