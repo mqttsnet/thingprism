@@ -7,9 +7,9 @@ import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
@@ -240,20 +240,24 @@ def list_requests(
 
 
 def stats(
-    session: Session, ctx: WorkspaceContext, *, hours: int = 24, app_id: uuid.UUID | None = None
+    session: Session,
+    ctx: WorkspaceContext,
+    *,
+    hours: int = 24,
+    app_id: uuid.UUID | None = None,
+    tz: str | None = None,
 ) -> GatewayRequestStats:
     """Compact gateway health metrics over the last ``hours`` hours, separating 499 cancels from errors."""
-    since = utcnow() - timedelta(hours=hours)
+    now = utcnow()
     r = GatewayRequest
-    # Not the whole rows: a busy week has very many.
-    query = select(r.status, r.route, r.duration_ms, r.first_output_ms).where(
-        r.workspace_id == ctx.workspace_id, r.at >= since
-    )
+    seen: list[ColumnElement[bool]] = [r.workspace_id == ctx.workspace_id]
     if not apps.manages(ctx):
-        query = query.where(GatewayRequest.app_id.in_(apps.seen_by(ctx).with_only_columns(GatewayApp.id)))
+        seen.append(r.app_id.in_(apps.seen_by(ctx).with_only_columns(GatewayApp.id)))
     if app_id is not None:
-        query = query.where(GatewayRequest.app_id == app_id)
-    rows = session.execute(query).all()
+        seen.append(r.app_id == app_id)
+    # Not the whole rows: a busy week has very many.
+    query = select(r.status, r.route, r.duration_ms, r.first_output_ms)
+    rows = session.execute(query.where(*seen, r.at >= now - timedelta(hours=hours))).all()
     succeeded = sum(1 for r in rows if r.status < 400)
     cancelled = sum(1 for r in rows if r.status == 499)
     failed = sum(1 for r in rows if r.status >= 400 and r.status != 499)
@@ -273,7 +277,18 @@ def stats(
         avg_duration_ms=avg_dur,
         p95_duration_ms=p95_dur,
         avg_ttft_ms=avg_ttft,
+        today=today_by_hour(session, seen, now, tz) if tz else None,
     )
+
+
+def today_by_hour(session: Session, seen: Sequence[ColumnElement[bool]], now: datetime, tz: str) -> list[int]:
+    """By the hours that have really passed since midnight: a day on which the clocks change has 23 or 25."""
+    start = usage.midnight(now, tz).astimezone(UTC)
+    hour = timedelta(hours=1)
+    counts = [0] * ((now - start) // hour + 1)
+    for at in session.scalars(select(GatewayRequest.at).where(*seen, GatewayRequest.at >= start)):
+        counts[min((at - start) // hour, len(counts) - 1)] += 1
+    return counts
 
 
 def _origin_scope(raw: str | None) -> GatewayClientOrigin | None:
