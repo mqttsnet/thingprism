@@ -813,6 +813,7 @@ export const REASONS_EN: Record<string, string> = {
   tool_store_only: '{tool} on this computer is from the Microsoft Store; several windows of it are not tested yet. Use the command line for now',
   tool_timeout: '{tool} did not answer. Try again later',
   tool_too_old: 'This version of {tool} is too old. Update it first',
+  command_unknown: 'ThingPrism on that computer is too old for this. Update it there first',
   tool_unknown: 'This version of ThingPrism does not know this tool. Update it first',
   'toolkit.apply': 'Change “{name}”',
   'toolkit.apply_several': 'Change skills, MCP servers and rules',

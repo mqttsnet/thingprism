@@ -13,14 +13,15 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Activity, OpenMode, ShareGroup
 from thingprism.integrations.proxies import ProxyEndpoint
 
-PROTOCOL = 5
-"""5: official tools (accounts, windows, sign-ins, quotas) instead of publishing browsers."""
+PROTOCOL = 6
+"""6: installing, upgrading and switching tools. Every new kind of command needs a new number: a computer
+that does not know it cannot do what the page offers."""
 
 
 class Kind(enum.StrEnum):
@@ -72,6 +73,9 @@ class Kind(enum.StrEnum):
     PAGE_ACT = "page_act"
     PAGE_CHECK = "page_check"
     PAGE_FORGET = "page_forget"
+
+
+_KINDS = frozenset(Kind)
 
 
 class ProxySpec(BaseModel):
@@ -209,8 +213,20 @@ class Ask(BaseModel):
 
 class Work(BaseModel):
     commands: list[Command] = Field(default_factory=list)
+    not_understood: list[uuid.UUID] = Field(default_factory=list)
+    """Commands of a newer server. They are answered as that, and do not hold up the others."""
     keep_awake: bool | None = None
     """Whether it may be kept awake while a window works, as its owner has set. ``None``: not told."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sort_out(cls, data: Any) -> Any:
+        commands = data.get("commands") if isinstance(data, dict) else None
+        if not isinstance(commands, list):
+            return data
+        new = [c for c in commands if isinstance(c, dict) and c.get("kind") not in _KINDS]
+        known = [c for c in commands if c not in new]
+        return {**data, "commands": known, "not_understood": [c.get("id") for c in new]} if new else data
 
 
 class Happened(BaseModel):

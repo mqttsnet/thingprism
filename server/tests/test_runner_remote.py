@@ -18,7 +18,7 @@ from thingprism.runner.agent import Agent, Watch
 from thingprism.runner.host import Host
 from thingprism.runner.link import HttpLink, LinkError
 from thingprism.runner.outbox import Outbox
-from thingprism.runner.protocol import CommandResult, Happened, Hello
+from thingprism.runner.protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
 
 from .computer import Computer, wait_until
 from .test_devices import add_device
@@ -144,6 +144,37 @@ def test_nothing_is_lost_while_the_server_is_away(tmp_path: Path, computer: Comp
     stop.set()
     assert link.answers == [first] and [line["text"] for line in link.news[0].log] == ["one", "two"]
     wait_until(lambda: not (tmp_path / "log.jsonl").exists())
+
+
+class Newer(Broken):
+    """A server that knows more kinds of commands than this computer."""
+
+    def __init__(self, work: str) -> None:
+        super().__init__(0)
+        self.work = [work]
+
+    def hello(self, _data: Hello) -> Welcome:
+        return Welcome(device_id=uuid.uuid4(), workspace_id=uuid.uuid4(), name="here")
+
+    def ask(self, _data: Ask) -> Work:
+        return Work.model_validate_json(self.work.pop()) if self.work else Work()
+
+
+def test_a_command_of_a_newer_server_does_not_hold_up_the_others(tmp_path: Path, computer: Computer) -> None:
+    new, known = uuid.uuid4(), uuid.uuid4()
+    commands = [{"id": str(new), "kind": "brew_coffee"}, {"id": str(known), "kind": "detect"}]
+    link = Newer(json.dumps({"commands": commands}))
+    host = Host(computer.profiles, machine=computer.machine)
+    outbox = Outbox(tmp_path / "log.jsonl")
+    agent = Agent(link, host, name="x", version="1", outbox=outbox)  # type: ignore[arg-type]
+    stop = threading.Event()
+    threading.Thread(target=agent.run, args=(stop,), daemon=True).start()
+    wait_until(lambda: len(link.answers) == 2, 20)
+    stop.set()
+    answers = {one.id: one for one in link.answers}
+    assert answers[known].ok and "tools" in answers[known].result
+    refused = answers[new].reason
+    assert not answers[new].ok and refused is not None and refused.code == "command_unknown"
 
 
 def test_log_lines_survive_a_restart(tmp_path: Path) -> None:

@@ -5481,7 +5481,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -6452,7 +6452,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -6488,7 +6488,7 @@
             "type": "string"
           },
           "protocol": {
-            "default": 5,
+            "default": 6,
             "title": "Protocol",
             "type": "integer"
           },
@@ -16486,6 +16486,14 @@
               }
             ],
             "title": "Keep Awake"
+          },
+          "not_understood": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Not Understood",
+            "type": "array"
           }
         },
         "title": "Work",

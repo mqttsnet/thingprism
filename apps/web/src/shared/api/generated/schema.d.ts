@@ -6396,7 +6396,7 @@ export interface components {
             os: string;
             /**
              * Protocol
-             * @default 5
+             * @default 6
              */
             protocol: number;
             /** Runs */
@@ -6718,7 +6718,7 @@ export interface components {
             pairing: string;
             /**
              * Protocol
-             * @default 5
+             * @default 6
              */
             protocol: number;
             /** Version */
@@ -6734,7 +6734,7 @@ export interface components {
             pairing: string;
             /**
              * Protocol
-             * @default 5
+             * @default 6
              */
             protocol: number;
             /** Version */
@@ -10123,6 +10123,8 @@ export interface components {
             commands?: components["schemas"]["Command"][];
             /** Keep Awake */
             keep_awake?: boolean | null;
+            /** Not Understood */
+            not_understood?: string[];
         };
         /** WorkspaceOut */
         WorkspaceOut: {

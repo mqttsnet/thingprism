@@ -31,6 +31,7 @@ register_reasons(
         "tool_gateway_only_there": "网关现在只接受服务器那台电脑上的连接，请先在网关里放开范围",
         "tool_ended_early": "程序一打开就退出了（退出码 {exit_code}），原因在它的窗口里",
         "tool_unknown": "这个版本的 ThingPrism 不认识这个工具，请先更新",
+        "command_unknown": "那台电脑上的 ThingPrism 太旧，做不了这一步，请先更新它",
         "mode_not_supported": "{tool} 不能用这种方式打开",
         "no_terminal": "这台电脑上没有找到能用的终端",
         "conversation_stays": "{tool} 的对话还不能换电脑",

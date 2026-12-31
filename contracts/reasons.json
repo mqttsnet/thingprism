@@ -357,6 +357,10 @@
     "params": [],
     "text": "验证码不正确，请重新获取一个"
   },
+  "command_unknown": {
+    "params": [],
+    "text": "那台电脑上的 ThingPrism 太旧，做不了这一步，请先更新它"
+  },
   "command_unreadable": {
     "params": [],
     "text": "这台电脑读不懂这个操作，两边的版本可能不一样"
