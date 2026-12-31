@@ -1,3 +1,5 @@
+import { useDeviceApi, useDevices } from '@/features/devices/api'
+import { compatibleCliProviders } from '@/features/devices/cliTools'
 import { useProxies } from '@/features/proxies/api'
 import { usePools } from '@/features/pools/api'
 import { attempt } from '@/shared/api/attempt'
@@ -7,6 +9,7 @@ import { askText, choose, splitWords, type Option } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
 
 import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
+import { enumOptionsOf } from './signInForm'
 import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
 
 /**
@@ -15,9 +18,11 @@ import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
  */
 export function useAccountActions() {
   const api = useAccountApi()
+  const deviceApi = useDeviceApi()
+  const devices = useDevices()
   const pools = usePools()
   const proxies = useProxies()
-  const { providerName, providerById } = useVendors()
+  const { providers, providerName, providerById, providerIcon } = useVendors()
 
   const change = (account: Account, body: AccountUpdate) => attempt(api.update(account.id, body), t('common.failed'))
 
@@ -103,6 +108,28 @@ export function useAccountActions() {
     return tag ? !!(await changeMany(list, 'add_tag', tag)) : false
   }
 
+  async function removeTag(list: readonly Account[]): Promise<boolean> {
+    const counts = new Map<string, number>()
+    for (const a of list) for (const tag of a.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    if (!counts.size) return false
+    const options: Option[] = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({ value: tag, label: tag, icon: 'tag', hint: t('accounts.accountsCount', { count }) }))
+    const picked = await choose({ title: t('accounts.removeTagTitle'), description: about(list), options })
+    return picked ? !!(await changeMany(list, 'remove_tag', picked)) : false
+  }
+
+  async function setExpiry(account: Account) {
+    const text = await askText({
+      title: t('accounts.expiryTitle'),
+      description: t('accounts.expiryHint'),
+      value: account.expires_on ?? '',
+      placeholder: 'YYYY-MM-DD',
+      check: (value) => (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value) ? null : t('accounts.expiryWrong')),
+    })
+    if (text !== null) await change(account, { expires_on: text || null })
+  }
+
   async function setNote(account: Account) {
     const note = await askText({
       title: t('accounts.noteTitle'),
@@ -114,9 +141,69 @@ export function useAccountActions() {
     if (note !== null) await change(account, { note })
   }
 
+  async function setProtocol(account: Account) {
+    const provider = providerById.value.get(account.provider)
+    const field = provider ? enumOptionsOf(provider).find((f) => f.key === 'speaks') : undefined
+    if (!field) return
+    const current = typeof account.options?.speaks === 'string' ? account.options.speaks : field.defaultValue
+    const picked = await choose({
+      title: t('accounts.protocolTitle'),
+      description: account.name,
+      options: field.values.map((value) => ({
+        value,
+        label: t(`signIn.protocols.${value}`),
+        icon: 'sliders',
+        chosen: value === current,
+      })),
+    })
+    if (!picked || picked === current) return
+    if (await change(account, { options: { ...(account.options ?? {}), speaks: picked } })) {
+      toastDone(t('accounts.protocolChanged'))
+    }
+  }
+
+  function canApplyToCli(account: Account | null | undefined): boolean {
+    if (!account || account.kind !== 'api') return false
+    const ownDevices = (devices.data.value ?? []).filter((d) => d.own && d.online && !d.container)
+    if (!ownDevices.length) return false
+    return compatibleCliProviders(account, providerById.value.get(account.provider), providers.value).length > 0
+  }
+
+  async function applyToCli(account: Account) {
+    const targets = compatibleCliProviders(account, providerById.value.get(account.provider), providers.value)
+    if (!targets.length) return
+    const ownOnline = (devices.data.value ?? []).filter((d) => d.own && d.online && !d.container)
+    const device = ownOnline.find((d) => d.is_this) ?? ownOnline[0]
+    if (!device) {
+      toastError(t('signIn.noComputer'))
+      return
+    }
+    const installedById = new Map(device.tools.filter((tool) => tool.mode === 'cli').map((tool) => [tool.provider, tool]))
+    const ordered = [...targets].sort((a, b) => Number(installedById.has(b.id)) - Number(installedById.has(a.id)))
+    const cliId = await choose({
+      title: t('accounts.applyCliTitle', { name: account.name }),
+      description: t('accounts.applyCliHint', { device: device.name }),
+      options: ordered.map((cli) => {
+        const installed = installedById.get(cli.id)
+        const hint = installed
+          ? [installed.version ? `v${installed.version}` : t('accounts.cliInstalled'), installed.path].filter(Boolean).join(' · ')
+          : t('devices.cli.notInstalled')
+        return { value: cli.id, label: cli.name, icon: providerIcon(cli.id) ?? 'run', hint }
+      }),
+    })
+    if (!cliId) return
+    const res = await attempt(deviceApi.applyToolAccount(device.id, cliId, { account_id: account.id }), t('common.failed'))
+    if (res) {
+      toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: providerName(cliId), path: res.value.config_path }))
+    }
+  }
+
   async function makeDefault(account: Account) {
-    if (await attempt(api.makeDefault(account.id), t('common.failed'))) {
-      toastDone(t('accounts.madeDefault', { tool: providerName(account.provider), name: account.name }))
+    const workLogin = account.logins.find((l) => l.use === 'work')
+    const targetId = workLogin?.account_id ?? account.id
+    const toolId = workLogin?.provider ?? account.provider
+    if (await attempt(api.makeDefault(targetId), t('common.failed'))) {
+      toastDone(t('accounts.madeDefault', { tool: providerName(toolId), name: account.name }))
     }
   }
 
@@ -131,6 +218,24 @@ export function useAccountActions() {
     const done = await changeMany(list, 'pause')
     if (done) toastDone(t('accounts.pausedMany', { count: list.length }))
     return !!done
+  }
+
+  async function resume(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'resume')
+    if (done) toastDone(t('accounts.resumedMany', { count: list.length }))
+    return !!done
+  }
+
+  async function wake(list: readonly Account[]): Promise<boolean> {
+    const done = await changeMany(list, 'wake')
+    if (done) toastDone(t('accounts.wokeMany', { count: list.length }))
+    return !!done
+  }
+
+  async function wakeOne(account: Account, model?: string) {
+    if (await attempt(api.wake(account.id, model), t('common.failed'))) {
+      toastDone(t('accounts.wokeOne', { name: model ? `${account.name} · ${model}` : account.name }))
+    }
   }
 
   async function refresh(list: readonly Account[]): Promise<boolean> {
@@ -148,5 +253,25 @@ export function useAccountActions() {
     })
   }
 
-  return { change, setPool, setProxy, setTags, addTag, setNote, makeDefault, togglePaused, pause, refresh, remove }
+  return {
+    change,
+    setPool,
+    setProxy,
+    setTags,
+    addTag,
+    removeTag,
+    setExpiry,
+    setNote,
+    setProtocol,
+    canApplyToCli,
+    applyToCli,
+    makeDefault,
+    togglePaused,
+    pause,
+    resume,
+    wake,
+    wakeOne,
+    refresh,
+    remove,
+  }
 }

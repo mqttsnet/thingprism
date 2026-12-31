@@ -36,6 +36,31 @@ export function usePoolActions() {
     if (answer !== null) await changeMember(pool, member, { limit_five_hour: answer === '' ? null : Number(answer) })
   }
 
+  async function setWeight(pool: Pool, member: PoolMember, name: string) {
+    const answer = await askText({
+      title: t('pools.weightTitle', { name }),
+      description: t('pools.weightHint'),
+      value: String(member.weight ?? 1),
+      placeholder: '1–10',
+      check: (value) => (/^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 10 ? null : t('pools.weightRange')),
+    })
+    if (answer !== null) await changeMember(pool, member, { weight: Number(answer) })
+  }
+
+  async function setConcurrency(pool: Pool, member: PoolMember, name: string) {
+    const answer = await askText({
+      title: t('pools.concurrencyTitle', { name }),
+      description: t('pools.concurrencyHint'),
+      value: member.max_concurrency?.toString() ?? '',
+      placeholder: t('pools.concurrencyExample'),
+      check: (value) =>
+        value === '' || (/^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= 500)
+          ? null
+          : t('pools.concurrencyRange'),
+    })
+    if (answer !== null) await changeMember(pool, member, { max_concurrency: answer === '' ? null : Number(answer) })
+  }
+
   /** Out of the pool at once; the account stays. The server hears of it when it is not taken back. */
   function removeMember(pool: Pool, member: PoolMember, name: string) {
     const rest = pool.members.filter((m) => m.account_id !== member.account_id)
@@ -69,5 +94,5 @@ export function usePoolActions() {
     if (await attempt(api.revert(pool.id, eventId), t('common.failed'))) toastDone(t('pools.reverted', { name }))
   }
 
-  return { change, setMembers, setOrder, changeMember, setLimit, removeMember, pin, rename, remove, revert }
+  return { change, setMembers, setOrder, changeMember, setLimit, setWeight, setConcurrency, removeMember, pin, rename, remove, revert }
 }

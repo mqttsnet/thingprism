@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from thingprism.core.schemas import Reason, TokenCount
 
@@ -38,7 +38,10 @@ class GatewayAppIn(BaseModel):
     icon: str = Field(default="", max_length=32)
     pool_id: uuid.UUID | None = None
     """Empty: every API key of the workspace."""
+    rpm_limit: int | None = Field(default=None, ge=1, le=10_000)
+    daily_token_limit: int | None = Field(default=None, ge=1)
     monthly_token_limit: int | None = Field(default=None, ge=1)
+    expires_at: AwareDatetime | None = None
     models: list[str] | None = Field(default=None, max_length=500)
     """Empty: all."""
     mcp: bool = False
@@ -50,7 +53,11 @@ class GatewayAppUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=32)
     pool_id: uuid.UUID | None = None
+    enabled: bool | None = None
+    rpm_limit: int | None = Field(default=None, ge=1, le=10_000)
+    daily_token_limit: int | None = Field(default=None, ge=1)
     monthly_token_limit: int | None = Field(default=None, ge=1)
+    expires_at: AwareDatetime | None = None
     models: list[str] | None = Field(default=None, max_length=500)
     mcp: bool | None = None
 
@@ -64,9 +71,15 @@ class GatewayAppOut(BaseModel):
     """Empty: every API key of the workspace, unless ``pool_gone``."""
     pool_gone: bool
     """Its pool was dissolved. It gets no answers until another one is chosen."""
+    enabled: bool = True
+    rpm_limit: int | None = None
+    daily_token_limit: int | None = None
+    used_tokens_today: int = 0
     monthly_token_limit: int | None
     used_tokens: int
     """This month."""
+    expires_at: datetime | None = None
+    expired: bool = False
     models: list[str] | None
     mcp: bool
     last_used_at: datetime | None
@@ -92,12 +105,40 @@ class GatewayModelOut(BaseModel):
     enabled: bool
     order: list[GatewayModelStep]
     """Which accounts answer it, the first one first."""
+    fallbacks: list[str] = Field(default_factory=list)
+    """Ordered fallback models tried when no account can answer this model."""
 
 
 class GatewayModelUpdate(BaseModel):
     enabled: bool | None = None
     order: list[uuid.UUID] | None = Field(default=None, max_length=200)
     """Accounts in the order to try them. An empty list lets the pool decide again."""
+    fallbacks: list[str] | None = Field(default=None, max_length=10)
+    """Fallback models in priority order. An empty list clears cross-model fallbacks."""
+
+
+class GatewayModelTestIn(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+    account_id: uuid.UUID | None = None
+    """Optional specific API key account to test; omit to test the gateway's active route."""
+
+
+class GatewayModelTestOut(BaseModel):
+    ok: bool
+    model: str
+    resolved_model: str
+    account_id: uuid.UUID | None = None
+    account_name: str = ""
+    provider: str = ""
+    latency_ms: int
+    status: int
+    error: Reason | None = None
+    detail: str = ""
+
+
+class GatewayCatalogRefreshOut(BaseModel):
+    accounts: int
+    models: int
 
 
 class GatewayAliasIn(BaseModel):
@@ -109,8 +150,28 @@ class GatewayAliasIn(BaseModel):
 class GatewayRouteStep(BaseModel):
     provider: str
     account_id: uuid.UUID | None
+    model: str | None = None
     reason: Reason | None = None
     """Why it was left; empty for the one that answered."""
+
+
+GatewayRequestStatusFilter = Literal["all", "ok", "error", "fallback"]
+GatewayClientOrigin = Literal["local", "lan", "remote"]
+GatewayRequestOriginFilter = Literal["all", "local", "lan", "remote"]
+
+
+class GatewayRequestStats(BaseModel):
+    hours: int
+    total: int
+    succeeded: int
+    failed: int
+    """HTTP >= 400 excluding client disconnects (499)."""
+    cancelled: int
+    """Client disconnects (499), kept separate so they do not pollute error rates."""
+    fell_back: int
+    avg_duration_ms: int | None
+    p95_duration_ms: int | None
+    avg_ttft_ms: int | None
 
 
 class GatewayRequestOut(BaseModel):
@@ -127,3 +188,5 @@ class GatewayRequestOut(BaseModel):
     duration_ms: int | None
     first_output_ms: int | None
     trace_id: str | None
+    client_ip: str | None = None
+    client_scope: GatewayClientOrigin | None = None

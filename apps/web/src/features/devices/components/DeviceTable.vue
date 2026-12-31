@@ -32,7 +32,7 @@ const about = (d: Device, now: Date) =>
 <template>
   <table class="tp-table">
     <tbody>
-      <tr v-for="device in devices" :key="device.id" class="is-link" :class="{ 'is-current': device.id === current }" @click="emit('open', device.id)">
+      <tr v-for="device in devices" :key="device.id" data-testid="device-item" class="is-link" :class="{ 'is-current': device.id === current }" @click="emit('open', device.id)">
         <td>
           <button type="button" class="who" @click.stop="emit('open', device.id)">
             <Tile :icon="deviceIcon(device)" />

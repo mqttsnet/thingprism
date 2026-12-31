@@ -11,7 +11,7 @@ import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 import { useGatewayApps, useGatewayModels, type Gateway } from '../api'
-import { baseAddress, mcpAddress, modelAddress, type Client } from '../clients'
+import { baseAddress, curlSnippet, mcpAddress, modelAddress, type Client } from '../clients'
 import { useGatewayActions } from '../useGatewayActions'
 
 /** What to enter in the application, until its first request arrives. */
@@ -44,6 +44,7 @@ const needsAlias = () => props.client.alias && models.data.value && !models.data
     <CopyRow :name="t('gateway.address')" :value="modelAddress(gateway)" />
     <CopyRow :name="t('gateway.key')" :value="app.key" />
     <CopyRow v-if="example()" :name="t('gateway.column.model')" :value="example()!" />
+    <CopyRow :name="t('gateway.curlTest')" :value="curlSnippet(modelAddress(gateway), app.key, example())" multiline />
   </template>
   <p class="tp-sub once">{{ t('gateway.keyOnce') }}</p>
   <SettingRow :title="t('gateway.offerMcp')" :description="mcp ? mcpAddress(gateway) : t('gateway.offerMcpHint')" dense>

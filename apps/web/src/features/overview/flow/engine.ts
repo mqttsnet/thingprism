@@ -1,7 +1,7 @@
 import { FLOW } from '@/app/theme'
 
 import type { Stage, Way } from './geometry'
-import { way } from './geometry'
+import { idleWay, way } from './geometry'
 
 /**
  * What moves on the overview, apart from how it is drawn. A request is one long light to the right,
@@ -38,7 +38,7 @@ export interface Aim {
 }
 
 export interface Light {
-  kind: 'request' | 'answer'
+  kind: 'request' | 'answer' | 'pulse'
   source: string
   target: string
   color: string
@@ -66,7 +66,9 @@ export type Node = { kind: 'waiting' | 'arrived' | 'refused'; since: number }
 
 const REQUEST_SPEED = 430
 const ANSWER_SPEED = 250
+const PULSE_SPEED = 460
 const DOT_EVERY_MS = 95
+const PULSE_STAGGER_MS = 55
 const REPEAT_MS = 2600
 /** What comes back with the first words of an answer. */
 const FIRST_DOTS = 5
@@ -112,8 +114,53 @@ export class FlowEngine {
       if (old && !this.still) this.swings.set(source.id, { y: old.y, color: was.color, since: now })
     }
     const ids = new Set(sources.map((s) => s.id))
-    this.lights = this.lights.filter((l) => ids.has(l.source))
+    const targetKeys = new Set(targets.map((t) => t.key))
+    this.lights = this.lights.filter((l) => (l.kind === 'pulse' ? targetKeys.has(l.target) : ids.has(l.source)))
     for (const id of this.repeatAt.keys()) if (!ids.has(id)) this.repeatAt.delete(id)
+  }
+
+  /** A way from the prism's right face to a target row, used by refresh pulses. */
+  idleWayOf(target: string): Way | null {
+    const to = this.targetPlace.get(target)
+    if (!this.stage || !to) return null
+    const key = `idle>${target}`
+    let known = this.ways.get(key)
+    if (!known) {
+      const points = idleWay(this.stage, to.y, to.place)
+      const distances = [0]
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = [points[i - 1]!, points[i]!]
+        distances.push(distances[i - 1]! + Math.hypot(b[0] - a[0], b[1] - a[1]))
+      }
+      known = { points, distances, length: distances.at(-1)!, prism: 0, exit: 0 }
+      this.ways.set(key, known)
+    }
+    return known
+  }
+
+  /** Sends a gentle refracted scan light from the prism to every ready target (e.g. on quota refresh). */
+  pulse(now: number) {
+    if (this.still || !this.stage) return
+    let index = 0
+    for (const target of this.targets) {
+      if (target.resting) continue
+      this.lights.push({
+        kind: 'pulse',
+        source: '',
+        target: target.key,
+        color: target.color,
+        at: 0,
+        from: now + index * PULSE_STAGGER_MS,
+        size: 1.8,
+      })
+      index += 1
+    }
+  }
+
+  /** Ambient glow strength for the glass prism behind the canvas (matches prototype `.glow`). */
+  get glowOpacity(): number {
+    const active = this.lights.length + (this.swings.size ? 4 : 0) + (this.nodes.size ? 2 : 0)
+    return active > 0 ? Math.min(0.9, 0.3 + active * 0.025) : 0.16
   }
 
   placeOf(key: string) {
@@ -216,6 +263,16 @@ export class FlowEngine {
 
   private move(light: Light, now: number, seconds: number, added: Light[]): boolean {
     if (light.from > now) return true
+    if (light.kind === 'pulse') {
+      const path = this.idleWayOf(light.target)
+      if (!path) return false
+      light.at += PULSE_SPEED * seconds
+      if (light.at >= path.length) {
+        if (!this.nodes.has(light.target)) this.nodes.set(light.target, { kind: 'arrived', since: now })
+        return false
+      }
+      return true
+    }
     const path = this.wayOf(light.source, light.target)
     if (!path) return false
     if (light.kind === 'answer') {

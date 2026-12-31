@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/vue-query'
 import { computed, defineComponent, onScopeDispose, watch } from 'vue'
 
-import { useAccounts } from '@/features/accounts/api'
+import { useAccountApi, useAccounts } from '@/features/accounts/api'
 import { useGateway, useGatewayApps } from '@/features/gateway/api'
 import { useInstanceApi, useInstances } from '@/features/instances/api'
 import { useLaunch } from '@/features/instances/useLaunch'
 import { bindingOf, sameBinding } from '@/features/instances/windowForm'
 import { useTodo } from '@/features/notifications/todo'
 import { useTodoActions } from '@/features/notifications/useTodoActions'
-import { usePools } from '@/features/pools/api'
+import { usePoolApi, usePools } from '@/features/pools/api'
 import { reportError } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { onTray, showWindow, tray } from '@/shared/native/desktop'
@@ -26,7 +26,9 @@ export default defineComponent({
     const todo = useTodo(() => props.workspaceId)
     const windows = useInstances()
     const accounts = useAccounts()
+    const accountApi = useAccountApi()
     const pools = usePools()
+    const poolApi = usePoolApi()
     const gateway = useGateway()
     const apps = useGatewayApps(60_000)
     const api = useInstanceApi()
@@ -78,6 +80,30 @@ export default defineComponent({
         if (pool?.next_account_id && waiting) return quietly(() => api.start(waiting.id))
         await showWindow()
         if (pool) await launchPool(pool)
+      }
+      if (target?.kind === 'wake') {
+        const nowMs = Date.now()
+        const cooling = (accounts.data.value ?? []).filter(
+          (a) =>
+            a.status !== 'paused' &&
+            ((a.cooldown_until && new Date(a.cooldown_until).getTime() > nowMs) || (a.resting_models?.length ?? 0) > 0),
+        )
+        if (cooling.length) {
+          return quietly(() => Promise.all(cooling.map((a) => accountApi.wake(a.id))))
+        }
+      }
+      if (target?.kind === 'unpin') {
+        return quietly(() => poolApi.pin(target.id, null))
+      }
+      if (target?.kind === 'switch') {
+        const pool = pools.data.value?.find((p) => p.id === target.id)
+        if (!pool) return
+        const ready = pool.members.filter((m) => m.state !== 'skipped')
+        if (ready.length < 2) return
+        const currentId = pool.pinned_account_id ?? pool.next_account_id
+        const idx = ready.findIndex((m) => m.account_id === currentId)
+        const next = ready[(idx + 1) % ready.length]
+        if (next) return quietly(() => poolApi.pin(pool.id, next.account_id))
       }
     }
 

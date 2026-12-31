@@ -19,6 +19,10 @@ class DeviceTool(BaseModel):
     mode: str
     version: str | None = None
     path: str | None = None
+    active_base_url: str | None = None
+    active_model: str | None = None
+    active_managed: bool = False
+    active_config_path: str | None = None
 
 
 class DeviceTerminal(BaseModel):
@@ -86,6 +90,44 @@ class ToolPath(BaseModel):
     path: str | None = Field(default=None, max_length=1024)
     """None: find it again without help."""
     mode: Literal["desktop", "cli"] = "cli"
+
+
+class ToolActionOut(BaseModel):
+    """Result of installing or upgrading an official CLI on a computer."""
+
+    ok: bool
+    output: str = ""
+    tool: DeviceTool | None = None
+    reason: Reason | None = None
+
+
+class ToolApplyAccountIn(BaseModel):
+    """Switch a local CLI program directly to a ThingPrism API key / custom gateway account."""
+
+    account_id: uuid.UUID
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ToolApplyGatewayIn(BaseModel):
+    """Switch a local CLI program directly to ThingPrism's local gateway (with pool auto-failover)."""
+
+    pool_id: uuid.UUID | None = None
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ToolApplyAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    account_name: str
+    protocol: str
+    base_url: str
+    config_path: str
+
+
+class ToolRevertAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    config_path: str | None = None
 
 
 class PairingOut(BaseModel):

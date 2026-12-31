@@ -1,5 +1,6 @@
 import type { Account } from '@/features/accounts/api'
 import { metered } from '@/features/accounts/quota'
+import type { UsageRow } from '@/features/usage/api'
 import type { Share } from '@/shared/ui/StackMeter.vue'
 
 import type { Pool } from './api'
@@ -24,4 +25,56 @@ export function poolShares(
       size: (m.remaining ?? 0) / size,
       color: hex(accounts.get(m.account_id)?.color),
     }))
+}
+
+export interface LoadShareItem {
+  id: string
+  name: string
+  color: string
+  pct: number
+  tokens: number
+  requests: number
+}
+
+/** 7-day actual load distribution across pool members to verify weighted/turn scheduling in practice. */
+export function memberLoadShares(
+  pool: Pick<Pool, 'members'>,
+  usageRows: readonly UsageRow[],
+  accounts: ReadonlyMap<string, Pick<Account, 'name' | 'color'>>,
+  hex: (color: string | undefined) => string,
+): { shares: Share[]; items: LoadShareItem[]; totalTokens: number; totalRequests: number } {
+  const byId = new Map<string, UsageRow>()
+  for (const row of usageRows) {
+    if (row.id) byId.set(row.id, row)
+  }
+  const raw = [...pool.members]
+    .sort((a, b) => a.position - b.position)
+    .map((m) => {
+      const row = byId.get(m.account_id)
+      const acc = accounts.get(m.account_id)
+      return {
+        id: m.account_id,
+        name: acc?.name ?? row?.name ?? '…',
+        color: hex(acc?.color),
+        tokens: row?.total.total ?? 0,
+        requests: row?.requests ?? 0,
+      }
+    })
+  const totalTokens = raw.reduce((sum, r) => sum + r.tokens, 0)
+  const totalRequests = raw.reduce((sum, r) => sum + r.requests, 0)
+  const useTokens = totalTokens > 0
+  const denom = useTokens ? totalTokens : totalRequests
+  if (denom <= 0) return { shares: [], items: [], totalTokens: 0, totalRequests: 0 }
+  const active = raw.filter((r) => (useTokens ? r.tokens : r.requests) > 0)
+  const items: LoadShareItem[] = active.map((r) => ({
+    ...r,
+    pct: Math.round(((useTokens ? r.tokens : r.requests) / denom) * 100),
+  }))
+  const shares: Share[] = items.map((item) => ({
+    key: item.id,
+    label: `${item.name} ${item.pct}%`,
+    size: ((useTokens ? item.tokens : item.requests) / denom) * 100,
+    color: item.color,
+  }))
+  return { shares, items, totalTokens, totalRequests }
 }

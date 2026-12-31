@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     notify_delay_seconds: float = 120
     """How long a member's notifications wait before going out together in one mail."""
 
+    scheduler_lease_seconds: float = 30.0
+    """How long the scheduler lease lasts in multi-replica team mode before another replica takes over."""
+
     proxy_check_url: str = "https://ipinfo.io/json"
     """IP information service used to check proxy exits (JSON with ``ip``, ``city``, ``region``,
     ``country``)."""

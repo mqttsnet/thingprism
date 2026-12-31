@@ -8,7 +8,7 @@ import { useFocusTrap } from './useFocusTrap'
 import { usePresence } from './usePresence'
 
 /** A small panel at the button that opened it (notifications, quota). A press elsewhere closes it. */
-const props = withDefaults(defineProps<{ anchor: HTMLElement | null; label: string; width?: number }>(), { width: 340 })
+const props = withDefaults(defineProps<{ anchor: HTMLElement | null; label: string; width?: number }>(), { width: 380 })
 const open = defineModel<boolean>('open', { required: true })
 
 const { mounted, shown } = usePresence(toRef(() => open.value))

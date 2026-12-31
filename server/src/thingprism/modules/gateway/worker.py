@@ -14,6 +14,7 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.integrations.llm import Model, UpstreamFailure
 from thingprism.integrations.llm.exchange import list_models
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 
@@ -22,9 +23,11 @@ from .serving import Gateway
 
 log = logging.getLogger("thingprism.gateway")
 
-EVERY = 900.0
+EVERY = 300.0
 START_DELAY = 30.0
 PRUNE_EVERY = timedelta(hours=1)
+COOLDOWN_PROBE_MIN_REMAINING = timedelta(minutes=5)
+COOLDOWN_PROBE_MIN_AGE = timedelta(minutes=5)
 
 
 class ModelLists:
@@ -73,6 +76,16 @@ class ModelLists:
         finally:
             self._busy.release()
 
+    def refresh_now(self, workspace_id: uuid.UUID) -> int:
+        """Immediately refresh model catalogs for every API key account in ``workspace_id``."""
+        with self._busy:
+            with self._factory() as session:
+                due = catalog.all_api_account_ids(session, workspace_id)
+            if due:
+                with ThreadPoolExecutor(4, thread_name_prefix="gateway-models") as pool:
+                    list(pool.map(lambda account_id: self._one(workspace_id, account_id), due))
+            return len(due)
+
     def _one(self, workspace_id: uuid.UUID, account_id: uuid.UUID) -> None:
         found = self._ask(workspace_id, account_id)
         with self._factory.begin() as session:
@@ -102,6 +115,49 @@ class ModelLists:
             except Exception:
                 log.exception("a round of the gateway's housekeeping failed")
 
+    def probe_cooling(
+        self,
+        workspace_id: uuid.UUID,
+        *,
+        min_remaining: timedelta = COOLDOWN_PROBE_MIN_REMAINING,
+        min_age: timedelta = COOLDOWN_PROBE_MIN_AGE,
+    ) -> int:
+        """Low-frequency recovery probe for long-resting API keys so healthy keys return early."""
+        now = utcnow()
+        with self._factory() as session:
+            due = accounts.probeable_api_cooldowns(
+                session, workspace_id, now, min_remaining=min_remaining, min_age=min_age
+            )
+        recovered = 0
+        for account_id, scope in due:
+            if self._probe_one_cooldown(workspace_id, account_id, scope):
+                recovered += 1
+        return recovered
+
+    def _probe_one_cooldown(self, workspace_id: uuid.UUID, account_id: uuid.UUID, scope: str) -> bool:
+        now = utcnow()
+        if not scope:
+            found = self._ask(workspace_id, account_id)
+            with self._factory.begin() as session:
+                if not isinstance(found, UpstreamFailure):
+                    accounts.succeeded(session, account_id, "")
+                    catalog.store_list(session, workspace_id, account_id, found)
+                    log.info("recovered cooling API account %s via model list probe", account_id)
+                    return True
+                if found.kind == "unauthorized":
+                    accounts.failed(session, account_id, "", "unauthorized", now)
+                else:
+                    accounts.touch_cooldown_probe(session, account_id, "", now)
+            return False
+        result = asyncio.run(self._gateway.probe(workspace_id, scope, account_id=account_id))
+        with self._factory.begin() as session:
+            if result.ok:
+                accounts.succeeded(session, account_id, scope)
+                log.info("recovered cooling model %s on account %s via probe", scope, account_id)
+                return True
+            accounts.touch_cooldown_probe(session, account_id, scope, now)
+        return False
+
     def round(self) -> None:
         with self._factory() as session:
             places = [
@@ -110,6 +166,7 @@ class ModelLists:
             ]  # fmt: skip
         for place in places:
             self.refresh(place)
+            self.probe_cooling(place)
         now = utcnow()
         if now - self._pruned > PRUNE_EVERY:
             self._pruned = now

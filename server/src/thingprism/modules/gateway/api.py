@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anyio.to_thread
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -29,10 +29,16 @@ from .schemas import (
     GatewayAppIn,
     GatewayAppOut,
     GatewayAppUpdate,
+    GatewayCatalogRefreshOut,
     GatewayModelOut,
+    GatewayModelTestIn,
+    GatewayModelTestOut,
     GatewayModelUpdate,
     GatewayOut,
+    GatewayRequestOriginFilter,
     GatewayRequestOut,
+    GatewayRequestStats,
+    GatewayRequestStatusFilter,
     GatewaySettingsIn,
 )
 from .serving import Gateway
@@ -124,6 +130,21 @@ def list_models(ctx: Reader, session: DB, lists: Lists) -> list[GatewayModelOut]
     return catalog.list_models(session, ctx.workspace_id)
 
 
+@router.post("/models/refresh", operation_id="refreshGatewayModels")
+def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRefreshOut:
+    """Refresh vendor model catalogs for every API key account in this workspace immediately."""
+    count = lists.refresh_now(ctx.workspace_id)
+    models = catalog.list_models(session, ctx.workspace_id)
+    return GatewayCatalogRefreshOut(accounts=count, models=len(models))
+
+
+@router.post("/models/test", operation_id="testGatewayModel")
+async def test_model(data: GatewayModelTestIn, ctx: Manager, request: Request) -> GatewayModelTestOut:
+    """Run a minimal live connectivity and latency probe for a gateway model."""
+    gateway: Gateway = request.app.state.gateway
+    return await gateway.probe(ctx.workspace_id, data.model, data.account_id)
+
+
 @router.patch("/models/{name:path}", operation_id="updateGatewayModel")
 def update_model(name: str, data: GatewayModelUpdate, ctx: Manager, session: DB) -> GatewayModelOut:
     return catalog.update(session, ctx, name, data)
@@ -147,10 +168,67 @@ def list_requests(
     session: DB,
     before: datetime | None = None,
     app_id: uuid.UUID | None = None,
+    status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
+    model: Annotated[str | None, Query(max_length=200)] = None,
+    origin: GatewayRequestOriginFilter = "all",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[GatewayRequestOut]:
     """The latest requests, newest first. What was asked and answered is not kept."""
-    return records.list_requests(session, ctx, before=before, limit=limit, app_id=app_id)
+    return records.list_requests(
+        session,
+        ctx,
+        before=before,
+        limit=limit,
+        app_id=app_id,
+        status_filter=status_filter,
+        model=model,
+        origin=origin,
+    )
+
+
+@router.get("/requests/stats", operation_id="getGatewayRequestStats")
+def request_stats(
+    ctx: Reader,
+    session: DB,
+    hours: Literal["1", "24", "168"] = "24",
+    app_id: uuid.UUID | None = None,
+) -> GatewayRequestStats:
+    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window."""
+    return records.stats(session, ctx, hours=int(hours), app_id=app_id)
+
+
+@router.get(
+    "/requests/export",
+    operation_id="exportGatewayRequests",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}, "description": "Filtered request metadata as CSV"}},
+)
+def export_requests(
+    ctx: Reader,
+    session: DB,
+    app_id: uuid.UUID | None = None,
+    status_filter: Annotated[GatewayRequestStatusFilter, Query(alias="status")] = "all",
+    model: Annotated[str | None, Query(max_length=200)] = None,
+    origin: GatewayRequestOriginFilter = "all",
+    limit: Annotated[int, Query(ge=1, le=5000)] = 2000,
+) -> Response:
+    """Export filtered gateway request metadata as CSV (never conversation contents)."""
+    return Response(
+        records.export_csv(
+            session,
+            ctx,
+            app_id=app_id,
+            status_filter=status_filter,
+            model=model,
+            origin=origin,
+            limit=limit,
+        ),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="thingprism-gateway-requests.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # ------------------------------------------------------------------ what applications call
@@ -177,14 +255,14 @@ async def _answer(request: Request, speaks: Protocol) -> Response:
         )
         return JSONResponse(error, status_code=400)
     reply = await gateway.answer(caller, speaks, body, request.headers)
-    headers = {"Retry-After": str(reply.retry_after)} if reply.retry_after else {}
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
     if reply.chunks is None:
         return JSONResponse(reply.body, status_code=reply.status, headers=headers)
     return StreamingResponse(
         reply.chunks,
         media_type="text/event-stream",
         # Proxies in between must neither keep nor collect it.
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -204,6 +282,100 @@ async def responses(request: Request) -> Response:
 async def messages(request: Request) -> Response:
     """Anthropic Messages, for Claude Code."""
     return await _answer(request, "messages")
+
+
+async def _answer_json_endpoint(request: Request, path: str) -> Response:
+    gateway: Gateway = request.app.state.gateway
+    try:
+        caller = await gateway.caller(key_of(request), came_from(request))
+    except Refused as exc:
+        return _refused(exc, "chat")
+    body = await read_json(request)
+    if not isinstance(body, dict):
+        error = CODECS["chat"].write_error(
+            400, "The request body has to be a JSON object.", "invalid_request"
+        )
+        return JSONResponse(error, status_code=400)
+    model = str(body.get("model") or "")
+    reply = await gateway.answer_endpoint(caller, path, model, json_body=body, headers=request.headers)
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
+    if reply.raw is not None:
+        return Response(
+            content=reply.raw,
+            status_code=reply.status,
+            media_type=reply.media_type or "application/json",
+            headers=headers,
+        )
+    return JSONResponse(reply.body, status_code=reply.status, headers=headers)
+
+
+@protocol.post("/v1/embeddings")
+async def embeddings(request: Request) -> Response:
+    """OpenAI Embeddings, for knowledge bases and vector search."""
+    return await _answer_json_endpoint(request, "/embeddings")
+
+
+@protocol.post("/v1/images/generations")
+async def images_generations(request: Request) -> Response:
+    """OpenAI Images Generations."""
+    return await _answer_json_endpoint(request, "/images/generations")
+
+
+@protocol.post("/v1/audio/speech")
+async def audio_speech(request: Request) -> Response:
+    """OpenAI Text-to-Speech."""
+    return await _answer_json_endpoint(request, "/audio/speech")
+
+
+@protocol.post("/v1/audio/transcriptions")
+async def audio_transcriptions(request: Request) -> Response:
+    """OpenAI Speech-to-Text (multipart/form-data)."""
+    gateway: Gateway = request.app.state.gateway
+    try:
+        caller = await gateway.caller(key_of(request), came_from(request))
+    except Refused as exc:
+        return _refused(exc, "chat")
+    raw = await request.body()
+    content_type = request.headers.get("content-type") or ""
+    model = _multipart_field(raw, "model")
+    reply = await gateway.answer_endpoint(
+        caller,
+        "/audio/transcriptions",
+        model,
+        raw_body=raw,
+        content_type=content_type,
+        headers=request.headers,
+    )
+    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
+    if reply.raw is not None:
+        return Response(
+            content=reply.raw,
+            status_code=reply.status,
+            media_type=reply.media_type or "application/json",
+            headers=headers,
+        )
+    return JSONResponse(reply.body, status_code=reply.status, headers=headers)
+
+
+def _multipart_field(raw: bytes, name: str) -> str:
+    """Extract a short text field such as ``model`` from a multipart/form-data body without repacking it."""
+    needle = f'name="{name}"'.encode()
+    pos = raw.find(needle)
+    if pos < 0:
+        return ""
+    sep = raw.find(b"\r\n\r\n", pos)
+    if sep < 0:
+        sep = raw.find(b"\n\n", pos)
+        start = sep + 2
+    else:
+        start = sep + 4
+    if sep < 0:
+        return ""
+    end = raw.find(b"\r\n--", start)
+    if end < 0:
+        end = raw.find(b"\n--", start)
+    value = raw[start:end] if end >= 0 else raw[start : start + 200]
+    return value.strip().decode("utf-8", errors="ignore")[:200]
 
 
 @protocol.get("/v1/models")

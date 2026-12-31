@@ -43,11 +43,10 @@ from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
-from . import quota
+from . import expiring, quota
 from . import watching as watching  # what open pages hear is said there
 from .arriving import (
     Brought,
@@ -79,6 +78,7 @@ from .state import (
     cool_down,
     failed,
     in_use,
+    probeable_api_cooldowns,
     proxy_problems,
     resting_models,
     set_status,
@@ -87,6 +87,10 @@ from .state import (
     status,
     succeeded,
     touch,
+    touch_cooldown_probe,
+)
+from .state import (
+    wake as wake_cooldown,
 )
 
 __all__ = [
@@ -105,6 +109,7 @@ __all__ = [
     "keep_otp",
     "left",
     "otp_secret",
+    "probeable_api_cooldowns",
     "read_soon",
     "record_quota",
     "resting_models",
@@ -117,6 +122,7 @@ __all__ = [
     "succeeded",
     "tool_spec",
     "touch",
+    "touch_cooldown_probe",
     "usable",
 ]
 
@@ -418,6 +424,17 @@ def usable(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> 
     return states(session, [row], now)[row.id].why_not(now)
 
 
+def wake(
+    session: Session, ctx: WorkspaceContext, account_id: uuid.UUID, *, model: str | None = None
+) -> AccountOut:
+    """Clear active cooldowns on an account (or a single resting model) so it can be tried right away."""
+    row = get(session, ctx, account_id)
+    require_change(ctx, row)
+    for login in logins(session, row):
+        wake_cooldown(session, login.id, model=model)
+    return account_out(session, ctx, row)
+
+
 def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | None:
     """Why this member may not use the account; ``None``: they may. A person's login is theirs alone:
     vendors sell a subscription to one person, and sharing it is what gets accounts closed. The
@@ -426,7 +443,7 @@ def may_use(session: Session, ctx: WorkspaceContext, row: Account) -> Reason | N
         return None if row.owner_id == ctx.user.id else reason("account_private")
     if row.device_id is not None and row.device_id not in devices.usable_by(session, ctx):
         return reason("account_private")
-    admin = ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    admin = "accounts.manage" in workspace.permissions_of(ctx)
     if row.kind == ProviderKind.API and not admin and row.id not in pools().shared_with(session, ctx):
         return reason("account_not_shared")
     return None
@@ -740,7 +757,11 @@ def update(
     environments.change(session, row.workspace_id, row.identity_id, region_given)
     if row.proxy_id != proxy_before:
         note_environment(group, "env_proxy_changed")
-    row.updated_at = utcnow()
+    now = utcnow()
+    if given & {"expires_on", "paused"}:
+        for member in group if "paused" in given else (row,):
+            expiring.tell(session, now, member.id)
+    row.updated_at = now
     session.flush()
     changed = sorted(given - {"api_key", "paused"} | ({"api_key"} if data.api_key else set()))
     if changed:
@@ -870,6 +891,7 @@ def remove(session: Session, row: Account) -> None:
             None,
         )
     notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
+    expiring.clear(session, row.workspace_id, row.id)
     session.delete(row)
     session.flush()
     if not logins(session, row):
@@ -1017,6 +1039,31 @@ class _DeviceAccounts:
     def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
         for row in session.scalars(select(Account).where(Account.device_id == device_id)).all():
             remove(session, row)
+
+    def api_target(
+        self,
+        session: Session,
+        ctx: WorkspaceContext,
+        box: SecretBox,
+        account_id: uuid.UUID,
+        protocols: tuple[str, ...],
+        tool_name: str,
+    ) -> tuple[str, str, str, str]:
+        row = get(session, ctx, account_id)
+        if row.kind != ProviderKind.API:
+            raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))
+        found = provider(row.provider)
+        if found.gateway is None:
+            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+        upstream = found.gateway.configured(row.options)
+        matched = next((p for p in protocols if p in upstream.addresses), None)
+        if matched is None:
+            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+        resolved = upstream.address(matched, row.base_url)  # type: ignore[arg-type]
+        if not resolved:
+            raise AppError.because(reason("base_url_invalid"))
+        api_key = secret(session, box, row.id)
+        return row.name, matched, resolved, api_key
 
 
 proxies.connect_users(_ProxyUsers())

@@ -6,7 +6,7 @@ import type { Todo } from '@/features/notifications/todo'
 import type { Pool } from '@/features/pools/api'
 import { applyLanguage } from '@/shared/i18n/text'
 
-import { trayContent, trayTarget, type TrayFacts } from './menu'
+import { trayContent, trayTarget, type TrayAccount, type TrayFacts } from './menu'
 
 const quota = (remaining: number | null, amount: string | null = null) =>
   ({ windows: [{ kind: 'five_hour', scope: 'all', remaining, amount, resets_at: null }], source: '', observed_at: null, stale: false, error: null }) as Account['quota']
@@ -71,6 +71,44 @@ describe('the menu of the tray', () => {
 
   it('understands only its own rows', () => {
     expect(trayTarget('pool:1-2')).toEqual({ kind: 'pool', id: '1-2' })
+    expect(trayTarget('wake:all')).toEqual({ kind: 'wake', id: 'all' })
+    expect(trayTarget('switch:pool-9')).toEqual({ kind: 'switch', id: 'pool-9' })
+    expect(trayTarget('unpin:pool-9')).toEqual({ kind: 'unpin', id: 'pool-9' })
     for (const row of ['', 'pool:', 'quit', 'shell:quit', 'other:1']) expect(trayTarget(row)).toBeNull()
+  })
+
+  it('offers quick cooldown recovery, pool switching and unpinning in the tray', () => {
+    applyLanguage('zh-CN')
+    const now = new Date('2026-12-30T12:00:00Z')
+    const richAccounts = new Map<string, TrayAccount>([
+      ['a', { ...account('主力A', quota(80)), cooldown_until: '2026-12-30T12:15:00Z' }],
+      ['b', account('备用B', quota(90))],
+    ])
+    const gatewayPool = pool('gp', {
+      name: 'API 池',
+      use: 'gateway',
+      next_account_id: 'a',
+      pinned_account_id: null,
+      members: [
+        { account_id: 'a', state: 'using' } as Pool['members'][number],
+        { account_id: 'b', state: 'idle' } as Pool['members'][number],
+      ],
+    })
+    const pinnedPool = pool('pp', {
+      name: '固定池',
+      use: 'gateway',
+      next_account_id: 'b',
+      pinned_account_id: 'b',
+      members: [{ account_id: 'b', state: 'using' } as Pool['members'][number]],
+    })
+    const content = trayContent({ ...nothing, accounts: richAccounts, pools: [gatewayPool, pinnedPool], now })
+    expect(content.groups).toEqual([
+      [
+        { id: null, label: '快捷切号与恢复' },
+        { id: 'wake:all', label: '解除冷却（1 个账号）' },
+        { id: 'switch:gp', label: '切换下一主力 · API 池（当前 主力A）' },
+        { id: 'unpin:pp', label: '恢复自动选号 · 固定池（已固定 备用B）' },
+      ],
+    ])
   })
 })

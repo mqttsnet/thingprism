@@ -12,13 +12,16 @@ whether a running window works or waits, and going on with a conversation as ano
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from .config_switch import API_SWITCH
 from .conversations import KimiConversations
 from .desktop import DESKTOP
 from .isolation import KimiIsolation
 from .launch import KimiLaunch
+from .moving import KimiMoving
 from .quota import KimiQuota
 from .sign_in import KimiSignIn
 from .toolkit import TOOLKIT
+from .usage import KimiUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -31,7 +34,21 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.DEVICE_CODE, LoginMethod.EXISTING),
         order=140,
     ),
-    cli=CliProgram(command="kimi"),
+    cli=CliProgram(
+        command="kimi",
+        install={
+            "macos": ("uv", "tool", "install", "kimi-cli"),
+            "linux": ("uv", "tool", "install", "kimi-cli"),
+            "windows": ("uv", "tool", "install", "kimi-cli"),
+        },
+        upgrade={
+            "macos": ("uv", "tool", "upgrade", "kimi-cli"),
+            "linux": ("uv", "tool", "upgrade", "kimi-cli"),
+            "windows": ("uv", "tool", "upgrade", "kimi-cli"),
+        },
+        homepage="https://www.kimi.com/code/docs",
+        api_switch=API_SWITCH,
+    ),
     desktop=DESKTOP,
     isolation=KimiIsolation(),
     tells_identity=False,
@@ -52,7 +69,9 @@ PROVIDER = Provider(
         }
     ),
     conversations=KimiConversations(),
+    carried=KimiMoving(),
     quota=KimiQuota(),
+    usage=KimiUsage(),
     hosts=("www.kimi.com", "auth.kimi.com", "api.kimi.com"),
     toolkit=TOOLKIT,
 )

@@ -42,10 +42,20 @@ class GatewayApp(Timestamped, Base):
     tells the two apart, so that nobody gets more because something was deleted."""
     every_key: Mapped[bool] = mapped_column(default=False)
     """Every API key account of the workspace."""
+    enabled: Mapped[bool] = mapped_column(default=True)
+    """Temporarily pause an app without revoking its key."""
+    rpm_limit: Mapped[int | None] = mapped_column(default=None)
+    """Optional per-app requests-per-minute limit to stop runaway loops."""
+    daily_token_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    used_day: Mapped[str | None] = mapped_column(String(10), default=None)
+    """The UTC date (``2026-12-30``) that ``used_tokens_today`` counts."""
+    used_tokens_today: Mapped[int] = mapped_column(BigInteger, default=0)
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     used_month: Mapped[str | None] = mapped_column(String(7))
     """The month (UTC, ``2026-12``) that ``used_tokens`` counts."""
     used_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(default=None)
+    """Optional expiry timestamp after which the key stops working."""
     models: Mapped[list[str] | None] = mapped_column(JSON)
     """The only models it may use; ``NULL``: all."""
     mcp: Mapped[bool] = mapped_column(default=False)
@@ -69,6 +79,8 @@ class GatewayModel(Base):
     enabled: Mapped[bool] = mapped_column(default=True)
     order: Mapped[list[str] | None] = mapped_column(JSON)
     """Account ids in the order they are tried; ``NULL``: the pool decides."""
+    fallback_models: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    """Ordered model names tried when every account offering this model fails or is resting."""
 
 
 class GatewayCatalog(Base):
@@ -117,3 +129,23 @@ class GatewayRequest(Base):
     first_output_ms: Mapped[int | None]
     duration_ms: Mapped[int | None]
     trace_id: Mapped[str | None] = mapped_column(String(64))
+    client_ip: Mapped[str | None] = mapped_column(String(64), default=None)
+    client_scope: Mapped[str | None] = mapped_column(String(16), default=None)
+    """``local``, ``lan`` or ``remote``."""
+
+
+class GatewayInFlight(Base):
+    """Active gateway requests mirrored across replicas for shared concurrency limits and remote stops."""
+
+    __tablename__ = "gateway_in_flight"
+
+    request_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    app_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    account_id: Mapped[uuid.UUID | None] = mapped_column(index=True, default=None)
+    replica_id: Mapped[str] = mapped_column(String(64), index=True)
+    started_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    stop_reason: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)

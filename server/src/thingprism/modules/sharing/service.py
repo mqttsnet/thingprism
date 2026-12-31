@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.errors import Conflict, NotFound
 
-from .models import SeatPlan, Share
+from .models import SeatPlan, Share, TeamGroup, TeamGroupMember, TeamGroupShare
 from .models import SeatRemoval as SeatRemoval
 from .schemas import SeatPlanIn, SeatPlanOut, SeatPlanUpdate, ShareKind, ShareRef
 
 _TARGET = {"pool": Share.pool_id, "proxy": Share.proxy_id, "seat": Share.seat_plan_id}
+_GROUP_TARGET = {"pool": TeamGroupShare.pool_id, "proxy": TeamGroupShare.proxy_id}
 """``toolkit`` has none: there is one toolkit, and a share of it names nothing."""
 
 
@@ -26,20 +27,49 @@ def ref_of(row: Share) -> ShareRef:
     return ShareRef(kind=row.kind, target_id=row.pool_id or row.proxy_id or row.seat_plan_id)  # type: ignore[arg-type]
 
 
+def group_ref_of(row: TeamGroupShare) -> ShareRef:
+    return ShareRef(kind=row.kind, target_id=row.pool_id or row.proxy_id)  # type: ignore[arg-type]
+
+
 # ---------------------------------------------------------------- what others ask
 
 
 def targets(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, kind: ShareKind) -> set[uuid.UUID]:
-    """The pools, seats or proxies this member was given."""
+    """The pools, seats or proxies this member was given directly or through a department group."""
     column = _TARGET[kind]
-    rows = session.scalars(
+    direct = session.scalars(
         select(column).where(Share.workspace_id == workspace_id, Share.user_id == user_id, Share.kind == kind)
     )
-    return {target for target in rows if target is not None}
+    found = {target for target in direct if target is not None}
+    group_col = _GROUP_TARGET.get(kind)
+    if group_col is not None:
+        inherited = session.scalars(
+            select(group_col)
+            .join(TeamGroupMember, TeamGroupMember.group_id == TeamGroupShare.group_id)
+            .where(
+                TeamGroupShare.workspace_id == workspace_id,
+                TeamGroupMember.user_id == user_id,
+                TeamGroupShare.kind == kind,
+            )
+        )
+        found.update(target for target in inherited if target is not None)
+    return found
 
 
 def has_toolkit(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-    return find(session, workspace_id, user_id, ShareRef(kind="toolkit")) is not None
+    if find(session, workspace_id, user_id, ShareRef(kind="toolkit")) is not None:
+        return True
+    inherited = session.scalar(
+        select(TeamGroupShare.id)
+        .join(TeamGroupMember, TeamGroupMember.group_id == TeamGroupShare.group_id)
+        .where(
+            TeamGroupShare.workspace_id == workspace_id,
+            TeamGroupMember.user_id == user_id,
+            TeamGroupShare.kind == "toolkit",
+        )
+        .limit(1)
+    )
+    return inherited is not None
 
 
 # ---------------------------------------------------------------- giving and taking away
@@ -86,6 +116,11 @@ def give(
 
 def take_all(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
     session.execute(delete(Share).where(Share.workspace_id == workspace_id, Share.user_id == user_id))
+    session.execute(
+        delete(TeamGroupMember).where(
+            TeamGroupMember.workspace_id == workspace_id, TeamGroupMember.user_id == user_id
+        )
+    )
 
 
 # ---------------------------------------------------------------- seats
@@ -157,6 +192,146 @@ def is_seat(session: Session, account_id: uuid.UUID) -> bool:
     """Whether this login is a seat the team pays for. Whoever holds it works with it; it is not theirs."""
     found = select(Share.id).where(Share.kind == "seat", Share.account_id == account_id)
     return session.scalar(found) is not None
+
+
+# ---------------------------------------------------------------- department groups
+
+
+def list_groups(session: Session, workspace_id: uuid.UUID) -> list[TeamGroup]:
+    return list(
+        session.scalars(
+            select(TeamGroup)
+            .where(TeamGroup.workspace_id == workspace_id)
+            .order_by(TeamGroup.created_at, TeamGroup.id)
+        )
+    )
+
+
+def get_group(session: Session, workspace_id: uuid.UUID, group_id: uuid.UUID) -> TeamGroup:
+    row = session.get(TeamGroup, group_id)
+    if row is None or row.workspace_id != workspace_id:
+        raise NotFound("这个分组不存在", code="team_group_gone")
+    return row
+
+
+def create_group(
+    session: Session, workspace_id: uuid.UUID, *, name: str, monthly_tokens: int | None
+) -> TeamGroup:
+    cleaned = name.strip()
+    exists = session.scalar(
+        select(TeamGroup.id).where(TeamGroup.workspace_id == workspace_id, TeamGroup.name == cleaned)
+    )
+    if exists is not None:
+        raise Conflict("已经有同名的分组了", code="team_group_exists")
+    row = TeamGroup(workspace_id=workspace_id, name=cleaned, monthly_tokens=monthly_tokens)
+    session.add(row)
+    session.flush()
+    return row
+
+
+def set_group_members(
+    session: Session, workspace_id: uuid.UUID, group_id: uuid.UUID, user_ids: set[uuid.UUID]
+) -> None:
+    session.execute(
+        delete(TeamGroupMember).where(
+            TeamGroupMember.workspace_id == workspace_id, TeamGroupMember.group_id == group_id
+        )
+    )
+    for uid in sorted(user_ids):
+        session.add(TeamGroupMember(group_id=group_id, user_id=uid, workspace_id=workspace_id))
+    session.flush()
+
+
+def group_members(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+    out: dict[uuid.UUID, list[uuid.UUID]] = {}
+    rows = session.scalars(
+        select(TeamGroupMember)
+        .where(TeamGroupMember.workspace_id == workspace_id)
+        .order_by(TeamGroupMember.created_at)
+    )
+    for row in rows:
+        out.setdefault(row.group_id, []).append(row.user_id)
+    return out
+
+
+def group_shares(session: Session, workspace_id: uuid.UUID) -> dict[uuid.UUID, list[ShareRef]]:
+    out: dict[uuid.UUID, list[ShareRef]] = {}
+    rows = session.scalars(
+        select(TeamGroupShare)
+        .where(TeamGroupShare.workspace_id == workspace_id)
+        .order_by(TeamGroupShare.created_at, TeamGroupShare.id)
+    )
+    for row in rows:
+        out.setdefault(row.group_id, []).append(group_ref_of(row))
+    return out
+
+
+def group_shares_for_user(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[ShareRef]:
+    rows = session.scalars(
+        select(TeamGroupShare)
+        .join(TeamGroupMember, TeamGroupMember.group_id == TeamGroupShare.group_id)
+        .where(TeamGroupShare.workspace_id == workspace_id, TeamGroupMember.user_id == user_id)
+        .order_by(TeamGroupShare.created_at, TeamGroupShare.id)
+    )
+    return [group_ref_of(r) for r in rows]
+
+
+def set_group_share(
+    session: Session,
+    workspace_id: uuid.UUID,
+    group_id: uuid.UUID,
+    ref: ShareRef,
+    *,
+    shared: bool,
+    by: uuid.UUID | None,
+) -> bool:
+    if ref.kind == "seat":
+        raise Conflict("公司席位按个人分配，不能按分组共享", code="seat_not_for_group")
+    col = _GROUP_TARGET.get(ref.kind)
+    conds: list[ColumnElement[bool]] = [
+        TeamGroupShare.workspace_id == workspace_id,
+        TeamGroupShare.group_id == group_id,
+        TeamGroupShare.kind == ref.kind,
+        *([col == ref.target_id] if col is not None else []),
+    ]
+    existing = session.scalar(select(TeamGroupShare).where(*conds))
+    if shared:
+        if existing is not None:
+            return False
+        row = TeamGroupShare(workspace_id=workspace_id, group_id=group_id, kind=ref.kind, created_by=by)
+        if col is not None:
+            setattr(row, col.key, ref.target_id)
+        session.add(row)
+        session.flush()
+        return True
+    if existing is None:
+        return False
+    session.delete(existing)
+    session.flush()
+    return True
+
+
+def group_budgets_for(
+    session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID
+) -> list[tuple[str, int, list[uuid.UUID]]]:
+    """Groups ``user_id`` belongs to that have a monthly token budget: ``(name, budget, member_ids)``."""
+    groups = list(
+        session.scalars(
+            select(TeamGroup)
+            .join(TeamGroupMember, TeamGroupMember.group_id == TeamGroup.id)
+            .where(
+                TeamGroup.workspace_id == workspace_id,
+                TeamGroupMember.user_id == user_id,
+                TeamGroup.monthly_tokens.is_not(None),
+            )
+        )
+    )
+    if not groups:
+        return []
+    members_map = group_members(session, workspace_id)
+    return [
+        (g.name, g.monthly_tokens, members_map.get(g.id, [])) for g in groups if g.monthly_tokens is not None
+    ]
 
 
 def seat_of(

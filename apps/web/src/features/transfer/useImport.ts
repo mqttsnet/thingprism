@@ -82,6 +82,13 @@ export function useImport() {
   function decide(key: string, ifHere: IfHere) {
     choice.value = { ...choice.value, ifHere: { ...choice.value.ifHere, [key]: ifHere } }
   }
+  function decideAll(ifHere: IfHere) {
+    const next: Record<string, IfHere> = { ...choice.value.ifHere }
+    for (const account of preview.value?.accounts ?? []) {
+      if (account.here && !account.problem) next[account.key] = ifHere
+    }
+    choice.value = { ...choice.value, ifHere: next }
+  }
 
   /** Only the answer to the latest question counts: another proxy may be chosen while one is asked. */
   async function check() {
@@ -121,6 +128,6 @@ export function useImport() {
 
   return {
     step, fileName, password, fileError, passwordError, busy, preview, choice, proxy, checks, result, bringing,
-    reset, take, open, toggle, decide, check, useProxy, run, back,
+    reset, take, open, toggle, decide, decideAll, check, useProxy, run, back,
   }
 }

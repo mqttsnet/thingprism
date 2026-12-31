@@ -1,7 +1,9 @@
 import type { Account, LoginMethod, SignInCreate } from './api'
 import type { Provider, Use, VendorInfo } from './vendors'
 
-export const BROWSERS = ['default', 'chrome', 'safari', 'edge'] as const
+export const BROWSERS = ['default', 'chrome', 'safari', 'edge', 'firefox', 'brave', 'arc', 'chromium'] as const
+export type SignInBrowser = (typeof BROWSERS)[number]
+export type SignInPlace = 'builtin' | 'system_browser'
 
 /** 在哪里登录: the three cards people choose from first. */
 export type Where = 'builtin' | 'system_browser' | 'link'
@@ -31,6 +33,44 @@ export interface SignInForm {
   deviceId: string
   apiKey: string
   baseUrl: string
+  options: Record<string, string>
+}
+
+export interface EnumOptionField {
+  key: string
+  title: string
+  values: string[]
+  defaultValue: string
+}
+
+/** Extract enum choices declared in a provider's JSON Schema options_model, without naming any vendor. */
+export function enumOptionsOf(provider: Pick<Provider, 'options_schema'>): EnumOptionField[] {
+  const properties = (provider.options_schema as { properties?: Record<string, Record<string, unknown>> } | null)?.properties
+  if (!properties || typeof properties !== 'object') return []
+  const fields: EnumOptionField[] = []
+  for (const [key, spec] of Object.entries(properties)) {
+    if (!spec || typeof spec !== 'object') continue
+    const rawEnum = Array.isArray(spec.enum) ? spec.enum.filter((v): v is string => typeof v === 'string') : []
+    if (!rawEnum.length) continue
+    const defaultValue = typeof spec.default === 'string' && rawEnum.includes(spec.default) ? spec.default : rawEnum[0]!
+    fields.push({
+      key,
+      title: typeof spec.title === 'string' ? spec.title : key,
+      values: rawEnum,
+      defaultValue,
+    })
+  }
+  return fields
+}
+
+/** Fill in each declared option with the user's pick or the schema's default. */
+export function resolvedOptions(form: Pick<SignInForm, 'options'>, provider: Pick<Provider, 'options_schema'>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const field of enumOptionsOf(provider)) {
+    const picked = form.options[field.key]
+    out[field.key] = picked && field.values.includes(picked) ? picked : field.defaultValue
+  }
+  return out
 }
 
 /** Whether at least one way to work with a tool is known to do what it should. */
@@ -56,19 +96,43 @@ export function toggleUse(uses: SignInForm['uses'], use: 'work' | 'chat'): SignI
 /** Each use has a sign-in of its own; they run one after the other, work first. */
 export const signInOrder = (uses: SignInForm['uses']): Use[] => (['work', 'chat'] as const).filter((use) => uses[use])
 
-export const emptyForm = (vendor?: Pick<VendorInfo, 'work' | 'chat'>, wanted?: Use): SignInForm => ({
+export const emptyForm = (
+  vendor?: Pick<VendorInfo, 'work' | 'chat'>,
+  wanted?: Use,
+  defaults?: { place?: SignInPlace; browser?: SignInBrowser },
+): SignInForm => ({
   uses: vendor ? firstUses(vendor, wanted) : { work: false, chat: false },
   name: '',
   color: '',
   method: '',
-  place: 'builtin',
-  browser: 'default',
+  place: defaults?.place ?? 'builtin',
+  browser: defaults?.browser ?? 'default',
   poolId: '',
   proxyId: '',
   deviceId: '',
   apiKey: '',
   baseUrl: '',
+  options: {},
 })
+
+/** Format remaining sign-in validity as MM:SS; empty when expired or unparseable. */
+export function remainingClock(expiresAt: string | null | undefined, now: Date): string {
+  if (!expiresAt) return ''
+  const ms = Date.parse(expiresAt) - now.getTime()
+  if (!Number.isFinite(ms) || ms <= 0) return ''
+  const total = Math.floor(ms / 1000)
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+/** Clean up a pasted OAuth callback URL or code (trims quotes/brackets or extracts URL from surrounding log text). */
+export function normalizeCallbackPaste(raw: string): string {
+  const cleaned = raw.trim().replace(/^["'`<]+|["'`>]+$/g, '').trim()
+  if (!cleaned) return ''
+  const match = cleaned.match(/https?:\/\/[^\s"'<>]+/i)
+  return match ? match[0] : cleaned
+}
 
 /** The way to sign in that is chosen, or the vendor's first one. */
 export function methodOf(form: SignInForm, provider: Provider): LoginMethod {
@@ -108,6 +172,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
     device_id: provider.kind === 'api' ? null : form.deviceId || null,
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
     base_url: form.baseUrl.trim() || null,
+    options: resolvedOptions(form, provider),
     seat_id: seatId ?? null,
     ...(account
       ? // The name is the account's already; the server ignores this one.

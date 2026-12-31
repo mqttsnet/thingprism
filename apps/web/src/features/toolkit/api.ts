@@ -33,6 +33,7 @@ export function useToolkitItem(id: Readonly<Ref<string | undefined>>) {
         api.GET('/api/workspaces/{workspace_id}/toolkit/{item_id}', { params: inWorkspace(workspaceId.value, { item_id: id.value! }) }),
       ),
     enabled: computed(() => !!id.value),
+    staleTime: 15_000,
   })
 }
 
@@ -57,11 +58,13 @@ export function useToolkitApi() {
   const listKey = () => ['toolkit', workspaceId.value]
 
   /** Whatever the outcome, the lists are read again: a mark that was refused turns back. */
-  async function after<T>(work: Promise<T>): Promise<T> {
+  async function after<T>(work: Promise<T>, includeSources = false): Promise<T> {
     try {
       return await work
     } finally {
-      for (const key of ['toolkit', 'toolkit-item', 'toolkit-sources']) void client.invalidateQueries({ queryKey: [key] })
+      void client.invalidateQueries({ queryKey: listKey() })
+      void client.invalidateQueries({ queryKey: ['toolkit-item', workspaceId.value] })
+      if (includeSources) void client.invalidateQueries({ queryKey: ['toolkit-sources', workspaceId.value] })
     }
   }
 
@@ -74,11 +77,12 @@ export function useToolkitApi() {
   return {
     check: (kind: Kind, text: string) =>
       unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/check', { ...here(), body: { kind, text } })),
+    read: (id: string) => unwrap(api.GET('/api/workspaces/{workspace_id}/toolkit/{item_id}', item(id))),
     add: (body: Schemas['ToolkitItemIn']) =>
-      after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit', { ...here(), body }))),
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit', { ...here(), body })), true),
     update: (id: string, body: ToolkitUpdate) =>
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/toolkit/{item_id}', { ...item(id), body }))),
-    remove: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/toolkit/{item_id}', item(id)))),
+    remove: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/toolkit/{item_id}', item(id))), true),
     enable: (id: string, provider: string, enabled: boolean) => {
       show((entry) => (entry.id === id ? turned(entry, provider, enabled) : entry))
       return after(
@@ -98,8 +102,8 @@ export function useToolkitApi() {
     signOut: (id: string) => after(unwrap(api.DELETE('/api/workspaces/{workspace_id}/toolkit/{item_id}/sign-in', item(id)))),
     unify: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/unify', { ...item(id), body: {} }))),
     saveSources: (body: Schemas['ToolkitSourceIn'][]) =>
-      after(unwrap(api.PUT('/api/workspaces/{workspace_id}/toolkit/sources', { ...here(), body }))),
-    sync: () => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/sync', here()))),
+      after(unwrap(api.PUT('/api/workspaces/{workspace_id}/toolkit/sources', { ...here(), body })), true),
+    sync: () => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/sync', here())), true),
     /** Take one off the list until it can no longer be taken back; answers how to put it back. */
     hide: (id: string) => {
       const before = client.getQueryData<ToolkitItem[]>(listKey())

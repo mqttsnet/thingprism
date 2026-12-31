@@ -125,6 +125,12 @@ export async function fillSignIn(page: Page, user: { email: string; password: st
 /** The open dialog. Only one is open at a time. */
 export const dialog = (page: Page) => page.getByRole('dialog')
 
+/** Choose an option from the app's combobox. Its listbox opens outside the dialog. */
+export async function chooseOption(page: Page, field: string, option: string) {
+  await dialog(page).getByRole('combobox', { name: field, exact: true }).click()
+  await page.getByRole('listbox', { name: field, exact: true }).getByText(option, { exact: true }).click()
+}
+
 /** The short message at the foot of the page that says what an action did. */
 export const said = (page: Page, text: string | RegExp) =>
   expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: text }).first()).toBeVisible()

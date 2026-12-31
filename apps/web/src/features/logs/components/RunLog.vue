@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { dateTimeText, elapsedText, stampText } from '@/shared/lib/time'
+import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
@@ -14,18 +15,37 @@ import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useLogs, type Area, type Level, type LogFilter } from '../api'
-import { areaOf, AREAS, eventText, groupActions, LEVEL_TONES } from '../traces'
+import { areaOf, AREAS, eventText, groupActions, LEVEL_TONES, normalizeArea, normalizeLevel } from '../traces'
 import { useLogActions } from '../useLogActions'
 
 /** 运行: what happened lately, one row for each action, with what would help where something failed. */
 defineProps<{ now: Date; current: string | null }>()
 const emit = defineEmits<{ open: [traceId: string] }>()
 
-const level = ref<Level>('info')
-const area = ref<Area | ''>('')
-const words = ref('')
+const levelParam = useQueryParam<Level>('level')
+const areaParam = useQueryParam<Area>('area')
+const wordsParam = useQueryParam('q')
+const refParam = useQueryParam('ref')
+
+const level = computed<Level>({
+  get: () => normalizeLevel(levelParam.value),
+  set: (value) => (levelParam.value = value === 'info' ? null : value),
+})
+const area = computed<Area | ''>({
+  get: () => normalizeArea(areaParam.value),
+  set: (value) => (areaParam.value = value || null),
+})
+const words = computed<string>({
+  get: () => wordsParam.value ?? '',
+  set: (value) => (wordsParam.value = value.trim() ? value : null),
+})
 const live = ref(true)
-const filter = computed<LogFilter>(() => ({ level: level.value, area: area.value || undefined, q: words.value.trim() || undefined }))
+const filter = computed<LogFilter>(() => ({
+  level: level.value,
+  area: area.value || undefined,
+  ref: refParam.value || undefined,
+  q: words.value.trim() || undefined,
+}))
 const logs = useLogs(filter, live)
 const { fixOf } = useLogActions()
 
@@ -57,6 +77,10 @@ function why({ event }: (typeof rows.value)[number]): string {
       compact
       @update:model-value="(value) => (area = area === value ? '' : value)"
     />
+    <span v-if="refParam" class="ref-chip">
+      <span class="tp-sub">{{ t('logs.filteredByRef') }}</span>
+      <UiButton kind="link" size="s" @click="refParam = null">{{ t('logs.clearFilter') }}</UiButton>
+    </span>
     <span class="tp-spacer" />
     <UiButton kind="link" :aria-pressed="live" @click="live = !live"><StatusDot :tone="live ? 'ok' : 'off'" /> {{ t(live ? 'logs.live' : 'logs.paused') }}</UiButton>
   </div>
@@ -119,5 +143,14 @@ function why({ event }: (typeof rows.value)[number]): string {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
 }
 </style>

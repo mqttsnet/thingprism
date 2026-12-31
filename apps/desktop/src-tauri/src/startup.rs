@@ -151,7 +151,7 @@ fn enter(app: &AppHandle) -> Result<Option<Entered>, Trouble> {
 fn first_page(app: &AppHandle, port: u16, data_dir: &Path, waiting: Option<String>) -> Url {
     let path = match enter(app) {
         Ok(Some(entered)) => {
-            let next = waiting.unwrap_or_else(|| if entered.new { "/welcome" } else { "/" }.to_owned());
+            let next = waiting.unwrap_or_else(|| "/".to_owned());
             entered.leading_to(&next)
         }
         Ok(None) => waiting.unwrap_or_else(|| "/".to_owned()),

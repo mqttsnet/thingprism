@@ -21,7 +21,7 @@ const text = computed(() => {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('backups.command.title')" :description="item ? dateTimeText(item.at) : ''" :width="560">
+  <Sheet v-model:open="open" :title="t('backups.command.title')" :description="item ? dateTimeText(item.at) : ''" :width="700">
     <CopyRow :name="t('backups.command.name')" :value="text" multiline />
     <p class="tp-sub">{{ t(lines.length > 1 ? 'backups.command.hint' : 'backups.command.hintPlain') }}</p>
     <template #footer>

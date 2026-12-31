@@ -524,6 +524,30 @@ NATIVE: dict[str, tuple[str, str]] = {
         '    "two": {"type": "remote", "url": "https://x.example/mcp", "headers": {"K": "v"},\n'
         '    "enabled": false}},\n}\n',
     ),
+    "gemini": (
+        ".gemini/settings.json",
+        '{"theme": "dark", "mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
+    "workbuddy": (
+        ".workbuddy/mcp.json",
+        '{"mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
+    "deepseek_dsh": (
+        ".dsh/mcp.json",
+        '{"mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
+    "trae": (
+        ".trae/mcp.json",
+        '{"mcpServers": {'
+        '"one": {"command": "npx", "args": ["a"], "env": {}},'
+        ' "two": {"url": "https://x.example/mcp", "headers": {"K": "v"}}}}',
+    ),
 }
 
 

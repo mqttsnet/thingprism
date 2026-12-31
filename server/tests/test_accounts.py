@@ -270,8 +270,10 @@ def test_what_stands_in_the_way_of_an_account(hub: Hub) -> None:
     signed_out = AccountStatus.NEEDS_LOGIN, reason("needs_login")
     hub.with_session(lambda s: service.set_status(s, service.get(s, hub.ws, account), *signed_out))
     assert why(hub, account) == "needs_login"
-    [note] = hub.call("GET", "/notifications?category=sign_in_needed")["items"]
-    assert (note["category"], note["title_reason"]["code"]) == ("sign_in_needed", "note_sign_in_needed")
+    notes = hub.call("GET", "/notifications?category=sign_in_needed")["items"]
+    codes = [(n["category"], n["title_reason"]["code"]) for n in notes]
+    assert ("sign_in_needed", "note_sign_in_needed") in codes
+    assert ("sign_in_needed", "note_account_expired") in codes
 
 
 @pytest.mark.parametrize(

@@ -10,12 +10,14 @@ import Segmented from '@/shared/ui/Segmented.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { TeamMember } from '../api'
+import GroupsTab from '../components/GroupsTab.vue'
 import InvitationList from '../components/InvitationList.vue'
 import InviteSheet from '../components/InviteSheet.vue'
 import MemberDrawer from '../components/MemberDrawer.vue'
 import MemberTable from '../components/MemberTable.vue'
 import MyTeam from '../components/MyTeam.vue'
 import RemoveSheet from '../components/RemoveSheet.vue'
+import RolesTab from '../components/RolesTab.vue'
 import SettingsTab from '../components/SettingsTab.vue'
 import SharesTab from '../components/SharesTab.vue'
 import UsageTab from '../components/UsageTab.vue'
@@ -24,8 +26,8 @@ import UsageTab from '../components/UsageTab.vue'
  * 团队. Administrators set it up once: who is in it, what they may use and how much. Everybody else sees
  * what they were given.
  */
-type Tab = 'members' | 'usage' | 'shares' | 'settings'
-const TABS: readonly Tab[] = ['members', 'usage', 'shares', 'settings']
+type Tab = 'members' | 'groups' | 'usage' | 'shares' | 'roles' | 'settings'
+const TABS: readonly Tab[] = ['members', 'groups', 'usage', 'shares', 'roles', 'settings']
 
 const { isAdmin, workspace } = useWorkspace()
 const query = useQueryParam<Tab>('tab')
@@ -60,8 +62,10 @@ function askToRemove(member: TeamMember) {
         <MemberTable :current="current" @open="current = current === $event ? null : $event" />
         <InvitationList />
       </template>
+      <GroupsTab v-else-if="tab === 'groups'" />
       <UsageTab v-else-if="tab === 'usage'" />
       <SharesTab v-else-if="tab === 'shares'" />
+      <RolesTab v-else-if="tab === 'roles'" />
       <SettingsTab v-else />
     </div>
     <MemberDrawer v-model:id="current" @remove="askToRemove" />

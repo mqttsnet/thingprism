@@ -1,22 +1,27 @@
 """The gateway as other modules and its own API see it: who may connect, where, and with which key."""
 
+import uuid
 from datetime import timedelta
 from ipaddress import ip_address
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
 from thingprism.core.db import get_or_add, utcnow
+from thingprism.core.errors import Conflict, Forbidden
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.activity import service as activity
 from thingprism.modules.activity.schemas import ActivitySource
 from thingprism.modules.audit import service as audit
+from thingprism.modules.pools import service as pools
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
+from . import apps
 from .apps import key_of, scope_of, seen_by
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
@@ -25,7 +30,7 @@ from .origin import came_from
 from .reading import read_json
 from .reasons import reason
 from .running import REQUESTS
-from .schemas import GatewayAddresses, GatewayOut, GatewaySettingsIn
+from .schemas import GatewayAddresses, GatewayAppIn, GatewayOut, GatewaySettingsIn
 from .telling import TELLING
 
 __all__ = [
@@ -33,6 +38,7 @@ __all__ = [
     "Refused",
     "came_from",
     "key_of",
+    "provision_cli_key",
     "read_json",
     "read_settings",
     "save_settings",
@@ -47,7 +53,7 @@ follow(
     "gateway",
     permission="gateway.read",
     id=lambda _: None,  # members hear it as well, and have only their own applications
-    quiet={"used_tokens", "used_month", "last_used_at"},
+    quiet={"used_tokens", "used_month", "used_tokens_today", "used_day", "last_used_at"},
 )
 follow(GatewayModel, "gateway", permission="gateway.read")
 follow(GatewaySettings, "gateway", permission="gateway.read", id=lambda _: None)
@@ -125,3 +131,42 @@ def save_settings(session: Session, ctx: WorkspaceContext, data: GatewaySettings
     row.enabled, row.scope = data.enabled, data.scope
     audit.record(session, ctx, "gateway.settings_changed", details=data.model_dump())
     session.flush()
+
+
+def provision_cli_key(
+    session: Session,
+    ctx: WorkspaceContext,
+    settings: Settings,
+    *,
+    tool_name: str,
+    pool_id: uuid.UUID | None,
+    protocol: str,
+) -> tuple[str, str, str]:
+    """Ensure a dedicated local gateway key for one CLI tool + pool, returning ``(label, base_url, key)``."""
+    if Feature.GATEWAY not in ctx.features:
+        raise Forbidden.because(reason("gateway_no_feature"))
+    workspace.require(ctx, "gateway.connect")
+    enabled, _ = scope_of(session, ctx.workspace_id)
+    if not enabled:
+        raise Conflict.because(reason("gateway_off"))
+    target_label = pools.get(session, ctx.workspace_id, pool_id).name if pool_id is not None else "全部号池"
+    app_name = f"{tool_name} · {target_label}"[:80]
+    existing = session.scalar(
+        select(GatewayApp).where(
+            GatewayApp.workspace_id == ctx.workspace_id,
+            GatewayApp.created_by == ctx.user.id,
+            GatewayApp.name == app_name,
+            GatewayApp.revoked_at.is_(None),
+        )
+    )
+    if existing is not None:
+        if existing.pool_id != pool_id:
+            existing.pool_id = pool_id
+            existing.every_key = pool_id is None
+            session.flush()
+        created = apps.rotate(session, ctx, existing.id)
+    else:
+        created = apps.create(session, ctx, GatewayAppIn(name=app_name, pool_id=pool_id))
+    root = f"http://127.0.0.1:{settings.port}"
+    base_url = root if protocol == "messages" else f"{root}/v1"
+    return app_name, base_url, created.key

@@ -2,9 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { useLook } from '@/app/look'
+import { useWorkspace } from '@/app/useWorkspace'
+import { useSignInFlow } from '@/features/accounts/signInFlow'
+import { useWindowForm } from '@/features/instances/windowForm'
 import { t } from '@/shared/i18n/text'
-import Icon from '@/shared/ui/Icon.vue'
 import Flag from '@/shared/ui/Flag.vue'
+import Icon from '@/shared/ui/Icon.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
@@ -12,15 +16,62 @@ import type { NavPage } from '../navigation'
 import { matches, searchProviders, type SearchHit } from '../search'
 import { enabled } from '../workspaceFeatures'
 
-/** ⌘K: jump to a page, an account, a pool or a proxy. Arrow keys choose, Enter opens. */
+/** ⌘K: jump to a page, account, pool or proxy, or trigger an instant command. Arrow keys choose, Enter runs. */
 const props = defineProps<{ workspaceId: string; pages: readonly NavPage[]; features?: readonly string[] }>()
 const open = defineModel<boolean>('open', { required: true })
 
-const LIMIT = 8
+const LIMIT = 10
 const router = useRouter()
+const look = useLook()
+const { allowed } = useWorkspace()
+const signIn = useSignInFlow()
+const windowForm = useWindowForm()
 const query = ref('')
 const records = ref<SearchHit[]>([])
 const chosen = ref(0)
+
+const actionHits = computed<SearchHit[]>(() => {
+  const list: SearchHit[] = []
+  if (allowed('accounts.use')) {
+    list.push({
+      id: 'action:add-account',
+      label: t('shell.actions.addAccount'),
+      kind: t('shell.action'),
+      icon: 'plus',
+      words: t('shell.actions.addAccountWords').split(' '),
+      run: () => signIn.open({ kind: 'add' }),
+    })
+    if (router.hasRoute('chat')) {
+      list.push({
+        id: 'action:add-chat',
+        label: t('shell.actions.addChat'),
+        kind: t('shell.action'),
+        icon: 'chat',
+        words: t('shell.actions.addChatWords').split(' '),
+        run: () => signIn.open({ kind: 'add', use: 'chat' }),
+      })
+    }
+  }
+  if (allowed('instances.use')) {
+    list.push({
+      id: 'action:new-window',
+      label: t('shell.actions.newWindow'),
+      kind: t('shell.action'),
+      icon: 'run',
+      words: t('shell.actions.newWindowWords').split(' '),
+      run: () => windowForm.create(),
+    })
+  }
+  list.push({
+    id: 'action:toggle-theme',
+    label: t(look.dark ? 'shell.actions.lightTheme' : 'shell.actions.darkTheme'),
+    kind: t('shell.action'),
+    icon: look.dark ? 'sun' : 'moon',
+    words: t('shell.actions.themeWords').split(' '),
+    run: () => look.set('theme', look.dark ? 'light' : 'dark'),
+  })
+  return list
+})
 
 const pageHits = computed<SearchHit[]>(() =>
   props.pages.map((p) => ({
@@ -31,7 +82,11 @@ const pageHits = computed<SearchHit[]>(() =>
     to: { name: p.key, params: { workspaceId: props.workspaceId } },
   })),
 )
-const hits = computed(() => [...pageHits.value, ...records.value].filter((hit) => matches(query.value, hit)).slice(0, LIMIT))
+const hits = computed(() => {
+  const q = query.value.trim()
+  const pool = q ? [...actionHits.value, ...records.value, ...pageHits.value] : [...actionHits.value, ...pageHits.value, ...records.value]
+  return pool.filter((hit) => matches(query.value, hit)).slice(0, LIMIT)
+})
 
 watch(open, async (is) => {
   if (!is) return
@@ -47,7 +102,8 @@ watch(query, () => (chosen.value = 0))
 function go(hit: SearchHit | undefined) {
   if (!hit) return
   open.value = false
-  void router.push(hit.to)
+  if (hit.run) hit.run()
+  else if (hit.to) void router.push(hit.to)
 }
 
 function onKey(event: KeyboardEvent) {
@@ -60,7 +116,7 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :label="t('common.search')" top :width="480">
+  <Sheet v-model:open="open" :label="t('common.search')" top :width="740">
     <label class="box">
       <Icon name="search" />
       <input

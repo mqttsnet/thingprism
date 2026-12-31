@@ -11,6 +11,7 @@ import { reportError } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
 
+import { terminalCache, terminalKey, type CachedTerminal, type TerminalHooks } from '../cache'
 import { hiddenLinks } from '../links'
 import { mayPaste } from '../paste'
 import { forReader } from '../reader'
@@ -37,6 +38,7 @@ const FONT_SIZE = 13
 /** After the last change of the size, not at every pixel. */
 const SETTLED_MS = 250
 
+let entry: CachedTerminal | undefined
 let terminal: Terminal | undefined
 let fit: FitAddon | undefined
 let stream: { close: () => void } | undefined
@@ -44,6 +46,8 @@ let resizing: ResizeObserver | undefined
 let settled: ReturnType<typeof setTimeout> | undefined
 let told = ''
 let gone = false
+let refused = false
+const cacheKey = terminalKey(props.workspaceId, props.windowId)
 
 /** Its sixteen colours are the usual ones; `minimumContrastRatio` keeps them readable on our ground. */
 const theme = computed<ITheme>(() => ({
@@ -112,19 +116,57 @@ function connect() {
     output: (bytes) => terminal?.write(bytes),
     state: (state, why) => {
       if (state === 'open') measure()
+      if (state === 'refused') refused = true
       emit('state', state, why)
     },
   })
 }
 
-/** The terminal itself is a large part that is loaded only here. */
+function bindHooks(hooks: TerminalHooks) {
+  hooks.onKey = onKey
+  hooks.onData = (data: string) => {
+    // Guard against Ctrl+Space null bytes that can stall UTF-8 PTY streams.
+    if (data && data !== '\x00') typing.raw(data)
+  }
+  hooks.onLink = (address: string | null) => {
+    leadsTo.value = address
+  }
+}
+
+/** Re-attach a parked xterm.js instance or lazily load a new one. */
 async function load(ground: HTMLElement) {
+  const cached = terminalCache.take(cacheKey)
+  if (cached) {
+    entry = cached
+    terminal = cached.terminal
+    fit = cached.fit
+    bindHooks(cached.hooks)
+    terminal.options.theme = theme.value
+    terminal.options.fontSize = fontSize.value
+    terminal.options.cursorBlink = !look.still
+    terminal.options.screenReaderMode = forReader.value
+    ground.appendChild(cached.element)
+    terminal.textarea?.setAttribute('aria-label', t('terminal.label', { name: props.name }))
+    terminal.focus()
+    resizing = new ResizeObserver(measure)
+    resizing.observe(ground)
+    document.addEventListener('visibilitychange', connect)
+    measure()
+    return
+  }
+
   const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
     import('@xterm/xterm'),
     import('@xterm/addon-fit'),
     import('@xterm/addon-web-links'),
   ])
   if (gone) return
+  const hooks: TerminalHooks = { onKey: () => true, onData: () => undefined, onLink: () => undefined }
+  bindHooks(hooks)
+  const wrapper = document.createElement('div')
+  wrapper.className = 'tp-term-host'
+  ground.appendChild(wrapper)
+
   terminal = new Terminal({
     theme: theme.value,
     fontFamily: getComputedStyle(ground).fontFamily,
@@ -134,17 +176,18 @@ async function load(ground: HTMLElement) {
     cursorBlink: !look.still,
     scrollback: 2000,
     screenReaderMode: forReader.value,
-    linkHandler: hiddenLinks(() => terminal, (address) => (leadsTo.value = address)),
+    linkHandler: hiddenLinks(() => terminal, (address) => hooks.onLink(address)),
   })
   fit = new FitAddon()
   terminal.loadAddon(fit)
   terminal.loadAddon(new WebLinksAddon((_event, address) => openExternal(address)))
   answerNothing(terminal)
-  terminal.attachCustomKeyEventHandler(onKey)
-  terminal.onData(typing.raw)
-  terminal.open(ground)
+  terminal.attachCustomKeyEventHandler((ev) => hooks.onKey(ev))
+  terminal.onData((data) => hooks.onData(data))
+  terminal.open(wrapper)
   terminal.textarea?.setAttribute('aria-label', t('terminal.label', { name: props.name }))
   terminal.focus()
+  entry = { key: cacheKey, terminal, fit, element: wrapper, hooks }
   resizing = new ResizeObserver(measure)
   resizing.observe(ground)
   document.addEventListener('visibilitychange', connect)
@@ -170,7 +213,17 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', connect)
   resizing?.disconnect()
   stream?.close()
-  terminal?.dispose()
+  if (entry) {
+    if (refused) {
+      entry.element.remove()
+      entry.terminal.dispose()
+    } else {
+      terminalCache.park(entry)
+    }
+    entry = undefined
+  } else {
+    terminal?.dispose()
+  }
 })
 
 watch(forReader, (on) => terminal && (terminal.options.screenReaderMode = on))
@@ -217,6 +270,10 @@ defineExpose({
   height: 100%;
   min-height: 0;
   font-family: var(--tp-mono);
+}
+
+.box :deep(.tp-term-host) {
+  height: 100%;
 }
 
 .address {

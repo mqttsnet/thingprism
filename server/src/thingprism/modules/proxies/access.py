@@ -20,7 +20,7 @@ from .schemas import ProxyExit, ProxyOut
 
 
 def manages(ctx: WorkspaceContext) -> bool:
-    return ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    return "proxies.manage" in workspace.permissions_of(ctx)
 
 
 def given(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> set[uuid.UUID]:

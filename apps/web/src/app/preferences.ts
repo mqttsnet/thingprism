@@ -25,10 +25,28 @@ export function stored<T extends string | boolean>(key: string, initial: T): Ref
 export const usePreferences = defineStore('preferences', () => ({
   /** E-mail addresses are masked in lists, for screenshots and shared screens. */
   hideEmails: stored<boolean>('hide-emails', true),
-  accountsView: stored<'rows' | 'cards'>('accounts-view', 'rows'),
+  accountsView: stored<'rows' | 'cards'>('accounts-view', 'cards'),
+  accountsSort: stored<'default' | 'quota_desc' | 'reset_asc' | 'attention_first' | 'recent'>('accounts-sort', 'default'),
+  proxiesView: stored<'cards' | 'rows'>('proxies-view', 'cards'),
+  windowsView: stored<'cards' | 'rows'>('windows-view', 'cards'),
+  gatewayView: stored<'cards' | 'rows'>('gateway-view', 'cards'),
+  devicesView: stored<'cards' | 'rows'>('devices-view', 'cards'),
+  toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
+  /** Comma-separated metric IDs shown on Overview KPI strip and floating HUD. */
+  overviewMetrics: stored<string>('overview-metrics', 'tokens,minute,requests,usable'),
+  floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', true),
+  floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
+  floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),
+  floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
+  /** Comma-separated pinned account and pool IDs shown at the top of lists. */
+  pinnedAccounts: stored<string>('pinned-accounts', ''),
+  pinnedPools: stored<string>('pinned-pools', ''),
   /** The terminal new windows open in; empty: the system's own. */
   terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */
   confirmIdentity: stored<boolean>('confirm-identity', true),
+  /** Remembered browser OAuth sign-in destination and browser choice. */
+  signInPlace: stored<'builtin' | 'system_browser'>('sign-in-place', 'builtin'),
+  signInBrowser: stored<'default' | 'chrome' | 'safari' | 'edge' | 'firefox' | 'brave' | 'arc' | 'chromium'>('sign-in-browser', 'default'),
 }))

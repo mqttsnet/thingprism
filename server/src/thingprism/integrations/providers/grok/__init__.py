@@ -13,12 +13,15 @@ Not documented, so not offered: who is signed in (only that somebody is), what i
 conversation, how conversations and their tokens are listed, and whether a sign-in may be moved.
 """
 
-from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from ..base import CliProgram, Descriptor, LoginMethod, Movable, Provider, ProviderKind, Use
 from .desktop import DESKTOP
 from .isolation import GrokIsolation
 from .launch import GrokLaunch
+from .moving import GrokMoving
+from .quota import GrokQuota
 from .sign_in import GrokSignIn
 from .toolkit import TOOLKIT
+from .usage import GrokUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -31,15 +34,24 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.DEVICE_CODE, LoginMethod.API_KEY, LoginMethod.EXISTING),
         order=40,
     ),
-    cli=CliProgram(command="grok", folders=("~/.grok/bin",), version_args=("version",)),
+    cli=CliProgram(
+        command="grok",
+        folders=("~/.grok/bin",),
+        version_args=("version",),
+        homepage="https://docs.grok.com/build",
+    ),
     desktop=DESKTOP,
     isolation=GrokIsolation(),
     tells_identity=False,
     sign_in=GrokSignIn(),
+    movable=Movable(files=("auth.json",)),
     launch=GrokLaunch(),
+    carried=GrokMoving(),
     opens_earlier=frozenset(
         {"-r", "--resume", "-c", "--continue", "--fork-session", "-s", "--session-id", "sessions", "export"}
     ),
+    quota=GrokQuota(),
+    usage=GrokUsage(),
     hosts=("auth.x.ai", "cli-chat-proxy.grok.com", "api.x.ai"),
     toolkit=TOOLKIT,
 )

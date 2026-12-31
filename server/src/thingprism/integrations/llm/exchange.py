@@ -104,6 +104,90 @@ class Answer:
             await self.stream.close()
 
 
+@dataclass(slots=True)
+class MediaAnswer:
+    """Whole response of an OpenAI-compatible non-chat endpoint (embeddings, images, audio)."""
+
+    outcome: Outcome
+    content: bytes = field(repr=False)
+    media_type: str = "application/json"
+
+
+async def send_endpoint(
+    client: httpx2.AsyncClient,
+    target: Target,
+    path: str,
+    *,
+    json_body: dict[str, Any] | None = None,
+    raw_body: bytes | None = None,
+    content_type: str | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> MediaAnswer:
+    """Forward an OpenAI-compatible endpoint (``/embeddings``, ``/images/generations``, ``/audio/...``)
+    to an API-key account, parsing vendor-reported token usage when present."""
+    given = {k: v for k, v in (headers or {}).items() if v.isascii() and v.isprintable()}
+    vendor = target.vendor
+    url = vendor.address("chat", target.base_url) + path
+    req_headers = dict(vendor.headers("chat", target.key, given))
+    if json_body is not None:
+        sent = {**json_body, "model": target.model}
+        built = client.build_request("POST", url, json=sent, headers=req_headers, timeout=TIMEOUT)
+    else:
+        if content_type:
+            req_headers["Content-Type"] = content_type
+        built = client.build_request(
+            "POST", url, content=raw_body or b"", headers=req_headers, timeout=TIMEOUT
+        )
+    try:
+        response = await client.send(built, stream=True, follow_redirects=False)
+    except Exception as exc:
+        raise connection_failure(exc) from None
+    try:
+        if response.status_code >= 300:
+            raise failure(target, response.status_code, response.headers, await _beginning(response))
+        raw = await _whole(response, LONGEST_ANSWER)
+        media_type = response.headers.get("content-type") or "application/json"
+    except (httpx2.HTTPError, OSError) as exc:
+        raise connection_failure(exc) from None
+    finally:
+        await response.aclose()
+
+    outcome = Outcome("chat", model=target.model, complete=True)
+    if "json" in media_type.lower():
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, Mapping):
+            if isinstance(parsed.get("model"), str) and parsed["model"]:
+                outcome.model = parsed["model"]
+            usage = parsed.get("usage")
+            if isinstance(usage, Mapping):
+                outcome.usage = dict(usage)
+                outcome.tokens = _media_tokens(usage)
+    return MediaAnswer(outcome=outcome, content=raw, media_type=media_type)
+
+
+def _media_tokens(usage: Mapping[str, Any]) -> TokenCount | None:
+    """Count vendor-reported tokens for embeddings, image generation, or audio responses."""
+    try:
+        inp = usage.get("input_tokens")
+        if inp is None:
+            inp = usage.get("prompt_tokens")
+        out = usage.get("output_tokens")
+        if out is None:
+            out = usage.get("completion_tokens")
+        total = usage.get("total_tokens")
+        if inp is None and out is None and isinstance(total, int) and total > 0:
+            inp = total
+        if inp is None and out is None:
+            return None
+        count = TokenCount.of(input=max(0, int(inp or 0)), output=max(0, int(out or 0)))
+        return count if count.total > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
 async def send(
     client: httpx2.AsyncClient,
     target: Target,

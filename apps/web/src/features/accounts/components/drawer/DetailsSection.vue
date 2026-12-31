@@ -10,15 +10,20 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account } from '../../api'
 import { colorName, useAccountColors } from '../../colors'
+import { enumOptionsOf } from '../../signInForm'
 import { accountHint } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
+import { useVendors } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
+import EndpointSheet from './EndpointSheet.vue'
 
 /** 资料: how to recognise the account, and what people wrote about it. */
 const props = defineProps<{ account: Account; now: Date; editable: boolean }>()
 const actions = useAccountActions()
 const preferences = usePreferences()
 const hex = useAccountColors()
+const { providerById } = useVendors()
+const editingEndpoint = ref(false)
 
 /** Follows the slider; the server hears of it when a colour is chosen. */
 const color = ref(props.account.color)
@@ -30,9 +35,22 @@ async function setColor(next: string) {
   if (next !== props.account.color && !(await actions.change(props.account, { color: next }))) color.value = props.account.color
 }
 
-const plan = computed(() => {
-  const days = daysLeft(props.account.expires_on, props.now)
-  return [props.account.plan, days !== null && expiryText(days)].filter(Boolean).join(' · ')
+const SOON_DAYS = 7
+const expiryDays = computed(() => daysLeft(props.account.expires_on, props.now))
+const expiryLabel = computed(() => {
+  if (!props.account.expires_on) return t('accounts.drawer.noExpiry')
+  return expiryDays.value !== null ? `${props.account.expires_on} · ${expiryText(expiryDays.value)}` : props.account.expires_on
+})
+const protocolField = computed(() => {
+  const provider = providerById.value.get(props.account.provider)
+  return provider ? enumOptionsOf(provider).find((f) => f.key === 'speaks') : undefined
+})
+const protocolLabel = computed(() => {
+  const field = protocolField.value
+  if (!field) return ''
+  const raw = props.account.options?.speaks
+  const current = typeof raw === 'string' && field.values.includes(raw) ? raw : field.defaultValue
+  return t(`signIn.protocols.${current}`)
 })
 </script>
 
@@ -46,8 +64,25 @@ const plan = computed(() => {
       <KeyValue v-if="accountHint(account, true)" :name="t(account.email ? 'accounts.drawer.email' : 'accounts.drawer.key')">
         {{ accountHint(account, preferences.hideEmails) }}
       </KeyValue>
-      <KeyValue v-if="account.base_url" :name="t('accounts.drawer.address')">{{ account.base_url }}</KeyValue>
-      <KeyValue v-if="plan" :name="t('accounts.drawer.plan')">{{ plan }}</KeyValue>
+      <KeyValue v-if="account.kind === 'api' || account.base_url" :name="t('accounts.drawer.address')">
+        {{ account.base_url || t('accounts.drawer.officialAddress') }}
+        <template v-if="editable && account.kind === 'api'" #action>
+          <UiButton kind="link" @click="editingEndpoint = true">{{ t('common.change') }}</UiButton>
+        </template>
+      </KeyValue>
+      <KeyValue v-if="protocolField" :name="t('accounts.drawer.protocol')">
+        {{ protocolLabel }}
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setProtocol(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
+      <KeyValue v-if="actions.canApplyToCli(account)" :name="t('accounts.drawer.cliSwitch')">
+        {{ t('accounts.drawer.cliSwitchHint') }}
+        <template #action><UiButton kind="link" @click="actions.applyToCli(account)">{{ t('accounts.action.applyCli') }}</UiButton></template>
+      </KeyValue>
+      <KeyValue v-if="account.plan" :name="t('accounts.drawer.plan')">{{ account.plan }}</KeyValue>
+      <KeyValue v-if="editable || account.expires_on" :name="t('accounts.drawer.expiresOn')">
+        <span :class="{ 'tp-warn': (expiryDays ?? Infinity) <= SOON_DAYS }">{{ expiryLabel }}</span>
+        <template v-if="editable" #action><UiButton kind="link" @click="actions.setExpiry(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
       <KeyValue :name="t('accounts.drawer.tags')">
         {{ listText(account.tags) || t('common.none') }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setTags(account)">{{ t('common.change') }}</UiButton></template>
@@ -57,6 +92,7 @@ const plan = computed(() => {
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setNote(account)">{{ t('common.change') }}</UiButton></template>
       </KeyValue>
     </dl>
+    <EndpointSheet v-if="editable && account.kind === 'api'" v-model:open="editingEndpoint" :account="account" />
   </DrawerSection>
 </template>
 

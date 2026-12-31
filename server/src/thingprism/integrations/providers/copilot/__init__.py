@@ -19,7 +19,9 @@ from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, 
 from .conversations import CopilotConversations
 from .isolation import CopilotIsolation
 from .launch import CopilotLaunch
+from .quota import CopilotQuota
 from .toolkit import TOOLKIT
+from .usage import CopilotUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -31,13 +33,29 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.EXISTING,),
         order=50,
     ),
-    cli=CliProgram(command="copilot", folders=("~/.local/bin",)),
+    cli=CliProgram(
+        command="copilot",
+        folders=("~/.local/bin",),
+        install={
+            "macos": ("npm", "install", "-g", "@github/copilot"),
+            "linux": ("npm", "install", "-g", "@github/copilot"),
+            "windows": ("npm", "install", "-g", "@github/copilot"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "@github/copilot@latest"),
+            "linux": ("npm", "install", "-g", "@github/copilot@latest"),
+            "windows": ("npm", "install", "-g", "@github/copilot@latest"),
+        },
+        homepage="https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    ),
     isolation=CopilotIsolation(),
     tells_identity=False,
     # Look again now and then: https://github.com/github/copilot-cli/issues/5245
     keeps_to_proxy=False,
     launch=CopilotLaunch(),
     conversations=CopilotConversations(),
+    quota=CopilotQuota(),
+    usage=CopilotUsage(),
     hosts=("github.com", "api.github.com", "api.githubcopilot.com"),
     toolkit=TOOLKIT,
 )

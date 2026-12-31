@@ -47,7 +47,7 @@ async function send() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('notifications.forward.title')" :width="480">
+  <Sheet v-model:open="open" :title="t('notifications.forward.title')" :width="640">
     <form id="forward-form" novalidate @submit.prevent="send">
       <PillFilter v-model="place" :options="options" :label="t('notifications.forward.title')" />
       <TextField

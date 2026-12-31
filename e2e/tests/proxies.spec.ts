@@ -8,18 +8,18 @@ test('a proxy: where it leads, who uses it, and nothing goes around it', async (
   await open(page, owner, 'proxies')
 
   await test.step('added with one line, its exit is found', async () => {
-    await page.getByRole('button', { name: '添加代理' }).click()
+    await page.locator('.page-head').getByRole('button', { name: '添加代理' }).click()
     await dialog(page).getByLabel('地址').fill(proxy.address)
     await dialog(page).getByLabel('名字').fill('洛杉矶一号')
     await dialog(page).getByRole('button', { name: '检测并添加' }).click()
-    const row = page.getByRole('row').filter({ hasText: '洛杉矶一号' })
+    const row = page.getByTestId('proxy-item').filter({ hasText: '洛杉矶一号' })
     await expect(row).toContainText('洛杉矶', { timeout: 20_000 })
     await expect(page.locator('body')).not.toContainText(proxy.password)
   })
 
   await test.step('given to the account, its requests come from there', async () => {
     await page.keyboard.press('Escape')
-    await page.getByRole('row').filter({ hasText: '洛杉矶一号' }).getByRole('button', { name: '分配给账号' }).click()
+    await page.getByTestId('proxy-item').filter({ hasText: '洛杉矶一号' }).getByRole('button', { name: '分配给账号' }).click()
     await dialog(page).getByRole('checkbox').check()
     await dialog(page).getByRole('button', { name: '保存' }).click()
     await expect(dialog(page)).toHaveCount(0)
@@ -41,14 +41,14 @@ test('a proxy: where it leads, who uses it, and nothing goes around it', async (
     expect(refused.ok()).toBe(false)
     expect(standIns.ai.chats(key)).toHaveLength(1)
     // One failure is a hiccup, three in a row mean that it is down.
-    const row = page.getByRole('row').filter({ hasText: '洛杉矶一号' })
+    const row = page.getByTestId('proxy-item').filter({ hasText: '洛杉矶一号' })
     for (const failed of [1, 2, 3]) {
       await row.getByRole('button', { name: '检测', exact: true }).click()
       await expect(row.getByRole('img', { name: new RegExp(`次检测，${failed} 次没连上`) })).toBeVisible({ timeout: 20_000 })
     }
     await expect(row).toContainText('连不上')
     await open(page, owner, 'accounts')
-    await expect(page.getByTestId('account-row')).toContainText('代理连不上')
+    await expect(page.getByTestId('account-item')).toContainText('代理连不上')
   })
   await app.dispose()
 })
@@ -57,7 +57,7 @@ test('an exit in another country waits for a yes', async ({ page, owner, standIn
   const proxy = newProxyUser(standIns.proxy, EXITS.losAngeles)
   await owner.api.post(`/workspaces/${owner.workspace}/proxies`, { name: '会搬家的', address: proxy.address })
   await open(page, owner, 'proxies')
-  const row = page.getByRole('row').filter({ hasText: '会搬家的' })
+  const row = page.getByTestId('proxy-item').filter({ hasText: '会搬家的' })
   await expect(row).toContainText('洛杉矶', { timeout: 20_000 })
 
   standIns.proxy.moveTo(proxy.user, EXITS.tokyo)
@@ -71,11 +71,11 @@ test('an exit in another country waits for a yes', async ({ page, owner, standIn
 test('a wrong password is said as such', async ({ page, owner, standIns }) => {
   const proxy = newProxyUser(standIns.proxy, EXITS.tokyo)
   await open(page, owner, 'proxies')
-  await page.getByRole('button', { name: '添加代理' }).click()
+  await page.locator('.page-head').getByRole('button', { name: '添加代理' }).click()
   await dialog(page).getByLabel('地址').fill(proxy.address.replace(proxy.password, 'wrong'))
   await dialog(page).getByLabel('名字').fill('密码错了')
   await dialog(page).getByRole('button', { name: '检测并添加' }).click()
-  await expect(page.getByRole('row').filter({ hasText: '密码错了' })).toContainText('连不上', { timeout: 20_000 })
+  await expect(page.getByTestId('proxy-item').filter({ hasText: '密码错了' })).toContainText('连不上', { timeout: 20_000 })
   // Its details open by themselves after it was added.
   await expect(page.getByText('代理不接受这个用户名和密码').first()).toBeVisible()
 })

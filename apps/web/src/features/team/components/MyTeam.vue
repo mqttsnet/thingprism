@@ -14,7 +14,7 @@ import EmptyState from '@/shared/ui/EmptyState.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useMyTeam, type MyShare } from '../api'
+import { useMyTeam, useTeamGroups, type MyShare } from '../api'
 import { limitText, shareIcon, shareKey, shareName } from '../texts'
 import { useTeamActions } from '../useTeamActions'
 import WhoSeesWhat from './WhoSeesWhat.vue'
@@ -22,6 +22,7 @@ import WhoSeesWhat from './WhoSeesWhat.vue'
 /** What a member sees of the team: what they were given, how much of it they used, and the way out. */
 defineProps<{ team: string; /** Shown to an administrator, who only wants to see it: nothing is done from here. */ preview?: boolean }>()
 const mine = useMyTeam()
+const groups = useTeamGroups()
 const actions = useTeamActions()
 const signIn = useSignInFlow()
 const { providerIcon } = useVendors()
@@ -63,6 +64,20 @@ function useSeat(share: MyShare) {
         <UiButton v-if="waits(share)" kind="primary" :disabled="preview" @click="useSeat(share)">{{ t('team.mine.signIn') }}</UiButton>
         <UiButton v-else @click="show(share)">{{ t('team.mine.show') }}</UiButton>
       </SettingRow>
+      <template v-if="groups.data.value?.length">
+        <h2 class="tp-heading">{{ t('team.mine.groups') }}</h2>
+        <SettingRow
+          v-for="group in groups.data.value"
+          :key="group.id"
+          icon="team"
+          :title="group.name"
+          :description="
+            group.monthly_tokens === null
+              ? t('team.mine.groupUsed', { used: formatTokens(group.used_tokens) })
+              : t('team.mine.groupBudget', { used: formatTokens(group.used_tokens), limit: limitText(group.monthly_tokens) })
+          "
+        />
+      </template>
       <WhoSeesWhat />
       <UiButton v-if="!preview" kind="link" class="leave" @click="actions.leave(team)">{{ t('team.leave.action') }}</UiButton>
     </div>

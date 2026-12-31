@@ -29,6 +29,7 @@ from . import catalog
 from .callers import Caller, Refused
 from .catalog import Offer
 from .reasons import reason
+from .running import REQUESTS
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +172,7 @@ def _first(
 def _choose(session: Session, caller: Caller, wanted: Wanted, offers: list[Offer], now: datetime) -> Found:
     by_id = {offer.account_id: offer for offer in offers}
     if caller.pool_id is not None:
+        busy = REQUESTS.busy_accounts(caller.workspace_id, session=session)
         choice = pools.pick(
             session,
             caller.workspace_id,
@@ -179,11 +181,15 @@ def _choose(session: Session, caller: Caller, wanted: Wanted, offers: list[Offer
             model=wanted.model,
             conversation=wanted.conversation,
             only=set(by_id),
+            busy=busy,
         )
         if choice.account_id is not None:
             return by_id[choice.account_id], None, None
         back = choice.earliest_return_at
-        return None, choice.reason, _seconds(back, now)
+        wait = _seconds(back, now)
+        if wait is None and any(busy.get(aid, 0) > 0 for aid in by_id):
+            wait = 2
+        return None, choice.reason, wait
     rows = [row for row in accounts.api_accounts(session, caller.workspace_id) if row.id in by_id]
     states = accounts.states(session, rows, now, scope=wanted.model)
     why: Reason | None = None
@@ -225,3 +231,15 @@ def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account
     offer = Offer(account_id, "", "", listed=False)
     nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
     return _route(session, box, nobody, Wanted("", "", ""), offer)
+
+
+def route_for_account(
+    session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID, model: str
+) -> Route:
+    """Build a direct route for a specific API key account and model, used by live connectivity probes."""
+    offers = catalog.offers(session, workspace_id)
+    offer = next((o for o in offers if o.account_id == account_id), None)
+    if offer is None:
+        offer = Offer(account_id, "", "", listed=False)
+    nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
+    return _route(session, box, nobody, Wanted(model, model, ""), offer)

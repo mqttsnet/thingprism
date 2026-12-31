@@ -1,6 +1,7 @@
 """Codex by OpenAI: the command line tool and the desktop app."""
 
 from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Movable, Provider, ProviderKind, Use
+from .config_switch import API_SWITCH
 from .conversations import CodexConversations
 from .isolation import CodexIsolation
 from .launch import CodexLaunch
@@ -26,7 +27,22 @@ PROVIDER = Provider(
         ),
         order=10,
     ),
-    cli=CliProgram(command="codex", says="codex"),
+    cli=CliProgram(
+        command="codex",
+        says="codex",
+        install={
+            "macos": ("npm", "install", "-g", "@openai/codex"),
+            "linux": ("npm", "install", "-g", "@openai/codex"),
+            "windows": ("npm", "install", "-g", "@openai/codex"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "@openai/codex@latest"),
+            "linux": ("npm", "install", "-g", "@openai/codex@latest"),
+            "windows": ("npm", "install", "-g", "@openai/codex@latest"),
+        },
+        homepage="https://github.com/openai/codex",
+        api_switch=API_SWITCH,
+    ),
     desktop=DesktopProgram(
         macos=("Codex.app",),
         windows=("Codex\\Codex.exe",),

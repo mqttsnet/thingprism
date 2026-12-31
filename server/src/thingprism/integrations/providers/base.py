@@ -33,6 +33,7 @@ from thingprism.core.schemas import Reason, TokenCount
 from .vendors import vendor
 
 if TYPE_CHECKING:
+    from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
     from thingprism.integrations.llm.upstream import Upstream
     from thingprism.integrations.toolkit.base import ToolFiles
 
@@ -101,6 +102,16 @@ class ProviderOut(BaseModel):
     ``move``, ``mcp``, ``rules``, ``models``, ``proxy`` (an account with a proxy can use it)."""
     panels: list[str] = Field(default_factory=list)
     options_schema: dict[str, Any] | None = None
+    cli_install: dict[str, str] = Field(default_factory=dict)
+    """System -> displayable official install command for this CLI."""
+    cli_upgrade: dict[str, str] = Field(default_factory=dict)
+    """System -> displayable official upgrade command for this CLI."""
+    homepage: str = ""
+    """Official docs or download page for installing this CLI."""
+    cli_switch_protocols: list[str] = Field(default_factory=list)
+    """Gateway protocols this CLI accepts directly via one-click account switch."""
+    gateway_protocols: list[str] = Field(default_factory=list)
+    """Gateway protocols this API vendor speaks (empty for non-API providers)."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -140,6 +151,29 @@ class Machine:
     """Where desktop apps are installed (``/Applications``, ``%LOCALAPPDATA%\\Programs`` …)."""
 
 
+class CliActiveConfig(BaseModel):
+    """Non-secret summary of what a local CLI's configuration currently points to."""
+
+    base_url: str | None = None
+    model: str | None = None
+    managed: bool = False
+    config_path: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CliApiSwitch:
+    """Writes an API gateway account directly into this CLI's own config file (with backup)."""
+
+    protocols: tuple[GatewayProtocol, ...]
+    """Gateway protocols this CLI speaks natively, preferred first."""
+    apply: Callable[[Machine, GatewayProtocol, str, str, str | None, Path], Path]
+    """(machine, protocol, base_url, api_key, model, backups) -> primary config file written."""
+    inspect: Callable[[Machine], CliActiveConfig | None] | None = None
+    """Reads non-secret active endpoint/model info from the CLI's config (never returns keys)."""
+    revert: Callable[[Machine, Path], Path | None] | None = None
+    """Removes only ThingPrism-managed gateway entries (with backup) to restore default CLI sign-in."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CliProgram:
     """An official command line program and where it hides when it is not on the path."""
@@ -150,6 +184,14 @@ class CliProgram:
     version_args: tuple[str, ...] = ("--version",)
     says: str = ""
     """A word its version output contains, to tell it from another program of the same name."""
+    install: Mapping[System, tuple[str, ...]] = field(default_factory=dict)
+    """Fixed official argv per OS to install this CLI. Never executed through a shell."""
+    upgrade: Mapping[System, tuple[str, ...]] = field(default_factory=dict)
+    """Fixed official argv per OS to upgrade this CLI."""
+    homepage: str = ""
+    """Official installation or documentation link."""
+    api_switch: CliApiSwitch | None = None
+    """Optional one-click writer for switching this CLI onto an API key / custom gateway account."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -711,6 +753,13 @@ class Provider:
             supports=list(self.supports),
             panels=list(self.panels),
             options_schema=self.options_model.model_json_schema() if self.options_model else None,
+            cli_install={sys: " ".join(argv) for sys, argv in self.cli.install.items()} if self.cli else {},
+            cli_upgrade={sys: " ".join(argv) for sys, argv in self.cli.upgrade.items()} if self.cli else {},
+            homepage=self.cli.homepage if self.cli else "",
+            cli_switch_protocols=list(self.cli.api_switch.protocols)
+            if self.cli and self.cli.api_switch
+            else [],
+            gateway_protocols=list(self.gateway.addresses) if self.gateway else [],
         )
 
     def action(self, name: str) -> Action | None:

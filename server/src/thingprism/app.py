@@ -16,12 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism import __version__, backup
-from thingprism.core import health, logbuffer
+from thingprism.core import health, live, logbuffer
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
-from thingprism.core.ratelimit import RateLimit
+from thingprism.core.lease import Leadership
+from thingprism.core.ratelimit import SharedRateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
 from thingprism.core.shell import EntryCodes
 from thingprism.housekeeping import Housekeeper
@@ -48,6 +49,7 @@ from thingprism.modules.forwarding import api as forwarding_api
 from thingprism.modules.forwarding.worker import Forwarder
 from thingprism.modules.gateway import api as gateway_api
 from thingprism.modules.gateway.listener import GatewayListener
+from thingprism.modules.gateway.running import REQUESTS, InFlightRelay
 from thingprism.modules.gateway.serving import Gateway
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.identity import api as identity_api
@@ -117,35 +119,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rule=lambda: app.state.outbound.addresses,
         )
         app.state.mailer = mailer
-        workers: list[Worker] = [
+        local_workers: list[Worker] = [
             # The log comes first and goes last: it hears about all the others.
             app.state.log_keeper,
-            mailer,
-            Forwarder(session_factory, box, lambda: app.state.outbound),
-            UpdateChecker(session_factory, app.state.update_context),
-            app.state.proxy_monitor,
-            AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
-            InstanceKeeper(session_factory, box=box),
-            Housekeeper(session_factory),
-            DailyBackup(session_factory, settings, engine),
-            app.state.gateway_models,
             app.state.gateway_listener,
-            SkillUpdates(
-                session_factory, enabled=settings.update_check, transport=app.state.outbound.transport
-            ),
         ]
-        if settings.embedded_runner:
-            workers.append(EmbeddedRunners(session_factory, settings=settings))
+        if not settings.is_sqlite:
+            REQUESTS.configure(session_factory, shared=True)
+            local_workers.append(live.LiveRelay(session_factory, live.channel))
+            local_workers.append(InFlightRelay(REQUESTS))
+        else:
+            REQUESTS.configure(None, shared=False)
         if app.state.workers is not None:
-            workers.append(app.state.workers)
-        with session_factory.begin() as session:
-            webviews.after_a_start(session)
-        for worker in workers:
+            local_workers.append(app.state.workers)
+
+        def start_scheduled() -> Callable[[], None]:
+            scheduled: list[Worker] = [
+                mailer,
+                Forwarder(session_factory, box, lambda: app.state.outbound),
+                UpdateChecker(session_factory, app.state.update_context),
+                app.state.proxy_monitor,
+                AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
+                InstanceKeeper(session_factory, box=box),
+                Housekeeper(session_factory),
+                DailyBackup(session_factory, settings, engine),
+                app.state.gateway_models,
+                SkillUpdates(
+                    session_factory, enabled=settings.update_check, transport=app.state.outbound.transport
+                ),
+            ]
+            if settings.embedded_runner:
+                scheduled.append(EmbeddedRunners(session_factory, settings=settings))
+            with session_factory.begin() as session:
+                webviews.after_a_start(session)
+            for worker in scheduled:
+                worker.start()
+
+            def stop_scheduled() -> None:
+                for worker in reversed(scheduled):
+                    worker.stop()
+
+            return stop_scheduled
+
+        leadership = Leadership(
+            session_factory,
+            start_scheduled,
+            shared=not settings.is_sqlite,
+            ttl=settings.scheduler_lease_seconds,
+        )
+        for worker in local_workers:
             worker.start()
+        leadership.start()
         try:
             yield
         finally:
-            for worker in reversed(workers):
+            leadership.stop()
+            for worker in reversed(local_workers):
                 worker.stop()
             page_exits.close_all()
             await app.state.gateway.close()
@@ -173,7 +202,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The other servers this computer works for. A server in a container is nobody's computer.
     here = settings.embedded_runner and settings.deployment != "docker"
     app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
-    app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
+    shared_limits = not settings.is_sqlite
+    app.state.join_limit = SharedRateLimit(
+        10, 600, bucket="join", factory=session_factory, shared=shared_limits
+    )  # per address: wrong codes for connecting a computer
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
@@ -198,9 +230,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ``app.state.mailer`` sends invitations and notifications through each workspace's own server.
     app.state.system_mailer = _system_mailer(settings)
     # Per user: messages to a place notifications are forwarded to, sent to try it.
-    app.state.forward_limit = RateLimit(20, 3600)
+    app.state.forward_limit = SharedRateLimit(
+        20, 3600, bucket="forward", factory=session_factory, shared=shared_limits
+    )
     # Per client address: sign-ups and emailed codes (each code request also counts per address).
-    app.state.signup_limits = {"register": RateLimit(10, 3600), "code": RateLimit(20, 3600)}
+    app.state.signup_limits = {
+        "register": SharedRateLimit(
+            10, 3600, bucket="signup_register", factory=session_factory, shared=shared_limits
+        ),
+        "code": SharedRateLimit(
+            20, 3600, bucket="signup_code", factory=session_factory, shared=shared_limits
+        ),
+    }
     _log_sign_in_providers(settings, app.state.oauth_clients)
 
     install_error_handlers(app)

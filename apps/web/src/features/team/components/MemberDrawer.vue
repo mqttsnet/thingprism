@@ -18,7 +18,7 @@ import SettingRow from '@/shared/ui/SettingRow.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useShares, useTeamMembers, useTeamUsage, type MemberRole, type SharedThing, type TeamMember } from '../api'
+import { useCustomRoles, useShares, useTeamMembers, useTeamUsage, type MemberRole, type SharedThing, type TeamMember } from '../api'
 import { limitText, shareIcon, shareKey, shareName, workedText } from '../texts'
 import { useTeamActions } from '../useTeamActions'
 
@@ -31,6 +31,7 @@ const emailText = useEmailText()
 const { role } = useWorkspace()
 const members = useTeamMembers()
 const shares = useShares()
+const customRoles = useCustomRoles()
 const usage = useTeamUsage(ref<Days>(30), ref('member' as const))
 const actions = useTeamActions()
 const { providerIcon } = useVendors()
@@ -48,6 +49,15 @@ const manageable = computed(
 )
 const rows = computed(() => usage.data.value?.groups.find((g) => g.id === member.value?.user_id)?.rows ?? [])
 const has = (thing: SharedThing) => !!member.value?.shares.some((s) => shareKey(s) === shareKey(thing))
+const roleDescription = computed(() => {
+  const currentMember = member.value
+  if (!currentMember) return ''
+  if (currentMember.custom_role_id) {
+    const found = customRoles.data.value?.find((r) => r.id === currentMember.custom_role_id)
+    if (found?.description) return found.description
+  }
+  return t(`team.roleHint.${currentMember.role}`)
+})
 const limitHint = computed(() =>
   member.value
     ? [t(member.value.own_limit ? 'team.limit.own' : 'team.limit.asTeam'), t('team.limit.used', { tokens: formatTokens(member.value.tokens) })].join(' · ')
@@ -61,8 +71,18 @@ const limitHint = computed(() =>
     <template #subtitle>{{ emailText(member?.email) }}</template>
     <template v-if="member">
       <DrawerSection :title="t('team.role')">
-        <SettingRow :title="t(`roles.${member.role}`)" :description="t(`team.roleHint.${member.role}`)" dense>
-          <UiButton v-if="manageable" kind="link" @click="actions.changeRole(member, roles)">{{ t('common.change') }}</UiButton>
+        <SettingRow
+          :title="member.custom_role_name || t(`roles.${member.role}`)"
+          :description="roleDescription"
+          dense
+        >
+          <UiButton
+            v-if="manageable"
+            kind="link"
+            @click="actions.changeRole(member, roles, isOwner ? (customRoles.data.value ?? []) : [])"
+          >
+            {{ t('common.change') }}
+          </UiButton>
         </SettingRow>
       </DrawerSection>
 

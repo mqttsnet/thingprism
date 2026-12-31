@@ -1,5 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
+
 import { useAccounts, type Account } from './api'
 import { nextColor } from './colors'
 import { useSignInFlow } from './signInFlow'
@@ -16,10 +18,13 @@ export type SignInStep = 'vendor' | 'form' | 'wait' | 'link' | 'code' | 'failed'
 export function useSignInSteps() {
   const flow = useSignInFlow()
   const accounts = useAccounts()
+  const preferences = usePreferences()
   const { vendors, vendorById, providerById } = useVendors()
 
+  const remembered = () => ({ place: preferences.signInPlace, browser: preferences.signInBrowser })
+
   const vendor = shallowRef<VendorInfo>()
-  const form = ref<SignInForm>(emptyForm())
+  const form = ref<SignInForm>(emptyForm(undefined, undefined, remembered()))
   const keyVendor = ref('')
   /** The seat this sign-in is for. */
   const seatId = ref<string>()
@@ -44,7 +49,7 @@ export function useSignInSteps() {
 
   function chooseVendor(next: VendorInfo) {
     vendor.value = next
-    form.value = emptyForm(next, flow.request?.kind === 'add' ? flow.request.use : undefined)
+    form.value = emptyForm(next, flow.request?.kind === 'add' ? flow.request.use : undefined, remembered())
     queue.value = signInOrder(form.value.uses)
   }
 
@@ -52,7 +57,7 @@ export function useSignInSteps() {
   function chooseKey() {
     keyVendor.value ||= keyVendors.value[0]?.value ?? ''
     vendor.value = vendorById.value.get(keyVendor.value)
-    form.value = emptyForm()
+    form.value = emptyForm(undefined, undefined, remembered())
     queue.value = ['gateway']
   }
 
@@ -60,7 +65,7 @@ export function useSignInSteps() {
     () => flow.request,
     (request) => {
       run.stop()
-      form.value = emptyForm()
+      form.value = emptyForm(undefined, undefined, remembered())
       vendor.value = undefined
       queue.value = []
       madeId.value = null
@@ -91,7 +96,11 @@ export function useSignInSteps() {
     },
   )
   watch(keyVendor, (id) => {
-    if (use.value === 'gateway' && !existing.value) vendor.value = vendorById.value.get(id)
+    if (use.value === 'gateway' && !existing.value) {
+      vendor.value = vendorById.value.get(id)
+      form.value.baseUrl = ''
+      form.value.options = {}
+    }
   })
 
   const step = computed<SignInStep>(() => {
@@ -144,6 +153,32 @@ export function useSignInSteps() {
     if (!choice.value) start()
   }
 
+  /** Keep the same vendor, proxy and pool to add another account back-to-back without reopening the sheet. */
+  function addAnother() {
+    const keep = {
+      uses: { ...form.value.uses },
+      proxyId: form.value.proxyId,
+      poolId: form.value.poolId,
+      deviceId: form.value.deviceId,
+      baseUrl: form.value.baseUrl,
+      options: { ...form.value.options },
+      wasGateway: use.value === 'gateway' || (vendor.value?.gateway && !vendor.value.work && !vendor.value.chat),
+    }
+    run.stop()
+    madeId.value = null
+    renewing.value = false
+    form.value = {
+      ...emptyForm(vendor.value, undefined, remembered()),
+      uses: keep.uses,
+      proxyId: keep.proxyId,
+      poolId: keep.poolId,
+      deviceId: keep.deviceId,
+      baseUrl: keep.baseUrl,
+      options: keep.options,
+    }
+    queue.value = keep.wasGateway ? ['gateway'] : signInOrder(form.value.uses)
+  }
+
   return {
     step,
     vendor,
@@ -165,5 +200,6 @@ export function useSignInSteps() {
     start,
     next,
     byLink,
+    addAnother,
   }
 }

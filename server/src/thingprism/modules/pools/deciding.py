@@ -86,6 +86,7 @@ def members_of(
     now: datetime,
     *,
     model: str = "",
+    busy: Mapping[uuid.UUID, int] | None = None,
 ) -> list[Member]:
     """The pool's accounts as the policy sees them. ``states``: from ``states_of``, for the same ``model``."""
     rules = rules_of(pool)
@@ -94,12 +95,16 @@ def members_of(
         state = states.get(row.account_id)
         if state is None:
             continue
+        in_flight = busy.get(row.account_id, 0) if busy else 0
         member = Member(
             account_id=row.account_id,
             position=row.position,
             backup=row.backup,
             paused=row.paused,
             limit_five_hour=row.limit_five_hour,
+            weight=max(1, row.weight),
+            max_concurrency=row.max_concurrency,
+            pick_count=row.pick_count,
             disabled=state.row.paused,
             blocked=state.blocked,
             resting_until=state.resting_until,
@@ -109,7 +114,7 @@ def members_of(
                 if w.scope in ("", model) and not _is_balance(w)
             ),
             fresh=state.fresh,
-            in_use=sum(1 for a in active if a.account_id == row.account_id),
+            in_use=sum(1 for a in active if a.account_id == row.account_id) + in_flight,
             last_used_at=state.row.last_used_at,
             last_picked_at=row.last_picked_at,
             left_at=row.left_at,
@@ -130,19 +135,20 @@ def pick(
     conversation: str = "",
     exclude: Collection[uuid.UUID] = frozenset(),
     only: Collection[uuid.UUID] | None = None,
+    busy: Mapping[uuid.UUID, int] | None = None,
 ) -> Choice:
     """The account to use now, and why; or why there is none, and when one comes back.
 
     ``model``: rests that are about this model only count too. ``conversation``: the same one keeps its
-    account while that works. ``exclude``: accounts this request has already tried. ``only``: accounts
-    that have what is asked for."""
+    account while that works, spilling over automatically when full or resting. ``exclude``: accounts this
+    request has already tried. ``only``: accounts that have what is asked for. ``busy``: in-flight counts."""
     pool = get(session, workspace_id, pool_id)
     rows = member_rows(session, [pool.id])[pool.id]
     active = windows().active(session, workspace_id)
     states = states_of(session, workspace_id, rows, now, model=model)
     members = [
         m
-        for m in members_of(pool, rows, states, active, now, model=model)
+        for m in members_of(pool, rows, states, active, now, model=model, busy=busy)
         if m.account_id not in exclude and (only is None or m.account_id in only)
     ]
     key = (pool.id, hashlib.sha256(conversation.encode()).hexdigest())
@@ -153,6 +159,7 @@ def pick(
     for row in rows:
         if row.account_id == choice.account_id:
             row.last_picked_at = now
+            row.pick_count += 1
     if conversation and pool.sticky:
         if binding is None:
             binding = ConversationBinding(

@@ -5,7 +5,6 @@ import secrets
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from fastapi import Request
 from sqlalchemy import Select, delete, select
@@ -27,6 +26,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from .callers import Caller, Refused
 from .models import GatewayApp, GatewaySettings
+from .origin import classify_origin, docker_host
 from .reasons import reason
 from .running import REQUESTS
 from .schemas import GatewayAppCreated, GatewayAppIn, GatewayAppOut, GatewayAppUpdate, GatewayScope
@@ -62,10 +62,15 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
     check_place(session, row.workspace_id, client_ip)
+    if not row.enabled:
+        raise Refused(reason("gateway_app_paused"), 403)
+    if row.expires_at is not None and row.expires_at <= utcnow():
+        raise Refused(reason("gateway_key_expired"), 401)
     if row.created_by is not None and not identity.is_active(session, row.created_by):
         raise Refused(reason("gateway_person_disabled"), 403)
     if pool_gone(row):
         raise Refused(reason("gateway_pool_gone"), 403)
+    origin_ip, origin_scope = classify_origin(client_ip)
     return Caller(
         app_id=row.id,
         workspace_id=row.workspace_id,
@@ -76,6 +81,9 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         mcp=row.mcp,
         user_id=row.created_by,
         by_admin=_is_admin(session, row.workspace_id, row.created_by),
+        rpm_limit=row.rpm_limit,
+        client_ip=origin_ip,
+        client_scope=origin_scope,
     )
 
 
@@ -109,21 +117,7 @@ def _from_inside(scope: str, client_ip: str | None) -> bool:
     except ValueError:
         # In-process clients have no address; a real connection always has one.
         return ip in ("", "testclient")
-    return loopback or ip == _docker_host() or (scope == "lan" and is_local(ip))
-
-
-def _docker_host() -> str | None:
-    """Inside a container, connections from the computer itself come from the network's gateway."""
-    if not Path("/.dockerenv").exists():
-        return None
-    try:
-        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
-            fields = line.split()
-            if fields[1] == "00000000":
-                return str(ipaddress.ip_address(int.from_bytes(bytes.fromhex(fields[2])[::-1], "big")))
-    except (OSError, ValueError, IndexError):
-        pass
-    return None
+    return loopback or ip == docker_host() or (scope == "lan" and is_local(ip))
 
 
 def _may_use(session: Session, caller: Caller, user_id: uuid.UUID) -> bool:
@@ -140,12 +134,18 @@ def check_still_welcome(session: Session, caller: Caller, now: datetime) -> None
     row = session.get(GatewayApp, caller.app_id)
     if row is None or row.revoked_at is not None:
         raise Refused(reason("gateway_key_wrong"), 401)
+    if not row.enabled:
+        raise Refused(reason("gateway_app_paused"), 403)
+    if row.expires_at is not None and row.expires_at <= now:
+        raise Refused(reason("gateway_key_expired"), 401)
     if caller.user_id is not None:
         if not _may_use(session, caller, caller.user_id):
             raise Refused(reason("gateway_pool_taken"), 403)
         why = usage.limit_reached(session, caller.workspace_id, caller.user_id, now)
         if why is not None:
             raise Refused(why, 429)
+    if row.daily_token_limit is not None and used_today(row, now) >= row.daily_token_limit:
+        raise Refused(reason("gateway_daily_limit_reached", limit=row.daily_token_limit), 429)
     if row.monthly_token_limit is None:
         return
     if used_this_month(row, now) >= row.monthly_token_limit:
@@ -156,8 +156,16 @@ def month(now: datetime) -> str:
     return now.strftime("%Y-%m")
 
 
+def day(now: datetime) -> str:
+    return now.strftime("%Y-%m-%d")
+
+
 def used_this_month(row: GatewayApp, now: datetime) -> int:
     return row.used_tokens if row.used_month == month(now) else 0
+
+
+def used_today(row: GatewayApp, now: datetime) -> int:
+    return row.used_tokens_today if row.used_day == day(now) else 0
 
 
 def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> None:
@@ -168,6 +176,8 @@ def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> No
     if row is not None:
         row.used_tokens = used_this_month(row, now) + tokens
         row.used_month = month(now)
+        row.used_tokens_today = used_today(row, now) + tokens
+        row.used_day = day(now)
         row.last_used_at = now
 
 
@@ -199,6 +209,7 @@ def list_apps(session: Session, ctx: WorkspaceContext) -> list[GatewayAppOut]:
 
 
 def out(row: GatewayApp) -> GatewayAppOut:
+    now = utcnow()
     return GatewayAppOut(
         id=row.id,
         name=row.name,
@@ -206,8 +217,14 @@ def out(row: GatewayApp) -> GatewayAppOut:
         key_hint=row.key_hint,
         pool_id=row.pool_id,
         pool_gone=pool_gone(row),
+        enabled=row.enabled,
+        rpm_limit=row.rpm_limit,
+        daily_token_limit=row.daily_token_limit,
+        used_tokens_today=used_today(row, now),
         monthly_token_limit=row.monthly_token_limit,
-        used_tokens=used_this_month(row, utcnow()),
+        used_tokens=used_this_month(row, now),
+        expires_at=row.expires_at,
+        expired=row.expires_at is not None and row.expires_at <= now,
         models=row.models,
         mcp=row.mcp,
         last_used_at=row.last_used_at,
@@ -237,15 +254,21 @@ def update(
     session: Session, ctx: WorkspaceContext, app_id: uuid.UUID, data: GatewayAppUpdate
 ) -> GatewayAppOut:
     row = get(session, ctx, app_id)
+    was_enabled = row.enabled
     sent = data.model_dump(exclude_unset=True)
     if "pool_id" in sent:
         _check_pool(session, ctx, data.pool_id)
         row.every_key = data.pool_id is None
+    nullable = ("pool_id", "rpm_limit", "daily_token_limit", "monthly_token_limit", "expires_at", "models")
     for name, value in _values(sent).items():
-        if value is not None or name in ("pool_id", "monthly_token_limit", "models"):
+        if value is not None or name in nullable:
             setattr(row, name, value)
     _audit(session, ctx, "gateway.app_updated", row, fields=sorted(sent))
     session.flush()
+    if was_enabled and not row.enabled:
+        REQUESTS.stop_after_commit(
+            session, lambda c: c.app_id == app_id, reason("gateway_app_paused"), app_id=app_id
+        )
     return out(row)
 
 
@@ -285,7 +308,9 @@ def revoke(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> None:
         row.revoked_at = utcnow()
         _audit(session, ctx, "gateway.app_deleted", row)
         session.flush()
-        REQUESTS.stop_after_commit(session, lambda c: c.app_id == app_id, reason("gateway_stopped"))
+        REQUESTS.stop_after_commit(
+            session, lambda c: c.app_id == app_id, reason("gateway_stopped"), app_id=app_id
+        )
         TELLING.forget(row.id)
         gone = ActivitySource(
             id=row.id,
@@ -322,6 +347,8 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
         session,
         lambda c: (c.workspace_id, c.user_id) == (workspace_id, user_id),
         reason("gateway_member_removed"),
+        user_id=user_id,
+        workspace_id=workspace_id,
     )
 
 
@@ -329,7 +356,9 @@ def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) 
 def _person_disabled(session: Session, user_id: uuid.UUID) -> None:
     """Their applications are refused from now on (``authenticate``) and are as before when the person is
     let in again. What is being answered at this moment ends."""
-    REQUESTS.stop_after_commit(session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"))
+    REQUESTS.stop_after_commit(
+        session, lambda c: c.user_id == user_id, reason("gateway_person_disabled"), user_id=user_id
+    )
 
 
 def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayAppOut:

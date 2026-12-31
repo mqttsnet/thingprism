@@ -297,6 +297,9 @@ def failed(
         return None
     if result.until is None or result.reason is None:
         return None
+    # Never shorten an active longer cooldown when a concurrent request fails with a shorter retry window.
+    if row.until is not None and row.until > result.until:
+        return row.until
     if row.until is None or row.until <= now:
         event(
             "account.resting",
@@ -310,6 +313,56 @@ def failed(
         )
     row.until, row.reason = result.until, result.reason
     return result.until
+
+
+def wake(session: Session, account_id: uuid.UUID, *, model: str | None = None) -> bool:
+    """Clear active cooldown(s) immediately so the account (or one of its models) can be used again."""
+    query = select(Cooldown).where(Cooldown.account_id == account_id)
+    if model is not None:
+        query = query.where(Cooldown.scope == model)
+    rows = list(session.scalars(query))
+    for row in rows:
+        session.delete(row)
+    if rows:
+        session.flush()
+    return bool(rows)
+
+
+def probeable_api_cooldowns(
+    session: Session,
+    workspace_id: uuid.UUID,
+    now: datetime,
+    *,
+    min_remaining: timedelta = timedelta(minutes=5),
+    min_age: timedelta = timedelta(minutes=5),
+    limit: int = 10,
+) -> list[tuple[uuid.UUID, str]]:
+    """API-key cooldowns that still have a long wait left and rested long enough to probe safely."""
+    rows = session.execute(
+        select(Cooldown.account_id, Cooldown.scope)
+        .join(Account, Account.id == Cooldown.account_id)
+        .where(
+            Cooldown.workspace_id == workspace_id,
+            Account.kind == "api",
+            Account.draft.is_(False),
+            Account.paused.is_(False),
+            Account.status != AccountStatus.NEEDS_LOGIN.value,
+            Cooldown.until.is_not(None),
+            Cooldown.until > now + min_remaining,
+            Cooldown.updated_at <= now - min_age,
+        )
+        .order_by(Cooldown.updated_at.asc())
+        .limit(limit)
+    ).all()
+    return [(account_id, scope) for account_id, scope in rows]
+
+
+def touch_cooldown_probe(session: Session, account_id: uuid.UUID, scope: str, now: datetime) -> None:
+    """Record a failed recovery probe without shortening or extending the active cooldown deadline."""
+    row = session.get(Cooldown, (account_id, scope))
+    if row is not None:
+        row.updated_at = now
+        session.flush()
 
 
 def succeeded(session: Session, account_id: uuid.UUID, scope: str) -> None:

@@ -7,7 +7,7 @@ import type { Strategy } from '../api'
 /** 怎么选账号: which member is used next. */
 defineProps<{ disabled?: boolean }>()
 const model = defineModel<Strategy>({ required: true })
-const ICONS: Record<Strategy, string> = { most: 'most', reset: 'clock', order: 'order', turn: 'turn' }
+const ICONS: Record<Strategy, string> = { most: 'most', reset: 'clock', order: 'order', turn: 'turn', weighted: 'sliders' }
 </script>
 
 <template>

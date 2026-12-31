@@ -10,6 +10,9 @@ export interface Overlay {
 
 const open = shallowReactive<Overlay[]>([])
 
+/** How many overlays (sheets, drawers, menus, popovers) are currently open. */
+export const overlayDepth: ComputedRef<number> = computed(() => open.length)
+
 /** Whether something covers the page, or part of it. */
 export const covered: ComputedRef<boolean> = computed(() => open.length > 0)
 

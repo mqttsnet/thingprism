@@ -16,7 +16,7 @@ import contextlib
 import hashlib
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -97,6 +97,25 @@ Dump = Callable[[Engine, str], Path | None]
 """Copies the database, which is at this revision, and says where to; ``None``: there is no need."""
 
 
+MIGRATION_LOCK = 0x74706D6967726174  # "tpmigrat"
+"""The PostgreSQL advisory lock key taken while migrating."""
+
+
+@contextlib.contextmanager
+def _exclusive(engine: Engine) -> Iterator[None]:
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as lock:
+        lock.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK})
+        lock.commit()
+        try:
+            yield
+        finally:
+            lock.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK})
+            lock.commit()
+
+
 def upgrade(
     engine: Engine, backup_dir: Path | None = None, *, build: str | None = None, dump: Dump | None = None
 ) -> str | None:
@@ -105,9 +124,17 @@ def upgrade(
 
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
     cannot read the database can say which image migrated it. All migrations are one transaction: when
-    one fails, or the process is killed, none has happened. Raises ``SchemaMismatch`` or
-    ``MigrationFailed``.
+    one fails, or the process is killed, none has happened. On PostgreSQL the whole check and upgrade
+    holds an advisory lock so replicas starting together migrate sequentially. Raises
+    ``SchemaMismatch`` or ``MigrationFailed``.
     """
+    with _exclusive(engine):
+        return _upgrade(engine, backup_dir, build=build, dump=dump)
+
+
+def _upgrade(
+    engine: Engine, backup_dir: Path | None = None, *, build: str | None = None, dump: Dump | None = None
+) -> str | None:
     url = engine.url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(alembic_config(url))
     ours = migrations(scripts)

@@ -13,10 +13,12 @@ and taking up a conversation in the full window (only the small one has an optio
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from .config_switch import API_SWITCH
 from .desktop import DESKTOP
 from .isolation import OpenCodeIsolation
 from .launch import OpenCodeLaunch
 from .toolkit import TOOLKIT
+from .usage import OpenCodeUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -28,7 +30,22 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.APP, LoginMethod.EXISTING),
         order=80,
     ),
-    cli=CliProgram(command="opencode", folders=("~/.opencode/bin",)),
+    cli=CliProgram(
+        command="opencode",
+        folders=("~/.opencode/bin",),
+        install={
+            "macos": ("npm", "install", "-g", "opencode-ai"),
+            "linux": ("npm", "install", "-g", "opencode-ai"),
+            "windows": ("npm", "install", "-g", "opencode-ai"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "opencode-ai@latest"),
+            "linux": ("npm", "install", "-g", "opencode-ai@latest"),
+            "windows": ("npm", "install", "-g", "opencode-ai@latest"),
+        },
+        homepage="https://opencode.ai/docs",
+        api_switch=API_SWITCH,
+    ),
     desktop=DESKTOP,
     isolation=OpenCodeIsolation(),
     tells_identity=False,
@@ -49,6 +66,7 @@ PROVIDER = Provider(
             "--server",
         }
     ),
+    usage=OpenCodeUsage(),
     hosts=("opencode.ai",),
     toolkit=TOOLKIT,
 )

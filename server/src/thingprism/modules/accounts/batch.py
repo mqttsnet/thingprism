@@ -67,6 +67,8 @@ def _apply(
     match data.action:
         case "pause" | "resume":
             service.update(session, ctx, row.id, AccountUpdate(paused=data.action == "pause"), box)
+        case "wake":
+            service.wake(session, ctx, row.id)
         case "delete":
             service.delete(session, ctx, row.id)
         case "refresh":

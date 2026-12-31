@@ -97,8 +97,8 @@ KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
 CLEARED_BY = "0025"
 """The migration that removes what belonged to the content platform of 0.0.x."""
-SESSIONS = "auth_sessions"
-"""Who was signed in when the backup was taken."""
+RESET_ON_RESTORE = ("auth_sessions", "server_leases", "gateway_in_flight")
+"""Login sessions, scheduler leases and active gateway requests start afresh after restore."""
 KEY_MEMBER = "secret-key"
 MAX_MEMBER = 16 * 2**20
 """What is read whole: the description, the key and the counts. They are a few kilobytes."""
@@ -743,8 +743,9 @@ class _Restore:
                         ) from exc
                     self._verify(contents, specs)
                     self._fix_sequences(connection, specs, tables)
-                    if SESSIONS in tables:
-                        connection.execute(delete(tables[SESSIONS]))
+                    for name in RESET_ON_RESTORE:
+                        if name in tables:
+                            connection.execute(delete(tables[name]))
                     finish(database_has_data)
         except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:
             raise BackupError(

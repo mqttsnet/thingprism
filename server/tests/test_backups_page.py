@@ -239,6 +239,10 @@ def test_on_postgresql_the_page_says_the_command(settings: Settings) -> None:
     assert restore.endswith("run --rm thingprism thingprism restore --replace {file}")
     assert service._by_command(installed("source")) == ["thingprism restore --replace {file}"]
     assert service._by_command(installed("docker", url=None)) == [], "the page does it"
+    restarting.on_restart(lambda: None)
+    assert service._why_not_here(installed("docker")) is None, "PostgreSQL restores in-UI when restartable"
+    restarting.on_restart(None)
+    assert service._why_not_here(installed("docker")) is not None
 
 
 def test_what_an_upgrade_would_clear_is_not_restored_here(

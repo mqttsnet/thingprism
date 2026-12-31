@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useWorkspace } from '@/app/useWorkspace'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
 import { t } from '@/shared/i18n/text'
@@ -17,13 +19,26 @@ const transfer = useTransferFlow()
 const { allowed } = useWorkspace()
 const { mayPool } = useAccountRights()
 
-const buttons = [
+const hasPaused = computed(() => props.accounts.some((a) => a.status === 'paused'))
+const hasActive = computed(() => props.accounts.some((a) => a.status !== 'paused'))
+const hasTags = computed(() => props.accounts.some((a) => a.tags.length > 0))
+const hasCooling = computed(() => {
+  const nowMs = Date.now()
+  return props.accounts.some(
+    (a) => (a.cooldown_until && new Date(a.cooldown_until).getTime() > nowMs) || (a.resting_models?.length ?? 0) > 0,
+  )
+})
+
+const buttons = computed(() => [
   ...(mayPool.value ? [{ icon: 'pool', label: 'accounts.action.pool', run: actions.setPool }] : []),
   { icon: 'globe', label: 'accounts.action.proxy', run: actions.setProxy },
   { icon: 'tag', label: 'accounts.addTag', run: actions.addTag },
+  ...(hasTags.value ? [{ icon: 'x', label: 'accounts.removeTag', run: actions.removeTag }] : []),
   { icon: 'refresh', label: 'common.refresh', run: actions.refresh },
-  { icon: 'pause', label: 'accounts.action.pause', run: actions.pause },
-]
+  ...(hasCooling.value ? [{ icon: 'play', label: 'accounts.action.wake', run: actions.wake }] : []),
+  ...(hasPaused.value ? [{ icon: 'play', label: 'accounts.action.resume', run: actions.resume }] : []),
+  ...(hasActive.value ? [{ icon: 'pause', label: 'accounts.action.pause', run: actions.pause }] : []),
+])
 
 /** The selection has done its work once the action went through. */
 async function run(action: (list: readonly Account[]) => Promise<boolean>) {
@@ -37,7 +52,7 @@ function remove() {
 </script>
 
 <template>
-  <div class="batch" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
+  <div class="batch tp-selection-toolbar" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
     <b>{{ t('accounts.selected', { count: accounts.length }) }}</b>
     <button v-for="button in buttons" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
       <Icon :name="button.icon" :size="16" /><span>{{ t(button.label) }}</span>

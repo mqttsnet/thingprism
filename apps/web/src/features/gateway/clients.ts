@@ -39,6 +39,13 @@ const isHere = (origin: string) => /^https?:\/\/(localhost|127\.|\[::1\]|tauri\.
 export const modelAddress = (gateway: Pick<Gateway, 'scope' | 'addresses'>) => `${baseAddress(gateway)}/v1`
 export const mcpAddress = (gateway: Pick<Gateway, 'scope' | 'addresses'>) => `${baseAddress(gateway)}/mcp`
 
+/** Ready-to-run curl snippet so developers can test a newly created gateway key in one paste. */
+export function curlSnippet(address: string, key: string, model?: string): string {
+  if (!model) return `curl -sS ${address}/models \\\n  -H "Authorization: Bearer ${key}"`
+  const payload = JSON.stringify({ model, messages: [{ role: 'user', content: 'hi' }] })
+  return `curl -sS ${address}/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`
+}
+
 /** 「Dify」, then 「Dify 2」: applications are told apart by their names. */
 export function freeName(name: string, apps: readonly Pick<GatewayApp, 'name'>[]): string {
   const taken = new Set(apps.map((a) => a.name))

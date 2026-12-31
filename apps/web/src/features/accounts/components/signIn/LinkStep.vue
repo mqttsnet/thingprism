@@ -7,11 +7,13 @@ import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
 import CopyRow from '@/shared/ui/CopyRow.vue'
 import TextField from '@/shared/ui/TextField.vue'
+import { toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { SignIn } from '../../api'
+import { normalizeCallbackPaste } from '../../signInForm'
 
-/** Sign in anywhere with a link, then hand over what the page answered. */
+/** Sign in anywhere with a link, then hand over what the page answered (supports one-click clipboard paste). */
 const props = defineProps<{ signIn: SignIn; busy: boolean }>()
 const emit = defineEmits<{ paste: [text: string] }>()
 
@@ -21,8 +23,30 @@ const words = computed(() => vendor(props.signIn.provider).paste)
 const error = computed(() => (empty.value ? t('signIn.link.empty') : reasonText(props.signIn.message) || null))
 
 function finish() {
-  empty.value = !text.value.trim()
-  if (!empty.value) emit('paste', text.value.trim())
+  const normalized = normalizeCallbackPaste(text.value)
+  text.value = normalized
+  empty.value = !normalized
+  if (!empty.value) emit('paste', normalized)
+}
+
+async function pasteAndFinish() {
+  if (!navigator.clipboard?.readText) {
+    toastError(t('signIn.link.clipboardBlocked'))
+    return
+  }
+  try {
+    const raw = await navigator.clipboard.readText()
+    const normalized = normalizeCallbackPaste(raw)
+    if (!normalized) {
+      empty.value = true
+      return
+    }
+    text.value = normalized
+    empty.value = false
+    emit('paste', normalized)
+  } catch {
+    toastError(t('signIn.link.clipboardBlocked'))
+  }
 }
 </script>
 
@@ -47,7 +71,10 @@ function finish() {
       </li>
     </ol>
     <p class="tp-sub promise">{{ t('signIn.link.promise') }}</p>
-    <UiButton kind="primary" type="submit" wide :loading="busy">{{ t('signIn.link.finish') }}</UiButton>
+    <div class="submit-row">
+      <UiButton kind="primary" type="submit" wide :loading="busy">{{ t('signIn.link.finish') }}</UiButton>
+      <UiButton type="button" wide icon="copy" :disabled="busy" @click="pasteAndFinish">{{ t('signIn.link.pasteAndFinish') }}</UiButton>
+    </div>
   </form>
 </template>
 
@@ -87,5 +114,11 @@ li :deep(.field) {
 
 .promise {
   margin: 14px 0 18px 34px;
+}
+
+.submit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 </style>

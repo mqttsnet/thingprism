@@ -72,7 +72,7 @@ async function save() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="title" :width="560" data-testid="announcement-form">
+  <Sheet v-model:open="open" :title="title" :width="700" data-testid="announcement-form">
     <form id="announcement-form" @submit.prevent="save">
       <TextField v-model="form.title" :label="t('notifications.manager.form.title')" :placeholder="t('notifications.manager.form.titlePlaceholder')" maxlength="120" name="title" autofocus />
       <TextField v-model="form.body" :label="t('notifications.manager.form.body')" :placeholder="t('notifications.manager.form.bodyPlaceholder')" :rows="5" maxlength="5000" name="body" />

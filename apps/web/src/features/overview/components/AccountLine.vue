@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { leadWindow, metered, resetText, windowValue } from '@/features/accounts/quota'
+import { expectedRemaining, isStaleQuota, leadWindow, metered, resetText, windowValue } from '@/features/accounts/quota'
 import { stateText, type StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
 import type { Proxy } from '@/features/proxies/api'
@@ -50,7 +50,10 @@ const action = computed(() => {
   const { name } = account.value
   if (code.value === 'needs_login') return { icon: 'key', label: t('overview.signInAgain', { name }) }
   if (props.row.stuck) return { icon: 'globe', label: t('overview.changeProxy', { name }) }
-  return vendorById.value.get(account.value.vendor_id)?.work ? { icon: 'play', label: t('overview.start', { name }) } : undefined
+  const vendor = vendorById.value.get(account.value.vendor_id)
+  if (vendor?.work) return { icon: 'play', label: t('overview.start', { name }) }
+  if (vendor?.chat || account.value.logins.some((l) => l.use === 'chat')) return { icon: 'chat', label: t('overview.openChat', { name }) }
+  return undefined
 })
 </script>
 
@@ -73,7 +76,15 @@ const action = computed(() => {
     <span :class="{ 'tp-warn': warn }">{{ detail }}</span>
     <template #meter>
       <span v-if="byUse" class="tp-sub by-use" :title="t('quota.meteredHint')">{{ t('quota.meteredToday') }}</span>
-      <Meter v-else-if="code !== 'inside'" :value="row.stuck ? 0 : row.remaining" :label="t('overview.left', { name: account.name })" :color="meter" :height="5" />
+      <Meter
+        v-else-if="code !== 'inside'"
+        :value="row.stuck ? 0 : row.remaining"
+        :label="t('overview.left', { name: account.name })"
+        :color="meter"
+        :marker="row.stuck ? null : expectedRemaining(lead, context.now)"
+        :stale="isStaleQuota(account.quota)"
+        :height="5"
+      />
     </template>
   </RowFrame>
 </template>

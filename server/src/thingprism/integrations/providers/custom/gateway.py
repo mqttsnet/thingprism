@@ -10,17 +10,19 @@ from thingprism.integrations.llm.upstream import Upstream
 
 
 class CustomOptions(BaseModel):
-    speaks: Literal["chat", "responses", "messages"] = Field(default="chat", title="接口格式")
-    """OpenAI Chat Completions, OpenAI Responses or Anthropic Messages."""
+    speaks: Literal["auto", "chat", "responses", "messages"] = Field(default="chat", title="接口格式")
+    """OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, or auto (all three)."""
 
 
 class Custom(Upstream):
-    def __init__(self, speaks: Protocol = "chat") -> None:
+    def __init__(self, speaks: Protocol | Literal["auto"] = "chat") -> None:
         # There is no address of its own: an account without one cannot be used.
-        self.addresses = {speaks: ""}
+        self.addresses = {"chat": "", "messages": "", "responses": ""} if speaks == "auto" else {speaks: ""}
 
     def configured(self, options: Mapping[str, Any]) -> Upstream:
         speaks = options.get("speaks")
+        if speaks == "auto":
+            return Custom("auto")
         return Custom(speaks) if speaks in PROTOCOLS else self
 
     def name_of(self, id: str) -> str:

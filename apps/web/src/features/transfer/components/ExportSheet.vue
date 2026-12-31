@@ -93,7 +93,7 @@ async function run() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('transfer.export.title', { count: list.length })" :description="t('transfer.export.description')" :width="480">
+  <Sheet v-model:open="open" :title="t('transfer.export.title', { count: list.length })" :description="t('transfer.export.description')" :width="700">
     <form id="transfer-export" @submit.prevent="run">
       <ul class="list">
         <li v-for="account in list" :key="account.id">

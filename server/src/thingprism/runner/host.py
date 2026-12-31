@@ -7,19 +7,23 @@ never silence.
 """
 
 import logging
+import subprocess
+import sys
 import uuid
 import webbrowser
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
 from thingprism.core.db import utcnow
+from thingprism.core.redact import hiding, redact
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import Trace, event, trace
+from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.providers.base import (
     ActionContext,
     Machine,
@@ -30,7 +34,9 @@ from thingprism.integrations.providers.base import (
 )
 from thingprism.integrations.providers.common.custom_tool import CommandUnclear, CustomTool, build
 from thingprism.integrations.providers.common.files import read_json, write_json
+from thingprism.integrations.providers.common.run import command as run_command
 from thingprism.integrations.providers.registry import Registry, registry
+from thingprism.integrations.toolkit.editing import EditFailed
 
 from .awake import Awake
 from .carrying import Carrying
@@ -95,6 +101,10 @@ class Host:
         self._doing: dict[Kind, Callable[[Command, Reply], None]] = {
             Kind.DETECT: self._detect,
             Kind.CANDIDATES: self._candidates,
+            Kind.TOOL_INSTALL: self._tool_install,
+            Kind.TOOL_UPGRADE: self._tool_upgrade,
+            Kind.TOOL_APPLY_ACCOUNT: self._tool_apply_account,
+            Kind.TOOL_REVERT_ACCOUNT: self._tool_revert_account,
             Kind.SIGN_IN: self.sign_ins.start,
             Kind.SIGN_IN_PASTE: self.sign_ins.paste,
             Kind.SIGN_IN_CANCEL: self.sign_ins.cancel,
@@ -246,6 +256,124 @@ class Host:
             raise ToolFailed(wrong)
         find = tools.app_candidates if mode is OpenMode.DESKTOP else tools.program_candidates
         reply({"ok": True, "candidates": [str(p) for p in find(provider, self.machine())][:20]})
+
+    def _tool_install(self, command: Command, reply: Reply) -> None:
+        self._tool_package(command, reply, "install")
+
+    def _tool_upgrade(self, command: Command, reply: Reply) -> None:
+        self._tool_package(command, reply, "upgrade")
+
+    def _tool_package(self, command: Command, reply: Reply, action: Literal["install", "upgrade"]) -> None:
+        """Install or upgrade an official CLI using only its fixed per-OS command (never shell input)."""
+        provider = self.vendors.get(str(command.payload.get("provider")))
+        if provider is None or provider.cli is None:
+            raise ToolFailed(reason("tool_unknown"))
+        machine = self.machine()
+        commands = provider.cli.install if action == "install" else provider.cli.upgrade
+        argv = commands.get(machine.system)
+        if not argv:
+            raise ToolFailed(reason(f"tool_{action}_unsupported", tool=provider.descriptor.name))
+        installer = machine.find_command(argv[0])
+        if installer is None:
+            raise ToolFailed(reason("tool_installer_missing", command=argv[0]))
+        try:
+            done = subprocess.run(  # noqa: S603 - fixed official package manager argv, never user shell input
+                run_command(installer, argv[1:]),
+                env=dict(machine.environ),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=180.0,
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            )
+        except subprocess.TimeoutExpired:
+            why = reason(f"tool_{action}_failed", tool=provider.descriptor.name, exit_code=124)
+            reply({"ok": False, "output": "", "error_reason": why.model_dump()}, ok=False)
+            return
+        except OSError as exc:
+            why = reason(f"tool_{action}_failed", tool=provider.descriptor.name, exit_code=1)
+            reply(
+                {"ok": False, "output": redact(str(exc))[-4000:], "error_reason": why.model_dump()}, ok=False
+            )
+            return
+        raw = (done.stdout + b"\n" + done.stderr).decode(errors="replace").strip()
+        output = redact(raw)[-4000:]
+        if done.returncode != 0:
+            why = reason(f"tool_{action}_failed", tool=provider.descriptor.name, exit_code=done.returncode)
+            reply({"ok": False, "output": output, "error_reason": why.model_dump()}, ok=False)
+            return
+        if isinstance(self.machine, ThisMachine):
+            self.machine.forget()
+        fresh = self.machine()
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        found = tools.scan(self.vendors.all(), fresh, chosen)
+        matched = next((t for t in found if t.provider == provider.id and t.mode is OpenMode.CLI), None)
+        reply(
+            {
+                "ok": True,
+                "output": output,
+                "tools": [t.model_dump(mode="json") for t in found],
+                "tool": matched.model_dump(mode="json") if matched else None,
+            }
+        )
+
+    def _tool_apply_account(self, command: Command, reply: Reply) -> None:
+        """Write an API gateway account directly into the official CLI's own config file (with backup)."""
+        provider = self.vendors.get(str(command.payload.get("provider")))
+        if provider is None or provider.cli is None:
+            raise ToolFailed(reason("tool_unknown"))
+        switcher = provider.cli.api_switch
+        if switcher is None:
+            raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
+        protocol = str(command.payload.get("protocol") or "")
+        if protocol not in switcher.protocols:
+            raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
+        base_url = str(command.payload.get("base_url") or "").strip()
+        api_key = str(command.payload.get("api_key") or "")
+        model = str(command.payload.get("model") or "").strip() or None
+        if not base_url:
+            raise ToolFailed(reason("base_url_invalid"))
+        machine = self.machine()
+        backups = self.profiles.root / "backups"
+        try:
+            with hiding(api_key):
+                written = switcher.apply(
+                    machine, cast(GatewayProtocol, protocol), base_url, api_key, model, backups
+                )
+        except EditFailed as exc:
+            raise ToolFailed(reason(exc.code)) from None
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        found = tools.scan(self.vendors.all(), machine, chosen)
+        reply(
+            {
+                "ok": True,
+                "config_path": str(written),
+                "tools": [t.model_dump(mode="json") for t in found],
+            }
+        )
+
+    def _tool_revert_account(self, command: Command, reply: Reply) -> None:
+        """Remove ThingPrism-managed gateway config entries so the CLI falls back to default sign-in."""
+        provider = self.vendors.get(str(command.payload.get("provider")))
+        if provider is None or provider.cli is None:
+            raise ToolFailed(reason("tool_unknown"))
+        switcher = provider.cli.api_switch
+        if switcher is None or switcher.revert is None:
+            raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
+        machine = self.machine()
+        backups = self.profiles.root / "backups"
+        try:
+            reverted = switcher.revert(machine, backups)
+        except EditFailed as exc:
+            raise ToolFailed(reason(exc.code)) from None
+        chosen = {str(k): str(v) for k, v in (command.payload.get("tool_paths") or {}).items()}
+        found = tools.scan(self.vendors.all(), machine, chosen)
+        reply(
+            {
+                "ok": True,
+                "config_path": str(reverted) if reverted else None,
+                "tools": [t.model_dump(mode="json") for t in found],
+            }
+        )
 
     # ------------------------------------------------------------ windows
 

@@ -25,15 +25,41 @@ from .windows import Environments, StartApp
 CLOSED_GRACE_SECONDS = 5.0
 """The program may still be at it when the user closes the window after the last step."""
 
-BrowserName = Literal["default", "chrome", "safari", "edge"]
-_MACOS: dict[str, str] = {"chrome": "Google Chrome", "safari": "Safari", "edge": "Microsoft Edge"}
+BrowserName = Literal["default", "chrome", "safari", "edge", "firefox", "brave", "arc", "chromium"]
+_MACOS: dict[str, str] = {
+    "chrome": "Google Chrome",
+    "safari": "Safari",
+    "edge": "Microsoft Edge",
+    "firefox": "Firefox",
+    "brave": "Brave Browser",
+    "arc": "Arc",
+    "chromium": "Chromium",
+}
 _LINUX: dict[str, tuple[str, ...]] = {
     "chrome": ("google-chrome", "google-chrome-stable"),
     "edge": ("microsoft-edge", "microsoft-edge-stable"),
+    "firefox": ("firefox",),
+    "brave": ("brave-browser", "brave"),
+    "chromium": ("chromium", "chromium-browser"),
 }
-_WINDOWS: dict[str, str] = {"chrome": "chrome.exe", "edge": "msedge.exe"}
+_WINDOWS: dict[str, str] = {
+    "chrome": "chrome.exe",
+    "edge": "msedge.exe",
+    "firefox": "firefox.exe",
+    "brave": "brave.exe",
+    "arc": "Arc.exe",
+    "chromium": "chrome.exe",
+}
 _SAFARI_IS_IN = Path("/System/Cryptexes/App/System/Applications")
-_NAMES: dict[str, str] = {"chrome": "Chrome", "safari": "Safari", "edge": "Edge"}
+_NAMES: dict[str, str] = {
+    "chrome": "Chrome",
+    "safari": "Safari",
+    "edge": "Edge",
+    "firefox": "Firefox",
+    "brave": "Brave",
+    "arc": "Arc",
+    "chromium": "Chromium",
+}
 
 
 class SignInPlace(BaseModel):

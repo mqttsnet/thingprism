@@ -39,6 +39,13 @@ export function atLeast(role: string | null | undefined, min: Role | undefined):
   return role != null && role in ROLE_RANK && ROLE_RANK[role as Role] >= ROLE_RANK[min]
 }
 
+/** Health status bubbled up from a page to its rail icon (red for failures, amber for warnings). */
+export interface RailStatus {
+  tone: 'error' | 'warn'
+  count?: number
+  label?: string
+}
+
 /** A page's place in the rail (`meta.nav`). */
 export interface NavEntry {
   place: 'main' | 'lower'
@@ -48,6 +55,8 @@ export interface NavEntry {
   minRole?: Role
   /** Number on the icon: things on that page waiting for the user. Called while the rail is set up. */
   badge?: (workspaceId: Readonly<Ref<string>>) => Readonly<Ref<number>>
+  /** A semantic health dot (error/warn) bubbled up to the rail when no numeric badge is shown. */
+  status?: (workspaceId: Readonly<Ref<string>>) => Readonly<Ref<RailStatus | null>>
   /** A dot on the icon: something new there that does not wait for an answer. */
   notice?: () => Readonly<Ref<boolean>>
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LogEvent } from './api'
-import { eventText, groupActions, stepsOf, summaryOf } from './traces'
+import { eventText, groupActions, normalizeArea, normalizeLevel, stepsOf, summaryOf } from './traces'
 
 let id = 0
 const event = (trace_id: string, fields: Partial<LogEvent> = {}): LogEvent =>
@@ -55,5 +55,21 @@ describe('the steps of an action', () => {
 
   it("fall back to the server's words for a code we do not know", () => {
     expect(eventText({ code: 'something.new', step: null, text: '新的事', params: {} })).toBe('新的事')
+  })
+})
+
+describe('URL filter normalization', () => {
+  it('accepts known levels and falls back to info', () => {
+    expect(normalizeLevel('warn')).toBe('warn')
+    expect(normalizeLevel('error')).toBe('error')
+    expect(normalizeLevel('bogus')).toBe('info')
+    expect(normalizeLevel(null)).toBe('info')
+  })
+
+  it('accepts known areas and falls back to empty', () => {
+    expect(normalizeArea('proxy')).toBe('proxy')
+    expect(normalizeArea('account')).toBe('account')
+    expect(normalizeArea('unknown')).toBe('')
+    expect(normalizeArea(undefined)).toBe('')
   })
 })
