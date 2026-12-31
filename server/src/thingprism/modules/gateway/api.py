@@ -200,9 +200,11 @@ def request_stats(
     session: DB,
     hours: Literal["1", "24", "168"] = "24",
     app_id: uuid.UUID | None = None,
+    tz: str | None = None,
 ) -> GatewayRequestStats:
-    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window."""
-    return records.stats(session, ctx, hours=int(hours), app_id=app_id)
+    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With
+    the reader's time zone also how many requests came in each hour of today."""
+    return records.stats(session, ctx, hours=int(hours), app_id=app_id, tz=tz)
 
 
 @router.get(

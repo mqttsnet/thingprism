@@ -5649,6 +5649,20 @@
             "title": "Succeeded",
             "type": "integer"
           },
+          "today": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -39801,7 +39815,7 @@
     },
     "/api/workspaces/{workspace_id}/gateway/requests/stats": {
       "get": {
-        "description": "Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window.",
+        "description": "Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With\nthe reader's time zone also how many requests came in each hour of today.",
         "operationId": "getGatewayRequestStats",
         "parameters": [
           {
@@ -39844,6 +39858,22 @@
                 }
               ],
               "title": "App Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tz"
             }
           }
         ],

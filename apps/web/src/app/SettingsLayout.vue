@@ -125,6 +125,11 @@ hr {
     grid-template-columns: 128px minmax(0, 1fr);
     gap: 14px;
   }
+
+  /* Names of four signs stay on one line. */
+  .menu a {
+    gap: 8px;
+  }
 }
 
 /* On a phone the pages are listed on 更多, and the bar above leads back there. */

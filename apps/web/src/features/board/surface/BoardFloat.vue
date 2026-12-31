@@ -128,7 +128,8 @@ function click(event: MouseEvent) {
     @contextmenu.prevent
   >
     <Transition name="fade">
-      <div v-if="folded" ref="pill" class="folded" :style="{ transform: `scale(${scale})` }" role="button" tabindex="0" :aria-label="t('board.expand')" @keydown.enter="open = true">
+      <div v-if="folded" ref="pill" class="folded" :style="{ transform: `scale(${scale})` }" role="button" tabindex="0" @keydown.enter="open = true" @keydown.space.prevent="open = true">
+        <span class="tp-visually-hidden">{{ t('board.expand') }}</span>
         <BoardPill :items="look.items" />
       </div>
     </Transition>
