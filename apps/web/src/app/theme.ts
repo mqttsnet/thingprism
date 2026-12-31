@@ -81,8 +81,8 @@ export const FLOW = {
   ink: '#11142D',
 } as const
 
-/** A code for a camera, and other things that look like paper in every theme. */
-export const PAPER = { ink: '#11142D', light: '#FFFFFF' } as const
+/** A code for a camera, the pictures of notifications, and other things that look like paper in every theme. */
+export const PAPER = { ink: '#11142D', light: '#FFFFFF', track: '#E6E8ED' } as const
 
 /**
  * What floats on the desktop, beside the system's own widgets and in its colours: orange for little, red for
