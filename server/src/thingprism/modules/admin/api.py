@@ -34,6 +34,7 @@ from thingprism.modules.identity.schemas import (
     UserStatus,
     UserUpdate,
 )
+from thingprism.modules.vault import service as vault
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import (
     AdminWorkspace,
@@ -347,4 +348,5 @@ def _system(request: Request, session: Session) -> SystemOut:
         mail_sender=(settings.mail_from or settings.smtp_username) if settings.smtp_host else None,
         providers=[OAuthProviderOut(id=provider, name=client.name) for provider, client in clients.items()],
         public_url=settings.public_url,
+        sync=vault.storage(session),
     )

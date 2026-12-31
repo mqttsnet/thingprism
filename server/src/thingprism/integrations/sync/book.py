@@ -24,7 +24,7 @@ import uuid
 from collections.abc import Collection, Iterator, Mapping, MutableMapping
 from typing import Annotated, Any, Literal, NamedTuple
 
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from .stamps import STAMP
 
@@ -65,6 +65,8 @@ class Value(NamedTuple):
 
 
 class Record(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     kind: Kind
     by: uuid.UUID
     """The computer that made it."""
@@ -87,6 +89,8 @@ Unsent = MutableMapping[tuple[uuid.UUID, str], str]
 
 
 class Book(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     version: Literal[1] = VERSION
     salt: str = Field(min_length=16, max_length=64, repr=False)
     """For ``digest``. The same for as long as there is this vault."""
