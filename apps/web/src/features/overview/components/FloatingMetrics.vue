@@ -358,6 +358,12 @@ async function wakeAllCooling() {
   user-select: none;
 }
 
+/* Keep details and bulk-selection controls reachable where they overlap the floating metrics. */
+body:has(.tp-drawer:not([inert])) .dock,
+body:has(.tp-selection-toolbar) .dock:is(.corner-bl, .corner-br) {
+  visibility: hidden;
+}
+
 .corner-br {
   right: 24px;
   bottom: 48px;

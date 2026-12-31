@@ -82,7 +82,7 @@ async function checkOne(proxy: Proxy) {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="proxy in proxies" :key="proxy.id" class="is-link" :class="{ 'is-current': proxy.id === current }" @click="emit('open', proxy.id)">
+      <tr v-for="proxy in proxies" :key="proxy.id" data-testid="proxy-item" class="is-link" :class="{ 'is-current': proxy.id === current }" @click="emit('open', proxy.id)">
         <td v-if="editable" class="cell-lead" @click.stop>
           <input
             type="checkbox"

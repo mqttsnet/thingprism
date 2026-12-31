@@ -45,7 +45,7 @@ test('a viewer sees what is there and can change nothing', async ({ page, owner,
 
   await test.step('the pages offer nothing to change', async () => {
     await open(theirs, viewer, 'accounts')
-    await expect(theirs.getByTestId('account-row')).toContainText('共用的钥匙')
+    await expect(theirs.getByTestId('account-item')).toContainText('共用的钥匙')
     await expect(theirs.getByRole('button', { name: '添加账号' })).toHaveCount(0)
     await expect(theirs.getByRole('button', { name: '共用的钥匙 的更多操作' })).toHaveCount(0)
     await open(theirs, viewer, 'pools')

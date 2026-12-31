@@ -27,6 +27,7 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
     <li
       v-for="app in apps"
       :key="app.id"
+      data-testid="gateway-app"
       class="card"
       :class="{ clickable: editable, paused: !app.enabled || app.expired }"
       @click="editable && emit('open', app)"

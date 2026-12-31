@@ -52,7 +52,7 @@ function remove() {
 </script>
 
 <template>
-  <div class="batch" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
+  <div class="batch tp-selection-toolbar" role="toolbar" :aria-label="t('accounts.selected', { count: accounts.length })">
     <b>{{ t('accounts.selected', { count: accounts.length }) }}</b>
     <button v-for="button in buttons" :key="button.label" type="button" :title="t(button.label)" @click="run(button.run)">
       <Icon :name="button.icon" :size="16" /><span>{{ t(button.label) }}</span>

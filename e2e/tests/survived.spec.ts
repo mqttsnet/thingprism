@@ -16,7 +16,7 @@ test('people, accounts and pools are still there', async ({ page }) => {
   const me = await signInQuietly(page, ADMIN)
   expect((await me.api.get<{ name: string }[]>('/workspaces')).map((w) => w.name)).toEqual([WORKSPACE])
   await open(page, me, 'accounts')
-  await expect(page.getByTestId('account-row')).toContainText('留下的钥匙')
+  await expect(page.getByTestId('account-item')).toContainText('留下的钥匙')
   await open(page, me, 'pools')
   await expect(page.getByRole('heading', { name: '留下的号池' })).toBeVisible()
 })

@@ -43,7 +43,7 @@ const may = (app: GatewayApp) =>
     <tbody>
       <tr
         v-for="app in apps"
-        :key="app.id"
+        :key="app.id" data-testid="gateway-app"
         :class="{ 'is-link': editable, paused: !app.enabled || app.expired }"
         @click="editable && emit('open', app)"
       >

@@ -61,7 +61,7 @@ function toggle(ids: readonly string[], on: boolean) {
         :key="account.id"
         class="is-link"
         :class="{ 'is-current': account.id === current }"
-        data-testid="account-row"
+        data-testid="account-item"
         @click="emit('open', account.id)"
       >
         <td class="cell-lead" @click.stop>

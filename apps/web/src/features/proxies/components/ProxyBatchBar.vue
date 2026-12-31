@@ -38,7 +38,7 @@ async function removeIdle() {
 </script>
 
 <template>
-  <div class="batch" role="toolbar" :aria-label="t('proxies.selected', { count: proxies.length })">
+  <div class="batch tp-selection-toolbar" role="toolbar" :aria-label="t('proxies.selected', { count: proxies.length })">
     <b>{{ t('proxies.selected', { count: proxies.length }) }}</b>
     <button type="button" :disabled="busy" :title="t('proxies.checkSelected')" @click="checkSelected">
       <Icon name="radar" :size="16" /><span>{{ t('proxies.checkSelected') }}</span>

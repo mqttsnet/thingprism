@@ -60,6 +60,7 @@ async function checkOne(proxy: Proxy) {
     <li
       v-for="proxy in proxies"
       :key="proxy.id"
+      data-testid="proxy-item"
       class="card"
       :class="{ active: proxy.id === current, warn: proxy.state === 'down' || proxy.state === 'changed' }"
       @click="emit('open', proxy.id)"

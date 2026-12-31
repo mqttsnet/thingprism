@@ -42,7 +42,7 @@ function toggle(id: string) {
 
 <template>
   <ul class="cards">
-    <li v-for="account in accounts" :key="account.id" :class="{ active: account.id === current }" @click="emit('open', account.id)">
+    <li v-for="account in accounts" :key="account.id" data-testid="account-item" :class="{ active: account.id === current }" @click="emit('open', account.id)">
       <div class="head">
         <label v-if="selected" class="pick" @click.stop>
           <input

@@ -7,7 +7,7 @@ test('what waits for me stands in the bell, with the button that settles it', as
   const account = await addKeyAccount(owner, '会失效的', key)
   const refresh = () => owner.api.post(`/workspaces/${owner.workspace}/accounts/${account.id}/refresh`)
   await open(page, owner, 'accounts')
-  await expect(page.getByTestId('account-row')).toContainText('正常')
+  await expect(page.getByTestId('account-item')).toContainText('正常')
   await expect(page.getByTestId('todo-count')).toHaveCount(0)
 
   // The page stays open all the time: everything below arrives by itself.
@@ -33,7 +33,7 @@ test('what waits for me stands in the bell, with the button that settles it', as
   standIns.ai.key(key, plan)
   await refresh()
   await expect(page.getByTestId('todo-count')).toHaveCount(0, { timeout: 20_000 })
-  await expect(page.getByTestId('account-row')).toContainText('正常')
+  await expect(page.getByTestId('account-item')).toContainText('正常')
 })
 
 test('a proxy that is down waits for me only when an account uses it', async ({ page, owner, standIns }) => {
@@ -68,7 +68,7 @@ test('a card on the screen does not cover the bell', async ({ page, owner, stand
   const key = newKey(standIns.ai, { models: ['gpt-e2e'] })
   const account = await addKeyAccount(owner, '会失效的', key)
   await open(page, owner, 'accounts')
-  await expect(page.getByTestId('account-row')).toContainText('正常')
+  await expect(page.getByTestId('account-item')).toContainText('正常')
   standIns.ai.revoke(key)
   await owner.api.post(`/workspaces/${owner.workspace}/accounts/${account.id}/refresh`)
   const card = page.getByRole('alertdialog').filter({ hasText: '会失效的' })

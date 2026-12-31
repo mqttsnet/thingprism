@@ -46,6 +46,7 @@ const about = (d: Device, now: Date) =>
     <li
       v-for="device in devices"
       :key="device.id"
+      data-testid="device-item"
       class="card"
       :class="{ active: device.id === current, off: !device.online }"
       @click="emit('open', device.id)"

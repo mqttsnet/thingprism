@@ -1,5 +1,5 @@
 import { signInToCodex } from './official-tools'
-import { dialog, expect, open, test } from './support'
+import { chooseOption, dialog, expect, open, test } from './support'
 
 test('the terminal of a window is seen and used in the page, and lives on without it', async ({ page, owner, computer }) => {
   test.setTimeout(120_000)
@@ -10,7 +10,7 @@ test('the terminal of a window is seen and used in the page, and lives on withou
   await dialog(page).getByLabel('名字').fill('看得见的')
   await dialog(page).getByLabel('文件夹', { exact: true }).fill('/data')
   await dialog(page).getByRole('button', { name: '更多选项' }).click()
-  await dialog(page).getByLabel('用哪个终端打开').selectOption({ label: 'ThingPrism' })
+  await chooseOption(page, '用哪个终端打开', 'ThingPrism')
   await dialog(page).getByRole('button', { name: '创建并启动' }).click()
 
   const look = page.getByRole('button', { name: '看画面' })

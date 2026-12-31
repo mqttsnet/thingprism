@@ -30,7 +30,7 @@ const swipe = useSwipeAway(panel, close)
 </script>
 
 <template>
-  <aside v-if="mounted" ref="panel" class="drawer" :class="{ shown }" tabindex="-1" :inert="!open" :aria-labelledby="titleId">
+  <aside v-if="mounted" ref="panel" class="drawer tp-drawer" :class="{ shown }" tabindex="-1" :inert="!open" :aria-labelledby="titleId">
     <div class="head" @pointerdown="swipe.onPointerdown">
       <slot name="icon" />
       <div class="words">
