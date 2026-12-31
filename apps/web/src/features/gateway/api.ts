@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
+import { timeZone } from '@/features/usage/api'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
@@ -101,6 +102,23 @@ export function useGatewayRequestStats(appId: MaybeRefOrGetter<string | null> = 
         }),
       ),
     refetchInterval: 15_000,
+  })
+}
+
+/** How many requests came in each hour of today, where the reader is. */
+export function useGatewayToday(enabled: MaybeRefOrGetter<boolean> = true) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway-today', workspaceId],
+    queryFn: async () => {
+      const query = { hours: '1', tz: timeZone() } as const
+      const stats = await unwrap(
+        api.GET('/api/workspaces/{workspace_id}/gateway/requests/stats', { params: { ...inWorkspace(workspaceId.value), query } }),
+      )
+      return stats.today ?? []
+    },
+    enabled: computed(() => toValue(enabled)),
+    refetchInterval: 60_000,
   })
 }
 

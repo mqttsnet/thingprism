@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/vue-query'
-import { shallowRef, watch } from 'vue'
+import { shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 import { timeZone } from '@/features/usage/api'
 import { api, unwrap } from '@/shared/api/client'
@@ -15,13 +15,14 @@ const KINDS = ['activity.source', 'activity.request', 'activity.first_output', '
 export type ActivityEvent = Extract<LiveEvent, { kind: (typeof KINDS)[number] }>
 
 /** What is going on in this workspace, kept up to date by its events; `tell` hears each of them too. */
-export function useActivity(tell: (event: ActivityEvent) => void) {
+export function useActivity(tell: (event: ActivityEvent) => void, wanted: MaybeRefOrGetter<boolean> = true) {
   const workspaceId = useWorkspaceId()
   const query = useQuery({
     queryKey: ['activity', workspaceId],
     queryFn: () =>
       unwrap(api.GET('/api/workspaces/{workspace_id}/activity', { params: { ...inWorkspace(workspaceId.value), query: { tz: timeZone() } } })),
     refetchOnMount: 'always',
+    enabled: () => toValue(wanted),
   })
 
   const now = shallowRef<Now | null>(null)
@@ -38,9 +39,10 @@ export function useActivity(tell: (event: ActivityEvent) => void) {
     tell(event)
   }
   for (const kind of KINDS) onLive(kind as LiveKind, (event) => take(event as ActivityEvent))
-  onLiveAgain(() => void query.refetch())
+  // `refetch` asks even for what is not wanted.
+  onLiveAgain(() => void (toValue(wanted) && query.refetch()))
   useIntervalFn(() => {
-    if (Date.now() - heard >= ASK_AGAIN_MS) void query.refetch()
+    if (toValue(wanted) && Date.now() - heard >= ASK_AGAIN_MS) void query.refetch()
   }, ASK_AGAIN_MS)
 
   return { ...query, now }

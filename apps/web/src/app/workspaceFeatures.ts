@@ -31,6 +31,7 @@ const FOLDER_FEATURE: Record<string, Feature> = {
   usage: 'accounts',
   toolkit: 'accounts',
   devices: 'accounts',
+  board: 'accounts',
   gateway: 'gateway',
 }
 

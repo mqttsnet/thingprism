@@ -40,6 +40,9 @@ export const usePreferences = defineStore('preferences', () => ({
   floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
   floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),
   floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
+  /** The floating board and the tray icon (features/board/choices.ts), and where the board lies on a page. */
+  board: stored<string>('board', ''),
+  boardPlace: stored<string>('board-place', ''),
   /** Comma-separated pinned account and pool IDs shown at the top of lists. */
   pinnedAccounts: stored<string>('pinned-accounts', ''),
   pinnedPools: stored<string>('pinned-pools', ''),

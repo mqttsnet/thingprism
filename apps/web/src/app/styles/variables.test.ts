@@ -22,6 +22,12 @@ describe('names in styles', () => {
     expect([...new Set(lost)]).toEqual([])
   })
 
+  it('leaves -webkit-backdrop-filter to the build', () => {
+    // Beside `backdrop-filter` in one rule the build keeps only the old name, and Chromium shows no glass.
+    const twice = files.filter((name) => !name.endsWith('.ts') && readFileSync(join(root, name), 'utf8').includes('-webkit-backdrop-filter'))
+    expect(twice).toEqual([])
+  })
+
   it('has a rule for every shared class', () => {
     const made = new Set(every(all, /\.(tp-[a-z-]+)/g))
     const lost = every(all, /class="([^"]*)"/g).flatMap((list) => list.split(/\s+/)).filter((name) => /^tp-[a-z-]+$/.test(name) && !made.has(name))

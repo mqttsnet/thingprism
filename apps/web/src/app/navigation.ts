@@ -91,6 +91,8 @@ export interface SettingsEntry {
   ownHeading?: boolean
   /** A dot beside the name, as in the rail. */
   notice?: () => Readonly<Ref<boolean>>
+  /** Left out of the menu where this device has no use for it. */
+  when?: () => boolean
 }
 
 export interface NavPage extends NavEntry {
@@ -126,7 +128,8 @@ export function settingsGroups(
   const pages = records
     .filter((r) => r.meta.settings && r.name && enabled(r.meta.feature, features))
     .map((r) => ({ key: String(r.name), ...r.meta.settings! }))
-    .filter(({ minRole, platformRole: platform }) => {
+    .filter(({ minRole, platformRole: platform, when }) => {
+      if (when && !when()) return false
       const [here, everywhere] = [atLeast(role, minRole), platformAtLeast(platformRole, platform)]
       return minRole && platform ? here || everywhere : here && everywhere
     })
