@@ -132,8 +132,8 @@ def test_custom_role_crud_enforcement_and_cleanup(hub: Hub) -> None:
 
 # ------------------------------------------------------------------ what goes on without them
 
-# An admin with a custom role keeps the role ``admin`` underneath: that is what the page sends. So whatever
-# asks for the bare role takes them for an admin still.
+# The page sends the role somebody has along with the custom one, so an admin came with ``admin``. Whatever
+# asked for the bare role took them for an admin still.
 
 
 def _limited(hub: Hub, user_id: uuid.UUID, base: str, *permissions: str) -> dict[str, Any]:
@@ -203,6 +203,17 @@ def test_a_proxy_is_withheld_from_an_admin_who_manages_none(hub: Hub) -> None:
         assert (
             proxies.withheld(session, hub.ws, {(fred_id, proxy)})[fred_id, proxy].code == "proxy_not_shared"
         )
+
+
+def test_an_admin_with_a_custom_role_is_none_underneath(hub: Hub) -> None:
+    """Deleting the role that limits somebody would make them an admin again, without a word."""
+    kim_id, kim = _member(hub, "kim", "admin")
+    role = _limited(hub, kim_id, "admin", "accounts.read", "instances.use")
+    [shown] = [m for m in hub.call("GET", "/members") if m["user_id"] == str(kim_id)]
+    assert (shown["role"], shown["custom_role_id"]) == ("member", role["id"])
+    hub.call("DELETE", f"/roles/{role['id']}", status=204)
+    held = kim.get(f"/api/workspaces/{hub.workspace_id}").json()["permissions"]
+    assert "accounts.use" in held and "accounts.manage" not in held
 
 
 # ------------------------------------------------------------------ inviting

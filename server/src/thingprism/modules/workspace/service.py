@@ -497,6 +497,8 @@ def update_member_role(
     custom_role: CustomRole | None = None
     if custom_role_id is not None:
         custom_role = _custom_role(session, ctx.workspace_id, custom_role_id)
+        if role == Role.ADMIN:  # what is underneath comes back when the custom role is deleted
+            role = Role.MEMBER
     if member.role == Role.OWNER and role != Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     before, before_custom = member.role, member.custom_role_id
