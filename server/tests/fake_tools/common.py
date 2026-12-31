@@ -89,7 +89,8 @@ class CallbackServer:
 
         self._server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.port = self._server.server_address[1]
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        often = {"poll_interval": 0.02}
+        threading.Thread(target=self._server.serve_forever, kwargs=often, daemon=True).start()
 
     def close(self) -> None:
         self._server.shutdown()
