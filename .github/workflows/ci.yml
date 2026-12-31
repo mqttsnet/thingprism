@@ -55,9 +55,10 @@ jobs:
         if: matrix.database == 'sqlite'
       - run: uv run pyright
         if: matrix.database == 'sqlite'
-      - run: uv run pytest
+      # Three processes at once, on PostgreSQL each with a database of its own.
+      - run: uv run python ../scripts/server_tests.py
       # The database ends one of two transactions that wait for each other, and what it was about is lost.
-      # The tests may not notice; its log does.
+      # The tests may not notice; its log does, for all three databases.
       - name: No two transactions waited for each other
         if: matrix.database == 'postgres' && !cancelled()
         run: |

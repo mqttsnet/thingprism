@@ -52,7 +52,7 @@ check-server: ## Backend: format, lint, types, tests (SQLite)
 	$(PY) ruff format --check .
 	$(PY) ruff check .
 	$(PY) pyright
-	$(PY) pytest
+	$(PY) python ../scripts/server_tests.py
 
 check-web: install ## Frontend: lint, types, unit tests
 	$(PNPM) lint
@@ -69,7 +69,7 @@ fmt: ## Auto-format backend and frontend
 
 test-pg: ## Backend tests against PostgreSQL (container)
 	$(DEV) --profile pg up -d --wait postgres
-	$(PY_PG) pytest
+	$(PY_PG) python ../scripts/server_tests.py
 
 openapi: ## Regenerate contracts/ (the API and every code) and the web API types
 	$(PY) thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
