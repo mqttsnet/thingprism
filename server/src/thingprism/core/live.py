@@ -55,7 +55,7 @@ RELAY_PRUNE_EVERY = 60.0
 
 
 class LiveEventRow(Base):
-    """Cross-replica live event relay row (used in PostgreSQL team mode; pruned every few minutes)."""
+    """An event on its way to another process (``LiveRelay``)."""
 
     __tablename__ = "live_events"
     __table_args__ = (Index("ix_live_events_at", "at"),)
@@ -257,7 +257,7 @@ class News:
 
 
 class Channel:
-    """The events of this process, optionally relayed across replicas through ``live_events``."""
+    """The events of this process, which is the only one (``core.lease``)."""
 
     def __init__(self) -> None:
         self._start = secrets.token_hex(4)
@@ -341,7 +341,8 @@ class Channel:
 
 
 class LiveRelay:
-    """Shares live events between API replicas via the ``live_events`` table."""
+    """Hands live events to other processes through the ``live_events`` table. Not started: one process serves
+    an installation (``core.lease``), and for that one it would only write down every event once more."""
 
     def __init__(
         self,

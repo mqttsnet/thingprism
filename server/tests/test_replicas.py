@@ -1,4 +1,5 @@
-"""Multi-replica team mode: scheduler lease failover, shared rate limits, and cross-replica live relay."""
+"""One process serves an installation. For a moment two are there: who does the background work then
+(``core.lease``), what a restart does not forget, and that nothing of a killed process stays in the way."""
 
 import asyncio
 import uuid
@@ -6,12 +7,17 @@ from datetime import timedelta
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.db import utcnow
 from thingprism.core.lease import Leadership, ServerLease, claim, release
 from thingprism.core.live import Changed, Channel, LiveRelay, Told
-from thingprism.core.ratelimit import SharedRateLimit
+from thingprism.core.ratelimit import RateLimitHit, SharedRateLimit
+from thingprism.modules.gateway.models import GatewayInFlight
+from thingprism.modules.gateway.running import REQUESTS
+
+from .hub import Hub
 
 
 @pytest.fixture
@@ -56,6 +62,44 @@ def test_leadership_starts_and_stops_single_leader(session_factory: sessionmaker
     assert events == ["start:a", "stop:a", "start:b"]
     second.stop()
     assert events == ["start:a", "stop:a", "start:b", "stop:b"]
+
+
+def test_a_second_server_that_stays_is_said_in_the_log(
+    session_factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    first, second = (Leadership(session_factory, lambda: lambda: None, shared=True, ttl=t) for t in (30, 0))
+    first.beat()
+    second.beat()
+    assert not caplog.records, "an upgrade has two for a moment"
+    second.beat()
+    second.beat()
+    [said] = caplog.records
+    assert said.levelname == "ERROR" and "Only one can" in said.message
+    first.stop()
+
+
+def test_a_killed_server_leaves_no_account_busy(hub: Hub) -> None:
+    account_id = hub.account("Key", provider="openai")
+    with hub.session() as session:
+        session.add(
+            GatewayInFlight(
+                request_id=uuid.uuid4(), workspace_id=hub.ws, app_id=uuid.uuid4(), account_id=account_id,
+                replica_id="killed", started_at=utcnow() - timedelta(minutes=2),
+            )
+        )  # fmt: skip
+    assert REQUESTS.busy_accounts(hub.ws) == {}
+
+
+def test_an_address_that_never_comes_back_is_forgotten(session_factory: sessionmaker[Session]) -> None:
+    limit = SharedRateLimit(2, 60, bucket="signup_test", factory=session_factory, shared=True)
+    limit.reset()
+    limit.hit("198.51.100.7")
+    with session_factory.begin() as session:
+        session.scalars(select(RateLimitHit)).one().at = utcnow() - timedelta(minutes=2)
+    limit.hit("198.51.100.8")
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(RateLimitHit)) == 1
+    limit.reset()
 
 
 def test_shared_rate_limit_counts_across_replicas(session_factory: sessionmaker[Session]) -> None:

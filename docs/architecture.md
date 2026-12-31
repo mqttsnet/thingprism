@@ -21,7 +21,7 @@ ThingPrism 是 MqttsNet 社区的开源 AI 账号中枢，仓库为 `mqttsnet/th
 | --- | --- | --- | --- |
 | **桌面应用** | Tauri 2 壳和内置的 `thingprism all`，WebView 加载它提供的界面 | SQLite 和系统应用数据目录 | 在自己的电脑上管理账号、启动官方工具 |
 | **个人模式** | 一个容器，`thingprism all` | SQLite（WAL）和 `/data` 卷 | 一个人，或只用网关 |
-| **团队模式** | 一个或多个 API 副本容器和 PostgreSQL | PostgreSQL 和 `/data` 卷 | 多人共用服务器；多副本共享调度租约、限流、实时事件中继与网关并发计数 |
+| **团队模式** | 一个容器和 PostgreSQL | PostgreSQL 和 `/data` 卷 | 多人共用一台服务器 |
 | **连接上来的电脑** | 桌面应用为那台服务器另开的 `thingprism runner` 进程，主动连接服务端 | `~/.thingprism/s/<连接>/`，只有账号目录和窗口记录 | 服务器在别处，账号和官方工具在自己的电脑上 |
 
 Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器，负责网关、API Key、团队和连接上来的电脑。自己电脑上的账号用桌面应用管理。
@@ -210,10 +210,10 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 - 归属按当时在运行的窗口判断，会话中途换号会分开计算；说不清的记为「未归属」。
 - 没有费用：只统计 Token，不换算价格。
 
-## 实时事件与多副本协同
+## 实时事件和单一进程
 
 - `GET /api/workspaces/{id}/live`（SSE，`core/live.py`）把工作区里发生的事告诉开着的页面。事件在事务提交之后发出，回滚就不发；跟随表的变化由 `core/live_rows.py` 自动发出。事件只是提示：在内存里保留两分钟，页面可能错过时会收到 `live.again` 并重新读取。每个事件都带着需要的权限，不含密钥和对话内容。
-- **多副本协同（PostgreSQL 团队模式）**：多个 API 副本共用同一个 PostgreSQL 时，后台周期任务由 `server_leases`（`core/lease.py`）协调单一主节点执行，限流计数写入 `rate_limit_hits`（`core/ratelimit.py`），实时事件通过 `live_events`（`LiveRelay`）跨副本转发，网关在途请求通过 `gateway_in_flight`（`InFlightRelay`）跨副本统计并发与广播停流信号。个人 SQLite 模式保持零开销的单进程内存路径。
+- **一个数据库只由一个服务进程使用**，不支持多个副本：等电脑回答的请求（`devices.service.ask`）、窗口的屏幕（`devices/lines.py`）、网关正在回答的请求和限速都在这个进程的内存里，到了另一个进程就没人接。升级时新旧两个容器会短暂重叠，所以后台周期任务在 PostgreSQL 上由 `server_leases` 里的租约（`core/lease.py`）保证只有一个进程在做；一直有两个时日志会说明。注册和连接电脑的限流次数写在 `rate_limit_hits`，重启后接着算。
 
 ## 数据
 
