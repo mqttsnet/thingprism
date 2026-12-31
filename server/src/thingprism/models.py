@@ -20,10 +20,12 @@ from thingprism.modules.notifications import models as notifications_models
 from thingprism.modules.pools import models as pools_models
 from thingprism.modules.proxies import models as proxies_models
 from thingprism.modules.sharing import models as sharing_models
+from thingprism.modules.sync import models as sync_models
 from thingprism.modules.toolkit import models as toolkit_models
 from thingprism.modules.transfer import models as transfer_models
 from thingprism.modules.updates import models as updates_models
 from thingprism.modules.usage import models as usage_models
+from thingprism.modules.vault import models as vault_models
 from thingprism.modules.webviews import models as webviews_models
 from thingprism.modules.workspace import models as workspace_models
 
@@ -45,10 +47,12 @@ __all__ = [
     "pools_models",
     "proxies_models",
     "sharing_models",
+    "sync_models",
     "toolkit_models",
     "transfer_models",
     "updates_models",
     "usage_models",
+    "vault_models",
     "webviews_models",
     "workspace_models",
 ]

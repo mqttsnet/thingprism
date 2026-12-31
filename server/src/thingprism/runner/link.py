@@ -20,6 +20,8 @@ from .screens.known import ScreenId
 
 DEVICE, REQUEST, TURN = "x-thingprism-device", "x-thingprism-request", "x-thingprism-turn"
 TURN_PATH, TURN_OVER = "/turn", "turn_over"
+PLACE = "/api/runner"
+"""Where on the server these routes are. What a computer says to one place counts at no other."""
 LARGEST = 64 * 1024 * 1024
 """Bytes of one message, either way. Whoever sends more is not one of us."""
 
@@ -89,11 +91,13 @@ class HttpLink:
         *,
         device_id: uuid.UUID | None = None,
         transport: httpx2.BaseTransport | None = None,
+        place: str = PLACE,
     ) -> None:
         self._key = channel.key_from(token, "runner") if device_id is not None else None
         who = {DEVICE: str(device_id)} if device_id is not None else {"Authorization": f"Bearer {token}"}
         self._server, self._who = server, who
-        self._client = _client(server, transport, headers={**who, "Content-Type": "application/json"})
+        headers = {**who, "Content-Type": "application/json"}
+        self._client = _client(server, transport, headers=headers, place=place)
         self._turn = ""
         self._lock = threading.Lock()
 
@@ -162,7 +166,7 @@ def look(
 ) -> joining.About:
     """Where a link leads. It can still be used afterwards."""
     asked = joining.Join(pairing=joining.name_of(link.code), version=version)
-    return joining.About.model_validate_json(_first(link, "/look", asked.model_dump_json(), transport))
+    return joining.About.model_validate_json(say_first(link, "/look", asked.model_dump_json(), transport))
 
 
 def join(
@@ -174,12 +178,20 @@ def join(
     transport: httpx2.BaseTransport | None = None,
 ) -> joining.Joined:
     asked = joining.JoinAs(pairing=joining.name_of(link.code), version=version, name=name[:80], os=os[:80])
-    return joining.Joined.model_validate_json(_first(link, "/join", asked.model_dump_json(), transport))
+    return joining.Joined.model_validate_json(say_first(link, "/join", asked.model_dump_json(), transport))
 
 
-def _first(link: joining.JoinLink, path: str, body: str, transport: httpx2.BaseTransport | None) -> bytes:
+def say_first(
+    link: joining.JoinLink,
+    path: str,
+    body: str,
+    transport: httpx2.BaseTransport | None,
+    *,
+    place: str = PLACE,
+) -> bytes:
     """Raises ``JoinRefused``. An answer that was not sealed with the code's key is no answer."""
-    with _client(link.server, transport, headers={"Content-Type": "application/json"}) as client:
+    headers = {"Content-Type": "application/json"}
+    with _client(link.server, transport, headers=headers, place=place) as client:
         try:
             response = _send(client, path, body.encode())
         except LinkError as exc:
@@ -199,9 +211,11 @@ def _first(link: joining.JoinLink, path: str, body: str, transport: httpx2.BaseT
 # ------------------------------------------------------------------ requests
 
 
-def _client(server: str, transport: httpx2.BaseTransport | None, *, headers: dict[str, str]) -> httpx2.Client:
+def _client(
+    server: str, transport: httpx2.BaseTransport | None, *, headers: dict[str, str], place: str
+) -> httpx2.Client:
     return httpx2.Client(
-        base_url=server.rstrip("/") + "/api/runner",
+        base_url=server.rstrip("/") + place,
         headers=headers,
         timeout=httpx2.Timeout(10.0, read=45.0),
         transport=transport,
