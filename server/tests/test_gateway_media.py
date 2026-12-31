@@ -12,6 +12,7 @@ from sqlalchemy import select
 from thingprism.integrations.llm import field_of, read_form
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.gateway import reading
+from thingprism.modules.gateway.models import GatewayCatalog
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.usage.models import UsageRecord
 
@@ -158,6 +159,7 @@ def test_what_does_not_talk_is_no_model_for_a_conversation(hub: Hub, upstream: M
     headers = {"Authorization": f"Bearer {key}"}
     listed = [m["id"] for m in client.get("/v1/models", headers=headers).json()["data"]]
     assert listed == ["gpt-5.5", "gpt-hears-1"]
+    assert client.get("/v1beta/models", headers=headers).json()["models"][0]["name"] == "models/gpt-5.5"
     said = [{"role": "user", "content": "hi"}]
     answer = client.post(
         "/v1/chat/completions", headers=headers, json={"model": "whisper-1", "messages": said}
@@ -165,6 +167,76 @@ def test_what_does_not_talk_is_no_model_for_a_conversation(hub: Hub, upstream: M
     assert answer.status_code == 404 and not upstream.calls
     unknown = client.post("/v1/embeddings", headers=headers, json={"model": "nobody-has-it", "input": "x"})
     assert unknown.status_code == 404 and not upstream.calls
+
+
+def test_who_looks_for_them_finds_them(hub: Hub, upstream: MediaUpstream) -> None:
+    key = _setup_app(hub)
+    client = TestClient(hub.app, headers={"Authorization": f"Bearer {key}"})
+
+    def named(path: str) -> dict[str, list[str]]:
+        listed = client.get(path).json()["data"]
+        return {m["id"]: m["architecture"]["output_modalities"] for m in listed}
+
+    others = {
+        "gpt-4o-mini-tts": ["speech"],
+        "gpt-image-1": ["image"],
+        "text-embedding-3-small": ["embeddings"],
+        "whisper-1": ["transcription"],
+    }
+    talking = {"gpt-5.5": ["text"], "gpt-hears-1": ["text"]}
+    assert named("/v1/models") == talking == named("/v1/models?output_modalities=text")
+    assert named("/v1/models?output_modalities=all") == talking | others
+    assert set(named("/v1/models?output_modalities=embeddings,image")) == {
+        "gpt-image-1",
+        "text-embedding-3-small",
+    }
+    for path, kind in (
+        ("/v1/embeddings/models", "embeddings"),
+        ("/v1/images/models", "image"),
+        ("/v1/audio/speech/models", "speech"),
+        ("/v1/audio/transcriptions/models", "transcription"),
+    ):
+        assert named(path) == {name: made for name, made in others.items() if made == [kind]}
+    assert TestClient(hub.app).get("/v1/embeddings/models").status_code == 401
+
+
+def test_an_application_finds_only_what_it_may_use(hub: Hub, upstream: MediaUpstream) -> None:
+    _setup_app(hub)
+    app = hub.call(
+        "POST", "/gateway/apps", status=201, json={"name": "RAG", "models": ["text-embedding-3-small"]}
+    )
+    client = TestClient(hub.app, headers={"Authorization": f"Bearer {app['key']}"})
+    listed = client.get("/v1/models?output_modalities=all").json()
+    assert [m["id"] for m in listed["data"]] == ["text-embedding-3-small"] and listed["first_id"]
+    assert client.get("/v1/models").json()["first_id"] is None
+
+
+def test_the_page_has_them_in_a_group_of_their_own(hub: Hub, upstream: MediaUpstream) -> None:
+    _setup_app(hub)
+    models = hub.call("GET", "/gateway/models")
+    assert [(m["name"], m["makes"]) for m in models] == [
+        ("gpt-5.5", None),
+        ("gpt-hears-1", None),
+        ("gpt-4o-mini-tts", "speech"),
+        ("gpt-image-1", "image"),
+        ("text-embedding-3-small", "embeddings"),
+        ("whisper-1", "transcription"),
+    ]
+    assert len(models[2]["order"]) == 2
+    alias = {"name": "mine", "alias_of": "whisper-1"}
+    assert hub.refused("POST", "/gateway/aliases", json=alias)["code"] == "gateway_model_not_found"
+    update = {"fallbacks": ["whisper-1"]}
+    assert hub.refused("PATCH", "/gateway/models/gpt-5.5", json=update)["code"] == "gateway_model_not_found"
+    assert hub.call("POST", "/gateway/models/refresh")["models"] == 2
+
+
+def test_lists_that_were_read_earlier_are_understood(hub: Hub, upstream: MediaUpstream) -> None:
+    _setup_app(hub)
+    with hub.session() as session:
+        for row in session.scalars(select(GatewayCatalog)):
+            row.models = [{**e, "for": "other"} if "for" in e else e for e in row.models]
+    made = {m["name"]: m["makes"] for m in hub.call("GET", "/gateway/models")}
+    assert made["whisper-1"] == "transcription" and made["gpt-5.5"] is None
 
 
 def test_a_service_that_has_no_such_endpoint_is_not_asked(hub: Hub, upstream: MediaUpstream) -> None:

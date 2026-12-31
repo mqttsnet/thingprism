@@ -52,6 +52,7 @@ from .arriving import (
     Brought,
     arrived,
     describe,
+    drop_otp,
     keep_otp,
     left,
     otp_secret,
@@ -101,6 +102,7 @@ __all__ = [
     "connect_pools",
     "cool_down",
     "describe",
+    "drop_otp",
     "failed",
     "get",
     "in_use",
@@ -225,6 +227,12 @@ def logins(session: Session, row: Account, asker: Asker | None = None) -> list[A
         .order_by(Account.created_at, Account.id)
     )
     return [r for r in rows if asker is None or _may_see(asker, r)]
+
+
+def of_identity(session: Session, workspace_id: uuid.UUID, identity_id: uuid.UUID) -> list[Account]:
+    """The logins of an account, whoever may see them, the first one first."""
+    rows = select(Account).where(Account.workspace_id == workspace_id, Account.identity_id == identity_id)
+    return list(session.scalars(rows.order_by(Account.created_at, Account.id)))
 
 
 def statuses(session: Session, workspace_id: uuid.UUID) -> dict[str, dict[str, int]]:

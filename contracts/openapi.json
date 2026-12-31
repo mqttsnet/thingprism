@@ -4996,6 +4996,23 @@
             "title": "Fallbacks",
             "type": "array"
           },
+          "makes": {
+            "anyOf": [
+              {
+                "enum": [
+                  "embeddings",
+                  "image",
+                  "speech",
+                  "transcription"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Makes"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -16789,7 +16806,7 @@
             "type": "string"
           },
           "number": {
-            "maximum": 9007199254740992.0,
+            "maximum": 4503599627370496.0,
             "minimum": 1.0,
             "title": "Number",
             "type": "integer"
@@ -38136,7 +38153,7 @@
     },
     "/api/workspaces/{workspace_id}/gateway/models": {
       "get": {
-        "description": "Every model the API keys offer, aliases first. Lists that are old are read again meanwhile.",
+        "description": "Every model the API keys offer, aliases first and those that hold no conversation (``makes``) last.\nLists that are old are read again meanwhile.",
         "operationId": "listGatewayModels",
         "parameters": [
           {

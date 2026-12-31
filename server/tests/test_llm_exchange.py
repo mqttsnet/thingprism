@@ -294,6 +294,26 @@ def test_models_are_listed() -> None:
         assert caught.value.kind == kind
 
 
+def test_what_a_model_makes_is_told_by_its_name() -> None:
+    for kind, names in {
+        "embeddings": ["text-embedding-3-small", "BAAI/bge-m3", "gte-large-zh", "voyage-3"],
+        "image": [
+            "gpt-image-1",
+            "dall-e-3",
+            "black-forest-labs/FLUX.1-dev",
+            "doubao-seedream-4-0",
+            "cogview-4",
+        ],
+        "speech": ["gpt-4o-mini-tts", "tts-1", "FunAudioLLM/CosyVoice2-0.5B"],
+        "transcription": ["whisper-1", "gpt-4o-transcribe", "FunAudioLLM/SenseVoiceSmall", "qwen3-asr"],
+        None: ["bge-reranker-v2-m3", "omni-moderation-latest", "gpt-realtime", "gpt-5.5", "deepseek-chat"],
+    }.items():
+        assert {name: Service().makes(name) for name in names} == dict.fromkeys(names, kind)
+    assert Service("messages").makes("text-embedding-3-small") is None, "it has no such endpoint"
+    listed = [{"id": "BAAI/bge-m3"}, {"id": "claude-instant"}, {"id": "deepseek-chat"}]
+    assert [model.id for model in Service().read_models(listed)] == ["claude-instant", "deepseek-chat"]
+
+
 def test_a_key_is_tried_with_the_free_list_of_models() -> None:
     def ask(script: Script, protocol: Protocol = "chat") -> tuple[UpstreamFailure | None, FakeService]:
         service = FakeService([script])

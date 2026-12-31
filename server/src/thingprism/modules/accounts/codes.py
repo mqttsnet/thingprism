@@ -26,8 +26,7 @@ def save(
 def remove(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountOut:
     row = service.get(session, ctx, account_id)
     service.require_change(ctx, row)
-    for login in service.logins(session, row, ctx):
-        login.otp_sealed = None
+    service.drop_otp(service.logins(session, row, ctx))
     return _written(session, ctx, row, "account.otp_removed")
 
 

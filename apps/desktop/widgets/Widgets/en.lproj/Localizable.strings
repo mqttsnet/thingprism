@@ -1,0 +1,68 @@
+/* Names and descriptions in the gallery */
+"quota.name" = "Account Quota";
+"quota.about" = "What an account has left, and when it is full again";
+"many.name" = "Several Accounts";
+"many.about" = "The quotas of a few accounts side by side";
+"tokens.name" = "Tokens Today";
+"tokens.about" = "How many were used today, hour by hour";
+"reset.name" = "Next Reset";
+"reset.about" = "How long until the next quota is full again";
+"pool.name" = "Pool";
+"pool.about" = "What a whole pool has left, and who is next";
+"work.name" = "Work Windows";
+"work.about" = "How many are in use, and whether one waits for you";
+
+/* Edit Widget */
+"choose.account.title" = "Choose Account";
+"choose.account" = "Account";
+"choose.account.auto" = "The One in Use";
+"choose.pool.title" = "Choose Pool";
+"choose.pool" = "Pool";
+"choose.pool.auto" = "The First Pool";
+
+/* On the widgets */
+"back" = "Resets in %@";
+"backSoon" = "Resets any moment";
+"hours" = "%d hours";
+"days" = "%d days";
+"days.one" = "1 day";
+"asOf" = "As of %@";
+"balance" = "Balance";
+"usedToday" = "Used today";
+"unknown" = "Quota unknown";
+"signin" = "Sign in again";
+"held" = "Proxy problem";
+"off" = "Turned off";
+"perMinute" = "%@ / min";
+"windows.inUse" = "in use";
+"windows.waiting" = "%d wait for you";
+"windows.waiting.one" = "1 waits for you";
+"windows.fine" = "All at work";
+"windows.idle" = "All idle";
+"windows.none" = "No open windows";
+"state.busy" = "Working";
+"state.waiting" = "Waits for you";
+"state.idle" = "Idle";
+"reset.until" = "until the next reset";
+"reset.none" = "All quotas are full";
+"pool.next" = "Next: %@";
+"pool.empty" = "No usable account";
+"pool.none" = "No pools yet";
+"pool" = "Pool";
+
+/* Nothing to show */
+"open.signIn" = "Open ThingPrism and sign in to an account";
+"open.newer" = "Update ThingPrism to see this";
+
+/* How they look in the gallery, all made up */
+"sample.work" = "Work";
+"sample.main" = "Main";
+"sample.own" = "Personal";
+"sample.design" = "Design";
+"sample.window.shop" = "Shop API";
+"sample.window.phone" = "Phone app";
+"sample.window.site" = "Website";
+"sample.fiveHours" = "5 hours";
+"sample.fiveHours.title" = "5-hour quota";
+"sample.week" = "Week";
+"sample.pool" = "ChatGPT pool";
