@@ -101,8 +101,29 @@ answer_not_responding() {
   adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
 }
 
+# A freshly booted emulator says it is ready seconds before its network is, and changes from one network to
+# another on the way. The app would rightly say that it cannot reach the server, and stay there.
+wait_for_network() {
+  local reached=0
+  for _ in $(seq 1 60); do
+    if printf 'GET /api/health HTTP/1.0\r\n\r\n' | timeout 10 adb shell "nc -w 3 10.0.2.2 $port" 2>/dev/null | grep -q stand-in; then
+      reached=$((reached + 1))
+      if [ "$reached" = 3 ]; then
+        echo "ok: the emulator reaches the server"
+        return 0
+      fi
+    else
+      reached=0
+    fi
+    sleep 1
+  done
+  echo "::error::the emulator never reached the server at 10.0.2.2:$port"
+  return 1
+}
+
 adb wait-for-device
 adb install -r "$apk"
+wait_for_network
 adb logcat -c
 adb shell am start -W -n "$pkg/.MainActivity"
 
