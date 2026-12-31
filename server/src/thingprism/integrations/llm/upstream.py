@@ -79,6 +79,11 @@ class Upstream:
         """For an account with settings of its own (``accounts.options``)."""
         return self
 
+    def formats(self, options: Mapping[str, Any]) -> Mapping[Protocol, "Upstream"]:
+        """The protocols a person can choose for an account of this service (``speaks``), and the service as
+        it would be then. Empty: there is nothing to choose, it is known."""
+        return {}
+
     # -------------------------------------------------------------- where and how
 
     def protocol(self, client: Protocol, model: str) -> Protocol:

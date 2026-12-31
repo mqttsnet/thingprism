@@ -34,6 +34,9 @@ class Custom(Upstream):
             return Custom("auto")
         return Custom(speaks) if speaks in PROTOCOLS else self
 
+    def formats(self, options: Mapping[str, Any]) -> Mapping[Protocol, Upstream]:
+        return {protocol: Custom(protocol) for protocol in PROTOCOLS}
+
     def reasons_back(self, model: str) -> bool:
         return _REASONS_BACK.search(model) is not None
 

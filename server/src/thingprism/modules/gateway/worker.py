@@ -116,7 +116,7 @@ class ModelLists:
     def round(self) -> None:
         """Nobody has asked for this, so it asks a vendor for nothing but its list of models. An account that
         rests is left alone until its time is over: whether it answers again only a question to a model would
-        tell, which costs tokens. People can try it (``Gateway.probe``) or end the rest themselves."""
+        tell, which costs tokens. People can try it (``Gateway.try_out``) or end the rest themselves."""
         with self._factory() as session:
             places = [
                 id for id in workspace.workspace_ids(session)

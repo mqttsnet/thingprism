@@ -32,6 +32,9 @@ class ThingRoute(Upstream):
         speaks = options.get("speaks")
         return ThingRoute(speaks) if speaks in DEFAULT_ADDRESSES else self
 
+    def formats(self, options: Mapping[str, Any]) -> Mapping[Protocol, Upstream]:
+        return {protocol: ThingRoute(protocol) for protocol in DEFAULT_ADDRESSES}
+
     def reasons_back(self, model: str) -> bool:
         """These refuse to go on after a tool without their own reasoning, whoever passes them on."""
         return re.search(r"deepseek|kimi|moonshot|mimo", model, re.I) is not None

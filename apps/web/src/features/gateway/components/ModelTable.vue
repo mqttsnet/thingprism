@@ -1,35 +1,23 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { ref } from 'vue'
 
-import { attempt } from '@/shared/api/attempt'
-import { reasonText } from '@/shared/i18n/reasons'
+import { useKeyTest } from '@/features/accounts/keyTest'
 import { t } from '@/shared/i18n/text'
-import { elapsedText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { RowOf } from '@/shared/ui/row'
-import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useGatewayApi, type GatewayModel, type GatewayModelTestOut } from '../api'
+import type { GatewayModel } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
 import FallbackSheet from './FallbackSheet.vue'
 import RouteSteps from './RouteSteps.vue'
 
-/** Models applications can ask for, whose key answers each, cross-model fallbacks and live probe. */
+/** Models applications can ask for, whose key answers each, and which models stand in for it. */
 defineProps<{ models: readonly GatewayModel[]; editable: boolean }>()
-const api = useGatewayApi()
 const actions = useGatewayActions()
+const keyTest = useKeyTest()
 
 const editingFallbacks = ref<GatewayModel | null>(null)
-const testing = reactive<Record<string, boolean>>({})
-const results = reactive<Record<string, GatewayModelTestOut>>({})
-
-async function runTest(model: GatewayModel) {
-  testing[model.name] = true
-  const answer = await attempt(api.testModel({ model: model.name }), t('common.failed'))
-  testing[model.name] = false
-  if (answer) results[model.name] = answer.value
-}
 </script>
 
 <template>
@@ -49,23 +37,6 @@ async function runTest(model: GatewayModel) {
           <div v-if="model.fallbacks?.length" class="tp-sub">
             {{ t('gateway.fallbackList', { list: model.fallbacks.join(' → ') }) }}
           </div>
-          <div v-if="results[model.name]" class="probe tp-sub">
-            <StatusDot :tone="results[model.name]!.ok ? 'ok' : 'error'" />
-            <span v-if="results[model.name]!.ok" class="tp-number">
-              {{
-                t('gateway.probeOk', {
-                  ms: elapsedText(results[model.name]!.latency_ms),
-                  account: results[model.name]!.account_name || results[model.name]!.provider,
-                })
-              }}
-            </span>
-            <span v-else class="tp-warn">
-              {{
-                reasonText(results[model.name]!.error) ||
-                  t('gateway.requestFailed', { status: results[model.name]!.status })
-              }}
-            </span>
-          </div>
         </td>
         <td><RouteSteps :steps="model.order.map((s) => ({ provider: s.provider, name: s.account_name }))" /></td>
         <td class="cell-actions">
@@ -74,10 +45,9 @@ async function runTest(model: GatewayModel) {
               <RowOf :name="model.name">
                 <IconButton
                   v-if="!model.name.endsWith('*')"
-                  icon="play"
-                  :label="t('gateway.testModel')"
-                  :loading="!!testing[model.name]"
-                  @click="runTest(model)"
+                  icon="radar"
+                  :label="t('accounts.test.start')"
+                  @click="keyTest.open({ kind: 'model', name: model.name })"
                 />
                 <IconButton
                   v-if="!model.name.endsWith('*')"
@@ -100,13 +70,6 @@ async function runTest(model: GatewayModel) {
 </template>
 
 <style scoped>
-.probe {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
 .note {
   margin-top: 12px;
 }

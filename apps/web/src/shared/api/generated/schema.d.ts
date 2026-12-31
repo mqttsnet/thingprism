@@ -2423,7 +2423,8 @@ export interface paths {
         put?: never;
         /**
          * Test Model
-         * @description Run a minimal live connectivity and latency probe for a gateway model.
+         * @description Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.
+         *     It asks the model something, which takes a few tokens.
          */
         post: operations["testGatewayModel"];
         delete?: never;
@@ -6220,44 +6221,6 @@ export interface components {
             /** Provider */
             provider: string;
         };
-        /** GatewayModelTestIn */
-        GatewayModelTestIn: {
-            /** Account Id */
-            account_id?: string | null;
-            /** Model */
-            model: string;
-        };
-        /** GatewayModelTestOut */
-        GatewayModelTestOut: {
-            /** Account Id */
-            account_id?: string | null;
-            /**
-             * Account Name
-             * @default
-             */
-            account_name: string;
-            /**
-             * Detail
-             * @default
-             */
-            detail: string;
-            error?: components["schemas"]["Reason"] | null;
-            /** Latency Ms */
-            latency_ms: number;
-            /** Model */
-            model: string;
-            /** Ok */
-            ok: boolean;
-            /**
-             * Provider
-             * @default
-             */
-            provider: string;
-            /** Resolved Model */
-            resolved_model: string;
-            /** Status */
-            status: number;
-        };
         /** GatewayModelUpdate */
         GatewayModelUpdate: {
             /** Enabled */
@@ -6364,6 +6327,53 @@ export interface components {
              * @enum {string}
              */
             scope: "local" | "lan" | "server";
+        };
+        /**
+         * GatewayTestIn
+         * @description An account, a model, or both.
+         */
+        GatewayTestIn: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Model */
+            model?: string | null;
+        };
+        /** GatewayTestOut */
+        GatewayTestOut: {
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Account Name
+             * @default
+             */
+            account_name: string;
+            /** Fix */
+            fix?: ("address" | "key" | "model" | "format" | "proxy") | null;
+            /** Format */
+            format?: ("chat" | "responses" | "messages" | "generate") | null;
+            help?: components["schemas"]["Reason"] | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Near */
+            near?: string | null;
+            problem?: components["schemas"]["Reason"] | null;
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
+            /**
+             * Said
+             * @default
+             */
+            said: string;
+            /** Works */
+            works: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -8789,6 +8799,7 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            help?: components["schemas"]["Reason"] | null;
             /**
              * Id
              * Format: uuid
@@ -25780,7 +25791,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GatewayModelTestIn"];
+                "application/json": components["schemas"]["GatewayTestIn"];
             };
         };
         responses: {
@@ -25790,7 +25801,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GatewayModelTestOut"];
+                    "application/json": components["schemas"]["GatewayTestOut"];
                 };
             };
             /** @description Bad Request */

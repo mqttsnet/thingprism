@@ -24,8 +24,8 @@ from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, No
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
-from thingprism.core.trace import event, trace
-from thingprism.integrations.llm import check_key
+from thingprism.core.trace import event, help_with, trace
+from thingprism.integrations.llm import check_key, what_is_wrong
 from thingprism.integrations.providers.base import (
     Identity,
     LoginMethod,
@@ -367,7 +367,7 @@ def _key_problem(
             addresses=outbound.addresses,
             transport=outbound.transport,
         )
-    return None if failure is None else reason(failure.reason_code)
+    return None if failure is None else what_is_wrong(failure, own_address=base_url is not None)[0]
 
 
 def add_key(
@@ -408,7 +408,7 @@ def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Out
     problem = _key_problem(session, row, found, row.base_url, key, box, outbound)
     if problem is None:
         service.set_status(session, row, AccountStatus.OK)
-    elif problem.code in ("upstream_unauthorized", "upstream_forbidden"):
+    elif problem.code in ("try_key_refused", "try_place_refused"):
         service.set_status(session, row, AccountStatus.NEEDS_LOGIN, problem)
     else:
         raise BadGateway.because(problem)
@@ -691,6 +691,7 @@ def _out(row: SignIn) -> SignInOut:
         url=row.url,
         user_code=row.user_code,
         message=row.message,
+        help=help_with(row.message) if row.state == SignInState.FAILED.value else None,
         account_id=row.account_id,
         expires_at=row.created_at + TIMEOUT,
         trace_id=row.trace_id,
