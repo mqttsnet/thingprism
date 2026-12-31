@@ -24,6 +24,7 @@ from thingprism.integrations.providers.base import ProviderKind, Use
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import RestingModel
 from thingprism.modules.audit import service as audit
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -269,6 +270,7 @@ def delete(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> None:
     """Dissolve a pool. Its accounts stay; windows that used it keep the account they run with."""
     pool = visible(session, ctx, pool_id)
     _audit(session, ctx, "pool.deleted", pool)
+    notifications.settle_about(session, ctx.workspace_id, pool.id)
     session.delete(pool)
     session.flush()
 

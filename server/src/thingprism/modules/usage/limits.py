@@ -16,7 +16,7 @@ from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
 from thingprism.modules.identity import service as identity
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, CardAction, Category
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 
@@ -172,7 +172,7 @@ def _tell_about_groups(session: Session, now: datetime) -> None:
         step = _step(percent)
         if not step or not sharing.budget_told(session, budget, _month(now), step):
             continue
-        waits = step == 100 and settings_of(session, place).at_limit != "tell"
+        goes_on = settings_of(session, place).at_limit == "tell"
         notifications.notify_admins(
             session,
             place,
@@ -180,10 +180,17 @@ def _tell_about_groups(session: Session, now: datetime) -> None:
             title=reason("note_group_reached", name=budget.name)
             if step == 100
             else reason("note_group_near", name=budget.name, percent=percent),
-            detail=reason("note_group_waits") if waits else None,
+            detail=reason("note_group_waits") if step == 100 and not goes_on else None,
             link=f"/w/{place}/settings/team?tab=groups",
             ref_id=budget.group_id,
             level="warning",
+            card=Card(
+                kind="group",
+                name=budget.name,
+                left=max(0, 100 - percent),
+                line=_line(step, percent, goes_on=goes_on),
+                actions=[CardAction(do="change_limit")],
+            ),
         )
 
 
@@ -209,9 +216,22 @@ def _tell_one(
     else:
         theirs = reason("note_limit_near", percent=percent)
         others = reason("note_member_near", name=name, percent=percent)
-    kind = Category.MEMBER_LIMIT
-    notifications.notify(session, workspace_id, [user_id], kind, title=theirs, **about)
-    notifications.notify_admins(session, workspace_id, kind, title=others, but_not=user_id, **about)
+    kind, left = Category.MEMBER_LIMIT, max(0, 100 - percent)
+    line = _line(step, percent, goes_on=settings_of(session, workspace_id).at_limit == "tell")
+    own = Card(kind="usage", left=left, line=line)
+    raise_it = [CardAction(do="change_limit")]
+    whose = Card(kind="person", name=name, left=left, line=line, actions=raise_it)
+    notifications.notify(session, workspace_id, [user_id], kind, title=theirs, card=own, **about)
+    notifications.notify_admins(
+        session, workspace_id, kind, title=others, but_not=user_id, card=whose, **about
+    )
+
+
+def _line(step: int, percent: int, *, goes_on: bool) -> Reason:
+    """Of a member or a group. ``goes_on``: the workspace only wants to be told."""
+    if step == 100:
+        return reason("line_month_out_only" if goes_on else "line_month_out")
+    return reason("line_month_near_only" if goes_on else "line_month_near", percent=percent)
 
 
 def _row(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> MemberLimit:

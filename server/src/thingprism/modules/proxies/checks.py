@@ -27,9 +27,9 @@ from thingprism.integrations.proxies.device import CheckResult
 from thingprism.integrations.proxies.exit import ExitInfo
 from thingprism.modules.devices import service as devices
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, CardAction, Category
 
-from . import service, showing
+from . import cards, service, showing
 from .models import IpQuality, Proxy, ProxyCheck
 from .reasons import reason
 from .state import Change, Exit, judge
@@ -159,18 +159,21 @@ def _tell(session: Session, row: Proxy, change: Change, country_before: str | No
     count = _accounts(session, row)
     title: Reason | None = None
     detail: Reason | None = None
+    card: Card | None = None
     level: LogLevel = "info"
     match change:
         case "went_down":
             what, level = reason("proxy_down", name=row.name), "error"
             title = reason("note_proxy_down", name=row.name)
             detail = reason("note_proxy_down_detail", count=count) if count else None
+            card = cards.down(row, count, service.stand_in(session, row))
         case "exit_moved":
             after = str((row.pending_exit or {}).get("country") or "?")
             before = country_before or "?"
             what, level = reason("proxy_exit_moved", name=row.name, before=before, after=after), "warn"
             title = reason("note_proxy_moved", name=row.name)
             detail = reason("note_proxy_moved_detail", before=before, after=after, count=count)
+            card = cards.moved(row, count, country_before)
         case "came_back" | "exit_returned":
             what = reason("proxy_back", name=row.name)
         case "address_changed":
@@ -191,7 +194,7 @@ def _tell(session: Session, row: Proxy, change: Change, country_before: str | No
     else:
         service.tell(session, row)
     if title is not None:
-        _notify(session, row, title, detail, matter=f"proxy:{row.id}", quiet_for=FLAPPING)
+        _notify(session, row, title, detail, card, matter=f"proxy:{row.id}", quiet_for=FLAPPING)
 
 
 @service.on_change
@@ -212,6 +215,7 @@ def _notify(
     row: Proxy,
     title: Reason,
     detail: Reason | None,
+    card: Card | None,
     *,
     matter: str | None = None,
     quiet_for: timedelta = TELL_AGAIN,
@@ -227,6 +231,7 @@ def _notify(
         level="warning",
         matter=matter,
         quiet_for=quiet_for,
+        card=card,
     )
 
 
@@ -349,7 +354,8 @@ def _warn(session: Session, ip: str, source_id: str, score: int | None) -> None:
         if limit is not None and score < limit:
             params = {"source": SOURCES[source_id].name, "score": score, "limit": limit}
             detail = reason("note_proxy_unclean_detail", **params)
-            _notify(session, row, reason("note_proxy_unclean", name=row.name), detail)
+            card = cards.card(row, reason("line_proxy_unclean", **params), CardAction(do="look"))
+            _notify(session, row, reason("note_proxy_unclean", name=row.name), detail, card)
 
 
 def prune(session: Session, now: datetime) -> None:
