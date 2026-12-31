@@ -79,6 +79,7 @@ from sqlalchemy import (
 from sqlalchemy import table as sql_table
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.schema import SetTableComment
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import Date, DateTime, Enum, Float, Integer, TypeDecorator, TypeEngine
 
@@ -681,6 +682,37 @@ def restore(
         ) from None
 
 
+def came_in(settings: Settings, stamp: str) -> bool:
+    """PostgreSQL: whether the data of the restore ``stamp`` is what the database holds. It came in one
+    transaction and took the mark along (``_mark``). SQLite is told by its files, see ``restarting``."""
+    if settings.is_sqlite:
+        return False
+    engine = create_db_engine(settings.resolved_database_url)
+    try:
+        with engine.connect() as connection:
+            if not inspect(connection).has_table(_MARKED):
+                return False
+            return inspect(connection).get_table_comment(_MARKED)["text"] == _mark(stamp)
+    finally:
+        engine.dispose()
+
+
+def finish(settings: Settings, source: Path, stamp: str) -> None:
+    """What was left when a restore on PostgreSQL ended after its data had come in: the key that opens it.
+    The start that follows brings the database to this version. Doing it again changes nothing."""
+    work = _Restore(settings, replace=True, ignore_secret_key=False, stamp=stamp)
+    with datalock.exclusive(settings.data_dir), tarfile.open(source, mode="r|gz") as tar:
+        work.read_beginning(tar)
+        work._put_key_in_place()
+
+
+_MARKED = "alembic_version"
+
+
+def _mark(stamp: str) -> str:
+    return f"restored {stamp}"
+
+
 def _set_links(connection: Connection, table: Table, pk: str, targets: list[dict[str, Any]]) -> None:
     """``targets``: ``{"_pk": …, "_<column>": …}`` for each row that points somewhere."""
     columns = [name.removeprefix("_") for name in targets[0] if name != "_pk"]
@@ -887,6 +919,8 @@ class _Restore:
 
         def finish(database_has_data: bool) -> None:
             if not self.sqlite:
+                marked = Table(_MARKED, MetaData(), comment=_mark(self.stamp))
+                connection.execute(SetTableComment(marked))
                 connection.commit()
                 self._put_key_in_place()
                 self.report.migrated_to = self._upgrade(engine)

@@ -14,7 +14,6 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.integrations.llm import Model, UpstreamFailure
 from thingprism.integrations.llm.exchange import list_models
-from thingprism.modules.accounts import service as accounts
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 
