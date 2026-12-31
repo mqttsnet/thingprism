@@ -6,12 +6,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from thingprism.core.crypto import SecretBox
 from thingprism.integrations.sync.book import Book, Record, Unsent
 from thingprism.integrations.sync.stamps import Clock
+from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
+
+
+class Place(BaseModel):
+    """The file beside the database, see ``places``."""
+
+    name: str = ""
+    file: str = ""
 
 
 class Kept(BaseModel):
@@ -40,10 +49,40 @@ class Kept(BaseModel):
     """Accounts that were deleted here, so many at once that the others are not told before somebody has
     said that it was meant so. With the stamp of when that was noticed."""
 
+    behind: bool = False
+    """The box does not have everything that is in the book yet."""
+    given: list[uuid.UUID] = Field(default_factory=list)
+    """The computers the present key was given to. When one of them is not in the book any more, the next
+    box gets another key."""
+    to_remove: list[uuid.UUID] = Field(default_factory=list)
+    """Computers the server has not been told of yet that they are out."""
+    marks: list[str] = Field(default_factory=list)
+    """What this computer wrote beside its name in the last box, and in the one that may or may not have
+    arrived. Another one there was written by somebody else under our number (``places``)."""
+    place: Place = Field(default_factory=Place)
+    old_boxes: int = 0
+    """How often in a row the server gave a box that is older than one we have seen."""
+
+
+LISTED = ("accounts", "account_environments", "pool_members", "pools", "proxies")
+"""The tables the list is in."""
+
+
+def hold(session: Session, workspace_id: uuid.UUID) -> None:
+    """Before the first look. What a person changes between two looks of one round would be taken for how
+    the list was before, and never be told to the others. On SQLite a transaction holds nothing until it
+    writes; then it is the only one that does. Only desktop installations sync, and they have SQLite; the
+    other way is for the tests, which run on both."""
+    if session.get_bind().dialect.name == "sqlite":
+        workspace.hold(session, workspace_id)
+    else:
+        session.execute(text(f"LOCK TABLE {', '.join(LISTED)} IN SHARE ROW EXCLUSIVE MODE"))
+    session.expire_all()
+
 
 @dataclass(slots=True)
 class Round:
-    """One look at the list, in one transaction."""
+    """One look at the list, in one transaction in which nobody else changes it."""
 
     session: Session
     ctx: WorkspaceContext
@@ -64,6 +103,7 @@ class Round:
     def begin(
         cls, session: Session, ctx: WorkspaceContext, box: SecretBox, computer: uuid.UUID, kept: Kept
     ) -> "Round":
+        hold(session, ctx.workspace_id)
         unsent = {(record, name): before for record, name, before in kept.unsent}
         round = cls(session, ctx, box, computer, kept, Clock(computer, kept.clock), unsent)
         round.read_settings()

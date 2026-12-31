@@ -24,6 +24,7 @@ from thingprism.modules.notifications.schemas import Card, CardAction
 from thingprism.modules.notifications.service import lines
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
+from thingprism.modules.sync import service as sync
 from thingprism.modules.team import service as team
 from thingprism.modules.transfer import service as transfer
 from thingprism.modules.workspace import service as workspace
@@ -71,6 +72,19 @@ register_reasons(
         "todo_expires_in": ("「{name}」{days} 天后到期", "“{name}” expires in {days} days"),
         "todo_expires_tomorrow": ("「{name}」明天到期", "“{name}” expires tomorrow"),
         "todo_expires_today": ("「{name}」今天到期", "“{name}” expires today"),
+        "todo_sync_there": (
+            "另一台电脑删掉了 {count} 个账号，这台还留着",
+            "Another computer deleted accounts that are still here: {count}",
+        ),
+        "todo_sync_here": (
+            "这台删掉了 {count} 个账号，其他电脑也删掉吗",
+            "Accounts deleted here: {count}. Delete them on the other computers too?",
+        ),
+        "todo_sync_conflicts": (
+            "有 {count} 处两台电脑都改过，请选一个",
+            "Changed on two computers: {count}. Choose which one counts",
+        ),
+        "todo_sync_stopped": ("同步停下来了", "Sync has stopped"),
         "todo_expired": ("「{name}」已经到期", "“{name}” has expired"),
     }
 )
@@ -363,6 +377,34 @@ def _ends(name: str, days: int) -> Reason:
             return reason("todo_expires_in", name=name, days=days)
 
 
+def _sync(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoOut]:
+    """The list that is the same on several computers: what they do not agree on by themselves."""
+    found = sync.waiting(session, ctx)
+    said = [
+        ("there", {"count": found.deleted_there}) if found.deleted_there else None,
+        ("here", {"count": found.deleted_here}) if found.deleted_here else None,
+        ("conflicts", {"count": found.conflicts}) if found.conflicts else None,
+        ("stopped", {}) if found.stopped is not None else None,
+    ]
+    return [
+        TodoOut(
+            id=f"sync:{what}",
+            kind="sync",
+            card=Card(
+                kind="computer",
+                name=found.computer,
+                line=reason(f"line_sync_{what}", **values),
+                actions=[CardAction(do="look")],
+            ),
+            title=reason(f"todo_sync_{what}", **values),
+            detail=found.stopped if what == "stopped" else None,
+            refs=TodoRefs(),
+            action="look",
+        )
+        for what, values in (one for one in said if one is not None)
+    ]
+
+
 _SOURCES: tuple[tuple[str, Source], ...] = (
     ("instances.use", _waiting),
     ("pools.manage", _switches),
@@ -370,4 +412,5 @@ _SOURCES: tuple[tuple[str, Source], ...] = (
     ("accounts.read", _moves),  # only their own
     ("accounts.use", _accounts),
     ("team.manage", _seats),
+    ("accounts.export", _sync),
 )

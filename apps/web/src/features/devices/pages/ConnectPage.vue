@@ -13,11 +13,12 @@ import { appLink, openApp } from '../links'
  * server or its log, and this page asks the server for nothing: it only leads into the app.
  */
 const code = globalThis.location.hash.slice(1)
+const what = code.startsWith('sync/') ? 'syncTitle' : 'pageTitle'
 const app = appLink(globalThis.location.origin, code)
 </script>
 
 <template>
-  <AuthLayout :title="t('devices.connect.pageTitle')" :subtitle="code ? t('devices.connect.pageHint') : undefined" :width="460">
+  <AuthLayout :title="t(`devices.connect.${what}`)" :subtitle="code ? t('devices.connect.pageHint') : undefined" :width="460">
     <EmptyState v-if="!code" icon="x" :title="t('devices.connect.noCode')" :description="t('devices.connect.noCodeHint')" />
     <template v-else>
       <UiButton kind="primary" wide icon="open" class="open" @click="openApp(app)">{{ t('devices.connect.openApp') }}</UiButton>

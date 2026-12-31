@@ -2,33 +2,27 @@
 the box. What is in it, and that both end up with the same, whoever changed what."""
 
 import random
+import threading
+import time
 import uuid
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 
-from thingprism.app import create_app
-from thingprism.core.config import Settings
-from thingprism.integrations.proxies import ProxyError
-from thingprism.integrations.proxies.device import CheckResult
 from thingprism.integrations.sync.book import Book
-from thingprism.integrations.web import Outbound
-from thingprism.models import Base
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit.models import AuditEvent
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import SeatPlan, Share
+from thingprism.modules.sync import taking
 
-from .conftest import OWNER, SECRET_KEY, SETUP_TOKEN, use_csrf
 from .hub import GOOD_KEY, OTHER_TOOL, TOOL
-from .two import VAULT, Installation
+from .together import at_once
+from .two import VAULT, Installation, one_more_app, set_up
 
 OTP = "JBSWY3DPEHPK3PXP"
 OTHER_KEY = "sk-other-0123456789abcdef"
@@ -36,40 +30,14 @@ OTHER_KEY = "sk-other-0123456789abcdef"
 
 @pytest.fixture(scope="session")
 def other_app(tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
-    """The other computer. (What modules keep for the whole process is set again to the same.)"""
-    place: Path = tmp_path_factory.mktemp("other")
-    return create_app(
-        Settings(
-            data_dir=place,
-            database_url=f"sqlite:///{place / 'other.db'}",
-            setup_token=SETUP_TOKEN,
-            secret_key=SecretStr(SECRET_KEY),
-            embedded_runner=False,
-            runner_dir=place / "runner",
-        )
-    )
+    return one_more_app(tmp_path_factory.mktemp("other"))
 
 
 @pytest.fixture
 def pair(app: FastAPI, client: TestClient, workspace_id: str, other_app: FastAPI) -> Iterator[Any]:
-    def down(*_a: Any, **_k: Any) -> CheckResult:
-        return CheckResult(None, ProxyError("proxy_unreachable", "连不上"), {}, None)
-
-    def refuse(*_a: Any, **_k: Any) -> None:
-        raise AssertionError("this test tried to go out to the network")
-
-    app.state.proxy_monitor.probe = other_app.state.proxy_monitor.probe = down
-    other_app.state.outbound = Outbound(transport=httpx2.MockTransport(refuse))  # type: ignore[arg-type]
-    with TestClient(other_app) as there:
-        assert there.post("/api/setup", json={**OWNER, "setup_token": SETUP_TOKEN}).status_code == 200
-        use_csrf(there)
-        workspace = there.get("/api/workspaces").json()[0]["id"]
+    with set_up(other_app) as (there, workspace):
+        app.state.proxy_monitor.probe = other_app.state.proxy_monitor.probe
         yield Installation(app, client, workspace_id), Installation(other_app, there, workspace)
-    other_app.state.log_keeper.flush()
-    with other_app.state.engine.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            conn.execute(table.delete())
-    other_app.state.setup_token = SETUP_TOKEN
 
 
 Pair = tuple[Installation, Installation]
@@ -803,3 +771,53 @@ def test_a_long_list(pair: Pair) -> None:
     box = b.look(a.look(box))
     assert len(box.dump()) < 1024 * 1024
     assert b.named("账号 7").note == "neu" and len(b.rows()) == 500
+
+
+# ---------------------------------------------------------------- somebody works while the list is compared
+
+
+@pytest.mark.parametrize("what", ["rename", "tag", "add", "delete"])
+@pytest.mark.parametrize("news", [False, True])
+def test_a_change_in_the_middle_of_a_look_is_not_lost(
+    pair: Pair, what: str, news: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Between reading the list and remembering how it was. The change would be remembered as if it had
+    always been so, and never reach the other computer."""
+    a, b = pair
+    for name in ("eins", "zwei", "drei", "vier"):
+        a.add(name)
+    box = together(a, b, begin(a, b))
+    if news:
+        b.change("vier", note="von B")
+        box = b.look(box)
+    middle = threading.Event()
+    take_over = taking.take_over
+
+    def slowly(round: Any) -> None:
+        middle.set()
+        time.sleep(0.5)  # long enough for the person, if nothing keeps them out
+        take_over(round)
+
+    def person() -> None:
+        assert middle.wait(10)
+        row = a.named("eins")
+        if what == "rename":
+            a.call("PATCH", f"/accounts/{row.id}", json={"name": "umbenannt"})
+        elif what == "tag":
+            a.call("PATCH", f"/accounts/{row.id}", json={"tags": ["neu"]})
+        elif what == "add":
+            a.add("fuenf")
+        else:
+            a.call("DELETE", f"/accounts/{row.id}", status=204)
+
+    monkeypatch.setattr(taking, "take_over", slowly)
+    found = at_once(lambda: a.look(box), person)
+    monkeypatch.setattr(taking, "take_over", take_over)
+    assert not any(isinstance(f, BaseException) for f in found), found
+    together(a, b, found[0])
+    assert a.shown() == b.shown()
+    accounts_now = b.shown()["accounts"]
+    expected = {"rename": "umbenannt", "tag": "eins", "add": "fuenf"}.get(what)
+    assert ("eins" not in accounts_now) if expected is None else expected in accounts_now
+    assert what != "tag" or accounts_now["eins"][1] == ["neu"]
+    assert not news or accounts_now["vier"][2] == "von B"

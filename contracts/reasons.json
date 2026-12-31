@@ -1514,6 +1514,22 @@
     "params": [],
     "text": "看看新账号为什么没有打开，再试一次"
   },
+  "hint/sync_key_needed": {
+    "params": [],
+    "text": "填上它的 API Key"
+  },
+  "hint/sync_newer": {
+    "params": [],
+    "text": "更新以后会自动继续"
+  },
+  "hint/sync_server_old": {
+    "params": [],
+    "text": "问一问管理这台服务器的人，它是不是用备份恢复过"
+  },
+  "hint/sync_too_large": {
+    "params": [],
+    "text": "删掉不用的账号，或者把很长的备注改短"
+  },
   "hint/team_group_limit_reached": {
     "params": [],
     "text": "请管理员提高该分组的月度预算，或者等到下个月"
@@ -2213,6 +2229,28 @@
       "before"
     ],
     "text": "「{before}」用完了，已换到「{after}」"
+  },
+  "line_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 处和另一台电脑改得不一样，选一个"
+  },
+  "line_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "删掉了 {count} 个账号，其他电脑上也删掉吗"
+  },
+  "line_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了，看看怎么继续"
+  },
+  "line_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这里还留着，等你决定"
   },
   "line_temporary_goes": {
     "params": [],
@@ -3661,6 +3699,10 @@
     "params": [],
     "text": "原来的电脑上收起这个对话"
   },
+  "step/backup": {
+    "params": [],
+    "text": "先做一次备份"
+  },
   "step/check": {
     "params": [],
     "text": "看看这个窗口是不是已经开着"
@@ -3676,6 +3718,10 @@
   "step/device": {
     "params": [],
     "text": "交给这台电脑上的官方程序"
+  },
+  "step/exchange": {
+    "params": [],
+    "text": "取回、合并、放回"
   },
   "step/expect": {
     "params": [],
@@ -3810,6 +3856,106 @@
   "switched_by_hand": {
     "params": [],
     "text": "手动换的"
+  },
+  "sync.another_number": {
+    "params": [],
+    "text": "这台电脑换了一个新的编号"
+  },
+  "sync.begin": {
+    "params": [],
+    "text": "把两份名单合在一起"
+  },
+  "sync.box_broken": {
+    "params": [],
+    "text": "服务器上的内容坏了，会换成这台的"
+  },
+  "sync.code": {
+    "params": [],
+    "text": "用恢复码打开同步的内容"
+  },
+  "sync.start": {
+    "params": [],
+    "text": "开始同步"
+  },
+  "sync.trouble": {
+    "params": [],
+    "text": "同步停了下来"
+  },
+  "sync_code_wrong": {
+    "params": [],
+    "text": "恢复码不对"
+  },
+  "sync_copied": {
+    "params": [],
+    "text": "这台的数据是从别处复制或恢复来的，请重新拿一个链接，免得两台电脑用同一个身份"
+  },
+  "sync_is_server": {
+    "params": [],
+    "text": "这是一台服务器，它只替你的电脑保管，自己不同步"
+  },
+  "sync_key_needed": {
+    "params": [],
+    "text": "从另一台电脑同步来的，在这台上还没有填 API Key"
+  },
+  "sync_key_unproven": {
+    "params": [],
+    "text": "服务器给的内容换过钥匙，却没有证明，没有收下"
+  },
+  "sync_link_deceived": {
+    "params": [],
+    "text": "对方的回答不对，没有加入。请重新拿一个链接"
+  },
+  "sync_newer": {
+    "params": [],
+    "text": "另一台电脑上的 ThingPrism 更新，请先更新这台"
+  },
+  "sync_no_answer": {
+    "params": [],
+    "text": "给出链接的那台电脑没有回应。让它开着，停在显示链接的页面，再拿一个新链接"
+  },
+  "sync_no_computer": {
+    "params": [],
+    "text": "没有这台电脑"
+  },
+  "sync_not_on": {
+    "params": [],
+    "text": "这台没有在同步"
+  },
+  "sync_not_owner": {
+    "params": [],
+    "text": "只有工作区的所有者能让名单在几台电脑上保持一致"
+  },
+  "sync_not_this_one": {
+    "params": [],
+    "text": "这台自己用「停止同步」离开"
+  },
+  "sync_on_already": {
+    "params": [],
+    "text": "这台已经在同步了，先停止，再加入另一份"
+  },
+  "sync_other_vault": {
+    "params": [],
+    "text": "服务器上是另一份名单，不是这几台电脑的那份"
+  },
+  "sync_removed": {
+    "params": [],
+    "text": "另一台电脑把这台从同步里移除了。这台的名单都还在"
+  },
+  "sync_server_old": {
+    "params": [],
+    "text": "服务器一直给出旧的内容。没有丢什么，但其他电脑可能收不到这里的改动"
+  },
+  "sync_stranger": {
+    "params": [],
+    "text": "服务器已经不认识这台电脑，请重新拿一个链接。这台的名单都还在"
+  },
+  "sync_too_large": {
+    "params": [],
+    "text": "名单太大，这次没有发出去。服务器上还是上一次的"
+  },
+  "sync_wrong_link": {
+    "params": [],
+    "text": "这个链接是连接电脑用的。请用服务器或另一台电脑「设置 → 同步」里给出的链接"
   },
   "system.forward_failed": {
     "params": [
@@ -3961,6 +4107,28 @@
       "email"
     ],
     "text": "在那边的邮箱是 {email}"
+  },
+  "todo_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "有 {count} 处两台电脑都改过，请选一个"
+  },
+  "todo_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "这台删掉了 {count} 个账号，其他电脑也删掉吗"
+  },
+  "todo_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了"
+  },
+  "todo_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这台还留着"
   },
   "todo_waiting": {
     "params": [

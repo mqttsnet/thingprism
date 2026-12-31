@@ -132,6 +132,9 @@ export function useCanSendLinks() {
 export const putRegistration = (body: RegistrationSettings) =>
   unwrap(api.PUT('/api/admin/system/registration', { body }))
 
+/** Whether this server keeps the locked lists of people who sync their computers. */
+export const allowSync = (allowed: boolean) => unwrap(api.PUT('/api/vault/allowed', { body: { allowed } }))
+
 export const sendTestMail = () => unwrap(api.POST('/api/admin/system/mail-test'))
 
 // ---------------------------------------------------------------- security log
