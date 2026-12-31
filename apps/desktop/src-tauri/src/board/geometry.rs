@@ -53,10 +53,6 @@ impl Rect {
         point.x >= self.x && point.x < self.right() && point.y >= self.y && point.y < self.bottom()
     }
 
-    pub fn grown(&self, by: f64) -> Self {
-        Self::new(self.x - by, self.y - by, self.w + 2.0 * by, self.h + 2.0 * by)
-    }
-
     /// How far a point is outside of it.
     fn away(&self, point: Point) -> f64 {
         let x = (self.x - point.x).max(point.x - self.right()).max(0.0);
@@ -314,9 +310,9 @@ mod tests {
 
     fn all_seen(screens: &[Screen], at: Point, w: f64, h: f64) -> bool {
         screens.iter().any(|screen| {
-            let seen = screen.visible.grown(-GAP * screen.unit + 0.001);
-            let (w, h) = (w * screen.unit, h * screen.unit);
-            seen.holds(at) && at.x + w <= seen.right() && at.y + h <= seen.bottom()
+            let (seen, gap) = (screen.visible, GAP * screen.unit - 0.001);
+            let (right, bottom) = (at.x + w * screen.unit, at.y + h * screen.unit);
+            at.x >= seen.x + gap && at.y >= seen.y + gap && right <= seen.right() - gap && bottom <= seen.bottom() - gap
         })
     }
 

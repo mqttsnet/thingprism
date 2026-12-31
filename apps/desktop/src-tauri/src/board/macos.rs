@@ -75,6 +75,15 @@ fn turned_back(mtm: MainThreadMarker, rect: Rect) -> NSRect {
     NSRect::new(NSPoint::new(turned.x, turned.y), same.size)
 }
 
+/// The panel says when the pointer comes and goes.
+pub const HEARS_POINTER: bool = true;
+
+/// A program that fills the screen has a desktop of its own, and the system knows whether the board goes there
+/// (`Surface::look`).
+pub fn is_covered(_app: &AppHandle, _at: Rect) -> bool {
+    false
+}
+
 fn main_thread() -> MainThreadMarker {
     MainThreadMarker::new().expect("the board lives on the main thread")
 }
@@ -260,9 +269,11 @@ impl Panel {
     }
 }
 
+/// Gets the time of the picture that comes next; false: no more.
+type Draws = Box<dyn FnMut(f64) -> bool>;
+
 struct PicturesIvars {
-    /// Gets the time of the picture that comes next; false: no more.
-    draws: RefCell<Option<Box<dyn FnMut(f64) -> bool>>>,
+    draws: RefCell<Option<Draws>>,
 }
 
 define_class!(
@@ -374,7 +385,7 @@ impl Glass {
 }
 
 impl Surface {
-    pub fn new(host: WebviewWindow, part: Part, hears: impl Fn(Heard) + 'static) -> Result<Self, String> {
+    pub fn new(host: WebviewWindow, part: Part, hears: impl Fn(Heard) + Send + 'static) -> Result<Self, String> {
         let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
         let panel = Panel::new(mtm);
         let _ = panel.ivars().hears.set(Box::new(hears));
@@ -561,13 +572,24 @@ impl Surface {
         }
     }
 
-    /// The system moves the window with the pointer until the button is let go.
-    pub fn drag(&self) {
+    /// The system moves the window with the pointer until the button is let go: nothing of ours is as close to it.
+    pub fn drag(&self, _pointer: Point) {
         self.window.end();
         let pressed = self.panel.ivars().pressed.borrow().clone();
         if let Some(pressed) = pressed {
             self.panel.performWindowDragWithEvent(&pressed);
         }
+    }
+
+    /// Where the window is with the pointer there. The app hears of a movement only after it was seen, so this is
+    /// worked out from where the window was taken hold of.
+    pub fn follow(&self, pointer: Point) -> Rect {
+        let frame = self.frame();
+        let Some(pressed) = self.panel.ivars().pressed.borrow().clone() else {
+            return frame;
+        };
+        let grip = pressed.locationInWindow();
+        Rect::new(pointer.x - grip.x, pointer.y - (frame.h - grip.y), frame.w, frame.h)
     }
 
     /// Calls `draws` with the seconds since now for every picture, until it says false or something else moves
@@ -696,7 +718,7 @@ fn is_dark(look: &Look) -> bool {
 }
 
 /// Calls `changed` when a screen comes, goes or changes, and when the system gets dark or light.
-pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + 'static) {
+pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + Send + 'static) {
     let hears = |changed: Box<dyn Fn()>| RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| changed());
     // SAFETY: the blocks take a notification and run on the main queue. They stay for as long as the app runs.
     unsafe {

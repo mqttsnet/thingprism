@@ -37,7 +37,7 @@ use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use crate::{lock, server, settings, window};
 use geometry::{by_the_icon, landing, screen_at, Place, Point, Rect, Screen};
 use glide::{further, Glide, Track};
-use hover::{Hover, Sign};
+use hover::{Hover, Sign, Wait};
 use system::{Heard, Surface};
 use told::{deed, Card, Deed, Filled, PageState, Shape};
 
@@ -164,7 +164,7 @@ pub fn has_glance(app: &AppHandle) -> bool {
 /// Makes everything as it is to be now: after new facts, a lock, or another screen.
 pub fn again(app: &AppHandle) {
     let (may, able) = (may_show(app), system::able(app));
-    let board = may && able.board && with(|state| state.filled.look.on && !state.off);
+    let board = may && able.board && wants_board(app);
     if board {
         appear(app, Part::Board);
     } else {
@@ -180,6 +180,20 @@ pub fn again(app: &AppHandle) {
     if let Some(content) = with(|state| (state.fills > 0 && !state.silent).then(|| state.filled.content.clone())) {
         widgets::keep(app, content, lock::is_locked(app));
     }
+}
+
+/// The board is on, and no program that fills the screen is to have it to itself. On macOS the system sees to that.
+fn wants_board(app: &AppHandle) -> bool {
+    let (on, gives_way) = with(|state| {
+        let look = &state.filled.look;
+        (look.on && !state.off, look.hide_in_full_screen)
+    });
+    let covered = || {
+        let screens = system::screens(app);
+        let place = place(&screens, &settings::get(app).board_places).and_then(|place| place.on(&screens, 1.0, 1.0));
+        place.is_some_and(|at| system::is_covered(app, at))
+    };
+    on && !(gives_way && covered())
 }
 
 /// Shows a window, or makes it first, and tells its page what is new.
@@ -261,7 +275,8 @@ fn build(app: &AppHandle, address: &str, part: Part) -> tauri::Result<WebviewWin
         .focused(false)
         .focusable(false)
         .decorations(false)
-        .resizable(false)
+        // Nobody can take hold of its edges, but GTK gives a window that is not resizable no other size.
+        .resizable(cfg!(target_os = "linux"))
         .shadow(false)
         .skip_taskbar(true)
         .transparent(true)
@@ -336,7 +351,7 @@ fn arrange(app: &AppHandle, part: Part) {
     let unit = screen_at(&screens, body.centre()).map_or(1.0, |screen| screen.unit);
     surface.lay(&shape, window_around(&shape, body, unit), is_still());
     let shown = match part {
-        Part::Board => with(|state| state.filled.look.on && !state.off),
+        Part::Board => wants_board(app),
         Part::Glance => with(|state| state.hover.shown),
     };
     if shown && may_show(app) && !surface.is_shown() {
@@ -350,14 +365,15 @@ fn is_still() -> bool {
 }
 
 /// The board was let go with this speed: it goes on and comes to rest inside of what is seen of a screen.
-fn let_go(app: &AppHandle, speed: Point) {
+/// `frame`: where its window was then.
+fn let_go(app: &AppHandle, frame: Rect, speed: Point) {
     let (Some(surface), Some(shape)) = (
         surface(Part::Board),
         with(|state| state.slots[Part::Board as usize].shape.clone()),
     ) else {
         return;
     };
-    let (screens, frame) = (system::screens(app), surface.frame());
+    let screens = system::screens(app);
     let unit = screen_at(&screens, frame.centre()).map_or(1.0, |screen| screen.unit);
     let seen = shape.body();
     let body = Rect::new(
@@ -453,15 +469,23 @@ pub fn icon(app: &AppHandle, event: &TrayIconEvent) {
 
 fn sign(app: &AppHandle, sign: Sign) {
     if let Some(wait) = with(|state| state.hover.sees(sign)) {
-        after(app, wait.time, move |app| {
-            let (icon, over) = (with(|state| state.icon), system::pointer(app));
-            let glance = surface(Part::Glance).filter(|glance| glance.is_shown());
-            let over = icon.holds(over) || glance.is_some_and(|glance| glance.frame().grown(2.0).holds(over));
-            with(|state| state.hover.due(wait.number, over));
-            follow(app);
-        });
+        when_due(app, wait);
     }
     follow(app);
+}
+
+fn when_due(app: &AppHandle, wait: Wait) {
+    after(app, wait.time, move |app| {
+        let (icon, pointer) = (with(|state| state.icon), system::pointer(app));
+        let glance = surface(Part::Glance).filter(|glance| glance.is_shown());
+        let over = icon.holds(pointer) || glance.is_some_and(|glance| glance.frame().holds(pointer));
+        with(|state| state.hover.due(wait.number, over));
+        follow(app);
+        // Where nobody says that the pointer leaves the glance, it is looked for again.
+        if !system::HEARS_POINTER && over && with(|state| state.hover.shown) {
+            sign(app, Sign::OffGlance);
+        }
+    });
 }
 
 /// Shows the glance or lets it go, as `hover` has it.
@@ -562,13 +586,14 @@ pub fn board_drag(app: AppHandle, window: WebviewWindow) {
     }
     with(|state| state.glides = false);
     tell(&app, Part::Board);
-    board.drag();
-    let mut track = Track::default();
+    board.drag(system::pointer(&app));
+    let (mut track, held) = (Track::default(), board.clone());
     board.animate(move |seconds| {
-        track.add(seconds, system::pointer(&app));
-        let holds = system::holds(&app);
+        let (pointer, holds) = (system::pointer(&app), system::holds(&app));
+        track.add(seconds, pointer);
+        let frame = held.follow(pointer);
         if !holds {
-            let_go(&app, track.speed());
+            let_go(&app, frame, track.speed());
         }
         holds
     });
