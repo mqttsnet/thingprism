@@ -46,6 +46,7 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
+from . import cards as cards  # how a notice shows one
 from . import expiring, quota
 from . import watching as watching  # what open pages hear is said there
 from .arriving import (
@@ -531,7 +532,7 @@ def record_quota(
         return
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
-    was_used_up = quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up()
+    before = quota.known(session, [row.id]).get(row.id, quota.NOTHING)
     taken = quota.record(session, row.workspace_id, row.id, reading, now)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
@@ -548,9 +549,17 @@ def record_quota(
         limit=chosen.low_quota_percent,
     )
     if taken:
+        if _filled_up(before, quota.known(session, [row.id]).get(row.id, quota.NOTHING)):
+            notifications.over(session, row.workspace_id, Category.QUOTA_LOW, row.id)
         _tell_low(session, row, chosen.low_quota_percent)
-        if was_used_up:
+        if before.used_up():
             _tell_back(session, row)
+
+
+def _filled_up(before: quota.Known, after: quota.Known) -> bool:
+    """A new period has begun. A number that goes up and down by a little says nothing of the kind."""
+    was, left = before.tightest(), after.tightest()
+    return was is not None and left is not None and left - was > quota.JUMP
 
 
 def _tell_back(session: Session, row: Account) -> None:
@@ -565,6 +574,7 @@ def _tell_back(session: Session, row: Account) -> None:
         link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
         ref_id=row.id,
         owner_id=row.owner_id,
+        card=cards.back(session, row),
     )
 
 
@@ -585,6 +595,7 @@ def _tell_low(session: Session, row: Account, limit: int) -> None:
         level="warning",
         quiet_for=LOW_AGAIN,
         owner_id=row.owner_id,
+        card=cards.low(session, row, None),
     )
 
 
@@ -905,8 +916,7 @@ def remove(session: Session, row: Account) -> None:
             {"provider": row.provider, "account_id": str(row.id)},
             None,
         )
-    notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
-    expiring.clear(session, row.workspace_id, row.id)
+    notifications.settle_about(session, row.workspace_id, row.id)
     session.delete(row)
     session.flush()
     if not logins(session, row):

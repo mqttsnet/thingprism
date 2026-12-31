@@ -16,6 +16,7 @@ from .schemas import (
     AnnouncementIn,
     AnnouncementOut,
     Category,
+    ClearIn,
     MailSettingsIn,
     MailSettingsOut,
     MailTest,
@@ -102,8 +103,15 @@ def mark_notifications_read(data: MarkRead, ctx: Viewer, session: DB) -> UnreadC
     return service.mark_read(session, ctx, data)
 
 
+@router.post("/notifications/clear", operation_id="clearNotifications")
+def clear_notifications(data: ClearIn, ctx: Viewer, session: DB) -> UnreadCount:
+    """Put away all my notifications up to ``up_to``. What I still have to do stays in the to-dos."""
+    return service.clear(session, ctx, data)
+
+
 @router.delete("/notifications/{notification_id}", status_code=204, operation_id="deleteNotification")
 def delete_notification(notification_id: uuid.UUID, ctx: Viewer, session: DB) -> None:
+    """Put one away. It is gone for me, and I am not told the same thing again because of that."""
     service.delete_notification(session, ctx, notification_id)
 
 

@@ -24,6 +24,7 @@ from thingprism.integrations.providers.vendors import VENDORS, Vendor
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sharing import service as sharing
@@ -529,6 +530,7 @@ def delete_group(session: Session, ctx: WorkspaceContext, group_id: uuid.UUID) -
         if ref.kind == "proxy" and ref.target_id is not None
     ]
     name = row.name
+    notifications.settle_about(session, ctx.workspace_id, row.id)
     session.delete(row)
     session.flush()
     for proxy_id in proxy_ids:

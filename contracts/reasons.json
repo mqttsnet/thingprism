@@ -1966,6 +1966,284 @@
     "params": [],
     "text": "都快用完了，它剩得最多"
   },
+  "line_computer_lost": {
+    "params": [
+      "count"
+    ],
+    "text": "连不上了，上面还开着 {count} 个窗口"
+  },
+  "line_ended": {
+    "params": [],
+    "text": "已经到期，续费后改一下到期日就能接着用"
+  },
+  "line_ends_in": {
+    "params": [
+      "days"
+    ],
+    "text": "{days} 天后到期，记得续费"
+  },
+  "line_ends_today": {
+    "params": [],
+    "text": "今天到期，记得续费"
+  },
+  "line_ends_tomorrow": {
+    "params": [],
+    "text": "明天到期，记得续费"
+  },
+  "line_exported": {
+    "params": [
+      "count"
+    ],
+    "text": "导出了 {count} 个账号"
+  },
+  "line_exported_keys": {
+    "params": [
+      "count"
+    ],
+    "text": "导出了 {count} 个账号，文件里有 API Key"
+  },
+  "line_finished": {
+    "params": [
+      "minutes"
+    ],
+    "text": "做完了，用了 {minutes} 分钟"
+  },
+  "line_finished_hours": {
+    "params": [
+      "hours",
+      "minutes"
+    ],
+    "text": "做完了，用了 {hours} 小时 {minutes} 分"
+  },
+  "line_joined": {
+    "params": [
+      "role"
+    ],
+    "text": "接受邀请加入了，角色是{role}"
+  },
+  "line_joined_only": {
+    "params": [],
+    "text": "接受邀请加入了"
+  },
+  "line_key": {
+    "params": [],
+    "text": "API Key 不能用了，换一个后接着用"
+  },
+  "line_left": {
+    "params": [
+      "left"
+    ],
+    "text": "还剩 {left}%"
+  },
+  "line_left_until": {
+    "params": [
+      "at",
+      "left"
+    ],
+    "text": "还剩 {left}%，{at}恢复"
+  },
+  "line_month_near": {
+    "params": [
+      "percent"
+    ],
+    "text": "这个月用了 {percent}%，用完要等下个月 1 日"
+  },
+  "line_month_near_only": {
+    "params": [
+      "percent"
+    ],
+    "text": "这个月用了 {percent}%，用完也能接着用"
+  },
+  "line_month_out": {
+    "params": [],
+    "text": "这个月用完了，下个月 1 日恢复"
+  },
+  "line_month_out_only": {
+    "params": [],
+    "text": "这个月用完了，还能接着用"
+  },
+  "line_moved": {
+    "params": [
+      "until"
+    ],
+    "text": "登录搬走了，文件在 {until} 前有效"
+  },
+  "line_moved_back": {
+    "params": [],
+    "text": "文件过期了，那边没用上就放回来"
+  },
+  "line_moved_works": {
+    "params": [],
+    "text": "那边登录好了，确认后删掉这边收起来的"
+  },
+  "line_moving": {
+    "params": [],
+    "text": "登录收好了，保存文件才算搬走"
+  },
+  "line_password_link": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 请你设置新密码，链接在邮件里"
+  },
+  "line_password_reset": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 重置了你的密码，不是你要的就联系管理员"
+  },
+  "line_pool_empty": {
+    "params": [],
+    "text": "没有能用的账号了"
+  },
+  "line_pool_empty_until": {
+    "params": [
+      "at"
+    ],
+    "text": "账号都用完了，最早{at}恢复"
+  },
+  "line_pool_stops": {
+    "params": [],
+    "text": "没有能用的账号了，窗口先停下"
+  },
+  "line_pool_stops_until": {
+    "params": [
+      "at"
+    ],
+    "text": "账号都用完了，窗口先停下，最早{at}恢复"
+  },
+  "line_proxy_down": {
+    "params": [
+      "count"
+    ],
+    "text": "连不上，{count} 个账号先停着，不会直连"
+  },
+  "line_proxy_down_unused": {
+    "params": [],
+    "text": "连不上，没有账号在用它"
+  },
+  "line_proxy_moved": {
+    "params": [
+      "count",
+      "from_country",
+      "to_country"
+    ],
+    "text": "出口从{from_country}换到了{to_country}，确认前 {count} 个账号先停着"
+  },
+  "line_proxy_moved_unknown": {
+    "params": [
+      "count"
+    ],
+    "text": "出口换了国家，确认前 {count} 个账号先停着"
+  },
+  "line_proxy_moved_unused": {
+    "params": [],
+    "text": "出口换了国家，没有账号在用它"
+  },
+  "line_proxy_stands_in": {
+    "params": [
+      "backup",
+      "count"
+    ],
+    "text": "连不上，{count} 个账号先走备用的「{backup}」"
+  },
+  "line_proxy_unclean": {
+    "params": [
+      "limit",
+      "score",
+      "source"
+    ],
+    "text": "{source} 只给它的出口 {score} 分，低于你设的 {limit} 分"
+  },
+  "line_quota_back": {
+    "params": [],
+    "text": "额度恢复了，现在就能接着用"
+  },
+  "line_role": {
+    "params": [
+      "actor",
+      "role"
+    ],
+    "text": "{actor} 把你的角色改成了{role}"
+  },
+  "line_seat": {
+    "params": [
+      "vendor"
+    ],
+    "text": "席位收回了，还要去 {vendor} 那边移除"
+  },
+  "line_seat_email": {
+    "params": [
+      "email",
+      "vendor"
+    ],
+    "text": "席位收回了，还要去 {vendor} 那边移除 {email}"
+  },
+  "line_sign_in": {
+    "params": [],
+    "text": "登录过期了，重新登录后接着用"
+  },
+  "line_switched": {
+    "params": [
+      "after"
+    ],
+    "text": "已换到「{after}」"
+  },
+  "line_switched_away": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」现在不能用，已换到「{after}」"
+  },
+  "line_switched_low": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」快用完，已换到「{after}」"
+  },
+  "line_switched_used_up": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」用完了，已换到「{after}」"
+  },
+  "line_temporary_goes": {
+    "params": [],
+    "text": "里面的文件明天删除，想留下就存到文件夹"
+  },
+  "line_two_step_off": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 关闭了你的两步验证，不是你要的就联系管理员"
+  },
+  "line_update": {
+    "params": [],
+    "text": "可以更新了，先看看有什么变化"
+  },
+  "line_used_up": {
+    "params": [],
+    "text": "额度用完了"
+  },
+  "line_used_up_until": {
+    "params": [
+      "at"
+    ],
+    "text": "额度用完了，{at}恢复"
+  },
+  "line_waiting": {
+    "params": [],
+    "text": "停下来等你批准，批准后接着做"
+  },
+  "line_waiting_there": {
+    "params": [
+      "device"
+    ],
+    "text": "在「{device}」上等你批准，批准后接着做"
+  },
   "link_cooldown": {
     "params": [
       "seconds"
@@ -3074,9 +3352,25 @@
     "params": [],
     "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
   },
+  "role_admin": {
+    "params": [],
+    "text": "管理员"
+  },
+  "role_member": {
+    "params": [],
+    "text": "成员"
+  },
   "role_not_allowed": {
     "params": [],
     "text": "管理员和所有者只能由所有者邀请、修改和移出"
+  },
+  "role_owner": {
+    "params": [],
+    "text": "所有者"
+  },
+  "role_viewer": {
+    "params": [],
+    "text": "只读"
   },
   "same_conversation": {
     "params": [],

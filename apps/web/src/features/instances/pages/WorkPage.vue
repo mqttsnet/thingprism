@@ -33,6 +33,7 @@ import WindowCards from '../components/WindowCards.vue'
 import WindowTable from '../components/WindowTable.vue'
 import { isLive, isWorthShowing } from '../state'
 import { useLaunch } from '../useLaunch'
+import { usePointedOut } from '../usePointedOut'
 import { useWindowActions } from '../useWindowActions'
 import { useWindowForm } from '../windowForm'
 
@@ -101,6 +102,12 @@ const workAccounts = computed(() =>
 )
 const query = useQueryParam<'history'>('tab')
 const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (query.value = value === 'history' ? value : null) })
+
+/** A notification leads to its window: it has to be in the list, whatever was filtered. */
+const { pointed, letGo } = usePointedOut(windows, list, () => {
+  clearFilters()
+  tab.value = 'windows'
+})
 </script>
 
 <template>
@@ -174,11 +181,11 @@ const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (que
       <EmptyState v-if="!shown.length && hasFilters" icon="search" :title="t('windows.noMatch')">
         <UiButton kind="link" @click="clearFilters">{{ t('windows.clearFilters') }}</UiButton>
       </EmptyState>
-      <div v-else-if="preferences.windowsView === 'cards'" class="tp-scroll">
-        <WindowCards :windows="shown" :now="now" :editable="canEdit" @edit="form.edit" />
+      <div v-else-if="preferences.windowsView === 'cards'" class="tp-scroll" @pointerdown="letGo">
+        <WindowCards :windows="shown" :now="now" :editable="canEdit" :pointed="pointed" @edit="form.edit" />
       </div>
-      <div v-else class="tp-scroll tp-table-box">
-        <WindowTable :windows="shown" :now="now" :editable="canEdit" @edit="form.edit" />
+      <div v-else class="tp-scroll tp-table-box" @pointerdown="letGo">
+        <WindowTable :windows="shown" :now="now" :editable="canEdit" :pointed="pointed" @edit="form.edit" />
       </div>
     </template>
   </AsyncState>

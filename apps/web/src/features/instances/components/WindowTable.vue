@@ -14,7 +14,7 @@ import WindowButtons from './WindowButtons.vue'
 import WindowState from './WindowState.vue'
 
 /** Every window: which tool, whose account, which folder and whether it runs. */
-defineProps<{ windows: readonly Instance[]; now: Date; editable: boolean }>()
+defineProps<{ windows: readonly Instance[]; now: Date; editable: boolean; pointed?: string | null }>()
 const emit = defineEmits<{ edit: [window: Instance] }>()
 const { providerName, providerIcon } = useVendors()
 const devices = useDevices()
@@ -42,7 +42,14 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="window in windows" :key="window.id" :class="{ 'is-link': editable && window.mine }" @click="editable && window.mine && emit('edit', window)">
+      <tr
+        v-for="window in windows"
+        :key="window.id"
+        :class="{ 'is-link': editable && window.mine, 'is-current': window.id === pointed }"
+        :data-window="window.id"
+        :aria-current="window.id === pointed || undefined"
+        @click="editable && window.mine && emit('edit', window)"
+      >
         <td>
           <span class="who">
             <Tile :icon="providerIcon(window.provider)" />

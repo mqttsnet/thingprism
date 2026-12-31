@@ -43,6 +43,23 @@ export function untilText(value: string | Date, now: Date): string {
   return dayText(date)
 }
 
+/** When something comes back, to be counted down: 「2 小时 14 分后」, and further ahead as `untilText`. */
+export function comesBackText(value: string | Date, now: Date): string {
+  const minutes = Math.round((toDate(value).getTime() - now.getTime()) / MINUTE)
+  if (minutes < 0) return momentText(value, now)
+  if (minutes >= 60 && minutes < 12 * 60 && minutes % 60) return t('time.inHoursMinutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+  return untilText(value, now)
+}
+
+/** The same as a time of day, for words that stay as they are while time goes on: 「16:20」, 「明天 09:00」. */
+export function momentText(value: string | Date, now: Date): string {
+  const days = calendarDays(value, now)
+  if (days === 0) return t('time.atClock', { time: clockText(value) })
+  if (days < -1 || days > 6) return dayText(value)
+  const day = days === 1 ? t('time.tomorrow') : days === -1 ? t('time.yesterday') : weekdayText(toDate(value))
+  return t('time.onDayAt', { day, time: clockText(value) })
+}
+
 /** When something happened: 「刚刚」, 「5 分钟前」, 「今天 14:20」, 「昨天 09:12」, 「12月21日」. */
 export function sinceText(value: string | Date | null | undefined, now: Date): string {
   if (!value) return t('time.never')
@@ -54,6 +71,12 @@ export function sinceText(value: string | Date | null | undefined, now: Date): s
   if (days === 0) return t('time.todayAt', { time: clockText(date) })
   if (days === -1) return t('time.yesterdayAt', { time: clockText(date) })
   return dayText(date)
+}
+
+/** When something happened, under a heading that says the day: 「25 分钟前」, 「3 小时前」, 「昨天 21:40」. */
+export function agoText(value: string | Date, now: Date): string {
+  const ago = now.getTime() - toDate(value).getTime()
+  return ago >= HOUR && calendarDays(value, now) === 0 ? t('time.hoursAgo', { count: Math.floor(ago / HOUR) }) : sinceText(value, now)
 }
 
 /** Short time for lists: the clock today, the day before that. */
