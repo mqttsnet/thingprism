@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useWorkspace } from '@/app/useWorkspace'
 import { vendorPanels } from '@/providers/registry'
 import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { t } from '@/shared/i18n/text'
@@ -11,6 +12,7 @@ import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useAccounts } from '../api'
+import { useKeyTest } from '../keyTest'
 import { useSignInFlow } from '../signInFlow'
 import { accountState, stateText, type StateContext } from '../state'
 import { useAccountActions } from '../useAccountActions'
@@ -34,6 +36,8 @@ const accounts = useAccounts()
 const { vendorIcon, vendorLabel, providerById } = useVendors()
 const actions = useAccountActions()
 const signIn = useSignInFlow()
+const keyTest = useKeyTest()
+const { allowed } = useWorkspace()
 
 const current = computed(() => (id.value ? accounts.byId.value.get(id.value) : undefined))
 const open = computed({ get: () => !!current.value, set: (is) => is || (id.value = null) })
@@ -49,6 +53,10 @@ const panels = computed(() => (provider.value ? vendorPanels(provider.value.id, 
 
 function signInAgain() {
   if (account.value) signIn.open({ kind: 'login', account: account.value, use: provider.value?.use ?? 'work' })
+}
+
+function test() {
+  if (account.value) keyTest.open({ kind: 'account', accountId: account.value.id, name: account.value.name })
 }
 
 function remove() {
@@ -68,6 +76,7 @@ function remove() {
       <UiButton v-if="editable && account?.status === 'needs_login'" kind="primary" icon="key" @click="signInAgain">
         {{ t('accounts.signInAgain') }}
       </UiButton>
+      <UiButton v-if="account?.kind === 'api' && allowed('gateway.manage')" icon="radar" @click="test">{{ t('accounts.test.start') }}</UiButton>
     </template>
     <template v-if="account">
       <QuotaSection :account="account" :context="context" :editable="editable" />

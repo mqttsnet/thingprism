@@ -1,5 +1,6 @@
-"""How much a member may use in a month, in tokens. The gateway and the pools ask ``reached`` before they
-do something for a member; ``tell`` says it in time, at 80 % and at the end, once each per month."""
+"""How much a member, or a group of them together, may use in a month, in tokens. The gateway and the pools
+ask ``reached`` before they do something for a member; ``tell`` says it in time, at 80 % and at the end, once
+each per month."""
 
 import uuid
 from collections.abc import Sequence
@@ -45,6 +46,18 @@ register_reasons(
             "{name} has used {percent}% of this month's limit",
         ),
         "note_member_reached": ("{name} 这个月的用量用完了", "{name} has used up this month's limit"),
+        "note_group_near": (
+            "分组「{name}」这个月用了 {percent}% 的预算",
+            "The group “{name}” has used {percent}% of this month's budget",
+        ),
+        "note_group_reached": (
+            "分组「{name}」这个月的预算用完了",
+            "The group “{name}” has used up this month's budget",
+        ),
+        "note_group_waits": (
+            "组里的人要等到下个月 1 日，或者你提高预算",
+            "Its members wait until the 1st, or until you raise the budget",
+        ),
     }
 )
 register_hints(
@@ -128,7 +141,9 @@ def reached(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, now: 
 
 
 def tell(session: Session, now: datetime) -> None:
-    """Members near or at their limit, and their admins, each step once a month."""
+    """Members near or at their limit, and their admins, each step once a month. A group's budget is told to
+    whoever looks after the team."""
+    _tell_about_groups(session, now)
     with_limits = set(
         session.scalars(select(UsageSettings.workspace_id).where(UsageSettings.member_tokens.is_not(None)))
     ) | set(session.scalars(select(MemberLimit.workspace_id).where(MemberLimit.tokens.is_not(None))))
@@ -139,14 +154,54 @@ def tell(session: Session, now: datetime) -> None:
                 _tell_one(session, workspace_id, user_id, 100 * spent[user_id] // max(limit, 1), now)
 
 
+def _step(percent: int) -> int:
+    return max((step for step in STEPS if percent >= step), default=0)
+
+
+def _month(now: datetime) -> str:
+    return f"{now.astimezone(UTC):%Y-%m}"
+
+
+def _tell_about_groups(session: Session, now: datetime) -> None:
+    spent: dict[uuid.UUID, dict[uuid.UUID, int]] = {}
+    for budget in sharing.group_budgets(session):
+        place = budget.workspace_id
+        if place not in spent:
+            spent[place] = used(session, place, now)
+        percent = 100 * sum(spent[place].get(u, 0) for u in budget.member_ids) // max(budget.tokens, 1)
+        step = _step(percent)
+        if not step or not sharing.budget_told(session, budget, _month(now), step):
+            continue
+        goes_on = settings_of(session, place).at_limit == "tell"
+        notifications.notify_admins(
+            session,
+            place,
+            Category.MEMBER_LIMIT,
+            title=reason("note_group_reached", name=budget.name)
+            if step == 100
+            else reason("note_group_near", name=budget.name, percent=percent),
+            detail=reason("note_group_waits") if step == 100 and not goes_on else None,
+            link=f"/w/{place}/settings/team?tab=groups",
+            ref_id=budget.group_id,
+            level="warning",
+            card=Card(
+                kind="group",
+                name=budget.name,
+                left=max(0, 100 - percent),
+                line=_line(step, percent, goes_on=goes_on),
+                actions=[CardAction(do="change_limit")],
+            ),
+        )
+
+
 def _tell_one(
     session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, percent: int, now: datetime
 ) -> None:
-    step = max((s for s in STEPS if percent >= s), default=0)
+    step = _step(percent)
     if not step:
         return
     row = _row(session, workspace_id, user_id)
-    month = f"{now.astimezone(UTC):%Y-%m}"
+    month = _month(now)
     if row.told_month == month and row.told_percent >= step:
         return
     row.told_month, row.told_percent = month, step

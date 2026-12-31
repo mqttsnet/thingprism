@@ -436,6 +436,26 @@ def test_the_limit_of_a_member(hub: Hub, member: Person, at_limit: str, near: st
     assert shown(hub, "member_limit", member.client) == {"kind": "usage", "left": 0, "line": out}
 
 
+@pytest.mark.parametrize(
+    ("at_limit", "out"), [("stop", "这个月用完了，下个月 1 日恢复"), ("tell", "这个月用完了，还能接着用")]
+)
+def test_the_budget_of_a_group(hub: Hub, member: Person, at_limit: str, out: str) -> None:
+    hub.call("PUT", "/team/settings", json={"member_tokens": None, "at_limit": at_limit})
+    body = {"name": "研发", "monthly_tokens": 1000, "member_ids": [str(member.id)]}
+    group = hub.call("POST", "/team/groups", status=201, json=body)
+    about = {"kind": "group", "name": "研发", "actions": ["change_limit"]}
+    spend(hub, member, 840, "a")
+    hub.with_session(lambda s: usage.tell(s, utcnow()))
+    near = {"stop": "用完要等下个月 1 日", "tell": "用完也能接着用"}[at_limit]
+    assert shown(hub, "member_limit") == about | {"left": 16, "line": f"这个月用了 84%，{near}"}
+    spend(hub, member, 200, "b")
+    hub.with_session(lambda s: usage.tell(s, utcnow()))
+    assert shown(hub, "member_limit") == about | {"left": 0, "line": out}
+    assert notices(hub, "member_limit", member.client) == [], "they learn it when they are stopped"
+    hub.call("DELETE", f"/team/groups/{group['id']}", status=204)
+    assert all(n["read"] and not n["card"]["actions"] for n in notices(hub, "member_limit"))
+
+
 def test_somebody_joins(app: FastAPI, hub: Hub) -> None:
     invited = hub.call("POST", "/invitations", status=201, json={"role": "member"})
     body = {"email": "new@example.com", "display_name": "小林", "password": "new member password"}

@@ -1,7 +1,7 @@
 """notifications say who they are about in a card, and one that was put away is remembered
 
 Revision ID: 0068
-Revises: 0066
+Revises: 0067
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0068"
-down_revision: str | None = "0066"
+down_revision: str | None = "0067"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
