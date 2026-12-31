@@ -1,39 +1,39 @@
 <script setup lang="ts">
 import { t } from '../i18n/text'
-import { closeNotice, notices, noticesHeld, type Notice, type NoticeAction } from './notices'
-import Tile from './Tile.vue'
-import UiButton from './UiButton.vue'
+import NoticeCard from './NoticeCard.vue'
+import { closeNotice, holdNotice, notices, noticesHeld, type Notice, type NoticeAction } from './notices'
 
 /** Shows the cards of ./notices.ts, once per page (App.vue). They come from the right and leave there. */
 const actionsOf = (notice: Notice): readonly NoticeAction[] => notice.actions ?? [{ label: t('common.ok') }]
 
-function answer(notice: Notice, action: NoticeAction) {
+function answer(notice: Notice, run?: () => void) {
   closeNotice(notice.id)
-  action.run?.()
+  run?.()
 }
 </script>
 
 <template>
   <Teleport to="body">
     <TransitionGroup tag="div" name="notice" class="notices" aria-live="polite">
-      <article v-for="notice in noticesHeld ? [] : notices" :key="notice.id" class="notice tp-pop" role="alertdialog" :aria-label="notice.title">
-        <Tile :icon="notice.icon ?? 'bell'" />
-        <div class="words">
-          <b>{{ notice.title }}</b>
-          <p v-if="notice.text">{{ notice.text }}</p>
-          <div class="actions">
-            <UiButton
-              v-for="action in actionsOf(notice)"
-              :key="action.label"
-              size="s"
-              :kind="action.main ? 'ink' : 'soft'"
-              @click="answer(notice, action)"
-            >
-              {{ action.label }}
-            </UiButton>
-          </div>
-        </div>
-      </article>
+      <NoticeCard
+        v-for="notice in noticesHeld ? [] : notices"
+        :key="notice.id"
+        class="notice"
+        role="alertdialog"
+        :aria-label="notice.title"
+        floating
+        :face="notice"
+        :time="t('time.atOnce')"
+        :actions="actionsOf(notice)"
+        :leads="!!notice.open"
+        @open="answer(notice, notice.open)"
+        @act="(action) => answer(notice, action.run)"
+        @away="closeNotice(notice.id)"
+        @pointerenter="holdNotice(notice, true)"
+        @pointerleave="holdNotice(notice, false)"
+        @focusin="holdNotice(notice, true)"
+        @focusout="holdNotice(notice, false)"
+      />
     </TransitionGroup>
   </Teleport>
 </template>
@@ -45,41 +45,14 @@ function answer(notice: Notice, action: NoticeAction) {
   right: 14px;
   z-index: var(--tp-z-notice);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  width: min(360px, calc(100vw - 28px));
+  width: min(352px, calc(100vw - 28px));
   pointer-events: none;
 }
 
 .notice {
-  display: flex;
-  gap: 12px;
-  padding: 14px;
-  border-radius: var(--tp-radius-l);
-  background: var(--tp-surface);
-  box-shadow: var(--tp-pop-shadow);
   pointer-events: auto;
-}
-
-.words {
-  flex: 1;
-  min-width: 0;
-}
-
-b {
-  font-weight: 600;
-}
-
-p {
-  margin: 2px 0 0;
-  color: var(--tp-text-muted);
-  font-size: 13px;
-  white-space: pre-line;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
 }
 
 .notice-move,
