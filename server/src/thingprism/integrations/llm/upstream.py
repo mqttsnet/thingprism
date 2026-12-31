@@ -199,6 +199,13 @@ class Upstream:
     def models_headers(self, key: str) -> dict[str, str]:
         return self.headers(next(iter(self.addresses)), key, {})
 
+    def ways_to_list(self, key: str) -> list[dict[str, str]]:
+        """The headers to ask for the list with, one after the other for as long as the key is refused. Where
+        the key goes depends on the protocol, and where that can be chosen (``formats``), whoever has chosen
+        the wrong one still has a good key."""
+        ways = [self.models_headers(key), *(self.headers(chosen, key, {}) for chosen in self.formats({}))]
+        return [way for number, way in enumerate(ways) if way not in ways[:number]]
+
     def read_models(self, data: Any) -> list[Model]:
         """The models a list names, without those that do not hold conversations."""
         return [Model(id, self.name_of(id)) for id, (talks, _) in self._listed(data) if talks]

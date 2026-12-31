@@ -34,6 +34,8 @@ export interface SignInForm {
   apiKey: string
   baseUrl: string
   options: Record<string, string>
+  /** Typed by hand, for a service that shows no list. */
+  models: string[]
 }
 
 export interface EnumOptionField {
@@ -113,6 +115,7 @@ export const emptyForm = (
   apiKey: '',
   baseUrl: '',
   options: {},
+  models: [],
 })
 
 /** Format remaining sign-in validity as MM:SS; empty when expired or unparseable. */
@@ -173,6 +176,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
     base_url: form.baseUrl.trim() || null,
     options: resolvedOptions(form, provider),
+    models: form.models,
     seat_id: seatId ?? null,
     ...(account
       ? // The name is the account's already; the server ignores this one.

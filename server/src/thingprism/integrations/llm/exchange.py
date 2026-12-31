@@ -553,12 +553,24 @@ class _Stream:
 
 async def list_models(client: httpx2.AsyncClient, target: Target) -> Any:
     """The vendor's list of models, as ``Upstream.read_models`` takes it. Raises ``UpstreamFailure``."""
+    refused: UpstreamFailure | None = None
+    for headers in target.vendor.ways_to_list(target.key):
+        try:
+            return await _list_with(client, target, headers)
+        except UpstreamFailure as exc:
+            if exc.kind != "unauthorized":
+                raise
+            refused = refused or exc
+    raise refused or UpstreamFailure("unauthorized")
+
+
+async def _list_with(client: httpx2.AsyncClient, target: Target, headers: dict[str, str]) -> Any:
     vendor = target.vendor
     try:
         async with client.stream(
             "GET",
             vendor.models_url(target.base_url),
-            headers=vendor.models_headers(target.key),
+            headers=headers,
             timeout=30.0,
             follow_redirects=False,
         ) as response:

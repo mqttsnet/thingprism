@@ -8,7 +8,7 @@ import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import KeyValue from '@/shared/ui/KeyValue.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import type { Account } from '../../api'
+import { useAccountModels, type Account } from '../../api'
 import { colorName, useAccountColors } from '../../colors'
 import { enumOptionsOf } from '../../signInForm'
 import { accountHint } from '../../state'
@@ -45,6 +45,8 @@ const protocolField = computed(() => {
   const provider = providerById.value.get(props.account.provider)
   return provider ? enumOptionsOf(provider).find((f) => f.key === 'speaks') : undefined
 })
+/** Of a service that lists its models nothing has to be typed; what was typed before can still be taken away. */
+const { data: models } = useAccountModels(() => (props.account.kind === 'api' ? props.account.id : null))
 const protocolLabel = computed(() => {
   const field = protocolField.value
   if (!field) return ''
@@ -73,6 +75,12 @@ const protocolLabel = computed(() => {
       <KeyValue v-if="protocolField" :name="t('accounts.drawer.protocol')">
         {{ protocolLabel }}
         <template v-if="editable" #action><UiButton kind="link" @click="actions.setProtocol(account)">{{ t('common.change') }}</UiButton></template>
+      </KeyValue>
+      <KeyValue v-if="models && (!models.listed || models.typed.length)" :name="t('accounts.models.name')">
+        {{ listText(models.typed) || t('accounts.models.none') }}
+        <template v-if="editable" #action>
+          <UiButton kind="link" @click="actions.typeModels(account, models.typed)">{{ t(models.typed.length ? 'common.change' : 'accounts.models.type') }}</UiButton>
+        </template>
       </KeyValue>
       <KeyValue v-if="actions.canApplyToCli(account)" :name="t('accounts.drawer.cliSwitch')">
         {{ t('accounts.drawer.cliSwitchHint') }}

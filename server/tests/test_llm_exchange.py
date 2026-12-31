@@ -16,6 +16,7 @@ from thingprism.integrations.llm.exchange import Answer, Target, list_models, se
 from thingprism.integrations.llm.reading_errors import classify, error_words, retry_after
 from thingprism.integrations.llm.shapes import Protocol
 from thingprism.integrations.llm.upstream import Upstream, nearest, with_version
+from thingprism.integrations.providers.custom.gateway import GATEWAY as CUSTOM
 
 from .llm_fakes import CHAT_USAGE, FakeService, Script, chat_stream, messages_stream, read_stream
 
@@ -314,17 +315,45 @@ def test_what_a_model_makes_is_told_by_its_name() -> None:
     assert [model.id for model in Service().read_models(listed)] == ["claude-instant", "deepseek-chat"]
 
 
+def test_a_key_is_looked_for_where_another_format_has_it() -> None:
+    """Of a service somebody has typed in, only they know the format, and they may be wrong."""
+    seen: list[httpx2.Request] = []
+
+    def only_bearer(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        good = request.headers.get("authorization") == f"Bearer {KEY}"
+        return httpx2.Response(200, json={"data": [{"id": "m"}]}) if good else httpx2.Response(401, json={})
+
+    transport = httpx2.MockTransport(only_bearer)
+    ask = lambda speaks, key: check_key(  # noqa: E731
+        CUSTOM, "https://relay.test/v1", key, None, options={"speaks": speaks}, transport=transport
+    )
+    assert ask("chat", KEY) is None and len(seen) == 1
+    assert ask("messages", KEY) is None and "authorization" not in seen[1].headers, "its own way first"
+    refused = ask("messages", "another")
+    assert refused is not None and refused.kind == "unauthorized"
+    assert {request.url.host for request in seen} == {"relay.test"}
+
+
 def test_a_key_is_tried_with_the_free_list_of_models() -> None:
     def ask(script: Script, protocol: Protocol = "chat") -> tuple[UpstreamFailure | None, FakeService]:
         service = FakeService([script])
         transport = httpx2.MockTransport(service.handle)
         return check_key(Service(protocol), None, KEY, None, transport=transport), service
 
-    failure, service = ask(Script(body={"data": []}))
+    some = {"data": [{"id": "m"}]}
+    failure, service = ask(Script(body=some))
     assert failure is None and service.requests[0].method == "GET"
-    failure, service = ask(Script(body={"data": []}), "messages")
+    failure, service = ask(Script(body=some), "messages")
     assert failure is None and service.requests[0].headers["x-api-key"] == KEY
-    assert ask(Script(body="", status=404))[0] is None  # no list, which says nothing about the key
+    page = Script(body="<!doctype html><html></html>")
+    for script, wrong in (
+        (Script(body="", status=404), False),
+        (Script(body={"data": []}), False),
+        (page, True),
+    ):
+        failure, _ = ask(script)  # no list, which says nothing about the key
+        assert failure is not None and failure.no_list and failure.page is wrong
     for script, kind in (
         (Script(body={"error": {"message": KEY}}, status=401), "unauthorized"),
         (Script(body={}, status=503), "upstream_error"),

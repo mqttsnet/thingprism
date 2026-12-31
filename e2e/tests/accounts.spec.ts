@@ -15,7 +15,7 @@ test('an API key is tried before it is kept, and never shown again', async ({ pa
     await dialog(page).getByLabel('接口地址').fill(AI_URL)
     await dialog(page).getByLabel('API Key', { exact: true }).fill('sk-wrong-key-0001')
     await dialog(page).getByRole('button', { name: '测试并添加' }).click()
-    await expect(dialog(page).getByText('没有登录成功')).toBeVisible()
+    await expect(dialog(page).getByText('服务商不认这个 Key')).toBeVisible()
   })
 
   await test.step('the right one is added', async () => {
@@ -34,6 +34,47 @@ test('an API key is tried before it is kept, and never shown again', async ({ pa
     const answer = await owner.api.get(`/workspaces/${owner.workspace}/accounts`)
     expect(JSON.stringify(answer)).not.toContain(key)
     await expect(page.locator('body')).not.toContainText(key)
+  })
+})
+
+test('a key that is not set right: the test says what to change, and one press changes it', async ({ page, owner, standIns }) => {
+  const key = newKey(standIns.ai, { models: ['gpt-e2e', 'gpt-e2e-mini'] })
+  const asked = () => standIns.ai.asked.filter((one) => one.key === key && one.method === 'POST').map((one) => one.path)
+  const sheet = page.getByRole('dialog', { name: '测试「新中转」' })
+  await open(page, owner, 'accounts')
+
+  await test.step('added with the wrong protocol; that asks no model anything', async () => {
+    await page.locator('.page-head').getByRole('button', { name: '添加账号' }).click()
+    await dialog(page).getByRole('button', { name: /API Key/ }).click()
+    await chooseOption(page, '哪一家', '其他')
+    await dialog(page).getByLabel('名字').fill('新中转')
+    await chooseOption(page, '接口协议', 'Anthropic Messages (/v1/messages)')
+    await dialog(page).getByLabel('接口地址').fill(AI_URL)
+    await dialog(page).getByLabel('API Key', { exact: true }).fill(key)
+    await dialog(page).getByRole('button', { name: '测试并添加' }).click()
+    await dialog(page).getByRole('button', { name: '测一次能不能用' }).click()
+    await expect(sheet).toContainText('会用掉几百个 token')
+    expect(asked()).toEqual([])
+  })
+
+  await test.step('the test says so, and which one is right', async () => {
+    await sheet.getByRole('button', { name: '测试', exact: true }).click()
+    await expect(sheet).toContainText('接口协议选错了，它用的是 OpenAI Chat', { timeout: 20_000 })
+  })
+
+  await test.step('changed there, it works, with tools', async () => {
+    const before = asked().length
+    await sheet.getByRole('button', { name: '改成 OpenAI Chat 再测' }).click()
+    await expect(sheet).toContainText('能用，也会用工具', { timeout: 20_000 })
+    expect(asked().slice(before)).toEqual(Array(2).fill('/v1/chat/completions'))
+    await sheet.getByRole('button', { name: '完成' }).click()
+    await expect(sheet).toHaveCount(0)
+  })
+
+  await test.step('the account keeps it', async () => {
+    await page.reload()
+    await page.getByTestId('account-item').getByText('新中转', { exact: true }).click()
+    await expect(page.getByRole('complementary')).toContainText('OpenAI Chat Completions')
   })
 })
 

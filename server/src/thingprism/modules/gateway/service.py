@@ -13,6 +13,7 @@ from thingprism.core.errors import Conflict, Forbidden
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountModels
 from thingprism.modules.activity import service as activity
 from thingprism.modules.activity.schemas import ActivitySource
 from thingprism.modules.audit import service as audit
@@ -21,7 +22,7 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import apps
+from . import apps, catalog
 from .apps import key_of, scope_of, seen_by
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
@@ -44,6 +45,16 @@ __all__ = [
     "save_settings",
 ]
 
+
+class _Models:
+    def known(self, session: Session, account_id: uuid.UUID) -> AccountModels:
+        return catalog.known(session, account_id)
+
+    def type_in(self, session: Session, account: accounts.Account, names: list[str]) -> None:
+        catalog.type_in(session, account, names)
+
+
+accounts.connect_models(_Models())
 
 RECENT = timedelta(minutes=10)
 """An application that has not asked for that long is not at work, and stands in the way."""

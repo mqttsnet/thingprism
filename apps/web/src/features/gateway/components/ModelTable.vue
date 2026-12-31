@@ -7,7 +7,7 @@ import IconButton from '@/shared/ui/IconButton.vue'
 import { RowOf } from '@/shared/ui/row'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import type { GatewayModel } from '../api'
+import { isTyped, type GatewayModel } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
 import FallbackSheet from './FallbackSheet.vue'
 import RouteSteps from './RouteSteps.vue'
@@ -34,6 +34,7 @@ const editingFallbacks = ref<GatewayModel | null>(null)
         <td>
           <b class="tp-strong">{{ model.name }}</b>
           <div v-if="model.alias_of" class="tp-sub">{{ t('gateway.aliasOf', { model: model.alias_of }) }}</div>
+          <div v-else-if="isTyped(model)" class="tp-sub">{{ t('gateway.typed') }}</div>
           <div v-if="model.fallbacks?.length" class="tp-sub">
             {{ t('gateway.fallbackList', { list: model.fallbacks.join(' → ') }) }}
           </div>

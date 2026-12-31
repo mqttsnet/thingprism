@@ -9,6 +9,7 @@ import { askText, choose, splitWords, type Option } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
 
 import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
+import { askModelNames } from './modelNames'
 import { enumOptionsOf } from './signInForm'
 import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
 
@@ -162,6 +163,14 @@ export function useAccountActions() {
     }
   }
 
+  /** Answers whether there are names now. */
+  async function typeModels(account: Pick<Account, 'id' | 'name'>, before: readonly string[] = []): Promise<boolean> {
+    const names = await askModelNames(account.name, before)
+    if (!names || !(await attempt(api.update(account.id, { models: names }), t('common.failed')))) return false
+    toastDone(t('accounts.models.saved'))
+    return names.length > 0
+  }
+
   function canApplyToCli(account: Account | null | undefined): boolean {
     if (!account || account.kind !== 'api') return false
     const ownDevices = (devices.data.value ?? []).filter((d) => d.own && d.online && !d.container)
@@ -263,6 +272,7 @@ export function useAccountActions() {
     setExpiry,
     setNote,
     setProtocol,
+    typeModels,
     canApplyToCli,
     applyToCli,
     makeDefault,

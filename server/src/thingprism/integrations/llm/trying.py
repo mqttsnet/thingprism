@@ -52,6 +52,7 @@ register_reasons(
         "try_no_tools": "能聊天，但「{model}」不会用工具",
         "try_not_accepted": "服务商不接受这样的问题",
         "try_no_model": "不知道它有哪些模型",
+        "try_no_list": "它没有给出模型列表",
     }
 )
 register_hints(
@@ -73,6 +74,7 @@ register_hints(
         "try_no_tools": ("聊天可以接着用。写代码的工具要换一个模型", None),
         "try_not_accepted": ("换一个模型再测", None),
         "try_no_model": ("在上面写一个模型的名字再测", None),
+        "try_no_list": ("写上模型的名字，应用才看得到它们", None),
         "upstream_proxy_down": ("换一个代理，或者看看它为什么连不上", "change_proxy"),
         "upstream_address_refused": ("问问管理员，这台服务器能不能访问内网", None),
         "upstream_no_room": ("等一两分钟再测", None),
@@ -183,6 +185,8 @@ async def _ask_around(
             good[protocol] = await _ask_one(client, there, protocol, told)
         except UpstreamFailure as exc:
             failures.append(exc)
+            if exc.kind == "unauthorized" and formats:
+                continue  # each format sends the key in its own place
             if exc.kind in _ENDS_IT or exc.unreached or exc.about_model:
                 break
     if not good:
@@ -247,6 +251,9 @@ def _nothing(failures: list[UpstreamFailure], target: Target, names: Sequence[st
     model = target.vendor.name_of(target.model)
     if last.kind in _ENDS_IT or last.unreached or last.about_model:
         return _wrong(last, model, own_address)
+    refused = next((exc for exc in failures if exc.kind == "unauthorized"), None)
+    if refused is not None:
+        return _wrong(refused, model, own_address)
     unknown = next((exc for exc in failures if exc.kind == "model_not_found" and _names_it(exc)), None)
     if unknown is not None or (names and target.model not in names):
         near = difflib.get_close_matches(target.model, [n for n in names if n != target.model], 1, 0.75)

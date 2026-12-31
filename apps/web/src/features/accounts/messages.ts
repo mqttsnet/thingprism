@@ -48,6 +48,16 @@ export default defineMessages({
       direct: '直连',
       proxyState: { ok: '正常', down: '连不上', changed: '出口变了', unknown: '还没检测' },
       quotaAfterSignIn: '读不到额度，登录后恢复',
+      models: {
+        name: '模型',
+        title: '模型的名字',
+        hint: '一行一个，也可以用逗号隔开',
+        example: '例如：my-model-1',
+        none: '还不知道它有哪些',
+        type: '写上模型的名字',
+        addAnyway: '写上模型的名字，仍然添加',
+        saved: '模型的名字已保存',
+      },
       test: {
         title: '测试「{name}」',
         hint: '问它一句话，让它用一次工具，看能不能用。会用掉几百个 token',
@@ -489,6 +499,16 @@ export default defineMessages({
       direct: 'Direct',
       proxyState: { ok: 'OK', down: 'Cannot connect', changed: 'Exit changed', unknown: 'Not checked yet' },
       quotaAfterSignIn: 'Quota returns after signing in',
+      models: {
+        name: 'Models',
+        title: 'Names of the models',
+        hint: 'One a line, or separated by commas',
+        example: 'For example: my-model-1',
+        none: 'Not known yet',
+        type: 'Enter the names of its models',
+        addAnyway: 'Enter its models and add it anyway',
+        saved: 'The names are saved',
+      },
       test: {
         title: 'Test “{name}”',
         hint: 'Asks it one question and has it use a tool, to see whether it works. Takes a few hundred tokens',

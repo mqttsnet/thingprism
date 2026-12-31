@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { t } from '@/shared/i18n/text'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import type { GatewayModel } from '../api'
+import { isTyped, type GatewayModel } from '../api'
 import RouteSteps from './RouteSteps.vue'
 
 /** Models that hold no conversation: there to be looked up, and out of the way until then. */
@@ -22,7 +22,7 @@ const open = ref(false)
       <ul>
         <li v-for="model in models" :key="model.name">
           <span class="name tp-ellipsis" :title="model.name">{{ model.name }}</span>
-          <span class="tp-sub">{{ t(`gateway.makes.${model.makes}`) }}</span>
+          <span class="tp-sub">{{ [t(`gateway.makes.${model.makes}`), isTyped(model) ? t('gateway.typed') : ''].filter(Boolean).join(' · ') }}</span>
           <RouteSteps :steps="model.order.map((s) => ({ provider: s.provider, name: s.account_name }))" />
         </li>
       </ul>
@@ -41,7 +41,7 @@ p {
 
 li {
   display: grid;
-  grid-template-columns: minmax(12em, 1fr) 9em minmax(0, auto);
+  grid-template-columns: minmax(12em, 1fr) 13em minmax(0, auto);
   overflow: hidden;
   align-items: center;
   gap: 12px;
