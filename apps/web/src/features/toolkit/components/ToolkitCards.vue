@@ -5,7 +5,8 @@ import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import Icon from '@/shared/ui/Icon.vue'
-import StatusDot from '@/shared/ui/StatusDot.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { ToolkitItem } from '../api'
@@ -30,6 +31,9 @@ const busyTest = ref<string | null>(null)
 const busyEdit = ref<string | null>(null)
 const busyBulk = ref<string | null>(null)
 
+/** With more tools than this only their logos stand on the card. */
+const NAMED = 3
+
 const isOn = (item: ToolkitItem, tool: Provider) => item.enabled_for.includes(tool.id)
 const isFixed = (item: ToolkitItem, tool: Provider) => item.fixed_for.includes(tool.id)
 const originOf = (item: ToolkitItem) => (item.builtin ? t('toolkit.origin.builtin') : originText(item.managed_by ?? item.source))
@@ -39,6 +43,8 @@ const allToggleableOn = (item: ToolkitItem) => {
   const list = toggleableTools(item)
   return list.length > 0 && list.every((tool) => isOn(item, tool))
 }
+
+const hasActions = (item: ToolkitItem) => item.status === 'differs' || !!item.update_to || (item.kind === 'rule' && !isOwned(item))
 
 function chipTitle(item: ToolkitItem, tool: Provider): string {
   if (isFixed(item, tool)) return t('toolkit.markFixed', { tool: tool.name })
@@ -76,23 +82,19 @@ async function toggleAllFor(item: ToolkitItem) {
     >
       <div class="head">
         <ItemIcon :item="item" />
-        <div class="title-block">
+        <button type="button" class="open title-block" @click.stop="emit('open', item.id)">
           <b class="tp-strong tp-ellipsis">{{ item.name }}</b>
           <span class="tp-sub tp-ellipsis origin">
             {{ originOf(item) }}<template v-if="item.version"> · {{ item.version }}</template>
           </span>
-        </div>
-        <div class="status-slot">
-          <ItemState v-if="item.status !== 'ok'" :item="item" />
-          <span v-else-if="item.update_to" class="badge badge-info">{{ t('toolkit.updateShort', { version: item.update_to }) }}</span>
-          <span v-else class="ratio tp-sub tp-number">
-            <StatusDot :tone="item.enabled_for.length > 0 ? 'ok' : 'off'" />
-            {{ item.enabled_for.length > 0 ? t('toolkit.enabledRatio', { on: item.enabled_for.length, total: tools.length }) : t('toolkit.notEnabled') }}
-          </span>
-        </div>
+        </button>
+        <ItemState v-if="item.status !== 'ok'" :item="item" />
+        <span v-if="editable && item.kind === 'mcp'" @click.stop>
+          <RowOf :name="item.name"><IconButton icon="refresh" :label="t('toolkit.test')" :loading="busyTest === item.id" @click="testItem(item)" /></RowOf>
+        </span>
       </div>
 
-      <p class="desc" :class="{ muted: !item.description }">{{ item.description || t('toolkit.noDescription') }}</p>
+      <p v-if="item.description" class="desc">{{ item.description }}</p>
 
       <div
         v-if="item.kind === 'mcp' || item.scripts > 0 || !item.on_device"
@@ -123,19 +125,7 @@ async function toggleAllFor(item: ToolkitItem) {
         </span>
       </div>
 
-      <div v-if="tools.length" class="tools-box" @click.stop>
-        <div class="tools-head">
-          <span class="tp-sub">{{ t('toolkit.forWhom') }}</span>
-          <button
-            v-if="editable && toggleableTools(item).length > 1"
-            type="button"
-            class="bulk-btn"
-            :disabled="busyBulk === item.id"
-            @click="toggleAllFor(item)"
-          >
-            {{ t(allToggleableOn(item) ? 'toolkit.disableAllTools' : 'toolkit.enableAllTools') }}
-          </button>
-        </div>
+      <div v-if="tools.length" @click.stop>
         <div class="tool-chips">
           <button
             v-for="tool in tools"
@@ -149,34 +139,27 @@ async function toggleAllFor(item: ToolkitItem) {
             @click="actions.enable(item, tool.id, !isOn(item, tool))"
           >
             <Icon :name="providerIcon(tool.id)" :size="14" />
-            <span class="tp-ellipsis">{{ tool.name }}</span>
+            <span :class="tools.length > NAMED ? 'tp-visually-hidden' : 'tp-ellipsis'">{{ tool.name }}</span>
             <Icon v-if="isOn(item, tool)" :name="isFixed(item, tool) ? 'lock' : 'check'" :size="12" class="chip-mark" />
+          </button>
+          <button
+            v-if="editable && toggleableTools(item).length > 2"
+            type="button"
+            class="bulk-btn"
+            :disabled="busyBulk === item.id"
+            @click="toggleAllFor(item)"
+          >
+            {{ t(allToggleableOn(item) ? 'toolkit.disableAllTools' : 'toolkit.enableAllTools') }}
           </button>
         </div>
       </div>
 
-      <div class="foot" @click.stop>
-        <div class="foot-actions">
-          <UiButton v-if="editable && item.status === 'differs'" size="s" @click="actions.unify(item)">
-            {{ t('toolkit.unify') }}
-          </UiButton>
-          <UiButton v-if="editable && item.update_to" size="s" @click="actions.upgrade([item])">
-            {{ t('toolkit.updateTo', { version: item.update_to }) }}
-          </UiButton>
-          <UiButton v-if="editable && item.kind === 'mcp'" size="s" icon="radar" :loading="busyTest === item.id" @click="testItem(item)">
-            {{ t('toolkit.test') }}
-          </UiButton>
-          <UiButton
-            v-if="editable && item.kind === 'rule' && !isOwned(item)"
-            size="s"
-            icon="edit"
-            :loading="busyEdit === item.id"
-            @click="editItem(item)"
-          >
-            {{ t('toolkit.edit') }}
-          </UiButton>
-        </div>
-        <UiButton size="s" kind="link" icon="next" @click="emit('open', item.id)">{{ t('common.details') }}</UiButton>
+      <div v-if="editable && hasActions(item)" class="foot" @click.stop>
+        <RowOf :name="item.name">
+          <UiButton v-if="item.status === 'differs'" size="s" @click="actions.unify(item)">{{ t('toolkit.unify') }}</UiButton>
+          <UiButton v-if="item.update_to" size="s" @click="actions.upgrade([item])">{{ t('toolkit.updateTo', { version: item.update_to }) }}</UiButton>
+          <UiButton v-if="item.kind === 'rule' && !isOwned(item)" size="s" icon="edit" :loading="busyEdit === item.id" @click="editItem(item)">{{ t('toolkit.edit') }}</UiButton>
+        </RowOf>
       </div>
     </li>
   </ul>
@@ -203,7 +186,7 @@ async function toggleAllFor(item: ToolkitItem) {
     border-color 0.16s,
     box-shadow 0.16s;
   content-visibility: auto;
-  contain-intrinsic-size: auto 216px;
+  contain-intrinsic-size: auto 150px;
 }
 
 .card:hover {
@@ -225,6 +208,11 @@ async function toggleAllFor(item: ToolkitItem) {
   gap: 11px;
 }
 
+/* The whole card opens it; this is the way in for the keyboard. */
+.open {
+  text-align: left;
+}
+
 .title-block {
   display: grid;
   flex: 1;
@@ -236,48 +224,15 @@ async function toggleAllFor(item: ToolkitItem) {
   font-size: 12px;
 }
 
-.status-slot {
-  flex: none;
-  padding-top: 2px;
-}
-
-.ratio {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--tp-radius-s);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.badge-info {
-  background: color-mix(in srgb, var(--tp-info) 12%, transparent);
-  color: var(--tp-info);
-}
-
 .desc {
   display: -webkit-box;
   overflow: hidden;
-  min-height: 38px;
   margin: 0;
   color: var(--tp-text-muted);
   font-size: 13px;
   line-height: 1.48;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-}
-
-.desc.muted {
-  color: var(--tp-text-faint);
 }
 
 .meta {
@@ -312,22 +267,8 @@ async function toggleAllFor(item: ToolkitItem) {
   color: var(--tp-secondary);
 }
 
-.tools-box {
-  display: grid;
-  gap: 7px;
-  padding-top: 10px;
-  border-top: 1px solid var(--tp-border);
-}
-
-.tools-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-}
-
 .bulk-btn {
-  padding: 0;
+  padding: 0 4px;
   color: var(--tp-text-muted);
   font-size: 12px;
   cursor: pointer;
@@ -390,15 +331,6 @@ async function toggleAllFor(item: ToolkitItem) {
 .foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
-}
-
-.foot-actions {
-  display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
