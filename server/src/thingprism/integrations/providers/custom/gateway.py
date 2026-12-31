@@ -1,5 +1,6 @@
 """Any service with a compatible interface. The user says which protocol it speaks."""
 
+import re
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -17,6 +18,11 @@ class CustomOptions(BaseModel):
     first three."""
 
 
+_REASONS_BACK = re.compile(r"deepseek|kimi|moonshot|mimo", re.I)
+"""Models that refuse to go on after a tool when their own reasoning is missing from the history, whoever
+passes them on. The others may not know the field, and some refuse what they do not know."""
+
+
 class Custom(Upstream):
     def __init__(self, speaks: Protocol | Literal["auto"] = "chat") -> None:
         # There is no address of its own: an account without one cannot be used.
@@ -27,6 +33,12 @@ class Custom(Upstream):
         if speaks == "auto":
             return Custom("auto")
         return Custom(speaks) if speaks in PROTOCOLS else self
+
+    def formats(self, options: Mapping[str, Any]) -> Mapping[Protocol, Upstream]:
+        return {protocol: Custom(protocol) for protocol in PROTOCOLS}
+
+    def reasons_back(self, model: str) -> bool:
+        return _REASONS_BACK.search(model) is not None
 
     def name_of(self, id: str) -> str:
         """Relays often put the maker in front, as in ``openai/gpt-5``."""

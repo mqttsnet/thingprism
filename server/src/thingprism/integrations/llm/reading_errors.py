@@ -73,6 +73,12 @@ def is_about_model(words: str) -> bool:
     return _ONE_MODEL.search(words) is not None
 
 
+def is_page(answer: Any) -> bool:
+    """Whether an answer is a web page, which many servers give for every address they do not know."""
+    raw = answer.decode("utf-8", "replace") if isinstance(answer, bytes) else answer
+    return isinstance(raw, str) and re.match(r"\s*(<!doctype html|<html|<head)", raw[:500], re.I) is not None
+
+
 def error_words(error: Any) -> str:
     """The codes and the message of an error, in one line. Services nest them differently."""
     if isinstance(error, bytes | str):

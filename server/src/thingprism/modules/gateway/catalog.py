@@ -151,6 +151,19 @@ def _kind(entry: Mapping[str, str], vendor: Upstream | None) -> Kind | None:
     return vendor.makes(entry["id"]) if vendor is not None else None
 
 
+def about(
+    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
+) -> tuple[Mapping[Protocol, Upstream], list[str]]:
+    """What can be chosen for an account when it is tried: the formats, and its models by the vendor's own
+    names."""
+    row = accounts.get(session, workspace_id, account_id)
+    provider = registry.get(row.provider)
+    vendor = provider.gateway if provider is not None else None
+    formats = vendor.formats(row.options or {}) if vendor is not None else {}
+    known = session.get(GatewayCatalog, account_id)
+    return formats, [e["id"] for e in known.models if "for" not in e] if known is not None else []
+
+
 def choices(session: Session, workspace_id: uuid.UUID) -> Choices:
     rows = session.scalars(select(GatewayModel).where(GatewayModel.workspace_id == workspace_id))
     return Choices({row.name: row for row in rows})

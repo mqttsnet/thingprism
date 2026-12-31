@@ -2,6 +2,8 @@
 
 from thingprism.integrations.toolkit.base import EntryShape, McpFile, TomlServers, ToolFiles
 
+from .cc_switch import SERVICES
+
 TOOLKIT = ToolFiles(
     home=".codex",
     mcp=McpFile(
@@ -14,4 +16,5 @@ TOOLKIT = ToolFiles(
     skills=".codex/skills",
     shared_skills=(".agents/skills",),
     rules=".codex/AGENTS.md",
+    services=SERVICES,
 )

@@ -51,7 +51,9 @@ class Codec(typing.Protocol):
         """Raises ``RequestError``."""
         ...
 
-    def write_request(self, request: Request) -> dict[str, Any]: ...
+    def write_request(self, request: Request, *, reasons_back: bool = False) -> dict[str, Any]:
+        """``reasons_back``: the service wants reasoning back with the history, also without a seal."""
+        ...
 
     def read_reply(self, body: dict[str, Any]) -> Iterator[Event]:
         """A whole answer as the events a stream would have brought."""
@@ -74,7 +76,7 @@ class Codec(typing.Protocol):
         ask for them does not expect."""
         ...
 
-    def clean(self, body: dict[str, Any]) -> dict[str, Any]:
+    def clean(self, body: dict[str, Any], *, reasons_back: bool = False) -> dict[str, Any]:
         """A request that is passed on in the same protocol, without seals of reasoning that came from
         another one."""
         ...

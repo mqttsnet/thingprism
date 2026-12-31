@@ -41,7 +41,8 @@ p {
 
 li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9em auto;
+  grid-template-columns: minmax(12em, 1fr) 9em minmax(0, auto);
+  overflow: hidden;
   align-items: center;
   gap: 12px;
   min-height: 38px;
@@ -54,7 +55,7 @@ li {
 
 @media (max-width: 760px) {
   li {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(8em, 1fr) auto minmax(0, auto);
   }
 }
 </style>

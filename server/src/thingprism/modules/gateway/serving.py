@@ -8,7 +8,6 @@ The database is only touched between the steps, on other threads, and never held
 import asyncio
 import contextlib
 import logging
-import time
 import uuid
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -25,23 +24,29 @@ from thingprism.core.db import transaction_again, utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.schemas import Reason
+from thingprism.core.trace import help_with
 from thingprism.integrations.llm import (
+    Found,
     MediaAnswer,
+    Outcome,
     Part,
     Protocol,
     RequestError,
     Target,
+    Upstream,
     UpstreamFailure,
     count_tokens,
     field_of,
     send,
     send_endpoint,
+    try_out,
 )
 from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.web import AddressRule, no_cookies
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountStatus
 
 from . import apps, catalog, records, routing
 from .callers import Caller, Refused
@@ -49,7 +54,7 @@ from .reasons import reason
 from .records import Step, Story
 from .routing import Route
 from .running import REQUESTS, Running
-from .schemas import GatewayModelTestOut
+from .schemas import GatewayTestOut
 from .telling import TELLING
 
 log = logging.getLogger("thingprism.gateway")
@@ -305,99 +310,41 @@ class Gateway:
             return Reply(200, answer.body, headers=reply_headers)
         return Reply(200, chunks=self._passed_on(story, answer, running), headers=reply_headers)
 
-    async def probe(
-        self, workspace_id: uuid.UUID, model: str, account_id: uuid.UUID | None = None, *, by: uuid.UUID
-    ) -> GatewayModelTestOut:
-        """Send a minimal live probe to verify connectivity, routing and latency for a gateway model. It takes
-        a few tokens: so only when somebody (``by``) wants to know, and they are counted."""
-        started, at = time.monotonic(), utcnow()
+    async def try_out(
+        self, workspace_id: uuid.UUID, model: str | None, account_id: uuid.UUID | None, *, by: uuid.UUID
+    ) -> GatewayTestOut:
+        """Somebody (``by``) wants to know whether a key or a model works. It takes a few tokens: so only
+        then, and they are counted."""
 
-        def pick(session: Session) -> tuple[str, Route]:
-            resolved = catalog.choices(session, workspace_id).resolve(model)
+        def pick(session: Session) -> tuple[Route, Mapping[Protocol, Upstream], list[str]]:
+            resolved = catalog.choices(session, workspace_id).resolve(model) if model else ""
             if account_id is not None:
-                return resolved, routing.route_for_account(
-                    session, self._box, workspace_id, account_id, resolved
-                )
-            admin_caller = Caller(uuid.UUID(int=0), workspace_id, "probe", "", None, None, False, None)
-            wanted = routing.Wanted(model, resolved, "")
-            return resolved, routing.next_route(
-                session, self._box, admin_caller, wanted, frozenset(), utcnow()
-            )
+                route = routing.route_for_account(session, self._box, workspace_id, account_id, resolved)
+            else:
+                nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
+                wanted = routing.Wanted(model or "", resolved, "")
+                route = routing.next_route(session, self._box, nobody, wanted, frozenset(), utcnow())
+            return route, *catalog.about(session, workspace_id, route.account_id)
 
         try:
-            resolved, route = await self._with_session(pick)
+            route, formats, known = await self._with_session(pick)
         except Refused as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=model,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=exc.status,
-                error=exc.reason,
-            )
+            return _tried(Found(exc.reason, model=model or ""), None)
         except AppError as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=model,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=exc.status,
-                error=Reason(code=exc.code, text=exc.message, params=exc.params),
+            why = Reason(code=exc.code, text=exc.message, params=exc.params)
+            return _tried(Found(why, "proxy" if exc.code == "proxy_down" else None, model=model or ""), None)
+
+        async def told(outcome: Outcome, took: int) -> None:
+            await self._with_session(
+                lambda session: records.count_probe(
+                    session, workspace_id, route, outcome, by=by, at=utcnow(), took=took
+                )
             )
 
         client = self._client(route.proxy)
-        probe_body: dict[str, Any] = {
-            "model": route.target.model,
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 1,
-            "stream": False,
-        }
-        try:
-            asked = send(client, route.target, "chat", probe_body, headers={})
-            answer = await asyncio.wait_for(asked, timeout=20.0)
-        except TimeoutError:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=resolved,
-                account_id=route.account_id,
-                account_name=route.account_name,
-                provider=route.provider,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=504,
-                error=reason("vendor_unreachable"),
-                detail="timeout",
-            )
-        except UpstreamFailure as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=resolved,
-                account_id=route.account_id,
-                account_name=route.account_name,
-                provider=route.provider,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=STATUS.get(exc.kind, 502),
-                error=reason(exc.reason_code),
-                detail=exc.detail,
-            )
-        took = round((time.monotonic() - started) * 1000)
-
-        def note(session: Session) -> None:
-            accounts.succeeded(session, route.account_id, route.scope)
-            records.count_probe(session, workspace_id, route, answer.outcome, by=by, at=at, took=took)
-
-        await self._with_session(note)
-        return GatewayModelTestOut(
-            ok=True,
-            model=model,
-            resolved_model=resolved,
-            account_id=route.account_id,
-            account_name=route.account_name,
-            provider=route.provider,
-            latency_ms=took,
-            status=200,
-        )
+        found = await try_out(client, route.target, formats=formats, known=known, told=told)
+        await self._with_session(lambda session: _note_tried(session, workspace_id, route, found))
+        return _tried(found, route)
 
     async def _refuse(
         self, story: Story, why: Reason, status: int, retry_after: int | None, detail: str = ""
@@ -631,6 +578,35 @@ def _tell_ended(story: Story) -> None:
         ok=story.status < 400,
         shown=story.shown,
     )
+
+
+def _tried(found: Found, route: Route | None) -> GatewayTestOut:
+    return GatewayTestOut(
+        works=found.works,
+        problem=found.problem,
+        help=help_with(found.problem),
+        fix=found.fix,
+        format=found.format,
+        near=found.near,
+        said=found.said,
+        model=found.model,
+        account_id=route.account_id if route is not None else None,
+        account_name=route.account_name if route is not None else "",
+        provider=route.provider if route is not None else "",
+        latency_ms=found.took_ms,
+    )
+
+
+def _note_tried(session: Session, workspace_id: uuid.UUID, route: Route, found: Found) -> None:
+    """What was learned by the way: the list of models, and whether the account can be used."""
+    row = accounts.get(session, workspace_id, route.account_id)
+    if found.models:
+        catalog.store_list(session, workspace_id, row.id, found.models)
+    if found.works:
+        accounts.succeeded(session, row.id, route.scope)
+        accounts.set_status(session, row, AccountStatus.OK)
+    elif found.problem is not None and found.problem.code == "try_key_refused":
+        accounts.failed(session, row.id, "", "unauthorized", utcnow())
 
 
 async def _next(chunks: AsyncIterator[bytes]) -> bytes | None:
