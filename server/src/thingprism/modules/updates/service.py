@@ -90,6 +90,13 @@ def _row(session: Session) -> UpdateState:
     return row
 
 
+def looks_every(session: Session) -> timedelta | None:
+    """How often the server may ask by itself whether there is something newer; ``None``: only when somebody
+    wants to know. Whether it may at all is ``Context.enabled``."""
+    row = session.get(UpdateState, 1)
+    return INTERVALS.get(row.interval if row is not None else "daily")
+
+
 def status(session: Session, ctx: Context) -> UpdateStatus:
     row = _row(session)
     latest = _release(row.latest)

@@ -10,12 +10,14 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
 from thingprism.core.child_env import child_env
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Machine, OpenMode, Provider, ToolFailed
+from thingprism.integrations.providers.common import npm
 from thingprism.integrations.providers.common.run import command
 
 from ..reasons import reason
@@ -23,6 +25,9 @@ from .shellpath import candidates, expand
 
 VERSION = re.compile(r"\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.]+)?")
 VERSION_SECONDS = 15.0
+InstalledBy = Literal["command", "app", "other"]
+"""How a program came here. ``command``: the fixed command of its tool put it there, and upgrades it.
+``app``: it is inside the vendor's desktop app, and is renewed with that. ``other``: in some other way."""
 
 
 class FoundTool(BaseModel):
@@ -30,6 +35,8 @@ class FoundTool(BaseModel):
     mode: OpenMode
     path: str
     version: str | None = None
+    installed_by: InstalledBy | None = None
+    """Of a command line tool."""
     active_base_url: str | None = None
     active_model: str | None = None
     active_managed: bool = False
@@ -109,11 +116,48 @@ def asker(provider: Provider, machine: Machine, program: Path, mode: OpenMode) -
     found = program_candidates(provider, machine)
     if found:
         return found[0]
+    return _inside(provider, machine, program)
+
+
+def _inside(provider: Provider, machine: Machine, app: Path) -> Path | None:
+    """The command line tool that came with a desktop app."""
     inside = provider.desktop.bundled_cli.get(machine.system) if provider.desktop else None
     if not inside:
         return None
-    path = (program if machine.system == "macos" else program.parent) / inside
+    path = (app if machine.system == "macos" else app.parent) / inside
     return path if path.is_file() else None
+
+
+Version = Callable[[Path, Sequence[str], Mapping[str, str]], str | None]
+
+
+class Installers:
+    """How the programs of this computer came here. npm is asked once where it puts things."""
+
+    def __init__(self, machine: Machine, ask: Version | None = None) -> None:
+        self._machine = machine
+        self._ask = ask or version_output
+        self._prefix: Path | None = None
+        self._asked = False
+
+    def of(self, provider: Provider, program: Path) -> InstalledBy:
+        machine = self._machine
+        if program in [_inside(provider, machine, app) for app in app_candidates(provider, machine)]:
+            return "app"
+        name = npm.package(provider.cli)
+        if name is None or (prefix := self._npm()) is None:
+            return "other"
+        return "command" if npm.puts_there(program, name, prefix, machine.system) else "other"
+
+    def _npm(self) -> Path | None:
+        """The folder of the npm that would be started for an upgrade: with nvm every Node has its own."""
+        if not self._asked:
+            self._asked = True
+            program = self._machine.find_command(npm.COMMAND)
+            said = self._ask(program, ("prefix", "-g"), self._machine.environ) if program else None
+            lines = [Path(line.strip()) for line in (said or "").splitlines() if line.strip()]
+            self._prefix = next((path for path in lines if path.is_absolute() and path.is_dir()), None)
+        return self._prefix
 
 
 def check(provider: Provider, mode: OpenMode, path: Path, machine: Machine) -> Reason | None:
@@ -164,24 +208,26 @@ def scan(
     providers: Sequence[Provider],
     machine: Machine,
     chosen: Mapping[str, str],
-    version: Callable[[Path, Sequence[str], Mapping[str, str]], str | None] = version_output,
+    version: Version | None = None,
     *,
     backups: Path | None = None,
 ) -> list[FoundTool]:
     found: list[FoundTool] = []
+    ask, installers = version or version_output, Installers(machine, version)
     for provider in providers:
         for mode in provider.open_modes:
             try:
                 path = locate(provider, mode, machine, chosen.get(f"{provider.id}:{mode}"))
             except ToolFailed:
                 continue
-            number = None
+            number = installed_by = None
             active = None
             if mode is OpenMode.DESKTOP:
                 number = app_version(path) if machine.system == "macos" else None
             elif provider.cli is not None:
-                match = VERSION.search(version(path, provider.cli.version_args, machine.environ) or "")
+                match = VERSION.search(ask(path, provider.cli.version_args, machine.environ) or "")
                 number = match.group() if match else None
+                installed_by = installers.of(provider, path)
                 switcher = provider.cli.api_switch
                 if switcher is not None and switcher.inspect is not None and backups is not None:
                     active = switcher.inspect(machine, backups)
@@ -191,6 +237,7 @@ def scan(
                     mode=mode,
                     path=str(path),
                     version=number,
+                    installed_by=installed_by,
                     active_base_url=active.base_url if active else None,
                     active_model=active.model if active else None,
                     active_managed=active.managed if active else False,

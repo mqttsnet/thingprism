@@ -18,6 +18,11 @@ class DeviceTool(BaseModel):
     provider: str
     mode: str
     version: str | None = None
+    newer_version: str | None = None
+    """There is a newer one. ``None``: there is none, or it is not known, or the two cannot be compared."""
+    installed_by: Literal["command", "app", "other"] | None = None
+    """``command``: by the fixed command, which upgrades it. ``app``: it came with the vendor's desktop app.
+    ``other``: in another way, and is upgraded in that way. ``None``: the computer has not said."""
     path: str | None = None
     active_base_url: str | None = None
     active_model: str | None = None
