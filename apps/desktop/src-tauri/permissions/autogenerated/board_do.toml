@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-do"
+description = "Enables the board_do command without any pre-configured scope."
+commands.allow = ["board_do"]
+
+[[permission]]
+identifier = "deny-board-do"
+description = "Denies the board_do command without any pre-configured scope."
+commands.deny = ["board_do"]

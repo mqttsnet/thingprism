@@ -8,6 +8,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::board::Places;
+
 const FILE: &str = "desktop.json";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -27,6 +29,8 @@ pub struct Settings {
     pub lock_away: bool,
     /// It is locked now, also after the app was opened again.
     pub locked: bool,
+    /// Where the board lies, for every arrangement of screens.
+    pub board_places: Places,
 }
 
 impl Default for Settings {
@@ -39,6 +43,7 @@ impl Default for Settings {
             port: None,
             lock_away: false,
             locked: false,
+            board_places: Places::default(),
         }
     }
 }
@@ -109,6 +114,10 @@ mod tests {
             port: Some(18736),
             lock_away: true,
             locked: true,
+            board_places: serde_json::from_str(
+                r#"[["desk", { "screen": "desk", "right": true, "bottom": false, "x": 14, "y": 200.5 }]]"#,
+            )
+            .unwrap(),
         };
         write(&path, &chosen).unwrap();
         assert_eq!(read(&path), chosen);

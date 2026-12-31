@@ -1,0 +1,740 @@
+//! The board and the glance on macOS: a panel of ours that takes the page's web view out of its own window.
+//!
+//! A window of Tauri would do nearly everything, but not the one thing that matters most: a click on it brings the
+//! app to the front and takes the keyboard from whoever is writing. Only an `NSPanel` can be used without that. So
+//! Tauri makes a window that is never shown, with the page and its few commands, and the page's view is moved
+//! into the panel. Everything here runs on the main thread.
+//!
+//! The glass is the system's own, one view per card under the see-through page: `NSGlassEffectView` from macOS 26
+//! on, `NSVisualEffectView` before.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::rc::Rc;
+use std::sync::mpsc;
+
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
+use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath,
+    NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSGlassEffectView, NSImage,
+    NSImageResizingMode, NSNormalWindowLevel, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSTrackingArea,
+    NSTrackingAreaOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowOrderingMode,
+    NSWindowStyleMask, NSWorkspace,
+};
+use objc2_foundation::{
+    ns_string, NSDistributedNotificationCenter, NSEdgeInsets, NSNotification, NSNotificationCenter, NSNumber,
+    NSOperationQueue, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer, NSUserDefaults,
+};
+use objc2_quartz_core::{CACurrentMediaTime, CADisplayLink};
+use objc2_web_kit::WKWebView;
+use tauri::{AppHandle, WebviewWindow};
+
+use super::geometry::{Point, Rect, Screen};
+use super::glide::eased;
+use super::told::{Colour, Look, Shape};
+use super::{widgets, Able, Part};
+
+/// How long a card takes to its new place, as in the page.
+const CARD_MOVES: f64 = 0.42;
+const COMES: f64 = 0.18;
+const GOES: f64 = 0.22;
+
+pub fn able(_app: &AppHandle) -> Able {
+    Able {
+        board: true,
+        glance: true,
+        glass: true,
+        widgets: widgets::available(),
+        click_through: true,
+        beside: true,
+    }
+}
+
+/// macOS counts from the lower left corner of the first screen upwards, everybody else downwards.
+fn turned(mtm: MainThreadMarker, rect: NSRect) -> Rect {
+    let height = NSScreen::screens(mtm)
+        .firstObject()
+        .map_or(0.0, |screen| screen.frame().size.height);
+    Rect::new(
+        rect.origin.x,
+        height - rect.origin.y - rect.size.height,
+        rect.size.width,
+        rect.size.height,
+    )
+}
+
+fn turned_back(mtm: MainThreadMarker, rect: Rect) -> NSRect {
+    let same = NSRect::new(NSPoint::new(rect.x, rect.y), NSSize::new(rect.w, rect.h));
+    let turned = turned(mtm, same);
+    NSRect::new(NSPoint::new(turned.x, turned.y), same.size)
+}
+
+fn main_thread() -> MainThreadMarker {
+    MainThreadMarker::new().expect("the board lives on the main thread")
+}
+
+/// The first one is the one with the menu bar.
+pub fn screens(_app: &AppHandle) -> Vec<Screen> {
+    let mtm = main_thread();
+    NSScreen::screens(mtm)
+        .iter()
+        .map(|screen| Screen {
+            id: name_of(&screen),
+            whole: turned(mtm, screen.frame()),
+            visible: turned(mtm, screen.visibleFrame()),
+            unit: 1.0,
+        })
+        .collect()
+}
+
+#[link(name = "ColorSync", kind = "framework")]
+unsafe extern "C" {
+    fn CGDisplayCreateUUIDFromDisplayID(display: u32) -> *const c_void;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFUUIDCreateString(allocator: *const c_void, uuid: *const c_void) -> *mut NSString;
+    fn CFRelease(object: *const c_void);
+}
+
+/// What macOS itself calls a screen when it remembers something about it.
+fn name_of(screen: &NSScreen) -> String {
+    let number = screen
+        .deviceDescription()
+        .objectForKey(ns_string!("NSScreenNumber"))
+        .and_then(|number| number.downcast::<NSNumber>().ok())
+        .map(|number| number.as_u32());
+    let uuid = number.and_then(|number| {
+        // SAFETY: both functions give an object we own, or none; a string of Core Foundation is one of Foundation.
+        unsafe {
+            let uuid = CGDisplayCreateUUIDFromDisplayID(number);
+            if uuid.is_null() {
+                return None;
+            }
+            let text = Retained::from_raw(CFUUIDCreateString(std::ptr::null(), uuid));
+            CFRelease(uuid);
+            text.map(|text| text.to_string())
+        }
+    });
+    uuid.unwrap_or_else(|| screen.localizedName().to_string())
+}
+
+pub fn pointer(_app: &AppHandle) -> Point {
+    let at = turned(main_thread(), NSRect::new(NSEvent::mouseLocation(), NSSize::ZERO));
+    Point { x: at.x, y: at.y }
+}
+
+/// The left button is down, wherever the pointer is.
+pub fn holds(_app: &AppHandle) -> bool {
+    NSEvent::pressedMouseButtons() & 1 == 1
+}
+
+/// Reduce motion, in the settings of the system.
+pub fn prefers_stillness() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// The library for the icon tells its place in the pixels of the screen it is on.
+pub fn icon_rect(_app: &AppHandle, rect: &tauri::Rect) -> Rect {
+    let mtm = main_thread();
+    let screens: Vec<_> = NSScreen::screens(mtm)
+        .iter()
+        .map(|screen| (turned(mtm, screen.frame()), screen.backingScaleFactor()))
+        .collect();
+    let (at, size) = (rect.position.to_physical::<f64>(1.0), rect.size.to_physical::<f64>(1.0));
+    in_points(Rect::new(at.x, at.y, size.width, size.height), &screens)
+}
+
+fn in_points(pixels: Rect, screens: &[(Rect, f64)]) -> Rect {
+    let with = |scale: f64| Rect::new(pixels.x / scale, pixels.y / scale, pixels.w / scale, pixels.h / scale);
+    screens
+        .iter()
+        .map(|(whole, scale)| (whole, with(*scale)))
+        .find(|(whole, rect)| whole.holds(rect.centre()))
+        .map_or(pixels, |(_, rect)| rect)
+}
+
+/// What the panel tells about.
+pub enum Heard {
+    /// The pointer is over it, or no longer.
+    Over(bool),
+    /// Escape, or the keyboard went to somebody else.
+    Left,
+}
+
+type Hears = Box<dyn Fn(Heard)>;
+
+struct PanelIvars {
+    /// The glance takes the keyboard while it is kept open; the board never does.
+    keys: Cell<bool>,
+    /// Where a drag begins: the system wants the press that started it.
+    pressed: RefCell<Option<Retained<NSEvent>>>,
+    hears: OnceCell<Hears>,
+}
+
+define_class!(
+    // SAFETY: NSPanel has no rules for subclasses that are broken here, and there is no Drop.
+    #[unsafe(super(NSPanel, NSWindow))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "ThingPrismPanel"]
+    #[ivars = PanelIvars]
+    struct Panel;
+
+    impl Panel {
+        #[unsafe(method(canBecomeKeyWindow))]
+        fn can_become_key(&self) -> bool {
+            self.ivars().keys.get()
+        }
+
+        #[unsafe(method(canBecomeMainWindow))]
+        fn can_become_main(&self) -> bool {
+            false
+        }
+
+        #[unsafe(method(sendEvent:))]
+        fn send_event(&self, event: &NSEvent) {
+            match event.r#type() {
+                // The menu of a web page (Reload, Inspect) has no place here.
+                NSEventType::RightMouseDown | NSEventType::RightMouseUp => return,
+                NSEventType::LeftMouseDown if event.modifierFlags().contains(NSEventModifierFlags::Control) => return,
+                NSEventType::LeftMouseDown => *self.ivars().pressed.borrow_mut() = Some(event.retain()),
+                _ => {}
+            }
+            // SAFETY: the method of the class above, with what it was called with.
+            let _: () = unsafe { msg_send![super(self), sendEvent: event] };
+        }
+
+        #[unsafe(method(resignKeyWindow))]
+        fn resign_key(&self) {
+            // SAFETY: as above.
+            let _: () = unsafe { msg_send![super(self), resignKeyWindow] };
+            self.tell(Heard::Left);
+        }
+
+        #[unsafe(method(cancelOperation:))]
+        fn cancel_operation(&self, _sender: Option<&AnyObject>) {
+            self.tell(Heard::Left);
+        }
+
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _event: &NSEvent) {
+            self.tell(Heard::Over(true));
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _event: &NSEvent) {
+            self.tell(Heard::Over(false));
+        }
+    }
+);
+
+impl Panel {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(PanelIvars {
+            keys: Cell::new(false),
+            pressed: RefCell::default(),
+            hears: OnceCell::new(),
+        });
+        // SAFETY: the initialiser of NSWindow, on the main thread.
+        unsafe {
+            msg_send![super(this),
+                initWithContentRect: NSRect::new(NSPoint::ZERO, NSSize::new(10.0, 10.0)),
+                styleMask: NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+                backing: NSBackingStoreType::Buffered,
+                defer: false,
+            ]
+        }
+    }
+
+    fn tell(&self, heard: Heard) {
+        if let Some(hears) = self.ivars().hears.get() {
+            hears(heard);
+        }
+    }
+}
+
+struct PicturesIvars {
+    /// Gets the time of the picture that comes next; false: no more.
+    draws: RefCell<Option<Box<dyn FnMut(f64) -> bool>>>,
+}
+
+define_class!(
+    // SAFETY: NSObject has no rules for subclasses, and there is no Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "ThingPrismPictures"]
+    #[ivars = PicturesIvars]
+    struct Pictures;
+
+    impl Pictures {
+        #[unsafe(method(picture:))]
+        fn picture(&self, clock: &AnyObject) {
+            let time = clock
+                .downcast_ref::<CADisplayLink>()
+                .map_or_else(CACurrentMediaTime, |link| link.targetTimestamp());
+            // Taken out while it draws: what it does may end this or begin another.
+            let Some(mut draws) = self.ivars().draws.borrow_mut().take() else {
+                return;
+            };
+            if draws(time) {
+                *self.ivars().draws.borrow_mut() = Some(draws);
+            } else {
+                // SAFETY: a display link and a timer both have this method; they let go of us then.
+                let _: () = unsafe { msg_send![clock, invalidate] };
+            }
+        }
+    }
+
+    unsafe impl NSObjectProtocol for Pictures {}
+);
+
+/// Calls `draws` once for every picture of the screen the panel is on, until it says false.
+fn with_every_picture(panel: &NSWindow, draws: impl FnMut(f64) -> bool + 'static) {
+    let mtm = MainThreadMarker::from(panel);
+    let pictures = Pictures::alloc(mtm).set_ivars(PicturesIvars {
+        draws: RefCell::new(Some(Box::new(draws))),
+    });
+    // SAFETY: the initialiser of NSObject.
+    let pictures: Retained<Pictures> = unsafe { msg_send![super(pictures), init] };
+    // SAFETY: the target has the method, which takes the clock.
+    unsafe {
+        let run_loop = NSRunLoop::mainRunLoop();
+        if objc2::available!(macos = 14.0) {
+            let link = panel.displayLinkWithTarget_selector(&pictures, sel!(picture:));
+            link.addToRunLoop_forMode(&run_loop, NSRunLoopCommonModes);
+        } else {
+            let timer = NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
+                1.0 / 120.0,
+                &pictures,
+                sel!(picture:),
+                None,
+                true,
+            );
+            run_loop.addTimer_forMode(&timer, NSRunLoopCommonModes);
+        }
+    }
+}
+
+/// One of the two windows.
+pub struct Surface {
+    /// Never shown; it owns the page and what the page may do.
+    host: WebviewWindow,
+    panel: Retained<Panel>,
+    web: Retained<WKWebView>,
+    part: Part,
+    glass: Rc<RefCell<HashMap<String, Glass>>>,
+    look: RefCell<Look>,
+    window: Movement,
+    cards: Movement,
+    fade: Movement,
+}
+
+/// Counts what moves: a newer movement ends the older one.
+#[derive(Clone, Default)]
+struct Movement(Rc<Cell<u64>>);
+
+impl Movement {
+    fn end(&self) -> u64 {
+        self.0.set(self.0.get() + 1);
+        self.0.get()
+    }
+
+    /// Calls `draws` with the seconds since now for every picture, until it says false.
+    fn begin(&self, panel: &NSWindow, mut draws: impl FnMut(f64) -> bool + 'static) {
+        let (current, number, begun) = (self.0.clone(), self.end(), CACurrentMediaTime());
+        with_every_picture(panel, move |time| {
+            current.get() == number && draws((time - begun).max(0.0))
+        });
+    }
+}
+
+/// The glass under one card: where it was, where it goes, in CSS pixels.
+struct Glass {
+    view: Retained<NSView>,
+    from: Rect,
+    to: Rect,
+}
+
+impl Glass {
+    /// So far on its way, in a window of this height.
+    fn put(&self, part: f64, height: f64) {
+        let between = |from: f64, to: f64| from + (to - from) * part;
+        let (w, h) = (between(self.from.w, self.to.w), between(self.from.h, self.to.h));
+        let (x, y) = (between(self.from.x, self.to.x), between(self.from.y, self.to.y));
+        self.view
+            .setFrame(NSRect::new(NSPoint::new(x, height - y - h), NSSize::new(w, h)));
+    }
+}
+
+impl Surface {
+    pub fn new(host: WebviewWindow, part: Part, hears: impl Fn(Heard) + 'static) -> Result<Self, String> {
+        let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
+        let panel = Panel::new(mtm);
+        let _ = panel.ivars().hears.set(Box::new(hears));
+        // SAFETY: we keep it ourselves.
+        unsafe { panel.setReleasedWhenClosed(false) };
+        panel.setOpaque(false);
+        panel.setBackgroundColor(Some(&NSColor::clearColor()));
+        panel.setHasShadow(false);
+        panel.setHidesOnDeactivate(false);
+        // 隐藏 ThingPrism hides its windows; the board is there because nobody looks at those.
+        panel.setCanHide(false);
+        panel.setExcludedFromWindowsMenu(true);
+        panel.setAnimationBehavior(NSWindowAnimationBehavior::None);
+        panel.setAlphaValue(0.0);
+        let web = take_page(&host, &panel)?;
+        let surface = Self {
+            host,
+            panel,
+            web,
+            part,
+            glass: Rc::default(),
+            look: RefCell::default(),
+            window: Movement::default(),
+            cards: Movement::default(),
+            fade: Movement::default(),
+        };
+        surface.look(&Look::default());
+        Ok(surface)
+    }
+
+    pub fn page(&self) -> &WebviewWindow {
+        &self.host
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.panel.isVisible()
+    }
+
+    /// The window, from the upper left corner of the first screen.
+    pub fn frame(&self) -> Rect {
+        turned(MainThreadMarker::from(&*self.panel), self.panel.frame())
+    }
+
+    /// How it looks and whom it lets through.
+    pub fn look(&self, look: &Look) {
+        let board = self.part == Part::Board;
+        self.panel.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle
+                | if board && look.hide_in_full_screen {
+                    NSWindowCollectionBehavior::FullScreenNone
+                } else {
+                    NSWindowCollectionBehavior::FullScreenAuxiliary
+                },
+        );
+        self.panel.setLevel(match (board, look.top) {
+            (false, _) => NSPopUpMenuWindowLevel,
+            (true, true) => NSFloatingWindowLevel,
+            (true, false) => NSNormalWindowLevel,
+        });
+        // Said once at least, a window takes the clicks beside its cards too.
+        let through = board && look.click_through;
+        if self.panel.ignoresMouseEvents() != through {
+            self.panel.setIgnoresMouseEvents(through);
+        }
+        let dark = is_dark(look);
+        // SAFETY: two names AppKit has.
+        let name = unsafe {
+            if dark {
+                NSAppearanceNameDarkAqua
+            } else {
+                NSAppearanceNameAqua
+            }
+        };
+        self.panel.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+        for glass in self.glass.borrow().values() {
+            tint(&glass.view, look, dark);
+        }
+        *self.look.borrow_mut() = look.clone();
+    }
+
+    /// The window is this large and lies there; the glass goes where the cards are, as the page lets them go
+    /// there. `still`: at once.
+    pub fn lay(&self, shape: &Shape, frame: Rect, still: bool) {
+        let mtm = MainThreadMarker::from(&*self.panel);
+        self.window.end();
+        let frame = turned_back(mtm, frame);
+        if self.panel.frame() != frame {
+            self.panel.setFrame_display(frame, true);
+        }
+        let Some(content) = self.panel.contentView() else {
+            return;
+        };
+        let look = self.look.borrow().clone();
+        let mut glass = self.glass.borrow_mut();
+        glass.retain(|id, old| {
+            let stays = shape.cards.iter().any(|card| card.id == *id);
+            if !stays {
+                old.view.removeFromSuperview();
+            }
+            stays
+        });
+        let mut moves = false;
+        for card in &shape.cards {
+            let to = card.rect();
+            if let Some(known) = glass.get_mut(&card.id) {
+                if known.to != to {
+                    let now = known.view.frame();
+                    let y = shape.h - now.origin.y - now.size.height;
+                    known.from = Rect::new(now.origin.x, y, now.size.width, now.size.height);
+                    known.to = to;
+                    moves = true;
+                }
+                round(&known.view, card.r);
+                continue;
+            }
+            let view = new_glass(mtm);
+            round(&view, card.r);
+            tint(&view, &look, is_dark(&look));
+            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+            glass.insert(card.id.clone(), Glass { view, from: to, to });
+        }
+        let begins = if moves && !still && self.is_shown() { 0.0 } else { 1.0 };
+        for glass in glass.values() {
+            glass.put(begins, shape.h);
+        }
+        drop(glass);
+        if begins < 1.0 {
+            let (glass, height) = (self.glass.clone(), shape.h);
+            self.cards.begin(&self.panel, move |seconds| {
+                let part = seconds / CARD_MOVES;
+                for glass in glass.borrow().values() {
+                    glass.put(eased(part), height);
+                }
+                part < 1.0
+            });
+        } else {
+            self.cards.end();
+        }
+    }
+
+    pub fn move_to(&self, at: Point) {
+        let mtm = MainThreadMarker::from(&*self.panel);
+        let size = self.panel.frame().size;
+        let frame = turned_back(mtm, Rect::new(at.x, at.y, size.width, size.height));
+        self.panel.setFrameOrigin(frame.origin);
+    }
+
+    /// Shows it without bringing the app to the front.
+    pub fn show(&self, still: bool) {
+        self.panel.orderFrontRegardless();
+        self.fade_to(1.0, if still { 0.0 } else { COMES });
+    }
+
+    pub fn hide(&self, at_once: bool) {
+        self.fade_to(0.0, if at_once { 0.0 } else { GOES });
+    }
+
+    fn fade_to(&self, to: f64, takes: f64) {
+        let (panel, from) = (self.panel.clone(), self.panel.alphaValue());
+        let draws = move |seconds: f64| {
+            let part = if takes > 0.0 { (seconds / takes).min(1.0) } else { 1.0 };
+            panel.setAlphaValue(from + (to - from) * part);
+            if part >= 1.0 && to <= 0.0 {
+                panel.orderOut(None);
+            }
+            part < 1.0
+        };
+        if takes > 0.0 {
+            self.fade.begin(&self.panel, draws);
+        } else {
+            self.fade.end();
+            draws(0.0);
+        }
+    }
+
+    /// The glance has the keyboard while it is kept open: Escape closes it, Tab goes through its buttons. The
+    /// app does not come to the front by that, as with the menus of the menu bar.
+    pub fn keys(&self, takes: bool) {
+        if self.panel.ivars().keys.replace(takes) != takes && takes {
+            self.panel.makeKeyWindow();
+            self.panel.makeFirstResponder(Some(&self.web));
+        }
+    }
+
+    /// The system moves the window with the pointer until the button is let go.
+    pub fn drag(&self) {
+        self.window.end();
+        let pressed = self.panel.ivars().pressed.borrow().clone();
+        if let Some(pressed) = pressed {
+            self.panel.performWindowDragWithEvent(&pressed);
+        }
+    }
+
+    /// Calls `draws` with the seconds since now for every picture, until it says false or something else moves
+    /// the window.
+    pub fn animate(&self, draws: impl FnMut(f64) -> bool + 'static) {
+        self.window.begin(&self.panel, draws);
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        for movement in [&self.window, &self.cards, &self.fade] {
+            movement.end();
+        }
+        self.panel.orderOut(None);
+        self.panel.setContentView(None);
+        self.panel.close();
+        let _ = self.host.destroy();
+    }
+}
+
+/// Moves the page's view from Tauri's window into the panel.
+fn take_page(host: &WebviewWindow, panel: &Retained<Panel>) -> Result<Retained<WKWebView>, String> {
+    let (tell, hear) = mpsc::channel();
+    host.with_webview(move |web| {
+        let _ = tell.send(web.inner() as usize);
+    })
+    .map_err(|error| error.to_string())?;
+    let web = hear.try_recv().map_err(|error| error.to_string())? as *mut WKWebView;
+    // SAFETY: Tauri gives the view of this window, which lives as long as the window; we are on its thread.
+    let web = unsafe { Retained::retain(web) }.ok_or("the page has no view")?;
+    let content = NSView::new(MainThreadMarker::from(&**panel));
+    content.setWantsLayer(true);
+    panel.setContentView(Some(&content));
+    web.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+    web.setFrame(content.bounds());
+    content.addSubview(&web);
+    // WebKit follows the pointer only in the window that has the keyboard, which these hardly ever have.
+    follow_pointer(&web, &web);
+    follow_pointer(&content, panel);
+    Ok(web)
+}
+
+fn follow_pointer(view: &NSView, tells: &NSResponder) {
+    // SAFETY: the owner has the methods for the pointer: it is a responder.
+    let area = unsafe {
+        NSTrackingArea::initWithRect_options_owner_userInfo(
+            NSTrackingArea::alloc(),
+            NSRect::ZERO,
+            NSTrackingAreaOptions::MouseEnteredAndExited
+                | NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::ActiveAlways
+                | NSTrackingAreaOptions::InVisibleRect,
+            Some(tells),
+            None,
+        )
+    };
+    view.addTrackingArea(&area);
+}
+
+fn new_glass(mtm: MainThreadMarker) -> Retained<NSView> {
+    if has_glass() {
+        return Retained::into_super(NSGlassEffectView::new(mtm));
+    }
+    let view = NSVisualEffectView::new(mtm);
+    view.setMaterial(NSVisualEffectMaterial::Popover);
+    view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+    // The app is hardly ever the one in front, and the glass is to look awake all the same.
+    view.setState(NSVisualEffectState::Active);
+    Retained::into_super(view)
+}
+
+/// A build for development can be told to use the older kind, to look at it.
+fn has_glass() -> bool {
+    let older = cfg!(debug_assertions) && std::env::var_os("THINGPRISM_BOARD_OLD_GLASS").is_some();
+    objc2::available!(macos = 26.0) && !older
+}
+
+fn round(view: &NSView, radius: f64) {
+    if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
+        glass.setCornerRadius(radius);
+    } else if let Some(effect) = view.downcast_ref::<NSVisualEffectView>() {
+        effect.setMaskImage(Some(&rounded(radius)));
+    }
+}
+
+/// A black square with round corners that can be pulled to any size.
+fn rounded(radius: f64) -> Retained<NSImage> {
+    let side = 2.0 * radius + 1.0;
+    let draws = RcBlock::new(move |rect: NSRect| {
+        NSColor::blackColor().set();
+        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, radius, radius).fill();
+        objc2::runtime::Bool::YES
+    });
+    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(side, side), false, &draws);
+    image.setCapInsets(NSEdgeInsets {
+        top: radius,
+        left: radius,
+        bottom: radius,
+        right: radius,
+    });
+    image.setResizingMode(NSImageResizingMode::Stretch);
+    image
+}
+
+fn tint(view: &NSView, look: &Look, dark: bool) {
+    let Some(glass) = view.downcast_ref::<NSGlassEffectView>() else {
+        return;
+    };
+    let (red, green, blue) = if dark { (0.125, 0.133, 0.173) } else { (1.0, 1.0, 1.0) };
+    let solid = 1.0 - look.clear / 100.0;
+    glass.setTintColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
+        red, green, blue, solid,
+    )));
+}
+
+/// The appearance of the app follows the choice in our settings; the board has one of its own, or the system's.
+fn is_dark(look: &Look) -> bool {
+    match look.colour {
+        Colour::Light => false,
+        Colour::Dark => true,
+        Colour::Auto => NSUserDefaults::standardUserDefaults()
+            .stringForKey(ns_string!("AppleInterfaceStyle"))
+            .is_some_and(|style| style.to_string() == "Dark"),
+    }
+}
+
+/// Calls `changed` when a screen comes, goes or changes, and when the system gets dark or light.
+pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + 'static) {
+    let hears = |changed: Box<dyn Fn()>| RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| changed());
+    // SAFETY: the blocks take a notification and run on the main queue. They stay for as long as the app runs.
+    unsafe {
+        let main = NSOperationQueue::mainQueue();
+        std::mem::forget(
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSApplicationDidChangeScreenParametersNotification),
+                None,
+                Some(&main),
+                &hears(Box::new(changed.clone())),
+            ),
+        );
+        std::mem::forget(
+            NSDistributedNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(ns_string!("AppleInterfaceThemeChangedNotification")),
+                None,
+                Some(&main),
+                &hears(Box::new(changed)),
+            ),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_icon_is_found_on_every_screen() {
+        // A display of 1x beside one of 2x, as macOS counts them in points.
+        let screens = [
+            (Rect::new(0.0, 0.0, 1512.0, 982.0), 2.0),
+            (Rect::new(1512.0, -200.0, 2560.0, 1440.0), 1.0),
+        ];
+        let icon = Rect::new(1200.0, 0.0, 40.0, 37.0);
+        let pixels = Rect::new(2400.0, 0.0, 80.0, 74.0);
+        assert_eq!(in_points(pixels, &screens), icon);
+        let icon = Rect::new(3700.0, -200.0, 40.0, 30.0);
+        assert_eq!(in_points(icon, &screens), icon);
+    }
+}
