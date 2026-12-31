@@ -53,7 +53,7 @@ ul {
   grid-template-columns: 18px minmax(64px, 30%) minmax(0, 1fr) 46px;
   align-items: center;
   gap: 9px;
-  height: 22px;
+  height: 24px;
   color: inherit;
   font-size: 13px;
   text-decoration: none;

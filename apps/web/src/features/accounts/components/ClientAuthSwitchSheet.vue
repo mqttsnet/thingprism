@@ -147,7 +147,7 @@ function addAuthorized() {
           <div class="copy">
             <div class="top">
               <b class="tp-strong tp-ellipsis">{{ entry.account.name }}</b>
-              <span v-if="entry.isDefault" class="tp-tag current">{{ t('accounts.clientAuth.currentBadge') }}</span>
+              <span v-if="entry.isDefault" class="tp-tag">{{ t('common.default') }}</span>
               <span v-if="entry.account.plan" class="tp-tag">{{ entry.account.plan }}</span>
             </div>
             <div class="meta tp-sub">
@@ -252,12 +252,6 @@ li.muted {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-.current {
-  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
-  color: var(--tp-secondary);
-  font-weight: 600;
 }
 
 .meta {

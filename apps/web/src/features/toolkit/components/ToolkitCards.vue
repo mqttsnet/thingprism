@@ -107,7 +107,7 @@ async function toggleAllFor(item: ToolkitItem) {
         <span v-if="item.kind === 'mcp' && item.tokens" class="chip tp-number">
           ~{{ formatTokens(item.tokens) }} tokens
         </span>
-        <span v-if="item.kind === 'mcp' && item.public" class="chip chip-accent">
+        <span v-if="item.kind === 'mcp' && item.public" class="chip">
           <Icon name="gate" :size="12" />
           {{ t('toolkit.gatewayBadge') }}
         </span>
@@ -252,19 +252,12 @@ async function toggleAllFor(item: ToolkitItem) {
   font-size: 12px;
 }
 
-.chip-ok {
-  background: color-mix(in srgb, var(--tp-success) 12%, transparent);
+.chip-ok svg {
   color: var(--tp-success);
 }
 
-.chip-warn {
-  background: color-mix(in srgb, var(--tp-warning) 14%, transparent);
+.chip-warn svg {
   color: var(--tp-warning);
-}
-
-.chip-accent {
-  background: color-mix(in srgb, var(--tp-secondary) 12%, transparent);
-  color: var(--tp-secondary);
 }
 
 .bulk-btn {
@@ -315,8 +308,7 @@ async function toggleAllFor(item: ToolkitItem) {
 .tool-chip.on {
   border-color: color-mix(in srgb, var(--tp-success) 38%, transparent);
   background: color-mix(in srgb, var(--tp-success) 12%, transparent);
-  color: var(--tp-success);
-  font-weight: 550;
+  color: var(--tp-text);
 }
 
 .tool-chip:disabled {
@@ -326,6 +318,7 @@ async function toggleAllFor(item: ToolkitItem) {
 
 .chip-mark {
   flex: none;
+  color: var(--tp-success);
 }
 
 .foot {

@@ -114,12 +114,12 @@ function hereText(account: IncomingAccount): string {
 
 .pill-new {
   background: color-mix(in srgb, var(--tp-success) 14%, transparent);
-  color: var(--tp-success);
+  color: var(--tp-text);
 }
 
 .pill-here {
   background: color-mix(in srgb, var(--tp-secondary) 14%, transparent);
-  color: var(--tp-secondary);
+  color: var(--tp-text);
 }
 
 .pill-warn {
