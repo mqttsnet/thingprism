@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 
 import { useWorkspace } from '@/app/useWorkspace'
 import { useConnectFlow } from '@/features/devices/connectFlow'
@@ -81,6 +81,13 @@ const action = computed(() => {
 })
 const result = computed(() => [account.value?.name, vendorText.value].filter(Boolean).join(' · '))
 const canOpenWork = computed(() => !!account.value && account.value.kind === 'tool' && account.value.status !== 'paused')
+/** The service gave no list of its models; once somebody has typed them there is nothing left to say. */
+const noList = computed(() => signIn.value?.message?.code === 'try_no_list')
+const named = ref<string | null>(null)
+async function typeModels() {
+  const id = signIn.value?.id
+  if (id && account.value && (await accountActions.typeModels(account.value))) named.value = id
+}
 /** Adding a key only reads its list of models. */
 function testKey() {
   if (!account.value) return
@@ -123,9 +130,10 @@ async function openNow() {
         :can-paste-link="!!provider?.login_methods.includes('link')"
         @link="go.byLink"
       />
-      <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" @link="go.byLink" />
+      <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" @link="go.byLink" @models="go.withModels" />
       <Halo v-else icon="check" state="good" :title="t(renewing ? 'signIn.restored' : 'signIn.done')" :description="result">
-        <p v-if="signIn.message" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
+        <p v-if="signIn.message && !(noList && named === signIn.id)" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
+        <UiButton v-if="noList && named !== signIn.id" kind="link" icon="edit" @click="typeModels">{{ t('accounts.models.type') }}</UiButton>
         <UiButton v-if="account?.kind === 'api' && allowed('gateway.manage')" kind="link" icon="radar" @click="testKey">{{ t('accounts.test.now') }}</UiButton>
       </Halo>
     </template>

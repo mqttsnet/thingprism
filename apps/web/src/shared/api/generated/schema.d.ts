@@ -1921,6 +1921,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Models
+         * @description Whether the service of an API key lists its models, and the names somebody has typed instead.
+         */
+        get: operations["getAccountModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}/otp": {
         parameters: {
             query?: never;
@@ -4902,6 +4922,8 @@ export interface components {
             base_url?: string | null;
             /** Color */
             color?: string | null;
+            /** Models */
+            models?: string[];
             /**
              * Name
              * @default
@@ -4949,6 +4971,13 @@ export interface components {
             status: components["schemas"]["AccountStatus"];
             status_reason: components["schemas"]["Reason"] | null;
             use: components["schemas"]["Use"];
+        };
+        /** AccountModels */
+        AccountModels: {
+            /** Listed */
+            listed: boolean;
+            /** Typed */
+            typed: string[];
         };
         /**
          * AccountOut
@@ -5079,6 +5108,8 @@ export interface components {
             expires_on?: string | null;
             /** Locale */
             locale?: string | null;
+            /** Models */
+            models?: string[] | null;
             /** Name */
             name?: string | null;
             /** Note */
@@ -6671,6 +6702,11 @@ export interface components {
             account_name: string;
             /** Provider */
             provider: string;
+            /**
+             * Typed
+             * @default false
+             */
+            typed: boolean;
         };
         /** GatewayModelUpdate */
         GatewayModelUpdate: {
@@ -9226,6 +9262,8 @@ export interface components {
             /** Device Id */
             device_id?: string | null;
             method: components["schemas"]["LoginMethod"];
+            /** Models */
+            models?: string[];
             /**
              * Name
              * @default
@@ -22802,6 +22840,110 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAccountModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountModels"];
+                };
             };
             /** @description Bad Request */
             400: {

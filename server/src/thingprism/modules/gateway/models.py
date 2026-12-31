@@ -96,7 +96,8 @@ class GatewayCatalog(Base):
     )
     models: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
     """``{"id": the vendor's name, "name": the name without the vendor's prefix}``; when it is not for
-    conversations with ``"for"``: ``embeddings``, ``image``, ``speech``, ``transcription`` or ``other``."""
+    conversations with ``"for"``: ``embeddings``, ``image``, ``speech``, ``transcription`` or ``other``; with
+    ``"typed"`` when somebody has typed the name and the vendor's list does not have it."""
     fetched_at: Mapped[datetime | None]
     error_code: Mapped[str | None] = mapped_column(String(48))
     """Why the last question for the list got no answer; the list before it stays."""

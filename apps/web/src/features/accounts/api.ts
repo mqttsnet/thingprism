@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
@@ -43,6 +43,18 @@ export function useAccounts() {
   return { ...query, byId }
 }
 
+/** Whether an API key's service lists its models, and the names somebody has typed. ``null``: not asked. */
+export function useAccountModels(accountId: MaybeRefOrGetter<string | null>) {
+  const workspaceId = useWorkspaceId()
+  const id = computed(() => toValue(accountId))
+  return useQuery({
+    queryKey: ['account-models', workspaceId, id],
+    queryFn: () =>
+      unwrap(api.GET('/api/workspaces/{workspace_id}/accounts/{account_id}/models', { params: inWorkspace(workspaceId.value, { account_id: id.value! }) })),
+    enabled: () => id.value !== null,
+  })
+}
+
 export function useAccountSettings() {
   const workspaceId = useWorkspaceId()
   return useQuery({
@@ -60,7 +72,7 @@ export function useAccountApi() {
 
   /** Look again at everything that shows accounts or counts them. */
   function changed() {
-    for (const key of ['accounts', 'pools', 'proxies', 'devices', 'instances']) void client.invalidateQueries({ queryKey: [key] })
+    for (const key of ['accounts', 'pools', 'proxies', 'devices', 'instances', 'gateway-models', 'account-models']) void client.invalidateQueries({ queryKey: [key] })
   }
 
   async function after<T>(work: Promise<T>): Promise<T> {

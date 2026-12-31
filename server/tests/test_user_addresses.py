@@ -55,7 +55,8 @@ def test_a_model_service(inside: Site, hub: Hub) -> None:
     refused = check_key(custom, address, "sk-canary", None, addresses=SHARED)
     assert refused is not None and refused.kind == "address_refused" and refused.switches
     assert not inside.requests
-    assert check_key(custom, address, "sk-canary", None, addresses=OWN) is None and inside.requests
+    reached = check_key(custom, address, "sk-canary", None, addresses=OWN)
+    assert reached is not None and reached.no_list and inside.requests, "it answers, but lists no models"
 
     inside.requests.clear()
     gateway = hub.app.state.gateway

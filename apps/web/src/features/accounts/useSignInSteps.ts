@@ -146,6 +146,13 @@ export function useSignInSteps() {
     start()
   }
 
+  /** The same key again, with the names of its models: then no list is needed. */
+  function withModels(names: string[]) {
+    run.stop()
+    form.value.models = names
+    start()
+  }
+
   /** The second of two logins: at once where there is one way to do it, else with its own form. */
   function next() {
     run.stop()
@@ -198,6 +205,7 @@ export function useSignInSteps() {
     chooseVendor,
     chooseKey,
     start,
+    withModels,
     next,
     byLink,
     addAnother,

@@ -1,5 +1,6 @@
-"""What accounts need to know from pools, which come after them: which pool an account is in, and who
-may use it through one. ``pools.service`` fills this in when it is imported."""
+"""What accounts need from modules that come after them: which pool an account is in and who may use it
+through one (``pools.service``), and the names of models somebody has typed (``gateway.service``). They fill
+this in when they are imported."""
 
 import uuid
 from typing import Protocol
@@ -7,6 +8,9 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from thingprism.modules.workspace.service import WorkspaceContext
+
+from .models import Account
+from .schemas import AccountModels
 
 
 class Pools(Protocol):
@@ -31,12 +35,34 @@ class Pools(Protocol):
         ...
 
 
+class Models(Protocol):
+    def known(self, session: Session, account_id: uuid.UUID) -> AccountModels:
+        """Whether an API key's service lists its models, and the names somebody has typed."""
+        ...
+
+    def type_in(self, session: Session, account: Account, names: list[str]) -> None:
+        """These and no others. What the service itself lists stays."""
+        ...
+
+
 _pools: Pools | None = None
+_models: Models | None = None
 
 
 def connect_pools(pools: Pools) -> None:
     global _pools
     _pools = pools
+
+
+def connect_models(models: Models) -> None:
+    global _models
+    _models = models
+
+
+def models() -> Models:
+    if _models is None:  # pragma: no cover - the app imports the gateway before it answers anything
+        raise RuntimeError("modules.gateway.service has not been imported")
+    return _models
 
 
 def pools() -> Pools:
