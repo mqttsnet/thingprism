@@ -1,0 +1,68 @@
+/* 图库里的名字和说明 */
+"quota.name" = "账号额度";
+"quota.about" = "一个账号还剩多少、什么时候恢复";
+"many.name" = "多个账号";
+"many.about" = "几个账号的额度放在一起比";
+"tokens.name" = "今日 Tokens";
+"tokens.about" = "今天用了多少，每小时的走势";
+"reset.name" = "额度恢复";
+"reset.about" = "离下一次恢复还有多久";
+"pool.name" = "号池剩余";
+"pool.about" = "整个号池还剩多少，接下来用谁";
+"work.name" = "工作窗口";
+"work.about" = "几个在用、有没有等你批准的";
+
+/* 编辑小组件 */
+"choose.account.title" = "选择账号";
+"choose.account" = "账号";
+"choose.account.auto" = "正在用的账号";
+"choose.pool.title" = "选择号池";
+"choose.pool" = "号池";
+"choose.pool.auto" = "第一个号池";
+
+/* 小组件上的字 */
+"back" = "%@后恢复";
+"backSoon" = "马上恢复";
+"hours" = "%d 小时";
+"days" = "%d 天";
+"days.one" = "1 天";
+"asOf" = "截至 %@";
+"balance" = "余额";
+"usedToday" = "今天用了";
+"unknown" = "额度未知";
+"signin" = "需要重新登录";
+"held" = "代理不可用";
+"off" = "已停用";
+"perMinute" = "%@ / 分";
+"windows.inUse" = "个在用";
+"windows.waiting" = "%d 个等你批准";
+"windows.waiting.one" = "1 个等你批准";
+"windows.fine" = "都在正常工作";
+"windows.idle" = "都空着";
+"windows.none" = "没有开着的窗口";
+"state.busy" = "正在工作";
+"state.waiting" = "等你批准";
+"state.idle" = "空闲";
+"reset.until" = "后恢复额度";
+"reset.none" = "额度都是满的";
+"pool.next" = "接下来用 %@";
+"pool.empty" = "没有能用的账号";
+"pool.none" = "还没有号池";
+"pool" = "号池";
+
+/* 没有可以显示的。\U2060：词的中间不换行 */
+"open.signIn" = "打开 ThingPrism 登\U2060录\U2060账\U2060号";
+"open.newer" = "更新 ThingPrism 后\U2060显\U2060示";
+
+/* 图库里的样子，都是编的 */
+"sample.work" = "公司";
+"sample.main" = "主力";
+"sample.own" = "个人";
+"sample.design" = "设计";
+"sample.window.shop" = "商城后端";
+"sample.window.phone" = "手机端";
+"sample.window.site" = "官网改版";
+"sample.fiveHours" = "5 小时";
+"sample.fiveHours.title" = "5 小时额度";
+"sample.week" = "本周";
+"sample.pool" = "ChatGPT 池";

@@ -248,7 +248,7 @@ def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account
 def route_for_account(
     session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID, model: str
 ) -> Route:
-    """Build a direct route for a specific API key account and model, used by live connectivity probes."""
+    """Build a direct route for a specific API key account and model, for whoever tries it."""
     offers = catalog.offers(session, workspace_id)
     offer = next((o for o in offers if o.account_id == account_id), None)
     if offer is None:

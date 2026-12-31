@@ -6,9 +6,12 @@ server is ever changed. It has no switch for a server that applies to all projec
 
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 
+from .cc_switch import SERVICES
+
 TOOLKIT = ToolFiles(
     home=".claude",
     mcp=McpFile(path=".claude.json", format=JsonServers(), entry=EntryShape(typed=True)),
     skills=".claude/skills",
     rules=".claude/CLAUDE.md",
+    services=SERVICES,
 )

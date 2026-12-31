@@ -35,8 +35,6 @@ from .schemas import (
     GatewayAppUpdate,
     GatewayCatalogRefreshOut,
     GatewayModelOut,
-    GatewayModelTestIn,
-    GatewayModelTestOut,
     GatewayModelUpdate,
     GatewayOut,
     GatewayRequestOriginFilter,
@@ -44,6 +42,8 @@ from .schemas import (
     GatewayRequestStats,
     GatewayRequestStatusFilter,
     GatewaySettingsIn,
+    GatewayTestIn,
+    GatewayTestOut,
 )
 from .serving import Gateway, Reply
 from .worker import ModelLists
@@ -146,10 +146,11 @@ def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRef
 
 
 @router.post("/models/test", operation_id="testGatewayModel")
-async def test_model(data: GatewayModelTestIn, ctx: Manager, request: Request) -> GatewayModelTestOut:
-    """Run a minimal live connectivity and latency probe for a gateway model."""
+async def test_model(data: GatewayTestIn, ctx: Manager, request: Request) -> GatewayTestOut:
+    """Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.
+    It asks the model something, which takes a few tokens."""
     gateway: Gateway = request.app.state.gateway
-    return await gateway.probe(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id)
+    return await gateway.try_out(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id)
 
 
 @router.patch("/models/{name:path}", operation_id="updateGatewayModel")

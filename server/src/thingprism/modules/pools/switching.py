@@ -20,7 +20,7 @@ from thingprism.core.schemas import Reason
 from thingprism.core.trace import current_trace_id, event, trace
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, CardAction, Category
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import policy
@@ -137,6 +137,7 @@ def _suggest(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Cha
     session.flush()
     names = _names(session, pool)
     before, after = names.get(account_id, ("", ""))[0], names.get(found.to, ("", ""))[0]
+    account = accounts.get(session, pool.workspace_id, account_id)
     notifications.notify_admins(
         session,
         pool.workspace_id,
@@ -148,7 +149,14 @@ def _suggest(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Cha
         level="warning",
         owner_id=pool.owner_id,
         matter=f"switch:{pool.id}",
+        card=question_card(session, account, after, found.reason),
     )
+
+
+def question_card(session: Session, account: accounts.Account, after: str, why: Reason) -> Card:
+    """「公司」 · 还剩 12% · 换成「个人」 or not. The to-do shows the same."""
+    yes, no = CardAction(do="accept_switch", name=after), CardAction(do="decline_switch")
+    return accounts.cards.low(session, account, why, yes, no)
 
 
 def _withdraw(session: Session, pool: Pool, account_id: uuid.UUID) -> None:
@@ -165,23 +173,25 @@ def _answered(session: Session, pool: Pool) -> None:
 
 
 def _tell(session: Session, pool: Pool, account_id: uuid.UUID, why: Reason) -> None:
-    name = _names(session, pool).get(account_id, ("", ""))[0]
+    account = accounts.get(session, pool.workspace_id, account_id)
     notifications.notify_admins(
         session,
         pool.workspace_id,
         Category.QUOTA_LOW,
-        title=reason("note_account_low", name=name),
+        title=reason("note_account_low", name=account.name),
         detail=why,
         link=f"/w/{pool.workspace_id}/pools?id={pool.id}",
         ref_id=account_id,
         level="warning",
         quiet_for=TELL_AGAIN,
         owner_id=pool.owner_id,
+        card=accounts.cards.low(session, account, why, CardAction(do="choose_account")),
     )
 
 
 def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck) -> None:
     back = found.choice.earliest_return_at
+    stops = pool.when_empty == "stop" and pool.pinned_account_id is None
     told = notifications.notify_admins(
         session,
         pool.workspace_id,
@@ -193,6 +203,12 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
         level="error",
         quiet_for=TELL_AGAIN,
         owner_id=pool.owner_id,
+        card=Card(
+            kind="pool",
+            name=pool.name,
+            line=_empty_line(stops, back),
+            actions=[CardAction(do="look")],
+        ),
     )
     if told:
         event(
@@ -205,9 +221,14 @@ def _stuck(session: Session, pool: Pool, uses: Sequence[ActiveUse], found: Stuck
             refs={"pool_id": pool.id},
             detail={"earliest_return_at": back.isoformat() if back else None},
         )
-    if pool.when_empty == "stop" and pool.pinned_account_id is None:
+    if stops:
         for use in uses:
             windows().stop(session, pool.workspace_id, use.instance_id, found.choice.reason)
+
+
+def _empty_line(stops: bool, back: datetime | None) -> Reason:
+    code = "line_pool_stops" if stops else "line_pool_empty"
+    return reason(f"{code}_until", at=back.isoformat()) if back is not None else reason(code)
 
 
 def answer(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID, accept: bool) -> None:
@@ -308,7 +329,17 @@ def record_switch(
             link=f"/w/{workspace_id}/pools?id={pool.id}",
             ref_id=pool.id,
             owner_id=pool.owner_id,
+            card=Card(kind="switch", name=pool.name, line=_switched_line(before, after, reason)),
         )
+
+
+def _switched_line(before: str, after: str, why: Reason) -> Reason:
+    if not before:
+        return reason("line_switched", after=after)
+    if why.code == "used_up":
+        return reason("line_switched_used_up", before=before, after=after)
+    code = "line_switched_low" if why.code.startswith("low_") else "line_switched_away"
+    return reason(code, before=before, after=after)
 
 
 def go_back(session: Session, ctx: WorkspaceContext, pool: Pool, event_id: uuid.UUID) -> uuid.UUID:

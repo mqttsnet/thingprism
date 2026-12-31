@@ -41,6 +41,7 @@ from thingprism.integrations.providers.common.run import command as run_command
 from thingprism.integrations.providers.registry import Registry, registry
 from thingprism.integrations.toolkit.editing import EditFailed
 
+from . import kept_services
 from .awake import Awake
 from .carrying import Carrying
 from .environments import Environments
@@ -580,8 +581,11 @@ class Host:
     def _toolkit(self, command: Command, reply: Reply) -> None:
         from thingprism.integrations.toolkit import device
 
-        run = device.scan if command.kind is Kind.TOOLKIT_SCAN else device.apply
         machine = self.machine()
+        if (wanted := command.payload.get("cc_switch")) is not None:
+            reply({"cc_switch": kept_services.told(machine.home, self.vendors.all(), wanted)})
+            return
+        run = device.scan if command.kind is Kind.TOOLKIT_SCAN else device.apply
         reply(run(machine.home, self.vendors.all(), command.payload, machine.environ))
 
     def _proxy_check(self, command: Command, reply: Reply) -> None:

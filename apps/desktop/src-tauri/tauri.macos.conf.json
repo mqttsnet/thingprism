@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBundleCommand": {
+      "script": "node scripts/build-widgets.mjs",
+      "cwd": ".."
+    }
+  },
+  "bundle": {
+    "macOS": {
+      "files": {
+        "PlugIns/ThingPrismWidgets.appex": "binaries/widgets/ThingPrismWidgets.appex",
+        "Frameworks/libthingprism_widgets.dylib": "binaries/widgets/libthingprism_widgets.dylib"
+      }
+    }
+  }
+}

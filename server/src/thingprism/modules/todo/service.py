@@ -9,6 +9,7 @@ change it.
 
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -19,6 +20,8 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountOut, AccountStatus
 from thingprism.modules.devices import service as devices
 from thingprism.modules.instances import service as instances
+from thingprism.modules.notifications.schemas import Card, CardAction
+from thingprism.modules.notifications.service import lines
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.sync import service as sync
@@ -31,6 +34,7 @@ from .schemas import TodoOut, TodoRefs
 
 EXPIRES_WITHIN = 3
 """Days before the end of a subscription or a proxy."""
+NAMES_SHOWN = 3
 
 register_reasons(
     {
@@ -112,6 +116,16 @@ def _waiting(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[To
             TodoOut(
                 id=f"waiting:{window.id}",
                 kind="waiting",
+                card=accounts.cards.of_window(
+                    session,
+                    ctx.workspace_id,
+                    name=window.name,
+                    provider=window.provider,
+                    account_id=window.active_account_id,
+                    reader=ctx.user.id,
+                    line=instances.telling.waiting_line(elsewhere),
+                    actions=[CardAction(do="approve")],
+                ),
                 title=reason("todo_waiting", name=window.name),
                 detail=reason("todo_on_computer", device=elsewhere) if elsewhere is not None else None,
                 refs=TodoRefs(
@@ -132,15 +146,19 @@ def _switches(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[T
     asked = [(p, p.suggestion) for p in pools.list_pools(session, ctx) if p.suggestion is not None]
     if not asked:
         return []
-    names = accounts.names(session, ctx)
+    rows = {row.id: row for row in accounts.every_login(session, ctx)}
+    asked = [(p, q) for p, q in asked if q.from_account_id in rows and q.to_account_id in rows]
     return [
         TodoOut(
             id=f"switch:{pool.id}",
             kind="switch",
+            card=pools.switching.question_card(
+                session, rows[question.from_account_id], rows[question.to_account_id].name, question.reason
+            ),
             title=reason(
                 "note_switch_question",
-                before=names.get(question.from_account_id, ("?", ""))[0],
-                after=names.get(question.to_account_id, ("?", ""))[0],
+                before=rows[question.from_account_id].name,
+                after=rows[question.to_account_id].name,
             ),
             detail=question.reason,
             refs=TodoRefs(pool_id=pool.id, account_id=question.from_account_id),
@@ -162,13 +180,18 @@ def _proxies(session: Session, ctx: WorkspaceContext, now: datetime) -> list[Tod
         days = _days_left(proxy.expires_on, now)
         if proxy.state not in ("down", "changed"):
             if days is not None:
-                entry = _expires(f"proxy_expiring:{proxy.id}", proxy.name, days, TodoRefs(proxy_id=proxy.id))
+                card = _ends_card("proxy", proxy.name, days)
+                refs = TodoRefs(proxy_id=proxy.id)
+                entry = _expires(f"proxy_expiring:{proxy.id}", proxy.name, days, refs, card)
                 ending.append((days, entry))
             continue
+        row = proxies.get(session, ctx.workspace_id, proxy.id)
         if proxy.state == "down":
+            card = proxies.cards.down(row, proxy.accounts, proxies.stand_in(session, row))
             title = reason("note_proxy_down", name=proxy.name)
             detail = reason("note_proxy_down_detail", count=proxy.accounts)
         else:
+            card = proxies.cards.moved(row, proxy.accounts, row.exit_country)
             title = reason("note_proxy_moved", name=proxy.name)
             detail = reason(
                 "note_proxy_moved_detail",
@@ -180,6 +203,7 @@ def _proxies(session: Session, ctx: WorkspaceContext, now: datetime) -> list[Tod
             TodoOut(
                 id=f"proxy:{proxy.id}",
                 kind="proxy",
+                card=card,
                 title=title,
                 detail=detail,
                 refs=TodoRefs(proxy_id=proxy.id),
@@ -192,14 +216,15 @@ def _proxies(session: Session, ctx: WorkspaceContext, now: datetime) -> list[Tod
 def _accounts(session: Session, ctx: WorkspaceContext, now: datetime) -> list[TodoOut]:
     rows = accounts.list_accounts(session, ctx)
     ending = _expiring(rows, now) if "accounts.manage" in workspace.permissions_of(ctx) else []
-    return _sign_ins(rows) + ending
+    return _sign_ins(session, ctx, rows) + ending
 
 
-def _sign_ins(rows: Sequence[AccountOut]) -> list[TodoOut]:
+def _sign_ins(session: Session, ctx: WorkspaceContext, rows: Sequence[AccountOut]) -> list[TodoOut]:
     return [
         TodoOut(
             id=f"sign_in:{login.account_id}",
             kind="sign_in",
+            card=accounts.cards.signed_out(accounts.get(session, ctx, login.account_id)),
             title=reason("note_sign_in_needed", name=account.name),
             detail=login.status_reason if _says_more(login.status_reason) else None,
             refs=TodoRefs(account_id=login.account_id, device_id=account.device_id),
@@ -229,7 +254,9 @@ def _expiring(rows: Sequence[AccountOut], now: datetime) -> list[TodoOut]:
         if days is None or account.status == AccountStatus.PAUSED:
             continue
         refs = TodoRefs(account_id=account.id)
-        found.append((days, _expires(f"expiring:{account.id}", account.name, days, refs, account.provider)))
+        card = _ends_card("account", account.name, days, provider=account.provider, color=account.color)
+        entry = _expires(f"expiring:{account.id}", account.name, days, refs, card, account.provider)
+        found.append((days, entry))
     return [entry for _, entry in sorted(found, key=lambda one: one[0])]
 
 
@@ -241,18 +268,27 @@ def _moves(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[Todo
         if not going:
             continue
         first, several, gone = going[0], len(going) > 1, move.state == "away"
+        until = move.use_until.isoformat()
         if not gone:
-            detail = reason("todo_moving_ends")
+            detail, line = reason("todo_moving_ends"), reason("line_moving")
         elif all(item.taken for item in going):
-            detail = reason("todo_moved_works")
+            detail, line = reason("todo_moved_works"), reason("line_moved_works")
         elif move.may_come_back:
-            detail = reason("todo_moved_back")
+            detail, line = reason("todo_moved_back"), reason("line_moved_back")
         else:
-            detail = reason("todo_moved_until", until=move.use_until.isoformat())
+            detail, line = reason("todo_moved_until", until=until), reason("line_moved", until=until)
+        names = [item.name for item in going]
         found.append(
             TodoOut(
                 id=f"moved:{move.id}",
                 kind="moved",
+                card=Card(
+                    kind="account",
+                    name=" · ".join(names[:NAMES_SHOWN]) + (" …" if len(names) > NAMES_SHOWN else ""),
+                    provider=None if several else first.provider,
+                    line=line,
+                    actions=[CardAction(do="finish_move")],
+                ),
                 title=_moving(gone, first.name, len(going)),
                 detail=detail,
                 refs=TodoRefs(move_id=move.id, account_id=None if several else first.account_id),
@@ -276,6 +312,15 @@ def _seats(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[Todo
         TodoOut(
             id=f"seat:{seat.id}",
             kind="seat",
+            card=Card(
+                kind="person",
+                name=seat.person,
+                provider=seat.provider,
+                line=reason("line_seat_email", vendor=seat.vendor, email=seat.email)
+                if seat.email
+                else reason("line_seat", vendor=seat.vendor),
+                actions=[*([CardAction(do="open_page")] if seat.url else []), CardAction(do="done")],
+            ),
             title=reason("todo_seat", vendor=seat.vendor, person=seat.person, name=seat.name),
             detail=reason("todo_seat_email", email=seat.email) if seat.email else None,
             refs=TodoRefs(removal_id=seat.id),
@@ -294,10 +339,30 @@ def _days_left(ends: date | None, now: datetime) -> int | None:
     return days if days is not None and days <= EXPIRES_WITHIN else None
 
 
-def _expires(id: str, name: str, days: int, refs: TodoRefs, provider: str | None = None) -> TodoOut:
+def _expires(
+    id: str, name: str, days: int, refs: TodoRefs, card: Card, provider: str | None = None
+) -> TodoOut:
     return TodoOut(
-        id=id, kind="expiring", title=_ends(name, days), refs=refs, provider=provider, action="look"
+        id=id,
+        kind="expiring",
+        card=card,
+        title=_ends(name, days),
+        refs=refs,
+        provider=provider,
+        action="look",
     )
+
+
+def _ends_card(
+    kind: Literal["account", "proxy"],
+    name: str,
+    days: int,
+    *,
+    provider: str | None = None,
+    color: str | None = None,
+) -> Card:
+    look = CardAction(do="look")
+    return Card(kind=kind, name=name, provider=provider, color=color, line=lines.ends(days), actions=[look])
 
 
 def _ends(name: str, days: int) -> Reason:

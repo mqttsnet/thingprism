@@ -2,12 +2,33 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, String, Text
+from pydantic import ValidationError
+from sqlalchemy import JSON, Dialect, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
 from thingprism.core.schemas import Reason
+
+from .schemas import Card
+
+
+class CardColumn(TypeDecorator[Card]):
+    """How a notification is shown, kept as JSON. One this version cannot read is as good as none: the
+    notification still has its sentence."""
+
+    impl = JSON(none_as_null=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Card | None, dialect: Dialect) -> dict[str, Any] | None:
+        return None if value is None else value.model_dump(mode="json", exclude_defaults=True)
+
+    def process_result_value(self, value: dict[str, Any] | None, dialect: Dialect) -> Card | None:
+        try:
+            return None if value is None else Card.model_validate(value)
+        except ValidationError:
+            return None
 
 
 class MailSettings(Timestamped, Base):
@@ -127,6 +148,8 @@ class Notification(Timestamped, Base):
     """The same with its code and parameters, to say it in the reader's language."""
     detail: Mapped[str] = mapped_column(String(500), default="")
     detail_reason: Mapped[Reason | None]
+    card: Mapped[Card | None] = mapped_column(CardColumn())
+    """How it is shown. ``None`` for one from before 0.2: it is shown by its sentence."""
     link: Mapped[str] = mapped_column(String(300), default="")
     """A path inside the web app, such as ``/w/<id>/accounts``."""
     ref_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
@@ -137,6 +160,9 @@ class Notification(Timestamped, Base):
     shown_at: Mapped[datetime | None]
     """When it popped up somewhere, or was seen without that: one person is disturbed once."""
     read_at: Mapped[datetime | None]
+    cleared_at: Mapped[datetime | None]
+    """When the person put it away: nobody sees it any more. The row stays for a while, because it says that
+    they were told; without it the same thing would be told again at the next look."""
 
 
 class NotificationPlace(Base):

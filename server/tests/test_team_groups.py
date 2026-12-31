@@ -1,6 +1,8 @@
 """Team department groups: member assignment, inherited pool/proxy/toolkit shares, and group budgets."""
 
 import uuid
+from datetime import datetime
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -12,6 +14,7 @@ from thingprism.modules.usage.schemas import UsageReport
 
 from .conftest import add_member, login_as
 from .hub import Hub
+from .together import at_once, meeting
 
 
 def _member(hub: Hub, name: str) -> tuple[uuid.UUID, TestClient]:
@@ -22,6 +25,97 @@ def _member(hub: Hub, name: str) -> tuple[uuid.UUID, TestClient]:
     client = TestClient(hub.app)
     login_as(client, email)
     return uid, client
+
+
+def _spend(hub: Hub, person: uuid.UUID, tokens: int, name: str) -> None:
+    report = UsageReport(
+        source="gateway",
+        provider="openai",
+        external_id=name,
+        user_id=person,
+        at=utcnow(),
+        tokens=TokenCount.of(input=tokens, output=0),
+    )
+    hub.with_session(lambda s: usage.record(s, hub.ws, [report]))
+
+
+def _look(hub: Hub, at: datetime | None = None) -> None:
+    hub.with_session(lambda s: usage.tell(s, at or utcnow()))
+
+
+def _notes(hub: Hub, client: TestClient | None = None) -> list[dict[str, Any]]:
+    return hub.call("GET", "/notifications?category=member_limit", client=client)["items"]
+
+
+def test_who_manages_the_team_hears_of_a_budget_in_time_and_once(hub: Hub) -> None:
+    alice, alices = _member(hub, "alice")
+    bob, _ = _member(hub, "bob")
+    body = {"name": "研发", "monthly_tokens": 1000, "member_ids": [str(alice), str(bob)]}
+    group = hub.call("POST", "/team/groups", status=201, json=body)
+
+    def told() -> list[str]:
+        _look(hub)
+        _look(hub)
+        return [note["title_reason"]["code"] for note in _notes(hub)]
+
+    _spend(hub, alice, 799, "a")
+    assert told() == []
+    _spend(hub, bob, 41, "b")
+    assert told() == ["note_group_near"], "what all of them have used together"
+    [note] = _notes(hub)
+    assert note["title_reason"]["params"] == {"name": "研发", "percent": 84}
+    assert note["link"] == f"/w/{hub.workspace_id}/settings/team?tab=groups"
+    _spend(hub, alice, 400, "c")
+    assert told() == ["note_group_reached", "note_group_near"]
+    assert _notes(hub)[0]["detail_reason"]["code"] == "note_group_waits"
+    assert _notes(hub, alices) == [], "they learn it when they are stopped"
+
+    # The same budget saved once more is not told again; another one is.
+    path = f"/team/groups/{group['id']}"
+    hub.call("PATCH", path, json={"name": "研发部", "monthly_tokens": 1000})
+    assert len(told()) == 2
+    hub.call("PATCH", path, json={"monthly_tokens": 1400})
+    assert told()[0] == "note_group_near" and len(_notes(hub)) == 3
+
+
+def test_a_budget_that_stops_nobody_is_told_as_that(hub: Hub) -> None:
+    alice, _ = _member(hub, "alice")
+    hub.call("PUT", "/team/settings", json={"member_tokens": None, "at_limit": "tell"})
+    body = {"name": "研发", "monthly_tokens": 100, "member_ids": [str(alice)]}
+    hub.call("POST", "/team/groups", status=201, json=body)
+    _spend(hub, alice, 100, "a")
+    _look(hub)
+    [note] = _notes(hub)
+    assert note["title_reason"]["code"] == "note_group_reached" and note["detail_reason"] is None
+
+
+def test_a_new_month_begins_anew(hub: Hub) -> None:
+    alice, _ = _member(hub, "alice")
+    body = {"name": "研发", "monthly_tokens": 100, "member_ids": [str(alice)]}
+    hub.call("POST", "/team/groups", status=201, json=body)
+    _spend(hub, alice, 100, "a")
+    _look(hub)
+    with hub.session() as session:
+        [budget] = sharing.group_budgets(session)
+        assert not sharing.budget_told(session, budget, f"{utcnow():%Y-%m}", 80)
+        assert sharing.budget_told(session, budget, "2099-01", 80), "at 80 % of the next month again"
+
+
+def test_it_is_told_once_however_many_look(hub: Hub) -> None:
+    alice, _ = _member(hub, "alice")
+    body = {"name": "研发", "monthly_tokens": 100, "member_ids": [str(alice)]}
+    group = hub.call("POST", "/team/groups", status=201, json=body)
+    _spend(hub, alice, 90, "a")
+    with meeting(hub.app, at="team_groups"):
+        at_once(lambda: _look(hub), lambda: _look(hub))
+    assert len(_notes(hub)) == 1
+
+    # A budget that is raised at that moment is another one: what was found out is about the old one.
+    with hub.session() as session:
+        [before] = sharing.group_budgets(session)
+    hub.call("PATCH", f"/team/groups/{group['id']}", json={"monthly_tokens": 1000})
+    with hub.session() as session:
+        assert not sharing.budget_told(session, before, f"{utcnow():%Y-%m}", 100)
 
 
 def test_team_group_crud_inheritance_and_budget(hub: Hub) -> None:

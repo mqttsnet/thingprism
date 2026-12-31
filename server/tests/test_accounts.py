@@ -344,7 +344,7 @@ def test_refresh_tries_the_key_or_asks_the_computer(hub: Hub) -> None:
     created = hub.call("POST", "/accounts", status=201, json={"provider": KEY_PROVIDER, "api_key": GOOD_KEY})
     hub.call("PATCH", f"/accounts/{created['id']}", json={"api_key": BAD_KEY})
     out = hub.call("POST", f"/accounts/{created['id']}/refresh")
-    assert (out["status"], out["status_reason"]["code"]) == ("needs_login", "upstream_unauthorized")
+    assert (out["status"], out["status_reason"]["code"]) == ("needs_login", "try_key_refused")
 
     computer = hub.computer()
     account = hub.account(computer=computer)

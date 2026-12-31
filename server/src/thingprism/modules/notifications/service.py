@@ -17,14 +17,14 @@ from collections.abc import Callable, Collection, Iterable
 from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
-from sqlalchemy import ColumnElement, CursorResult, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, CursorResult, and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from thingprism.core import live
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
-from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.reasons import reason, register_reasons, word
 from thingprism.core.schemas import Reason
 from thingprism.integrations import mail
 from thingprism.integrations.web import AddressRule
@@ -39,6 +39,7 @@ from thingprism.modules.workspace.schemas import ROLE_LABELS, ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import choices, letters, places
+from . import lines as lines  # every line a card can say
 from .models import (
     Announcement,
     AnnouncementRead,
@@ -52,7 +53,10 @@ from .schemas import (
     AnnouncementAdminOut,
     AnnouncementIn,
     AnnouncementOut,
+    Card,
+    CardAction,
     Category,
+    ClearIn,
     Level,
     MailDelivery,
     MailSettingsIn,
@@ -79,6 +83,7 @@ PERMANENT = {"recipient_refused"}
 KEEP_READ = timedelta(days=90)
 KEEP_UNREAD = timedelta(days=365)
 POP_UP_MOST = 10
+SETTLED_MOST = 200
 AWAY_AFTER = places.AWAY_AFTER
 last_active = places.last_active
 
@@ -473,10 +478,14 @@ def notify(
     level: Level = "info",
     matter: str | None = None,
     in_front: bool = False,
+    card: Card | None = None,
 ) -> int:
     """Tell each of ``user_ids`` who is a member: always in their inbox, by mail too while the
     workspace sends mail and they did not turn ``category`` off. Returns how many were told.
 
+    ``card`` is what the screen shows; ``title`` is the whole sentence for mail and forwarding, which have
+    no room for a card. Whoever tells somebody of something gives both (``test_every_notice_has_a_card``).
+    All of ``user_ids`` get the same card: it holds nothing that one of them may not know.
     ``matter`` is the id of the to-do it is about (``proxy:<id>``): nobody is told of it a second time
     before ``settle`` was called for it, however often it is noticed and whatever was restarted.
     ``in_front``: it is about a window they are looking at right now, so nothing pops up."""
@@ -501,6 +510,7 @@ def notify(
             category=category.value,
             level=level,
             shown_at=now if seen else None,
+            card=card,
             **said,
         )
         session.add(row)
@@ -533,24 +543,40 @@ def settle(session: Session, workspace_id: uuid.UUID, matter: str) -> None:
     """The matter needs nobody any more: the window goes on, the proxy is back, the account is signed in.
     What was said about it counts as read, a system notification of it goes, and it is neither mailed nor
     forwarded. When it happens again, it is told again."""
-    about = Notification.workspace_id == workspace_id, Notification.matter == matter
-    people = set(
-        session.scalars(select(Notification.user_id).where(*about, Notification.settled_at.is_(None)))
-    )
+    _settle(session, workspace_id, Notification.matter == matter, NotificationEvent.matter == matter)
+
+
+def settle_about(session: Session, workspace_id: uuid.UUID, ref_id: uuid.UUID) -> None:
+    """The thing itself is gone (an account, proxy, pool or window was deleted). What was said about it stays
+    in the inbox under the name it had, with nothing to press."""
+    _settle(session, workspace_id, Notification.ref_id == ref_id, NotificationEvent.ref_id == ref_id)
+
+
+def over(session: Session, workspace_id: uuid.UUID, category: Category, ref_id: uuid.UUID) -> None:
+    """What was said about it in this category is no longer so, and ``quiet_for`` begins anew: the next time
+    is another time (a quota that has been filled up runs low again)."""
+    said = and_(Notification.ref_id == ref_id, Notification.category == category.value)
+    mailed = and_(NotificationEvent.ref_id == ref_id, NotificationEvent.category == category.value)
+    _settle(session, workspace_id, said, mailed)
+
+
+def _settle(
+    session: Session, workspace_id: uuid.UUID, said: ColumnElement[bool], mailed: ColumnElement[bool]
+) -> None:
+    open_ones = Notification.workspace_id == workspace_id, said, Notification.settled_at.is_(None)
+    people = set(session.scalars(select(Notification.user_id).where(*open_ones)))
     if not people:
         return
     now = utcnow()
     session.execute(
         update(Notification)
-        .where(*about, Notification.settled_at.is_(None))
+        .where(*open_ones)
         .values(settled_at=now, read_at=func.coalesce(Notification.read_at, now))
         .execution_options(synchronize_session="fetch")
     )
     session.execute(
         delete(NotificationEvent).where(
-            NotificationEvent.workspace_id == workspace_id,
-            NotificationEvent.matter == matter,
-            NotificationEvent.mail_id.is_(None),
+            NotificationEvent.workspace_id == workspace_id, mailed, NotificationEvent.mail_id.is_(None)
         )
     )
     for user_id in sorted(people):
@@ -567,6 +593,7 @@ def notify_users(
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
+    card: Card | None = None,
 ) -> int:
     """Tell people about something that concerns the whole server rather than one workspace. It shows
     in their inbox in every workspace and pops up like any other; it is never mailed. ``link`` may
@@ -580,6 +607,7 @@ def notify_users(
                 category=category.value,
                 level=level,
                 **_said(title, detail),
+                card=card,
                 link=link[:300],
                 ref_id=ref_id,
             )
@@ -597,6 +625,7 @@ def notify_superadmins(
     link: str = "",
     ref_id: uuid.UUID | None = None,
     level: Level = "info",
+    card: Card | None = None,
 ) -> int:
     """``notify_users`` for every active super admin (a new version is out, for example)."""
     return notify_users(
@@ -608,6 +637,7 @@ def notify_superadmins(
         link=link,
         ref_id=ref_id,
         level=level,
+        card=card,
     )
 
 
@@ -632,25 +662,25 @@ def notify_admins(
     quiet_for: timedelta | None = None,
     owner_id: uuid.UUID | None = None,
     but_not: uuid.UUID | None = None,
+    card: Card | None = None,
 ) -> int:
     """``notify`` for whoever looks after the matter: who has the right to in this workspace
     (``LOOKED_AFTER``), or only ``owner_id`` when it belongs to one person (their own account or pool).
     ``but_not`` is left out. With ``quiet_for``, somebody who was told the same thing (category and
     ``ref_id``) that recently is not told again, so a state that is checked every few minutes is reported
-    once."""
+    once, unless it was ``over`` in between. What has a ``matter`` and comes and goes is still held back."""
     theirs = {owner_id} if owner_id is not None else _looking_after(session, workspace_id, category)
     people = theirs - {but_not}
     if quiet_for is not None and ref_id is not None:
-        people -= set(
-            session.scalars(
-                select(Notification.user_id).where(
-                    Notification.workspace_id == workspace_id,
-                    Notification.ref_id == ref_id,
-                    Notification.category == category.value,
-                    Notification.created_at > utcnow() - quiet_for,
-                )
-            )
+        told = select(Notification.user_id).where(
+            Notification.workspace_id == workspace_id,
+            Notification.ref_id == ref_id,
+            Notification.category == category.value,
+            Notification.created_at > utcnow() - quiet_for,
         )
+        if matter is None:
+            told = told.where(Notification.settled_at.is_(None))
+        people -= set(session.scalars(told))
     return notify(
         session,
         workspace_id,
@@ -662,6 +692,7 @@ def notify_admins(
         ref_id=ref_id,
         level=level,
         matter=matter,
+        card=card,
     )
 
 
@@ -678,15 +709,18 @@ def on_audit(session: Session, event: Recorded) -> None:
     label = event.target_label or "未命名"
     if event.action == "member.joined":
         role = details.get("role")
+        known = role in Role._value2member_map_
+        line = reason("line_joined", role=word(f"role_{role}")) if known else reason("line_joined_only")
         notify(
             session,
             ws,
             _looking_after(session, ws, Category.MEMBER_JOINED) - {event.target_id},
             Category.MEMBER_JOINED,
             title=reason("note_member_joined", name=label),
-            detail=reason(f"note_role_{role}") if role in Role._value2member_map_ else None,
-            link=f"/w/{ws}/settings/members",
+            detail=reason(f"note_role_{role}") if known else None,
+            link=f"/w/{ws}/settings/team",
             ref_id=event.target_id,
+            card=Card(kind="person", name=label, line=line),
         )
     elif event.target_id and event.target_id != event.actor_id:
         after = details.get("to")
@@ -702,6 +736,11 @@ def on_audit(session: Session, event: Recorded) -> None:
             detail=reason(f"note_role_{after}"),
             link=f"/w/{ws}",
             ref_id=event.target_id,
+            card=Card(
+                kind="workspace",
+                name=name,
+                line=reason("line_role", actor=event.actor_name, role=word(f"role_{after}")),
+            ),
         )
 
 
@@ -710,16 +749,24 @@ def _exported(session: Session, event: Recorded) -> None:
     names = [str(name) for name in event.details.get("accounts") or []]
     shown = " · ".join(names[:NAMES_SHOWN]) + (" …" if len(names) > NAMES_SHOWN else "")
     code = "note_exported_keys" if event.details.get("keys") else "note_exported_names"
+    count = int(event.details.get("count") or 0)
+    line = "line_exported_keys" if event.details.get("keys") else "line_exported"
     owners = set(workspace.member_ids(session, event.workspace_id, Role.OWNER))
     notify(
         session,
         event.workspace_id,
         owners - {event.actor_id},
         Category.ACCOUNTS_EXPORTED,
-        title=reason("note_exported", name=event.actor_name, count=int(event.details.get("count") or 0)),
+        title=reason("note_exported", name=event.actor_name, count=count),
         detail=reason(code, accounts=shown) if shown else None,
         link=f"/w/{event.workspace_id}/settings/logs?tab=operations",
         level="warning",
+        card=Card(
+            kind="person",
+            name=event.actor_name,
+            line=reason(line, count=count),
+            actions=[CardAction(do="see_log")],
+        ),
     )
 
 
@@ -738,6 +785,12 @@ def on_new_release(session: Session, release: UpdateRelease) -> None:
         title=reason("note_update", version=release.version),
         detail=reason("note_update_how"),
         link="/w/-/settings/about",
+        card=Card(
+            kind="release",
+            name=f"ThingPrism {release.version}",
+            line=reason("line_update"),
+            actions=[CardAction(do="see_update")],
+        ),
     )
 
 
@@ -747,7 +800,7 @@ updates.on_new_release(on_new_release)
 # ---------------------------------------------------------------- inbox
 
 
-def _mine(ctx: WorkspaceContext) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+def _of_person(ctx: WorkspaceContext) -> tuple[ColumnElement[bool], ...]:
     """This member's notifications in this workspace, and their server-wide ones."""
     return (
         Notification.user_id == ctx.user.id,
@@ -755,16 +808,30 @@ def _mine(ctx: WorkspaceContext) -> tuple[ColumnElement[bool], ColumnElement[boo
     )
 
 
+def _mine(ctx: WorkspaceContext) -> tuple[ColumnElement[bool], ...]:
+    """Those of them that they have not put away."""
+    return *_of_person(ctx), Notification.cleared_at.is_(None)
+
+
+def _card_out(row: Notification) -> Card | None:
+    """Once it is settled there is nothing left to press."""
+    if row.card is None or row.settled_at is None:
+        return row.card
+    return row.card.model_copy(update={"actions": []})
+
+
 def _notification_out(row: Notification) -> NotificationOut:
     return NotificationOut(
         id=row.id,
         category=Category(row.category),
         level=cast(Level, row.level),
+        card=_card_out(row),
         title=row.title,
         title_reason=row.title_reason,
         detail=row.detail,
         detail_reason=row.detail_reason,
         link=row.link,
+        ref_id=row.ref_id,
         matter=row.matter,
         read=row.read_at is not None,
         created_at=row.created_at,
@@ -816,12 +883,31 @@ def mark_read(session: Session, ctx: WorkspaceContext, data: MarkRead) -> Unread
     return UnreadCount(unread=unread_count(session, ctx))
 
 
+def clear(session: Session, ctx: WorkspaceContext, data: ClearIn) -> UnreadCount:
+    """Put away everything up to the newest one they have seen. What still has to be done stands in the
+    to-dos, which this does not touch."""
+    _put_away(session, *_mine(ctx), Notification.id <= data.up_to)
+    _changed(session, ctx.workspace_id, ctx.user.id)
+    return UnreadCount(unread=unread_count(session, ctx))
+
+
 def delete_notification(session: Session, ctx: WorkspaceContext, notification_id: uuid.UUID) -> None:
+    """Doing it twice, here and on another computer, is as good as once."""
     row = session.get(Notification, notification_id)
     if row is None or row.workspace_id not in (None, ctx.workspace_id) or row.user_id != ctx.user.id:
         raise NotFound("通知不存在", code="notification_not_found")
-    session.delete(row)
+    _put_away(session, Notification.id == notification_id, Notification.cleared_at.is_(None))
     _changed(session, ctx.workspace_id, ctx.user.id)
+
+
+def _put_away(session: Session, *which: ColumnElement[bool]) -> None:
+    now = utcnow()
+    session.execute(
+        update(Notification)
+        .where(*which)
+        .values(cleared_at=now, read_at=func.coalesce(Notification.read_at, now))
+        .execution_options(synchronize_session=False)
+    )
 
 
 def pulse(session: Session, ctx: WorkspaceContext, data: PulseIn) -> Pulse:
@@ -858,22 +944,20 @@ def _pop_up(session: Session, ctx: WorkspaceContext, data: PulseIn, now: datetim
     found = []
     for row in session.scalars(query.order_by(Notification.id.desc()).limit(POP_UP_MOST)).all():
         how = choices.choice(chosen, Category(row.category))
-        if not (how.banner or how.sound) or (not everywhere and not places.claim(session, row.id, now)):
+        if not (how.banner or how.sound):
+            continue
+        first = places.claim(session, row.id, now)  # also where everybody shows it: it was shown, and can go
+        if not first and not everywhere:
             continue
         found.append(PopUp(**_notification_out(row).model_dump(), banner=how.banner, sound=how.sound))
     return found[::-1]
 
 
 def _settled(session: Session, ctx: WorkspaceContext, now: datetime) -> list[uuid.UUID]:
-    return list(
-        session.scalars(
-            select(Notification.id).where(
-                *_mine(ctx),
-                Notification.settled_at > now - places.NEWS_FOR,
-                Notification.shown_at.is_not(None),
-            )
-        )
-    )
+    since = now - places.NEWS_FOR
+    lately = (Notification.settled_at > since, Notification.read_at > since, Notification.cleared_at > since)
+    query = select(Notification.id).where(*_of_person(ctx), Notification.shown_at.is_not(None), or_(*lately))
+    return list(session.scalars(query.order_by(Notification.id.desc()).limit(SETTLED_MOST)))
 
 
 def prune(session: Session, now: datetime) -> int:
