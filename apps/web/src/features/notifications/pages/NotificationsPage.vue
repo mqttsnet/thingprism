@@ -21,6 +21,7 @@ import ForwardList from '../components/ForwardList.vue'
 import KindRows from '../components/KindRows.vue'
 import SystemPermission from '../components/SystemPermission.vue'
 import { useDeviceNotifications } from '../device'
+import { useSamples } from '../samples'
 
 /** 通知: whether the system lets us, what pops up and with a sound, and how little it should disturb. */
 const workspaceId = useWorkspaceId()
@@ -68,6 +69,10 @@ const places = computed(() => [
   { value: 'all', label: t('notifications.settings.onAll') },
 ])
 
+/** How one of a kind looks when it pops up, with invented names and nothing behind its buttons. */
+const { show: showSample } = useSamples()
+const look = (key: Category) => showSample(key, kinds.value.find((kind) => kind.key === key)?.sound ?? false)
+
 const canTry = computed(() => device.support === 'supported' && device.permission !== 'refused' && currentShell() !== 'mobile')
 
 async function tryOne() {
@@ -85,14 +90,14 @@ async function tryOne() {
 </script>
 
 <template>
-  <PageHead :title="t('notifications.title')">
+  <PageHead :title="t('notifications.title')" :description="t('notifications.settings.lookHint')">
     <UiButton v-if="canTry" icon="bell" data-testid="notifications-test" @click="tryOne">{{ t('notifications.settings.test') }}</UiButton>
   </PageHead>
   <div class="tp-scroll">
     <div class="page">
       <SystemPermission />
       <AsyncState :query="preferences" :what="t('notifications.settings.what')">
-        <KindRows :kinds="daily" :mail="mail" @change="choose" />
+        <KindRows :kinds="daily" :mail="mail" @change="choose" @look="look" />
 
         <h2 class="tp-heading">{{ t('notifications.settings.quiet') }}</h2>
         <SettingRow :title="t('notifications.settings.inFront')" :description="t('notifications.settings.inFrontHint')" icon="eye">
@@ -117,7 +122,7 @@ async function tryOne() {
 
         <template v-if="others.length">
           <h2 class="tp-heading">{{ t('notifications.settings.others') }}</h2>
-          <KindRows :kinds="others" :mail="mail" @change="choose" />
+          <KindRows :kinds="others" :mail="mail" @change="choose" @look="look" />
         </template>
       </AsyncState>
     </div>
