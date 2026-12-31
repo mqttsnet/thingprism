@@ -6,8 +6,8 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { elapsedText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
-import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useGatewayApi, type GatewayModel, type GatewayModelTestOut } from '../api'
@@ -48,10 +48,7 @@ async function runTest(model: GatewayModel) {
         />
       </div>
 
-      <div class="route-box">
-        <span class="tp-sub label">{{ t('gateway.column.order') }}</span>
-        <RouteSteps :steps="model.order.map((s) => ({ provider: s.provider, name: s.account_name }))" />
-      </div>
+      <RouteSteps :steps="model.order.map((s) => ({ provider: s.provider, name: s.account_name }))" />
 
       <div v-if="model.fallbacks?.length" class="tp-sub fallback">
         {{ t('gateway.fallbackList', { list: model.fallbacks.join(' → ') }) }}
@@ -76,21 +73,14 @@ async function runTest(model: GatewayModel) {
       </div>
 
       <div v-if="editable" class="foot">
-        <UiButton
-          v-if="!model.name.endsWith('*')"
-          size="s"
-          icon="play"
-          :loading="!!testing[model.name]"
-          @click="runTest(model)"
-        >
-          {{ t('gateway.testShort') }}
-        </UiButton>
-        <UiButton v-if="!model.name.endsWith('*')" size="s" icon="sliders" @click="editingFallbacks = model">
-          {{ t('gateway.fallbackShort') }}
-        </UiButton>
-        <span class="tp-spacer" />
-        <IconButton v-if="model.order.length > 1" icon="swap" :label="t('gateway.reorder')" @click="actions.setFirst(model)" />
-        <IconButton v-if="model.alias_of" icon="trash" :label="t('gateway.removeAlias')" @click="actions.removeAlias(model)" />
+        <RowOf :name="model.name">
+          <template v-if="!model.name.endsWith('*')">
+            <IconButton icon="play" :label="t('gateway.testModel')" :loading="!!testing[model.name]" @click="runTest(model)" />
+            <IconButton icon="sliders" :label="t('gateway.setFallbacks')" @click="editingFallbacks = model" />
+          </template>
+          <IconButton v-if="model.order.length > 1" icon="swap" :label="t('gateway.reorder')" @click="actions.setFirst(model)" />
+          <IconButton v-if="model.alias_of" icon="trash" :label="t('gateway.removeAlias')" @click="actions.removeAlias(model)" />
+        </RowOf>
       </div>
     </li>
   </ul>
@@ -116,7 +106,7 @@ async function runTest(model: GatewayModel) {
   background: var(--tp-surface);
   transition: border-color 0.16s;
   content-visibility: auto;
-  contain-intrinsic-size: auto 192px;
+  contain-intrinsic-size: auto 130px;
 }
 
 .card:hover {
@@ -145,18 +135,6 @@ async function runTest(model: GatewayModel) {
   font-size: 12px;
 }
 
-.route-box {
-  display: grid;
-  gap: 6px;
-  padding: 9px 11px;
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
-}
-
-.label {
-  font-size: 11.5px;
-}
-
 .fallback {
   font-size: 12px;
 }
@@ -171,10 +149,8 @@ async function runTest(model: GatewayModel) {
 .foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--tp-border);
+  gap: 2px;
+  margin: auto 0 -2px -8px;
 }
 
 .note {

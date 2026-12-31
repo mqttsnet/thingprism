@@ -11,7 +11,9 @@ import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import FilterMenu from '@/shared/ui/FilterMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { FEW, viewGroup } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import PillFilter from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
@@ -20,7 +22,6 @@ import StatusDot from '@/shared/ui/StatusDot.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
-import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useGateway, useGatewayApi, useGatewayApps, useGatewayModels, type GatewayApp } from '../api'
 import { mcpAddress, modelAddress } from '../clients'
@@ -168,7 +169,10 @@ function nameModel(name = '') {
           @click="refreshModels"
         />
         <UiButton v-if="tab === 'models' && manages && allModels.length" icon="plus" @click="nameModel()">{{ t('gateway.alias') }}</UiButton>
-        <ViewToggle v-if="(tab === 'apps' && allApps.length) || (tab === 'models' && allModels.length)" v-model="preferences.gatewayView" />
+        <FilterMenu
+          v-if="(tab === 'apps' && allApps.length) || (tab === 'models' && allModels.length)"
+          :groups="[viewGroup(preferences.gatewayView, (view) => (preferences.gatewayView = view))]"
+        />
       </div>
 
       <AsyncState v-if="tab === 'apps'" :query="apps" :what="t('gateway.tab.apps')">
@@ -185,7 +189,7 @@ function nameModel(name = '') {
           </div>
         </EmptyState>
         <template v-else>
-          <div class="bar">
+          <div v-if="allApps.length > FEW" class="bar">
             <SearchField v-model="appSearch" :label="t('gateway.searchApps')" :placeholder="t('gateway.searchAppsHint')" />
             <PillFilter
               v-model="appStatus"
@@ -217,7 +221,7 @@ function nameModel(name = '') {
           </div>
         </EmptyState>
         <template v-else>
-          <div class="bar">
+          <div v-if="allModels.length > FEW" class="bar">
             <SearchField v-model="modelSearch" :label="t('gateway.searchModels')" :placeholder="t('gateway.searchModelsHint')" />
             <PillFilter
               v-model="modelStatus"

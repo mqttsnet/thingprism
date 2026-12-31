@@ -6,6 +6,7 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { elapsedText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
@@ -70,21 +71,23 @@ async function runTest(model: GatewayModel) {
         <td class="cell-actions">
           <div>
             <template v-if="editable">
-              <IconButton
-                v-if="!model.name.endsWith('*')"
-                icon="play"
-                :label="t('gateway.testModel')"
-                :loading="!!testing[model.name]"
-                @click="runTest(model)"
-              />
-              <IconButton
-                v-if="!model.name.endsWith('*')"
-                icon="sliders"
-                :label="t('gateway.setFallbacks')"
-                @click="editingFallbacks = model"
-              />
-              <IconButton v-if="model.order.length > 1" icon="swap" :label="t('gateway.reorder')" @click="actions.setFirst(model)" />
-              <IconButton v-if="model.alias_of" icon="trash" :label="t('gateway.removeAlias')" @click="actions.removeAlias(model)" />
+              <RowOf :name="model.name">
+                <IconButton
+                  v-if="!model.name.endsWith('*')"
+                  icon="play"
+                  :label="t('gateway.testModel')"
+                  :loading="!!testing[model.name]"
+                  @click="runTest(model)"
+                />
+                <IconButton
+                  v-if="!model.name.endsWith('*')"
+                  icon="sliders"
+                  :label="t('gateway.setFallbacks')"
+                  @click="editingFallbacks = model"
+                />
+                <IconButton v-if="model.order.length > 1" icon="swap" :label="t('gateway.reorder')" @click="actions.setFirst(model)" />
+                <IconButton v-if="model.alias_of" icon="trash" :label="t('gateway.removeAlias')" @click="actions.removeAlias(model)" />
+              </RowOf>
             </template>
             <UiSwitch :model-value="model.enabled" :label="model.name" :disabled="!editable" @update:model-value="(on) => actions.setModel(model, on)" />
           </div>
