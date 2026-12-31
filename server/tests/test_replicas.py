@@ -68,13 +68,16 @@ def test_a_second_server_that_stays_is_said_in_the_log(
     session_factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
 ) -> None:
     first, second = (Leadership(session_factory, lambda: lambda: None, shared=True, ttl=t) for t in (30, 0))
+
+    def said() -> list[str]:
+        return [r.message for r in caplog.records if r.name == "thingprism.lease" and r.levelname == "ERROR"]
+
     first.beat()
     second.beat()
-    assert not caplog.records, "an upgrade has two for a moment"
+    assert not said(), "an upgrade has two for a moment"
     second.beat()
     second.beat()
-    [said] = caplog.records
-    assert said.levelname == "ERROR" and "Only one can" in said.message
+    assert len(said()) == 1 and "Only one can" in said()[0]
     first.stop()
 
 
