@@ -16806,7 +16806,7 @@
             "type": "string"
           },
           "number": {
-            "maximum": 9007199254740992.0,
+            "maximum": 4503599627370496.0,
             "minimum": 1.0,
             "title": "Number",
             "type": "integer"

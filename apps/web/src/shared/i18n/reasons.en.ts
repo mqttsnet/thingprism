@@ -909,6 +909,7 @@ export const REASONS_EN: Record<string, string> = {
   vault_not_allowed: 'This server does not offer sync. Ask whoever runs it',
   vault_not_last: 'Other computers still sync, so what is on the server stays',
   vault_number_taken: 'Another computer has this number already',
+  vault_number_too_high: 'The number of this change is unreasonably high, so it was not taken',
   vault_stranger: 'This computer is not part of sync any more',
   vendor_busy: '{vendor} is not available for now. Try again later',
   vendor_unreachable: '{vendor} cannot be reached. Check the network or the proxy of this account',
