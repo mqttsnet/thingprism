@@ -53,6 +53,11 @@ class ScriptedUpstream:
                 json={"error": {"message": f"failed {model}", "type": err_type}},
                 headers=headers,
             )
+        if request.url.path.endswith("/responses"):
+            said = {"type": "message", "content": [{"type": "output_text", "text": "ok"}]}
+            usage = {"input_tokens": 5, "output_tokens": 2, "total_tokens": 7}
+            answer = {"id": "resp", "status": "completed", "model": model, "output": [said], "usage": usage}
+            return httpx2.Response(200, json=answer)
         return httpx2.Response(
             200,
             json={
@@ -145,8 +150,8 @@ def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: Scri
 
     # Probe healthy model.
     ok_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
-    assert ok_res["ok"] is True
-    assert ok_res["status"] == 200
+    assert ok_res["works"] is True
+    assert ok_res["problem"]["code"] == "try_no_tools", "the stand-in never calls one"
     assert ok_res["provider"] == "openai"
     assert ok_res["account_id"] == str(acc_id)
     assert ok_res["latency_ms"] >= 0
@@ -159,9 +164,9 @@ def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: Scri
     # Probe failing model returns diagnostic payload cleanly (HTTP 200 with ok=False).
     upstream.fail_model["gpt-5-pro"] = (500, "server_error")
     fail_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
-    assert fail_res["ok"] is False
-    assert fail_res["status"] == 502
-    assert fail_res["error"] is not None
+    assert fail_res["works"] is False
+    assert fail_res["problem"]["code"] == "try_down" and fail_res["help"]["code"] == "hint/try_down"
+    assert fail_res["fix"] is None
 
     # Adding a new model upstream appears immediately after on-demand refresh.
     upstream.models_by_key[KEY_PRIMARY].append("gpt-5-turbo")

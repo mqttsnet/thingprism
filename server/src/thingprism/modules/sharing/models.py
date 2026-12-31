@@ -104,6 +104,9 @@ class TeamGroup(Timestamped, Base):
     name: Mapped[str] = mapped_column(String(80))
     monthly_tokens: Mapped[int | None] = mapped_column(BigInteger, default=None)
     """Combined monthly token budget for members of this group; ``None`` means no group limit."""
+    told_month: Mapped[str | None] = mapped_column(String(7), default=None)
+    """The month (UTC, ``2027-01``) in which it was last told how much of the budget is used."""
+    told_percent: Mapped[int] = mapped_column(default=0)
 
 
 class TeamGroupMember(Base):

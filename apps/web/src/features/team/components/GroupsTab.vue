@@ -31,7 +31,10 @@ const nameById = computed(() => new Map((members.data.value ?? []).map((m) => [m
 const sharedWith = (group: TeamGroup) =>
   (shares.data.value ?? []).filter((thing) => thing.kind !== 'seat' && group.shares.some((s) => shareKey(s) === shareKey(thing))).map(shareName)
 const percent = (group: TeamGroup) => (group.monthly_tokens ? Math.min(100, (group.used_tokens / group.monthly_tokens) * 100) : null)
+/** From here on whoever manages the team has been told. */
+const NEAR = 80
 const isFull = (group: TeamGroup) => (percent(group) ?? 0) >= 100
+const isNear = (group: TeamGroup) => (percent(group) ?? 0) >= NEAR
 </script>
 
 <template>
@@ -48,16 +51,17 @@ const isFull = (group: TeamGroup) => (percent(group) ?? 0) >= 100
           <Avatar v-for="id in group.member_ids" :id="id" :key="id" :name="nameById.get(id) ?? ''" small :title="nameById.get(id)" />
         </span>
         <span class="budget">
-          <span class="tp-number" :class="isFull(group) ? 'tp-warn' : 'tp-sub'">
+          <span class="tp-number" :class="isNear(group) ? 'tp-warn' : 'tp-sub'">
             {{ group.monthly_tokens === null ? t('team.group.used', { used: formatTokens(group.used_tokens) }) : `${formatTokens(group.used_tokens)} / ${limitText(group.monthly_tokens)}` }}
           </span>
           <Meter
             v-if="percent(group) !== null"
             :value="percent(group)"
             :label="t('team.group.budgetLabel', { name: group.name })"
-            :color="isFull(group) ? 'var(--tp-warning-fill)' : 'var(--tp-success)'"
+            :color="isNear(group) ? 'var(--tp-warning-fill)' : 'var(--tp-success)'"
             :height="4"
           />
+          <span v-if="isNear(group)" class="tp-sub">{{ isFull(group) ? t('team.group.budgetUsedUp') : t('team.group.budgetNear', { percent: Math.floor(percent(group)!) }) }}</span>
         </span>
         <span class="buttons">
           <RowOf :name="group.name">

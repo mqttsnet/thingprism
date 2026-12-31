@@ -5058,103 +5058,6 @@
         "title": "GatewayModelStep",
         "type": "object"
       },
-      "GatewayModelTestIn": {
-        "properties": {
-          "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
-          },
-          "model": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Model",
-            "type": "string"
-          }
-        },
-        "required": [
-          "model"
-        ],
-        "title": "GatewayModelTestIn",
-        "type": "object"
-      },
-      "GatewayModelTestOut": {
-        "properties": {
-          "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
-          },
-          "account_name": {
-            "default": "",
-            "title": "Account Name",
-            "type": "string"
-          },
-          "detail": {
-            "default": "",
-            "title": "Detail",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Reason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "latency_ms": {
-            "title": "Latency Ms",
-            "type": "integer"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "provider": {
-            "default": "",
-            "title": "Provider",
-            "type": "string"
-          },
-          "resolved_model": {
-            "title": "Resolved Model",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "ok",
-          "model",
-          "resolved_model",
-          "latency_ms",
-          "status"
-        ],
-        "title": "GatewayModelTestOut",
-        "type": "object"
-      },
       "GatewayModelUpdate": {
         "properties": {
           "enabled": {
@@ -5527,6 +5430,160 @@
           }
         },
         "title": "GatewaySettingsIn",
+        "type": "object"
+      },
+      "GatewayTestIn": {
+        "description": "An account, a model, or both.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "title": "GatewayTestIn",
+        "type": "object"
+      },
+      "GatewayTestOut": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "default": "",
+            "title": "Account Name",
+            "type": "string"
+          },
+          "fix": {
+            "anyOf": [
+              {
+                "enum": [
+                  "address",
+                  "key",
+                  "model",
+                  "format",
+                  "proxy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chat",
+                  "responses",
+                  "messages",
+                  "generate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
+          "near": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "default": "",
+            "title": "Provider",
+            "type": "string"
+          },
+          "said": {
+            "default": "",
+            "title": "Said",
+            "type": "string"
+          },
+          "works": {
+            "title": "Works",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "works"
+        ],
+        "title": "GatewayTestOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -12730,6 +12787,16 @@
             "format": "date-time",
             "title": "Expires At",
             "type": "string"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -38405,7 +38472,7 @@
     },
     "/api/workspaces/{workspace_id}/gateway/models/test": {
       "post": {
-        "description": "Run a minimal live connectivity and latency probe for a gateway model.",
+        "description": "Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.\nIt asks the model something, which takes a few tokens.",
         "operationId": "testGatewayModel",
         "parameters": [
           {
@@ -38423,7 +38490,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GatewayModelTestIn"
+                "$ref": "#/components/schemas/GatewayTestIn"
               }
             }
           },
@@ -38434,7 +38501,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayModelTestOut"
+                  "$ref": "#/components/schemas/GatewayTestOut"
                 }
               }
             },
