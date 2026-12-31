@@ -12,8 +12,6 @@ Signing in is always done by the official programs and websites. ThingPrism does
 
 一个地方管好所有 AI 账号：额度一眼看清、号池自动选号、每个账号独立代理和空间、同时开多个窗口，再用一个网关接给其他应用。[中文说明见下方](#中文说明)。
 
-> 0.1 replaces the content publishing platform of 0.0.x. Upgrading keeps users, workspaces and mail settings and removes the old content, after a backup of the database; to stay with the old product, pin `0.0.9`. 0.1 取代 0.0.x 的内容发布平台：升级保留用户、工作区和邮件设置，备份数据库后清除原来的内容；想继续用原来的产品，请固定 `0.0.9`。
-
 - Source code and documentation: <https://github.com/mqttsnet/thingprism>
 - Issues: <https://github.com/mqttsnet/thingprism/issues>
 - License: Apache-2.0
@@ -85,7 +83,7 @@ The first administrator is the super admin; under **Settings** they manage every
 
 ## Upgrading
 
-Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; a backup is written to `/data/backups/` first, on SQLite always and on PostgreSQL when it comes from 0.0.x; for later upgrades on PostgreSQL take a `pg_dump` yourself. Back up `/data` (including `secret-key`) together with the database. Coming from 0.0.x, users, workspaces, members, invitations and mail settings stay; works, files, platform accounts and model settings are removed. With the backup an installation can go back to 0.0.9. Downgrades are not supported: a database migrated by a newer build is refused with a message that names that build and the newest backup.
+Pull the new image and recreate the container on the same volume. Migrations run when the new version starts; on SQLite a backup is written to `/data/backups/` first; on PostgreSQL take a `pg_dump` yourself. Back up `/data` (including `secret-key`) together with the database. Downgrades are not supported: a database migrated by a newer build is refused with a message that names that build and the newest backup.
 
 ## Use
 
@@ -114,7 +112,7 @@ docker exec thingprism cat /data/setup-token
 
 **登录与注册**：第一个管理员是超级管理员，在「设置」里管理所有用户、决定是否开放注册。以下由部署方选择开启：Google、GitHub 登录（在对应平台登记回调地址 `https://<你的地址>/api/auth/oauth/google/callback` 或 `…/github/callback`，再设置 `THINGPRISM_PUBLIC_URL` 和客户端 ID、密钥；已验证邮箱与用户一致时直接登录，其余在「我的账户 → 第三方登录」绑定，第三方账号不会自动创建用户）；邮箱验证码注册（设置 `THINGPRISM_SMTP_*` 和 `THINGPRISM_MAIL_FROM` 后开放，可限定邮箱域名，新用户得到自己的工作区；这个发信服务只发注册验证码，邀请和通知走各工作区在设置里配置的邮箱）。
 
-**数据与升级**：所有数据在 `/data` 卷（数据库、账号目录、服务密钥、日志、备份）。升级时拉取新镜像、用同一个卷重建容器；迁移前自动备份到 `/data/backups/`：SQLite 每次都备份，PostgreSQL 在从 0.0.x 升级时备份，以后的升级请自己先用 `pg_dump` 备份。从 0.0.x 升级会保留用户、工作区、成员、邀请和邮件设置，清除作品、素材、平台账号和模型配置；用备份可以回到 0.0.9。不支持降级：被更新版本迁移过的数据库，旧镜像会拒绝启动，并说明是哪个版本迁移的、最新备份在哪。
+**数据与升级**：所有数据在 `/data` 卷（数据库、账号目录、服务密钥、日志、备份）。升级时拉取新镜像、用同一个卷重建容器；SQLite 迁移前自动备份到 `/data/backups/`，PostgreSQL 请自己先用 `pg_dump` 备份。不支持降级：被更新版本迁移过的数据库，旧镜像会拒绝启动，并说明是哪个版本迁移的、最新备份在哪。
 
 **使用边界**：只用于你拥有或获授权使用的账号，遵守各厂商条款。不提供指纹伪装、反检测、验证码破解或采集。
 

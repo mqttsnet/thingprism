@@ -25,7 +25,6 @@ from .schemas import (
     BackupsOut,
     BackupUnlock,
     BackupUpload,
-    EarlierVersion,
 )
 
 router = APIRouter(prefix="/api/backups", tags=["backups"], responses=ERROR_RESPONSES)
@@ -41,19 +40,6 @@ def _settings(request: Request) -> Settings:
 @router.get("", operation_id="getBackups")
 def get_backups(_: identity.SuperAdmin, request: Request, session: DB) -> BackupsOut:
     return service.show(session, _settings(request))
-
-
-@router.get("/earlier-version", operation_id="getEarlierVersion")
-def get_earlier_version(user: identity.PlatformAdmin, request: Request, session: DB) -> EarlierVersion | None:
-    """What an administrator is told once after the upgrade from 0.0.x, which was another product."""
-    return service.earlier_version(session, _settings(request), user)
-
-
-@router.post(
-    "/earlier-version/told", status_code=status.HTTP_204_NO_CONTENT, operation_id="earlierVersionTold"
-)
-def earlier_version_told(user: identity.PlatformAdmin, request: Request, session: DB) -> None:
-    service.earlier_version_told(session, _settings(request), user)
 
 
 @router.put("/settings", operation_id="putBackupSettings")

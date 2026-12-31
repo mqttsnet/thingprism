@@ -33,9 +33,6 @@
 
 ---
 
-> [!NOTE]
-> 0.1부터 ThingPrism은 AI 계정 허브입니다. 0.0.x의 콘텐츠 발행 플랫폼을 대체합니다. 업그레이드하면 사용자와 워크스페이스는 남고 이전 콘텐츠는 삭제됩니다. [0.0.x에서 업그레이드](#00x에서-업그레이드)를 참고하세요.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
   <img src="docs/images/overview-light.png" alt="개요 화면: 지금 어떤 도구가 어떤 계정을 쓰는지, 각 할당량이 얼마나 남았는지 한눈에 봅니다. 데모 데이터입니다.">
@@ -185,10 +182,6 @@ OpenAI와 Claude 계정은 컨테이너가 아니라 각자의 컴퓨터에 있�
 
 컴퓨터는 연결한 사람의 것입니다. 로그인 정보는 그 컴퓨터에 남고, 데스크톱 앱의 내 계정과 따로 보관됩니다. 컴퓨터가 서버에 접속하므로 공유기 설정은 필요 없습니다. 내 네트워크 밖의 서버에는 HTTPS가 필요합니다. 어느 쪽에서든 언제든지 연결을 끊을 수 있습니다.
 
-### 0.0.x에서 업그레이드
-
-0.0.x는 다른 제품(콘텐츠 작성과 게시)이었습니다. 업그레이드한 뒤에도 사용자, 워크스페이스, 멤버, 초대, 메일 서버 설정은 남습니다. 작품, 소재, 플랫폼 계정, 게시 기록, 모델 설정은 데이터베이스를 자동으로 백업한 뒤 삭제됩니다(PostgreSQL은 먼저 직접 백업하세요). 이전 제품을 계속 쓰려면 이미지를 `mqttsnet/thingprism:0.0.9`로 고정하세요. 이미 업그레이드했다면 그 백업으로 0.0.9로 돌아갈 수 있습니다. 방법은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
-
 ### 업그레이드
 
 ```bash
@@ -196,7 +189,7 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. 0.0.x에서 올라오는 PostgreSQL도 마찬가지입니다. PostgreSQL의 이후 업그레이드는 그 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
+새 버전이 시작될 때 마이그레이션이 실행됩니다. SQLite는 먼저 데이터베이스를 `/data/backups/`에 백업합니다. PostgreSQL은 업그레이드하기 전에 `pg_dump`나 `thingprism backup`(아래 참고)으로 백업하세요. 마이그레이션은 모두 끝나거나 아무것도 바꾸지 않습니다. 중간에 실패하거나 전원이 꺼져도 데이터베이스는 그대로이며, 로그에 원인과 해결 방법이 나옵니다. `docker run`으로 실행 중이라면 이미지를 받은 뒤 같은 볼륨으로 컨테이너를 다시 만드세요. 다운그레이드는 지원하지 않습니다. 더 새로운 버전이나 다른 브랜치의 빌드가 마이그레이션한 데이터베이스라면 서버는 시작하지 않고, 어떤 빌드가 마이그레이션했는지와 최신 백업 위치를 로그에 남긴 뒤 종료합니다. 매 릴리스 전에 공개한 모든 이미지에서의 업그레이드를 SQLite와 PostgreSQL에서 검증합니다. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)를 참고하세요.
 
 **백업과 복원**: `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz`는 서버를 멈추지 않고 데이터베이스와 자동 생성된 서비스 키를 파일 하나로 저장합니다(SQLite와 PostgreSQL 모두 지원하며 서로 복원할 수 있습니다). 데이터가 없는 설치로 복원하려면 `docker compose stop thingprism` 후 `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`를 실행하고 `docker compose up -d`로 시작하세요. 구독 계정의 로그인은 들어 있지 않습니다. 각 컴퓨터에만 있으므로 다른 컴퓨터로 옮기면 한 번 다시 로그인하세요. 이 파일로 저장된 키와 비밀번호를 열 수 있으니 안전하게 보관하세요. 자세한 내용은 [릴리스와 유지보수](docs/release-maintenance.md)의 「备份与恢复」를 참고하세요.
 

@@ -523,11 +523,6 @@ def require_superadmin(user: CurrentUser) -> UserOut:
     return user
 
 
-def member_since(session: Session, user_id: uuid.UUID) -> datetime:
-    """When the user was created here."""
-    return session.execute(select(User.created_at).where(User.id == user_id)).scalar_one()
-
-
 PlatformAdmin = Annotated[UserOut, Depends(require_platform_admin)]
 SuperAdmin = Annotated[UserOut, Depends(require_superadmin)]
 
