@@ -150,7 +150,8 @@ class GenerateCodec:
             dropped=tuple(dropped),
         )
 
-    def write_request(self, request: Request) -> dict[str, Any]:
+    def write_request(self, request: Request, *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
         contents = list(_write_contents(paired(_spoken(request.messages))))
         if not contents or contents[0]["role"] != "user":
             contents.insert(0, {"role": "user", "parts": [{"text": "."}]})
@@ -179,7 +180,9 @@ class GenerateCodec:
             body["generationConfig"] = config
         return body | ({"stream": True} if request.stream else {})
 
-    def clean(self, body: dict[str, Any]) -> dict[str, Any]:
+    def clean(self, body: dict[str, Any], *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
+
         def ours(part: Any) -> bool:
             return text(given(mapping(part), "thoughtSignature")).startswith(_MARK)
 

@@ -4,11 +4,11 @@ import Icon from '@/shared/ui/Icon.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import type { Category, CategoryPreference } from '../api'
-import { CATEGORY_ICONS } from '../levels'
+import { SIGNS } from '../faces'
 
-/** Kinds of notifications, each with a switch for every way it can reach the reader. */
+/** Kinds of notifications, each with a switch for every way it can reach the reader. A press on one shows how it looks. */
 defineProps<{ kinds: readonly (CategoryPreference & { hint: string })[]; mail: boolean }>()
-const emit = defineEmits<{ change: [key: Category, way: Way, on: boolean] }>()
+const emit = defineEmits<{ change: [key: Category, way: Way, on: boolean]; look: [key: Category] }>()
 
 type Way = 'banner' | 'sound' | 'email'
 </script>
@@ -22,12 +22,14 @@ type Way = 'banner' | 'sound' | 'email'
       <span v-if="mail" role="columnheader">{{ t('notifications.settings.email') }}</span>
     </div>
     <div v-for="kind in kinds" :key="kind.key" class="kind" role="row" :data-kind="kind.key">
-      <div role="rowheader" class="what">
-        <Icon :name="CATEGORY_ICONS[kind.key]" class="icon" />
-        <span>
-          <b>{{ t(`notifications.categories.${kind.key}.label`) }}</b>
-          <span class="tp-sub">{{ kind.hint }}</span>
-        </span>
+      <div role="rowheader">
+        <button type="button" class="what" :title="t('notifications.settings.look')" @click="emit('look', kind.key)">
+          <span class="sign" :class="SIGNS[kind.key].tint"><Icon :name="SIGNS[kind.key].icon" :size="17" /></span>
+          <span class="words">
+            <b>{{ t(`notifications.categories.${kind.key}.label`) }}</b>
+            <span class="tp-sub">{{ kind.hint }}</span>
+          </span>
+        </button>
       </div>
       <span v-for="way in ['banner', 'sound', ...(mail ? ['email'] : [])] as Way[]" :key="way" role="cell">
         <UiSwitch
@@ -78,17 +80,52 @@ type Way = 'banner' | 'sound' | 'email'
 .what {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  width: 100%;
   min-width: 0;
-  text-align: left;
+  margin: 3px 0;
+  padding: 8px;
+  border-radius: var(--tp-radius);
+  transition: background-color 0.16s;
 }
 
-.what > span {
+.what:hover {
+  background: var(--tp-soft);
+}
+
+.what:active {
+  background: var(--tp-soft-strong);
+}
+
+.words {
   display: grid;
+  min-width: 0;
 }
 
-.icon {
-  color: var(--tp-text-muted);
+.sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--tp-radius-m);
+  color: var(--tp-knob);
+}
+
+.wait {
+  background: var(--tp-tint-wait);
+}
+
+.good {
+  background: var(--tp-tint-good);
+}
+
+.bad {
+  background: var(--tp-tint-bad);
+}
+
+.info {
+  background: var(--tp-tint-info);
 }
 
 b {

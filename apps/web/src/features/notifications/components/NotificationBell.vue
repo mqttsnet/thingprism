@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { t } from '@/shared/i18n/text'
-import { sinceText } from '@/shared/lib/time'
-import { useNow } from '@/shared/lib/useNow'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { closeNotice, notices, noticesHeld } from '@/shared/ui/notices'
@@ -13,26 +11,24 @@ import Popover from '@/shared/ui/Popover.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { fetchNotifications, openLink, type NotificationItem } from '../api'
-import { CARD, CATEGORY_ICONS } from '../levels'
+import { fetchNotifications } from '../api'
+import type { Entry } from '../entries'
+import type { CardDo } from '../faces'
+import { CARD } from '../levels'
 import { useLiveNotifications } from '../live'
-import { detailOf, titleOf } from '../texts'
-import { useTodo, type Todo } from '../todo'
-import { useTodoActions } from '../useTodoActions'
-import NotificationRow from './NotificationRow.vue'
-import TodoRow from './TodoRow.vue'
+import { useNotices } from '../useNotices'
+import { isQuiet } from '../useTodoActions'
+import NoticeList from './NoticeList.vue'
 
 /**
- * The bell in the top bar. Its number is what still has to be done, also after everything was marked
- * as read; news alone is only a dot. The panel has the open matters first, each with its button, then
- * the latest news.
+ * The bell in the top bar. Its number is what still has to be done; news alone is only a dot, which goes
+ * when the panel is opened. In the panel are the open matters, each with its buttons, then what has happened.
  */
 const props = defineProps<{ workspaceId: string }>()
 
-const LATEST = 6
+const LATEST = 30
 const live = useLiveNotifications()
 const router = useRouter()
-const now = useNow()
 const open = ref(false)
 const button = ref<InstanceType<typeof IconButton> | null>(null)
 const anchor = computed(() => (button.value?.$el as HTMLElement | undefined) ?? null)
@@ -46,40 +42,39 @@ onBeforeUnmount(() => (noticesHeld.value = false))
 
 const recent = useQuery({
   queryKey: computed(() => ['notifications-recent', props.workspaceId, live.version]),
-  queryFn: () => fetchNotifications(props.workspaceId, { limit: LATEST * 2 }),
+  queryFn: () => fetchNotifications(props.workspaceId, { limit: LATEST }),
   enabled: open,
   staleTime: 5_000,
+  placeholderData: keepPreviousData,
 })
-const todo = useTodo(() => props.workspaceId)
-const { run } = useTodoActions()
+const items = computed(() => recent.data.value?.items ?? [])
+const { todo, todos, news, now, open: lead, act, putAway, clearAll } = useNotices(computed(() => props.workspaceId), items)
+
+// What was on the screen was seen.
+watch([open, items], ([is, shown]) => {
+  const unread = is ? shown.filter((item) => !item.read).map((item) => item.id) : []
+  if (unread.length) void live.markRead(unread)
+})
+
 const label = computed(() => {
   if (todo.count.value) return t('notifications.bell.labelTodo', { count: todo.count.value })
   return live.total ? t('notifications.bell.labelUnread', { count: live.total }) : t('notifications.bell.label')
 })
-const news = computed(() => live.announcements.filter((item) => !item.read))
-/** What still waits stands above with its button; the news does not say it a second time. */
-const latest = computed(() => {
-  const waiting = new Set(todo.items.value.map((item) => item.id))
-  return (recent.data.value?.items ?? []).filter((item) => !item.matter || !waiting.has(item.matter)).slice(0, LATEST)
-})
-const nothingNew = computed(() => !news.value.length && !latest.value.length)
 
-function go(name: string, query?: Record<string, string>) {
+function go() {
   open.value = false
-  void router.push({ name, params: { workspaceId: props.workspaceId }, query })
+  void router.push({ name: 'notifications', params: { workspaceId: props.workspaceId } })
 }
 
-function settle(item: Todo) {
-  // Ticking something off leads nowhere: the next one may be ticked off as well.
-  if (item.action !== 'done') open.value = false
-  void run(item)
+function follow(entry: Entry) {
+  open.value = false
+  lead(entry)
 }
 
-function pick(item: NotificationItem) {
-  if (!item.read) void live.markRead([item.id])
-  if (!item.link) return go('notifications')
-  open.value = false
-  openLink(router, item.link, props.workspaceId)
+function press(entry: Entry, what: CardDo) {
+  // An answer leads nowhere, and there may be another question below it.
+  if (!isQuiet(what) && what !== 'done' && what !== 'open_page') open.value = false
+  act(entry, what)
 }
 </script>
 
@@ -89,48 +84,20 @@ function pick(item: NotificationItem) {
     <span v-if="todo.count.value" class="count" aria-hidden="true" data-testid="todo-count">{{ todo.count.value > 99 ? '99+' : todo.count.value }}</span>
     <StatusDot v-else-if="live.total" tone="warn" class="dot" />
   </span>
-  <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')" :width="392">
-    <div class="head">
-      <b>{{ t('notifications.title') }}</b>
-      <UiButton v-if="live.unread" kind="link" data-testid="notifications-read-all" @click="live.markRead('all')">
-        {{ t('notifications.bell.readAll') }}
-      </UiButton>
-    </div>
-
-    <AsyncState :query="todo" :what="t('notifications.todo.title')">
-      <h3 class="tp-sub">
-        {{ todo.count.value ? t('notifications.todo.count', { count: todo.count.value }) : t('notifications.todo.none') }}
-      </h3>
-      <TodoRow v-for="item in todo.items.value" :key="item.id" :item="item" :now="now" @run="settle(item)" />
-    </AsyncState>
-
-    <h3 class="tp-sub">{{ t('notifications.recent') }}</h3>
-    <NotificationRow
-      v-for="a in news"
-      :key="a.id"
-      icon="file"
-      :title="a.title"
-      :detail="a.author_name"
-      :when="sinceText(a.starts_at, now)"
-      unread
-      @click="go('notifications', { tab: 'announcements' })"
-    />
-    <AsyncState :query="recent" :what="t('notifications.title')">
-      <p v-if="nothingNew" class="tp-sub none">{{ t('notifications.noNotifications') }}</p>
-      <NotificationRow
-        v-for="item in latest"
-        :key="item.id"
-        :icon="CATEGORY_ICONS[item.category]"
-        :title="titleOf(item)"
-        :detail="detailOf(item)"
-        :when="sinceText(item.created_at, now)"
-        :unread="!item.read"
-        data-testid="notification-item"
-        @click="pick(item)"
-      />
-    </AsyncState>
-    <div v-if="recent.data.value?.items.length || news.length" class="foot">
-      <UiButton kind="link" @click="go('notifications')">{{ t('notifications.viewAll') }}</UiButton>
+  <Popover v-model:open="open" :anchor="anchor" :label="t('notifications.title')" :width="384" :height="680" glass>
+    <div class="panel">
+      <div class="head">
+        <h2>{{ t('notifications.title') }}</h2>
+        <UiButton v-if="news.length" kind="link" data-testid="notifications-clear" @click="clearAll">{{ t('notifications.clearAll') }}</UiButton>
+      </div>
+      <AsyncState :query="todo" :what="t('notifications.todo.title')">
+        <AsyncState :query="recent" :what="t('notifications.title')">
+          <NoticeList :todos="todos" :news="news" :now="now" :level="3" @open="follow" @act="press" @away="putAway" />
+        </AsyncState>
+      </AsyncState>
+      <div class="foot">
+        <UiButton kind="link" @click="go">{{ t('notifications.viewAll') }}</UiButton>
+      </div>
     </div>
   </Popover>
 </template>
@@ -164,30 +131,31 @@ function pick(item: NotificationItem) {
   pointer-events: none;
 }
 
+/* A card on its way out makes nothing wider. */
+.panel {
+  overflow-x: clip;
+  margin: 0 -4px;
+  padding: 6px 8px 4px;
+}
+
 .head {
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 30px;
-  padding: 6px 8px 4px 12px;
+  min-height: 26px;
+  padding: 0 6px;
 }
 
-.head b {
+h2 {
   flex: 1;
-  font-weight: 600;
-}
-
-h3 {
-  margin: 0;
-  padding: 10px 12px 3px;
-  font-weight: 400;
-}
-
-.none {
-  padding: 8px 12px 12px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .foot {
-  padding: 6px 12px 4px;
+  display: grid;
+  justify-items: center;
+  padding: 12px 6px 4px;
 }
 </style>

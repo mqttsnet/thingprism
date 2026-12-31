@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { applyLanguage } from '@/shared/i18n/text'
+import { spanText } from '@/shared/lib/time'
 
 import type { BoardAccount, BoardContent } from '../content'
 import { sampleContent } from '../sample'
-import { accountOf, backText, comparable, countdown, levelOf, nextReset, proxyOf, spanText, standingOf, tokenParts } from './figures'
+import { accountOf, backText, comparable, countdown, levelOf, nextReset, proxyOf, standingOf, tokenParts } from './figures'
 import { deedOf } from './kinds'
 
 const NOW = new Date('2027-01-01T10:00:00Z')
@@ -78,7 +79,7 @@ describe('which one a card is about', () => {
   it('follows the account in use', () => {
     expect(accountOf(content(), 'auto')?.id).toBe('office')
     expect(accountOf(content({ in_use: ['main'] }), 'auto')?.id).toBe('main')
-    expect(accountOf(content(), 'kimi')?.id).toBe('kimi')
+    expect(accountOf(content(), 'assistant')?.id).toBe('assistant')
   })
 
   it('takes the one in use when the chosen one is gone, and none without accounts', () => {

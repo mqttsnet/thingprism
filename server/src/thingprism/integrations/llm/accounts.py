@@ -11,6 +11,7 @@ from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.web.addresses import AddressRule
 
 from .errors import UpstreamFailure, connection_failure
+from .reading_errors import is_page
 from .upstream import Upstream
 
 _LOCAL_SUFFIXES = (".local", ".internal", ".lan", ".home.arpa", ".localhost")
@@ -70,11 +71,13 @@ def check_key(
     addresses: AddressRule | None = None,
     transport: httpx2.BaseTransport | None = None,
 ) -> UpstreamFailure | None:
-    """Try a key by asking for the list of models, which costs nothing. ``None``: it works.
+    """Try a key by asking for the list of models, which costs nothing. ``None``: it works. What is wrong
+    says ``trying.what_is_wrong``.
 
     ``addresses``: what this installation may reach.
 
-    A service without such a list answers 404; whether the key is good shows with the first request.
+    A service without such a list answers 404; whether the key is good shows with the first request. A web
+    page is no such answer: then the address leads to something for people.
     """
     vendor = upstream.configured(options or {})
     try:
@@ -86,6 +89,8 @@ def check_key(
             response = client.get(vendor.models_url(base_url), headers=vendor.models_headers(key))
     except Exception as exc:
         return connection_failure(exc)
+    if is_page(response.content) and response.status_code < 500:
+        return UpstreamFailure("upstream_error", response.status_code, page=True)
     if response.status_code < 300 or response.status_code == 404:
         return None
     return vendor.failure(response.status_code, response.headers, response.content)

@@ -2412,6 +2412,138 @@
         "title": "BackupsOut",
         "type": "object"
       },
+      "Card": {
+        "description": "What a person sees: who it is about, whose that is, one line that says what happened and what comes\nnext, and at most two buttons. The names are those of the moment it happened: they still say what it was\nabout when the thing itself has been renamed or is gone. Only what is known is in it.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CardAction"
+            },
+            "maxItems": 2,
+            "title": "Actions",
+            "type": "array"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "kind": {
+            "enum": [
+              "window",
+              "account",
+              "pool",
+              "switch",
+              "proxy",
+              "computer",
+              "person",
+              "group",
+              "workspace",
+              "usage",
+              "sign_in",
+              "release"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "line": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "required": [
+          "kind",
+          "line"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "CardAction": {
+        "description": "A button: what one can do about it.",
+        "properties": {
+          "do": {
+            "enum": [
+              "approve",
+              "accept_switch",
+              "decline_switch",
+              "choose_account",
+              "relogin",
+              "replace_key",
+              "change_proxy",
+              "check_exit",
+              "see_result",
+              "keep_files",
+              "change_limit",
+              "see_log",
+              "see_update",
+              "open_page",
+              "done",
+              "finish_move",
+              "look"
+            ],
+            "title": "Do",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "do"
+        ],
+        "title": "CardAction",
+        "type": "object"
+      },
       "Category": {
         "enum": [
           "waiting",
@@ -2525,6 +2657,164 @@
         "title": "CategoryPreference",
         "type": "object"
       },
+      "CcSwitchFound": {
+        "properties": {
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/CcSwitchSkipped"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/CcSwitchService"
+            },
+            "title": "Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "found",
+          "services",
+          "left_out"
+        ],
+        "title": "CcSwitchFound",
+        "type": "object"
+      },
+      "CcSwitchService": {
+        "description": "A service with an API key that CC Switch has, once for all tools that use it there.",
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "key_hint": {
+            "title": "Key Hint",
+            "type": "string"
+          },
+          "known": {
+            "title": "Known",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "own_proxy": {
+            "title": "Own Proxy",
+            "type": "boolean"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "speaks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Speaks",
+            "type": "array"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "name",
+          "provider",
+          "base_url",
+          "speaks",
+          "key_hint",
+          "tools",
+          "own_proxy",
+          "known"
+        ],
+        "title": "CcSwitchService",
+        "type": "object"
+      },
+      "CcSwitchSkipped": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          }
+        },
+        "required": [
+          "name",
+          "reason"
+        ],
+        "title": "CcSwitchSkipped",
+        "type": "object"
+      },
+      "CcSwitchTake": {
+        "properties": {
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "CcSwitchTake",
+        "type": "object"
+      },
+      "CcSwitchTaken": {
+        "properties": {
+          "created": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "title": "Created",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/CcSwitchSkipped"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "skipped"
+        ],
+        "title": "CcSwitchTaken",
+        "type": "object"
+      },
       "Changed": {
         "additionalProperties": false,
         "description": "Something in a list is new, different or gone: ask for the list again. Enough for most pages;\n``what`` is the name of the area, as in the first part of its permission.",
@@ -2612,6 +2902,20 @@
           "verdict"
         ],
         "title": "CheckRow",
+        "type": "object"
+      },
+      "ClearIn": {
+        "properties": {
+          "up_to": {
+            "format": "uuid",
+            "title": "Up To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "up_to"
+        ],
+        "title": "ClearIn",
         "type": "object"
       },
       "CodeRequest": {
@@ -5058,103 +5362,6 @@
         "title": "GatewayModelStep",
         "type": "object"
       },
-      "GatewayModelTestIn": {
-        "properties": {
-          "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
-          },
-          "model": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Model",
-            "type": "string"
-          }
-        },
-        "required": [
-          "model"
-        ],
-        "title": "GatewayModelTestIn",
-        "type": "object"
-      },
-      "GatewayModelTestOut": {
-        "properties": {
-          "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
-          },
-          "account_name": {
-            "default": "",
-            "title": "Account Name",
-            "type": "string"
-          },
-          "detail": {
-            "default": "",
-            "title": "Detail",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Reason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "latency_ms": {
-            "title": "Latency Ms",
-            "type": "integer"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "provider": {
-            "default": "",
-            "title": "Provider",
-            "type": "string"
-          },
-          "resolved_model": {
-            "title": "Resolved Model",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "ok",
-          "model",
-          "resolved_model",
-          "latency_ms",
-          "status"
-        ],
-        "title": "GatewayModelTestOut",
-        "type": "object"
-      },
       "GatewayModelUpdate": {
         "properties": {
           "enabled": {
@@ -5527,6 +5734,160 @@
           }
         },
         "title": "GatewaySettingsIn",
+        "type": "object"
+      },
+      "GatewayTestIn": {
+        "description": "An account, a model, or both.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "title": "GatewayTestIn",
+        "type": "object"
+      },
+      "GatewayTestOut": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "default": "",
+            "title": "Account Name",
+            "type": "string"
+          },
+          "fix": {
+            "anyOf": [
+              {
+                "enum": [
+                  "address",
+                  "key",
+                  "model",
+                  "format",
+                  "proxy"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chat",
+                  "responses",
+                  "messages",
+                  "generate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
+          "near": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "default": "",
+            "title": "Provider",
+            "type": "string"
+          },
+          "said": {
+            "default": "",
+            "title": "Said",
+            "type": "string"
+          },
+          "works": {
+            "title": "Works",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "works"
+        ],
+        "title": "GatewayTestOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -7977,6 +8338,16 @@
       },
       "NotificationOut": {
         "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "$ref": "#/components/schemas/Category"
           },
@@ -8033,6 +8404,18 @@
             "title": "Read",
             "type": "boolean"
           },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -8052,11 +8435,13 @@
           "id",
           "category",
           "level",
+          "card",
           "title",
           "title_reason",
           "detail",
           "detail_reason",
           "link",
+          "ref_id",
           "matter",
           "read",
           "created_at"
@@ -9428,6 +9813,16 @@
             "title": "Banner",
             "type": "boolean"
           },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "$ref": "#/components/schemas/Category"
           },
@@ -9484,6 +9879,18 @@
             "title": "Read",
             "type": "boolean"
           },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
           "sound": {
             "title": "Sound",
             "type": "boolean"
@@ -9507,11 +9914,13 @@
           "id",
           "category",
           "level",
+          "card",
           "title",
           "title_reason",
           "detail",
           "detail_reason",
           "link",
+          "ref_id",
           "matter",
           "read",
           "created_at",
@@ -12731,6 +13140,16 @@
             "title": "Expires At",
             "type": "string"
           },
+          "help": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -13808,6 +14227,9 @@
             "title": "Action",
             "type": "string"
           },
+          "card": {
+            "$ref": "#/components/schemas/Card"
+          },
           "detail": {
             "anyOf": [
               {
@@ -13879,6 +14301,7 @@
         "required": [
           "id",
           "kind",
+          "card",
           "title",
           "refs",
           "action"
@@ -29685,6 +30108,282 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}": {
+      "get": {
+        "description": "The services with an API key that CC Switch has on a computer of this member. No key is sent.",
+        "operationId": "lookIntoCcSwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CcSwitchFound"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Look Into Cc Switch",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "post": {
+        "description": "Add the chosen ones. CC Switch keeps its own as they are.",
+        "operationId": "takeFromCcSwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CcSwitchTake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CcSwitchTaken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Take From Cc Switch",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/accounts/export": {
       "get": {
         "description": "The list as a CSV: no keys, no one-time code secrets, no sign-ins.",
@@ -38405,7 +39104,7 @@
     },
     "/api/workspaces/{workspace_id}/gateway/models/test": {
       "post": {
-        "description": "Run a minimal live connectivity and latency probe for a gateway model.",
+        "description": "Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.\nIt asks the model something, which takes a few tokens.",
         "operationId": "testGatewayModel",
         "parameters": [
           {
@@ -38423,7 +39122,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GatewayModelTestIn"
+                "$ref": "#/components/schemas/GatewayTestIn"
               }
             }
           },
@@ -38434,7 +39133,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayModelTestOut"
+                  "$ref": "#/components/schemas/GatewayTestOut"
                 }
               }
             },
@@ -44747,6 +45446,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/notifications/clear": {
+      "post": {
+        "description": "Put away all my notifications up to ``up_to``. What I still have to do stays in the to-dos.",
+        "operationId": "clearNotifications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Clear Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -45270,6 +46103,7 @@
     },
     "/api/workspaces/{workspace_id}/notifications/{notification_id}": {
       "delete": {
+        "description": "Put one away. It is gone for me, and I am not told the same thing again because of that.",
         "operationId": "deleteNotification",
         "parameters": [
           {

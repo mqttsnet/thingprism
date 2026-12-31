@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from thingprism.core.schemas import Reason
+from thingprism.modules.notifications.schemas import Card
 
 TodoKind = Literal["waiting", "switch", "proxy", "sign_in", "moved", "seat", "expiring"]
 TodoAction = Literal["approve", "accept_switch", "change_proxy", "relogin", "finish_move", "done", "look"]
@@ -31,7 +32,10 @@ class TodoOut(BaseModel):
     id: str
     """The same matter has the same id at every look: ``waiting:<window>``, ``proxy:<proxy>``."""
     kind: TodoKind
+    card: Card
+    """How it is shown, as the notification about it. Its first button is ``action``."""
     title: Reason
+    """The whole sentence, where there is one line for everything (the tray's menu)."""
     detail: Reason | None = None
     refs: TodoRefs
     provider: str | None = None

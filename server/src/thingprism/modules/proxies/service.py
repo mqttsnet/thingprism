@@ -23,9 +23,11 @@ from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.paste import PasteError, parse_line, parse_lines
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import access, showing
+from . import cards as cards  # how a notice shows one
 from .access import withheld
 from .models import Proxy, ProxySettings
 from .reasons import reason
@@ -140,7 +142,7 @@ def blocked_many(session: Session, proxy_ids: Collection[uuid.UUID]) -> dict[uui
         row = rows.get(proxy_id)
         if row is None:
             out[proxy_id] = reason("proxy_down", name="?")
-        elif (why := why_blocked(row)) is not None and _backup(session, row) is None:
+        elif (why := why_blocked(row)) is not None and stand_in(session, row) is None:
             out[proxy_id] = why
     return out
 
@@ -156,7 +158,7 @@ def why_blocked(row: Proxy) -> Reason | None:
     return None
 
 
-def _backup(session: Session, row: Proxy) -> Proxy | None:
+def stand_in(session: Session, row: Proxy) -> Proxy | None:
     """The proxy that stands in for one that is down: it has to work and to come out in the same
     country, or the accounts would move."""
     if row.state != "down" or row.on_down != "backup" or row.backup_id is None:
@@ -174,7 +176,7 @@ def endpoint(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndp
     if row is None:
         raise ProxyNotFound("代理不存在")
     if (why := why_blocked(row)) is not None:
-        backup = _backup(session, row)
+        backup = stand_in(session, row)
         if backup is None:
             raise Conflict.because(why)
         row = backup
@@ -188,7 +190,7 @@ def way_out(session: Session, box: SecretBox, proxy_id: uuid.UUID) -> ProxyEndpo
     row = session.get(Proxy, proxy_id)
     if row is None:
         raise ProxyNotFound("代理不存在")
-    return endpoint_of(_backup(session, row) or row, box)
+    return endpoint_of(stand_in(session, row) or row, box)
 
 
 def exit_ip(session: Session, proxy_id: uuid.UUID) -> str | None:
@@ -518,6 +520,7 @@ def delete(session: Session, ctx: WorkspaceContext, proxy_id: uuid.UUID, move_to
         get_or_add(session, ProxySettings, ctx.workspace_id).default_proxy_id = target
     _replace_backup(session, row, target)
     _audit(session, ctx, "proxy.deleted", row, accounts=used, move_to=move_to)
+    notifications.settle_about(session, ctx.workspace_id, row.id)
     session.delete(row)
     session.flush()
 
@@ -599,6 +602,7 @@ __all__ = [
     "on_move",
     "region",
     "same_as",
+    "stand_in",
     "visible",
     "withheld",
 ]

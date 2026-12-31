@@ -1699,6 +1699,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look Into Cc Switch
+         * @description The services with an API key that CC Switch has on a computer of this member. No key is sent.
+         */
+        get: operations["lookIntoCcSwitch"];
+        put?: never;
+        /**
+         * Take From Cc Switch
+         * @description Add the chosen ones. CC Switch keeps its own as they are.
+         */
+        post: operations["takeFromCcSwitch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/export": {
         parameters: {
             query?: never;
@@ -2680,7 +2704,8 @@ export interface paths {
         put?: never;
         /**
          * Test Model
-         * @description Run a minimal live connectivity and latency probe for a gateway model.
+         * @description Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.
+         *     It asks the model something, which takes a few tokens.
          */
         post: operations["testGatewayModel"];
         delete?: never;
@@ -3364,6 +3389,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/notifications/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Notifications
+         * @description Put away all my notifications up to ``up_to``. What I still have to do stays in the to-dos.
+         */
+        post: operations["clearNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/notifications/preferences": {
         parameters: {
             query?: never;
@@ -3430,7 +3475,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Notification */
+        /**
+         * Delete Notification
+         * @description Put one away. It is gone for me, and I am not told the same thing again because of that.
+         */
         delete: operations["deleteNotification"];
         options?: never;
         head?: never;
@@ -5652,6 +5700,51 @@ export interface components {
             restore_problem: components["schemas"]["Reason"] | null;
         };
         /**
+         * Card
+         * @description What a person sees: who it is about, whose that is, one line that says what happened and what comes
+         *     next, and at most two buttons. The names are those of the moment it happened: they still say what it was
+         *     about when the thing itself has been renamed or is gone. Only what is known is in it.
+         */
+        Card: {
+            /** Account */
+            account?: string | null;
+            /** Actions */
+            actions?: components["schemas"]["CardAction"][];
+            /** Color */
+            color?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "window" | "account" | "pool" | "switch" | "proxy" | "computer" | "person" | "group" | "workspace" | "usage" | "sign_in" | "release";
+            /** Left */
+            left?: number | null;
+            line: components["schemas"]["Reason"];
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Provider */
+            provider?: string | null;
+        };
+        /**
+         * CardAction
+         * @description A button: what one can do about it.
+         */
+        CardAction: {
+            /**
+             * Do
+             * @enum {string}
+             */
+            do: "approve" | "accept_switch" | "decline_switch" | "choose_account" | "relogin" | "replace_key" | "change_proxy" | "check_exit" | "see_result" | "keep_files" | "change_limit" | "see_log" | "see_update" | "open_page" | "done" | "finish_move" | "look";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /**
          * Category
          * @enum {string}
          */
@@ -5682,6 +5775,57 @@ export interface components {
             label: string;
             /** Sound */
             sound: boolean;
+        };
+        /** CcSwitchFound */
+        CcSwitchFound: {
+            /** Found */
+            found: boolean;
+            /** Left Out */
+            left_out: components["schemas"]["CcSwitchSkipped"][];
+            /** Services */
+            services: components["schemas"]["CcSwitchService"][];
+        };
+        /**
+         * CcSwitchService
+         * @description A service with an API key that CC Switch has, once for all tools that use it there.
+         */
+        CcSwitchService: {
+            /** Base Url */
+            base_url: string | null;
+            /** Key Hint */
+            key_hint: string;
+            /** Known */
+            known: boolean;
+            /** Name */
+            name: string;
+            /** Own Proxy */
+            own_proxy: boolean;
+            /** Provider */
+            provider: string;
+            /** Rows */
+            rows: string[];
+            /** Speaks */
+            speaks: string[];
+            /** Tools */
+            tools: string[];
+        };
+        /** CcSwitchSkipped */
+        CcSwitchSkipped: {
+            /** Name */
+            name: string;
+            reason: components["schemas"]["Reason"];
+        };
+        /** CcSwitchTake */
+        CcSwitchTake: {
+            /** Rows */
+            rows: string[];
+        };
+        /** CcSwitchTaken */
+        CcSwitchTaken: {
+            /** Created */
+            created: components["schemas"]["AccountOut"][];
+            /** Skipped */
+            skipped: components["schemas"]["CcSwitchSkipped"][];
         };
         /**
          * Changed
@@ -5715,6 +5859,14 @@ export interface components {
              * @enum {string}
              */
             verdict: "same" | "changed" | "different" | "unknown";
+        };
+        /** ClearIn */
+        ClearIn: {
+            /**
+             * Up To
+             * Format: uuid
+             */
+            up_to: string;
         };
         /** CodeRequest */
         CodeRequest: {
@@ -6519,44 +6671,6 @@ export interface components {
             /** Provider */
             provider: string;
         };
-        /** GatewayModelTestIn */
-        GatewayModelTestIn: {
-            /** Account Id */
-            account_id?: string | null;
-            /** Model */
-            model: string;
-        };
-        /** GatewayModelTestOut */
-        GatewayModelTestOut: {
-            /** Account Id */
-            account_id?: string | null;
-            /**
-             * Account Name
-             * @default
-             */
-            account_name: string;
-            /**
-             * Detail
-             * @default
-             */
-            detail: string;
-            error?: components["schemas"]["Reason"] | null;
-            /** Latency Ms */
-            latency_ms: number;
-            /** Model */
-            model: string;
-            /** Ok */
-            ok: boolean;
-            /**
-             * Provider
-             * @default
-             */
-            provider: string;
-            /** Resolved Model */
-            resolved_model: string;
-            /** Status */
-            status: number;
-        };
         /** GatewayModelUpdate */
         GatewayModelUpdate: {
             /** Enabled */
@@ -6663,6 +6777,53 @@ export interface components {
              * @enum {string}
              */
             scope: "local" | "lan" | "server";
+        };
+        /**
+         * GatewayTestIn
+         * @description An account, a model, or both.
+         */
+        GatewayTestIn: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Model */
+            model?: string | null;
+        };
+        /** GatewayTestOut */
+        GatewayTestOut: {
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Account Name
+             * @default
+             */
+            account_name: string;
+            /** Fix */
+            fix?: ("address" | "key" | "model" | "format" | "proxy") | null;
+            /** Format */
+            format?: ("chat" | "responses" | "messages" | "generate") | null;
+            help?: components["schemas"]["Reason"] | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Near */
+            near?: string | null;
+            problem?: components["schemas"]["Reason"] | null;
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
+            /**
+             * Said
+             * @default
+             */
+            said: string;
+            /** Works */
+            works: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -7496,6 +7657,7 @@ export interface components {
         };
         /** NotificationOut */
         NotificationOut: {
+            card: components["schemas"]["Card"] | null;
             category: components["schemas"]["Category"];
             /**
              * Created At
@@ -7521,6 +7683,8 @@ export interface components {
             matter: string | null;
             /** Read */
             read: boolean;
+            /** Ref Id */
+            ref_id: string | null;
             /** Title */
             title: string;
             title_reason: components["schemas"]["Reason"] | null;
@@ -7998,6 +8162,7 @@ export interface components {
         PopUp: {
             /** Banner */
             banner: boolean;
+            card: components["schemas"]["Card"] | null;
             category: components["schemas"]["Category"];
             /**
              * Created At
@@ -8023,6 +8188,8 @@ export interface components {
             matter: string | null;
             /** Read */
             read: boolean;
+            /** Ref Id */
+            ref_id: string | null;
             /** Sound */
             sound: boolean;
             /** Title */
@@ -9088,6 +9255,7 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            help?: components["schemas"]["Reason"] | null;
             /**
              * Id
              * Format: uuid
@@ -9455,6 +9623,7 @@ export interface components {
              * @enum {string}
              */
             action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "finish_move" | "done" | "look";
+            card: components["schemas"]["Card"];
             detail?: components["schemas"]["Reason"] | null;
             /** Id */
             id: string;
@@ -21133,6 +21302,218 @@ export interface operations {
             };
         };
     };
+    lookIntoCcSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CcSwitchFound"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    takeFromCcSwitch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CcSwitchTake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CcSwitchTaken"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     exportAccounts: {
         parameters: {
             query?: never;
@@ -27835,7 +28216,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GatewayModelTestIn"];
+                "application/json": components["schemas"]["GatewayTestIn"];
             };
         };
         responses: {
@@ -27845,7 +28226,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GatewayModelTestOut"];
+                    "application/json": components["schemas"]["GatewayTestOut"];
                 };
             };
             /** @description Bad Request */
@@ -32478,6 +32859,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCount"];
                 };
             };
             /** @description Bad Request */
