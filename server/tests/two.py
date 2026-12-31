@@ -32,12 +32,12 @@ from .hub import GOOD_KEY, KEY_PROVIDER, TOOL, Hub
 VAULT = uuid.UUID(int=0x5E77, version=4)
 
 
-def one_more_app(place: Path) -> FastAPI:
+def one_more_app(place: Path, database_url: str | None = None) -> FastAPI:
     """Another computer, or a server. (What modules keep for the whole process is set again to the same.)"""
     return create_app(
         Settings(
             data_dir=place,
-            database_url=f"sqlite:///{place / 'own.db'}",
+            database_url=database_url or f"sqlite:///{place / 'own.db'}",
             setup_token=SETUP_TOKEN,
             secret_key=SecretStr(SECRET_KEY),
             embedded_runner=False,

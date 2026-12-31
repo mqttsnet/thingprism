@@ -17,7 +17,7 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import create_engine, make_url, select, text
 
 from thingprism import backup
 from thingprism.app import create_app
@@ -27,6 +27,8 @@ from thingprism.integrations.sync.boxes import Key
 from thingprism.integrations.web import Outbound
 from thingprism.models import Base
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.identity.models import AuthSession, User
+from thingprism.modules.identity.service import DESKTOP
 from thingprism.modules.logs.models import LogEventRow
 from thingprism.modules.sync import people, places, starting
 from thingprism.modules.sync.keys import Here, b64, save, unb64
@@ -165,8 +167,25 @@ class Scene:
 
 
 @pytest.fixture(scope="session")
-def apps(tmp_path_factory: pytest.TempPathFactory) -> dict[str, FastAPI]:
-    return {name: one_more_app(tmp_path_factory.mktemp(name)) for name in ("b", "server")}
+def apps(tmp_path_factory: pytest.TempPathFactory, database_url: str) -> Iterator[dict[str, FastAPI]]:
+    """Somebody's computer has SQLite. The server has what these tests are run with."""
+    computer = one_more_app(tmp_path_factory.mktemp("b"))
+    if database_url.startswith("sqlite"):
+        yield {"b": computer, "server": one_more_app(tmp_path_factory.mktemp("server"))}
+        return
+    url, name = make_url(database_url), f"tp_sync_{uuid.uuid4().hex[:8]}"
+    engine = create_engine(url, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    own = url.set(database=name).render_as_string(hide_password=False)
+    server = one_more_app(tmp_path_factory.mktemp("server"), own)
+    try:
+        yield {"b": computer, "server": server}
+    finally:
+        server.state.engine.dispose()
+        with engine.connect() as connection:
+            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        engine.dispose()
 
 
 def joined(
@@ -366,6 +385,27 @@ def test_keys_go_along_when_they_are_switched_on(scene: Scene) -> None:
     scene.settle()
     with b.session() as session:
         assert accounts.secret(session, b.app.state.secret_box, b.named("OpenAI").id) == GOOD_KEY
+
+
+def test_the_owner_of_a_desktop_app_has_no_password_yet(scene: Scene) -> None:
+    """Nobody was asked for one at the first start. It is chosen first, and then all of it works."""
+    a = scene.a
+    a.add("工作")
+    with a.session() as session:
+        session.get_one(User, a.owner_id).password_hash = ""
+        for one in session.scalars(select(AuthSession)):
+            one.method = DESKTOP
+    scene.first()  # beginning needs none
+    doors = (("POST", "/invitations", {}), ("PUT", "/secrets", {"on": True}), ("POST", "/recovery", {}))
+    for method, path, more in doors:
+        for typed in ("", OWNER["password"]):
+            refused = a.refused(method, f"/sync{path}", json={**more, "my_password": typed})
+            assert refused["code"] == "password_needed"
+    chosen = {"email": "me@example.com", "new_password": OWNER["password"]}
+    assert a.client.post("/api/auth/password", json=chosen).status_code == 204
+    assert scene.let_in(scene.b)["state"] == "choose"
+    assert a.sync("PUT", "/secrets", json={**PASSWORD, "on": True})["secrets"]
+    assert codes.read_code(a.sync("POST", "/recovery", json=PASSWORD)["recovery_code"])
 
 
 def test_beginning_again_instead_of_the_recovery_code(scene: Scene) -> None:
@@ -666,7 +706,7 @@ def test_the_server_was_put_back_and_does_not_know_us(scene: Scene) -> None:
     assert not a.exchange() and a.why == "sync_stranger"
     [stopped] = a.call("GET", "/todo")
     assert (stopped["title"]["code"], stopped["detail"]["code"]) == ("todo_sync_stopped", "sync_stranger")
-    assert stopped["card"]["name"] and stopped["card"]["line"]["code"] == "todo_sync_stopped"
+    assert stopped["card"]["name"] and stopped["card"]["line"]["code"] == "line_sync_stopped"
     started = a.sync("POST", "/start", json={"link": scene.link()})
     assert started["recovery_code"] is None and started["sync"]["state"] == "on"  # it still has the key
     scene.settle()

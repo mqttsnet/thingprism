@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { useSession } from '@/app/auth/session'
 import { i18n } from '@/app/i18n'
 
 import type { Sync } from '../api'
@@ -50,7 +51,9 @@ const ON: Sync = {
   also_keeps: false,
 }
 
-async function page(sync: Partial<Sync> | { error: { code: string; message: string } }, { status = 200, link = '' } = {}) {
+const ME = { id: 'u1', email: 'me@example.com', display_name: 'Me', has_password: true } as NonNullable<ReturnType<typeof useSession>['user']>
+
+async function page(sync: Partial<Sync> | { error: { code: string; message: string } }, { status = 200, link = '', hasPassword = true } = {}) {
   answers.sync = 'error' in sync ? sync : { ...ON, ...sync }
   answers.status = status
   answers.asked = []
@@ -59,8 +62,10 @@ async function page(sync: Partial<Sync> | { error: { code: string; message: stri
     routes: [{ path: '/w/:workspaceId/settings/sync', name: 'settings-sync', component: SyncPage }],
   })
   await router.push(`/w/w1/settings/sync${link ? `?link=${encodeURIComponent(link)}` : ''}`)
+  const pinia = createPinia()
+  useSession(pinia).user = { ...ME, has_password: hasPassword }
   const wrapper = mount(SyncPage, {
-    global: { plugins: [createPinia(), router, i18n, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] },
+    global: { plugins: [pinia, router, i18n, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] },
     attachTo: document.body,
   })
   await flushPromises()
@@ -142,6 +147,50 @@ describe('the page of sync', () => {
     await found.findAll('button')[1]!.trigger('click')
     await flushPromises()
     expect(answers.asked.find((a) => a.path.endsWith('/sync/choices'))?.body).toEqual({ id: 'a1', field: 'note', other: true })
+  })
+
+  // The owner of a desktop app was asked for none at the first start.
+  it.each([
+    { door: '添加电脑', path: '/sync/invitations', then: 'https://sync.example.com/connect#sync/K7QF' },
+    { door: '也同步 API Key 和两步验证密钥', path: '/sync/secrets', then: '' },
+    { door: '重新生成', path: '/sync/recovery', then: 'K7QF' },
+  ])('lets somebody without a password choose one on the way: $door', async ({ door, path, then }) => {
+    answers.more = {
+      '/sync/invitations': { id: 'i1', link: 'https://sync.example.com/connect#sync/K7QF', app_link: '', code: '', expires_at: new Date(Date.now() + 600_000).toISOString() },
+      '/invitations/i1': { state: 'waiting', computer: '' },
+      '/sync/recovery': { recovery_code: 'K7QF-2M9P' },
+      '/api/setup': { required: false },
+      '/api/auth/me': ME,
+      '/api/workspaces': [],
+    }
+    const wrapper = await page({}, { hasPassword: false })
+    const opener = wrapper.findAll('button, [role=switch]').find((b) => b.text().includes(door) || b.attributes('aria-label') === door)!
+    await opener.trigger('click')
+    const inside = (selector: string) => [...document.querySelectorAll<HTMLElement>(`[role=dialog] ${selector}`)]
+    const press = async (button: HTMLElement) => {
+      button.click()
+      await flushPromises()
+      await flushPromises()
+    }
+    const type = async (input: HTMLElement, text: string) => {
+      ;(input as HTMLInputElement).value = text
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    // There is nothing to type into and nothing to send, but a way on.
+    expect(inside('input')).toHaveLength(0)
+    expect((inside('button[type=submit]')[0] as HTMLButtonElement).disabled).toBe(true)
+    await press(inside('[data-testid=no-password] button')[0]!)
+    for (const [n, text] of ['me@example.com', 'a long new password', 'a long new password'].entries()) await type(inside('#tp-password input')[n]!, text)
+    await press(inside('button[form=tp-password]')[0]!)
+    expect(answers.asked.find((a) => a.path === '/api/auth/password')?.body).toEqual({ email: 'me@example.com', new_password: 'a long new password' })
+
+    // The same sheet is still there and goes on.
+    expect(inside('[data-testid=no-password]')).toHaveLength(0)
+    await type(inside('input[type=password]')[0]!, 'a long new password')
+    await press(inside('button[type=submit]')[0]!)
+    expect(answers.asked.find((a) => a.path.endsWith(path))?.body).toMatchObject({ my_password: 'a long new password' })
+    expect(document.body.textContent).toContain(then)
   })
 
   it('on a server is about what that server keeps', async () => {
