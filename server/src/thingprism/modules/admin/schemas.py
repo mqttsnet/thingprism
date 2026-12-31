@@ -9,6 +9,7 @@ from thingprism.modules.identity.schemas import (
     RegistrationSettings,
     UserSummary,
 )
+from thingprism.modules.vault.schemas import VaultStorage
 from thingprism.modules.workspace.schemas import WorkspaceOut
 
 
@@ -46,6 +47,8 @@ class SystemOut(BaseModel):
     providers: list[OAuthProviderOut]
     """Sign-in providers enabled with ``THINGPRISM_GOOGLE_*`` / ``THINGPRISM_GITHUB_*``."""
     public_url: str | None
+    sync: VaultStorage
+    """What people's computers keep here, locked."""
 
 
 class MailTestOut(BaseModel):

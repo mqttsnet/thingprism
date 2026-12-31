@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, Index, String, UniqueConstraint, false
+from sqlalchemy import JSON, Enum, ForeignKey, Index, String, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -151,6 +151,8 @@ class SystemSettings(Base):
     approval_required: Mapped[bool] = mapped_column(default=False)
     registration_domains: Mapped[list[Any]] = mapped_column(JSON, default=list)
     """Lowercase domains new users' addresses must be under; empty allows any."""
+    sync_allowed: Mapped[bool] = mapped_column(default=True, server_default=true())
+    """Whether this server keeps the locked lists of people who sync their computers (``modules/vault``)."""
     updated_at: Mapped[datetime]
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 

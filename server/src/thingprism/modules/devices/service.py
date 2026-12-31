@@ -22,11 +22,11 @@ from functools import partial
 from typing import Any, Protocol
 
 from pydantic import ValidationError
-from sqlalchemy import event as db_events
 from sqlalchemy import func, or_, select, update
-from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy.orm import Session
 
 from thingprism.core import signed_in
+from thingprism.core.bell import Bell, after_commit
 from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import NoConnection, hold_row, only_waiting, step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
@@ -195,28 +195,7 @@ def on_runs(handler: RunHandler) -> RunHandler:
 # ------------------------------------------------------------------ waking whoever waits for work
 
 
-class _Bell:
-    """Lets a waiting runner start at once instead of at its next look into the database."""
-
-    def __init__(self) -> None:
-        self._changed = threading.Condition()
-        self._rings: dict[uuid.UUID, int] = defaultdict(int)
-
-    def ring(self, device_id: uuid.UUID) -> None:
-        with self._changed:
-            self._rings[device_id] += 1
-            self._changed.notify_all()
-
-    def count(self, device_id: uuid.UUID) -> int:
-        with self._changed:
-            return self._rings[device_id]
-
-    def wait(self, device_id: uuid.UUID, seen: int, timeout: float) -> None:
-        with self._changed:
-            self._changed.wait_for(lambda: self._rings[device_id] != seen, timeout)
-
-
-bell = _Bell()
+bell = Bell()
 
 # ------------------------------------------------------------------ finding computers
 
@@ -723,30 +702,10 @@ class _Places:
 
 
 places = _Places()
-_THEN = "thingprism.devices.then"
 
 
 def ring_after_commit(session: Session, device_id: uuid.UUID) -> None:
-    _after_commit(session, lambda: bell.ring(device_id))
-
-
-def _after_commit(session: Session, do: Callable[[], None]) -> None:
-    session.info.setdefault(_THEN, []).append(do)
-
-
-@db_events.listens_for(Session, "after_commit")
-def _committed(session: Session) -> None:
-    """The end of a savepoint is told in the same way. Then nobody else sees the change yet: a computer
-    that is woken finds nothing, and sleeps until its next look."""
-    if session.get_nested_transaction() is None:
-        for do in session.info.pop(_THEN, ()):
-            do()
-
-
-@db_events.listens_for(Session, "after_transaction_end")
-def _ended(session: Session, transaction: SessionTransaction) -> None:
-    if transaction.parent is None:
-        session.info.pop(_THEN, None)
+    bell.ring_after_commit(session, device_id)
 
 
 def _seal(command: Command, command_id: uuid.UUID) -> str:
@@ -828,7 +787,7 @@ def _tell(session: Session, row: DeviceCommand, result: CommandResult) -> None:
         return
     content = result.result or _failed_shape(row.kind, result.reason)
     if (waiting := _waiting.get(row.id)) is not None:
-        _after_commit(session, lambda: waiting.put(content))
+        after_commit(session, lambda: waiting.put(content))
     for handler in _results.get(row.kind, ()):
         try:
             step_again(session, partial(handler, session, device, row.ref, content))

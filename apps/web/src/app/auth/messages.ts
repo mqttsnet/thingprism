@@ -137,6 +137,13 @@ export default defineMessages({
           signup_link_revoked: '作废注册链接',
           workspace_plan_changed: '修改工作区功能与上限',
           workspace_defaults_changed: '修改新工作区默认设置',
+          sync_allowed: '开放同步',
+          sync_stopped: '关闭同步',
+        },
+        sync: {
+          computer_added: '一台电脑开始同步',
+          computer_removed: '一台电脑不再同步',
+          erased: '删除服务器上同步的内容',
         },
         system: {
           setup: '首次初始化',
@@ -326,6 +333,13 @@ export default defineMessages({
           signup_link_revoked: 'Sign-up link revoked',
           workspace_plan_changed: 'Features or limits of a workspace changed',
           workspace_defaults_changed: 'Defaults for new workspaces changed',
+          sync_allowed: 'Sync offered',
+          sync_stopped: 'Sync stopped',
+        },
+        sync: {
+          computer_added: 'A computer began to sync',
+          computer_removed: 'A computer stopped syncing',
+          erased: 'What was synced deleted from the server',
         },
         system: {
           setup: 'First setup',

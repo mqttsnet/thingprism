@@ -15,6 +15,7 @@ from thingprism.modules.devices import watching as computers
 from thingprism.modules.pools import service as pools
 from thingprism.modules.transfer import service as transfer
 from thingprism.modules.usage import service as usage
+from thingprism.modules.vault import service as vault
 
 log = logging.getLogger("thingprism")
 
@@ -27,6 +28,7 @@ JOBS: tuple[tuple[timedelta, Job], ...] = (
     (timedelta(hours=1), pools.forget_old_bindings),
     (timedelta(hours=1), usage.forget_old),
     (timedelta(hours=1), pairing.sweep),
+    (timedelta(hours=1), vault.sweep),
     (timedelta(minutes=10), transfer.tidy_moves),
 )
 """How often, and what."""
