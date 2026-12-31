@@ -664,6 +664,8 @@ def delete_custom_role(session: Session, ctx: WorkspaceContext, role_id: uuid.UU
 
 JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uuid.UUID | None], None]
 RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
+GoingHandler = Callable[[Session, uuid.UUID, uuid.UUID], object]
+_going: list[GoingHandler] = []
 _joined: list[JoinedHandler] = []
 _removed: list[RemovedHandler] = []
 _only_watching: list[RemovedHandler] = []
@@ -673,6 +675,15 @@ def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
     """``handler(session, workspace_id, user_id, shares, inviter_id)`` when somebody accepts an invitation:
     ``shares`` is what the invitation promised them."""
     _joined.append(handler)
+    return handler
+
+
+def on_member_going(handler: GoingHandler) -> GoingHandler:
+    """``handler(session, workspace_id, user_id)`` before anything of somebody who is removed is changed: it
+    takes the rows that others may be working with at this moment. The modules that others build on are asked
+    first, which is the order of ``core.db``: the computers, then the accounts. Those that take things back
+    are asked the other way round, and would meet somebody who has begun at the other end."""
+    _going.append(handler)
     return handler
 
 
@@ -710,6 +721,8 @@ def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, actio
     if member.role == Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     names = identity.display_names(session, [user_id])
+    for going in _going:
+        going(session, ctx.workspace_id, user_id)
     left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
     signed_in.ended(session, [(ctx.workspace_id, user_id)])
