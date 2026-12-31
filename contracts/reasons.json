@@ -2823,6 +2823,12 @@
     "params": [],
     "text": "查询网站暂时连不上"
   },
+  "quota_asked_lately": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的额度最多 5 分钟读一次，过一会儿再点「刷新」"
+  },
   "quota_exhausted": {
     "params": [],
     "text": "额度用完了，等它重置"

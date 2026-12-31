@@ -638,6 +638,7 @@ export const REASONS_EN: Record<string, string> = {
   quality_no_api: 'This site has no public interface. Open its page instead',
   quality_no_exit: 'The exit of this proxy is not known yet. Check it once',
   quality_unavailable: 'The site cannot be reached for now',
+  quota_asked_lately: 'The quota of {tool} is read at most once in 5 minutes. Press Refresh again in a while',
   quota_exhausted: 'The quota is used up until it resets',
   quota_not_reported: '{tool} gave no quota this time',
   quota_too_often: 'Read too often. Try again in a while',
