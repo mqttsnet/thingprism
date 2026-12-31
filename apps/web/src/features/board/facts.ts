@@ -99,7 +99,7 @@ const STATES: Record<AccountState['code'], BoardAccountState> = {
  */
 function ranked(facts: Facts, inUse: readonly AccountInUse[]): BoardAccount[] {
   const uses = new Map(inUse.map((entry) => [entry.id, entry]))
-  const rank = (a: BoardAccount) => (a.state === 'off' ? 4 : uses.has(a.id) ? 0 : facts.chosen.has(a.id) ? 1 : a.quotas.length ? 2 : 3)
+  const rank = (a: BoardAccount) => (uses.has(a.id) ? 0 : facts.chosen.has(a.id) ? 1 : a.state === 'off' ? 4 : a.quotas.length ? 2 : 3)
   return facts.accounts.map((account) => accountOf(account, uses.get(account.id), facts)).sort((a, b) => rank(a) - rank(b))
 }
 

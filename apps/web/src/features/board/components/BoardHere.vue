@@ -17,12 +17,17 @@ import { useGlide } from '../surface/useGlide'
 import { useBoardDeeds } from '../useBoardDeeds'
 import { useBoardFacts } from '../useBoardFacts'
 
-/** The same board on our own page, for a browser: there it cannot leave the page. */
+/** The same board on our own page, for a browser: it cannot leave the page there. */
 
 /** A chat and a terminal need all of it, and where the board is set up it is seen already. */
 const NOT_HERE = ['chat', 'terminal', 'settings-board']
-/** The bar at the top of the window is for grabbing and searching. */
-const TOP = 40
+/** The bar at the top, and the strip at the foot with what the accounts in use have left. */
+const BARS = { top: 40, bottom: 34 }
+/** The rail is as wide as somebody chose it (设置 → 外观), and written in rem like every length. */
+const railWidth = () => {
+  const root = getComputedStyle(document.documentElement)
+  return (parseFloat(root.getPropertyValue('--tp-rail')) || 0) * (parseFloat(root.fontSize) || 16)
+}
 
 const route = useRoute()
 const board = useBoard()
@@ -38,7 +43,7 @@ const root = ref<HTMLElement | null>(null)
 const screen = () => ({ width: innerWidth, height: innerHeight })
 const glide = useGlide({
   size: () => size.value,
-  room: () => ({ ...screen(), top: TOP }),
+  room: () => ({ ...screen(), ...BARS, left: railWidth() }),
   still: () => look.still,
   start: () => placeIn(readPlace(preferences.boardPlace), size.value, screen()),
   onRest: ({ x, y, side }) => (preferences.boardPlace = JSON.stringify(placeOf({ x, y }, side, size.value, screen()))),

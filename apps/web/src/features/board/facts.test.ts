@@ -127,8 +127,10 @@ describe('which accounts, and in which order', () => {
 
   it('always has the one somebody chose for a card', () => {
     const many = Array.from({ length: 200 }, (_, i) => account(`a${i}`))
-    const { accounts: list } = content({ accounts: many, chosen: new Set(['a199', 'auto']) })
-    expect(list[0]!.id).toBe('a199')
+    // Also when it is off: its card says so instead of showing another one.
+    many[198] = account('a198', { status: 'paused' })
+    const { accounts: list } = content({ accounts: many, chosen: new Set(['a198', 'a199', 'auto']) })
+    expect(list.slice(0, 2).map((a) => [a.id, a.state])).toEqual([['a198', 'off'], ['a199', 'ok']])
     expect(list.length).toBeLessThan(60)
   })
 })
