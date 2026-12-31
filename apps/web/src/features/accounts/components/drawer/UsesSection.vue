@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { listText, t } from '@/shared/i18n/text'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -37,7 +38,7 @@ const action = (use: AccountUse) =>
         <b class="tp-strong">{{ use.offered ? t(`accounts.also.${use.use}`) : t(`accounts.drawer.${use.use}`) }}</b>
         <span class="tp-sub">{{ use.provider.name }} · {{ status(use) }}</span>
       </span>
-      <UiButton v-if="editable" size="s" :kind="use.offered ? 'link' : undefined" @click="use.run">{{ action(use) }}</UiButton>
+      <RowOf :name="use.provider.name"><UiButton v-if="editable" size="s" :kind="use.offered ? 'link' : undefined" @click="use.run">{{ action(use) }}</UiButton></RowOf>
     </div>
   </DrawerSection>
 </template>

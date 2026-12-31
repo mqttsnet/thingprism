@@ -55,6 +55,7 @@ export default defineMessages({
       workWith: '用 {tool} 工作',
       chatOn: '打开 {site} 对话',
       moreFor: '{name} 的更多操作',
+      unpinNamed: '取消置顶 {name}',
       action: {
         pin: '置顶账号',
         unpin: '取消置顶',
@@ -100,9 +101,7 @@ export default defineMessages({
       cliInstalled: '已安装',
       accountsCount: '{count} 个账号',
       clientAuth: {
-        barLabel: 'AI 客户端授权切换',
         openSwitcher: '管理与切换 {tool} 授权账号',
-        noneActive: '未选默认',
         sheetTitle: '{tool} 授权账号',
         sheetHint: '共 {total} 个授权账号，{ready} 个当前可用；可一键切换默认账号或直接打开工作窗口',
         syncLiveWindows: '切换时同步切到当前运行中的 {count} 个窗口（保留对话）',
@@ -475,6 +474,7 @@ export default defineMessages({
       workWith: 'Work with {tool}',
       chatOn: 'Chat on {site}',
       moreFor: 'More for {name}',
+      unpinNamed: 'Unpin {name}',
       action: {
         pin: 'Pin to top',
         unpin: 'Unpin',
@@ -520,9 +520,7 @@ export default defineMessages({
       cliInstalled: 'Installed',
       accountsCount: '{count} account | {count} accounts',
       clientAuth: {
-        barLabel: 'AI client switcher',
         openSwitcher: 'Manage and switch {tool} authorized accounts',
-        noneActive: 'No default',
         sheetTitle: '{tool} authorized accounts',
         sheetHint: '{ready} of {total} authorized accounts ready — switch default or launch in one click',
         syncLiveWindows: 'Also switch {count} running window (keep conversation) | Also switch {count} running windows (keep conversation)',

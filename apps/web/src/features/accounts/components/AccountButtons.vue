@@ -7,9 +7,9 @@ import { t } from '@/shared/i18n/text'
 import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 
-import { useAccounts, type Account } from '../api'
-import { canQuickMakeDefault } from '../clientAuth'
+import type { Account } from '../api'
 import { useCustomToolFlow } from '@/features/customTools/flow'
 import { useWindowActions } from '@/features/instances/useWindowActions'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
@@ -25,7 +25,6 @@ const props = defineProps<{ account: Account }>()
 
 const { allowed } = useWorkspace()
 const preferences = usePreferences()
-const accounts = useAccounts()
 const rights = useAccountRights()
 const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
@@ -35,7 +34,6 @@ const custom = useCustomToolFlow()
 const transfer = useTransferFlow()
 
 const uses = computed(() => usesOf(props.account))
-const showQuickDefault = computed(() => rights.manages.value && canQuickMakeDefault(props.account, accounts.data.value ?? []))
 
 const menu = computed<MenuAction[]>(() => {
   const { account } = props
@@ -80,16 +78,12 @@ const menu = computed<MenuAction[]>(() => {
 
 <template>
   <div class="buttons" @click.stop>
-    <template v-if="rights.mayChange(account)">
-      <IconButton
-        v-if="showQuickDefault"
-        icon="star"
-        :label="t('accounts.clientAuth.switchHere')"
-        @click="void actions.makeDefault(account)"
-      />
-      <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
-      <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
-    </template>
+    <RowOf :name="account.name">
+      <template v-if="rights.mayChange(account)">
+        <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
+        <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
+      </template>
+    </RowOf>
   </div>
 </template>
 

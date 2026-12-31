@@ -6,12 +6,10 @@ import { useLook } from '@/app/look'
 import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccountApi, useAccounts, type Account } from '@/features/accounts/api'
-import ClientAuthSwitchSheet from '@/features/accounts/components/ClientAuthSwitchSheet.vue'
 import ImportSheet from '@/features/accounts/components/ImportSheet.vue'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
-import { usable } from '@/features/accounts/state'
+import { needsAttention, usable } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
-import { useAccountRights } from '@/features/accounts/useAccountRights'
 import { useVendors } from '@/features/accounts/vendors'
 import { useLaunch } from '@/features/instances/useLaunch'
 import { useWindowForm } from '@/features/instances/windowForm'
@@ -36,11 +34,9 @@ import DashboardCustomizeSheet from '../components/DashboardCustomizeSheet.vue'
 import FlowPanel from '../components/FlowPanel.vue'
 import KeyNumbers from '../components/KeyNumbers.vue'
 import OverviewEmpty from '../components/OverviewEmpty.vue'
-import QuickChatBar from '../components/QuickChatBar.vue'
 import TodayPanel from '../components/TodayPanel.vue'
 import { accountRows, MOST_ROWS, poolRows, type Row } from '../rows'
 import { ACCOUNT_ROW, fit, SOURCE_ROW, wished } from '../room'
-import { overviewMode } from '../starter'
 import { comparison } from '../statistics'
 import { useActivity } from '../useActivity'
 import { useMinute } from '../useMinute'
@@ -61,7 +57,6 @@ const pools = usePools()
 const usage = useUsage(ref<Days>(1))
 const { context, now: clock, proxies } = useAccountContext()
 const { providerById, vendorById } = useVendors()
-const rights = useAccountRights()
 const api = useAccountApi()
 const signIn = useSignInFlow()
 const windowForm = useWindowForm()
@@ -81,17 +76,8 @@ const on = computed(() => list.value.filter((a) => a.status !== 'paused'))
 const importing = ref(false)
 const customizing = ref(false)
 const demoActive = ref(false)
-const switchingClientProviderId = ref<string | null>(null)
-const switchingClientProvider = computed(() =>
-  switchingClientProviderId.value ? (providerById.value.get(switchingClientProviderId.value) ?? null) : null,
-)
-const switchSheetOpen = computed({
-  get: () => switchingClientProvider.value !== null,
-  set: (open) => {
-    if (!open) switchingClientProviderId.value = null
-  },
-})
 
+const attention = computed(() => on.value.filter((a) => needsAttention(a, context.value)).length)
 const coolingCount = computed(() => {
   const nowMs = clock.value.getTime()
   return on.value.filter(
@@ -107,8 +93,6 @@ const avgPoolRemaining = computed<number | null>(() => {
 const proxyList = computed(() => proxies.data.value ?? [])
 const proxiesBad = computed(() => proxyList.value.filter(isProblem).length)
 const proxiesOk = computed(() => proxyList.value.length - proxiesBad.value)
-
-const mode = computed(() => overviewMode({ totalAccounts: list.value.length }))
 
 const sheet = ref<HTMLElement | null>(null)
 const pageBox = useBox(() => sheet.value)
@@ -187,11 +171,9 @@ function act(row: Row) {
     </span>
     <IconButton v-if="list.length" icon="refresh" :label="t('overview.refreshAll')" :loading="refreshing" @click="refresh" />
     <IconButton v-if="list.length" icon="sliders" :label="t('overview.floating.customize')" @click="customizing = true" />
-    <IconButton v-if="list.length && rights.manages.value" icon="radar" :label="t('overview.importOrScan')" @click="importing = true" />
-    <UiButton v-if="list.length && rights.uses.value" icon="plus" @click="signIn.open({ kind: 'add' })">{{ t('overview.addAccount') }}</UiButton>
   </PageHead>
   <AsyncState :query="accounts" :what="t('nav.accounts')">
-    <OverviewEmpty v-if="mode === 'empty'" @import="importing = true" />
+    <OverviewEmpty v-if="!list.length" @import="importing = true" />
     <div v-else ref="sheet" class="tp-scroll page" :style="sizes">
       <KeyNumbers
         :tokens="today.tokens"
@@ -201,18 +183,13 @@ function act(row: Row) {
         :samples="samples"
         :usable="on.filter((a) => usable(a, context)).length"
         :accounts="on.length"
+        :attention="attention"
         :cooling="coolingCount"
         :pool-remaining="avgPoolRemaining"
         :pool-count="poolList.length"
         :proxies-ok="proxiesOk"
         :proxies-total="proxyList.length"
         :proxies-bad="proxiesBad"
-      />
-      <QuickChatBar
-        :accounts="list"
-        :proxies="proxies.byId.value"
-        :context="context"
-        @switch-client="switchingClientProviderId = $event"
       />
 
       <div class="heads tp-sub">
@@ -222,17 +199,9 @@ function act(row: Row) {
             <i class="request" />{{ t('overview.request') }}
             <i class="answer" />{{ t('overview.answer') }}
           </span>
-          <button
-            v-if="canPreviewDemo"
-            type="button"
-            class="demo-pill"
-            :class="{ active: demoActive }"
-            :aria-pressed="demoActive"
-            :title="t(demoActive ? 'overview.demo.stopHint' : 'overview.demo.playHint')"
-            @click="toggleDemo"
-          >
-            <Icon :name="demoActive ? 'stop' : 'play'" :size="11" />
-            <span>{{ t(demoActive ? 'overview.demo.stop' : 'overview.demo.play') }}</span>
+          <button v-if="demoActive" type="button" class="demo-pill" :title="t('overview.demo.stopHint')" @click="toggleDemo">
+            <Icon name="stop" :size="11" />
+            <span>{{ t('overview.demo.stop') }}</span>
           </button>
         </div>
         <Segmented
@@ -292,7 +261,6 @@ function act(row: Row) {
   </AsyncState>
   <ImportSheet v-model:open="importing" />
   <DashboardCustomizeSheet v-model:open="customizing" />
-  <ClientAuthSwitchSheet v-model:open="switchSheetOpen" :provider="switchingClientProvider" />
 </template>
 
 <style scoped>
@@ -363,11 +331,6 @@ function act(row: Row) {
 
 .demo-pill:hover {
   background: var(--tp-soft-strong);
-  color: var(--tp-text);
-}
-
-.demo-pill.active {
-  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
   color: var(--tp-text);
 }
 

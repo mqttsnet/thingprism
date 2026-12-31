@@ -274,8 +274,7 @@ kbd {
 }
 
 .row:hover kbd,
-.row:focus-visible kbd,
-.row[aria-current] kbd {
+.row:focus-visible kbd {
   opacity: 1;
 }
 

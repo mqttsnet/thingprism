@@ -35,7 +35,8 @@ export const usePreferences = defineStore('preferences', () => ({
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
   /** Comma-separated metric IDs shown on Overview KPI strip and floating HUD. */
   overviewMetrics: stored<string>('overview-metrics', 'tokens,minute,requests,usable'),
-  floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', true),
+  /** Off until somebody wants it (总览 → 调整): it lies over what a page shows. */
+  floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', false),
   floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
   floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),
   floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
