@@ -222,6 +222,12 @@ pub fn last_words(log: &Path) -> String {
     lines[lines.len().saturating_sub(LAST_LINES)..].join("\n")
 }
 
+/// Where our own pages come from, once the server was started.
+pub fn address(app: &AppHandle) -> Option<String> {
+    let place = app.state::<Server>().inner().place.get()?;
+    Some(format!("http://127.0.0.1:{}", place.port))
+}
+
 pub fn log_path(app: &AppHandle) -> Option<PathBuf> {
     app.state::<Server>().place.get().map(|place| place.log_path.clone())
 }

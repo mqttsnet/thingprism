@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-drag"
+description = "Enables the board_drag command without any pre-configured scope."
+commands.allow = ["board_drag"]
+
+[[permission]]
+identifier = "deny-board-drag"
+description = "Denies the board_drag command without any pre-configured scope."
+commands.deny = ["board_drag"]

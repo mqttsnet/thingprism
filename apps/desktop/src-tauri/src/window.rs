@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWi
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 use crate::downloads::Downloads;
-use crate::{settings, startup, texts, tray, views};
+use crate::{board, settings, startup, texts, tray, views};
 
 pub const MAIN: &str = "main";
 
@@ -111,7 +111,13 @@ pub fn leave_dock(app: &AppHandle) {
 /// Tells the page something, as a `thingprism:<what>` event. Nothing of it is a secret, and a page that is
 /// not there yet misses it.
 pub fn tell_page(app: &AppHandle, what: &str, detail: &serde_json::Value) {
-    let Some(window) = main(app) else { return };
+    if let Some(window) = main(app) {
+        tell(&window, what, detail);
+    }
+}
+
+/// The same for the page of another window of ours.
+pub fn tell(window: &WebviewWindow, what: &str, detail: &serde_json::Value) {
     if let Err(error) = window.eval(event_script(what, detail)) {
         eprintln!("cannot tell the page about {what}: {error}");
     }
@@ -185,7 +191,10 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
             true
         })
         .on_page_load(move |window, payload| match payload.event() {
-            PageLoadEvent::Started => views::hide_all(),
+            PageLoadEvent::Started => {
+                views::hide_all();
+                board::page_left(window.app_handle());
+            }
             PageLoadEvent::Finished => {
                 #[cfg(target_os = "macos")]
                 crate::awake::keep(&window);

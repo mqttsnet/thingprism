@@ -884,11 +884,29 @@ mod tests {
 
     #[test]
     fn degenerate_and_identical_bounds_are_filtered() {
-        let ok = Bounds { x: 100.0, y: 40.0, width: 900.0, height: 600.0 };
-        let tiny = Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+        let ok = Bounds {
+            x: 100.0,
+            y: 40.0,
+            width: 900.0,
+            height: 600.0,
+        };
+        let tiny = Bounds {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
         assert!(bounds_valid(ok));
         assert!(!bounds_valid(tiny));
-        assert!(bounds_same(ok, Bounds { x: 100.2, y: 40.1, width: 900.0, height: 599.8 }));
+        assert!(bounds_same(
+            ok,
+            Bounds {
+                x: 100.2,
+                y: 40.1,
+                width: 900.0,
+                height: 599.8
+            }
+        ));
         assert!(!bounds_same(ok, Bounds { width: 920.0, ..ok }));
     }
 }

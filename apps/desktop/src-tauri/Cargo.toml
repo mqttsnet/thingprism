@@ -33,18 +33,19 @@ getrandom = "0.3"
 wry = "0.58.2"
 
 # What each system offers by itself: notifications (src/notices), Touch ID, Windows Hello and polkit
-# (src/identity), and the language it speaks (src/texts.rs).
+# (src/identity), a window that floats and its glass (src/board), and the language it speaks (src/texts.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSError", "NSKeyValueCoding", "NSLocale", "NSObject", "NSSet", "NSString", "NSURL", "NSUUID", "NSValue", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAppearance", "NSBezierPath", "NSButton", "NSColor", "NSControl", "NSEvent", "NSFont", "NSGlassEffectView", "NSGraphics", "NSImage", "NSPanel", "NSResponder", "NSScreen", "NSStatusBarButton", "NSStatusItem", "NSTrackingArea", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSBundle", "NSDate", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSGeometry", "NSKeyValueCoding", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSRunLoop", "NSSet", "NSString", "NSTimer", "NSURL", "NSUUID", "NSUserDefaults", "NSValue", "block2"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CABase", "CADisplayLink", "CALayer", "objc2-core-graphics"] }
 objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LABiometryType", "LAContext"] }
 objc2-web-kit = { version = "0.3", features = ["WKContentRuleList", "WKContentRuleListStore", "WKContentWorld", "WKFrameInfo", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "block2"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationAttachment", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter", "block2"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Globalization", "Win32_System_SystemInformation", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse"] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "UI_Notifications", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 windows-future = "0.3"
 webview2-com = "0.39"
 

@@ -1,7 +1,8 @@
 /// Every command that the pages of the bundled server may call, by the part of the shell it belongs to.
 /// `build.rs` includes this file and makes a permission of each (`allow-update-state` for `update_state`);
-/// `grants.rs` gives them to the main window and to nothing else. A new command stands here, in its part's
-/// row, and in `generate_handler!` in main.rs.
+/// `grants.rs` gives them to the main window and to nothing else, except for the row `surface`: that is all the
+/// board and the glance may call, and only they. A new command stands here, in its part's row, and in
+/// `generate_handler!` in main.rs.
 pub const COMMANDS: &[(&str, &[&str])] = &[
     (
         "updates",
@@ -23,6 +24,8 @@ pub const COMMANDS: &[(&str, &[&str])] = &[
     ("lock", &["lock_get", "lock_set", "lock_open"]),
     ("autostart", &["autostart_get", "autostart_set"]),
     ("tray", &["tray_get", "tray_set", "tray_fill"]),
+    ("board", &["board_state", "board_fill"]),
+    ("surface", &["board_ready", "board_shape", "board_drag", "board_do"]),
     ("identity", &["identity_available", "identity_confirm"]),
     ("folder", &["pick_folder"]),
     (

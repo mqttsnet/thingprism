@@ -2,12 +2,18 @@
 //!
 //! The pages come from the bundled server, so to Tauri they are a remote origin that may do nothing. They
 //! get the commands in `commands.rs` and a few of Tauri's own, only in the main window and only on the
-//! server's port, which is why this happens at run time. Other origins get nothing.
+//! server's port, which is why this happens at run time. The board and the glance have the four commands of
+//! their own and nothing else. Other origins get nothing. Tauri knows of a page that asks only which server it
+//! comes from; that the windows of the board hold no other page of it is seen to there (`board`).
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager};
 
 use crate::commands::COMMANDS;
+use crate::{board, window};
+
+/// The row of commands that is for the windows of the board.
+const SURFACE: &str = "surface";
 
 /// Permissions of Tauri and its plugins, by what they are for.
 const BUILT_IN: &[(&str, &[&str])] = &[("badge", &["core:window:allow-set-badge-count"])];
@@ -23,10 +29,15 @@ pub fn allow_web_ui(app: &AppHandle, port: u16) {
         .map(|(part, permissions)| (*part, permissions.iter().map(|name| (*name).to_owned()).collect()));
     for (part, permissions) in commands.chain(built_in) {
         let permissions: Vec<String> = permissions;
+        let windows: &[&str] = if part == SURFACE {
+            &board::WINDOWS
+        } else {
+            &[window::MAIN]
+        };
         let mut capability = CapabilityBuilder::new(format!("web-ui-{part}"))
             .remote(format!("http://127.0.0.1:{port}/*"))
             .local(false)
-            .window("main");
+            .windows(windows.iter().copied());
         for name in permissions {
             capability = capability.permission(name);
         }
