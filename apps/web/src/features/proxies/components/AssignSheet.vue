@@ -23,6 +23,9 @@ const chosen = ref<ReadonlySet<string>>(new Set())
 watch(proxy, (p) => p && (chosen.value = new Set(actions.usersOf(p).map((a) => a.id))))
 const options = computed(() => (accounts.data.value ?? []).map((account) => ({ id: account.id, account })))
 
+/** Whoever is no longer ticked goes out without any proxy: said before it is saved. */
+const taken = computed(() => (shown.value ? actions.usersOf(shown.value).filter((a) => !chosen.value.has(a.id)).length : 0))
+
 const { providerById } = useVendors()
 /** The first tool among the chosen that would not keep to it. */
 const deaf = computed(() =>
@@ -44,6 +47,7 @@ async function save() {
 <template>
   <Sheet v-model:open="open" :title="t('proxies.assignTitle', { name: shown?.name ?? '' })" :description="t('proxies.assignHint')">
     <AccountPicker v-model="chosen" :options="options" :label="t('nav.accounts')" />
+    <p v-if="taken" class="tp-sub tp-warn">{{ t('proxies.assignTaken', { count: taken }) }}</p>
     <p v-if="deaf" class="tp-sub tp-warn">{{ ignoresProxyText(deaf) }}</p>
     <template #footer><UiButton kind="primary" wide :loading="busy" @click="save">{{ t('common.save') }}</UiButton></template>
   </Sheet>
