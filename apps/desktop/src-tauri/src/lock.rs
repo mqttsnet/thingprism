@@ -2,7 +2,8 @@
 //! its owner is back (`identity`).
 //!
 //! It guards against somebody who comes by an open screen. The page draws the cover; the shell decides when,
-//! hides the official pages and their windows, which lie above ours, and keeps the menus from saying anything.
+//! hides the official pages and their windows, which lie above ours, and the board, and keeps the menus from saying
+//! anything.
 //! It is remembered: quitting and opening the app again is no way round it.
 
 use std::collections::HashSet;
@@ -12,7 +13,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::{identity, notices, settings, tray, views, window};
+use crate::{board, identity, notices, settings, tray, views, window};
 
 const AWAY: Duration = Duration::from_secs(5 * 60);
 const LOOK_EVERY: Duration = Duration::from_secs(10);
@@ -66,6 +67,7 @@ fn change(app: &AppHandle, locked: bool) -> Result<(), String> {
     }
     app.run_on_main_thread(move || {
         cover(&own, locked);
+        board::again(&own);
         tray::again(&own);
         window::tell_page(&own, "lock", &serde_json::json!({ "locked": locked }));
     })
@@ -80,7 +82,8 @@ fn cover(app: &AppHandle, locked: bool) {
     let hidden = app.state::<Hidden>();
     let mut hidden = hidden.0.lock().unwrap();
     for (label, window) in app.windows() {
-        if label == window::MAIN {
+        // The board and the glance go by themselves (`board::again`).
+        if label == window::MAIN || board::WINDOWS.contains(&label.as_str()) {
             continue;
         }
         if locked && window.is_visible().unwrap_or(false) && window.hide().is_ok() {

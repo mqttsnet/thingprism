@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, CloseRequestApi, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-use crate::{lock, settings, texts, window};
+use crate::{board, lock, settings, texts, window};
 
 const TRAY: &str = "main";
 const OPEN: &str = "shell:open";
@@ -90,6 +91,7 @@ fn build(app: &AppHandle) -> Result<(), Box<dyn Error>> {
         .menu(&menu)
         .on_menu_event(|app, event| clicked(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
+            let app = tray.app_handle();
             // The menu shows what is known; the page is told to look whether that is still right.
             if let TrayIconEvent::Click {
                 button_state: MouseButtonState::Down,
@@ -97,15 +99,19 @@ fn build(app: &AppHandle) -> Result<(), Box<dyn Error>> {
                 ..
             } = event
             {
-                window::tell_page(tray.app_handle(), "tray", &serde_json::json!({ "opened": true }));
-                if cfg!(windows) && button == MouseButton::Left {
-                    window::show(tray.app_handle());
+                window::tell_page(app, "tray", &serde_json::json!({ "opened": true }));
+                if cfg!(windows) && button == MouseButton::Left && !board::has_glance(app) {
+                    window::show(app);
                 }
             }
+            if let (TrayIconEvent::DoubleClick { .. }, true) = (&event, cfg!(windows)) {
+                window::show(app);
+            }
+            board::icon(app, &event);
         });
     // macOS colours a one-colour icon itself, as the menu bar needs it.
     if cfg!(target_os = "macos") {
-        tray = tray.icon_templated(tauri::include_image!("icons/tray-template.png"));
+        tray = tray.icon_templated(template());
     } else {
         // Windows: the left button opens the window, the right one the menu, as everywhere there.
         tray = tray
@@ -116,8 +122,22 @@ fn build(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+pub fn icon(app: &AppHandle) -> Option<TrayIcon> {
+    app.tray_by_id(TRAY)
+}
+
+/// The icon of the menu bar on macOS.
+pub fn template() -> Image<'static> {
+    tauri::include_image!("icons/tray-template.png")
+}
+
+/// Whether the left button opens the menu, as long as it has nothing else to show. On Windows it never does.
+pub fn menu_on_click(icon: &TrayIcon, menu: bool) -> tauri::Result<()> {
+    icon.set_show_menu_on_left_click(menu && !cfg!(windows))
+}
+
 fn exists(app: &AppHandle) -> bool {
-    app.tray_by_id(TRAY).is_some()
+    icon(app).is_some()
 }
 
 fn menu(app: &AppHandle, content: &Content) -> tauri::Result<Menu<Wry>> {

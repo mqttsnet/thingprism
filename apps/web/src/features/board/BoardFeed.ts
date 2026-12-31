@@ -12,6 +12,8 @@ import { useBoardFacts } from './useBoardFacts'
 
 /** Several things change together, and a drag of a slider many times a second. */
 const TOGETHER_MS = 120
+/** The widgets of the system call their figures old when they have heard nothing for 45 minutes. */
+const STILL_SO_MS = 10 * 60_000
 
 /**
  * Fills the board, the glance and the system's widgets of the desktop app as long as somebody is signed in, and does
@@ -50,12 +52,14 @@ export default defineComponent({
       },
       { immediate: true },
     )
+    const stillSo = setInterval(() => facts.value && fill(), STILL_SO_MS)
     // Another workspace is somebody else's business: nothing of the last one stays.
     watch(() => props.workspaceId, () => void shell.fill({ content: '', look: board.look, glance: board.glance }).catch(() => undefined))
 
     onScopeDispose(shell.onDeed(useBoardDeeds()))
     onScopeDispose(() => {
       clearTimeout(timer)
+      clearInterval(stillSo)
       void shell.fill({ content: '', look: board.look, glance: board.glance }).catch(() => undefined)
     })
     return () => null
