@@ -11,7 +11,8 @@ use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::Value;
 use zbus::MatchRule;
 
-use super::{Click, Notice, OnClick, Permission};
+use super::super::pictures::Pictures;
+use super::{Notice, OnClick, Permission};
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -20,22 +21,24 @@ const CLICKED: &str = "default";
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// What the desktop shows now: its number, and what we know it by.
-type Shown = Arc<Mutex<HashMap<u32, Click>>>;
+type Shown = Arc<Mutex<HashMap<u32, Notice>>>;
 
 pub struct System {
     name: String,
     icon: String,
     on_click: OnClick,
+    pictures: Pictures,
     bus: OnceLock<Option<Connection>>,
     shown: Shown,
 }
 
 impl System {
-    pub fn new(app_id: &str, name: &str, on_click: OnClick) -> Self {
+    pub fn new(app_id: &str, name: &str, pictures: Pictures, on_click: OnClick) -> Self {
         Self {
             name: name.into(),
             icon: icon_name(app_id),
             on_click,
+            pictures,
             bus: OnceLock::new(),
             shown: Shown::default(),
         }
@@ -73,6 +76,11 @@ impl System {
 
     pub fn show(&self, notice: &Notice) -> Result<(), String> {
         let bus = self.bus().ok_or("no session bus")?;
+        if notice.quiet {
+            // A desktop shows whatever replaces another one anew: here the first one only goes.
+            self.close(std::slice::from_ref(&notice.id));
+            return Ok(());
+        }
         let service = Proxy::new(bus, SERVICE, PATH, SERVICE).map_err(|e| e.to_string())?;
         let replaces = self.number_of(&notice.id).unwrap_or(0);
         let mut hints: HashMap<&str, Value<'_>> = HashMap::from([("desktop-entry", Value::from(self.icon.as_str()))]);
@@ -81,9 +89,18 @@ impl System {
         } else {
             hints.insert("suppress-sound", Value::from(true));
         }
+        // Beside the words, where the desktop shows pictures; the icon of the app stays.
+        let picture = self.pictures.keep(&notice.id, &notice.picture);
+        if let Some(path) = picture.as_deref().and_then(|path| path.to_str()) {
+            hints.insert("image-path", Value::from(path));
+        }
         // The body may hold simple markup: what users have typed must not become any.
         let body = escaped(&notice.body);
-        let actions = [CLICKED, ""];
+        // Name and words in turn. A desktop that has no buttons leaves them out.
+        let mut actions = vec![CLICKED, ""];
+        for button in &notice.buttons {
+            actions.extend([button.id.as_str(), button.label.as_str()]);
+        }
         let number: u32 = service
             .call(
                 "Notify",
@@ -91,7 +108,7 @@ impl System {
                     &self.name,
                     replaces,
                     &self.icon,
-                    &notice.title,
+                    notice.heading(),
                     body,
                     &actions[..],
                     hints,
@@ -100,14 +117,12 @@ impl System {
             )
             .map_err(|error| error.to_string())?;
         let mut shown = lock(&self.shown);
-        shown.retain(|_, click| click.id != notice.id);
-        shown.insert(
-            number,
-            Click {
-                id: notice.id.clone(),
-                link: notice.link.clone(),
-            },
-        );
+        shown.retain(|_, one| one.id != notice.id);
+        let kept = Notice {
+            picture: Vec::new(),
+            ..notice.clone()
+        };
+        shown.insert(number, kept);
         Ok(())
     }
 
@@ -117,26 +132,32 @@ impl System {
                 continue;
             };
             lock(&self.shown).remove(&number);
+            self.pictures.forget(id);
             if let Ok(service) = Proxy::new(bus, SERVICE, PATH, SERVICE) {
                 let _ = service.call::<_, _, ()>("CloseNotification", &(number,));
             }
         }
     }
 
-    /// The desktop takes them away itself, or leaves them without a use.
+    /// The desktop would take them away itself, or leave them without a use.
     pub fn end(&self) {
-        let ids: Vec<String> = lock(&self.shown).values().map(|click| click.id.clone()).collect();
+        self.take_away();
+    }
+
+    pub fn take_away(&self) {
+        let ids: Vec<String> = lock(&self.shown).values().map(|notice| notice.id.clone()).collect();
         self.close(&ids);
+        self.pictures.forget_all();
     }
 
     fn number_of(&self, id: &str) -> Option<u32> {
         lock(&self.shown)
             .iter()
-            .find_map(|(number, click)| (click.id == id).then_some(*number))
+            .find_map(|(number, notice)| (notice.id == id).then_some(*number))
     }
 }
 
-fn lock(shown: &Shown) -> std::sync::MutexGuard<'_, HashMap<u32, Click>> {
+fn lock(shown: &Shown) -> std::sync::MutexGuard<'_, HashMap<u32, Notice>> {
     shown.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -158,9 +179,13 @@ fn listen(bus: &Connection, shown: Shown, on_click: OnClick) -> zbus::Result<()>
                             continue;
                         };
                         // Every program hears of every notification: only ours are in the list.
-                        let click = lock(&shown).get(&number).cloned();
-                        if let (CLICKED, Some(click)) = (action.as_str(), click) {
-                            on_click(click);
+                        let Some(notice) = lock(&shown).get(&number).cloned() else {
+                            continue;
+                        };
+                        if action == CLICKED {
+                            on_click(notice.click(None));
+                        } else if notice.buttons.iter().any(|button| button.id == action) {
+                            on_click(notice.click(Some(action)));
                         }
                     }
                     // It goes from the list of the desktop as well, so it cannot be clicked any more.

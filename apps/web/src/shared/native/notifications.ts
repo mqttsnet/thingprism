@@ -18,16 +18,31 @@ export interface SystemNotice {
   /** One with the same id replaces the other. */
   id: string
   title: string
+  /** Whose it is: a line of its own on a Mac, small print on Windows. */
+  subtitle?: string
   body?: string
   sound?: boolean
   /** Where a click leads, for a click after the app was started again. */
   link?: string
+  /** The to-do behind it, for the same reason. */
+  matter?: string
+  /** What it is about: those with the same one lie on one stack. */
+  thread?: string
+  /** At most two. The desktop app only: a browser has none for a page. */
+  buttons?: readonly { id: string; label: string }[]
+  /** A small PNG (./pictures.ts). */
+  picture?: Blob
+  /** It takes the place of another one without disturbing anybody. */
+  quiet?: boolean
 }
 
 /** What was clicked. */
 export interface NoticeClick {
   id: string
   link: string
+  matter?: string
+  /** One of its buttons, or the notification itself. */
+  button?: string | null
 }
 type ClickHandler = (click: NoticeClick) => void
 
@@ -68,17 +83,25 @@ async function request(): Promise<SystemNotificationPermission> {
 /** Show one now. Returns whether the system took it. */
 async function show(notice: SystemNotice): Promise<boolean> {
   if ((await permission()) !== 'granted') return false
-  const { id, title, body = '', sound = false, link = '' } = notice
+  const { id, title, subtitle = '', body = '', sound = false, link = '', matter = '', thread = '', buttons = [], quiet = false } = notice
   try {
     if (inDesktop()) {
-      await invokeDesktop('notice_show', { notice: { id, title, body, sound, link } })
+      const picture = notice.picture ? [...new Uint8Array(await notice.picture.arrayBuffer())] : []
+      await invokeDesktop('notice_show', { notice: { id, title, subtitle, body, sound, link, matter, thread, buttons, picture, quiet } })
       return true
     }
-    const one = new (api()!)(title, { body, tag: id, icon: '/favicon.svg', silent: !sound })
+    if (quiet) {
+      close([id]) // a browser would bring it up again
+      return true
+    }
+    const icon = notice.picture ? URL.createObjectURL(notice.picture) : '/favicon.svg'
+    // It has been read by then; kept, every notification would hold its picture for as long as the page is open.
+    if (notice.picture) setTimeout(() => URL.revokeObjectURL(icon), 60_000)
+    const one = new (api()!)([title, subtitle].filter(Boolean).join(' · '), { body, tag: id, icon, silent: !sound })
     one.onclick = () => {
       globalThis.focus()
       close([id])
-      for (const handler of handlers) handler({ id, link })
+      for (const handler of handlers) handler({ id, link, matter })
     }
     one.onclose = () => shown.delete(id)
     shown.set(id, one)
@@ -102,13 +125,16 @@ function close(ids: readonly string[]): void {
 function onClick(handler: ClickHandler): () => void {
   handlers.add(handler)
   if (!inDesktop()) return () => handlers.delete(handler)
-  const take = () =>
-    void invokeDesktop('notice_clicked').then(
-      (click) => click && handler(click as NoticeClick),
-      () => undefined,
-    )
+  /** All that wait: two buttons may be pressed before the page gets to it. */
+  const take = async () => {
+    for (;;) {
+      const click = await invokeDesktop('notice_clicked').catch(() => null)
+      if (!click) return
+      handler(click as NoticeClick)
+    }
+  }
   globalThis.addEventListener(CLICKED, take)
-  take()
+  void take()
   return () => {
     handlers.delete(handler)
     globalThis.removeEventListener(CLICKED, take)
