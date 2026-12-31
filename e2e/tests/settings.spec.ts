@@ -19,6 +19,7 @@ test('the language changes at once, everywhere, and belongs to the person', asyn
     usage: 'Usage',
     gateway: 'Gateway',
     toolkit: 'Skills and MCP',
+    'settings/board': 'Floating board',
     'settings/devices': /^Computers/,
     'settings/team': 'Team',
     'settings/logs': 'Logs',
@@ -50,6 +51,31 @@ test('the appearance changes at once and stays on this device', async ({ page, o
   await page.reload()
   await expect(page.getByRole('radio', { name: '海蓝' })).toBeChecked()
   expect(await theme(page)).toContain('dark')
+})
+
+test('the floating board is put together with the keyboard, and stays on this device', async ({ page, owner }) => {
+  await open(page, owner, 'settings/board')
+  const cards = page.getByRole('button', { name: /，第 \d+ 个$/ })
+  await expect(cards).toHaveCount(4)
+  await page.getByRole('switch', { name: '打开悬浮看板' }).click()
+  await page.getByRole('button', { name: /^添加代理：/ }).press('Enter')
+  await expect(cards).toHaveCount(5)
+  await page.getByRole('button', { name: '代理，小，第 5 个' }).press('ArrowLeft')
+  // It is the same card at another place, so the next press moves it on.
+  await expect(page.getByRole('button', { name: '代理，小，第 4 个' })).toBeFocused()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: '代理，小，第 4 个' })).toBeVisible()
+  await expect(page.getByRole('switch', { name: '打开悬浮看板' })).toBeChecked()
+
+  await test.step('it floats on the other pages until it is turned off there', async () => {
+    await open(page, owner, 'accounts')
+    const board = page.getByRole('region', { name: '悬浮看板' })
+    await expect(board).toContainText('还没有账号')
+    await board.hover()
+    await board.getByRole('button', { name: '关掉看板' }).click()
+    await expect(board).toBeHidden()
+  })
 })
 
 test('a new version is found, shown with its notes, and never installed by itself', async ({ page, admin, standIns }) => {
