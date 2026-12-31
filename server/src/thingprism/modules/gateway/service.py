@@ -53,7 +53,7 @@ follow(
     "gateway",
     permission="gateway.read",
     id=lambda _: None,  # members hear it as well, and have only their own applications
-    quiet={"used_tokens", "used_month", "last_used_at"},
+    quiet={"used_tokens", "used_month", "used_tokens_today", "used_day", "last_used_at"},
 )
 follow(GatewayModel, "gateway", permission="gateway.read")
 follow(GatewaySettings, "gateway", permission="gateway.read", id=lambda _: None)
