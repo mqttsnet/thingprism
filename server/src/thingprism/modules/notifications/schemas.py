@@ -1,9 +1,9 @@
 import enum
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field
 
 from thingprism.core.schemas import Reason
 
@@ -205,16 +205,94 @@ class PreferencesUpdate(BaseModel):
 # ---------------------------------------------------------------- inbox
 
 
+def _cut(value: Any) -> Any:
+    return value[:NAME_MOST] if isinstance(value, str) else value
+
+
+NAME_MOST = 120
+Name = Annotated[str, BeforeValidator(_cut), Field(max_length=NAME_MOST)]
+"""What somebody has called something. A name that is too long is cut: it never keeps a notice away."""
+
+CardKind = Literal[
+    "window",
+    "account",
+    "pool",
+    "switch",
+    "proxy",
+    "computer",
+    "person",
+    "group",
+    "workspace",
+    "usage",
+    "sign_in",
+    "release",
+]
+"""What it is about. ``switch``: a pool that has changed its account; ``usage`` and ``sign_in``: the reader's
+own, which have no name."""
+
+CardDo = Literal[
+    "approve",
+    "accept_switch",
+    "decline_switch",
+    "choose_account",
+    "relogin",
+    "replace_key",
+    "change_proxy",
+    "check_exit",
+    "see_result",
+    "keep_files",
+    "change_limit",
+    "see_log",
+    "see_update",
+    "open_page",
+    "done",
+    "finish_move",
+    "look",
+]
+
+
+class CardAction(BaseModel):
+    """A button: what one can do about it."""
+
+    do: CardDo
+    name: Name = ""
+    """What it is done with, for its words: 「换成「个人」」."""
+
+
+class Card(BaseModel):
+    """What a person sees: who it is about, whose that is, one line that says what happened and what comes
+    next, and at most two buttons. The names are those of the moment it happened: they still say what it was
+    about when the thing itself has been renamed or is gone. Only what is known is in it."""
+
+    kind: CardKind
+    name: Name = ""
+    """Who: the window, account, proxy… Empty for the reader's own things."""
+    account: Name | None = None
+    """The account a window works with, if the reader may know it."""
+    provider: str | None = None
+    """The tool or site, for its icon and name."""
+    color: str | None = None
+    """The colour of the account, as in ``AccountOut``."""
+    left: int | None = Field(default=None, ge=0, le=100)
+    """Percent left, where that is what it is about."""
+    line: Reason
+    actions: list[CardAction] = Field(default_factory=list, max_length=2)
+
+
 class NotificationOut(BaseModel):
     id: uuid.UUID
     category: Category
     level: Level
+    card: Card | None
+    """How it is shown. ``None`` for one from an older version, which has only its sentence."""
     title: str
     title_reason: Reason | None
     """The title with its code and parameters, to translate; ``title`` is the Chinese fallback."""
     detail: str
     detail_reason: Reason | None
     link: str
+    ref_id: uuid.UUID | None
+    """The thing it is about: notices with the same one belong together."""
     matter: str | None
     """The id of the to-do it is about, if there is one."""
     read: bool
@@ -232,6 +310,11 @@ class MarkRead(BaseModel):
     ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     all: bool = False
     """Every unread notification in this workspace (``ids`` is ignored)."""
+
+
+class ClearIn(BaseModel):
+    up_to: uuid.UUID
+    """The newest one the person has seen: what came in meanwhile stays."""
 
 
 class UnreadCount(BaseModel):
@@ -326,7 +409,8 @@ class Pulse(BaseModel):
     pop_up: list[PopUp]
     """Oldest first (at most 10)."""
     settled: list[uuid.UUID]
-    """What popped up lately and needs nobody any more: a system notification of it can go."""
+    """What needs nobody any more since lately, because it was settled, read or put away, here or on another
+    computer: a card or a system notification of it can go."""
     cursor: uuid.UUID | None
     """The newest notification's ID."""
     announcements: list[AnnouncementOut]
