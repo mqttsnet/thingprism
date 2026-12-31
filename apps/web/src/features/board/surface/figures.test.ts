@@ -78,7 +78,7 @@ describe('which one a card is about', () => {
   it('follows the account in use', () => {
     expect(accountOf(content(), 'auto')?.id).toBe('office')
     expect(accountOf(content({ in_use: ['main'] }), 'auto')?.id).toBe('main')
-    expect(accountOf(content(), 'kimi')?.id).toBe('kimi')
+    expect(accountOf(content(), 'assistant')?.id).toBe('assistant')
   })
 
   it('takes the one in use when the chosen one is gone, and none without accounts', () => {
