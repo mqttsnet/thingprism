@@ -275,17 +275,18 @@ def test_an_api_key_is_tried_and_then_kept_sealed(hub: Hub) -> None:
 def test_a_key_that_does_not_work_is_not_kept(hub: Hub) -> None:
     hub.serve_keys()
     failed = start(hub, provider=KEY_PROVIDER, method="api_key", api_key=BAD_KEY)
-    assert failed["state"] == "failed" and failed["message"]["code"] == "upstream_unauthorized"
+    assert failed["state"] == "failed" and failed["message"]["code"] == "try_key_refused"
+    assert failed["help"]["code"] == "hint/try_key_refused", "and what to do about it"
     assert hub.call("GET", "/accounts") == []
 
     refused = hub.refused("POST", "/accounts", json={"provider": KEY_PROVIDER, "api_key": BAD_KEY})
-    assert (refused["status"], refused["code"]) == (502, "upstream_unauthorized")
+    assert (refused["status"], refused["code"]) == (502, "try_key_refused")
     trace = hub.call("GET", f"/logs/traces/{refused['trace_id']}")
     assert [(e["code"], e["step"], e["state"]) for e in trace[-2:]] == [
         ("sign_in.start", "key", "failed"),
         ("sign_in.failed", None, "failed"),
     ]
-    assert trace[-1]["reason"]["code"] == "upstream_unauthorized" and trace[-1]["level"] == "error"
+    assert trace[-1]["reason"]["code"] == "try_key_refused" and trace[-1]["level"] == "error"
     assert BAD_KEY not in json.dumps(trace, ensure_ascii=False)
     body = {"provider": KEY_PROVIDER, "api_key": GOOD_KEY, "tags": ["公司"]}
     created = hub.call("POST", "/accounts", status=201, json=body)

@@ -304,6 +304,8 @@ class SignInOut(BaseModel):
     url: str | None
     user_code: str | None
     message: Reason | None
+    help: Reason | None = None
+    """After it has failed: what to do about it."""
     account_id: uuid.UUID
     expires_at: datetime
     trace_id: str | None
