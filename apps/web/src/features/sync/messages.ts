@@ -90,6 +90,8 @@ export default defineMessages({
         hint: '同样加密。关掉以后，各台电脑已经有的会留着',
         on: '同步 API Key 和两步验证密钥',
         off: '不再同步 API Key 和两步验证密钥',
+        switchOn: '打开',
+        switchOff: '关掉',
       },
       stop: {
         title: '这台停止同步',
@@ -242,6 +244,8 @@ export default defineMessages({
         hint: 'Encrypted like the rest. When it is switched off, computers keep what they have',
         on: 'Sync API keys and secrets of one-time codes',
         off: 'Stop syncing API keys and secrets of one-time codes',
+        switchOn: 'Switch on',
+        switchOff: 'Switch off',
       },
       stop: {
         title: 'Stop syncing on this computer',

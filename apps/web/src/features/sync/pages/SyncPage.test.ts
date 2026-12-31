@@ -9,7 +9,26 @@ import { i18n } from '@/app/i18n'
 import type { Sync } from '../api'
 import SyncPage from './SyncPage.vue'
 
-const answers = vi.hoisted(() => ({ sync: {} as unknown, status: 200, asked: [] as { path: string; method: string; body: unknown }[], more: {} as Record<string, unknown> }))
+/** Stands in for the server. The client takes `fetch` when it is loaded, so this has to be there before. */
+const answers = vi.hoisted(() => {
+  const answers = { sync: {} as unknown, status: 200, asked: [] as { path: string; method: string; body: unknown }[], more: {} as Record<string, unknown> }
+  const Asked = globalThis.Request
+  globalThis.Request = class extends Asked {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' ? new URL(input, 'http://localhost') : input, init)
+    }
+  }
+  globalThis.fetch = async (input) => {
+    const request = input as Request
+    const path = new URL(request.url).pathname
+    const body = await request.json().catch(() => null)
+    answers.asked.push({ path, method: request.method, body })
+    const found = Object.entries(answers.more).find(([end]) => path.endsWith(end))
+    if (found) return Response.json(found[1])
+    return Response.json(answers.sync, { status: path.endsWith('/sync') ? answers.status : 200 })
+  }
+  return answers
+})
 vi.mock('@/shared/lib/openExternal', () => ({ openExternal: (url: string) => answers.asked.push({ path: url, method: 'OPEN', body: null }) }))
 
 const ON: Sync = {
@@ -35,17 +54,6 @@ async function page(sync: Partial<Sync> | { error: { code: string; message: stri
   answers.sync = 'error' in sync ? sync : { ...ON, ...sync }
   answers.status = status
   answers.asked = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (request: Request) => {
-      const path = new URL(request.url).pathname
-      const body = request.method === 'GET' || request.method === 'DELETE' ? null : await request.json().catch(() => null)
-      answers.asked.push({ path, method: request.method, body })
-      const found = Object.entries(answers.more).find(([end]) => path.endsWith(end))
-      if (found) return Response.json(found[1])
-      return Response.json(answers.sync, { status: path.endsWith('/sync') ? answers.status : 200 })
-    }),
-  )
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/w/:workspaceId/settings/sync', name: 'settings-sync', component: SyncPage }],
@@ -63,7 +71,6 @@ async function page(sync: Partial<Sync> | { error: { code: string; message: stri
 afterEach(() => {
   answers.more = {}
   document.body.innerHTML = ''
-  vi.unstubAllGlobals()
 })
 
 describe('the page of sync', () => {

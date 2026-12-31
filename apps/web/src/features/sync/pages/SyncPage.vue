@@ -108,6 +108,7 @@ function switchSecrets(on: boolean) {
   asked.value = {
     title: t(on ? 'sync.secrets.on' : 'sync.secrets.off'),
     description: t('sync.secrets.hint'),
+    action: t(on ? 'sync.secrets.switchOn' : 'sync.secrets.switchOff'),
     run: async (password) => void (await api.setSecrets(on, password)),
   }
 }
@@ -115,6 +116,7 @@ function renewCode() {
   asked.value = {
     title: t('sync.recovery.renewTitle'),
     description: t('sync.recovery.renewText'),
+    action: t('sync.recovery.renew'),
     run: async (password) => {
       recoveryCode.value = await api.newRecoveryCode(password)
     },

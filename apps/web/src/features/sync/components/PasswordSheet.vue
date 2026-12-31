@@ -11,6 +11,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 export interface Asked {
   title: string
   description?: string
+  action: string
   /** Fails when the password is wrong; then it is asked again. */
   run: (password: string) => Promise<void>
 }
@@ -44,7 +45,7 @@ async function go() {
       <OwnPassword v-model="password" :label="t('sync.invite.password')" :error="wrong" />
     </form>
     <template #footer>
-      <UiButton kind="primary" wide type="submit" form="tp-sync-password" :loading="busy" :disabled="!password">{{ t('common.confirm') }}</UiButton>
+      <UiButton kind="primary" wide type="submit" form="tp-sync-password" :loading="busy" :disabled="!password">{{ asked?.action }}</UiButton>
     </template>
   </Sheet>
 </template>
