@@ -55,7 +55,7 @@ export default defineMessages({
       },
       state: {
         good: '已经一致',
-        at: '{time}',
+        asks: '有几件事等你决定',
         waiting: '有改动还没发出去',
         stopped: '停下来了',
         retry: '再试一次',
@@ -209,7 +209,7 @@ export default defineMessages({
       },
       state: {
         good: 'Up to date',
-        at: '{time}',
+        asks: 'Some things are for you to decide',
         waiting: 'Some changes have not been sent yet',
         stopped: 'Stopped',
         retry: 'Try again',

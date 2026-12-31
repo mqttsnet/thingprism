@@ -83,14 +83,16 @@ const notNow = () => work(api.stop(false))
 
 /* ---------------------------------------------------------------- running */
 
+const asks = computed(() => !!(sync.value?.questions?.length || sync.value?.conflicts?.length))
 const line = computed(() => {
   const s = sync.value
   if (!s) return ''
   if (s.reason) return reasonText(s.reason)
+  if (asks.value) return t('sync.state.asks')
   if (s.waiting) return t('sync.state.waiting')
-  return [t('sync.state.good'), s.synced_at ? sinceText(s.synced_at, now.value) : ''].filter(Boolean).join(' · ')
+  return [t('sync.state.good'), s.synced_at && sinceText(s.synced_at, now.value)].filter(Boolean).join(' · ')
 })
-const tone = computed(() => (state.value === 'stopped' ? 'error' : sync.value?.reason ? 'warn' : sync.value?.waiting ? 'busy' : 'ok'))
+const tone = computed(() => (state.value === 'stopped' ? 'error' : sync.value?.reason || asks.value ? 'warn' : sync.value?.waiting ? 'busy' : 'ok'))
 
 const inviting = ref(false)
 const asked = shallowRef<Asked | null>(null)

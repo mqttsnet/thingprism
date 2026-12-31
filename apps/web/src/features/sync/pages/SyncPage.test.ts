@@ -128,6 +128,7 @@ describe('the page of sync', () => {
     const asked = wrapper.find('[data-testid=sync-questions]')
     expect(asked.text()).toContain('在「书房电脑」上删掉了，这台还留着')
     expect(asked.text()).toContain('这台还登录着 · 有备注')
+    expect(wrapper.find('[data-testid=sync-state]').text()).not.toContain('已经一致')
     await asked.findAll('button')[0]!.trigger('click')
     await flushPromises()
     expect(answers.asked.find((a) => a.path.endsWith('/sync/answers'))?.body).toEqual({ ids: ['a1'], keep: true })
