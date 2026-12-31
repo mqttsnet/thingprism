@@ -142,6 +142,7 @@ impl Glide {
 
 /// How far a card has come on its way to a new place, of the time that takes: the curve of the page (`--sp`), so
 /// that the glass under a card moves with what is written on it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn eased(part: f64) -> f64 {
     const CURVE: [(f64, f64); 9] = [
         (0.0, 0.0),

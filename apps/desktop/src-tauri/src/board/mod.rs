@@ -37,7 +37,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::{lock, server, settings, window};
-use geometry::{by_the_icon, landing, screen_at, Place, Point, Rect, Screen};
+use geometry::{by_the_icon, landing, screen_at, Corner, Place, Point, Rect, Screen};
 use glide::{further, Glide, Track};
 use hover::{Hover, Sign, Wait};
 use system::{Heard, Surface};
@@ -373,11 +373,11 @@ fn arrange(app: &AppHandle, part: Part) {
             let Some(place) = place(&screens, &settings::get(app).board_places) else {
                 return;
             };
-            (place.on(&screens, seen.w, seen.h), (place.right, place.bottom))
+            (place.on(&screens, seen.w, seen.h), place.corner())
         }
         Part::Glance => {
             let body = by_the_icon(&screens, with(|state| state.icon), seen.w, seen.h);
-            (body, (false, false))
+            (body, Corner::default())
         }
     };
     let Some(body) = body else { return };
@@ -420,7 +420,7 @@ fn let_go(app: &AppHandle, frame: Rect, speed: Point) {
     };
     let rests = Rect::new(to.x, to.y, seen.w * screen.unit, seen.h * screen.unit);
     let place = Place::of(screen, rests);
-    let side = (place.right, place.bottom);
+    let side = place.corner();
     let kept = settings::change(app, |settings| settings.board_places.keep(&screens, place));
     if let Err(error) = kept {
         eprintln!("the place of the board is not kept: {error}");

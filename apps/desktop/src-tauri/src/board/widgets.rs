@@ -14,13 +14,55 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use super::told::{states, without_names, States};
-
 const FILE: &str = "board.json";
 const EXTENSION: &str = "PlugIns/ThingPrismWidgets.appex";
 const LIBRARY: &str = "Frameworks/libthingprism_widgets.dylib";
 /// For mere numbers, and for a file that says the same but is no longer young.
 const NOW_AND_THEN: Duration = Duration::from_secs(15 * 60);
+
+/// The names people gave, by the key they stand under in the facts (`features/board/content.ts`).
+const NAMES: [&str; 5] = ["name", "use", "next", "place", "proxy"];
+
+/// The facts without the names in them, for a computer nobody sits at.
+fn without_names(content: &Value) -> Value {
+    fn hide(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    if NAMES.contains(&key.as_str()) && value.is_string() {
+                        *value = Value::from("");
+                    } else {
+                        hide(value);
+                    }
+                }
+            }
+            Value::Array(all) => all.iter_mut().for_each(hide),
+            _ => {}
+        }
+    }
+    let mut content = content.clone();
+    hide(&mut content);
+    if let Some(fields) = content.as_object_mut() {
+        fields.insert("locked".to_owned(), Value::from(true));
+    }
+    content
+}
+
+/// Which account is how: when that changes, somebody who looks at a widget should see it soon.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct States(Vec<(String, String)>);
+
+fn states(content: &Value) -> States {
+    let text = |account: &Value, key: &str| account[key].as_str().unwrap_or_default().to_owned();
+    let mut all: Vec<_> = content["accounts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|account| (text(account, "id"), text(account, "state")))
+        .collect();
+    all.sort_unstable();
+    States(all)
+}
 
 /// Whether this build has them and this system shows them.
 pub fn available() -> bool {
@@ -258,5 +300,41 @@ mod tests {
         }
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn while_locked_the_numbers_stay_and_the_names_go() {
+        let content = json!({
+            "v": 1,
+            "accounts": [{ "id": "a1", "name": "公司", "vendor": "claude", "use": "手机端", "proxy": "东京",
+                           "quotas": [{ "label": "5 小时", "left": 81 }], "state": "ok" }],
+            "pools": [{ "id": "p", "name": "主力池", "next": "公司", "left": 40, "members": [{ "id": "a1", "left": 81 }] }],
+            "proxies": [{ "id": "x", "name": "东京", "country": "jp", "place": "Tokyo", "ms": 80 }],
+            "windows": [{ "id": "w", "name": "手机端", "account": "a1", "state": "busy" }],
+        });
+        let hidden = without_names(&content);
+        let text = hidden.to_string();
+        for name in ["公司", "手机端", "东京", "主力池", "Tokyo"] {
+            assert!(!text.contains(name), "{name}");
+        }
+        assert_eq!(hidden["locked"], true);
+        assert_eq!(hidden["accounts"][0]["quotas"][0]["left"], 81);
+        assert_eq!(hidden["accounts"][0]["vendor"], "claude");
+        assert_eq!(hidden["windows"][0]["state"], "busy");
+    }
+
+    #[test]
+    fn a_new_state_is_seen_and_another_order_is_not() {
+        let of = |all: Value| states(&json!({ "accounts": all }));
+        let before = of(json!([{ "id": "a", "state": "ok", "left": 1 }, { "id": "b", "state": "low" }]));
+        assert_eq!(
+            of(json!([{ "id": "b", "state": "low" }, { "id": "a", "state": "ok", "left": 2 }])),
+            before
+        );
+        assert_ne!(
+            of(json!([{ "id": "b", "state": "out" }, { "id": "a", "state": "ok" }])),
+            before
+        );
+        assert_eq!(states(&json!({ "accounts": 5 })), States::default());
     }
 }

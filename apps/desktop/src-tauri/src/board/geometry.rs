@@ -152,6 +152,13 @@ pub fn landing(screens: &[Screen], body: Rect, further: Point) -> Option<(&Scree
     Some((screen, at))
 }
 
+/// The corner of the screen a board hangs on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corner {
+    pub right: bool,
+    pub bottom: bool,
+}
+
 /// Where the board lies, as people think of it: on this screen, this far from that corner. So it stays in its
 /// corner when it gets larger, and when the screen gets another resolution.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -173,6 +180,13 @@ impl Place {
             bottom,
             x: GAP,
             y: GAP,
+        }
+    }
+
+    pub fn corner(&self) -> Corner {
+        Corner {
+            right: self.right,
+            bottom: self.bottom,
         }
     }
 

@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 use tauri::window::Monitor;
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
 
-use super::geometry::{screen_at, Point, Rect, Screen};
+#[cfg(windows)]
+use super::geometry::screen_at;
+use super::geometry::{Corner, Point, Rect, Screen};
 use super::told::{Look, Shape};
 use super::{Able, Part};
 
@@ -250,9 +252,9 @@ impl Surface {
     }
 
     /// The page is as large as the window here, so it does not matter on which corner it hangs.
-    pub fn hang(&self, _side: (bool, bool)) {}
+    pub fn hang(&self, _side: Corner) {}
 
-    pub fn lay(&self, _shape: &Shape, frame: Rect, _side: (bool, bool), _still: bool) {
+    pub fn lay(&self, _shape: &Shape, frame: Rect, _side: Corner, _still: bool) {
         self.moves.set(self.moves.get() + 1);
         if self.frame() != frame {
             let _ = self

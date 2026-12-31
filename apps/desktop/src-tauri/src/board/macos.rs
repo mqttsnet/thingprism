@@ -32,7 +32,7 @@ use objc2_quartz_core::{CACurrentMediaTime, CADisplayLink};
 use objc2_web_kit::{WKContentWorld, WKWebView};
 use tauri::{AppHandle, WebviewWindow};
 
-use super::geometry::{Point, Rect, Screen};
+use super::geometry::{Corner, Point, Rect, Screen};
 use super::glass::{is_dark, Glass};
 use super::told::{Look, Shape};
 use super::{widgets, Able, Part};
@@ -372,12 +372,15 @@ pub struct Surface {
     web: Retained<WKWebView>,
     part: Part,
     glass: RefCell<Glass>,
+    /// What was set last, so that new numbers alone set nothing: how it looks and whether it is dark, and how it lies.
+    looks: RefCell<Option<(Look, bool)>>,
+    lies: RefCell<Option<(Shape, Rect, Corner)>>,
     /// The shape the page gave itself, and the part of it the panel shows (`Shape::needed`).
     shape: Cell<NSSize>,
     part_shown: Cell<Rect>,
-    /// How large the web view is, and on which corner of it the page hangs its cards: right, bottom.
+    /// How large the web view is, and on which corner of it the page hangs its cards.
     room: Cell<NSSize>,
-    side: Cell<(bool, bool)>,
+    side: Cell<Corner>,
     /// The page is not looked at until it has drawn itself again.
     paints: Movement,
     window: Movement,
@@ -427,6 +430,8 @@ impl Surface {
             web,
             part,
             glass: RefCell::default(),
+            looks: RefCell::default(),
+            lies: RefCell::default(),
             shape: Cell::new(NSSize::ZERO),
             part_shown: Cell::default(),
             room: Cell::new(if part == Part::Board { ROOM } else { NSSize::ZERO }),
@@ -461,6 +466,10 @@ impl Surface {
 
     /// How it looks and whom it lets through.
     pub fn look(&self, look: &Look) {
+        let next = (look.clone(), is_dark(look));
+        if self.looks.borrow().as_ref() == Some(&next) {
+            return;
+        }
         let board = self.part == Part::Board;
         self.panel.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
@@ -484,7 +493,7 @@ impl Surface {
         }
         // SAFETY: two names AppKit has.
         let name = unsafe {
-            if is_dark(look) {
+            if next.1 {
                 NSAppearanceNameDarkAqua
             } else {
                 NSAppearanceNameAqua
@@ -492,14 +501,20 @@ impl Surface {
         };
         self.panel.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         self.glass.borrow_mut().look(look);
+        *self.looks.borrow_mut() = Some(next);
     }
 
     /// The page is this large and lies there; the glass goes where the cards are, as the page lets them go there.
     /// `still`: at once.
-    pub fn lay(self: &Rc<Self>, shape: &Shape, frame: Rect, side: (bool, bool), still: bool) {
+    pub fn lay(self: &Rc<Self>, shape: &Shape, frame: Rect, side: Corner, still: bool) {
         let Some(content) = self.panel.contentView() else {
             return;
         };
+        let next = (shape.clone(), frame, side);
+        if self.lies.borrow().as_ref() == Some(&next) && self.frame() == frame {
+            return;
+        }
+        *self.lies.borrow_mut() = Some(next);
         self.window.end();
         let (before, still) = (self.frame(), still || !self.is_shown());
         let shifted = Point {
@@ -545,7 +560,7 @@ impl Surface {
     }
 
     /// The window shows this part of the page, which lies there on the screen.
-    fn show_part(&self, shown: Rect, page: Point, side: (bool, bool)) {
+    fn show_part(&self, shown: Rect, page: Point, side: Corner) {
         self.part_shown.set(shown);
         let panel = Rect::new(page.x + shown.x, page.y + shown.y, shown.w, shown.h);
         let panel = turned_back(MainThreadMarker::from(&*self.panel), panel);
@@ -555,23 +570,23 @@ impl Surface {
         self.hang(side);
     }
 
-    /// The page hangs its cards on this corner of the web view (right, bottom), which may be larger than they need.
+    /// The page hangs its cards on this corner of the web view, which may be larger than they need.
     /// The window goes on showing the cards.
-    pub fn hang(&self, side: (bool, bool)) {
+    pub fn hang(&self, side: Corner) {
         let (shape, room) = (self.shape.get(), self.room.get());
         let next = NSSize::new(room.width.max(shape.width), room.height.max(shape.height));
         self.room.set(next);
         let spare = NSSize::new(next.width - shape.width, next.height - shape.height);
         let (left, above) = (
-            if side.0 { spare.width } else { 0.0 },
-            if side.1 { spare.height } else { 0.0 },
+            if side.right { spare.width } else { 0.0 },
+            if side.bottom { spare.height } else { 0.0 },
         );
         let shown = self.part_shown.get();
         let at = NSPoint::new(-shown.x - left, shown.bottom() + above - next.height);
         self.web.setFrame(NSRect::new(at, next));
         // Then what it drew last is not where the cards are now.
         let turned = side != self.side.replace(side) && spare != NSSize::ZERO;
-        let grown = (side.0 && next.width != room.width) || (side.1 && next.height != room.height);
+        let grown = (side.right && next.width != room.width) || (side.bottom && next.height != room.height);
         if self.is_shown() && (turned || grown) {
             self.look_away();
         }
