@@ -27,6 +27,7 @@ from .codec import Codec, StreamBroken
 from .conversation import Event, Finished, Request, Started, collect
 from .errors import UpstreamFailure, connection_failure
 from .forms import Part
+from .generate import FOLDER, GenerateCodec, bare, place
 from .messages import MessagesCodec
 from .reading_errors import is_about_model
 from .responses import ResponsesCodec
@@ -37,7 +38,7 @@ from .upstream import Upstream
 log = logging.getLogger("thingprism.gateway")
 
 CODECS: dict[Protocol, Codec] = {
-    codec.protocol: codec for codec in (ChatCodec(), ResponsesCodec(), MessagesCodec())
+    codec.protocol: codec for codec in (ChatCodec(), ResponsesCodec(), MessagesCodec(), GenerateCodec())
 }
 
 TIMEOUT = httpx2.Timeout(connect=15.0, read=600.0, write=60.0, pool=15.0)
@@ -107,7 +108,7 @@ class Answer:
 
 @dataclass(slots=True)
 class MediaAnswer:
-    """Whole response of an OpenAI-compatible non-chat endpoint (embeddings, images, audio)."""
+    """The whole answer of anything that is no conversation (embeddings, images, audio, a count)."""
 
     outcome: Outcome
     content: bytes = field(repr=False)
@@ -137,20 +138,7 @@ async def send_endpoint(
         parts = [replace(p, content=target.model.encode()) if p.name == "model" else p for p in body]
         files = [(p.name, (p.file_name, p.content, p.media_type)) for p in parts]
         built = client.build_request("POST", url, files=files, headers=req_headers, timeout=TIMEOUT)
-    try:
-        response = await client.send(built, stream=True, follow_redirects=False)
-    except Exception as exc:
-        raise connection_failure(exc) from None
-    try:
-        if response.status_code >= 300:
-            raise failure(target, response.status_code, response.headers, await _beginning(response))
-        raw = await _whole(response, LONGEST_ANSWER)
-        media_type = response.headers.get("content-type") or "application/json"
-    except (httpx2.HTTPError, OSError) as exc:
-        raise connection_failure(exc) from None
-    finally:
-        await response.aclose()
-
+    raw, media_type = await _in_one_piece(client, target, built)
     outcome = Outcome("chat", model=target.model, complete=True)
     for said in _said(raw, media_type.lower()):
         if isinstance(said.get("model"), str) and said["model"]:
@@ -160,6 +148,46 @@ async def send_endpoint(
             outcome.usage = dict(usage)
             outcome.tokens = _media_tokens(usage)
     return MediaAnswer(outcome=outcome, content=raw, media_type=media_type)
+
+
+async def count_tokens(client: httpx2.AsyncClient, target: Target, body: dict[str, Any]) -> MediaAnswer:
+    """How long a conversation is, as the vendor itself counts it. Only services that speak ``generate``
+    are asked: the others have no such question, or count something else."""
+    vendor = target.vendor
+    if "generate" not in vendor.addresses:
+        raise UpstreamFailure("model_not_found")
+    codec = CODECS["generate"]
+    sent = {name: value for name, value in codec.clean(body).items() if name not in ("model", "stream")}
+    for name in ("generateContentRequest", "generate_content_request"):
+        if isinstance(whole := sent.get(name), dict):  # it names the model once more
+            sent[name] = codec.clean(whole) | {"model": FOLDER + bare(target.model)}
+    built = client.build_request(
+        "POST",
+        vendor.address("generate", target.base_url) + place(target.model, "countTokens"),
+        json=sent,
+        headers=vendor.headers("generate", target.key, {}),
+        timeout=TIMEOUT,
+    )
+    raw, media_type = await _in_one_piece(client, target, built)
+    return MediaAnswer(Outcome("generate", model=target.model, complete=True), raw, media_type)
+
+
+async def _in_one_piece(
+    client: httpx2.AsyncClient, target: Target, request: httpx2.Request
+) -> tuple[bytes, str]:
+    try:
+        response = await client.send(request, stream=True, follow_redirects=False)
+    except Exception as exc:
+        raise connection_failure(exc) from None
+    try:
+        if response.status_code >= 300:
+            raise failure(target, response.status_code, response.headers, await _beginning(response))
+        raw = await _whole(response, LONGEST_ANSWER)
+    except (httpx2.HTTPError, OSError) as exc:
+        raise connection_failure(exc) from None
+    finally:
+        await response.aclose()
+    return raw, response.headers.get("content-type") or "application/json"
 
 
 def _said(raw: bytes, media_type: str) -> list[dict[str, Any]]:
@@ -226,13 +254,14 @@ async def send(
         outcome.dropped = request.dropped
         sent = there.write_request(request)
     sent = vendor.prepare(spoken, sent, request)
+    path, given_out = there.addressed(sent)
     passage = _Passage(target, there, CODECS[protocol], request, outcome)
 
     started = time.monotonic()
     built = client.build_request(
         "POST",
-        vendor.address(spoken, target.base_url) + there.path,
-        json=sent,
+        vendor.address(spoken, target.base_url) + path,
+        json=given_out,
         headers={"Accept": "text/event-stream" if sent.get("stream") else "application/json"}
         | vendor.headers(spoken, target.key, given),
         timeout=TIMEOUT,

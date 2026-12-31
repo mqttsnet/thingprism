@@ -51,7 +51,7 @@
 | | 工作 | 对话 | 网关 |
 |---|---|---|---|
 | 做什么 | 让 AI 在电脑上干活：写代码、做文档、处理文件 | 提问和聊天，和在官网上一样 | 把 AI 接给你的其他应用 |
-| 怎么用 | 打开厂商自己的命令行，Codex 也可以用桌面版 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议 |
+| 怎么用 | 打开厂商自己的命令行，Codex 也可以用桌面版 | 打开厂商自己的网站，每个账号一份独立空间 | 一个地址和一把密钥，兼容 OpenAI、Anthropic 和 Gemini 协议 |
 | 支持 | Codex、Claude Code、Kimi Code、Grok Build、OpenCode、GitHub Copilot、Antigravity（反重力） | ChatGPT、Claude、Gemini、Copilot、Grok、Perplexity、豆包、千问、Kimi、DeepSeek 等 | OpenAI、Claude、Google、Grok、DeepSeek、千问、Kimi、智谱、豆包、MiniMax、Mistral、OpenRouter、Ollama 和其他兼容接口的 API Key |
 
 登录始终在官方程序和官方网站里完成。ThingPrism 不在电脑之间复制登录信息（你可以把自己的登录搬到自己的另一台电脑），也不记录你聊了什么。
@@ -71,7 +71,7 @@ flowchart LR
     API["api<br/>账号、号池、代理"]
     WORKER["worker<br/>额度与任务"]
     RUNNER["runner<br/>启动官方工具"]
-    GW["网关<br/>OpenAI 与 Anthropic 协议"]
+    GW["网关<br/>OpenAI、Anthropic 与 Gemini 协议"]
   end
   DB[("SQLite / PostgreSQL")]
   WEB --> API
@@ -98,7 +98,7 @@ flowchart LR
 | **对话** | 打开厂商自己的网站，每个账号各自登录、互不影响；在桌面版里直接显示，或者用你的 Chrome、Edge 打开单独的窗口 |
 | **独立空间** | 每个账号有自己的目录、浏览器数据和设置。时区和语言跟着代理走，也可以自己改；检查一次就能看到网站会看到什么 |
 | **电脑** | 把自己的电脑连到服务器，使用上面的账号；换电脑时，把账号放进一个用密码锁住的文件带走 |
-| **网关** | 给其他应用一个地址和一把密钥，兼容 OpenAI 和 Anthropic 协议，能设备用顺序和每个应用的 token 上限。它用的是 API Key，不是订阅账号的登录 |
+| **网关** | 给其他应用一个地址和一把密钥，兼容 OpenAI、Anthropic 和 Gemini 协议，能设备用顺序和每个应用的 token 上限。它用的是 API Key，不是订阅账号的登录 |
 | **技能与 MCP** | Codex、Claude Code 等工具共用一份清单：在别处装的这里也能看到，每一项给谁用由你决定 |
 | **用量** | 按账号、项目和模型统计 token，输入、缓存、输出和思考分开计 |
 | **日志** | 一次操作一条记录：每一步、哪里失败、为什么，旁边就是解决按钮。密钥、密码和对话内容从不写入 |

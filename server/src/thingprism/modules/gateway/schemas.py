@@ -1,5 +1,5 @@
 """What the gateway's own API takes and gives. The requests of applications have the shapes of the
-three model protocols and are not described here."""
+model protocols and are not described here."""
 
 import uuid
 from datetime import datetime
@@ -19,7 +19,7 @@ class GatewaySettingsIn(BaseModel):
 
 
 class GatewayAddresses(BaseModel):
-    """Where applications reach it. ``/v1`` and ``/mcp`` come after it."""
+    """Where applications reach it. ``/v1``, ``/v1beta`` and ``/mcp`` come after it."""
 
     local: str
     lan: str | None

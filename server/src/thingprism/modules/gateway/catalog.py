@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
-from thingprism.integrations.llm import Model, UpstreamFailure
+from thingprism.integrations.llm import Model, Protocol, UpstreamFailure
+from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -56,6 +57,7 @@ class Offer:
     """``False``: the vendor gave no list, so it may know any model."""
     has_own_address: bool = False
     """A service at an address the user has typed in. What it knows is anybody's guess."""
+    speaks: tuple[Protocol, ...] = ()
 
     def model(self, name: str, *, talks: bool = True) -> str | None:
         """What the vendor calls it, or ``None`` when it does not have it. ``talks``: for a conversation."""
@@ -121,7 +123,9 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
         models = {e["name"]: e["id"] for e in entries if "for" not in e}
         others = {e["name"]: e["id"] for e in entries if "for" in e}
         own = row.base_url is not None
-        out.append(Offer(row.id, row.provider, row.name, models, others, bool(entries), own))
+        vendor = provider.gateway if (provider := registry.get(row.provider)) is not None else None
+        speaks = tuple(vendor.configured(row.options or {}).addresses) if vendor is not None else ()
+        out.append(Offer(row.id, row.provider, row.name, models, others, bool(entries), own, speaks))
     return out
 
 

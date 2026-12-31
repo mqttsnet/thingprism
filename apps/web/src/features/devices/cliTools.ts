@@ -26,7 +26,7 @@ export function accountProtocols(
   if (account.kind !== 'api') return []
   const speaks = typeof account.options?.speaks === 'string' ? account.options.speaks : ''
   if (speaks === 'auto') return [...ALL_PROTOCOLS]
-  if (speaks === 'chat' || speaks === 'messages' || speaks === 'responses') return [speaks]
+  if (speaks) return [speaks]
   return provider?.gateway_protocols ?? []
 }
 

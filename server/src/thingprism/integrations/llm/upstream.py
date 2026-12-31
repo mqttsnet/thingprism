@@ -15,10 +15,11 @@ from urllib.parse import urlsplit
 from thingprism.core.schemas import TokenCount
 
 from .conversation import EFFORTS, Effort, Request
-from .counting import chat_usage, messages_usage, responses_usage
+from .counting import chat_usage, generate_usage, messages_usage, responses_usage
 from .errors import UpstreamFailure
+from .generate import MODELS
 from .reading_errors import classify, error_words, retry_after
-from .shapes import Protocol, items, mapping, text
+from .shapes import Protocol, effort, items, mapping, text
 
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOKENS = 8192
@@ -45,7 +46,8 @@ class Upstream:
     have another one (``needs_base_url``)."""
 
     efforts: tuple[Effort, ...] = ()
-    """The levels of thinking its Chat Completions accept. Empty: it does not know the setting."""
+    """The levels of thinking its Chat Completions (and ``generate``) accept. Empty: it does not know the
+    setting."""
 
     keeps_reasoning: bool = False
     """Chat Completions only: it wants its own reasoning back with the history."""
@@ -77,6 +79,8 @@ class Upstream:
     def headers(self, protocol: Protocol, key: str, client: Mapping[str, str]) -> dict[str, str]:
         """``client``: the headers of the client's request (lower-case names). Only what is listed
         here goes out; a client's own credentials never do."""
+        if protocol == "generate":
+            return {"x-goog-api-key": key} if key else {}
         if protocol != "messages":
             return {"Authorization": f"Bearer {key}"} if key else {}
         version = client.get("anthropic-version") or ANTHROPIC_VERSION
@@ -97,6 +101,8 @@ class Upstream:
             return self.adapt_chat(body)
         if protocol == "messages":
             return {"max_tokens": MAX_TOKENS, **body}
+        if protocol == "generate":
+            return self.adapt_generate(body)
         return body
 
     def ask_for_usage(self, protocol: Protocol, body: dict[str, Any]) -> dict[str, Any]:
@@ -118,11 +124,26 @@ class Upstream:
                 call.pop("extra_content", None)
         return body
 
+    def adapt_generate(self, body: dict[str, Any]) -> dict[str, Any]:
+        """A service that does not know the setting for thinking, or not this level, refuses the request."""
+        config = body.get("generationConfig") or {}
+        if (thinking := config.get("thinkingConfig")) and self.efforts:
+            level = effort(thinking["thinkingLevel"].lower()) or "medium"
+            thinking["thinkingLevel"] = nearest(level, self.efforts).upper()
+        else:
+            config.pop("thinkingConfig", None)
+        return body
+
     # -------------------------------------------------------------- answers
 
     def read_usage(self, protocol: Protocol, usage: dict[str, Any]) -> TokenCount | None:
         """The vendor's usage object in our classes. ``None`` when its numbers are missing."""
-        read = {"chat": chat_usage, "responses": responses_usage, "messages": messages_usage}
+        read = {
+            "chat": chat_usage,
+            "responses": responses_usage,
+            "messages": messages_usage,
+            "generate": generate_usage,
+        }
         return read[protocol](usage)
 
     def failure(self, status: int | None, headers: Mapping[str, str], error: Any) -> UpstreamFailure:
@@ -136,6 +157,8 @@ class Upstream:
     def models_url(self, base_url: str | None) -> str:
         protocol = next(iter(self.addresses))
         address = self.address(protocol, base_url)
+        if protocol == "generate":
+            return f"{address}{MODELS}?pageSize=1000"
         return f"{address}/v1/models?limit=1000" if protocol == "messages" else f"{address}/models"
 
     def models_headers(self, key: str) -> dict[str, str]:
@@ -143,16 +166,24 @@ class Upstream:
 
     def read_models(self, data: Any) -> list[Model]:
         """The models a list names, without those that do not hold conversations."""
-        listed = items(data.get("data") if isinstance(data, dict) else data)
-        ids = sorted({id for item in listed if (id := text(item.get("id")))})
-        return [Model(id, self.name_of(id)) for id in ids if self.converses(id)]
+        return [Model(id, self.name_of(id)) for id, talks in self._listed(data) if talks]
 
     def read_others(self, data: Any) -> list[Model]:
         """The rest of the same list: nobody chooses them for a conversation, but the endpoints for speech,
         pictures and embeddings ask for them by name."""
-        listed = items(data.get("data") if isinstance(data, dict) else data)
-        ids = sorted({id for item in listed if (id := text(item.get("id")))})
-        return [Model(id, self.name_of(id), talks=False) for id in ids if not self.converses(id)]
+        return [Model(id, self.name_of(id), talks=False) for id, talks in self._listed(data) if not talks]
+
+    def _listed(self, data: Any) -> list[tuple[str, bool]]:
+        """Every model of a list, and whether it holds conversations. Google's kind of list has another
+        name for everything, and says of each model what it can be asked."""
+        found: dict[str, bool] = {}
+        listed = (data.get("data") or data.get("models")) if isinstance(data, dict) else data
+        for item in items(listed):
+            if id := text(item.get("id")) or text(item.get("name")):
+                asked = item.get("supportedGenerationMethods")
+                can = not isinstance(asked, list) or "generateContent" in asked
+                found[id] = can and self.converses(id)
+        return sorted(found.items())
 
     def name_of(self, id: str) -> str:
         return id
@@ -167,6 +198,8 @@ def with_version(base_url: str, protocol: Protocol) -> str:
     url = _pasted(base_url)
     if protocol == "messages":
         return url.removesuffix("/v1")
+    if protocol == "generate":
+        return url.removesuffix("/v1").removesuffix("/v1beta")
     return url if urlsplit(url).path.strip("/") else f"{url}/v1"
 
 
@@ -174,7 +207,7 @@ def _pasted(base_url: str) -> str:
     url = base_url.strip().rstrip("/")
     for ending in ("/chat/completions", "/responses", "/messages"):
         url = url.removesuffix(ending)
-    return url
+    return re.sub(r"/models/[^/]+:\w+$", "", url)
 
 
 def nearest(wanted: Effort, known: tuple[Effort, ...]) -> Effort:

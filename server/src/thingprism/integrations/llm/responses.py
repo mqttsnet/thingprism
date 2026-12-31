@@ -65,7 +65,9 @@ _INCOMPLETE: dict[Finish, str] = {"length": "max_output_tokens", "refusal": "con
 
 class ResponsesCodec:
     protocol: Protocol = "responses"
-    path = "/responses"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/responses", body
 
     # -------------------------------------------------------------- requests
 

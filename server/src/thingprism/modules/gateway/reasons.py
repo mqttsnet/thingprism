@@ -30,6 +30,7 @@ register_reasons(
         "gateway_model_unknown": "没有账号提供「{model}」这个模型",
         "gateway_model_off": "「{model}」在网关里已停用",
         "gateway_model_not_allowed": "这个应用不能使用「{model}」",
+        "gateway_cannot_count": "提供「{model}」的服务不会先数 token，ThingPrism 也不估算",
         "gateway_all_tried": "能用的账号都试过了，都没有成功",
         # What happened on the way.
         "gateway_account_failed": "{account} 没有回答",

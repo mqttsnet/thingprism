@@ -145,7 +145,7 @@ function nameModel(name = '') {
   <AsyncState :query="gateway" :what="t('nav.gateway')">
     <div v-if="gateway.data.value" class="tp-scroll">
       <div class="addresses">
-        <AddressCard icon="gate" :name="t('gateway.modelAddress')" :address="modelAddress(gateway.data.value)" :speaks="['OpenAI', 'Responses', 'Anthropic']" :off="!gateway.data.value.enabled" />
+        <AddressCard icon="gate" :name="t('gateway.modelAddress')" :address="modelAddress(gateway.data.value)" :speaks="['OpenAI', 'Anthropic', 'Gemini']" :off="!gateway.data.value.enabled" />
         <AddressCard icon="mcp" :name="t('gateway.mcpAddress')" :address="mcpAddress(gateway.data.value)" :speaks="['MCP']" :off="!gateway.data.value.enabled" />
       </div>
       <ScopePicker :gateway="gateway.data.value" :editable="manages" />
