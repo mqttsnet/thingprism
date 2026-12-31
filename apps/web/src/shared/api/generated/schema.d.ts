@@ -2123,7 +2123,8 @@ export interface paths {
         /**
          * Move Conversation
          * @description Go on with it on another computer. The conversation goes there, sealed so that the server cannot read
-         *     it; the code does not. The answer is the window that opens there.
+         *     it; the code does not. It may take minutes: ``move`` of the conversation says how far it is and, once it
+         *     is done, which window has opened there.
          */
         post: operations["moveConversation"];
         delete?: never;
@@ -5769,6 +5770,43 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * ConversationMoveOut
+         * @description One on its way to another computer. It goes on when nobody looks.
+         */
+        ConversationMoveOut: {
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instance Id */
+            instance_id: string | null;
+            reason: components["schemas"]["Reason"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "expect" | "pack" | "place" | "away";
+            /** Target Id */
+            target_id: string | null;
+            /** Target Name */
+            target_name: string;
+            /** Trace Id */
+            trace_id: string | null;
+        };
         /** ConversationOut */
         ConversationOut: {
             /** Account Id */
@@ -5785,6 +5823,7 @@ export interface components {
             id: string;
             /** Instance Id */
             instance_id: string | null;
+            move?: components["schemas"]["ConversationMoveOut"] | null;
             /** Project */
             project: string;
             /** Provider */
@@ -6256,7 +6295,7 @@ export interface components {
         };
         /**
          * GatewayAddresses
-         * @description Where applications reach it. ``/v1`` and ``/mcp`` come after it.
+         * @description Where applications reach it. ``/v1``, ``/v1beta`` and ``/mcp`` come after it.
          */
         GatewayAddresses: {
             /** Lan */
@@ -23869,12 +23908,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InstanceOut"];
+                    "application/json": components["schemas"]["ConversationMoveOut"];
                 };
             };
             /** @description Bad Request */

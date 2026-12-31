@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from thingprism.integrations.llm.shapes import PROTOCOLS, Protocol
+from thingprism.integrations.llm.shapes import Protocol
 from thingprism.integrations.llm.upstream import Upstream
 
 DEFAULT_ADDRESSES: dict[Protocol, str] = {
@@ -29,7 +29,7 @@ class ThingRoute(Upstream):
 
     def configured(self, options: Mapping[str, Any]) -> Upstream:
         speaks = options.get("speaks")
-        return ThingRoute(speaks) if speaks in PROTOCOLS else self
+        return ThingRoute(speaks) if speaks in DEFAULT_ADDRESSES else self
 
     def name_of(self, id: str) -> str:
         """Strip optional vendor prefix such as ``openai/gpt-5`` or ``anthropic/claude-opus-4-6``."""

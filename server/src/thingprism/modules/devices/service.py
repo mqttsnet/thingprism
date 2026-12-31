@@ -268,6 +268,8 @@ def _only_looks(kind: str, payload: dict[str, Any]) -> bool:
         return "check" not in payload  # with it an MCP server is started, to see whether it answers
     if kind == Kind.PAGE_ACT:
         return payload.get("action") == "close"
+    if kind == Kind.CONVERSATION_AWAY:
+        return "number" in payload  # with it only what we have put there is taken back
     return kind in LOOKS
 
 
@@ -581,12 +583,14 @@ def send(
     *,
     by: uuid.UUID | None = None,
     origin: tuple[uuid.UUID, uuid.UUID] | None = None,
+    trace_id: str | None = None,
 ) -> uuid.UUID:
     """Ask a computer to do something. The answer comes to the ``on_result`` functions of ``kind``.
 
     ``by``: the person it is done for, also when it is done later or by a rule of theirs. Everything that
     reaches a computer goes through here, so this is where the server's own computer is kept: what is not
-    in ``LOOKS`` and names nobody is refused there, whatever was checked or forgotten before."""
+    in ``LOOKS`` and names nobody is refused there, whatever was checked or forgotten before. ``trace_id``:
+    of the action it belongs to, when that is not the one going on right now."""
     row = session.get(Device, device_id)
     if row is None:
         raise NotFound("这台电脑不存在", code="device_gone")
@@ -597,7 +601,7 @@ def send(
         device_id=device_id,
         kind=str(kind),
         ref=ref,
-        trace_id=current_trace_id(),
+        trace_id=trace_id or current_trace_id(),
         expires_at=utcnow() + WAITS.get(str(kind), SHORT),
         origin_device_id=origin[0] if origin else None,
         origin_command_id=origin[1] if origin else None,
@@ -815,6 +819,13 @@ def last_states(session: Session, refs: Collection[str], kinds: Collection[str])
         .order_by(DeviceCommand.id)
     )
     return {ref: state for ref, state in session.execute(found) if ref is not None}
+
+
+def still_to_do(session: Session, device_id: uuid.UUID, kind: Kind, refs: Collection[str]) -> bool:
+    """Whether the computer has not yet answered a command of this kind about one of these."""
+    waits = DeviceCommand.device_id == device_id, DeviceCommand.state.in_(("queued", "sent"))
+    about = DeviceCommand.kind == str(kind), DeviceCommand.ref.in_(refs)
+    return session.scalar(select(DeviceCommand.id).where(*waits, *about).limit(1)) is not None
 
 
 def sweep(session: Session, now: datetime) -> int:

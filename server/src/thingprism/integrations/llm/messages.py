@@ -75,7 +75,9 @@ CACHE = {"type": "ephemeral"}
 
 class MessagesCodec:
     protocol: Protocol = "messages"
-    path = "/v1/messages"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/v1/messages", body
 
     # -------------------------------------------------------------- requests
 

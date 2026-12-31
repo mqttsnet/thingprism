@@ -167,11 +167,12 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 ## 网关
 
-`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求，不出现在给人选的模型列表和 `/v1/models` 里。
+`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{模型}:generateContent`（Google 的格式，也有流式、`countTokens` 和模型列表）、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求，不出现在给人选的模型列表和 `/v1/models` 里。
 
-- **协议转换**（`integrations/llm/`）：三种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。
+- **协议转换**（`integrations/llm/`）：四种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。Google 的格式里没有地方放别家的思考签名，它挂在下一个部分的 `thoughtSignature` 上带回来，换了厂商就去掉。`countTokens` 只问真的会数的服务，别家答「不会数」，不估算。
+- **地址里的密钥**：给 Gemini 写的程序可能把密钥放在 `?key=`。网关读完就从请求里去掉，请求日志本来也不写查询参数，回答带 `Referrer-Policy: no-referrer` 和 `no-store`。
 - **换下一个账号与跨模型回退**（`gateway/routing.py`、`serving.py`）：先按用户给模型排的顺序，再问号池。限流、余额不足或出错时先在同模型其他账号间切换，全部不可用时按配置的跨模型回退链依次尝试（仅在应用还没收到任何内容时）；请求记录写下走了谁、来源范围/IP（`local` / `lan` / `remote`）和原因，支持按状态/来源/模型筛选与 CSV 导出。
-- **谁能连**：默认只有这台电脑；「同一网络」另开一个只有 `/v1` 和 `/mcp` 的端口（端口号加一）；「通过服务器」需要 `THINGPRISM_PUBLIC_URL`。
+- **谁能连**：默认只有这台电脑；「同一网络」另开一个只有 `/v1`、`/v1beta` 和 `/mcp` 的端口（端口号加一）；「通过服务器」需要 `THINGPRISM_PUBLIC_URL`。
 - 只保存时间、来源、模型、走了谁和 Token 数，不保存对话内容。
 
 `/mcp` 是 MCP 服务（`modules/mcp`）：成员用访问令牌以自己的角色连接，应用用密钥连接且只能查看；工作区公开的 MCP 服务器也在这里提供。
@@ -187,10 +188,12 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 **没有 HTTPS 时**：不在自己网络里的地址直接拒绝。在自己的网络里不发送令牌，每条消息用从令牌派生的密钥封好（AES-GCM，`core/channel.py`、`devices/sealed_requests.py`）：旁听的人读不到内容，占用了服务器地址的另一台机器也不能给这台电脑下命令。回答只对它的那个请求有效；每次打招呼开始新的一轮，一轮里每个请求只算一次，录下来重发没有用。页面本身若用 HTTP 打开，上面的连接码仍然看得到，所以能用 HTTPS 时请用 HTTPS。
 
 版本不同的电脑会说明该更新哪一边；电脑的时间不准时会提示，它报告的时间换算成服务端的时间。
-- **把工具切到 API Key 或网关**（`providers/<id>/config_switch.py`）：改的是用户自己那份工具的设置，只写我们的条目，格式以厂商文档为准。原来的服务、模型和密钥记在 `backups/switched/`，还原时放回去。Key 只写在我们的条目里，不读也不写订阅账号的登录；Codex 不能设 `requires_openai_auth`，否则会把 ChatGPT 登录发给那家服务。网关的地址由那台电脑按它连接服务端的地址给出，每台电脑一个密钥。直接写 Key 需要 `accounts.manage`，其他成员走网关。
+- **把工具切到 API Key 或网关**（`providers/<id>/config_switch.py`）：改的是用户自己那份工具的设置，只写我们的条目，格式以厂商文档为准。原来的服务、模型和密钥记在 `backups/switched/`，还原时放回去。Key 只写在我们的条目里，不读也不写订阅账号的登录；Codex 不能设 `requires_openai_auth`，否则会把 ChatGPT 登录发给那家服务。Gemini CLI 选过的登录方式优先于 `.env`，所以一起换成 API Key，还原时换回来；终端里已经设了同名变量时它优先，这时不切换并说明原因。网关的地址由那台电脑按它连接服务端的地址给出，每台电脑一个密钥。直接写 Key 需要 `accounts.manage`，其他成员走网关。
 - **新的命令要换协议版本**：`Kind` 加了新值就把 `PROTOCOL` 加一。旧电脑收到不认识的命令会单独回答「请先更新」，不影响其他命令。
 
 **等电脑做事**：几秒内有回答的问题在请求里等（`devices.service.ask`），等的时候不占数据库连接和线程名额，一台不回答的电脑也占不完给别的电脑的位置。要几分钟的事不在请求里等，只开始它，再由页面跟着看：窗口、登录、搬登录，还有安装和升级官方工具（`devices/packages.py`，每个工具一行，写着正在做还是怎么结束的）。电脑重启或一直不回答时，以原因结束。
+
+**换台电脑接着做**（`instances/moving.py`、`runner/carrying.py`）也是这样：每次搬动一行 `conversation_moves`，每台电脑的回答引出下一步（看那边能不能放、打包、放好、原来的收起来），服务端重启不影响它。在哪一步中断都不会丢，也不会留下两份：放好之前原来的没有动过；不知道那边有没有放好时，请那台电脑把它收起来，等它联网也算；放好之后由原来的电脑收起自己的，它不在线就等它回来，那边先打开。收起来的文件改名为 `.moved`，不删除。
 
 ## 团队
 

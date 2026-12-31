@@ -2756,6 +2756,115 @@
         "title": "CommandResult",
         "type": "object"
       },
+      "ConversationMoveOut": {
+        "description": "One on its way to another computer. It goes on when nobody looks.",
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "expect",
+              "pack",
+              "place",
+              "away"
+            ],
+            "title": "Step",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "id",
+          "target_id",
+          "target_name",
+          "state",
+          "step",
+          "reason",
+          "instance_id",
+          "trace_id",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "ConversationMoveOut",
+        "type": "object"
+      },
       "ConversationOut": {
         "properties": {
           "account_id": {
@@ -2791,6 +2900,16 @@
               }
             ],
             "title": "Instance Id"
+          },
+          "move": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationMoveOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "project": {
             "title": "Project",
@@ -4197,7 +4316,7 @@
         "type": "object"
       },
       "GatewayAddresses": {
-        "description": "Where applications reach it. ``/v1`` and ``/mcp`` come after it.",
+        "description": "Where applications reach it. ``/v1``, ``/v1beta`` and ``/mcp`` come after it.",
         "properties": {
           "lan": {
             "anyOf": [
@@ -33164,7 +33283,7 @@
     },
     "/api/workspaces/{workspace_id}/conversations/{conversation_id}/move": {
       "post": {
-        "description": "Go on with it on another computer. The conversation goes there, sealed so that the server cannot read\nit; the code does not. The answer is the window that opens there.",
+        "description": "Go on with it on another computer. The conversation goes there, sealed so that the server cannot read\nit; the code does not. It may take minutes: ``move`` of the conversation says how far it is and, once it\nis done, which window has opened there.",
         "operationId": "moveConversation",
         "parameters": [
           {
@@ -33199,11 +33318,11 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InstanceOut"
+                  "$ref": "#/components/schemas/ConversationMoveOut"
                 }
               }
             },

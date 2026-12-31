@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
@@ -9,6 +10,7 @@ export type Instance = Schemas['InstanceOut']
 export type InstanceCreate = Schemas['InstanceCreate']
 export type InstanceUpdate = Schemas['InstanceUpdate']
 export type Conversation = Schemas['ConversationOut']
+export type ConversationMove = Schemas['ConversationMoveOut']
 
 const REFRESH_MS = 10_000
 /** While one is starting, stopping or switching. */
@@ -27,11 +29,13 @@ export function useInstances() {
   })
 }
 
-export function useConversations() {
+export function useConversations(enabled: MaybeRefOrGetter<boolean> = true) {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['conversations', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/conversations', { params: inWorkspace(workspaceId.value) })),
+    enabled: () => toValue(enabled),
+    refetchInterval: (q) => (q.state.data?.some((c) => c.move?.state === 'running') ? BUSY_MS : false),
   })
 }
 
@@ -87,16 +91,19 @@ export function useInstanceApi() {
           }),
         ),
       ),
-    /** Go on with it on another computer; the answer is the window that opens there. */
-    move: (conversationId: string, body: Schemas['MoveIn']) =>
-      after(
-        unwrap(
-          api.POST('/api/workspaces/{workspace_id}/conversations/{conversation_id}/move', {
-            params: inWorkspace(workspaceId.value, { conversation_id: conversationId }),
-            body,
-          }),
-        ),
-      ),
+    /** Go on with it on another computer. It is only begun: `move` of the conversation says how it goes. */
+    move: async (conversationId: string, body: Schemas['MoveIn']): Promise<ConversationMove> => {
+      const move = await unwrap(
+        api.POST('/api/workspaces/{workspace_id}/conversations/{conversation_id}/move', {
+          params: inWorkspace(workspaceId.value, { conversation_id: conversationId }),
+          body,
+        }),
+      )
+      const key = ['conversations', workspaceId.value]
+      client.setQueryData<Conversation[]>(key, (list) => list?.map((c) => (c.id === conversationId ? { ...c, move } : c)))
+      void client.invalidateQueries({ queryKey: key })
+      return move
+    },
     /** Take one off the list until it can no longer be taken back; answers how to put it back. */
     hide: (id: string) => {
       const before = client.getQueryData<Instance[]>(listKey())

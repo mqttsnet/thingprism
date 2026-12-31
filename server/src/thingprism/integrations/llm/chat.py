@@ -72,7 +72,9 @@ FREE_FORM = {
 
 class ChatCodec:
     protocol: Protocol = "chat"
-    path = "/chat/completions"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/chat/completions", body
 
     # -------------------------------------------------------------- requests
 

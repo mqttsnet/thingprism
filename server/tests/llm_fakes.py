@@ -193,6 +193,35 @@ def responses_stream(
     return _named(events)
 
 
+GENERATE_USAGE = {
+    "promptTokenCount": 100,
+    "cachedContentTokenCount": 40,
+    "candidatesTokenCount": 15,
+    "thoughtsTokenCount": 5,
+    "totalTokenCount": 120,
+}
+
+
+def generate_stream(
+    *parts: dict[str, Any],
+    finish: str = "STOP",
+    usage: dict[str, Any] | None = None,
+    model: str = "gemini-x",
+) -> list[Any]:
+    """One event for every half of a text and for every other part; the last one has nothing to say."""
+    head = {"responseId": "resp_g", "modelVersion": model}
+    pieces: list[dict[str, Any]] = []
+    for part in parts:
+        text = part.get("text")
+        pieces += [part | {"text": half} for half in _halves(text)] if text else [part]
+    events: list[Any] = [
+        head | {"candidates": [{"content": {"role": "model", "parts": [piece]}, "index": 0}]}
+        for piece in pieces
+    ]
+    end = {"content": {"role": "model", "parts": [{"text": ""}]}, "finishReason": finish, "index": 0}
+    return [*events, head | {"candidates": [end], "usageMetadata": usage or GENERATE_USAGE}]
+
+
 def _halves(text: str) -> list[str]:
     middle = len(text) // 2
     return [piece for piece in (text[:middle], text[middle:]) if piece]

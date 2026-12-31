@@ -12,6 +12,7 @@ Until the last step nothing has changed where it came from. Whatever goes wrong 
 
 import base64
 import io
+import logging
 import threading
 import uuid
 import zipfile
@@ -27,6 +28,7 @@ from .protocol import Command
 from .reasons import reason
 from .sealing import NotForUs, Offers, seal
 
+log = logging.getLogger("thingprism.runner")
 LARGEST = 256 * 1024 * 1024
 """All files of one conversation, before packing."""
 LARGEST_PACKED = 48 * 1024 * 1024
@@ -95,7 +97,7 @@ class Carrying:
             for home in self._homes(provider):
                 if carried.find(home, conversation):
                     self._nobody_has(conversation)
-                    carried.put_away(home, conversation)
+                    _put_away(carried, home, conversation)
         reply({"ok": True, "provider": provider.id, "conversation": conversation})
 
     # ------------------------------------------------------------ what both need
@@ -125,6 +127,16 @@ class Carrying:
     def _nobody_has(self, conversation: str) -> None:
         if self._supervisor.has_open(conversation):
             raise ToolFailed(reason("conversation_open"))
+
+
+def _put_away(carried: Carried, home: Path, conversation: str) -> None:
+    """What counts is whether the tool still finds it: a no makes the other computer put its own away."""
+    try:
+        carried.put_away(home, conversation)
+    except OSError:
+        if carried.find(home, conversation):
+            raise
+        log.exception("something of a conversation was not set aside, and the tool finds it no more")
 
 
 def _purpose(provider: Provider, conversation: str) -> str:

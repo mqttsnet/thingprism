@@ -46,6 +46,12 @@ export function curlSnippet(address: string, key: string, model?: string): strin
   return `curl -sS ${address}/chat/completions \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`
 }
 
+/** Whether nothing here answers to the names it insists on (`claude-*`), be it a model or an alias. */
+export function lacksAlias({ alias }: Pick<Client, 'alias'>, models: readonly { name: string }[]): boolean {
+  const stem = alias?.replace(/\*$/, '')
+  return !!stem && !models.some((m) => m.name.startsWith(stem))
+}
+
 /** 「Dify」, then 「Dify 2」: applications are told apart by their names. */
 export function freeName(name: string, apps: readonly Pick<GatewayApp, 'name'>[]): string {
   const taken = new Set(apps.map((a) => a.name))
