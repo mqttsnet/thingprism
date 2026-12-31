@@ -9,7 +9,7 @@ export type Gateway = Schemas['GatewayOut']
 export type GatewayApp = Schemas['GatewayAppOut']
 export type GatewayAppUpdate = Schemas['GatewayAppUpdate']
 export type GatewayModel = Schemas['GatewayModelOut']
-export type GatewayModelTestOut = Schemas['GatewayModelTestOut']
+export type GatewayTestOut = Schemas['GatewayTestOut']
 export type GatewayRequest = Schemas['GatewayRequestOut']
 export type GatewayRequestStats = Schemas['GatewayRequestStats']
 export type GatewayRequestStatusFilter = 'all' | 'ok' | 'error' | 'fallback'
@@ -37,11 +37,19 @@ export function useGatewayApps(everyMs = 15_000, enabled: MaybeRefOrGetter<boole
   })
 }
 
-export function useGatewayModels() {
+const WHICH = {
+  talk: (all: GatewayModel[]) => all.filter((m) => !m.makes),
+  other: (all: GatewayModel[]) => all.filter((m) => m.makes),
+  all: undefined,
+}
+
+/** Models that hold a conversation, unless somebody asks for the `other` ones (embeddings, pictures, speech). */
+export function useGatewayModels(which: keyof typeof WHICH = 'talk') {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['gateway-models', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/models', { params: inWorkspace(workspaceId.value) })),
+    select: WHICH[which],
   })
 }
 
@@ -129,9 +137,9 @@ export function useGatewayApi() {
   const app = (id: string) => ({ params: inWorkspace(workspaceId.value, { app_id: id }) })
   const named = (name: string) => ({ params: inWorkspace(workspaceId.value, { name }) })
 
-  async function after<T>(work: Promise<T>, key: string): Promise<T> {
+  async function after<T>(work: Promise<T>, ...keys: string[]): Promise<T> {
     const result = await work
-    void client.invalidateQueries({ queryKey: [key] })
+    for (const key of keys) void client.invalidateQueries({ queryKey: [key] })
     return result
   }
 
@@ -155,8 +163,9 @@ export function useGatewayApi() {
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/gateway/models/{name}', { ...named(name), body })), 'gateway-models'),
     refreshModels: () =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/refresh', here())), 'gateway-models'),
-    testModel: (body: Schemas['GatewayModelTestIn']) =>
-      unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/test', { ...here(), body })),
+    /** It tells what became of the account as well, and reads its list of models by the way. */
+    testModel: (body: Schemas['GatewayTestIn']) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/test', { ...here(), body })), 'gateway-models', 'accounts', 'pools'),
     addAlias: (body: Schemas['GatewayAliasIn']) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/aliases', { ...here(), body })), 'gateway-models'),
     removeAlias: (name: string) =>

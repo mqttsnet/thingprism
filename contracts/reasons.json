@@ -303,6 +303,36 @@
     "params": [],
     "text": "不能在这里重置自己的两步验证，请到「账户安全」里操作"
   },
+  "cc_switch_changed": {
+    "params": [],
+    "text": "它在 CC Switch 里已经改了或删了，请重新打开这个窗口再选"
+  },
+  "cc_switch_no_key": {
+    "params": [],
+    "text": "里面没有保存 API Key"
+  },
+  "cc_switch_only_there": {
+    "params": [
+      "name"
+    ],
+    "text": "这个地址只有「{name}」自己能连上"
+  },
+  "cc_switch_other_format": {
+    "params": [],
+    "text": "它的接口格式这里还不能用"
+  },
+  "cc_switch_other_tool": {
+    "params": [],
+    "text": "它是给这里还不认识的工具用的"
+  },
+  "cc_switch_ours": {
+    "params": [],
+    "text": "它就是 ThingPrism 自己的网关"
+  },
+  "cc_switch_sign_in": {
+    "params": [],
+    "text": "这是订阅账号的登录，不是 API Key，不能搬。请在「添加账号」里登录一次"
+  },
   "changed_meanwhile": {
     "params": [],
     "text": "刚好有人同时在改，这次没有改成，请再试一次"
@@ -1584,13 +1614,93 @@
     "params": [],
     "text": "在这个账号里重新填写，再导出一次"
   },
+  "hint/try_address_nothing": {
+    "params": [],
+    "text": "换成服务商文档里给程序用的地址，多数以 /v1 结尾"
+  },
+  "hint/try_address_page": {
+    "params": [],
+    "text": "换成服务商文档里给程序用的地址，多数以 /v1 结尾"
+  },
+  "hint/try_address_silent": {
+    "params": [],
+    "text": "看看地址和网络。要走代理的话，给这个账号选一个"
+  },
+  "hint/try_address_unknown": {
+    "params": [],
+    "text": "看看地址有没有写错"
+  },
+  "hint/try_busy": {
+    "params": [],
+    "text": "等一两分钟再测"
+  },
+  "hint/try_down": {
+    "params": [],
+    "text": "过一会儿再测。一直这样，就问问服务商"
+  },
+  "hint/try_key_refused": {
+    "params": [],
+    "text": "到服务商那里重新复制一个，再换上"
+  },
+  "hint/try_model_refused": {
+    "params": [],
+    "text": "换一个模型，或者到服务商那里打开它"
+  },
+  "hint/try_model_unknown": {
+    "params": [],
+    "text": "在上面换一个模型再测"
+  },
+  "hint/try_no_credit": {
+    "params": [],
+    "text": "到服务商那里充值，或者等额度恢复"
+  },
+  "hint/try_no_model": {
+    "params": [],
+    "text": "在上面写一个模型的名字再测"
+  },
+  "hint/try_no_tools": {
+    "params": [],
+    "text": "聊天可以接着用。写代码的工具要换一个模型"
+  },
+  "hint/try_not_accepted": {
+    "params": [],
+    "text": "换一个模型再测"
+  },
+  "hint/try_other_format": {
+    "params": [],
+    "text": "改过来就能用"
+  },
+  "hint/try_place_refused": {
+    "params": [],
+    "text": "给这个账号换一个地区的代理，或者问问服务商"
+  },
+  "hint/try_slow": {
+    "params": [],
+    "text": "过一会儿再测，或者换一个模型"
+  },
+  "hint/try_unreachable": {
+    "params": [],
+    "text": "看看网络。所在的地区连不上它的话，给这个账号选一个代理"
+  },
   "hint/unexpected_error": {
     "params": [],
     "text": "再试一次；还不行就在日志页导出，发给维护者"
   },
+  "hint/upstream_address_refused": {
+    "params": [],
+    "text": "问问管理员，这台服务器能不能访问内网"
+  },
   "hint/upstream_error": {
     "params": [],
     "text": "过一会儿再试"
+  },
+  "hint/upstream_no_room": {
+    "params": [],
+    "text": "等一两分钟再测"
+  },
+  "hint/upstream_proxy_down": {
+    "params": [],
+    "text": "换一个代理，或者看看它为什么连不上"
   },
   "hint/used_up": {
     "params": [],
@@ -2287,6 +2397,23 @@
       "accounts"
     ],
     "text": "{accounts}"
+  },
+  "note_group_near": {
+    "params": [
+      "name",
+      "percent"
+    ],
+    "text": "分组「{name}」这个月用了 {percent}% 的预算"
+  },
+  "note_group_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "分组「{name}」这个月的预算用完了"
+  },
+  "note_group_waits": {
+    "params": [],
+    "text": "组里的人要等到下个月 1 日，或者你提高预算"
   },
   "note_limit_near": {
     "params": [
@@ -3914,6 +4041,82 @@
     ],
     "text": "「{name}」保存的密钥打不开（服务密钥可能换过），请重新填写后再导出"
   },
+  "try_address_nothing": {
+    "params": [],
+    "text": "这个地址上没有模型服务"
+  },
+  "try_address_page": {
+    "params": [],
+    "text": "这个地址是网页，不是给程序用的"
+  },
+  "try_address_silent": {
+    "params": [],
+    "text": "这个地址没有回应"
+  },
+  "try_address_unknown": {
+    "params": [],
+    "text": "找不到这个地址"
+  },
+  "try_busy": {
+    "params": [],
+    "text": "服务商说请求太多了"
+  },
+  "try_down": {
+    "params": [],
+    "text": "服务商那边出错了"
+  },
+  "try_key_refused": {
+    "params": [],
+    "text": "服务商不认这个 Key"
+  },
+  "try_model_refused": {
+    "params": [
+      "model"
+    ],
+    "text": "这个 Key 不能用「{model}」"
+  },
+  "try_model_unknown": {
+    "params": [
+      "model"
+    ],
+    "text": "服务商没有叫「{model}」的模型"
+  },
+  "try_no_credit": {
+    "params": [],
+    "text": "余额或额度用完了"
+  },
+  "try_no_model": {
+    "params": [],
+    "text": "不知道它有哪些模型"
+  },
+  "try_no_tools": {
+    "params": [
+      "model"
+    ],
+    "text": "能聊天，但「{model}」不会用工具"
+  },
+  "try_not_accepted": {
+    "params": [],
+    "text": "服务商不接受这样的问题"
+  },
+  "try_other_format": {
+    "params": [
+      "right"
+    ],
+    "text": "接口协议选错了，它用的是 {right}"
+  },
+  "try_place_refused": {
+    "params": [],
+    "text": "服务商拒绝了，可能是这个地区不能用"
+  },
+  "try_slow": {
+    "params": [],
+    "text": "等了很久，没有等到回答"
+  },
+  "try_unreachable": {
+    "params": [],
+    "text": "连不上服务商"
+  },
   "unauthorized": {
     "params": [],
     "text": "请先登录"
@@ -4039,6 +4242,10 @@
   "vault_number_taken": {
     "params": [],
     "text": "这个编号已经有电脑在用"
+  },
+  "vault_number_too_high": {
+    "params": [],
+    "text": "这次更新的编号高得不合理，没有收下"
   },
   "vault_stranger": {
     "params": [],

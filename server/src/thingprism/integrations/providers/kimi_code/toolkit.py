@@ -7,6 +7,8 @@ from typing import Any
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 from thingprism.integrations.toolkit.servers import Server
 
+from .cc_switch import SERVICES
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class KimiEntry(EntryShape):
@@ -27,4 +29,5 @@ TOOLKIT = ToolFiles(
     skills=".kimi-code/skills",
     shared_skills=(".agents/skills",),
     rules=".kimi-code/AGENTS.md",
+    services=SERVICES,
 )

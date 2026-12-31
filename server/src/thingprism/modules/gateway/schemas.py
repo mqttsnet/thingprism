@@ -3,11 +3,12 @@ model protocols and are not described here."""
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from thingprism.core.schemas import Reason, TokenCount
+from thingprism.integrations.llm import Fix, Kind, Protocol
 
 GatewayScope = Literal["local", "lan", "server"]
 
@@ -107,6 +108,9 @@ class GatewayModelOut(BaseModel):
     """Which accounts answer it, the first one first."""
     fallbacks: list[str] = Field(default_factory=list)
     """Ordered fallback models tried when no account can answer this model."""
+    makes: Kind | None = None
+    """What it makes when it holds no conversation. Such a model is asked by its name at an endpoint of its
+    own, and is never offered for a conversation."""
 
 
 class GatewayModelUpdate(BaseModel):
@@ -117,23 +121,42 @@ class GatewayModelUpdate(BaseModel):
     """Fallback models in priority order. An empty list clears cross-model fallbacks."""
 
 
-class GatewayModelTestIn(BaseModel):
-    model: str = Field(min_length=1, max_length=200)
+class GatewayTestIn(BaseModel):
+    """An account, a model, or both."""
+
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+    """Empty: one of the account's own that is likely to cost little."""
     account_id: uuid.UUID | None = None
-    """Optional specific API key account to test; omit to test the gateway's active route."""
+    """Empty: whoever would answer for the model now."""
+
+    @model_validator(mode="after")
+    def _names_something(self) -> Self:
+        if self.model is None and self.account_id is None:
+            raise ValueError("name a model or an account")
+        return self
 
 
-class GatewayModelTestOut(BaseModel):
-    ok: bool
-    model: str
-    resolved_model: str
+class GatewayTestOut(BaseModel):
+    works: bool
+    """It answers. With a ``problem`` as well: not with tools, or not in the format it is set to."""
+    problem: Reason | None = None
+    """What is in the way. Empty: everything works."""
+    help: Reason | None = None
+    """What to do about it."""
+    fix: Fix | None = None
+    """What of the account can be changed for that."""
+    format: Protocol | None = None
+    """The format to choose instead."""
+    near: str | None = None
+    """A model with nearly the same name."""
+    said: str = ""
+    """The service's own words, without secrets."""
+    model: str = ""
     account_id: uuid.UUID | None = None
     account_name: str = ""
     provider: str = ""
-    latency_ms: int
-    status: int
-    error: Reason | None = None
-    detail: str = ""
+    latency_ms: int | None = None
+    """The first answer."""
 
 
 class GatewayCatalogRefreshOut(BaseModel):

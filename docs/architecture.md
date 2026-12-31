@@ -52,6 +52,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 - 服务端和前端用 PyInstaller 冻结成一个文件夹（sidecar），放在应用的资源里。壳在 `127.0.0.1` 启动它，先显示启动页，健康检查通过后打开服务地址；第一次运行直接进入，不用注册，也没有初始化令牌。
 - 端口第一次启动时挑一个空闲的（18736 起），记在 `desktop.json` 里，以后每次都用它：其他应用里填的网关地址不会变，页面在这台电脑上记住的设置也不会丢。被别的程序占用时才换一个。
 - 壳持有 sidecar 的标准输入（`--exit-on-stdin-close`）。壳退出、崩溃或被强杀时管道关闭，服务端自行退出，不会留下占着数据库的进程。
+- macOS 的系统小组件（`apps/desktop/widgets/`，macOS 14 起）是应用里的 WidgetKit 扩展。它不联网、不问服务端：页面算好的内容由壳写进数据目录的 `board.json`，扩展的沙箱只放行读这一个文件。
 - 页面只得到几项 Tauri 权限：发系统通知、设置图标上的数字、应用内更新的四个命令。没有 shell，没有文件访问。
 - 新窗口链接交给系统浏览器，`mailto:` 交给邮件应用，下载保存到「下载」文件夹并告诉页面存到了哪里。
 
@@ -103,6 +104,8 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 - **账号不跟着用户自己的服务走**：用户可能用 CC Switch 或手工把自己的 Codex、Claude Code 指向别家服务，账号目录里的设置因此不能直接链接过去，否则账号的登录会被发给那家服务。Codex 的 `config.toml` 总是一份去掉这类条目的副本（`providers/codex/settings.py`），Claude Code 的 `settings.json` 有这类条目时也是（`providers/claude/profile.py`）。每次启动前同步；窗口里改过的设置按条目写回用户的文件。
 - **额度**：由官方程序在那台电脑上报告，后台每 5 到 60 分钟读一次（可设置），记录读取时间；旧数字会标明。
 - **API Key** 在保存前先向厂商要一次模型列表。Key 只在填写它的那个地址使用；互联网上的地址必须是 HTTPS。
+- **从 CC Switch 接过 API Key**（`accounts/from_cc_switch.py`、`runner/kept_services.py`、`integrations/toolkit/cc_switch.py`）：只读自己电脑上的 `~/.cc-switch/cc-switch.db`，不改它，旁边也不留文件。先只列名称、地址和 Key 的结尾；哪些这里已经有，用一次性的随机数给每个 Key 算指纹来比，服务端认得出自己有的，学不到别的。选中的才传，封给服务端这一次用的公钥，所以命令、回答和日志里都没有明文。地址是哪家厂商自己的就加成那一家，否则是自定义服务；同一个 Key 给几个工具用的合成一个账号。每个工具在 CC Switch 里的样子写在它自己的目录（`providers/<id>/cc_switch.py`）。订阅账号的登录（OAuth 令牌、`auth.json` 里的 `tokens`、它托管的账号、填在 Key 位置的登录令牌）一律不搬，并说明原因。
+- **测试一个 Key**（`integrations/llm/trying.py`，账号、号池成员和网关的模型用同一个对话框）：先读不花钱的模型列表，再问模型一句话，让它用一次工具并接着说完。结果是一句人看得懂的话（地址、Key、余额、模型名、接口协议、不会用工具……）和能做的一件事；设的协议都听不懂时才试别的协议，听得懂的那个一按就能改。会用掉几百个 Token，所以只在有人点「测试」时才做，用量照记，也走账号自己的代理。
 - **两步验证密钥** 加密保存，只给出当前的 6 位验证码。
 
 ## 号池
@@ -167,7 +170,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 ## 网关
 
-`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{模型}:generateContent`（Google 的格式，也有流式、`countTokens` 和模型列表）、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求，不出现在给人选的模型列表和 `/v1/models` 里。
+`POST /v1/chat/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/models/{模型}:generateContent`（Google 的格式，也有流式、`countTokens` 和模型列表）、`/v1/embeddings`、`/v1/images/generations`、`/v1/audio/speech`、`/v1/audio/transcriptions` 和 `GET /v1/models`，由应用自己的密钥决定工作区、号池、可用模型、启停状态、RPM 限速、每日/每月 Token 上限和密钥到期日。向量、图片和语音用的模型按名字请求。聊天程序会把 `/v1/models` 里的全部拿去给人选，所以那里只有能对话的；其余照 OpenRouter 的做法另外列出：`/v1/models?output_modalities=embeddings`（或 `image`、`speech`、`transcription`、`all`），以及 `/v1/embeddings/models`、`/v1/images/models`、`/v1/audio/speech/models`、`/v1/audio/transcriptions/models`。模型是哪一种看厂商的列表怎么说，没说就看名字（`integrations/llm/upstream.py`）。
 
 - **协议转换**（`integrations/llm/`）：四种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。Google 的格式里没有地方放别家的思考签名，它挂在下一个部分的 `thoughtSignature` 上带回来，换了厂商就去掉。`countTokens` 只问真的会数的服务，别家答「不会数」，不估算。
 - **地址里的密钥**：给 Gemini 写的程序可能把密钥放在 `?key=`。网关读完就从请求里去掉，请求日志本来也不写查询参数，回答带 `Referrer-Policy: no-referrer` 和 `no-store`。
@@ -203,7 +206,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 - **API Key 属于工作区**，由管理员管理。
 - **共享与分组**（`modules/sharing`、`modules/team`）：API Key 的号池、代理、公司买的席位、技能和 MCP 既可以分给个人，也可以按部门分组分配并设分组月度预算；支持在内置角色之外创建细粒度自定义工作区角色。个人订阅不能共享。成员看得到分给他的代理的名称和国家，看不到地址和密码。收回后立即停用，绑定它的账号停下并说明原因，不会直连。
 - **席位**由拿到它的人登录和使用，名称、到期日和收回归团队。
-- **上限**（`usage/limits.py`）：每人每月的 Token 上限，到 80% 和用完时提醒；用完后停止或只提醒，由工作区决定。
+- **上限**（`usage/limits.py`）：每人每月的 Token 上限，到 80% 和用完时提醒本人和管理员；分组的预算到 80% 和用完时提醒管理团队的人，每月各一次，分组那一行也看得到。用完后停止或只提醒，由工作区决定。
 - **移出或离开**（`workspace.service.on_member_removed`）：在一个事务里收回密钥、号池、代理、席位、窗口和电脑，任何一处失败就整个不做；还要到厂商后台做的事列给管理员。
 
 ## 通知和待办

@@ -241,6 +241,8 @@ def write(session: Session, computer: SyncComputer, data: keeping.VaultWrite) ->
     values = {"number": data.number, "box": data.box, "size": size, "changed_at": utcnow()}
     if data.number <= data.after:
         raise _moved_on()
+    if data.after and data.number > data.after + keeping.JUMP:
+        raise Conflict.because(reason("vault_number_too_high"))
     if data.after == 0:
         try:
             with session.begin_nested():

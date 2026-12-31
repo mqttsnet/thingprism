@@ -498,7 +498,7 @@ def update_group(
                     raise Conflict("已经有同名的分组了", code="team_group_exists")
             row.name = cleaned
     if "monthly_tokens" in data.model_fields_set:
-        row.monthly_tokens = data.monthly_tokens
+        sharing.set_group_budget(row, data.monthly_tokens)
     if "member_ids" in data.model_fields_set and data.member_ids is not None:
         valid_ids = {m.user_id for m in workspace.list_members(session, ctx)}
         before = set(sharing.group_members(session, ctx.workspace_id).get(row.id, []))

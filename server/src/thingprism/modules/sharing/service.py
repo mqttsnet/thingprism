@@ -3,8 +3,10 @@ come after this one. Giving and taking away, with the checks that need to know t
 ``modules.team``."""
 
 import uuid
+from dataclasses import dataclass
+from typing import Any, cast
 
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, CursorResult, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from thingprism.core.errors import Conflict, NotFound
@@ -332,6 +334,45 @@ def group_budgets_for(
     return [
         (g.name, g.monthly_tokens, members_map.get(g.id, [])) for g in groups if g.monthly_tokens is not None
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class GroupBudget:
+    group_id: uuid.UUID
+    workspace_id: uuid.UUID
+    name: str
+    tokens: int
+    member_ids: list[uuid.UUID]
+
+
+def group_budgets(session: Session) -> list[GroupBudget]:
+    """Every group with a monthly budget, of all workspaces."""
+    groups = session.scalars(select(TeamGroup).where(TeamGroup.monthly_tokens.is_not(None))).all()
+    members = {place: group_members(session, place) for place in {group.workspace_id for group in groups}}
+    return [
+        GroupBudget(g.id, g.workspace_id, g.name, g.monthly_tokens, members[g.workspace_id].get(g.id, []))
+        for g in groups
+        if g.monthly_tokens is not None
+    ]
+
+
+def budget_told(session: Session, budget: GroupBudget, month: str, percent: int) -> bool:
+    """Remember that somebody is told that this much is used. ``False``: they were already, or the budget
+    is another one by now."""
+    news = or_(TeamGroup.told_month.is_distinct_from(month), TeamGroup.told_percent < percent)
+    done = session.execute(
+        update(TeamGroup)
+        .where(TeamGroup.id == budget.group_id, TeamGroup.monthly_tokens == budget.tokens, news)
+        .values(told_month=month, told_percent=percent)
+        .execution_options(synchronize_session=False)
+    )
+    return cast("CursorResult[Any]", done).rowcount == 1
+
+
+def set_group_budget(row: TeamGroup, tokens: int | None) -> None:
+    if row.monthly_tokens != tokens:
+        row.monthly_tokens = tokens
+        row.told_month, row.told_percent = None, 0  # another budget is told about anew
 
 
 def seat_of(

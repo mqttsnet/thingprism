@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 
+import { useWorkspace } from '@/app/useWorkspace'
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
 import { useLaunch } from '@/features/instances/useLaunch'
@@ -10,6 +11,7 @@ import Halo from '@/shared/ui/Halo.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
+import { useKeyTest } from '../../keyTest'
 import { useAccountActions } from '../../useAccountActions'
 import { useSignInFlow } from '../../signInFlow'
 import { whereOf } from '../../signInForm'
@@ -29,6 +31,8 @@ const SignInWindow = defineAsyncComponent(() => import('@/features/chat/componen
 /** Adding an account and signing in again. Mounted once in the frame (../../shell.ts). */
 const flow = useSignInFlow()
 const accountActions = useAccountActions()
+const keyTest = useKeyTest()
+const { allowed } = useWorkspace()
 const { launchAccount } = useLaunch()
 const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, ready, choice, run, method, ...go } = useSignInSteps()
 
@@ -77,6 +81,13 @@ const action = computed(() => {
 })
 const result = computed(() => [account.value?.name, vendorText.value].filter(Boolean).join(' · '))
 const canOpenWork = computed(() => !!account.value && account.value.kind === 'tool' && account.value.status !== 'paused')
+/** Adding a key only reads its list of models. */
+function testKey() {
+  if (!account.value) return
+  const { id, name } = account.value
+  open.value = false
+  keyTest.open({ kind: 'account', accountId: id, name })
+}
 async function openNow() {
   if (!account.value) return
   const target = account.value
@@ -115,6 +126,7 @@ async function openNow() {
       <FailedStep v-else-if="step === 'failed'" :sign-in="signIn" :provider="provider" :device-id="deviceId" @again="run.stop()" @link="go.byLink" />
       <Halo v-else icon="check" state="good" :title="t(renewing ? 'signIn.restored' : 'signIn.done')" :description="result">
         <p v-if="signIn.message" class="tp-sub tp-warn">{{ reasonText(signIn.message) }}</p>
+        <UiButton v-if="account?.kind === 'api' && allowed('gateway.manage')" kind="link" icon="radar" @click="testKey">{{ t('accounts.test.now') }}</UiButton>
       </Halo>
     </template>
 
@@ -170,8 +182,9 @@ async function openNow() {
 }
 
 .done-row {
-  display: flex;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 8px;
-  width: 100%;
 }
 </style>
