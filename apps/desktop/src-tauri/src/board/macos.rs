@@ -22,14 +22,15 @@ use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBackingStoreType, NSBezierPath,
     NSColor, NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSGlassEffectView, NSImage,
-    NSImageResizingMode, NSNormalWindowLevel, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSTrackingArea,
+    NSImageResizingMode, NSNormalWindowLevel, NSPanel, NSPopUpMenuWindowLevel, NSScreen, NSTrackingArea,
     NSTrackingAreaOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
     NSVisualEffectView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowOrderingMode,
     NSWindowStyleMask, NSWorkspace,
 };
 use objc2_foundation::{
     ns_string, NSDistributedNotificationCenter, NSEdgeInsets, NSNotification, NSNotificationCenter, NSNumber,
-    NSOperationQueue, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer, NSUserDefaults,
+    NSOperationQueue, NSPoint, NSProcessInfo, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
+    NSUserDefaults,
 };
 use objc2_quartz_core::{kCACornerCurveContinuous, CACurrentMediaTime, CADisplayLink};
 use objc2_web_kit::WKWebView;
@@ -43,6 +44,9 @@ use super::{widgets, Able, Part};
 /// As large as what it lies in.
 const FILLS: NSAutoresizingMaskOptions =
     NSAutoresizingMaskOptions::ViewWidthSizable.union(NSAutoresizingMaskOptions::ViewHeightSizable);
+
+/// What glass draws around itself: a fine edge and a little shadow.
+const EDGE: f64 = 6.0;
 
 /// How long a card takes to its new place, as in the page.
 const CARD_MOVES: f64 = 0.42;
@@ -187,8 +191,12 @@ type Hears = Box<dyn Fn(Heard)>;
 struct PanelIvars {
     /// The glance takes the keyboard while it is kept open; the board never does.
     keys: Cell<bool>,
+    /// The truth is asked for: whether it has the keyboard.
+    asked: Cell<bool>,
     /// Where a drag begins: the system wants the press that started it.
     pressed: RefCell<Option<Retained<NSEvent>>>,
+    /// The page knows that the button was let go since.
+    released: Cell<bool>,
     hears: OnceCell<Hears>,
 }
 
@@ -206,9 +214,23 @@ define_class!(
             self.ivars().keys.get()
         }
 
+        /// Who asks is WebKit: a page follows the pointer only while its window has the keyboard, or says so. The
+        /// keyboard goes where the application says (`NSApplication.keyWindow`), and that is not this one.
+        #[unsafe(method(isKeyWindow))]
+        fn is_key(&self) -> bool {
+            // SAFETY: the method of the class above.
+            !self.ivars().asked.get() || unsafe { msg_send![super(self), isKeyWindow] }
+        }
+
         #[unsafe(method(canBecomeMainWindow))]
         fn can_become_main(&self) -> bool {
             false
+        }
+
+        /// It is put where it belongs, and what is under the menu bar then is the clear margin around the cards.
+        #[unsafe(method(constrainFrameRect:toScreen:))]
+        fn constrain(&self, frame: NSRect, _screen: Option<&NSScreen>) -> NSRect {
+            frame
         }
 
         #[unsafe(method(sendEvent:))]
@@ -217,7 +239,11 @@ define_class!(
                 // The menu of a web page (Reload, Inspect) has no place here.
                 NSEventType::RightMouseDown | NSEventType::RightMouseUp => return,
                 NSEventType::LeftMouseDown if event.modifierFlags().contains(NSEventModifierFlags::Control) => return,
-                NSEventType::LeftMouseDown => *self.ivars().pressed.borrow_mut() = Some(event.retain()),
+                NSEventType::LeftMouseDown => {
+                    *self.ivars().pressed.borrow_mut() = Some(event.retain());
+                    self.ivars().released.set(false);
+                }
+                NSEventType::LeftMouseUp => self.ivars().released.set(true),
                 _ => {}
             }
             // SAFETY: the method of the class above, with what it was called with.
@@ -252,7 +278,9 @@ impl Panel {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
             keys: Cell::new(false),
+            asked: Cell::new(false),
             pressed: RefCell::default(),
+            released: Cell::new(true),
             hears: OnceCell::new(),
         });
         // SAFETY: the initialiser of NSWindow, on the main thread.
@@ -322,7 +350,11 @@ fn with_every_picture(panel: &NSWindow, draws: impl FnMut(f64) -> bool + 'static
     unsafe {
         let run_loop = NSRunLoop::mainRunLoop();
         if objc2::available!(macos = 14.0) {
-            let link = panel.displayLinkWithTarget_selector(&pictures, sel!(picture:));
+            // The clock of the screen and not of the window: that one stands still while the window is covered.
+            let Some(screen) = panel.screen().or_else(|| NSScreen::mainScreen(mtm)) else {
+                return;
+            };
+            let link = screen.displayLinkWithTarget_selector(&pictures, sel!(picture:));
             link.addToRunLoop_forMode(&run_loop, NSRunLoopCommonModes);
         } else {
             let timer = NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
@@ -346,6 +378,9 @@ pub struct Surface {
     part: Part,
     glass: Rc<RefCell<HashMap<String, Glass>>>,
     look: RefCell<Look>,
+    /// How large the page is, and the part of it the panel shows (`Shape::needed`).
+    page: Cell<NSSize>,
+    part_shown: Cell<Rect>,
     window: Movement,
     cards: Movement,
     fade: Movement,
@@ -370,23 +405,25 @@ impl Movement {
     }
 }
 
-/// The glass under one card: where it was, where it goes, in CSS pixels.
+/// The glass under one card: where it was, where it goes and where it is, in CSS pixels of the page.
 struct Glass {
     view: Retained<NSView>,
     /// Lies on the glass and lets it through more or less.
     veil: Retained<NSView>,
     from: Rect,
     to: Rect,
+    now: Cell<Rect>,
 }
 
 impl Glass {
-    /// So far on its way, in a window of this height.
-    fn put(&self, part: f64, height: f64) {
+    /// So far on its way, in a window that shows this part of the page.
+    fn put(&self, part: f64, shown: Rect) {
         let between = |from: f64, to: f64| from + (to - from) * part;
         let (w, h) = (between(self.from.w, self.to.w), between(self.from.h, self.to.h));
         let (x, y) = (between(self.from.x, self.to.x), between(self.from.y, self.to.y));
-        self.view
-            .setFrame(NSRect::new(NSPoint::new(x, height - y - h), NSSize::new(w, h)));
+        self.now.set(Rect::new(x, y, w, h));
+        let at = NSPoint::new(x - shown.x, shown.bottom() - y - h);
+        self.view.setFrame(NSRect::new(at, NSSize::new(w, h)));
     }
 }
 
@@ -414,6 +451,8 @@ impl Surface {
             part,
             glass: Rc::default(),
             look: RefCell::default(),
+            page: Cell::new(NSSize::ZERO),
+            part_shown: Cell::default(),
             window: Movement::default(),
             cards: Movement::default(),
             fade: Movement::default(),
@@ -430,9 +469,15 @@ impl Surface {
         self.panel.isVisible()
     }
 
-    /// The window, from the upper left corner of the first screen.
+    /// Where the page lies, from the upper left corner of the first screen, with what is not shown of it.
     pub fn frame(&self) -> Rect {
-        turned(MainThreadMarker::from(&*self.panel), self.panel.frame())
+        let panel = turned(MainThreadMarker::from(&*self.panel), self.panel.frame());
+        self.page_of(Point { x: panel.x, y: panel.y })
+    }
+
+    fn page_of(&self, panel: Point) -> Rect {
+        let (shown, page) = (self.part_shown.get(), self.page.get());
+        Rect::new(panel.x - shown.x, panel.y - shown.y, page.width, page.height)
     }
 
     /// How it looks and whom it lets through.
@@ -474,14 +519,22 @@ impl Surface {
         *self.look.borrow_mut() = look.clone();
     }
 
-    /// The window is this large and lies there; the glass goes where the cards are, as the page lets them go
-    /// there. `still`: at once.
+    /// The page is this large and lies there; the glass goes where the cards are, as the page lets them go there.
+    /// `still`: at once.
     pub fn lay(&self, shape: &Shape, frame: Rect, still: bool) {
         let mtm = MainThreadMarker::from(&*self.panel);
         self.window.end();
-        let frame = turned_back(mtm, frame);
-        if self.panel.frame() != frame {
-            self.panel.setFrame_display(frame, true);
+        let shown = shape.needed(EDGE);
+        self.part_shown.set(shown);
+        self.page.set(NSSize::new(shape.w, shape.h));
+        let panel = Rect::new(frame.x + shown.x, frame.y + shown.y, shown.w, shown.h);
+        let panel = turned_back(mtm, panel);
+        if self.panel.frame() != panel {
+            self.panel.setFrame_display(panel, true);
+        }
+        let page = NSRect::new(NSPoint::new(-shown.x, shown.bottom() - shape.h), self.page.get());
+        if self.web.frame() != page {
+            self.web.setFrame(page);
         }
         let Some(content) = self.panel.contentView() else {
             return;
@@ -500,9 +553,7 @@ impl Surface {
             let to = card.rect();
             if let Some(known) = glass.get_mut(&card.id) {
                 if known.to != to {
-                    let now = known.view.frame();
-                    let y = shape.h - now.origin.y - now.size.height;
-                    known.from = Rect::new(now.origin.x, y, now.size.width, now.size.height);
+                    known.from = known.now.get();
                     known.to = to;
                     moves = true;
                 }
@@ -520,20 +571,21 @@ impl Surface {
                     veil,
                     from: to,
                     to,
+                    now: Cell::new(to),
                 },
             );
         }
         let begins = if moves && !still && self.is_shown() { 0.0 } else { 1.0 };
         for glass in glass.values() {
-            glass.put(begins, shape.h);
+            glass.put(begins, shown);
         }
         drop(glass);
         if begins < 1.0 {
-            let (glass, height) = (self.glass.clone(), shape.h);
+            let glass = self.glass.clone();
             self.cards.begin(&self.panel, move |seconds| {
                 let part = seconds / CARD_MOVES;
                 for glass in glass.borrow().values() {
-                    glass.put(eased(part), height);
+                    glass.put(eased(part), shown);
                 }
                 part < 1.0
             });
@@ -542,11 +594,12 @@ impl Surface {
         }
     }
 
+    /// Moves the page there, and so the window.
     pub fn move_to(&self, at: Point) {
         let mtm = MainThreadMarker::from(&*self.panel);
-        let size = self.panel.frame().size;
-        let frame = turned_back(mtm, Rect::new(at.x, at.y, size.width, size.height));
-        self.panel.setFrameOrigin(frame.origin);
+        let shown = self.part_shown.get();
+        let panel = Rect::new(at.x + shown.x, at.y + shown.y, shown.w, shown.h);
+        self.panel.setFrameOrigin(turned_back(mtm, panel).origin);
     }
 
     /// Shows it without bringing the app to the front.
@@ -581,7 +634,9 @@ impl Surface {
     /// app does not come to the front by that, as with the menus of the menu bar.
     pub fn keys(&self, takes: bool) {
         if self.panel.ivars().keys.replace(takes) != takes && takes {
+            self.panel.ivars().asked.set(true);
             self.panel.makeKeyWindow();
+            self.panel.ivars().asked.set(false);
             self.panel.makeFirstResponder(Some(&self.web));
         }
     }
@@ -595,15 +650,40 @@ impl Surface {
         }
     }
 
-    /// Where the window is with the pointer there. The app hears of a movement only after it was seen, so this is
+    /// Where the page is with the pointer there. The app hears of a movement only after it was seen, so this is
     /// worked out from where the window was taken hold of.
     pub fn follow(&self, pointer: Point) -> Rect {
-        let frame = self.frame();
         let Some(pressed) = self.panel.ivars().pressed.borrow().clone() else {
-            return frame;
+            return self.frame();
         };
         let grip = pressed.locationInWindow();
-        Rect::new(pointer.x - grip.x, pointer.y - (frame.h - grip.y), frame.w, frame.h)
+        self.page_of(Point {
+            x: pointer.x - grip.x,
+            y: pointer.y - (self.part_shown.get().h - grip.y),
+        })
+    }
+
+    /// The button was let go. The system keeps that to itself after a drag, and to the page it would stay down: the
+    /// next press would be none.
+    pub fn release(&self) {
+        if self.panel.ivars().released.replace(true) {
+            return;
+        }
+        let at = self.panel.convertPointFromScreen(NSEvent::mouseLocation());
+        let up = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            NSEventType::LeftMouseUp,
+            at,
+            NSEventModifierFlags::empty(),
+            NSProcessInfo::processInfo().systemUptime(),
+            self.panel.windowNumber(),
+            None,
+            0,
+            1,
+            0.0,
+        );
+        if let Some(up) = up {
+            self.web.mouseUp(&up);
+        }
     }
 
     /// Calls `draws` with the seconds since now for every picture, until it says false or something else moves
@@ -641,14 +721,23 @@ fn take_page(host: &WebviewWindow, panel: &Retained<Panel>) -> Result<Retained<W
     web.setAutoresizingMask(FILLS);
     web.setFrame(content.bounds());
     content.addSubview(&web);
-    // WebKit follows the pointer only in the window that has the keyboard, which these hardly ever have.
-    follow_pointer(&web, &web);
     follow_pointer(&content, panel);
+    // WebKit follows the pointer everywhere only for somebody whose scroll bars are always there, and else in the
+    // window with the keyboard. Whoever hears of it for WebKit is told here too.
+    let hears = web
+        .trackingAreas()
+        .iter()
+        .find(|area| area.options().contains(NSTrackingAreaOptions::MouseMoved))
+        .and_then(|area| area.owner());
+    match hears {
+        Some(hears) => follow_pointer(&web, &hears),
+        None => follow_pointer(&web, &web),
+    }
     Ok(web)
 }
 
-fn follow_pointer(view: &NSView, tells: &NSResponder) {
-    // SAFETY: the owner has the methods for the pointer: it is a responder.
+fn follow_pointer(view: &NSView, tells: &AnyObject) {
+    // SAFETY: the owner has the methods for the pointer: it is a responder, or WebKit gave it for that.
     let area = unsafe {
         NSTrackingArea::initWithRect_options_owner_userInfo(
             NSTrackingArea::alloc(),

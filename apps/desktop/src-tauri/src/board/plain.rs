@@ -305,6 +305,9 @@ impl Surface {
         Rect::new(at.x, at.y, frame.w, frame.h)
     }
 
+    /// The page hears of that by itself: the pointer never leaves the window.
+    pub fn release(&self) {}
+
     /// Calls `draws` with the seconds since now for every picture, until it says false or something else moves
     /// the window.
     pub fn animate(&self, draws: impl FnMut(f64) -> bool + 'static) {

@@ -21,7 +21,8 @@ struct Shown {
 }
 
 thread_local! {
-    static SHOWN: RefCell<Shown> = RefCell::default();
+    /// At first as `tray` makes it.
+    static SHOWN: RefCell<Shown> = RefCell::new(Shown::new(None, false));
 }
 
 impl Shown {

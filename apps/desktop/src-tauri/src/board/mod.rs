@@ -47,6 +47,10 @@ pub use geometry::Places;
 const PAGE: &str = "/board.html";
 /// What is not shown is given back after this time, with the memory it takes.
 const UNUSED: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(5 * 60)];
+/// However it was thrown.
+const RESTS_WITHIN: Duration = Duration::from_secs(2);
+/// How much shows through the glance.
+const GLANCE_CLEAR: f64 = 32.0;
 /// The main page is loaded again: so long it has to say what is on the board.
 const PAGE_IS_BACK: Duration = Duration::from_secs(10);
 /// A click on the icon takes the keyboard from the glance first: what was open a moment ago is not opened again.
@@ -114,6 +118,9 @@ struct State {
     off: bool,
     held: bool,
     glides: bool,
+    /// Counts how often it was let go.
+    throws: u64,
+    screens: Vec<Screen>,
     slots: [Slot; 2],
     hover: Hover,
     icon: Rect,
@@ -139,7 +146,16 @@ fn surface(part: Part) -> Option<Rc<Surface>> {
 pub fn setup(app: &AppHandle) {
     if system::able(app).board {
         let own = app.clone();
-        system::watch(app, move || again(&own));
+        system::watch(app, move || {
+            let screens = system::screens(&own);
+            with(|state| {
+                if state.screens != screens {
+                    // Whatever moved, moved on a screen that is no longer like that.
+                    (state.held, state.glides, state.screens) = (false, false, screens);
+                }
+            });
+            again(&own);
+        });
     }
 }
 
@@ -205,7 +221,12 @@ fn appear(app: &AppHandle, part: Part) {
         return;
     };
     with(|state| state.slots[part as usize].used += 1);
-    surface.look(&with(|state| state.filled.look.clone()));
+    let mut look = with(|state| state.filled.look.clone());
+    if part == Part::Glance {
+        // How clear the board is, is a matter of taste; the glance is there to be read, over whatever is open.
+        look.clear = GLANCE_CLEAR;
+    }
+    surface.look(&look);
     tell(app, part);
     arrange(app, part);
 }
@@ -393,28 +414,33 @@ fn let_go(app: &AppHandle, frame: Rect, speed: Point) {
     if let Err(error) = kept {
         eprintln!("the place of the board is not kept: {error}");
     }
-    with(|state| (state.held, state.glides) = (false, true));
+    let number = with(|state| {
+        (state.held, state.glides) = (false, true);
+        state.throws += 1;
+        state.throws
+    });
+    surface.release();
     tell(app, Part::Board);
-    let rested = {
-        let app = app.clone();
-        move || {
-            with(|state| state.glides = false);
-            arrange(&app, Part::Board);
+    let rested = move |app: &AppHandle| {
+        if with(|state| state.throws == number && std::mem::take(&mut state.glides)) {
+            arrange(app, Part::Board);
         }
     };
     if is_still() {
-        rested();
+        rested(app);
         return;
     }
+    // A screen that is asleep shows no pictures, and the board would never come to rest.
+    after(app, RESTS_WITHIN, rested);
     let from = Point { x: frame.x, y: frame.y };
     let to = window_around(&shape, rests, screen.unit);
     let glide = Glide::new(from, Point { x: to.x, y: to.y }, speed);
-    let moves = surface.clone();
+    let (moves, app) = (surface.clone(), app.clone());
     surface.animate(move |seconds| {
         let (at, rests) = glide.at(seconds);
         moves.move_to(at);
         if rests {
-            rested();
+            rested(&app);
         }
         !rests
     });

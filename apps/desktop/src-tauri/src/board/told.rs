@@ -199,6 +199,15 @@ impl Shape {
         Ok(shape)
     }
 
+    /// The part of the page a window has to show: close around the cards, and what is above them, where the buttons
+    /// are. The rest is clear, and a click there is meant for what lies under it.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn needed(&self, edge: f64) -> Rect {
+        let seen = self.body();
+        let (x, right) = ((seen.x - edge).max(0.0), (seen.right() + edge).min(self.w));
+        Rect::new(x, 0.0, right - x, (seen.bottom() + edge).min(self.h))
+    }
+
     /// What is seen of the window: around all cards.
     pub fn body(&self) -> Rect {
         Rect::around(self.cards.iter().map(Card::rect)).unwrap_or(Rect::new(0.0, 0.0, self.w, self.h))
@@ -334,6 +343,8 @@ mod tests {
         let shape = Shape::new(300.0, 200.0, vec![card(10.0, 30.0, 132.0, 132.0, 500.0)]).unwrap();
         assert_eq!((shape.cards[0].r, shape.cards[0].id.as_str()), (66.0, "#0"));
         assert_eq!(shape.body(), Rect::new(10.0, 30.0, 132.0, 132.0));
+        assert_eq!(shape.needed(6.0), Rect::new(4.0, 0.0, 144.0, 168.0));
+        assert_eq!(shape.needed(500.0), Rect::new(0.0, 0.0, 300.0, 200.0));
         assert_eq!(
             Shape::new(300.0, 200.0, vec![]).unwrap().body(),
             Rect::new(0.0, 0.0, 300.0, 200.0)

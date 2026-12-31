@@ -144,9 +144,10 @@ pub fn landing(screens: &[Screen], body: Rect, further: Point) -> Option<(&Scree
         y: thrown.y,
     });
     let pull = PULL * screen.unit;
+    // Whole units: a window lies on no half pixel, and would be put right again and again.
     let at = Point {
-        x: drawn(at.x, limits.left, limits.right, pull),
-        y: drawn(at.y, limits.top, limits.bottom, pull),
+        x: drawn(at.x, limits.left, limits.right, pull).round(),
+        y: drawn(at.y, limits.top, limits.bottom, pull).round(),
     };
     Some((screen, at))
 }
