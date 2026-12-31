@@ -22,7 +22,7 @@ import { useGatewayActions } from '../useGatewayActions'
 defineProps<{ /** Only who manages the gateway can give every key of the workspace. */ manages: boolean }>()
 const app = defineModel<GatewayApp | null>('app', { required: true })
 const pools = usePools()
-const models = useGatewayModels()
+const models = useGatewayModels('all')
 const actions = useGatewayActions()
 
 /** The pool it used was deleted: another one has to be chosen, nothing is taken for granted. */

@@ -54,6 +54,11 @@ def keep_otp(box: SecretBox, group: Sequence[Account], text: str) -> None:
         login.otp_sealed = sealed
 
 
+def drop_otp(group: Sequence[Account]) -> None:
+    for login in group:
+        login.otp_sealed = None
+
+
 def describe(row: Account, *, tags: Sequence[str], note: str, cli_timezone: bool) -> None:
     """What belongs to the person, for the first login of a new account; the others take it from there."""
     row.tags, row.note, row.cli_timezone = clean(list(tags), MAX_TAGS), note, cli_timezone
