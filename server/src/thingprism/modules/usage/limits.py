@@ -198,7 +198,11 @@ def _tell_one(
     if row.told_month == month and row.told_percent >= step:
         return
     row.told_month, row.told_percent = month, step
-    about: dict[str, Any] = {"link": f"/w/{workspace_id}/settings/team", "ref_id": user_id, "level": "warning"}
+    about: dict[str, Any] = {
+        "link": f"/w/{workspace_id}/settings/team",
+        "ref_id": user_id,
+        "level": "warning",
+    }
     name = identity.display_names(session, [user_id]).get(user_id, "")
     if step == 100:
         theirs, others = reason("note_limit_reached"), reason("note_member_reached", name=name)
