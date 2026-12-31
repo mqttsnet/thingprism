@@ -31,6 +31,7 @@ from thingprism.modules.workspace.models import Membership
 from thingprism.modules.workspace.schemas import Role
 from thingprism.runner import awake
 from thingprism.runner.environments import browsers
+from thingprism.runner.instances import opening, supervisor
 
 from .fakes import FakeMailer
 from .hub import Hub
@@ -155,6 +156,14 @@ def lets_the_computer_sleep(
         return hold_for(machine) if found is not None and found.is_relative_to(own) else None
 
     monkeypatch.setattr(awake, "hold_for", only_ours)
+
+
+@pytest.fixture(autouse=True)
+def windows_open_sooner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A window is watched for a while before it counts as open. The official programs need seconds to give
+    up; the stand-ins do it at once, or compute until then, which counts as loading however long it takes."""
+    monkeypatch.setattr(opening, "SETTLE_SECONDS", 0.2)
+    monkeypatch.setattr(supervisor, "SURE_SECONDS", 0.5)
 
 
 @pytest.fixture

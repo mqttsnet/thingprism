@@ -12,11 +12,6 @@
   !insertmacro StopHelpers
 !macroend
 
-!macro NSIS_HOOK_POSTINSTALL
-  ; Up to 0.0.9 the server was one file here.
-  Delete "$INSTDIR\thingprism-server.exe"
-!macroend
-
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro StopHelpers
 !macroend
