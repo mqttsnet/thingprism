@@ -8,15 +8,18 @@ From its documentation (opencode.ai/docs, December 2026):
   with. ``--standalone`` gives a window a server of its own.
 - People sign in inside the window, with ``/connect``.
 
-Not documented, so not offered: who is signed in, what is left of a plan, tokens in a form that can be read,
-and taking up a conversation in the full window (only the small one has an option for it).
+Not documented, so not offered: who is signed in, what is left of a plan, and taking up a conversation in the
+full window (only the small one has an option for it). Its tokens are read from its database, which holds the
+sign-ins as well: only the tables of conversations are asked.
 """
 
 from ..base import CliProgram, Descriptor, LoginMethod, Provider, ProviderKind, Use
+from .config_switch import API_SWITCH
 from .desktop import DESKTOP
 from .isolation import OpenCodeIsolation
 from .launch import OpenCodeLaunch
 from .toolkit import TOOLKIT
+from .usage import OpenCodeUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -28,7 +31,22 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.APP, LoginMethod.EXISTING),
         order=80,
     ),
-    cli=CliProgram(command="opencode", folders=("~/.opencode/bin",)),
+    cli=CliProgram(
+        command="opencode",
+        folders=("~/.opencode/bin",),
+        install={
+            "macos": ("npm", "install", "-g", "opencode-ai"),
+            "linux": ("npm", "install", "-g", "opencode-ai"),
+            "windows": ("npm", "install", "-g", "opencode-ai"),
+        },
+        upgrade={
+            "macos": ("npm", "install", "-g", "opencode-ai@latest"),
+            "linux": ("npm", "install", "-g", "opencode-ai@latest"),
+            "windows": ("npm", "install", "-g", "opencode-ai@latest"),
+        },
+        homepage="https://opencode.ai/docs",
+        api_switch=API_SWITCH,
+    ),
     desktop=DESKTOP,
     isolation=OpenCodeIsolation(),
     tells_identity=False,
@@ -49,6 +67,7 @@ PROVIDER = Provider(
             "--server",
         }
     ),
+    usage=OpenCodeUsage(),
     hosts=("opencode.ai",),
     toolkit=TOOLKIT,
 )

@@ -19,6 +19,7 @@ from sqlalchemy import (
     create_engine,
     event,
     inspect,
+    select,
     update,
 )
 from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
@@ -231,13 +232,18 @@ def get_session(
 # one of them: the workspace, the computer, the proxy, the account, then what hangs on it.
 
 
-def hold_row[T: DeclarativeBase](session: Session, model: type[T], key: Any) -> T | None:
+def hold_row[T: DeclarativeBase](
+    session: Session, model: type[T], key: Any, *, to_delete: bool = False
+) -> T | None:
     """Take a row before looking at what hangs on it, until the transaction ends. Whoever comes second waits,
     and then sees what the first has done. ``None``: it is gone.
 
-    Nothing is changed. It does not get in the way of rows that only point to this one."""
+    Nothing is changed. It does not get in the way of rows that only point to this one, except with
+    ``to_delete``: then whoever is adding one is waited for, and nobody begins with another."""
     names = _key_names(model, key)
     one = [getattr(model, name) == part for name, part in names.items()]
+    if to_delete:
+        session.execute(select(*(getattr(model, name) for name in names)).where(*one).with_for_update())
     itself = {name: getattr(model, name) for name in list(names)[:1]}
     ask = update(model).where(*one).values(itself).returning(*(getattr(model, name) for name in names))
     if session.execute(ask.execution_options(synchronize_session=False)).first() is not None:

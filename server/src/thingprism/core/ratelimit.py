@@ -1,5 +1,5 @@
-"""A small in-process rate limit for public endpoints (sign-up). Each API process keeps its own
-counts, so with several replicas the limit applies per replica."""
+"""How often something may be done: signing up, asking for a code, a wrong code or key, requests of an
+application. Counted in memory: one process serves an installation (``core.lease``)."""
 
 import math
 import threading
@@ -14,13 +14,14 @@ class RateLimit:
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
-    def wait(self, key: str) -> int:
+    def wait(self, key: str, *, limit: int | None = None) -> int:
         """Seconds until ``key`` may go again; 0 if it may go now."""
+        cap = self.limit if limit is None else max(1, limit)
         with self._lock:
             hits = self._prune(key, time.monotonic())
-            if len(hits) < self.limit:
+            if len(hits) < cap:
                 return 0
-            return max(1, math.ceil(hits[0] + self.window - time.monotonic()))
+            return max(1, math.ceil(hits[-cap] + self.window - time.monotonic()))
 
     def hit(self, key: str) -> None:
         with self._lock:

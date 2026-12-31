@@ -16,7 +16,7 @@ import contextlib
 import hashlib
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -97,6 +97,25 @@ Dump = Callable[[Engine, str], Path | None]
 """Copies the database, which is at this revision, and says where to; ``None``: there is no need."""
 
 
+MIGRATION_LOCK = 0x74706D6967726174  # "tpmigrat"
+"""The PostgreSQL advisory lock key taken while migrating."""
+
+
+@contextlib.contextmanager
+def _exclusive(engine: Engine) -> Iterator[None]:
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as lock:
+        lock.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK})
+        lock.commit()
+        try:
+            yield
+        finally:
+            lock.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK})
+            lock.commit()
+
+
 def upgrade(
     engine: Engine, backup_dir: Path | None = None, *, build: str | None = None, dump: Dump | None = None
 ) -> str | None:
@@ -105,9 +124,17 @@ def upgrade(
 
     ``build`` (``"<version>, commit <sha>"``) is recorded with the revisions, so a later build that
     cannot read the database can say which image migrated it. All migrations are one transaction: when
-    one fails, or the process is killed, none has happened. Raises ``SchemaMismatch`` or
-    ``MigrationFailed``.
+    one fails, or the process is killed, none has happened. On PostgreSQL the whole check and upgrade
+    holds an advisory lock, so two that start at the same moment go one after the other. Raises
+    ``SchemaMismatch`` or ``MigrationFailed``.
     """
+    with _exclusive(engine):
+        return _upgrade(engine, backup_dir, build=build, dump=dump)
+
+
+def _upgrade(
+    engine: Engine, backup_dir: Path | None = None, *, build: str | None = None, dump: Dump | None = None
+) -> str | None:
     url = engine.url.render_as_string(hide_password=False)
     scripts = ScriptDirectory.from_config(alembic_config(url))
     ours = migrations(scripts)
@@ -140,7 +167,6 @@ def upgrade(
             # the old revision number: the next start would trip over it, for good.
             connection.exec_driver_sql("BEGIN IMMEDIATE")
         try:
-            _adopt_sign_in_preview(connection)
             config = alembic_config(url)
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
@@ -260,9 +286,7 @@ def _record(
 ) -> None:
     """Record every migration up to the database's revision that is not recorded yet.
 
-    A database migrated before the table existed gets this build's migrations for its revisions:
-    until then only the sign-in preview reused numbers, and ``_adopt_sign_in_preview`` moves it
-    onto these.
+    A database migrated before the table existed gets this build's migrations for its revisions.
     """
     _history.create(connection, checkfirst=True)
     current = MigrationContext.configure(connection).get_current_revision()
@@ -354,22 +378,6 @@ def _backups(backup_dir: Path | None) -> str:
     if not found:
         return "your own backup of the data volume (no automatic backups found)."
     return f"{found[-1]} (newest of {len(found)} in {backup_dir})."
-
-
-def _adopt_sign_in_preview(connection: Connection) -> None:
-    """Bring a database made by the sign-in preview image onto this history.
-
-    That image (0.0.1, December 2026) numbered its two migrations 0004 and 0005, which here mean
-    other changes; its migrations are 0012 and 0013 here. Its databases are told apart by the
-    ``user_identities`` table, which no other database has before 0012. They go back to 0003, the
-    last revision the two histories share, so 0004-0011 run; 0012 and 0013 find their tables in place.
-    """
-    current = MigrationContext.configure(connection).get_current_revision()
-    if current in {"0004", "0005"} and inspect(connection).has_table("user_identities"):
-        log.warning(
-            "Database from the sign-in preview (revision %s): applying the revisions it lacks", current
-        )
-        connection.execute(text("UPDATE alembic_version SET version_num = '0003'"))
 
 
 def _backup_sqlite(url: str, backup_dir: Path, revision: str) -> Path:

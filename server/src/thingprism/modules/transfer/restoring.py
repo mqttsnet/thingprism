@@ -195,7 +195,7 @@ def _one(
     for login in _supported(account):
         old = next((r for r in group if r.provider == login.provider), None)
         if old is not None:
-            _new_key(work, login, old)
+            _update_login(work, login, old)
             work.rows[login.key] = old
             continue
         row = _add(work, login, name, account, proxy_id, group[0] if group else None)
@@ -222,10 +222,15 @@ def _bring_up_to_date(
     accounts.update(work.session, work.ctx, row.id, data, work.box)
 
 
-def _new_key(work: _Work, login: Login, row: accounts.Account) -> None:
+def _update_login(work: _Work, login: Login, row: accounts.Account) -> None:
+    fields: dict[str, object] = {}
     if login.api_key and row.kind == ProviderKind.API:
-        data = AccountUpdate(api_key=login.api_key, base_url=login.base_url)
-        accounts.update(work.session, work.ctx, row.id, data, work.box)
+        fields["api_key"] = login.api_key
+        fields["base_url"] = login.base_url
+    if login.expires_on is not None:
+        fields["expires_on"] = login.expires_on
+    if fields:
+        accounts.update(work.session, work.ctx, row.id, AccountUpdate.model_validate(fields), work.box)
 
 
 def _free_name(work: _Work, name: str) -> str:
@@ -326,7 +331,12 @@ def _pools(work: _Work, incoming: Sequence[Pool], chosen: Sequence[Account]) -> 
 
 def _member(row: accounts.Account, place: Place) -> PoolMemberIn:
     return PoolMemberIn(
-        account_id=row.id, backup=place.backup, paused=place.paused, limit_five_hour=place.limit_five_hour
+        account_id=row.id,
+        backup=place.backup,
+        paused=place.paused,
+        limit_five_hour=place.limit_five_hour,
+        weight=place.weight,
+        max_concurrency=place.max_concurrency,
     )
 
 
@@ -350,7 +360,12 @@ def _set(work: _Work, pool_id: uuid.UUID, joining: Sequence[PoolMemberIn]) -> bo
     new = {m.account_id for m in joining}
     kept = [
         PoolMemberIn(
-            account_id=m.account_id, backup=m.backup, paused=m.paused, limit_five_hour=m.limit_five_hour
+            account_id=m.account_id,
+            backup=m.backup,
+            paused=m.paused,
+            limit_five_hour=m.limit_five_hour,
+            weight=m.weight,
+            max_concurrency=m.max_concurrency,
         )
         for m in before
         if m.account_id not in new

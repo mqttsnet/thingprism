@@ -12,10 +12,17 @@ import NoticeDot from './NoticeDot.vue'
 const props = defineProps<{ page: NavPage; workspaceId: string; current: boolean }>()
 
 const look = useLook()
-const badge = props.page.badge?.(toRef(props, 'workspaceId'))
+const workspace = toRef(props, 'workspaceId')
+const badge = props.page.badge?.(workspace)
+const status = props.page.status?.(workspace)
 const waiting = computed(() => badge?.value || 0)
+const health = computed(() => (waiting.value ? null : (status?.value ?? null)))
 /** Only icons: the name is a tooltip then, and stays there for screen readers. */
 const slim = computed(() => look.look.rail === 'slim')
+const tip = computed(() => {
+  const parts = [slim.value ? t(props.page.label) : '', health.value?.label ?? ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
+})
 </script>
 
 <template>
@@ -24,12 +31,19 @@ const slim = computed(() => look.look.rail === 'slim')
     :class="look.look.rail"
     :to="{ name: page.key, params: { workspaceId } }"
     :aria-current="current ? 'page' : undefined"
-    :title="slim ? t(page.label) : undefined"
+    :title="tip"
     draggable="false"
   >
     <Icon :name="page.icon" :size="20" />
     <span :class="{ 'tp-visually-hidden': slim }">{{ t(page.label) }}</span>
-    <NoticeDot :page="page" class="notice" />
+    <NoticeDot v-if="!health" :page="page" class="notice" />
+    <i
+      v-if="health"
+      class="health"
+      :class="health.tone"
+      role="img"
+      :aria-label="health.label ?? t(page.label)"
+    />
     <em v-if="waiting" :aria-label="t('nav.waiting', { count: waiting })">{{ waiting > 99 ? '99+' : waiting }}</em>
   </RouterLink>
 </template>
@@ -101,14 +115,31 @@ em {
   text-align: center;
 }
 
-.notice {
+.notice,
+.health {
   position: absolute;
   top: 7px;
   right: calc(50% - 16px);
 }
 
-.wide .notice {
-  top: calc(50% - 3px);
+.health {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--tp-surface);
+}
+
+.health.error {
+  background: var(--tp-error);
+}
+
+.health.warn {
+  background: var(--tp-warning-fill);
+}
+
+.wide .notice,
+.wide .health {
+  top: calc(50% - 4px);
   right: 14px;
 }
 

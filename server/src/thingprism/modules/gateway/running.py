@@ -1,4 +1,4 @@
-"""The requests that are running right now, so that they can be stopped.
+"""The requests that are running right now, so that they can be stopped and counted.
 
 Taking a key away keeps the next request out, but an answer that is being written can go on for many
 minutes. Whoever was removed, or an application that was disconnected, should not get the rest of it.
@@ -9,6 +9,7 @@ import contextlib
 import threading
 import uuid
 import weakref
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -60,7 +61,7 @@ class Now(NamedTuple):
 
 
 class Requests:
-    """All of this process. There is one process per installation."""
+    """All of this process. There is one process per installation (``core.lease``)."""
 
     def __init__(self) -> None:
         # Weak: an answer nobody ever reads is thrown away without a word, and is then not running.
@@ -75,6 +76,22 @@ class Requests:
             self._all.add(one)
         return one
 
+    def take(self, one: Running, account_id: uuid.UUID, at_once: int | None) -> bool:
+        """The account is asked next, unless as many requests as it may answer at the same time are with it
+        already. Whoever chose it looked before, but requests that come together all saw a place free."""
+        with self._lock:
+            if at_once is not None:
+                others = sum(o.account_id == account_id for o in self._all if o is not one)
+                if others >= at_once:
+                    return False
+            one.account_id = account_id
+        return True
+
+    def let_go(self, one: Running) -> None:
+        """The account did not answer it: its place is free, also for this request with another model."""
+        with self._lock:
+            one.account_id = None
+
     def over(self, one: Running) -> None:
         with self._lock:
             self._all.discard(one)
@@ -88,6 +105,15 @@ class Requests:
         """Over all applications they have connected, in every workspace."""
         with self._lock:
             return sum(one.caller.user_id == user_id for one in self._all)
+
+    def busy_accounts(self, workspace_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """How many requests each account is answering."""
+        with self._lock:
+            return Counter(
+                one.account_id
+                for one in self._all
+                if one.caller.workspace_id == workspace_id and one.account_id is not None
+            )
 
     def now(self, workspace_id: uuid.UUID) -> list[Now]:
         """What runs in a workspace at this moment, oldest first."""

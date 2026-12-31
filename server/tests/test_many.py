@@ -23,7 +23,8 @@ def counted(hub: Hub) -> Iterator[list[str]]:
     said: list[str] = []
 
     def before(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
-        if threading.current_thread().name != "logs":  # writes what happened before, whenever it gets to it
+        # What is asked for in the background comes whenever its time has come, and belongs to no page.
+        if threading.current_thread().name.startswith("AnyIO"):
             said.append(" ".join(statement.split()))
 
     engine = hub.app.state.engine
@@ -76,4 +77,4 @@ def test_more_pools_and_windows_are_no_more_queries(hub: Hub, path: str) -> None
                 hub.call("GET", path)
             seen.append(said)
     few, many = seen
-    assert len(few) == len(many), [s for s in set(many) if many.count(s) > few.count(s)]
+    assert 0 < len(few) == len(many), [s for s in set(many) if many.count(s) > few.count(s)]

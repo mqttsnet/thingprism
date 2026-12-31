@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { leadWindow, leftText, resetText } from '@/features/accounts/quota'
 import { useAccountColors } from '@/features/accounts/colors'
+import { leadWindow, leftText, resetText } from '@/features/accounts/quota'
 import { vendorName } from '@/features/accounts/vendors'
+import { useProxies } from '@/features/proxies/api'
+import { exitOf } from '@/features/proxies/state'
 import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import { operatingSystem } from '@/shared/native/platform'
+import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import Meter from '@/shared/ui/Meter.vue'
 
 import { initial, type ChatGroup, type ChatRow } from '../list'
 
@@ -19,13 +23,20 @@ const props = defineProps<{
   open: ReadonlySet<string>
   folded: readonly string[]
   now: Date
+  canAdd?: boolean
 }>()
 const narrow = defineModel<boolean>('narrow', { required: true })
-const emit = defineEmits<{ choose: [row: ChatRow]; fold: [vendorId: string] }>()
+const emit = defineEmits<{ choose: [row: ChatRow]; fold: [vendorId: string]; add: [] }>()
 
 const colour = useAccountColors()
+const proxies = useProxies()
 const workspaceId = useWorkspaceId()
 const key = operatingSystem() === 'mac' ? '⌘' : 'Ctrl '
+
+function flagOf(row: ChatRow): string | undefined {
+  const proxy = row.account.proxy_id ? proxies.byId.value.get(row.account.proxy_id) : undefined
+  return proxy ? (exitOf(proxy)?.country ?? undefined) : undefined
+}
 
 const isFolded = (group: ChatGroup) => !narrow.value && props.folded.includes(group.vendor.id)
 const shortcut = (row: ChatRow) => {
@@ -33,11 +44,19 @@ const shortcut = (row: ChatRow) => {
   return at >= 0 && at < 9 ? `${key}${at + 1}` : undefined
 }
 
-function second({ login }: ChatRow): string {
+function quotaPercent({ account, login }: ChatRow): number | null {
+  if (login.status === 'needs_login') return null
+  const quota = login.quota?.windows?.length ? login.quota : account.quota
+  const remaining = leadWindow({ quota })?.remaining
+  return remaining == null ? null : remaining
+}
+
+function second({ account, login }: ChatRow): string {
   if (login.status === 'needs_login') return t('chat.signInFirst')
-  const window = leadWindow(login)
+  const quota = login.quota?.windows?.length ? login.quota : account.quota
+  const window = leadWindow({ quota })
   if (window && (window.remaining != null || window.amount != null)) {
-    return [leftText(login), resetText(window, props.now)].filter(Boolean).join(' · ')
+    return [leftText({ quota }), resetText(window, props.now)].filter(Boolean).join(' · ')
   }
   return login.plan ?? t('chat.ready')
 }
@@ -47,6 +66,7 @@ function second({ login }: ChatRow): string {
   <aside class="list" :class="{ narrow }" :aria-label="t('chat.accounts')">
     <header>
       <h1 :class="{ 'tp-visually-hidden': narrow }">{{ t('chat.title') }}</h1>
+      <IconButton v-if="!narrow && canAdd" icon="plus" :label="t('chat.addAccount')" @click="emit('add')" />
       <IconButton icon="rows" :label="t(narrow ? 'chat.widen' : 'chat.narrow')" :pressed="narrow" @click="narrow = !narrow" />
     </header>
     <nav class="rows">
@@ -81,8 +101,19 @@ function second({ login }: ChatRow): string {
               <i v-if="open.has(row.login.account_id)" class="dot" />
             </span>
             <span v-if="!narrow" class="words">
-              <b class="tp-ellipsis">{{ row.account.name }}</b>
+              <span class="name-line">
+                <b class="tp-ellipsis">{{ row.account.name }}</b>
+                <Flag v-if="flagOf(row)" :country="flagOf(row)" size="xs" />
+              </span>
               <span class="tp-sub tp-ellipsis" :class="{ 'tp-warn': row.login.status === 'needs_login' }">{{ second(row) }}</span>
+              <Meter
+                v-if="quotaPercent(row) !== null"
+                class="mini-meter"
+                :value="quotaPercent(row)"
+                :label="row.account.name"
+                :color="quotaPercent(row)! <= 20 ? 'var(--tp-warning-fill)' : colour(row.account.color)"
+                :height="3"
+              />
             </span>
             <span v-else class="tp-visually-hidden">{{ row.account.name }}</span>
             <span v-if="open.has(row.login.account_id)" class="tp-visually-hidden">{{ t('chat.isOpen') }}</span>
@@ -217,8 +248,19 @@ h1 {
   font-weight: 550;
 }
 
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
 .words .tp-sub {
   font-size: 12px;
+}
+
+.mini-meter {
+  margin-top: 3px;
 }
 
 kbd {
@@ -232,8 +274,7 @@ kbd {
 }
 
 .row:hover kbd,
-.row:focus-visible kbd,
-.row[aria-current] kbd {
+.row:focus-visible kbd {
   opacity: 1;
 }
 

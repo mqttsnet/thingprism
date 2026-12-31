@@ -11,7 +11,7 @@ const SIDES = [
 </script>
 
 <template>
-  <DrawerSection :title="t('team.sees.title')" class="sees">
+  <DrawerSection :level="2" :title="t('team.sees.title')" class="sees">
     <div class="sides">
       <div v-for="side in SIDES" :key="side.key">
         <b><Icon :name="side.icon" :size="16" />{{ t(`team.sees.${side.key}.title`) }}</b>

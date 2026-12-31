@@ -84,6 +84,14 @@ def has_users(session: Session) -> bool:
     return session.scalar(select(User.id).limit(1)) is not None
 
 
+def first_come(session: Session) -> bool:
+    """Whether there is no user yet, for whoever is about to make the first one. Of two at the same moment the
+    second waits here, and then there is one."""
+    get_or_add(session, SystemSettings, 1, updated_at=utcnow())
+    hold_row(session, SystemSettings, 1)
+    return not has_users(session)
+
+
 def display_names(session: Session, user_ids: Collection[uuid.UUID | None]) -> dict[uuid.UUID, str]:
     """Display names for authorship labels (revisions, drafts, audit)."""
     wanted = {i for i in user_ids if i is not None}
@@ -521,11 +529,6 @@ def require_superadmin(user: CurrentUser) -> UserOut:
     if not at_least(user, PlatformRole.SUPERADMIN):
         raise Forbidden("需要超级管理员权限", code="superadmin_required")
     return user
-
-
-def member_since(session: Session, user_id: uuid.UUID) -> datetime:
-    """When the user was created here."""
-    return session.execute(select(User.created_at).where(User.id == user_id)).scalar_one()
 
 
 PlatformAdmin = Annotated[UserOut, Depends(require_platform_admin)]
@@ -1163,6 +1166,8 @@ def by_password_link(session: Session, token: str) -> PasswordLinkOut:
 def choose_password(session: Session, token: str, password: str) -> None:
     """Signs nobody in: the new password does, together with the second step if there is one. The mail has
     reached them, so the address is proven."""
+    user, _ = _of_password_link(session, token)
+    hold_row(session, User, user.id)  # whoever comes second with it, at this very moment, finds it used
     user, _ = _of_password_link(session, token)
     signed_out = _give_password(session, user, password)
     user.email_proven = True

@@ -39,7 +39,7 @@ ARG UV_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends binutils \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir --root-user-action=ignore "uv==${UV_VERSION}"
-ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/sidecar
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_HTTP_RETRIES=10 UV_PROJECT_ENVIRONMENT=/opt/sidecar
 WORKDIR /src
 COPY server/pyproject.toml server/uv.lock server/README.md server/
 RUN --mount=type=cache,target=/root/.cache/uv \

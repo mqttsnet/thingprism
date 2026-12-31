@@ -86,13 +86,3 @@ class BackupDownload(BaseModel):
 
 class BackupRestore(BaseModel):
     my_password: SecretStr = Field(max_length=256)
-
-
-class EarlierVersion(BaseModel):
-    """This installation was ThingPrism 0.0.x, another product, until the upgrade at ``upgraded_at``."""
-
-    upgraded_at: datetime
-    backup: str
-    """The whole path of the database as it was before."""
-    deployment: Literal["docker", "desktop", "source"]
-    """Going back is another way for each."""

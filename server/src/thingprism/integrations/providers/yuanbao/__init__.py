@@ -4,7 +4,7 @@ from ..common.chat_site import chat_site
 
 PROVIDER = chat_site(
     id="yuanbao",
-    name="元宝",
+    name="腾讯元宝",
     vendor_id="tencent",
     order=480,
     url="https://yuanbao.tencent.com/chat",

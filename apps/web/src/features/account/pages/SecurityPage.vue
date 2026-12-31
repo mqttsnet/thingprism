@@ -87,12 +87,12 @@ onMounted(() => route.hash && document.querySelector(route.hash)?.scrollIntoView
       <UiButton v-else-if="state" kind="primary" @click="task = 'enable'">{{ t('account.twoStep.turnOn') }}</UiButton>
     </SettingRow>
 
-    <DrawerSection id="devices" :title="t('me.sessions')" data-testid="devices-card">
+    <DrawerSection id="devices" :level="2" :title="t('me.sessions')" data-testid="devices-card">
       <template #action><UiButton v-if="others" kind="link" @click="signOutOthers">{{ t('account.devices.others') }}</UiButton></template>
       <DeviceList />
     </DrawerSection>
 
-    <DrawerSection id="activity" :title="t('account.activity.title')" data-testid="activity-card">
+    <DrawerSection id="activity" :level="2" :title="t('account.activity.title')" data-testid="activity-card">
       <p class="tp-sub">{{ t('account.activity.hint') }}</p>
       <AsyncState :query="activity" :what="t('account.activity.title')">
         <SecurityEventList :events="activity.data.value?.items ?? []" />

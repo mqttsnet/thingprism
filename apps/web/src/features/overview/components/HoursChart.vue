@@ -8,6 +8,7 @@ import { busiest, type Hour } from '../statistics'
 
 /** Tokens in each hour of today. The hour that runs now has the colour of "now". */
 const props = defineProps<{ hours: readonly Hour[] }>()
+const emit = defineEmits<{ hover: [hour: Hour | null] }>()
 
 const label = computed(() => {
   const most = busiest(props.hours)
@@ -18,8 +19,15 @@ const titleOf = ({ hour, tokens, state }: Hour) =>
 </script>
 
 <template>
-  <div class="bars" role="img" :aria-label="label">
-    <span v-for="hour in hours" :key="hour.hour" :title="titleOf(hour)"><i :class="hour.state" :style="{ height: `${hour.height}%` }" /></span>
+  <div class="bars" role="img" :aria-label="label" @pointerleave="emit('hover', null)">
+    <span
+      v-for="hour in hours"
+      :key="hour.hour"
+      :title="titleOf(hour)"
+      @pointerenter="emit('hover', hour)"
+    >
+      <i :class="hour.state" :style="{ height: `${hour.height}%` }" />
+    </span>
   </div>
   <div class="scale tp-sub tp-number" aria-hidden="true"><span v-for="hour in [0, 6, 12, 18, 24]" :key="hour">{{ hour ? hour : t('overview.hours.start') }}</span></div>
 </template>

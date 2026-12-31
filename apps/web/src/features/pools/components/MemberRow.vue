@@ -1,22 +1,28 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 
 import type { Account } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
-import { mainWindows, metered, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
+import { expectedRemaining, isStaleQuota, mainWindows, metered, paceText, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
+import { useGatewayApi, useGatewayModels } from '@/features/gateway/api'
 import { useProxies } from '@/features/proxies/api'
 import { useTokensToday } from '@/features/usage/today'
+import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { elapsedText } from '@/shared/lib/time'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
+import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Pool, PoolMember } from '../api'
@@ -30,7 +36,40 @@ const { vendorIcon } = useVendors()
 const proxies = useProxies()
 const signIn = useSignInFlow()
 const actions = usePoolActions()
+const gatewayApi = useGatewayApi()
+const gatewayModels = useGatewayModels()
+const queryClient = useQueryClient()
 const hex = useAccountColors()
+const probing = ref(false)
+
+const probeModelName = computed(() => {
+  if (props.pool.use !== 'gateway') return null
+  const list = gatewayModels.data.value ?? []
+  const offered = list.find(
+    (m) => m.enabled && !m.name.endsWith('*') && m.order.some((step) => step.account_id === props.member.account_id),
+  )
+  return offered?.name ?? list.find((m) => m.enabled && !m.name.endsWith('*'))?.name ?? null
+})
+
+async function probeMember() {
+  const model = probeModelName.value
+  if (!model || probing.value) return
+  probing.value = true
+  const answer = await attempt(
+    gatewayApi.testModel({ model, account_id: props.member.account_id }),
+    t('common.failed'),
+  )
+  probing.value = false
+  if (!answer) return
+  const out = answer.value
+  if (out.ok) {
+    void queryClient.invalidateQueries({ queryKey: ['pools'] })
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    toastDone(t('gateway.probeOk', { ms: elapsedText(out.latency_ms), account: out.account_name || props.account?.name || '' }))
+  } else {
+    toastError(reasonText(out.error) || out.detail || t('gateway.requestFailed', { status: out.status }))
+  }
+}
 
 const login = computed(() => props.account?.logins.find((l) => l.account_id === props.member.account_id))
 const quota = computed(() => ({ quota: login.value?.quota ?? null }))
@@ -49,6 +88,8 @@ const facts = computed(() =>
     props.member.used_by.length ? t('pools.usedBy', { names: listText(props.member.used_by) }) : '',
     signedOut.value ? '' : resetText(windows.value.find((w) => w.resets_at), props.now),
     props.member.limit_five_hour === null ? '' : t('pools.ownLimit', { percent: props.member.limit_five_hour }),
+    (props.member.weight ?? 1) > 1 ? t('pools.ownWeight', { weight: props.member.weight }) : '',
+    props.member.max_concurrency ? t('pools.ownConcurrency', { limit: props.member.max_concurrency }) : '',
   ]
     .filter(Boolean)
     .join(' · '),
@@ -61,6 +102,9 @@ const state = computed(() => (active.value ? t(`pools.state.${props.member.state
 const menu = computed<MenuAction[]>(() => {
   const { pool, member } = props
   return [
+    ...(pool.use === 'gateway' && probeModelName.value
+      ? [{ key: 'probe', icon: 'radar', label: t('pools.action.probe'), run: () => void probeMember() }]
+      : []),
     {
       key: 'backup',
       icon: member.backup ? 'up' : 'down',
@@ -68,6 +112,8 @@ const menu = computed<MenuAction[]>(() => {
       run: () => void actions.changeMember(pool, member, { backup: !member.backup }),
     },
     { key: 'limit', icon: 'sliders', label: t('pools.action.limit'), run: () => void actions.setLimit(pool, member, props.account?.name ?? '') },
+    { key: 'weight', icon: 'order', label: t('pools.action.weight'), run: () => void actions.setWeight(pool, member, props.account?.name ?? '') },
+    { key: 'concurrency', icon: 'gate', label: t('pools.action.concurrency'), run: () => void actions.setConcurrency(pool, member, props.account?.name ?? '') },
     {
       key: 'pause',
       icon: member.paused ? 'play' : 'pause',
@@ -105,9 +151,16 @@ function signInAgain() {
     </span>
     <span v-if="byUse && account" class="by-use fades" :title="t('quota.meteredHint')"><span class="tp-sub">{{ t('quota.meteredToday') }}</span><b class="tp-number">{{ formatTokens(today(account) ?? 0) }}</b></span>
     <span v-else class="windows fades">
-      <span v-for="window in windows" :key="window.kind" class="window">
+      <span v-for="window in windows" :key="window.kind" class="window" :title="[resetText(window, now), paceText(window, now)].filter(Boolean).join(' · ') || undefined">
         <span class="tp-sub">{{ windowLabel(login?.provider ?? '', window) }}</span>
-        <Meter :value="window.remaining" :label="windowLabel(login?.provider ?? '', window, 'long')" :color="hex(account?.color)" :height="5" />
+        <Meter
+          :value="window.remaining"
+          :label="windowLabel(login?.provider ?? '', window, 'long')"
+          :color="hex(account?.color)"
+          :marker="expectedRemaining(window, now)"
+          :stale="isStaleQuota(login?.quota)"
+          :height="5"
+        />
         <b class="tp-number">{{ windowValue(window) }}</b>
       </span>
     </span>
@@ -116,13 +169,22 @@ function signInAgain() {
       <span v-else :class="active ? ['active', member.state] : 'tp-sub'">{{ state }}</span>
     </span>
     <span v-if="editable" class="buttons">
-      <IconButton
-        icon="pin"
-        :label="t(pinned ? 'pools.unpin' : 'pools.pin')"
-        :pressed="pinned"
-        @click="actions.pin(pool, pinned ? null : member.account_id, account?.name ?? '')"
-      />
-      <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account?.name ?? '' })" />
+      <RowOf :name="account?.name ?? ''">
+        <IconButton
+          v-if="pool.use === 'gateway' && probeModelName && member.state === 'skipped' && !signedOut"
+          icon="radar"
+          :loading="probing"
+          :label="t('pools.action.probe')"
+          @click="probeMember"
+        />
+        <IconButton
+          icon="pin"
+          :label="t(pinned ? 'pools.unpin' : 'pools.pin')"
+          :pressed="pinned"
+          @click="actions.pin(pool, pinned ? null : member.account_id, account?.name ?? '')"
+        />
+        <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account?.name ?? '' })" />
+      </RowOf>
     </span>
   </div>
 </template>

@@ -72,7 +72,7 @@ def _serve(
     """Until the process is told to end. Windows stay open; they are found again at the next start."""
     profiles = Profiles(folder)
     profiles.prepare()
-    host = Host(profiles)
+    host = Host(profiles, server=server)
     outbox = Outbox(profiles.run / "log-outbox.jsonl")
 
     def keep(event: LogEvent) -> None:

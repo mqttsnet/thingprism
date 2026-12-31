@@ -92,3 +92,50 @@ def test_the_next_january_is_next_year() -> None:
 )
 def test_what_is_not_the_weekly_quota_is_unknown(lines: list[str]) -> None:
     assert parse_quota(lines, NOW) is None
+
+
+def test_muse_quota_supports_multi_window_and_relative_resets() -> None:
+    lines = [
+        "Muse Pro",
+        "5-hour limit resets in 2h 30m",
+        "25% used",
+        "Weekly limit resets on Sep 30",
+        "10% used",
+        "Additional tokens",
+        "0% used (500M tokens left)",
+    ]
+    reading = parse_quota(lines, NOW)
+    assert reading is not None and reading.plan == "Muse Pro"
+    assert [(w.kind, w.remaining, w.amount) for w in reading.windows] == [
+        ("five_hour", 75, None),
+        ("week", 90, None),
+        ("credits", None, "500M tokens"),
+    ]
+    assert reading.windows[0].resets_at == datetime(2026, 12, 27, 14, 30, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "resets",
+    ["Weekly limit resets in 5 hours", "Weekly limit resets in 15 hours", "每周上限将于 5小时后重置"],
+)
+def test_how_long_until_it_resets_does_not_say_which_limit_it_is(resets: str) -> None:
+    """Taken for the five-hour one, the week would look nearly full again in every pool."""
+    reading = parse_quota([resets, "90% used"], NOW)
+    assert reading is not None
+    [window] = reading.windows
+    assert (window.kind, window.remaining) == ("week", 10) and window.resets_at is not None
+    both = parse_quota(["Weekly limit", "resets in 5 hours", "90% used"], NOW)
+    assert both is not None and both.windows[0].kind == "week"
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["How is the battery?", "It has 20% left"],
+        ["Today I read the book", "I have 35% remaining"],
+        ["本周的进度", "剩余 40%"],
+    ],
+)
+def test_what_somebody_talks_about_is_no_quota(lines: list[str]) -> None:
+    """The lines come from the whole page, a conversation among them."""
+    assert parse_quota(lines, NOW) is None

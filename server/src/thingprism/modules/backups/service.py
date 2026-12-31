@@ -35,7 +35,7 @@ from thingprism.modules.audit import service as audit
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
 
-from .models import BackupState, EarlierVersionTold
+from .models import BackupState
 from .reasons import reason
 from .schemas import (
     BackupContents,
@@ -44,7 +44,6 @@ from .schemas import (
     BackupsOut,
     BackupSuperadmin,
     BackupUpload,
-    EarlierVersion,
     LastRestore,
 )
 
@@ -122,8 +121,8 @@ def show(session: Session, settings: Settings) -> BackupsOut:
 
 
 def _by_command(settings: Settings) -> list[str]:
-    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. The page cannot
-    do it on PostgreSQL: the server would have to take its own tables away while it runs."""
+    """How somebody restores on the server itself, line by line; ``{file}`` is the backup. For
+    PostgreSQL, whose server may not be able to restart itself, and for one that does not start any more."""
     if settings.is_sqlite:
         return []
     restore = "thingprism restore --replace {file}"
@@ -134,8 +133,8 @@ def _by_command(settings: Settings) -> list[str]:
 
 
 def _why_not_here(settings: Settings) -> Reason | None:
-    if not settings.is_sqlite:
-        return reason("restore_needs_command")
+    """Both SQLite and PostgreSQL can restore from the page whenever the runner can restart the server
+    so ``restarting.restore_if_wanted`` runs before anything opens the database."""
     return None if restarting.can_restart() else reason("restore_cannot_restart")
 
 
@@ -395,40 +394,3 @@ def _check_versions(settings: Settings, path: Path) -> None:
         backup.check_restorable(settings, path)
     except backup.BackupError as exc:
         raise Conflict.because(reason("backup_unreadable", why=str(exc)[:200])) from None
-
-
-# ---------------------------------------------------------------- from 0.0.x, another product
-
-
-def _of_earlier_version(settings: Settings) -> tuple[BackupItem, Path] | None:
-    """The copy the upgrade from 0.0.x left. The first tries may have left one each; the newest counts."""
-    found = [
-        (item, path)
-        for item, path in _files(settings)
-        if item.kind == "before_upgrade" and item.name.split("-")[1].split(".")[0] < backup.CLEARED_BY
-    ]
-    return max(found, key=lambda one: one[0].at, default=None)
-
-
-def earlier_version(session: Session, settings: Settings, user: UserOut) -> EarlierVersion | None:
-    """For an administrator who knew this installation before and has not been told yet."""
-    found = _of_earlier_version(settings)
-    if found is None or identity.member_since(session, user.id) > found[0].at:
-        return None
-    told = session.get(EarlierVersionTold, user.id)
-    if told is not None and told.backup == found[0].name:
-        return None
-    return EarlierVersion(
-        upgraded_at=found[0].at, backup=str(found[1].absolute()), deployment=settings.deployment
-    )
-
-
-def earlier_version_told(session: Session, settings: Settings, user: UserOut) -> None:
-    found = _of_earlier_version(settings)
-    if found is None:
-        return
-    row = session.get(EarlierVersionTold, user.id)
-    if row is None:
-        session.add(EarlierVersionTold(user_id=user.id, backup=found[0].name))
-    else:
-        row.backup, row.at = found[0].name, utcnow()

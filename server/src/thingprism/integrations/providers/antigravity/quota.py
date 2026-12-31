@@ -18,14 +18,24 @@ from .isolation import is_signed_in
 
 SOURCE = "agy_usage"
 TOOL = "Antigravity"
-GROUPS = {"gemini": "Gemini", "3p": "Claude · GPT"}
+GROUPS = {"gemini": "Gemini", "gemini-argon-wtu": "Gemini", "3p": "Claude · GPT"}
 KINDS: dict[str, Literal["five_hour", "week"]] = {"5h": "five_hour", "weekly": "week"}
+QUIET = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
 
 
 class AntigravityQuota:
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
         try:
-            done = run(call, ["usage", "--json"], cwd=call.machine.home)
+            quiet_call = ToolCall(
+                program=call.program,
+                homes=call.homes,
+                env=dict(call.env) | QUIET,
+                machine=call.machine,
+                timeout=call.timeout,
+                tool=call.tool,
+                asked=call.asked,
+            )
+            done = run(quiet_call, ["usage", "--json"], cwd=call.machine.home)
             if done.code != 0 and not is_signed_in(call):
                 raise ToolFailed(reason("sign_in_needed", tool=TOOL))
             return parse(_json(done.out), now)
@@ -42,26 +52,47 @@ def _json(text: str) -> Any:
 
 def parse(answer: Any, now: datetime) -> QuotaReading:
     windows = [w for name, bucket in _buckets(answer) if (w := _window(name, bucket)) is not None]
-    plan = answer.get("plan_tier") if isinstance(answer, Mapping) else None
+    plan = _plan(answer)
     return QuotaReading(
         windows=windows,
         source=SOURCE,
         observed_at=now,
-        plan=plan.strip()[:40] if isinstance(plan, str) and plan.strip() else None,
+        plan=plan,
         error=None if windows else reason("quota_not_reported", tool=TOOL),
     )
 
 
-def _buckets(value: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
-    """Every named entry that says how much is left, wherever it is in the answer."""
+def _plan(value: Any) -> str | None:
     if not isinstance(value, Mapping):
-        return
-    for name, inside in value.items():
-        if isinstance(inside, Mapping):
-            if "remaining_fraction" in inside:
-                yield str(name), inside
-            else:
+        return None
+    for key in ("plan_tier", "planTier", "plan"):
+        found = value.get(key)
+        if isinstance(found, str) and found.strip():
+            return found.strip()[:40]
+    for nested_key in ("command", "data"):
+        nested = value.get(nested_key)
+        if isinstance(nested, Mapping):
+            found = _plan(nested)
+            if found:
+                return found
+    return None
+
+
+def _buckets(value: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
+    """Every named entry that says how much is left, whether stored in dicts or lists."""
+    if isinstance(value, Mapping):
+        if "remaining_fraction" in value and isinstance(value.get("id"), str):
+            yield value["id"], value
+            return
+        for name, inside in value.items():
+            if isinstance(inside, Mapping) and "remaining_fraction" in inside:
+                yield str(inside.get("id") or name), inside
+            elif isinstance(inside, Mapping | list):
                 yield from _buckets(inside)
+    elif isinstance(value, list):
+        for item in value:
+            if isinstance(item, Mapping | list):
+                yield from _buckets(item)
 
 
 def _window(name: str, bucket: Mapping[str, Any]) -> QuotaWindow | None:

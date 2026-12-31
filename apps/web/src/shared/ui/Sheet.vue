@@ -7,6 +7,7 @@ import IconButton from './IconButton.vue'
 import { useOverlay } from './overlays'
 import { useFocusTrap } from './useFocusTrap'
 import { usePresence } from './usePresence'
+import { provideRow } from './row'
 
 /**
  * One task on top of the page: it rises, the page behind dims. Closes with Escape, the cross, or a
@@ -25,7 +26,7 @@ const props = withDefaults(
     /** A step that must not be closed by accident (a running one). */
     locked?: boolean
   }>(),
-  { title: undefined, description: undefined, label: undefined, width: 440 },
+  { title: undefined, description: undefined, label: undefined, width: 680 },
 )
 defineOptions({ inheritAttrs: false })
 const open = defineModel<boolean>('open', { required: true })
@@ -44,6 +45,8 @@ function close() {
 
 const below = useOverlay(open, close)
 useFocusTrap(panel, active)
+// Whatever row it was opened from: what is in here is not about that row.
+provideRow(null)
 </script>
 
 <template>
@@ -97,7 +100,7 @@ useFocusTrap(panel, active)
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(var(--width), 100%);
+  width: min(var(--width), calc(100vw - 32px));
   max-height: calc(100dvh - 40px);
   border-radius: var(--tp-radius-sheet);
   background: var(--tp-surface);
@@ -135,9 +138,15 @@ h2 {
 }
 
 .content {
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 24px 24px;
+}
+
+/* Whatever comes first keeps the same distance to the words above it. */
+.head + .content > :deep(:first-child) {
+  margin-top: 14px;
 }
 
 .sheet:not(:has(.head)) .content {

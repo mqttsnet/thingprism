@@ -5,7 +5,7 @@ import Icon from '@/shared/ui/Icon.vue'
 import Tile from '@/shared/ui/Tile.vue'
 
 /** Who answers a model, or who was asked, one after the other. */
-defineProps<{ steps: readonly { provider: string; name?: string; reason?: ReasonLike | null }[] }>()
+defineProps<{ steps: readonly { provider: string; name?: string; model?: string | null; reason?: ReasonLike | null }[] }>()
 const { providerName, providerIcon } = useVendors()
 </script>
 
@@ -18,7 +18,7 @@ const { providerName, providerIcon } = useVendors()
         size="s"
         role="img"
         :aria-label="step.name || providerName(step.provider)"
-        :title="[step.name || providerName(step.provider), reasonText(step.reason)].filter(Boolean).join(' · ')"
+        :title="[step.name || providerName(step.provider), step.model, reasonText(step.reason)].filter(Boolean).join(' · ')"
       />
     </template>
   </span>

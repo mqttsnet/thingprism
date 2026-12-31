@@ -9,6 +9,8 @@ __all__ = ["reason"]
 register_reasons(
     {
         "this_server": ("这台服务器", "This server"),
+        "device.tool_install": ("安装 {tool}", "Install {tool}"),
+        "device.tool_upgrade": ("升级 {tool}", "Upgrade {tool}"),
         "device_is_server": "这台就是服务器自己，不能断开",
         "device_offline": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism",
         "device_silent": "「{name}」一直没有回应",

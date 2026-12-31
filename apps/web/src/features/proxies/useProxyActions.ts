@@ -1,9 +1,11 @@
+import { computed } from 'vue'
+
 import { useAccounts, useAccountApi } from '@/features/accounts/api'
 import { attempt } from '@/shared/api/attempt'
 import { countryName } from '@/shared/icons/flags'
 import { t } from '@/shared/i18n/text'
-import { askText, choose, type Option } from '@/shared/ui/dialogs'
-import { toastDone, toastUndo } from '@/shared/ui/toast'
+import { askText, choose, confirm, type Option } from '@/shared/ui/dialogs'
+import { toastDone, toastInfo, toastUndo } from '@/shared/ui/toast'
 
 import { useProxies, useProxyApi, useProxySettings, type Proxy, type ProxyUpdate } from './api'
 import { substitutes } from './state'
@@ -41,11 +43,42 @@ export function useProxyActions() {
     toastDone(wrong ? t('proxies.checkedWrong', { count: wrong }) : t('proxies.checked'))
   }
 
+  /** A chosen subset of proxies (selected rows or only problem proxies). */
+  async function checkMany(ids: readonly string[]): Promise<boolean> {
+    if (!ids.length) return false
+    const answer = await attempt(api.check([...ids]), t('common.failed'))
+    if (!answer) return false
+    const wrong = answer.value.filter((p) => p.state !== 'ok' && p.state !== 'unknown').length
+    toastDone(wrong ? t('proxies.checkedWrong', { count: wrong }) : t('proxies.checked'))
+    return true
+  }
+
   async function acceptExit(proxy: Proxy) {
     if (await attempt(api.acceptExit(proxy.id), t('common.failed'))) toastDone(t('proxies.accepted', { name: proxy.name }))
   }
 
+  async function acceptExitMany(list: readonly Proxy[]): Promise<boolean> {
+    const changed = list.filter((p) => p.state === 'changed')
+    if (!changed.length) return false
+    const work = async () => {
+      for (const p of changed) await api.acceptExit(p.id)
+    }
+    if (!(await attempt(work(), t('common.failed')))) return false
+    toastDone(t('proxies.acceptedMany', { count: changed.length }))
+    return true
+  }
+
+  /** How many accounts go out without a proxy. */
+  const direct = computed(() => (accounts.data.value ?? []).filter((a) => !a.proxy_id).length)
+
+  /** Gives each of those the proxy with the fewest accounts. Their vendors then see another address. */
   async function distribute() {
+    const sure = await confirm({
+      title: t('proxies.distribute'),
+      description: t('proxies.distributeText', { count: direct.value }),
+      action: t('proxies.distributeDo'),
+    })
+    if (!sure) return
     const answer = await attempt(api.distribute(), t('common.failed'))
     if (answer) toastDone(t('proxies.distributed', { count: answer.value.accounts }))
   }
@@ -154,6 +187,31 @@ export function useProxyActions() {
     if (id) await attempt(api.saveSettings({ ...current, default_proxy_id: id === DIRECT ? null : id }), t('common.failed'))
   }
 
+  async function makeDefault(proxy: Proxy): Promise<boolean> {
+    const current = settings.data.value
+    if (!current) return false
+    const ok = await attempt(api.saveSettings({ ...current, default_proxy_id: proxy.id }), t('common.failed'))
+    if (ok) toastDone(t('proxies.madeDefault', { name: proxy.name }))
+    return !!ok
+  }
+
+  /** Remove only unused, non-default proxies from a batch selection so accounts never fall back to direct. */
+  async function removeUnusedMany(list: readonly Proxy[]): Promise<boolean> {
+    const defaultId = settings.data.value?.default_proxy_id
+    const idle = list.filter((p) => p.accounts === 0 && p.id !== defaultId)
+    const skipped = list.length - idle.length
+    if (!idle.length) {
+      toastInfo(t('proxies.noIdleSelected'))
+      return false
+    }
+    const work = async () => {
+      for (const p of idle) await api.remove(p.id)
+    }
+    if (!(await attempt(work(), t('common.failed')))) return false
+    toastDone(skipped ? t('proxies.removedIdleSkipped', { count: idle.length, skipped }) : t('proxies.removedIdle', { count: idle.length }))
+    return true
+  }
+
   /** Exactly these accounts use it afterwards. */
   async function assign(proxy: Proxy, ids: ReadonlySet<string>): Promise<boolean> {
     const before = new Set(usersOf(proxy).map((a) => a.id))
@@ -168,5 +226,23 @@ export function useProxyActions() {
     return true
   }
 
-  return { usersOf, change, check, acceptExit, distribute, remove, rename, setAddress, setExpiry, setBackup, setDefault, assign }
+  return {
+    usersOf,
+    change,
+    check,
+    checkMany,
+    acceptExit,
+    acceptExitMany,
+    direct,
+    distribute,
+    remove,
+    removeUnusedMany,
+    rename,
+    setAddress,
+    setExpiry,
+    setBackup,
+    setDefault,
+    makeDefault,
+    assign,
+  }
 }

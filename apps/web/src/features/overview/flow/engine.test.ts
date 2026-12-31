@@ -166,4 +166,16 @@ describe('the flow', () => {
     engine.show([source('app', 'b')], [target('b')], 10)
     expect(engine.lights).toHaveLength(0)
   })
+
+  it('pulses refracted light across ready targets and scales prism glow with activity', () => {
+    expect(engine.glowOpacity).toBe(0.16)
+    engine.show([], [target('a'), { key: 'b', color: '#222222', resting: true }], 0)
+    engine.pulse(100)
+    expect(engine.lights).toHaveLength(1)
+    expect(engine.lights[0]).toMatchObject({ kind: 'pulse', target: 'a' })
+    expect(engine.glowOpacity).toBeGreaterThan(0.3)
+    expect(run(engine, 100, 3)).not.toBeNull()
+    expect(engine.lights).toHaveLength(0)
+    expect(engine.glowOpacity).toBe(0.16)
+  })
 })

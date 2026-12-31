@@ -1,5 +1,5 @@
 import { addKeyAccount, newApp, newKey } from './keys'
-import { dialog, expect, open, said, test } from './support'
+import { chooseOption, dialog, expect, open, said, test } from './support'
 
 const question = { messages: [{ role: 'user', content: '用一句话介绍自己' }] }
 
@@ -9,7 +9,7 @@ test('an application is connected, asks through the gateway and is counted', asy
   await owner.api.call('PUT', `/workspaces/${owner.workspace}/gateway`, { enabled: true, scope: 'server' })
   await open(page, owner, 'gateway')
 
-  await page.getByRole('button', { name: '连接应用' }).click()
+  await page.locator('.page-head').getByRole('button', { name: '连接应用' }).click()
   await dialog(page).getByRole('button', { name: 'Dify' }).click()
   await expect(dialog(page).getByText('密钥只在这里显示这一次')).toBeVisible()
   const secret = (await dialog(page).locator('code').filter({ hasText: /^tpg_/ }).innerText()).trim()
@@ -51,7 +51,7 @@ test('an application is connected, asks through the gateway and is counted', asy
     await page.getByRole('radio', { name: '请求记录' }).click()
     await expect(page.getByRole('row').filter({ hasText: 'gpt-e2e' })).toHaveCount(3)
     await open(page, owner, 'gateway')
-    await expect(page.getByRole('row').filter({ hasText: 'Dify' })).toContainText('3.8k')
+    await expect(page.getByTestId('gateway-app').filter({ hasText: 'Dify' })).toContainText('3.8k')
     await open(page, owner, 'usage')
     await expect(page.getByText('3.8k').first()).toBeVisible()
     await expect(page.locator('main')).toContainText('主力')
@@ -59,7 +59,7 @@ test('an application is connected, asks through the gateway and is counted', asy
 
   await test.step('disconnected, its key stops working', async () => {
     await open(page, owner, 'gateway')
-    await page.getByRole('row').filter({ hasText: 'Dify' }).getByRole('button', { name: '断开' }).click()
+    await page.getByTestId('gateway-app').filter({ hasText: 'Dify' }).getByRole('button', { name: '断开' }).click()
     await expect.poll(async () => (await app.get('/v1/models')).status(), { timeout: 20_000 }).toBe(401)
   })
   await app.dispose()
@@ -132,7 +132,7 @@ test('a model can be turned off and get another name', async ({ page, owner, sta
 
   await page.getByRole('button', { name: '起个别名' }).click()
   await dialog(page).getByLabel('别名').fill('fast')
-  await dialog(page).getByLabel('对应的模型').selectOption('gpt-e2e')
+  await chooseOption(page, '对应的模型', 'gpt-e2e')
   await dialog(page).getByRole('button', { name: /添加|保存/ }).click()
   await said(page, '已添加，应用里填这个名字就行')
   const answer = await app.post('/v1/chat/completions', { data: { model: 'fast', ...question } })

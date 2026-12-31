@@ -2,13 +2,15 @@
 
 A permission is ``<domain>.<action>``. Its domain decides which workspace feature it belongs to
 (``FEATURE_OF_DOMAIN``); a permission of a feature the workspace has not been given is never held,
-whatever the role. The four roles are fixed presets over this catalogue.
+whatever the role. The four roles are fixed presets over this catalogue; a custom role of the workspace is a
+choice of its own, without what only owners have (``ASSIGNABLE_CUSTOM_PERMISSIONS``).
 
 Routes check a key with ``workspace.service.require_permission``; the older ones still name the least
 role with ``require_role``, and the presets here describe the same rules. The members page shows them.
 """
 
 import enum
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from .schemas import ROLE_RANK, Feature, Role
@@ -88,6 +90,11 @@ PERMISSIONS: tuple[Permission, ...] = (
 )
 
 BY_KEY = {p.key: p for p in PERMISSIONS}
+ASSIGNABLE_CUSTOM_PERMISSIONS: frozenset[str] = frozenset(
+    p.key for p in PERMISSIONS if p.minimum != Role.OWNER
+)
+"""What a custom role may hold. What only owners have stays with them: who owns the workspace, and taking the
+accounts away with their keys."""
 
 ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
     role: frozenset(p.key for p in PERMISSIONS if ROLE_RANK[role] >= ROLE_RANK[p.minimum]) for role in Role
@@ -99,8 +106,13 @@ def feature_of(key: str) -> Feature | None:
     return BY_KEY[key].feature
 
 
+def filter_for_features(keys: Collection[str], features: frozenset[Feature]) -> frozenset[str]:
+    """Known permissions from ``keys`` that belong to ``features`` (or every workspace)."""
+    return frozenset(
+        key for key in keys if key in BY_KEY and ((feature := feature_of(key)) is None or feature in features)
+    )
+
+
 def permissions_for(role: Role, features: frozenset[Feature]) -> frozenset[str]:
     """What ``role`` may do in a workspace that has ``features``."""
-    return frozenset(
-        key for key in ROLE_PERMISSIONS[role] if (feature := feature_of(key)) is None or feature in features
-    )
+    return filter_for_features(ROLE_PERMISSIONS[role], features)

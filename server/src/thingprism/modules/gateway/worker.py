@@ -22,7 +22,7 @@ from .serving import Gateway
 
 log = logging.getLogger("thingprism.gateway")
 
-EVERY = 900.0
+EVERY = 300.0
 START_DELAY = 30.0
 PRUNE_EVERY = timedelta(hours=1)
 
@@ -73,6 +73,16 @@ class ModelLists:
         finally:
             self._busy.release()
 
+    def refresh_now(self, workspace_id: uuid.UUID) -> int:
+        """Immediately refresh model catalogs for every API key account in ``workspace_id``."""
+        with self._busy:
+            with self._factory() as session:
+                due = catalog.all_api_account_ids(session, workspace_id)
+            if due:
+                with ThreadPoolExecutor(4, thread_name_prefix="gateway-models") as pool:
+                    list(pool.map(lambda account_id: self._one(workspace_id, account_id), due))
+            return len(due)
+
     def _one(self, workspace_id: uuid.UUID, account_id: uuid.UUID) -> None:
         found = self._ask(workspace_id, account_id)
         with self._factory.begin() as session:
@@ -87,7 +97,8 @@ class ModelLists:
             return exc
         except AppError:  # its key or its proxy cannot be used now
             return UpstreamFailure("proxy_down")
-        return route.target.vendor.read_models(data)
+        vendor = route.target.vendor
+        return vendor.read_models(data) + vendor.read_others(data)
 
     async def _list(self, route: routing.Route) -> object:
         async with self._gateway.new_client(route.proxy) as client:
@@ -103,6 +114,9 @@ class ModelLists:
                 log.exception("a round of the gateway's housekeeping failed")
 
     def round(self) -> None:
+        """Nobody has asked for this, so it asks a vendor for nothing but its list of models. An account that
+        rests is left alone until its time is over: whether it answers again only a question to a model would
+        tell, which costs tokens. People can try it (``Gateway.probe``) or end the rest themselves."""
         with self._factory() as session:
             places = [
                 id for id in workspace.workspace_ids(session)

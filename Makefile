@@ -11,7 +11,7 @@ DEV      := docker compose -f deploy/compose/compose.dev.yaml
 VERSION  := $(shell cat VERSION)
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 IMAGE    ?= thingprism:local
-FROM     ?= mqttsnet/thingprism:0.0.9
+FROM     ?= mqttsnet/thingprism:0.1.0
 E2E_MODES ?= personal team
 MODE     ?= personal
 PG_LOCAL := postgresql+psycopg://thingprism:thingprism@127.0.0.1:55432/thingprism
@@ -52,7 +52,7 @@ check-server: ## Backend: format, lint, types, tests (SQLite)
 	$(PY) ruff format --check .
 	$(PY) ruff check .
 	$(PY) pyright
-	$(PY) pytest
+	$(PY) python ../scripts/server_tests.py
 
 check-web: install ## Frontend: lint, types, unit tests
 	$(PNPM) lint
@@ -69,7 +69,7 @@ fmt: ## Auto-format backend and frontend
 
 test-pg: ## Backend tests against PostgreSQL (container)
 	$(DEV) --profile pg up -d --wait postgres
-	$(PY_PG) pytest
+	$(PY_PG) python ../scripts/server_tests.py
 
 openapi: ## Regenerate contracts/ (the API and every code) and the web API types
 	$(PY) thingprism openapi --output ../contracts/openapi.json --reasons ../contracts/reasons.json
@@ -81,7 +81,7 @@ lock: ## Re-resolve backend dependencies (server/uv.lock)
 image: ## Build the runtime image ($(IMAGE))
 	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DEPLOYMENT=source -t $(IMAGE) .
 
-update: ## Update this checkout to the newest release, rebuild and restart (TAG=v0.0.6 for another)
+update: ## Update this checkout to the newest release, rebuild and restart (TAG=v0.1.0 for another)
 	./scripts/update-source.sh $(TAG)
 
 up: ## Run the built image in personal mode (deploy/compose/compose.yaml)

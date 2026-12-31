@@ -15,7 +15,9 @@ export interface SearchHit {
   country?: string
   /** Words it is also found by. */
   words?: readonly string[]
-  to: RouteLocationRaw
+  to?: RouteLocationRaw
+  /** Instant command action instead of navigation. */
+  run?: () => void
 }
 
 export interface SearchProvider {

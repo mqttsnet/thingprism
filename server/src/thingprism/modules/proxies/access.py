@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from thingprism.core.schemas import Reason
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, Role
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import Proxy, ProxySettings
@@ -20,7 +19,7 @@ from .schemas import ProxyExit, ProxyOut
 
 
 def manages(ctx: WorkspaceContext) -> bool:
-    return ROLE_RANK[ctx.role] >= ROLE_RANK[Role.ADMIN]
+    return "proxies.manage" in workspace.permissions_of(ctx)
 
 
 def given(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> set[uuid.UUID]:
@@ -40,15 +39,15 @@ def withheld(
     the member stands still then, with this reason: it keeps its proxy and never connects directly."""
     if not uses:
         return {}
-    roles = workspace.member_ids(session, workspace_id)
+    everybody = workspace.held_by_all(session, workspace_id, {user_id for user_id, _ in uses})
     theirs: dict[uuid.UUID, set[uuid.UUID]] = {}
     out: dict[tuple[uuid.UUID, uuid.UUID], Reason] = {}
     for user_id, proxy_id in set(uses):
-        role = roles.get(user_id)
-        if role is not None and ROLE_RANK[role] >= ROLE_RANK[Role.ADMIN]:
+        held = everybody.get(user_id)
+        if held is not None and "proxies.manage" in held:
             continue
         if user_id not in theirs:
-            theirs[user_id] = given(session, workspace_id, user_id) if role is not None else set()
+            theirs[user_id] = given(session, workspace_id, user_id) if held is not None else set()
         if proxy_id not in theirs[user_id]:
             out[user_id, proxy_id] = reason("proxy_not_shared")
     return out

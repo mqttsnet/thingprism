@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useLook } from '@/app/look'
 import { useAccounts } from '@/features/accounts/api'
@@ -8,6 +9,7 @@ import { leadWindow, leftText } from '@/features/accounts/quota'
 import { meterColor } from '@/features/accounts/state'
 import { useAccountContext } from '@/features/accounts/useAccountContext'
 import { useVendors } from '@/features/accounts/vendors'
+import { useWebViews } from '@/features/chat/api'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import Icon from '@/shared/ui/Icon.vue'
@@ -18,17 +20,24 @@ import { useInstances } from '../api'
 import { accountsInUse, type AccountInUse } from '../inUse'
 import QuotaCard from './QuotaCard.vue'
 
-/** 底部额度条: what the accounts at work still have. Nothing runs, nothing shows. */
+/** 底部额度条: what the accounts in use (work windows and open chat tabs) still have. Nothing active, nothing shows. */
 const MOST = 6
+const router = useRouter()
 const look = useLook()
 const windows = useInstances()
+const webViews = useWebViews(computed(() => router.hasRoute('chat')))
 const accounts = useAccounts()
 const { context } = useAccountContext()
 const { vendorIcon } = useVendors()
 const hex = useAccountColors()
 
-const inUse = computed(() => (look.look.quotaBar ? accountsInUse(windows.data.value ?? [], accounts.byId.value).slice(0, MOST) : []))
-const left = ({ login }: AccountInUse) => leadWindow({ quota: login.quota })?.remaining ?? null
+const inUse = computed(() =>
+  look.look.quotaBar ? accountsInUse(windows.data.value ?? [], accounts.byId.value, webViews.data.value ?? []).slice(0, MOST) : [],
+)
+const left = ({ account, login }: AccountInUse) => {
+  const quota = login.quota?.windows?.length ? login.quota : account.quota
+  return leadWindow({ quota })?.remaining ?? null
+}
 
 const chosenId = ref<string | null>(null)
 const anchor = ref<HTMLElement | null>(null)

@@ -82,6 +82,17 @@ pub struct Bounds {
     pub height: f64,
 }
 
+fn bounds_valid(b: Bounds) -> bool {
+    b.width >= 24.0 && b.height >= 24.0
+}
+
+fn bounds_same(a: Bounds, b: Bounds) -> bool {
+    (a.x - b.x).abs() < 0.5
+        && (a.y - b.y).abs() < 0.5
+        && (a.width - b.width).abs() < 0.5
+        && (a.height - b.height).abs() < 0.5
+}
+
 impl From<Bounds> for Rect {
     fn from(b: Bounds) -> Self {
         Rect {
@@ -169,6 +180,29 @@ pub fn web_view_support() -> Support {
 pub async fn web_view_open(app: AppHandle, id: String, bounds: Bounds) -> Result<(), Option<Refusal>> {
     let line = app.state::<Line>().inner().clone();
     let id = clean(&id).map_err(|_| None)?;
+    // Fast path: if this view already lives on the main thread, keep its DOM/scroll/session completely
+    // untouched without hitting the server again; only reposition if valid bounds actually changed.
+    let existing = id.to_owned();
+    let already = on_main(&app, move |app| {
+        VIEWS.with_borrow_mut(|views| match views.get_mut(&existing) {
+            Some(view) => {
+                if bounds_valid(bounds) && !bounds_same(view.bounds, bounds) {
+                    view.bounds = bounds;
+                    if view.window.is_none() {
+                        if let Some(main) = app.get_window(MAIN) {
+                            let _ = place(&view.web, &main, bounds);
+                        }
+                    }
+                }
+                Ok(true)
+            }
+            None => Ok(false),
+        })
+    })
+    .unwrap_or(false);
+    if already {
+        return Ok(());
+    }
     let about: Told = line.get(&format!("/web-views/{id}")).map_err(|trouble| {
         eprintln!("a page is not opened: {trouble}");
         match trouble {
@@ -207,8 +241,14 @@ pub async fn web_view_open(app: AppHandle, id: String, bounds: Bounds) -> Result
 
 #[tauri::command]
 pub async fn web_view_bounds(app: AppHandle, id: String, bounds: Bounds) -> Result<(), String> {
+    if !bounds_valid(bounds) {
+        return Ok(());
+    }
     on_main(&app, move |app| {
         with_view(&id, |view| {
+            if bounds_same(view.bounds, bounds) {
+                return Ok(());
+            }
             view.bounds = bounds;
             if view.window.is_some() {
                 return Ok(());
@@ -219,18 +259,37 @@ pub async fn web_view_bounds(app: AppHandle, id: String, bounds: Bounds) -> Resu
     })
 }
 
-/// Shows one page and hides the others that are in the main window.
+/// Shows one page (repositioning only if valid bounds changed) and hides previously visible siblings
+/// AFTER the target is visible so switching tabs never flashes blank frames or triggers spurious resizes.
 #[tauri::command]
-pub async fn web_view_show(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn web_view_show(app: AppHandle, id: String, bounds: Option<Bounds>) -> Result<(), String> {
     if lock::is_locked(&app) {
         return Err("the app is locked".to_owned());
     }
-    on_main(&app, move |_| {
+    on_main(&app, move |app| {
+        let main = app.get_window(MAIN);
         VIEWS.with_borrow_mut(|views| {
-            for (other, view) in views {
-                if view.window.is_none() {
-                    view.shown = *other == id;
-                    view.web.set_visible(view.shown).map_err(told)?;
+            if let Some(target) = views.get_mut(&id) {
+                if target.window.is_none() {
+                    if let Some(next) = bounds {
+                        if bounds_valid(next) && !bounds_same(target.bounds, next) {
+                            target.bounds = next;
+                            if let Some(ref main) = main {
+                                place(&target.web, main, next)?;
+                            }
+                        }
+                    }
+                    if !target.shown {
+                        target.shown = true;
+                        target.web.set_visible(true).map_err(told)?;
+                    }
+                    let _ = target.web.focus();
+                }
+            }
+            for (other, view) in views.iter_mut() {
+                if other != &id && view.window.is_none() && view.shown {
+                    view.shown = false;
+                    view.web.set_visible(false).map_err(told)?;
                 }
             }
             Ok(())
@@ -245,7 +304,7 @@ pub async fn web_view_hide(app: AppHandle, id: Option<String>) -> Result<(), Str
     on_main(&app, move |_| {
         VIEWS.with_borrow_mut(|views| {
             for (each, view) in views {
-                if view.window.is_none() && id.as_ref().is_none_or(|id| id == each) {
+                if view.window.is_none() && view.shown && id.as_ref().is_none_or(|id| id == each) {
                     view.shown = false;
                     view.web.set_visible(false).map_err(told)?;
                 }
@@ -567,6 +626,7 @@ fn detach(app: &AppHandle, id: &str, title: &str) -> Result<(), String> {
     with_view(id, |view| {
         platform::reparent(&view.web, &window)?;
         view.window = Some(window.clone());
+        view.shown = false;
         cover(&view.web, &window)?;
         view.web.set_visible(true).map_err(told)
     })?;
@@ -618,7 +678,8 @@ fn attach(app: &AppHandle, id: &str, bounds: Option<Bounds>) -> Result<(), Strin
         view.bounds = bounds.unwrap_or(view.bounds);
         place(&view.web, &main, view.bounds)?;
         // Shown again by the web UI when its page is the one that is looked at.
-        view.web.set_visible(bounds.is_some()).map_err(told)?;
+        view.shown = bounds.is_some();
+        view.web.set_visible(view.shown).map_err(told)?;
         Ok(Some(window))
     })?;
     if let Some(window) = window {
@@ -819,5 +880,15 @@ mod tests {
     #[test]
     fn codes_in_addresses_are_not_passed_on() {
         assert_eq!(without_query("https://x.test/cb?code=secret#y"), "https://x.test/cb");
+    }
+
+    #[test]
+    fn degenerate_and_identical_bounds_are_filtered() {
+        let ok = Bounds { x: 100.0, y: 40.0, width: 900.0, height: 600.0 };
+        let tiny = Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+        assert!(bounds_valid(ok));
+        assert!(!bounds_valid(tiny));
+        assert!(bounds_same(ok, Bounds { x: 100.2, y: 40.1, width: 900.0, height: 599.8 }));
+        assert!(!bounds_same(ok, Bounds { width: 920.0, ..ok }));
     }
 }

@@ -34,44 +34,51 @@ const back = computed(() => {
 </script>
 
 <template>
-  <div class="summary">
-    <p class="number">
-      <template v-if="byUse">{{ formatTokens(used) }}</template>
-      <template v-else-if="pool.remaining !== null">{{ pool.remaining }}<small>%</small></template>
-      <template v-else>{{ t('common.unknown') }}</template>
+  <section class="left">
+    <div class="summary">
+      <p class="number">
+        <template v-if="byUse">{{ formatTokens(used) }}</template>
+        <template v-else-if="pool.remaining !== null">{{ pool.remaining }}<small>%</small></template>
+        <template v-else>{{ t('common.unknown') }}</template>
+      </p>
+      <p class="tp-sub words">
+        {{ t(byUse ? 'quota.meteredToday' : 'pools.together') }} ·
+        <template v-if="next">
+          {{ t(pool.use === 'gateway' ? 'pools.usesNow' : 'pools.usesNext') }}
+          <b class="tp-strong">{{ next }}</b>
+          <template v-if="why"> · {{ why }}</template>
+        </template>
+        <template v-else>{{ reasonText(pool.next_reason) || t('pools.nobody') }}<template v-if="back"> · {{ back }}</template></template>
+      </p>
+      <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
+    </div>
+    <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
+      {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
     </p>
-    <p class="tp-sub words">
-      {{ t(byUse ? 'quota.meteredToday' : 'pools.together') }} ·
-      <template v-if="next">
-        {{ t(pool.use === 'gateway' ? 'pools.usesNow' : 'pools.usesNext') }}
-        <b class="tp-strong">{{ next }}</b>
-        <template v-if="why"> · {{ why }}</template>
-      </template>
-      <template v-else>{{ reasonText(pool.next_reason) || t('pools.nobody') }}<template v-if="back"> · {{ back }}</template></template>
-    </p>
-    <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
-  </div>
-  <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
-    {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
-  </p>
-  <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
+    <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" :height="14" />
+  </section>
 </template>
 
 <style scoped>
+.left {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0 14px;
+}
+
 .summary {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 4px 14px;
-  margin: 10px 0 12px;
+  gap: 6px 14px;
 }
 
 .other {
-  margin: -6px 0 12px;
+  margin: -4px 0 0;
 }
 
 .number {
-  font-size: 42px;
+  font-size: 40px;
   font-weight: 660;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;

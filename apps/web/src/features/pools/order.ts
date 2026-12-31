@@ -24,11 +24,13 @@ export function reorder(rows: readonly OrderRow[], from: number, to: number): Po
 }
 
 /** What the server keeps of a member. */
-export const memberIn = ({ account_id, backup, paused, limit_five_hour }: PoolMemberIn): PoolMemberIn => ({
+export const memberIn = ({ account_id, backup, paused, limit_five_hour, weight, max_concurrency }: PoolMemberIn): PoolMemberIn => ({
   account_id,
   backup,
   paused,
   limit_five_hour,
+  weight: weight ?? 1,
+  max_concurrency: max_concurrency ?? null,
 })
 
 /** Members after choosing who belongs: those that stay keep their place, new ones come after them. */
@@ -36,5 +38,8 @@ export function withAccounts(members: readonly PoolMember[], ids: ReadonlySet<st
   const kept = [...members].sort((a, b) => a.position - b.position).filter((m) => ids.has(m.account_id))
   const known = new Set(kept.map((m) => m.account_id))
   const added = [...ids].filter((id) => !known.has(id))
-  return [...kept.map(memberIn), ...added.map((account_id) => ({ account_id, backup: false, paused: false, limit_five_hour: null }))]
+  return [
+    ...kept.map(memberIn),
+    ...added.map((account_id) => ({ account_id, backup: false, paused: false, limit_five_hour: null, weight: 1, max_concurrency: null })),
+  ]
 }

@@ -12,7 +12,8 @@ Only this package talks to model services, and only with API keys.
 
 from .accounts import InvalidBaseURL, check_key, normalize_base_url
 from .errors import RequestError, UpstreamFailure
-from .exchange import Answer, Outcome, Target, send
+from .exchange import Answer, MediaAnswer, Outcome, Target, send, send_endpoint
+from .forms import Part, field_of, read_form
 from .shapes import PROTOCOLS, Protocol
 from .upstream import Model, Upstream
 
@@ -20,14 +21,19 @@ __all__ = [
     "PROTOCOLS",
     "Answer",
     "InvalidBaseURL",
+    "MediaAnswer",
     "Model",
     "Outcome",
+    "Part",
     "Protocol",
     "RequestError",
     "Target",
     "Upstream",
     "UpstreamFailure",
     "check_key",
+    "field_of",
     "normalize_base_url",
+    "read_form",
     "send",
+    "send_endpoint",
 ]

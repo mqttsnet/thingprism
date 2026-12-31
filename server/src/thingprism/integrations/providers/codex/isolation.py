@@ -3,7 +3,8 @@
 Codex keeps everything below that directory: the sign-in (``auth.json``), an installation id it
 makes for itself on first use, its settings, history and databases. An account's directory holds
 the first two for itself and links the rest to the user's original one, so every account sees the
-same history and settings. The databases are the exception: SQLite names its side files after the
+same history. The settings are a copy (``settings.py``): they can name another service, and Codex would
+send it the account's sign-in. The databases are the exception: SQLite names its side files after the
 path it opens, so a linked database would get a second write-ahead log and break. Codex is told to
 open them where they are instead (``CODEX_SQLITE_HOME``).
 """
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from ..base import Homes, Identity, Machine, Shared, ToolCall
 from ..common.files import fingerprint, masked
+from . import settings
 from .app_server import AppServer, RpcError
 from .errors import failed
 
@@ -25,6 +27,7 @@ class CodexIsolation:
         "auth.json",
         "auth.lock",
         INSTALLATION_ID,
+        settings.CONFIG,  # shared too, but not by a link: see settings.py
         "models_cache*.json",
         ".credentials.json",
         "mcp-oauth-locks",
@@ -47,8 +50,6 @@ class CodexIsolation:
         Shared(name="prompts", group="skills"),
         Shared(name="rules", group="settings"),
         Shared(name="AGENTS.md", group="settings", kind="file"),
-        # MCP servers are written in here too, so this one file belongs to both groups.
-        Shared(name="config.toml", group="settings", kind="file"),
     )
     scrub = (HOME, SQLITE_HOME, "OPENAI_*", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "CODEX_INTERNAL_*",
              "CODEX_THREAD_ID", "CODEX_SANDBOX*")  # fmt: skip
@@ -68,6 +69,8 @@ class CodexIsolation:
     def prepare(self, homes: Homes, machine: Machine) -> None:
         # Codex refuses to start when the directory it is pointed at does not exist.
         homes.used.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if homes.account is not None:
+            settings.sync(homes)
 
     def identity(self, call: ToolCall) -> Identity | None:
         with AppServer(call) as server:

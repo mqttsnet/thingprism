@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { vendorPanels } from '@/providers/registry'
+import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import Drawer from '@/shared/ui/Drawer.vue'
@@ -69,7 +70,7 @@ function remove() {
       </UiButton>
     </template>
     <template v-if="account">
-      <QuotaSection :account="account" :context="context" />
+      <QuotaSection :account="account" :context="context" :editable="editable" />
       <UsageBars :account-id="account.id" />
       <UsesSection :account="account" :editable="editable" />
       <component :is="panel" v-for="(panel, i) in panels" :key="i" :account="account" />
@@ -78,6 +79,7 @@ function remove() {
       <OtpSection v-if="account.kind !== 'api'" :account="account" :editable="editable" />
       <ShareSection v-if="account.kind === 'tool' && !isAdded(account.provider)" :account="account" :editable="editable" />
       <DetailsSection :account="account" :now="context.now" :editable="editable" />
+      <TraceMiniList :ref-id="account.id" area="account" :now="context.now" />
       <div v-if="editable" class="foot">
         <UiButton v-if="rights.manages.value && works && account.kind === 'tool' && !account.is_default" icon="star" @click="actions.makeDefault(account)">
           {{ t('accounts.action.makeDefault') }}

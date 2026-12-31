@@ -46,6 +46,8 @@ def collect(
             backup=m.backup,
             paused=m.paused,
             limit_five_hour=m.limit_five_hour,
+            weight=m.weight,
+            max_concurrency=m.max_concurrency,
         )
         for p in used_pools
         for m in p.members

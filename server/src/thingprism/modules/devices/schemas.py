@@ -19,6 +19,10 @@ class DeviceTool(BaseModel):
     mode: str
     version: str | None = None
     path: str | None = None
+    active_base_url: str | None = None
+    active_model: str | None = None
+    active_managed: bool = False
+    active_config_path: str | None = None
 
 
 class DeviceTerminal(BaseModel):
@@ -37,6 +41,25 @@ class DeviceAllow(BaseModel):
     view: bool
     run: bool
     manage: bool
+
+
+PackageAction = Literal["install", "upgrade"]
+
+
+class ToolPackage(BaseModel):
+    """An official tool that is being installed or upgraded on a computer, or was in the last day."""
+
+    provider: str
+    action: PackageAction
+    state: Literal["running", "done", "failed"]
+    reason: Reason | None = None
+    output: str = ""
+    """The last of what the installer wrote."""
+    version: str | None = None
+    """What is there since."""
+    trace_id: str | None = None
+    started_at: datetime
+    ended_at: datetime | None = None
 
 
 class DeviceOut(BaseModel):
@@ -62,6 +85,8 @@ class DeviceOut(BaseModel):
     route: RouteKind | None
     routes: list[DeviceRoute]
     tools: list[DeviceTool]
+    packages: list[ToolPackage] = []
+    """Tools that are being installed or upgraded, and how that ended. Told to whom the computer belongs."""
     terminals: list[DeviceTerminal]
     accounts: int
     allow: DeviceAllow
@@ -86,6 +111,35 @@ class ToolPath(BaseModel):
     path: str | None = Field(default=None, max_length=1024)
     """None: find it again without help."""
     mode: Literal["desktop", "cli"] = "cli"
+
+
+class ToolApplyAccountIn(BaseModel):
+    """Switch a local CLI program directly to a ThingPrism API key / custom gateway account."""
+
+    account_id: uuid.UUID
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ToolApplyGatewayIn(BaseModel):
+    """Switch a local CLI program directly to ThingPrism's local gateway (with pool auto-failover)."""
+
+    pool_id: uuid.UUID | None = None
+    model: str | None = Field(default=None, max_length=120)
+
+
+class ToolApplyAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    account_name: str
+    protocol: str
+    base_url: str
+    config_path: str
+
+
+class ToolRevertAccountOut(BaseModel):
+    ok: bool
+    provider: str
+    config_path: str | None = None
 
 
 class PairingOut(BaseModel):

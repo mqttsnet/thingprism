@@ -45,8 +45,8 @@ from .schemas import ShellRelay, ShellState, ShellView, WebViewOpen, WebViewOut
 
 READ_QUOTA_EVERY = timedelta(minutes=15)
 LOOK_EVERY_SECONDS = 5
-AT_ONCE = 5
-"""Pages inside the desktop app; the one shown longest ago is closed first. Its sign-in stays."""
+AT_ONCE = 32
+"""Pages kept alive inside the desktop app simultaneously; LRU closes only beyond this cap."""
 OPEN = ("opening", "open", "cut")
 
 

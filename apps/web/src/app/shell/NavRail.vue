@@ -20,16 +20,33 @@ const plate = ref<{ top: number; height: number } | null>(null)
 /** The plate appears in place first, and only then moves. */
 const settled = ref(false)
 
+const lowerCurrent = computed(() => lower.value.some((p) => p.key === props.current))
+/** Whether the pages go on above or below what is seen. */
+const more = ref({ above: false, below: false })
+
+function measure() {
+  const box = rail.value
+  if (box) more.value = { above: box.scrollTop > 1, below: box.scrollTop + box.clientHeight < box.scrollHeight - 1 }
+}
+
 function place() {
   const item = rail.value?.querySelector<HTMLElement>('[aria-current]')
   plate.value = item ? { top: item.offsetTop, height: item.offsetHeight } : null
+  measure()
 }
 
-watch(() => [props.current, props.pages], () => nextTick(place))
+/** The page somebody is on is in sight, also when a link led there. */
+async function follow() {
+  await nextTick()
+  rail.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  place()
+}
+
+watch(() => [props.current, props.pages], follow)
 
 let observer: ResizeObserver | undefined
 onMounted(() => {
-  place()
+  void follow()
   requestAnimationFrame(() => (settled.value = true))
   observer = new ResizeObserver(place)
   observer.observe(rail.value!)
@@ -38,31 +55,61 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <nav ref="rail" class="rail" :class="look.look.rail" :aria-label="t('nav.main')">
-    <i
-      v-if="plate"
-      class="plate"
-      :class="{ settled }"
-      aria-hidden="true"
-      :style="{ height: `${plate.height}px`, transform: `translateY(${plate.top}px)` }"
-    />
+  <nav class="rail" :class="look.look.rail" :aria-label="t('nav.main')">
     <BrandLogo mark-only :height="look.look.rail === 'slim' ? 32 : 36" class="logo" />
-    <RailItem v-for="page in main" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
-    <span class="tp-spacer" />
-    <RailItem v-for="page in lower" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
+    <div ref="rail" class="pages" :class="{ above: more.above, below: more.below }" @scroll.passive="measure">
+      <i v-if="plate" class="plate" :class="{ settled }" aria-hidden="true" :style="{ height: `${plate.height}px`, transform: `translateY(${plate.top}px)` }" />
+      <RailItem v-for="page in main" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
+    </div>
+    <div class="lower">
+      <i v-if="lowerCurrent" class="plate whole" aria-hidden="true" />
+      <RailItem v-for="page in lower" :key="page.key" :page="page" :workspace-id="workspaceId" :current="page.key === current" />
+    </div>
   </nav>
 </template>
 
 <style scoped>
 .rail {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  padding: 4px;
+}
+
+/* In a low window the pages scroll; 设置 below them stays where it is. */
+.pages {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 4px;
   scrollbar-width: none;
+}
+
+.above {
+  --above: 26px;
+}
+
+.below {
+  --below: 26px;
+}
+
+/* Fades out where it goes on. */
+.above,
+.below {
+  mask-image: linear-gradient(transparent, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent);
+}
+
+.lower {
+  position: relative;
+  display: grid;
+  flex: none;
+  gap: 2px;
+  padding-top: 4px;
 }
 
 .logo {
@@ -79,11 +126,16 @@ onBeforeUnmount(() => observer?.disconnect())
 .plate {
   position: absolute;
   top: 0;
-  right: 4px;
-  left: 4px;
+  right: 0;
+  left: 0;
   border-radius: var(--tp-radius-card);
   background: var(--tp-surface);
   box-shadow: var(--tp-raised-shadow);
+}
+
+.whole {
+  top: 4px;
+  bottom: 0;
 }
 
 [data-theme='dark'] .plate {
@@ -94,9 +146,5 @@ onBeforeUnmount(() => observer?.disconnect())
   transition:
     transform var(--tp-spring-time) var(--tp-spring),
     height var(--tp-spring-time) var(--tp-spring);
-}
-
-.tp-spacer {
-  min-height: 8px;
 }
 </style>

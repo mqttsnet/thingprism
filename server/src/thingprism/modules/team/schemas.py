@@ -38,6 +38,8 @@ class TeamMember(BaseModel):
     display_name: str
     email: str
     role: Role
+    custom_role_id: uuid.UUID | None = None
+    custom_role_name: str | None = None
     joined_at: datetime
     tokens: int
     """Of this calendar month (UTC), of what the team shares."""
@@ -145,3 +147,28 @@ class TeamUsage(BaseModel):
     people: int
     groups: list[TeamUsageGroup]
     """One for each member or account, those who used the most first."""
+
+
+class TeamGroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    monthly_tokens: int | None = Field(default=None, ge=1)
+    member_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class TeamGroupUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    monthly_tokens: int | None = Field(default=None, ge=1)
+    member_ids: list[uuid.UUID] | None = None
+
+
+class TeamGroupShareChange(ShareRef):
+    shared: bool
+
+
+class TeamGroupOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    monthly_tokens: int | None
+    used_tokens: int
+    member_ids: list[uuid.UUID]
+    shares: list[ShareRef]

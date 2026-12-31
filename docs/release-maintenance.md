@@ -14,10 +14,10 @@
 - Git 标签 `vX.Y.Z` 对应一个固定提交。数据库 schema 版本由 Alembic 的 revision 表示。
 - `/api/health` 返回产品版本、提交、数据库类型和 schema revision。
 
-- **每次发布都用新版本号**，`0.0.x` 也一样：已发布的 `X.Y.Z` 不再覆盖，Release 工作流发现版本已存在就拒绝发布。发布前先改 `VERSION` 并 `make version-sync`。这样镜像标签、`/api/health` 的 `version` 和镜像标签 `org.opencontainers.image.version` 都能区分每一次发布。
+- **每次发布都用新版本号**：已发布的 `X.Y.Z` 不再覆盖，Release 工作流发现版本已存在就拒绝发布。发布前先改 `VERSION` 并 `make version-sync`。这样镜像标签、`/api/health` 的 `version` 和镜像标签 `org.opencontainers.image.version` 都能区分每一次发布。
 - **只从 `main` 发布。** `X.Y` 和 `latest` 只能沿 `main` 的提交历史往前走：它们当前指向的提交必须是新提交的祖先，否则拒绝发布。特性分支的镜像不发到 Docker Hub 的任何标签，也不要在本机手动 `docker push` 这三类标签。
 
-> **为什么。** 2026 年 12 月 9 日，两个分叉的特性分支先后把镜像发成了 `0.0.1` 和 `latest`。两次构建在 git 上没有先后关系，各自的迁移又都从 0003 往下编号，0004、0005 同号不同义。用户从 `latest`（commit 8e04a704，schema 0008）升级到另一分支的构建（9a21c910）后，容器找不到 revision 0008，反复重启起不来，每次重启还多写一份备份。下面的发布规则、迁移规则和启动检查都是为了不再发生这种事。
+> **为什么。** 两个分叉的分支各自发布镜像时，迁移会同号不同义：用户从一边升级到另一边，数据库就打不开。下面的发布规则、迁移规则和启动检查都是为了不让这种事发生。
 
 ### 镜像仓库
 
@@ -83,7 +83,7 @@
    3. 把草稿转为正式发布（正式版标为 Latest，预发布版本标为 Pre-release），这时才创建 git 标签。回读：标签指向发版提交，每个文件都能从公开下载地址取到，公开的 `SHA256SUMS.txt` 与构建出来的一致。
 4. **收尾**：把本次发布的 digest 加进 `scripts/upgrade-from.txt`（工作流摘要里给出 digest），以后的每次发布都要能从它升级上来。
 
-**失败与重跑。** 第 3 步之前任何一处失败，什么都没有发布，修好后用新的提交重新发版（版本号还没用掉）。任务没分配到 runner 不是代码问题（多见于 macOS arm64 排队：任务显示 cancelled，一个步骤都没执行，注释写着 not acquired by Runner），不用新提交：等这次运行结束，点「Re-run failed jobs」，只重跑这个任务和后面的 assets、release，已推送的候选镜像和已通过的验证原样保留（0.0.4 就是这样发出去的）。第 3 步中途失败时，在 Actions 里「Re-run failed jobs」：发布任务可以重复执行，已有的同版本草稿会删掉重建（发行说明由工作流生成，不要手工预建草稿写说明），已打的镜像标签指向同一 digest，已公开的 Release 只回读不改动。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签和 Release 文件不可变。
+**失败与重跑。** 第 3 步之前任何一处失败，什么都没有发布，修好后用新的提交重新发版（版本号还没用掉）。任务没分配到 runner 不是代码问题（多见于 macOS arm64 排队：任务显示 cancelled，一个步骤都没执行，注释写着 not acquired by Runner），不用新提交：等这次运行结束，点「Re-run failed jobs」，只重跑这个任务和后面的 assets、release，已推送的候选镜像和已通过的验证原样保留。第 3 步中途失败时，在 Actions 里「Re-run failed jobs」：发布任务可以重复执行，已有的同版本草稿会删掉重建（发行说明由工作流生成，不要手工预建草稿写说明），已打的镜像标签指向同一 digest，已公开的 Release 只回读不改动。发现错包时撤下 `latest`，用新版本号发修复版。已发布的版本标签和 Release 文件不可变。
 
 **一次发版的操作：**
 
@@ -102,10 +102,10 @@ docker compose pull && docker compose up -d
 
 然后打开 `/api/health`，`status` 为 `ok` 且 `schema_revision` 等于 `schema_head` 即升级完成。
 
-- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。团队模式（PostgreSQL）从 0.0.x 升级时也自动备份，写成 `/data/backups/<时间>-<旧 schema>.tar.gz`（`backup.before_upgrade`），因为那次升级会清除内容；以后的升级不自动备份，请先用 `pg_dump` 或 `thingprism backup`（见「备份与恢复」）。备份写不进去（磁盘满、文件夹不可写）时不升级：服务说明原因，以退出码 3 停止，数据库没有变。
+- **备份**：个人模式（SQLite）下，服务在迁移前自动把数据库备份到数据卷的 `/data/backups/<时间>-<旧 schema>.sqlite3`。没有待执行的迁移就不备份；迁移失败后反复重启也只保留一份（内容没变就不再复制）。团队模式（PostgreSQL）不自动备份，请先用 `pg_dump` 或 `thingprism backup`（见「备份与恢复」）。备份写不进去（磁盘满、文件夹不可写）时不升级：服务说明原因，以退出码 3 停止，数据库没有变。
 - **迁移是一个整体。** 所有待执行的迁移在一个事务里完成。中途失败、被强制结束或断电，数据库都和升级前一样：服务输出原因、该怎么做和备份的位置，以退出码 3 停止；原因消除后再启动，会从头执行。旧版本也仍能直接打开它。
 - **不支持降级。** 新版本迁移过的数据库，旧镜像读不了。要回到旧版本，换回旧镜像并恢复升级前的备份。
-- **兼容承诺（0.0.x 预览期起）**：从任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里所有曾经发布过的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
+- **兼容承诺**：从 0.1.0 起，任何一个已发布的版本升级到更新的版本都受支持，迁移按顺序补齐。每次发布都会用上一个 `latest` 和 `scripts/upgrade-from.txt` 里的镜像做升级演练。功能和接口在 0.x 期间仍可能调整，数据升级不在此列。
 
 **其他安装方式：**
 
@@ -120,7 +120,7 @@ docker compose pull && docker compose up -d
 
 ### 备份与恢复
 
-超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复只支持 SQLite：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据移到 `backups/before-restore-<时间>/`，所有人要重新登录。没有设置自动重启的容器要手动启动。
+超级管理员在「设置 → 备份」里管理备份：每天自动备份一次，保留 14 天，也可以立即备份、下载（用密码加密）和恢复。页面上的恢复在 SQLite 和 PostgreSQL 上都可以：服务核对备份后以退出码 86 结束，由 Docker 的 `restart: unless-stopped` 或桌面应用重新启动，在打开数据库之前完成恢复；原来的数据留在 `backups/before-restore-<时间>/`（PostgreSQL 是 `before-restore-<时间>.tar.gz`），所有人要重新登录。没有设置自动重启的容器要手动启动。
 
 命令行做同样的备份。`thingprism backup` 把整个安装写进一个 `.tar.gz`，服务不用停（`server/src/thingprism/backup.py`）：
 
@@ -151,7 +151,7 @@ docker compose up -d
 
 - **先停服务。** 服务运行时持有数据目录里的 `server.lock`，恢复会拒绝执行；恢复期间启动的服务会等它结束。Windows 上没有这把锁，桌面版要先退出应用。
 - **先核对再动手。** 备份的格式、来自哪个版本、结构版本这个程序认不认识（比它新或来自别的开发分支的备份会被拒绝，并说明用哪个版本恢复）、服务密钥对不对，都在写入任何东西之前检查。
-- **读完再替换。** 先按备份时的结构版本建表，载入全部数据，核对每张表的行数，之后才替换：SQLite 写进旁边的新文件，最后改名；PostgreSQL 在一个事务里完成。备份文件不完整（没下载完、被截断）时什么都不改。之后像普通升级一样迁移到当前版本，所以 0.1 起的备份可以直接恢复到更新的版本。0.0.x 的备份里是内容发布平台的数据，用做备份的那个版本恢复。
+- **读完再替换。** 先按备份时的结构版本建表，载入全部数据，核对每张表的行数，之后才替换：SQLite 写进旁边的新文件，最后改名；PostgreSQL 在一个事务里完成。备份文件不完整（没下载完、被截断）时什么都不改。之后像普通升级一样迁移到当前版本，所以 0.1 起的备份可以直接恢复到更新的版本。
 - **已有数据时。** 个人模式（SQLite）加 `--replace`：现有的数据库先挪到 `backups/before-restore-<时间>/`，不删除。PostgreSQL 也一样，现有的数据先备份成 `backups/before-restore-<时间>.tar.gz`，再在一个事务里换掉；只动 ThingPrism 自己的表。
 - **回到旧版本。** 加 `--no-upgrade`：数据库停在备份时的结构，给做出它的那个版本用。不加的话恢复之后像平常一样升级到当前版本。
 - **恢复后所有人要重新登录**，命令行和页面上都是：备份里的登录会话不带回来，否则之后退出过的会话会重新有效。
@@ -162,7 +162,7 @@ docker compose up -d
 
 - **每天一份。** 默认开启：服务器时间 03:30，那时没开着就在之后第一次启动时，写到数据目录的 `backups/daily/`，保留 14 天；迁移前的自动备份也列出来，不算在内。写之前先看磁盘有没有数据库三倍大的空间；写完从头读到尾，读得通才算数，之后才删旧的。没成功时页面写明原因。
 - **下载的文件是锁着的**：`.tpb`，用下载时设的密码加密（Argon2id、AES-256-GCM），下载和恢复前都要再输一次自己的密码。`thingprism restore` 不认这种文件，在页面上「从文件恢复」。
-- **恢复要重启服务。** 页面核对备份后写下 `restore.json`，服务以退出码 86 结束，下次启动时在打开数据库之前恢复（`restarting.py`）。桌面版看到 86 会自己再启动；Docker 靠重启策略（compose 和 README 里的命令都有 `restart: unless-stopped`），没有重启策略或手动运行的，要自己再启动一次。中途被结束会在下次启动时重来，两次都没完成就放回原来的数据。
+- **恢复要重启服务。** 页面核对备份后写下 `restore.json`，服务以退出码 86 结束，下次启动时在打开数据库之前恢复（`restarting.py`）。桌面版看到 86 会自己再启动；Docker 靠重启策略（compose 和 README 里的命令都有 `restart: unless-stopped`），没有重启策略或手动运行的，要自己再启动一次。中途被结束会在下次启动时重来，两次都没完成就放回原来的数据。PostgreSQL 的数据在一个事务里换过去，事务里带着这次恢复的记号：看到记号就不再重来，只补上服务密钥，否则旧数据的那份备份会被新数据盖掉。
 - PostgreSQL 上页面只备份，恢复用上面的命令。
 
 ### 更新检查与提醒
@@ -184,11 +184,11 @@ docker compose up -d
 1. 数据库的 revision 必须是本镜像认识的迁移。不认识的（被更新的版本迁移过，或者来自别的分支），服务不启动，只输出一段说明后退出（退出码 3），例如：
 
    ```text
-   Database schema revision '0015' is not part of this build's migration history (head 0013).
+   Database schema revision '0063' is not part of this build's migration history (head 0052).
    The database (sqlite:////data/thingprism.db) was migrated by a newer build.
    ThingPrism is not starting, to protect your data. Downgrades are not supported. Either:
-     - run ThingPrism 0.0.3, commit 1a2b3c4 (the build that last migrated this database); or
-     - restore a backup from before that build migrated it: /data/backups/20261210T020000Z-0013.sqlite3 (newest of 2 in /data/backups).
+     - run ThingPrism 0.2.0, commit 1a2b3c4 (the build that last migrated this database); or
+     - restore a backup from before that build migrated it: /data/backups/20270110T020000Z-0052.sqlite3 (newest of 2 in /data/backups).
    ```
 
 2. 数据库在 `thingprism_migrations` 表里记着每个 revision 当初执行的是哪个迁移文件、文件的 SHA-256（和 `released.txt` 的算法相同，换行统一按 LF 算），以及是哪个版本记录的。同一个编号在本镜像里是另一个迁移，或者文件名相同但内容不同（「同号不同内容」），同样拒绝启动并说明，不会悄悄当成同一个迁移继续。这张表由迁移程序维护，不属于模型；在它出现之前建的库，第一次由新版本启动时补记。
@@ -199,36 +199,21 @@ compose 的 `restart: unless-stopped` 会让被拒绝的容器反复重启，每
 
 发现待执行的迁移时，服务在开始接受请求之前依次做：
 
-1. 备份：SQLite 用备份 API 写到 `/data/backups/<时间>-<schema>.sqlite3`；PostgreSQL 从 0.0.x 升级时写成 `/data/backups/<时间>-<schema>.tar.gz`，其他升级由部署者事先用 `pg_dump` 备份。
+1. 备份：SQLite 用备份 API 写到 `/data/backups/<时间>-<schema>.sqlite3`；PostgreSQL 由部署者事先用 `pg_dump` 备份。
 2. 在一个事务里执行全部 Alembic 迁移（只向前），SQLite 之后检查外键。
 3. 记录执行过的迁移和版本，然后才启动。
 
 失败时什么都不留下，输出类似这样的说明，退出码 3：
 
 ```text
-The database could not be upgraded from schema 0023 to 0027: database or disk is full
+The database could not be upgraded from schema 0052 to 0060: database or disk is full
 The database is as it was before. ThingPrism is not starting. Either:
   - remove the cause, such as a full disk, and start it again; or
-  - go on with ThingPrism 0.0.9, commit bfd264a (the version you had), which still reads it.
-A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3.
+  - go on with ThingPrism 0.1.0, commit 3c4c8f5 (the version you had), which still reads it.
+A copy from before the upgrade is in /data/backups/20270110T161130Z-0052.sqlite3.
 ```
 
 **其他电脑上的 ThingPrism 要和服务端一起升级。** 服务端和各台电脑只接受相同的协议版本（`runner/protocol.py` 的 `PROTOCOL`），不同时拒绝连接并说明原因。服务自己所在的电脑由服务进程内置的 runner 管理，随服务一起升级。
-
-**从 0.0.x 升级到 0.1。** 0.0.x 是另一个产品（内容创作与发布）。升级到 0.1 时，迁移 0025 保留用户和登录方式、工作区、成员、邀请和邮件服务器设置（「运营」和「编辑」变成「成员」），清除其余内容：作品、素材、平台账号、发布记录、模型配置、AI 任务，以及和它们有关的通知、操作记录和访问令牌。清除之前照例备份数据库。
-
-- 要取回原来的内容，用备份恢复到 0.0.9：停止服务，把 `/data/backups/<时间>-0023.sqlite3` 复制成 `/data/thingprism.db`（删掉旁边的 `thingprism.db-wal` 和 `thingprism.db-shm`），用 `mqttsnet/thingprism:0.0.9` 启动。PostgreSQL 停止服务以后执行：
-
-  ```bash
-  docker compose -f compose.team.yaml run --rm thingprism \
-    thingprism restore --replace --no-upgrade /data/backups/<时间>-0023.tar.gz
-  THINGPRISM_IMAGE=mqttsnet/thingprism:0.0.9 docker compose -f compose.team.yaml up -d
-  ```
-
-  两种都要把镜像固定在 0.0.9，否则下一次更新又会升上来。升级演练每次都会这样走一遍。
-- 素材文件（`/data/blobs/`）和平台账号的浏览器资料（`/data/environments/`，含登录状态）不会被删除，恢复到 0.0.9 要用到它们。确定不再需要后可以手动删除这两个目录。
-
-**登录预览版的数据库。** 2026 年 12 月曾有一版 0.0.1 镜像（修订 9a21c910）只带了第三方登录和注册，它把自己的两个迁移编为 0004、0005，与主线的 0004、0005 同号不同义。主线把它们改为 0012、0013。服务启动迁移时，修订号是 0004 或 0005 且已有 `user_identities` 表的数据库就是那一版建的：先退回 0003，再补上主线的 0004–0011；0012、0013 发现表已存在就跳过（`core/migrate.py` 的 `_adopt_sign_in_preview`，`server/tests/test_system.py` 覆盖两种修订）。
 
 ### 迁移规则
 
@@ -254,11 +239,22 @@ A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3
 | Python 运行时变更 | 镜像、`uv.lock` 和桌面 sidecar 一起换，重跑冒烟和升级测试。发行说明单独列出依赖变化。 |
 | 用户反馈升级后打不开 | 先看服务日志：启动检查会说明原因和处理办法。「设置 → 关于」显示版本和更新情况；管理员可以在「设置 → 日志」导出诊断包（zip）：版本与运行环境、各表条数、最近的警告和错误。网址、邮箱、IP、令牌和密钥会被去掉（`server/tests/test_diagnostics.py` 断言）。 |
 
+### 检查在什么时候跑
+
+| | 服务端、网页、接口契约、镜像 | 浏览器测试 | 桌面版（五个系统）和手机应用 |
+| --- | --- | --- | --- |
+| PR 进 `dev` | 跑，十分钟以内，全在 Linux 上 | 不跑 | 不跑 |
+| PR 进 `main` | 跑 | 跑 | 改动涉及时跑 |
+| 合并后的 `main` | 跑 | 不跑，PR 上刚跑过 | 不跑，PR 上刚跑过 |
+| 发版 | 跑 | 跑 | 跑 |
+
+改动桌面外壳、手机应用或安装包时，不必等到进 `main`：在自己的分支上手动跑一次 `gh workflow run desktop.yml --ref <分支>`（或 `mobile.yml`）。浏览器测试在本机跑 `make image && make e2e`。
+
 ### 验收演练
 
 | 演练 | 通过条件 |
 | --- | --- |
-| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里建好用户、成员、邀请、邮件服务器和那个版本有的内容；新镜像的迁移中途被强制结束、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，人和工作区都在、能写入；最后用升级前的备份回到旧镜像，内容逐项还在 |
+| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里把人们会留下的东西各做一份（用户和角色、邀请、账号和密钥、号池、代理、网关的应用和请求、连接的电脑、窗口、技能·MCP、设置、用量）；新镜像的迁移中途被强制结束、没有空间备份、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，旧版本接口显示过的每个字段逐项比对，密码、两步验证、应用的密钥和电脑的连接都能用，也能写入；最后用升级前的备份回到旧镜像，逐项还在。容器所在的网络连不到外面。升级后本来就会不同的字段写在 `scripts/upgrade_check.py` 的 `MOVES`，迁移有意删掉的表写在 `GONE_TABLES`；新版本多了能保存的东西时，在 `_fill` 里补上 |
 | 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，用户、账号、号池和加密的 API Key 都能用（`e2e/tests/survived.spec.ts`） |
 | 备份与恢复 | 运行中的服务备份后恢复到新的安装，每张表的每一行和加密的密钥都能用；SQLite 和 PostgreSQL 之间互相恢复；截断的备份、比程序新的备份、密钥不对、服务还在运行时都拒绝并且不改动数据（`server/tests/test_backup.py`，SQLite 和 PostgreSQL 都跑；镜像里的命令由 `scripts/smoke.sh` 检查） |
@@ -271,8 +267,8 @@ A copy from before the upgrade is in /data/backups/20261227T161130Z-0023.sqlite3
 
 ### 现状（M0 起）
 
-- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
-- **WebView 测试**（`apps/desktop/scripts/webview.mjs`）：冒烟只证明应用能启动，0.0.7 和 0.0.8 冒烟全绿，但所有在新窗口打开的链接点了都没反应。所以 Linux（x64、arm64）的构建在冒烟之后，再通过 WebDriver（`tauri-driver` 加 WebKitWebDriver）在首次运行的初始化页上实际点击，要求：页脚的 `target="_blank"` 链接和点击触发的 `window.open()` 各交给系统打开程序恰好一次，应用不开自己的窗口、页面不动；`mailto:` 链接交给系统打开程序；指向本机服务（`http://127.0.0.1:<端口>`）的 `target="_blank"` 链接在应用窗口里打开、不交给系统；从服务端下载的文件保存到「下载」文件夹，同名再下载一次存成 ` (1)`，页面里生成的文件（恢复码那种）也保存到那里，每次页面都收到 `thingprism:download` 事件里的文件名和路径并显示文件名。应用本身不为测试做任何改动：测试只在应用的环境里把系统打开程序换成记录地址的 `xdg-open` 替身，排在 `PATH` 最前（`open` crate 第一个尝试它）；「下载」文件夹（通过 `XDG_CONFIG_HOME` 下的 `user-dirs.dirs` 指定）、WebView 数据和日志都放在临时目录。`tauri-driver` 的版本写在 `desktop.yml` 和 `apps/desktop/linux/Dockerfile` 两处，保持一致。
+- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。往 `main` 的 PR 和发版会跑，往 `dev` 的 PR 不跑（见「检查在什么时候跑」）；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- **WebView 测试**（`apps/desktop/scripts/webview.mjs`）：冒烟只证明应用能启动，曾经冒烟全绿，但所有在新窗口打开的链接点了都没反应。所以 Linux（x64、arm64）的构建在冒烟之后，再通过 WebDriver（`tauri-driver` 加 WebKitWebDriver）在首次运行的初始化页上实际点击，要求：页脚的 `target="_blank"` 链接和点击触发的 `window.open()` 各交给系统打开程序恰好一次，应用不开自己的窗口、页面不动；`mailto:` 链接交给系统打开程序；指向本机服务（`http://127.0.0.1:<端口>`）的 `target="_blank"` 链接在应用窗口里打开、不交给系统；从服务端下载的文件保存到「下载」文件夹，同名再下载一次存成 ` (1)`，页面里生成的文件（恢复码那种）也保存到那里，每次页面都收到 `thingprism:download` 事件里的文件名和路径并显示文件名。应用本身不为测试做任何改动：测试只在应用的环境里把系统打开程序换成记录地址的 `xdg-open` 替身，排在 `PATH` 最前（`open` crate 第一个尝试它）；「下载」文件夹（通过 `XDG_CONFIG_HOME` 下的 `user-dirs.dirs` 指定）、WebView 数据和日志都放在临时目录。`tauri-driver` 的版本写在 `desktop.yml` 和 `apps/desktop/linux/Dockerfile` 两处，保持一致。
   - **macOS 不跑**：WKWebView 没有 WebDriver，只有冒烟和安装测试。
   - **Windows 暂时不跑**（PR、`main` 和发版都不跑），只有冒烟和安装测试。第一次在 `windows-2025` runner 上跑时，tauri-driver 让 msedgedriver 自己启动应用，应用和页面都起来了，msedgedriver 却连不上它的 WebView2（`session not created: DevToolsActivePort file doesn't exist`）。脚本改成自己启动应用，用环境变量打开 WebView2 的远程调试（`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`）并给它单独的数据目录（`WEBVIEW2_USER_DATA_FOLDER`），再让 msedgedriver 用 `debuggerAddress` 附加上去（微软 WebView2 WebDriver 文档里的 attach 方式）；系统打开程序换成用 `apps/desktop/scripts/webview-opener.rs` 编译的 `powershell.exe`（`open` crate 在 Windows 上用 PowerShell 打开地址，地址放在 `OPEN_RS_TARGET`）。这条路还没在 runner 上跑通过，所以只在手动运行 Desktop 工作流并勾选 `webview-windows` 时才跑。跑通之后，把 `desktop.yml` 里 WebView test 步骤的 `if:` 改成 Windows 也跑，PR 和发版就都会检查。
   - 在 macOS 和 Windows 上，改动壳处理新窗口、导航或下载的代码时，要在真机上手动点一遍。

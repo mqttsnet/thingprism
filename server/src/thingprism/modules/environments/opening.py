@@ -76,12 +76,15 @@ def applies_on(engine: Engine | None, device: Device | None) -> Applies:
 
 
 def engine_for(session: Session, owner: Owner, device: Device, *, native: bool) -> Engine | None:
-    """``native``: whoever asks is the desktop app and can show a page inside its window. What the account
-    relies on decides: a time zone or language of its own, and WebRTC that stays behind its proxy."""
+    """``native``: whoever asks is the desktop app and can show a page inside its window. By default
+    (``auto``) pages open inside the app whenever it is measured safe behind any proxy; only an
+    explicitly chosen custom time zone or language steers ``auto`` to an external browser."""
     settings, system = choosing.settings_of(session, owner.identity_id), system_of(device)
-    timezone, locale = choosing.region(session, owner.identity_id, owner.proxy_id)
-    needs = {"timezone": bool(timezone), "locale": bool(locale)}
-    needs["webrtc"] = owner.proxy_id is not None and settings.webrtc_proxy_only
+    needs = {
+        "timezone": settings.timezone not in (None, "device"),
+        "locale": settings.locale not in (None, "device"),
+        "webrtc": owner.proxy_id is not None and settings.webrtc_proxy_only,
+    }
     here: list[Engine] = ["browser", "embedded"] if native else ["browser"]
     possible: frozenset[Engine] = frozenset(
         e for e in here if owner.proxy_id is None or measured_tight(e, system)

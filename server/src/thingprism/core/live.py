@@ -228,7 +228,7 @@ class News:
 
 
 class Channel:
-    """The events of this process. There is one process: windows and gateway already depend on that."""
+    """The events of this process, which is the only one (``core.lease``)."""
 
     def __init__(self) -> None:
         self._start = secrets.token_hex(4)

@@ -15,6 +15,7 @@ from .isolation import AntigravityIsolation
 from .launch import AntigravityLaunch
 from .quota import AntigravityQuota
 from .toolkit import TOOLKIT
+from .usage import AntigravityUsage
 
 PROVIDER = Provider(
     descriptor=Descriptor(
@@ -27,7 +28,11 @@ PROVIDER = Provider(
         login_methods=(LoginMethod.EXISTING,),
         order=30,
     ),
-    cli=CliProgram(command="agy", folders=("~/.local/bin",)),
+    cli=CliProgram(
+        command="agy",
+        folders=("~/.local/bin",),
+        homepage="https://antigravity.google/docs/cli",
+    ),
     isolation=AntigravityIsolation(),
     tells_identity=False,
     # Look again now and then: https://github.com/google-antigravity/antigravity-cli/issues/875
@@ -37,6 +42,7 @@ PROVIDER = Provider(
         {"-c", "--continue", "--conversation", "-r", "--resume", "conversations", "agentview"}
     ),
     quota=AntigravityQuota(),
+    usage=AntigravityUsage(),
     hosts=("antigravity.google", "accounts.google.com"),
     toolkit=TOOLKIT,
 )

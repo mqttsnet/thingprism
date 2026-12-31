@@ -31,7 +31,7 @@ from thingprism.modules.sharing.schemas import SeatPlanIn, SeatPlanOut, SeatPlan
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.schemas import UsageSettingsIO
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import ROLE_RANK, LeftToDo, MemberOut, Role
+from thingprism.modules.workspace.schemas import LeftToDo, MemberOut
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from .schemas import (
@@ -42,6 +42,10 @@ from .schemas import (
     SeatToRemove,
     ShareChange,
     SharedThing,
+    TeamGroupIn,
+    TeamGroupOut,
+    TeamGroupShareChange,
+    TeamGroupUpdate,
     TeamMember,
     TeamSeat,
 )
@@ -85,6 +89,8 @@ def members(session: Session, ctx: WorkspaceContext) -> list[TeamMember]:
             display_name=m.display_name,
             email=m.email,
             role=m.role,
+            custom_role_id=m.custom_role_id,
+            custom_role_name=m.custom_role_name,
             joined_at=m.joined_at,
             tokens=tokens.get(m.user_id, 0),
             limit=limits[m.user_id],
@@ -160,8 +166,10 @@ def mine(session: Session, ctx: WorkspaceContext) -> MyTeam:
     names |= {p: (name, None) for p, name in _proxies(session, ctx.workspace_id).items()}
     names |= {p.id: (p.name, p.provider) for p in sharing.seat_plans(session, ctx.workspace_id)}
     out: list[MyShare] = []
+    seen: set[tuple[str, uuid.UUID | None]] = set()
     for row in sharing.shares(session, ctx.workspace_id, ctx.user.id):
         ref = sharing.ref_of(row)
+        seen.add((ref.kind, ref.target_id))
         name, provider = names.get(ref.target_id, ("", None)) if ref.target_id else ("", None)
         out.append(
             MyShare(
@@ -172,6 +180,12 @@ def mine(session: Session, ctx: WorkspaceContext) -> MyTeam:
                 account_id=row.account_id,
             )
         )
+    for ref in sharing.group_shares_for_user(session, ctx.workspace_id, ctx.user.id):
+        if (ref.kind, ref.target_id) in seen:
+            continue
+        seen.add((ref.kind, ref.target_id))
+        name, provider = names.get(ref.target_id, ("", None)) if ref.target_id else ("", None)
+        out.append(MyShare(kind=ref.kind, target_id=ref.target_id, name=name, provider=provider))
     now, me = utcnow(), ctx.user.id
     return MyTeam(
         shares=out,
@@ -189,7 +203,7 @@ def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
     person = _member(session, ctx, data.user_id)
     ref = ShareRef(kind=data.kind, target_id=data.target_id)
     if data.shared:
-        name = _check(session, ctx.workspace_id, person.role, ref)
+        name = _check(session, ctx.workspace_id, _works(session, ctx.workspace_id, person.user_id), ref)
         done = sharing.give(session, ctx.workspace_id, person.user_id, ref, by=ctx.user.id)
         _needed_again(session, person.user_id, ref)
     else:
@@ -200,9 +214,14 @@ def change(session: Session, ctx: WorkspaceContext, data: ShareChange) -> None:
         _audit(session, ctx, "team.shared" if data.shared else "team.unshared", person, details)
 
 
-def _check(session: Session, workspace_id: uuid.UUID, role: Role, ref: ShareRef) -> str:
+def _works(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Whether what is given to them would be of any use: a viewer opens and connects nothing."""
+    return bool(workspace.held_by(session, workspace_id, user_id) & {"instances.use", "gateway.connect"})
+
+
+def _check(session: Session, workspace_id: uuid.UUID, works: bool, ref: ShareRef) -> str:
     """The name of the thing. Raises when it is not there or cannot be given to this person."""
-    if ROLE_RANK[role] < ROLE_RANK[Role.MEMBER]:
+    if not works:
         raise Conflict("只读成员不能使用账号，先把角色改成「成员」", code="share_viewer")
     if ref.kind == "toolkit":
         return ""
@@ -315,11 +334,11 @@ def _joined(
 ) -> None:
     """Give what the invitation promised. What is gone meanwhile, or all taken, is left out: whoever
     invited them sees in the list what they have."""
-    role = workspace.member_ids(session, workspace_id)[user_id]
+    works = _works(session, workspace_id, user_id)
     for ref in promised:
         try:
             with session.begin_nested():
-                _check(session, workspace_id, role, ref)
+                _check(session, workspace_id, works, ref)
                 sharing.give(session, workspace_id, user_id, ref, by=inviter_id)
         except AppError as exc:
             log.info("a promised share was not given: %s", exc.code)
@@ -409,9 +428,158 @@ def _left_to_do(held: Sequence[TeamSeat]) -> list[LeftToDo]:
 @workspace.on_member_removed
 def _member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[LeftToDo]:
     held = _seats(session, workspace_id).get(user_id, [])
+    group_proxies = {
+        ref.target_id
+        for ref in sharing.group_shares_for_user(session, workspace_id, user_id)
+        if ref.kind == "proxy" and ref.target_id is not None
+    }
     for row in sharing.shares(session, workspace_id, user_id):
         _take_back(session, workspace_id, user_id, sharing.ref_of(row))
+    sharing.take_all(session, workspace_id, user_id)
+    for proxy_id in group_proxies:
+        proxies.tell(session, proxies.get(session, workspace_id, proxy_id))
     return _left_to_do(held)
+
+
+# ---------------------------------------------------------------- department groups
+
+
+def list_groups(session: Session, ctx: WorkspaceContext) -> list[TeamGroupOut]:
+    rows = sharing.list_groups(session, ctx.workspace_id)
+    members_map = sharing.group_members(session, ctx.workspace_id)
+    shares_map = sharing.group_shares(session, ctx.workspace_id)
+    spent = usage.used(session, ctx.workspace_id, utcnow())
+    boss = pools.admin(ctx)
+    out: list[TeamGroupOut] = []
+    for row in rows:
+        m_ids = members_map.get(row.id, [])
+        if not boss and ctx.user.id not in m_ids:
+            continue
+        out.append(
+            TeamGroupOut(
+                id=row.id,
+                name=row.name,
+                monthly_tokens=row.monthly_tokens,
+                used_tokens=sum(spent.get(uid, 0) for uid in m_ids),
+                member_ids=m_ids,
+                shares=shares_map.get(row.id, []),
+            )
+        )
+    return out
+
+
+def create_group(session: Session, ctx: WorkspaceContext, data: TeamGroupIn) -> TeamGroupOut:
+    valid_ids = {m.user_id for m in workspace.list_members(session, ctx)}
+    chosen = {uid for uid in data.member_ids if uid in valid_ids}
+    row = sharing.create_group(session, ctx.workspace_id, name=data.name, monthly_tokens=data.monthly_tokens)
+    if chosen:
+        sharing.set_group_members(session, ctx.workspace_id, row.id, chosen)
+    audit.record(
+        session,
+        ctx,
+        "team.group_created",
+        target_type="team_group",
+        target_id=row.id,
+        target_label=row.name,
+        details={"members": len(chosen), "monthly_tokens": row.monthly_tokens},
+    )
+    return _group_out(session, ctx, row.id)
+
+
+def update_group(
+    session: Session, ctx: WorkspaceContext, group_id: uuid.UUID, data: TeamGroupUpdate
+) -> TeamGroupOut:
+    row = sharing.get_group(session, ctx.workspace_id, group_id)
+    if "name" in data.model_fields_set and data.name is not None:
+        cleaned = data.name.strip()
+        if cleaned != row.name:
+            for other in sharing.list_groups(session, ctx.workspace_id):
+                if other.id != row.id and other.name == cleaned:
+                    raise Conflict("已经有同名的分组了", code="team_group_exists")
+            row.name = cleaned
+    if "monthly_tokens" in data.model_fields_set:
+        row.monthly_tokens = data.monthly_tokens
+    if "member_ids" in data.model_fields_set and data.member_ids is not None:
+        valid_ids = {m.user_id for m in workspace.list_members(session, ctx)}
+        before = set(sharing.group_members(session, ctx.workspace_id).get(row.id, []))
+        after = {uid for uid in data.member_ids if uid in valid_ids}
+        sharing.set_group_members(session, ctx.workspace_id, row.id, after)
+        if before - after:
+            for ref in sharing.group_shares(session, ctx.workspace_id).get(row.id, []):
+                if ref.kind == "proxy" and ref.target_id is not None:
+                    proxies.tell(session, proxies.get(session, ctx.workspace_id, ref.target_id))
+    session.flush()
+    audit.record(
+        session,
+        ctx,
+        "team.group_updated",
+        target_type="team_group",
+        target_id=row.id,
+        target_label=row.name,
+        details={"monthly_tokens": row.monthly_tokens},
+    )
+    return _group_out(session, ctx, row.id)
+
+
+def delete_group(session: Session, ctx: WorkspaceContext, group_id: uuid.UUID) -> None:
+    row = sharing.get_group(session, ctx.workspace_id, group_id)
+    proxy_ids = [
+        ref.target_id
+        for ref in sharing.group_shares(session, ctx.workspace_id).get(row.id, [])
+        if ref.kind == "proxy" and ref.target_id is not None
+    ]
+    name = row.name
+    session.delete(row)
+    session.flush()
+    for proxy_id in proxy_ids:
+        proxies.tell(session, proxies.get(session, ctx.workspace_id, proxy_id))
+    audit.record(
+        session,
+        ctx,
+        "team.group_deleted",
+        target_type="team_group",
+        target_id=group_id,
+        target_label=name,
+        details={},
+    )
+
+
+def change_group_share(
+    session: Session, ctx: WorkspaceContext, group_id: uuid.UUID, data: TeamGroupShareChange
+) -> None:
+    row = sharing.get_group(session, ctx.workspace_id, group_id)
+    ref = ShareRef(kind=data.kind, target_id=data.target_id)
+    name = _check(session, ctx.workspace_id, True, ref) if data.shared else ""
+    changed = sharing.set_group_share(
+        session, ctx.workspace_id, row.id, ref, shared=data.shared, by=ctx.user.id
+    )
+    if changed and not data.shared and ref.kind == "proxy" and ref.target_id is not None:
+        proxies.tell(session, proxies.get(session, ctx.workspace_id, ref.target_id))
+    if changed:
+        audit.record(
+            session,
+            ctx,
+            "team.group_shared" if data.shared else "team.group_unshared",
+            target_type="team_group",
+            target_id=row.id,
+            target_label=row.name,
+            details={"kind": data.kind, "name": name},
+        )
+
+
+def _group_out(session: Session, ctx: WorkspaceContext, group_id: uuid.UUID) -> TeamGroupOut:
+    row = sharing.get_group(session, ctx.workspace_id, group_id)
+    m_ids = sharing.group_members(session, ctx.workspace_id).get(row.id, [])
+    shares = sharing.group_shares(session, ctx.workspace_id).get(row.id, [])
+    spent = usage.used(session, ctx.workspace_id, utcnow())
+    return TeamGroupOut(
+        id=row.id,
+        name=row.name,
+        monthly_tokens=row.monthly_tokens,
+        used_tokens=sum(spent.get(uid, 0) for uid in m_ids),
+        member_ids=m_ids,
+        shares=shares,
+    )
 
 
 # ---------------------------------------------------------------- small things

@@ -8,6 +8,7 @@ import { useWorkspaceId } from '@/shared/api/workspace'
 import { t } from '@/shared/i18n/text'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Instance } from '../api'
@@ -35,18 +36,20 @@ const menu = computed<MenuAction[]>(() => [
 
 <template>
   <div class="buttons" @click.stop>
-    <template v-if="open">
-      <IconButton v-if="window.screen" icon="run" :label="t('terminal.look')" accent @click="terminal.open(window)" />
-      <IconButton icon="open" :label="t('windows.action.show')" :accent="!window.screen" @click="actions.focus(window)" />
-      <IconButton icon="stop" :label="t('windows.action.stop')" @click="actions.stop(window)" />
-    </template>
-    <template v-else-if="window.state === 'failed'">
-      <IconButton v-if="said" icon="run" :label="t('terminal.lastWords')" @click="terminal.open(window)" />
-      <UiButton v-if="log" kind="link" size="s" @click="log()">{{ t('windows.log') }}</UiButton>
-      <UiButton size="s" @click="window.fix ? actions.fix(window) : actions.start(window)">{{ t(`windows.fix.${window.fix ?? 'retry'}`) }}</UiButton>
-    </template>
-    <IconButton v-else-if="window.state === 'stopped'" icon="play" :label="t('windows.action.start')" accent @click="actions.start(window)" />
-    <ActionMenu v-if="!isBusy(window)" :actions="menu" :label="t('accounts.moreFor', { name: window.name })" />
+    <RowOf :name="window.name">
+      <template v-if="open">
+        <IconButton v-if="window.screen" icon="run" :label="t('terminal.look')" accent @click="terminal.open(window)" />
+        <IconButton icon="open" :label="t('windows.action.show')" :accent="!window.screen" @click="actions.focus(window)" />
+        <IconButton icon="stop" :label="t('windows.action.stop')" @click="actions.stop(window)" />
+      </template>
+      <template v-else-if="window.state === 'failed'">
+        <IconButton v-if="said" icon="run" :label="t('terminal.lastWords')" @click="terminal.open(window)" />
+        <UiButton v-if="log" kind="link" size="s" @click="log()">{{ t('windows.log') }}</UiButton>
+        <UiButton size="s" @click="window.fix ? actions.fix(window) : actions.start(window)">{{ t(`windows.fix.${window.fix ?? 'retry'}`) }}</UiButton>
+      </template>
+      <IconButton v-else-if="window.state === 'stopped'" icon="play" :label="t('windows.action.start')" accent @click="actions.start(window)" />
+      <ActionMenu v-if="!isBusy(window)" :actions="menu" :label="t('accounts.moreFor', { name: window.name })" />
+    </RowOf>
   </div>
 </template>
 

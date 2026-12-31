@@ -20,6 +20,10 @@ from .schemas import (
     SeatToRemove,
     ShareChange,
     SharedThing,
+    TeamGroupIn,
+    TeamGroupOut,
+    TeamGroupShareChange,
+    TeamGroupUpdate,
     TeamMember,
     TeamUsage,
     UsageBy,
@@ -80,6 +84,40 @@ def get_settings(ctx: Reader, session: DB) -> UsageSettingsIO:
 @router.put("/settings", operation_id="saveTeamSettings")
 def save_settings(data: UsageSettingsIO, ctx: Manager, session: DB) -> UsageSettingsIO:
     return service.save_settings(session, ctx, data)
+
+
+# ---------------------------------------------------------------- department groups
+
+
+@router.get("/groups", operation_id="listTeamGroups")
+def list_groups(ctx: Reader, session: DB) -> list[TeamGroupOut]:
+    """Department groups with their members, shared resources and monthly token budget usage."""
+    return service.list_groups(session, ctx)
+
+
+@router.post("/groups", status_code=status.HTTP_201_CREATED, operation_id="createTeamGroup")
+def create_group(data: TeamGroupIn, ctx: Manager, session: DB) -> TeamGroupOut:
+    return service.create_group(session, ctx, data)
+
+
+@router.patch("/groups/{group_id}", operation_id="updateTeamGroup")
+def update_group(group_id: uuid.UUID, data: TeamGroupUpdate, ctx: Manager, session: DB) -> TeamGroupOut:
+    return service.update_group(session, ctx, group_id, data)
+
+
+@router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteTeamGroup")
+def delete_group(group_id: uuid.UUID, ctx: Manager, session: DB) -> None:
+    service.delete_group(session, ctx, group_id)
+
+
+@router.put(
+    "/groups/{group_id}/shares",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="changeGroupShare",
+)
+def change_group_share(group_id: uuid.UUID, data: TeamGroupShareChange, ctx: Manager, session: DB) -> None:
+    """Share or unshare a pool, proxy or the toolkit for every member of this department group."""
+    service.change_group_share(session, ctx, group_id, data)
 
 
 # ---------------------------------------------------------------- seats

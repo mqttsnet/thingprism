@@ -182,7 +182,7 @@ if (existsSync(report)) {
   console.log(readFileSync(report, 'utf8'))
 }
 
-// The first start as people have it: no registration, no token, straight to the welcome page.
+// The first start as people have it: no registration, no token, straight to the overview.
 {
   const fresh = mkdtempSync(join(tmpdir(), 'thingprism-first-'))
   let said = ''
@@ -193,7 +193,13 @@ if (existsSync(report)) {
   first.stdout.on('data', (chunk) => (said += chunk))
   first.stderr.on('data', (chunk) => (said += chunk))
   try {
-    await waitFor('the window to be let in', async () => said.includes('GET /api/shell/enter') && said.includes('/sign-ins/existing'), 120)
+    await waitFor(
+      'the window to be let in and load the overview',
+      async () =>
+        /"GET \/api\/shell\/enter\S* HTTP\/1\.1" 303\b/.test(said) &&
+        /"GET \/api\/workspaces\/[^/\s]+\/activity\S* HTTP\/1\.1" 200\b/.test(said),
+      120,
+    )
     if ((await getJson('/api/setup'))?.required !== false) throw new Error('the server still asks for its setup')
     if (existsSync(join(fresh, 'setup-token'))) throw new Error('the setup token was left behind')
     const stranger = await fetch(`${base}/api/auth/me`)

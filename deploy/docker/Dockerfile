@@ -29,6 +29,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
+    UV_HTTP_RETRIES=10 \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 RUN pip install --no-cache-dir --root-user-action=ignore "uv==${UV_VERSION}"
 

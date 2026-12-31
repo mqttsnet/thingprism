@@ -32,7 +32,7 @@ MIN_STAY = timedelta(minutes=5)
 CLEARLY_BETTER = 10
 """Percentage points another account must have more, for a change that is not urgent."""
 
-Strategy = Literal["most", "reset", "order", "turn"]
+Strategy = Literal["most", "reset", "order", "turn", "weighted"]
 WindowKind = Literal["five_hour", "day", "week", "month", "credits"]
 LONG: frozenset[str] = frozenset({"week", "month"})
 """Windows measured against the pool's weekly limit; the shorter ones and balances against the other."""
@@ -43,6 +43,7 @@ register_reasons(
         "account_paused": ("已停用", "Paused"),
         "member_paused": ("这个号池暂停使用它", "Paused in this pool"),
         "cooling_down": ("过一会儿再用", "Resting"),
+        "concurrency_full": ("并发已满（{limit}）", "At concurrency limit ({limit})"),
         "used_up": ("用完了", "Used up"),
         "low_five_hour": (
             "5 小时额度剩 {left}%，低于 {limit}%",
@@ -71,6 +72,7 @@ register_reasons(
         "resets_first": ("本周额度最先重置", "Its week resets first"),
         "first_in_order": ("排在最前", "First in the list"),
         "its_turn": ("轮到它了", "Its turn"),
+        "weighted_share": ("按权重分配", "Weighted share"),
         "backup_used": ("主力都不够了，用备用的", "The main accounts are not enough, so a backup is used"),
         "quota_unknown_used": ("额度还没读到，先用它", "Its quota is not known yet; it is used for now"),
         "least_low": ("都快用完了，它剩得最多", "All are running low; it has the most left"),
@@ -110,6 +112,11 @@ class Member:
     """Set aside in this pool; the account itself is fine."""
     limit_five_hour: int | None = None
     """This member's own limit instead of the pool's."""
+    weight: int = 1
+    """Relative share for weighted scheduling (1–10)."""
+    max_concurrency: int | None = None
+    """Cap on simultaneous active uses; excess spills over to another member."""
+    pick_count: int = 0
     disabled: bool = False
     """The account is switched off everywhere."""
     blocked: Reason | None = None
@@ -233,6 +240,8 @@ def why_not(member: Member, now: datetime) -> Reason | None:
         return reason("cooling_down")
     if _empty(member, now):
         return reason("used_up")
+    if member.max_concurrency is not None and member.in_use >= member.max_concurrency:
+        return reason("concurrency_full", limit=member.max_concurrency)
     return None
 
 
@@ -259,6 +268,7 @@ _CHOSEN = {
     "reset": "resets_first",
     "order": "first_in_order",
     "turn": "its_turn",
+    "weighted": "weighted_share",
 }
 _BY_TIER = {
     Tier.BACKUP: "backup_used",
@@ -278,10 +288,21 @@ def _tier(rules: Rules, member: Member, now: datetime) -> Tier:
 def _order(rules: Rules, tier: Tier, member: Member, now: datetime) -> tuple[object, ...]:
     """Sorts a group: the strategy first, then who is least busy, has rested longest, stands first."""
     least_busy = (member.in_use, member.last_used_at or _NEVER, member.position, str(member.account_id))
+    weight = max(1, member.weight)
     if tier == Tier.LOW:
         known = [v for w in member.windows if (v := _left(w, now)) is not None]
         return (-min(known), *least_busy)
     if tier == Tier.UNKNOWN:  # no quota to compare by; main accounts still come before backups
+        if rules.strategy == "weighted":
+            return (
+                member.backup,
+                member.in_use / weight,
+                member.pick_count / weight,
+                -weight,
+                member.last_picked_at or _NEVER,
+                member.position,
+                str(member.account_id),
+            )
         place = member.position if rules.strategy == "order" else 0
         waited = member.last_picked_at or _NEVER if rules.strategy == "turn" else _NEVER
         return (member.backup, place, waited, *least_busy)
@@ -295,6 +316,16 @@ def _order(rules: Rules, tier: Tier, member: Member, now: datetime) -> tuple[obj
             return (member.position, *least_busy)
         case "turn":
             return (member.last_picked_at or _NEVER, *least_busy)
+        case "weighted":
+            return (
+                member.in_use / weight,
+                member.pick_count / weight,
+                -weight,
+                -(remaining(member, now) or 0),
+                member.last_picked_at or _NEVER,
+                member.position,
+                str(member.account_id),
+            )
 
 
 def choose(
@@ -411,7 +442,7 @@ def should_switch(
     if member is None:
         return None
     problem = why_not(member, now)
-    if problem is not None and problem.code in SET_ASIDE:
+    if problem is not None and (problem.code in SET_ASIDE or problem.code == "concurrency_full"):
         return None
     if rules.pinned is not None:
         if problem is None or rules.pinned != current:

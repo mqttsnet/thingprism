@@ -12,7 +12,7 @@ import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account, LoginMethod } from '../../api'
-import { methodOf, METHOD_ICONS, otherMethods, type SignInForm } from '../../signInForm'
+import { enumOptionsOf, methodOf, METHOD_ICONS, otherMethods, type SignInForm } from '../../signInForm'
 import { ignoresProxy, ignoresProxyText, type Provider, type VendorInfo } from '../../vendors'
 import ColorButton from '../ColorButton.vue'
 import EnvironmentLine from './EnvironmentLine.vue'
@@ -82,6 +82,14 @@ const proxy = computed(() => {
 })
 /** The tool of this account that would not keep to the proxy. */
 const deaf = computed(() => [props.provider, form.value.uses.work ? props.vendor?.work : undefined].find(ignoresProxy))
+
+const enumFields = computed(() => enumOptionsOf(props.provider))
+const optionValue = (key: string, fallback: string) => form.value.options[key] || fallback
+const setOption = (key: string, value: string) => {
+  form.value.options = { ...form.value.options, [key]: value }
+}
+const optionLabel = (key: string, value: string) => (key === 'speaks' ? t(`signIn.protocols.${value}`) : value)
+const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn.protocol') : title)
 </script>
 
 <template>
@@ -112,10 +120,19 @@ const deaf = computed(() => [props.provider, form.value.uses.work ? props.vendor
   <RadioList v-if="showOthers" v-model="method" :options="others" :label="t(byBrowser ? 'signIn.others' : 'signIn.how')" :hide-label="byBrowser" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
 
+  <SelectField
+    v-for="field in enumFields"
+    :key="field.key"
+    :model-value="optionValue(field.key, field.defaultValue)"
+    :label="fieldLabel(field.key, field.title)"
+    :options="field.values.map((value) => ({ value, label: optionLabel(field.key, value) }))"
+    @update:model-value="(value) => setOption(field.key, value)"
+  />
   <TextField
-    v-if="provider.needs_base_url"
+    v-if="provider.needs_base_url || isKey"
     v-model="form.baseUrl"
-    :label="t('signIn.address')"
+    :label="t(provider.needs_base_url ? 'signIn.address' : 'signIn.addressOptional')"
+    :hint="provider.needs_base_url ? undefined : t('signIn.addressOptionalHint')"
     :placeholder="t('signIn.addressExample')"
     type="url"
     mono

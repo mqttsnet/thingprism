@@ -62,3 +62,61 @@ export function substitutes(proxies: readonly Proxy[], from: Proxy): Proxy[] {
     .filter((p) => p.id !== from.id && p.state === 'ok')
     .sort((a, b) => same(b) - same(a) || (a.latency_ms ?? Infinity) - (b.latency_ms ?? Infinity))
 }
+
+export type ProxyStatusFilter = 'all' | 'ok' | 'problem' | 'idle'
+export type ProxySort = 'default' | 'latency' | 'quality' | 'users'
+
+export const isProblem = (proxy: Pick<Proxy, 'state'>) => proxy.state === 'down' || proxy.state === 'changed'
+
+export function matchesProxy(proxy: Proxy, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  const exit = exitOf(proxy)
+  const hay = [
+    proxy.name,
+    proxy.host,
+    proxy.port ? String(proxy.port) : '',
+    proxy.kind,
+    exit?.ip,
+    exit?.country,
+    exit?.city,
+    exit?.isp,
+  ]
+  return hay.some((part) => typeof part === 'string' && part.toLowerCase().includes(needle))
+}
+
+export interface ProxyListOptions {
+  country: string
+  status: ProxyStatusFilter
+  q: string
+  sort: ProxySort
+}
+
+export function filterAndSortProxies(proxies: readonly Proxy[], opts: ProxyListOptions): Proxy[] {
+  const filtered = proxies.filter((p) => {
+    if (opts.country && exitOf(p)?.country !== opts.country) return false
+    if (opts.status === 'ok' && p.state !== 'ok') return false
+    if (opts.status === 'problem' && !isProblem(p)) return false
+    if (opts.status === 'idle' && p.accounts > 0) return false
+    return matchesProxy(p, opts.q)
+  })
+  if (opts.sort === 'default') return filtered
+  const copy = [...filtered]
+  if (opts.sort === 'latency') {
+    const score = (p: Proxy) => (p.state === 'ok' && p.latency_ms !== null ? p.latency_ms : Infinity)
+    return copy.sort((a, b) => score(a) - score(b))
+  }
+  if (opts.sort === 'quality') {
+    const score = (p: Proxy) => p.quality?.score ?? -1
+    return copy.sort((a, b) => score(b) - score(a))
+  }
+  return copy.sort((a, b) => b.accounts - a.accounts)
+}
+
+/** Non-empty, non-comment lines in a bulk paste box. */
+export function countPasteLines(text: string): number {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#')).length
+}

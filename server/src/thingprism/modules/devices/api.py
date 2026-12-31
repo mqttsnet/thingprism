@@ -10,8 +10,19 @@ from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import custom, service, tools
-from .schemas import CustomToolIn, CustomToolOut, DeviceOut, DeviceUpdate, ToolPath
+from . import custom, packages, service, tools
+from .schemas import (
+    CustomToolIn,
+    CustomToolOut,
+    DeviceOut,
+    DeviceUpdate,
+    ToolApplyAccountIn,
+    ToolApplyAccountOut,
+    ToolApplyGatewayIn,
+    ToolPackage,
+    ToolPath,
+    ToolRevertAccountOut,
+)
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}/devices",
@@ -55,6 +66,46 @@ def tool_candidates(
 @router.put("/{device_id}/tools/{provider}", operation_id="setToolPath")
 def set_tool_path(ctx: User, session: DB, device_id: uuid.UUID, provider: str, data: ToolPath) -> DeviceOut:
     return tools.choose(session, ctx, device_id, provider, data)
+
+
+@router.post(
+    "/{device_id}/tools/{provider}/install",
+    operation_id="installTool",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def install_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolPackage:
+    """Begins it; ``packages`` of the computer says how it goes on. While it does, asking again starts
+    nothing."""
+    return packages.start(session, ctx, device_id, provider, "install")
+
+
+@router.post(
+    "/{device_id}/tools/{provider}/upgrade",
+    operation_id="upgradeTool",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def upgrade_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolPackage:
+    """The same for one that is there."""
+    return packages.start(session, ctx, device_id, provider, "upgrade")
+
+
+@router.post("/{device_id}/tools/{provider}/apply-account", operation_id="applyToolAccount")
+def apply_tool_account(
+    ctx: User, session: DB, device_id: uuid.UUID, provider: str, data: ToolApplyAccountIn
+) -> ToolApplyAccountOut:
+    return tools.apply_account(session, ctx, device_id, provider, data)
+
+
+@router.post("/{device_id}/tools/{provider}/apply-gateway", operation_id="applyToolGateway")
+def apply_tool_gateway(
+    ctx: User, session: DB, device_id: uuid.UUID, provider: str, data: ToolApplyGatewayIn
+) -> ToolApplyAccountOut:
+    return tools.apply_gateway(session, ctx, device_id, provider, data)
+
+
+@router.post("/{device_id}/tools/{provider}/revert-account", operation_id="revertToolAccount")
+def revert_tool_account(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolRevertAccountOut:
+    return tools.revert_account(session, ctx, device_id, provider)
 
 
 @router.get("/{device_id}/custom-tools", operation_id="listCustomTools")

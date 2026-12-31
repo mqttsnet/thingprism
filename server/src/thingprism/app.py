@@ -21,6 +21,7 @@ from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
 from thingprism.core.errors import install_error_handlers
+from thingprism.core.lease import Leadership
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import ClientMiddleware, CSRFMiddleware, SecurityHeadersMiddleware, new_token
 from thingprism.core.shell import EntryCodes
@@ -117,35 +118,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rule=lambda: app.state.outbound.addresses,
         )
         app.state.mailer = mailer
-        workers: list[Worker] = [
+        local_workers: list[Worker] = [
             # The log comes first and goes last: it hears about all the others.
             app.state.log_keeper,
-            mailer,
-            Forwarder(session_factory, box, lambda: app.state.outbound),
-            UpdateChecker(session_factory, app.state.update_context),
-            app.state.proxy_monitor,
-            AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
-            InstanceKeeper(session_factory, box=box),
-            Housekeeper(session_factory),
-            DailyBackup(session_factory, settings, engine),
-            app.state.gateway_models,
             app.state.gateway_listener,
-            SkillUpdates(
-                session_factory, enabled=settings.update_check, transport=app.state.outbound.transport
-            ),
         ]
-        if settings.embedded_runner:
-            workers.append(EmbeddedRunners(session_factory, settings=settings))
         if app.state.workers is not None:
-            workers.append(app.state.workers)
-        with session_factory.begin() as session:
-            webviews.after_a_start(session)
-        for worker in workers:
+            local_workers.append(app.state.workers)
+
+        def start_scheduled() -> Callable[[], None]:
+            scheduled: list[Worker] = [
+                mailer,
+                Forwarder(session_factory, box, lambda: app.state.outbound),
+                UpdateChecker(session_factory, app.state.update_context),
+                app.state.proxy_monitor,
+                AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
+                InstanceKeeper(session_factory, box=box),
+                Housekeeper(session_factory),
+                DailyBackup(session_factory, settings, engine),
+                app.state.gateway_models,
+                SkillUpdates(
+                    session_factory, enabled=settings.update_check, transport=app.state.outbound.transport
+                ),
+            ]
+            if settings.embedded_runner:
+                scheduled.append(EmbeddedRunners(session_factory, settings=settings))
+            with session_factory.begin() as session:
+                webviews.after_a_start(session)
+            for worker in scheduled:
+                worker.start()
+
+            def stop_scheduled() -> None:
+                for worker in reversed(scheduled):
+                    worker.stop()
+
+            return stop_scheduled
+
+        app.state.leadership = leadership = Leadership(
+            session_factory,
+            start_scheduled,
+            shared=not settings.is_sqlite,
+            ttl=settings.scheduler_lease_seconds,
+        )
+        for worker in local_workers:
             worker.start()
+        leadership.start()
         try:
             yield
         finally:
-            for worker in reversed(workers):
+            leadership.stop()
+            for worker in reversed(local_workers):
                 worker.stop()
             page_exits.close_all()
             await app.state.gateway.close()

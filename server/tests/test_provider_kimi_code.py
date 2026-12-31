@@ -4,7 +4,7 @@ own directory, conversations, and the quota from its local server."""
 import json
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -145,6 +145,26 @@ def test_nothing_is_started_for_the_quota_until_a_person_asks(computer: Computer
     reading = read_quota(computer, account, asked=False)
     assert reading.windows == [] and reading.error is not None
     assert reading.error.code == "quota_when_asked" and len(computer.tools.calls) == calls
+
+
+def test_it_is_asked_once_in_five_minutes_however_often_somebody_presses(computer: Computer) -> None:
+    account, other = computer.account(TOOL), computer.account(TOOL)
+    for one in (account, other):
+        computer.sign_in(one, "")
+
+    def press(minutes: float, who: AccountSpec = account) -> str | None:
+        call = replace(computer.call(who), asked=True)
+        reading = quota_of.read(call, NOW + timedelta(minutes=minutes))
+        assert (reading.error is None) == bool(reading.windows)
+        return reading.error.text if reading.error is not None else None
+
+    quota_of = quota.KimiQuota()
+    assert press(0) is None
+    calls = len(computer.tools.calls)
+    assert press(0.5) == press(4.9) == "Kimi Code 的额度最多 5 分钟读一次，过一会儿再点「刷新」"
+    assert len(computer.tools.calls) == calls, "nothing was started for it"
+    assert press(1, other) is None, "every account for itself"
+    assert press(5) is None
 
 
 @pytest.mark.parametrize(

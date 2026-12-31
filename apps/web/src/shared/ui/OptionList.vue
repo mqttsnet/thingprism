@@ -1,16 +1,37 @@
 <script setup lang="ts" generic="V extends string">
+import { computed, ref } from 'vue'
+
+import { t } from '../i18n/text'
 import type { Option } from './dialogs'
 import Flag from './Flag.vue'
 import Icon from './Icon.vue'
+import SearchField from './SearchField.vue'
 
-/** Large rows to pick one from; the pick is the action. */
-defineProps<{ options: readonly Option<V>[]; label: string }>()
+/** Large rows to pick one from; wraps long text in full and adds search when many choices exist. */
+const props = defineProps<{ options: readonly Option<V>[]; label: string }>()
 const emit = defineEmits<{ choose: [value: V] }>()
+
+const query = ref('')
+const shown = computed(() => {
+  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return props.options
+  return props.options.filter((o) => {
+    const hay = `${o.label} ${o.hint ?? ''} ${o.value}`.toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+})
 </script>
 
 <template>
-  <ul class="options" :aria-label="label">
-    <li v-for="option in options" :key="option.value">
+  <SearchField
+    v-if="options.length >= 8"
+    v-model="query"
+    :label="t('ui.searchOptions')"
+    :placeholder="t('ui.searchOptions')"
+    class="search"
+  />
+  <ul v-if="shown.length" class="options" :aria-label="label">
+    <li v-for="option in shown" :key="option.value">
       <button type="button" :aria-current="option.chosen || undefined" @click="emit('choose', option.value)">
         <Flag v-if="option.country" :country="option.country" />
         <Icon v-else-if="option.icon" :name="option.icon" />
@@ -18,17 +39,23 @@ const emit = defineEmits<{ choose: [value: V] }>()
           <b>{{ option.label }}</b>
           <span v-if="option.hint" class="tp-sub">{{ option.hint }}</span>
         </span>
-        <Icon v-if="option.chosen" name="check" :size="16" />
+        <Icon v-if="option.chosen" name="check" :size="16" class="tick" />
       </button>
     </li>
   </ul>
+  <p v-else class="tp-sub empty">{{ t('ui.noMatchingOptions') }}</p>
 </template>
 
 <style scoped>
+.search {
+  width: 100%;
+  margin-top: 14px;
+}
+
 .options {
   display: grid;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
 button {
@@ -39,6 +66,7 @@ button {
   padding: 12px 14px;
   border-radius: var(--tp-radius-card);
   background: var(--tp-soft);
+  text-align: left;
   transition:
     transform var(--tp-spring-time) var(--tp-spring),
     background-color 0.16s;
@@ -57,9 +85,25 @@ button:active {
   display: grid;
   flex: 1;
   min-width: 0;
+  gap: 2px;
 }
 
 b {
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.words .tp-sub {
+  overflow-wrap: anywhere;
+}
+
+.tick {
+  flex: none;
+  color: var(--tp-secondary);
+}
+
+.empty {
+  margin-top: 16px;
+  text-align: center;
 }
 </style>

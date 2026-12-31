@@ -11,6 +11,10 @@ before the whole backup has been read into a new file. Then the present database
 ``backups/before-restore-<time>/`` and the new one takes its place. So at the next start it shows how far it
 came: both files there means that it was finished. When it does not work the second time either, everything
 is put back where it was and the server starts with the data it had.
+
+On PostgreSQL the present data is written to ``backups/before-restore-<time>.tar.gz`` and the new data comes
+in one transaction, which leaves a mark (``backup.came_in``). With the mark there it is never done again: the
+copy would then be of the new data, and the old would be gone.
 """
 
 import logging
@@ -97,9 +101,15 @@ def restore_if_wanted(settings: Settings) -> None:
     aside = settings.data_dir / "backups" / f"before-restore-{stamp}"
     made_at = str(wanted.get("made_at") or "")
     database = Path(make_url(settings.resolved_database_url).database or "")
-    if (aside / database.name).is_file() and database.is_file():
+    if settings.is_sqlite and (aside / database.name).is_file() and database.is_file():
         log.info("The restore was finished before the server was stopped")
         _finish(settings, ok=True, text="", made_at=made_at)
+        return
+    there = _came_in(settings, stamp)
+    if there is None:
+        return
+    if there:
+        _go_on(settings, Path(wanted["archive"]), stamp, made_at)
         return
     if tries > TRIES:
         _give_up(settings, aside, database, "恢复到一半两次都被中断了，数据没有变，还是原来的。")
@@ -116,10 +126,38 @@ def restore_if_wanted(settings: Settings) -> None:
         )
     except Exception as exc:
         log.exception("the restore did not work")
+        there = _came_in(settings, stamp)
+        if there is None:
+            return
+        if there:
+            _go_on(settings, Path(wanted["archive"]), stamp, made_at)
+            return
         text = str(exc) if isinstance(exc, backup.BackupError) else "恢复时出了意外错误，请看服务的日志。"
         _give_up(settings, aside, database, text)
         return
     log.info("Restored %d rows of %s", report.rows, report.created_at)
+    _finish(settings, ok=True, text="", made_at=made_at)
+
+
+def _came_in(settings: Settings, stamp: str) -> bool | None:
+    """``None``: the database does not answer. Nothing can be said then, so it waits for the next start."""
+    try:
+        return backup.came_in(settings, stamp)
+    except Exception:
+        log.exception("the database does not answer, so the restore waits for the next start")
+        return None
+
+
+def _go_on(settings: Settings, archive: Path, stamp: str, made_at: str) -> None:
+    """PostgreSQL: the data is there, the key may not be. Tried again at every start until it is."""
+    try:
+        backup.finish(settings, archive, stamp)
+    except Exception:
+        log.exception("the key of the restored data could not be put in its place")
+        text = "数据已经恢复，但是打开其中 API Key 和密码的服务密钥没有写进数据目录。重新启动服务会再试一次。"
+        _say(settings, ok=False, text=text, made_at=made_at)
+        return
+    log.info("The restored data is complete")
     _finish(settings, ok=True, text="", made_at=made_at)
 
 
@@ -137,7 +175,7 @@ class _Teller:
 
 def _give_up(settings: Settings, aside: Path, database: Path, text: str) -> None:
     """Back to where it was, if anything was moved: the database, and the key that opens its secrets."""
-    if aside.is_dir() and not database.exists():
+    if settings.is_sqlite and aside.is_dir() and not database.exists():
         for file in sorted(aside.iterdir()):
             folder = database.parent if file.name.startswith(database.name) else settings.data_dir
             file.replace(folder / file.name)
@@ -146,11 +184,15 @@ def _give_up(settings: Settings, aside: Path, database: Path, text: str) -> None
 
 
 def _finish(settings: Settings, *, ok: bool, text: str, made_at: str | None) -> None:
+    _say(settings, ok=ok, text=text, made_at=made_at)
+    (settings.data_dir / WANTED).unlink(missing_ok=True)
+
+
+def _say(settings: Settings, *, ok: bool, text: str, made_at: str | None) -> None:
     now = datetime.now(UTC).isoformat()
     write_json(
         settings.data_dir / RESULT, {"ok": ok, "at": now, "text": text, "made_at": made_at}, mode=0o600
     )
-    (settings.data_dir / WANTED).unlink(missing_ok=True)
 
 
 __all__ = ["RESTART", "asked", "can_restart", "on_restart", "restart", "restore_if_wanted", "result", "want"]

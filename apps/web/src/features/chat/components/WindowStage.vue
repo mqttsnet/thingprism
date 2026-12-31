@@ -26,7 +26,7 @@ const props = defineProps<{
   needsLogin: boolean
   busy: boolean
 }>()
-const emit = defineEmits<{ open: []; close: []; confirm: [] }>()
+const emit = defineEmits<{ open: []; inApp: []; close: []; confirm: [] }>()
 
 /** The app may show it right here. Which way it takes is known when it opens, so nothing is promised before. */
 const maybeHere = ref(false)
@@ -60,12 +60,17 @@ const text = computed<{ title: string; description?: string; look?: 'running' | 
         </template>
         <template v-else-if="isOpen">
           <UiButton kind="primary" icon="open" :loading="busy" @click="emit('open')">{{ t('chat.toWindow') }}</UiButton>
+          <UiButton v-if="maybeHere && view?.engine === 'browser'" icon="dockdown" :disabled="busy" @click="emit('inApp')">{{ t('chat.openInTab') }}</UiButton>
           <UiButton icon="x" :disabled="busy" @click="emit('close')">{{ t('chat.closeWindow') }}</UiButton>
         </template>
-        <UiButton v-else-if="state === 'closed'" kind="primary" icon="open" :loading="busy" @click="emit('open')">
-          {{ t(needsLogin ? 'chat.signInOnSite' : 'chat.open') }}
-        </UiButton>
+        <template v-else-if="state === 'closed'">
+          <UiButton kind="primary" icon="open" :loading="busy" @click="emit('open')">
+            {{ t(needsLogin ? 'chat.signInOnSite' : 'chat.open') }}
+          </UiButton>
+          <UiButton v-if="maybeHere && view?.engine === 'browser'" icon="dockdown" :disabled="busy" @click="emit('inApp')">{{ t('chat.openInTab') }}</UiButton>
+        </template>
       </div>
+      <p v-if="!maybeHere && state !== 'opening'" class="tp-sub">{{ t('chat.desktopTip') }}</p>
       <p v-if="view?.note" class="tp-sub">{{ reasonText(view.note) }}</p>
       <slot />
     </Halo>

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from thingprism.core.schemas import Reason
 
 PoolUse = Literal["launch", "gateway"]
-Strategy = Literal["most", "reset", "order", "turn"]
+Strategy = Literal["most", "reset", "order", "turn", "weighted"]
 OnLow = Literal["auto", "ask", "tell"]
 WhenEmpty = Literal["wait", "stop"]
 
@@ -19,6 +19,8 @@ class PoolMember(BaseModel):
     backup: bool
     paused: bool
     limit_five_hour: int | None
+    weight: int = 1
+    max_concurrency: int | None = None
     remaining: int | None
     """Percent left, the tightest window; ``None``: unknown."""
     state: Literal["using", "next", "idle", "skipped"]
@@ -95,6 +97,8 @@ class PoolMemberIn(BaseModel):
     backup: bool = False
     paused: bool = False
     limit_five_hour: int | None = Field(default=None, ge=0, le=100)
+    weight: int = Field(default=1, ge=1, le=10)
+    max_concurrency: int | None = Field(default=None, ge=1, le=500)
 
 
 class PinIn(BaseModel):

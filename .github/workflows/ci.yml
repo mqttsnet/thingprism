@@ -1,7 +1,9 @@
 name: CI
 
-# Runs on every pull request and push to main. The Release workflow calls it too, on the commit it
-# releases, so nothing is published from a commit that fails these checks.
+# Runs on every pull request and push to main. The browser tests, like the desktop and phone builds
+# (desktop.yml, mobile.yml), run on the way to main only: a pull request into dev has the quick checks.
+# The Release workflow calls all of them on the commit it releases, so nothing is published from a
+# commit that fails one.
 
 on:
   pull_request:
@@ -17,6 +19,12 @@ concurrency:
   # cancels, or is cancelled by, the checks of a push to main.
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # A mirror that does not answer for a minute must not end a build of twenty.
+  UV_HTTP_RETRIES: 10
+  UV_HTTP_CONNECT_TIMEOUT: 30
+  CARGO_NET_RETRY: 10
 
 jobs:
   server:
@@ -55,9 +63,10 @@ jobs:
         if: matrix.database == 'sqlite'
       - run: uv run pyright
         if: matrix.database == 'sqlite'
-      - run: uv run pytest
+      # Three processes at once, on PostgreSQL each with a database of its own.
+      - run: uv run python ../scripts/server_tests.py
       # The database ends one of two transactions that wait for each other, and what it was about is lost.
-      # The tests may not notice; its log does.
+      # The tests may not notice; its log does, for all three databases.
       - name: No two transactions waited for each other
         if: matrix.database == 'postgres' && !cancelled()
         run: |
@@ -126,6 +135,8 @@ jobs:
   # the internet.
   browser:
     name: browser (${{ matrix.mode }})
+    # A pull request into main, or the Release workflow (started by hand or by a tag).
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

@@ -45,7 +45,7 @@ const head = computed<{ title?: string; description?: string; label?: string }>(
 </script>
 
 <template>
-  <Sheet v-model:open="open" v-bind="head" :width="step === 'check' ? 600 : 480">
+  <Sheet v-model:open="open" v-bind="head" :width="step === 'check' ? 880 : 720">
     <FileStep
       v-if="step === 'file'"
       v-model:password="password"
@@ -55,7 +55,14 @@ const head = computed<{ title?: string; description?: string; label?: string }>(
       @file="go.take"
       @open="go.open"
     />
-    <AccountsStep v-else-if="step === 'accounts' && preview" :accounts="preview.accounts" :choice="choice" @toggle="go.toggle" @decide="go.decide" />
+    <AccountsStep
+      v-else-if="step === 'accounts' && preview"
+      :accounts="preview.accounts"
+      :choice="choice"
+      @toggle="go.toggle"
+      @decide="go.decide"
+      @decide-all="go.decideAll"
+    />
     <CheckStep v-else-if="step === 'check'" :accounts="accounts" :checks="checks" :proxy="proxy" @proxy="go.useProxy" />
     <DoneStep v-else-if="result" :result="result" @leave="open = false" />
 

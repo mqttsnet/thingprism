@@ -1,16 +1,16 @@
 import { AI_URL } from '../stand-ins'
 import { addKeyAccount, newKey } from './keys'
 import { signInToCodex } from './official-tools'
-import { dialog, expect, open, said, test } from './support'
+import { chooseOption, dialog, expect, open, said, test } from './support'
 
 test('an API key is tried before it is kept, and never shown again', async ({ page, owner, standIns }) => {
   const key = newKey(standIns.ai, { models: ['gpt-e2e'] })
   await open(page, owner, 'accounts')
 
   await test.step('a key the service refuses stays in the form with the reason', async () => {
-    await page.getByRole('button', { name: '添加账号' }).click()
+    await page.locator('.page-head').getByRole('button', { name: '添加账号' }).click()
     await dialog(page).getByRole('button', { name: /API Key/ }).click()
-    await dialog(page).getByLabel('哪一家').selectOption({ label: '其他' })
+    await chooseOption(page, '哪一家', '其他')
     await dialog(page).getByLabel('名字').fill('测试中转')
     await dialog(page).getByLabel('接口地址').fill(AI_URL)
     await dialog(page).getByLabel('API Key', { exact: true }).fill('sk-wrong-key-0001')
@@ -24,7 +24,7 @@ test('an API key is tried before it is kept, and never shown again', async ({ pa
     await dialog(page).getByRole('button', { name: '测试并添加' }).click()
     await expect(dialog(page).getByText('添加好了')).toBeVisible()
     await dialog(page).getByRole('button', { name: '完成' }).click()
-    const row = page.getByTestId('account-row')
+    const row = page.getByTestId('account-item')
     await expect(row).toHaveCount(1)
     await expect(row).toContainText('测试中转')
     await expect(row).toContainText(key.slice(-4))
@@ -47,15 +47,15 @@ test('many keys at once: good lines are taken, bad ones stay with the reason', a
   await dialog(page).getByRole('button', { name: '导入' }).click()
   await expect(dialog(page).getByText(/第 2 行：/)).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('account-row')).toHaveCount(2)
-  await expect(page.getByTestId('account-row').filter({ hasText: '一号' })).toBeVisible()
-  await expect(page.getByTestId('account-row').filter({ hasText: '二号' })).toBeVisible()
+  await expect(page.getByTestId('account-item')).toHaveCount(2)
+  await expect(page.getByTestId('account-item').filter({ hasText: '一号' })).toBeVisible()
+  await expect(page.getByTestId('account-item').filter({ hasText: '二号' })).toBeVisible()
 })
 
 test('an account can be turned off and removed, and removing can be taken back', async ({ page, owner, standIns }) => {
   await addKeyAccount(owner, '备用钥匙', newKey(standIns.ai, { models: ['gpt-e2e'] }))
   await open(page, owner, 'accounts')
-  const row = page.getByTestId('account-row')
+  const row = page.getByTestId('account-item')
   const menu = () => row.getByRole('button', { name: '备用钥匙 的更多操作' })
 
   await menu().click()
@@ -84,7 +84,7 @@ test('signing in to an official tool: its own link, pasted back', async ({ page,
   test.setTimeout(120_000)
   computer.tools.set({ email: 'work@example.com', plan: 'pro' })
   await open(page, owner, 'accounts')
-  await page.getByRole('button', { name: '添加账号' }).click()
+  await page.locator('.page-head').getByRole('button', { name: '添加账号' }).click()
   await dialog(page).getByRole('button', { name: /OpenAI/ }).click()
   await dialog(page).getByLabel('名字').fill('公司')
   await dialog(page).getByRole('radio', { name: /复制链接/ }).click()
@@ -98,7 +98,7 @@ test('signing in to an official tool: its own link, pasted back', async ({ page,
   await expect(dialog(page).getByText('添加好了')).toBeVisible({ timeout: 30_000 })
   await dialog(page).getByRole('button', { name: '完成' }).click()
 
-  const row = page.getByTestId('account-row')
+  const row = page.getByTestId('account-item')
   await expect(row).toContainText('公司')
   await expect(row).toContainText('Pro')
   // What the official program says is left of its limits: 22 % and 40 % used.
@@ -114,7 +114,7 @@ test('signing in to an official tool: its own link, pasted back', async ({ page,
 test('signing in with a code on another device', async ({ page, owner, computer }) => {
   computer.tools.set({ email: 'home@example.com', plan: 'plus', consent: false })
   await open(page, owner, 'accounts')
-  await page.getByRole('button', { name: '添加账号' }).click()
+  await page.locator('.page-head').getByRole('button', { name: '添加账号' }).click()
   await dialog(page).getByRole('button', { name: /OpenAI/ }).click()
   await dialog(page).getByRole('button', { name: '其他方式' }).click()
   await dialog(page).getByRole('radio', { name: /设备码/ }).click()
@@ -123,13 +123,13 @@ test('signing in with a code on another device', async ({ page, owner, computer 
   computer.tools.set({ email: 'home@example.com', plan: 'plus', consent: true })
   await expect(dialog(page).getByText('添加好了')).toBeVisible({ timeout: 30_000 })
   await dialog(page).getByRole('button', { name: '完成' }).click()
-  await expect(page.getByTestId('account-row')).toContainText('Plus')
+  await expect(page.getByTestId('account-item')).toContainText('Plus')
 })
 
 test('two-step codes of an account are shown here', async ({ page, owner, computer }) => {
   await signInToCodex(owner, computer, 'code@example.com')
   await open(page, owner, 'accounts')
-  await page.getByTestId('account-row').getByRole('button').first().click()
+  await page.getByTestId('account-item').getByRole('button').first().click()
   const details = page.getByRole('complementary')
   await details.getByRole('button', { name: '添加', exact: true }).click()
   await dialog(page).getByRole('textbox').fill('JBSWY3DPEHPK3PXP')

@@ -27,7 +27,13 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
 
   await test.step('taken along with its sign-in', async () => {
     await open(page, owner, 'accounts')
-    for (const name of ['公司', '备用']) await page.getByRole('checkbox', { name: new RegExp(name) }).check()
+    const accounts = page.getByTestId('account-item')
+    await expect(accounts).toHaveCount(2)
+    for (const name of ['公司', '备用']) {
+      const account = accounts.filter({ has: page.getByText(name, { exact: true }) })
+      await account.scrollIntoViewIfNeeded()
+      await account.getByRole('checkbox', { name: `选择 ${name}`, exact: true }).check()
+    }
     await page.getByRole('button', { name: '导出…' }).click()
     const sheet = dialog(page)
     await expect(sheet).toContainText('导出 2 个账号')
@@ -40,7 +46,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
 
   await test.step('interrupted before the file is saved, it is not used here and the bell leads back', async () => {
     await page.reload()
-    await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
+    await expect(page.getByTestId('account-item').filter({ hasText: '公司' })).not.toContainText('正常')
     await page.getByTestId('notification-bell').click()
     await expect(page.getByText('「公司」的登录收好了，还没有搬走')).toBeVisible()
     await page.getByRole('button', { name: '去确认' }).click()
@@ -53,7 +59,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
 
   await test.step('here it is gone, and the bell asks how it went', async () => {
     await open(page, owner, 'accounts')
-    await expect(page.getByTestId('account-row').filter({ hasText: '公司' })).not.toContainText('正常')
+    await expect(page.getByTestId('account-item').filter({ hasText: '公司' })).not.toContainText('正常')
     await page.getByTestId('notification-bell').click()
     await expect(page.getByText('「公司」的登录搬走了，那边能用了吗')).toBeVisible()
   })
@@ -81,9 +87,10 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await expect(sheet).toContainText('新增 2 个账号')
     await expect(sheet).toContainText('可以用了', { timeout: 30_000 })
     await sheet.getByRole('button', { name: '完成' }).click()
-    const row = theirs.getByTestId('account-row').filter({ hasText: '公司' })
-    await expect(row).toContainText('洛杉矶一号')
+    const row = theirs.getByTestId('account-item').filter({ hasText: '公司' })
     await expect(row).toContainText('正常')
+    await row.getByText('公司', { exact: true }).click()
+    await expect(theirs.getByRole('complementary', { name: '公司' })).toContainText('洛杉矶一号')
   })
   await there.close()
 

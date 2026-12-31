@@ -38,18 +38,31 @@ type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unkno
 
 /** As long as the shell gives a page when it opens. It does not count again when somebody tries again. */
 const ARRIVES_WITHIN = 20_000
+const MIN_EDGE = 24
 const NOTHING: EmbeddedSupport = { native: false, timezone: false, locale: false }
 /** What the bar offers, in its order; after the last comes the first. */
 export const ZOOMS = [100, 110, 125, 90] as const
 export const nextZoom = (now: number): number => ZOOMS[(ZOOMS.indexOf(now as (typeof ZOOMS)[number]) + 1) % ZOOMS.length]!
 
+export function isValidBounds(bounds: Rectangle | undefined): bounds is Rectangle {
+  return !!bounds && bounds.width >= MIN_EDGE && bounds.height >= MIN_EDGE
+}
+
+export function sameBounds(a: Rectangle | undefined, b: Rectangle | undefined): boolean {
+  return !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+}
+
 export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Memory = { read: () => [], write: () => undefined }) {
   let support: Promise<EmbeddedSupport> | undefined
   /** Views the shell has for us. The server decides which stay; `keepOnly` takes the others away. */
   const known = new Set<string>()
+  const lastBounds = new Map<string, Rectangle>()
   const arrivals = shallowReactive(new Map<string, Arrival>(memory.read().map((id) => [id, 'here'])))
+  const titles = shallowReactive(new Map<string, string>())
   /** The page that should be seen. An answer of the shell may come when that is already another one. */
   let front: string | undefined
+  /** The page currently visible in the native shell, to avoid redundant show/hide/resize calls. */
+  let activeShown: string | null = null
   /** The shell answers in its own time; what is asked later must also happen later. */
   let last: Promise<unknown> = Promise.resolve()
 
@@ -65,7 +78,12 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
     memory.write([...arrivals].filter(([, each]) => each === 'here').map(([each]) => each))
   }
 
-  const away = (id: string) => inTurn(async () => (known.has(id) && front !== id ? invoke('web_view_hide', { id }) : undefined))
+  const away = (id: string) =>
+    inTurn(async () => {
+      if (!known.has(id) || front === id) return
+      if (activeShown === id) activeShown = null
+      await invoke('web_view_hide', { id })
+    })
 
   return {
     support: (): Promise<EmbeddedSupport> => {
@@ -73,38 +91,93 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
       return support
     },
     arrival: (id: string): Arrival => arrivals.get(id) ?? 'waiting',
+    title: (id: string): string => titles.get(id) ?? '',
     /** What the shell tells of a page, whichever one is looked at. */
     heard(event: EmbeddedEvent) {
+      if (event.type === 'title' && typeof event.title === 'string') {
+        if (event.title.trim()) titles.set(event.id, event.title.trim())
+        return
+      }
       if (event.type !== 'state') return
       if (!event.failed) arrived(event.id, 'here')
       else if (arrivals.get(event.id) !== 'here') arrived(event.id, 'silent')
     },
     /**
-     * Opens the page there, or brings back the one that is open. It is seen as soon as something of it has
-     * come: until then it is white, and would lie over what says that it is opening. Rejects with the
-     * shell's reason.
+     * Opens the page there, or brings back the one that is open. For an already-loaded view this takes at
+     * most a single atomic `web_view_show` IPC (skipping bounds when unchanged, or skipping IPC altogether
+     * if already shown at the same rectangle), so switching back and forth feels like Chrome tabs with zero
+     * flash, zero reflow, and zero DOM/scroll loss.
      */
     show(id: string, bounds: Rectangle) {
       front = id
       return inTurn(async () => {
-        // Nobody should type into the page of one account under the name of another.
-        if (arrivals.get(id) !== 'here' && known.size > 0) await invoke('web_view_hide', { id: null })
+        const target = isValidBounds(bounds) ? bounds : lastBounds.get(id)
+        if (!target) return
+
+        // Fast path 1: already alive and loaded in the native shell.
+        if (known.has(id) && arrivals.get(id) === 'here') {
+          if (front !== id) return
+          const moved = !sameBounds(lastBounds.get(id), target)
+          if (activeShown === id && !moved) return
+          await invoke('web_view_show', moved ? { id, bounds: target } : { id })
+          lastBounds.set(id, target)
+          activeShown = id
+          return
+        }
+
+        // Fast path 2: already opened in the shell, still booting its first paint — never reopen it.
+        if (known.has(id)) {
+          if (activeShown !== null && activeShown !== id) {
+            await invoke('web_view_hide', { id: null })
+            activeShown = null
+          }
+          return
+        }
+
+        // First open of this view: hide any currently visible sibling while it boots so the user never
+        // types into one account under another account's tab.
+        if (arrivals.get(id) !== 'here' && known.size > 0) {
+          await invoke('web_view_hide', { id: null })
+          activeShown = null
+        }
         try {
-          await invoke('web_view_open', { id, bounds })
+          await invoke('web_view_open', { id, bounds: target })
           known.add(id)
+          lastBounds.set(id, target)
         } catch (error) {
           await invoke('web_view_hide', { id: null })
+          activeShown = null
           throw error
         }
-        if (front !== id) await invoke('web_view_hide', { id })
-        else if (arrivals.get(id) === 'here') await invoke('web_view_show', { id })
-        else await invoke('web_view_hide', { id: null })
+        if (front !== id) {
+          await invoke('web_view_hide', { id })
+        } else if (arrivals.get(id) === 'here') {
+          await invoke('web_view_show', { id })
+          activeShown = id
+        } else {
+          await invoke('web_view_hide', { id: null })
+          activeShown = null
+        }
       })
     },
-    move: (id: string, bounds: Rectangle) => inTurn(async () => (known.has(id) ? invoke('web_view_bounds', { id, bounds }) : undefined)),
+    move: (id: string, bounds: Rectangle) =>
+      inTurn(async () => {
+        if (!known.has(id) || !isValidBounds(bounds) || sameBounds(lastBounds.get(id), bounds)) return
+        lastBounds.set(id, bounds)
+        await invoke('web_view_bounds', { id, bounds })
+      }),
     hide(id: string) {
       if (front === id) front = undefined
       return away(id)
+    },
+    /** Hide all attached native views without closing them (e.g. when viewing an unopened account). */
+    hideAll() {
+      front = undefined
+      return inTurn(async () => {
+        if (activeShown === null && known.size === 0) return
+        activeShown = null
+        await invoke('web_view_hide', { id: null })
+      })
     },
     /**
      * Another account is looked at. Showing its page takes this one away in the same moment; hiding this one
@@ -123,14 +196,31 @@ export function createEmbedded(invoke: Invoke, inApp: () => boolean, memory: Mem
       await inTurn(() => invoke('web_view_go', { id, action: 'reload' }))
     },
     reload: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'reload' })),
+    back: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'back' })),
+    forward: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'forward' })),
+    home: (id: string) => inTurn(() => invoke('web_view_go', { id, action: 'home' })),
     zoom: (id: string, percent: number) => inTurn(() => invoke('web_view_zoom', { id, percent })),
-    detach: (id: string, title: string) => inTurn(() => invoke('web_view_detach', { id, title })),
-    attach: (id: string, bounds: Rectangle) => inTurn(() => invoke('web_view_attach', { id, bounds })),
+    detach: (id: string, title: string) =>
+      inTurn(async () => {
+        if (activeShown === id) activeShown = null
+        await invoke('web_view_detach', { id, title })
+      }),
+    attach: (id: string, bounds: Rectangle) =>
+      inTurn(async () => {
+        const target = isValidBounds(bounds) ? bounds : lastBounds.get(id)
+        if (!target) return
+        await invoke('web_view_attach', { id, bounds: target })
+        lastBounds.set(id, target)
+        activeShown = id
+      }),
     /** The server closed some: too many were open, or the account is gone. */
     keepOnly: (open: ReadonlySet<string>) =>
       inTurn(async () => {
         for (const id of [...known].filter((each) => !open.has(each))) {
           known.delete(id)
+          lastBounds.delete(id)
+          titles.delete(id)
+          if (activeShown === id) activeShown = null
           arrived(id, undefined)
           await invoke('web_view_close', { id })
         }

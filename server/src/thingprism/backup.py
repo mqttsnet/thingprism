@@ -19,7 +19,7 @@ to this build's head as any upgrade does. Nothing takes the place of the existin
 row has been read and checked; an archive cut short changes nothing.
 
 ``before_upgrade`` writes one of a PostgreSQL database that is older than this build, with the tables as
-they are in it, because an upgrade from 0.0.x removes the content of that product (migration 0025). SQLite
+they are in it, because an upgrade from before migration 0025 clears what is no longer used. SQLite
 is copied as a file there (``core.migrate``). ``restore`` with ``no_upgrade`` puts such a backup back for
 the version it came from.
 
@@ -79,6 +79,7 @@ from sqlalchemy import (
 from sqlalchemy import table as sql_table
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.schema import SetTableComment
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import Date, DateTime, Enum, Float, Integer, TypeDecorator, TypeEngine
 
@@ -96,9 +97,9 @@ FORMAT = 2
 KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
 CLEARED_BY = "0025"
-"""The migration that removes what belonged to the content platform of 0.0.x."""
-SESSIONS = "auth_sessions"
-"""Who was signed in when the backup was taken."""
+"""The migration that clears what earlier versions kept and this one does not use."""
+RESET_ON_RESTORE = ("auth_sessions", "server_leases")
+"""Login sessions and the scheduler's lease start afresh after a restore."""
 KEY_MEMBER = "secret-key"
 MAX_MEMBER = 16 * 2**20
 """What is read whole: the description, the key and the counts. They are a few kilobytes."""
@@ -681,6 +682,37 @@ def restore(
         ) from None
 
 
+def came_in(settings: Settings, stamp: str) -> bool:
+    """PostgreSQL: whether the data of the restore ``stamp`` is what the database holds. It came in one
+    transaction and took the mark along (``_mark``). SQLite is told by its files, see ``restarting``."""
+    if settings.is_sqlite:
+        return False
+    engine = create_db_engine(settings.resolved_database_url)
+    try:
+        with engine.connect() as connection:
+            if not inspect(connection).has_table(_MARKED):
+                return False
+            return inspect(connection).get_table_comment(_MARKED)["text"] == _mark(stamp)
+    finally:
+        engine.dispose()
+
+
+def finish(settings: Settings, source: Path, stamp: str) -> None:
+    """What was left when a restore on PostgreSQL ended after its data had come in: the key that opens it.
+    The start that follows brings the database to this version. Doing it again changes nothing."""
+    work = _Restore(settings, replace=True, ignore_secret_key=False, stamp=stamp)
+    with datalock.exclusive(settings.data_dir), tarfile.open(source, mode="r|gz") as tar:
+        work.read_beginning(tar)
+        work._put_key_in_place()
+
+
+_MARKED = "alembic_version"
+
+
+def _mark(stamp: str) -> str:
+    return f"restored {stamp}"
+
+
 def _set_links(connection: Connection, table: Table, pk: str, targets: list[dict[str, Any]]) -> None:
     """``targets``: ``{"_pk": …, "_<column>": …}`` for each row that points somewhere."""
     columns = [name.removeprefix("_") for name in targets[0] if name != "_pk"]
@@ -743,8 +775,9 @@ class _Restore:
                         ) from exc
                     self._verify(contents, specs)
                     self._fix_sequences(connection, specs, tables)
-                    if SESSIONS in tables:
-                        connection.execute(delete(tables[SESSIONS]))
+                    for name in RESET_ON_RESTORE:
+                        if name in tables:
+                            connection.execute(delete(tables[name]))
                     finish(database_has_data)
         except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile) as exc:
             raise BackupError(
@@ -886,6 +919,8 @@ class _Restore:
 
         def finish(database_has_data: bool) -> None:
             if not self.sqlite:
+                marked = Table(_MARKED, MetaData(), comment=_mark(self.stamp))
+                connection.execute(SetTableComment(marked))
                 connection.commit()
                 self._put_key_in_place()
                 self.report.migrated_to = self._upgrade(engine)

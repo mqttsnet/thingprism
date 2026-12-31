@@ -1,20 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createEmbedded, nextZoom, rectangleOf, whyNot } from './embedded'
+import { createEmbedded, isValidBounds, nextZoom, rectangleOf, sameBounds, whyNot } from './embedded'
 
-const AT = { x: 0, y: 0, width: 10, height: 10 }
+const AT = { x: 0, y: 0, width: 900, height: 640 }
+const RESIZED = { x: 0, y: 0, width: 1080, height: 720 }
 
 function shell(answers: Record<string, unknown> = {}) {
   const asked: string[] = []
+  const calls: { command: string; args?: Record<string, unknown> }[] = []
   const invoke = async (command: string, args?: Record<string, unknown>) => {
     asked.push([command.replace('web_view_', ''), args?.id].filter(Boolean).join(' '))
+    calls.push({ command, args })
     const answer = answers[command]
     if (answer instanceof Error) throw answer
     // The first answers last: order must not depend on how long each takes.
     await new Promise((done) => setTimeout(done, command === 'web_view_open' ? 5 : 0))
     return answer
   }
-  return { asked, views: createEmbedded(invoke, () => true) }
+  return { asked, calls, views: createEmbedded(invoke, () => true) }
 }
 
 describe('pages inside the desktop app', () => {
@@ -28,7 +31,7 @@ describe('pages inside the desktop app', () => {
   it('do what was asked in the order it was asked', async () => {
     const { asked, views } = shell()
     for (const id of ['a', 'b']) views.heard({ type: 'state', id, loading: true })
-    await Promise.all([views.show('a', AT), views.move('a', AT), views.show('b', AT), views.move('b', AT)])
+    await Promise.all([views.show('a', AT), views.move('a', RESIZED), views.show('b', AT), views.move('b', RESIZED)])
     // By the time the first is open, the second is wanted.
     expect(asked).toEqual(['open a', 'hide a', 'bounds a', 'open b', 'show b', 'bounds b'])
   })
@@ -42,21 +45,64 @@ describe('pages inside the desktop app', () => {
     expect([views.arrival('a'), asked.at(-1)]).toEqual(['here', 'show a'])
   })
 
-  it('take the place of each other without ours in between', async () => {
-    const { asked, views } = shell()
+  it('flips between loaded tabs in one zero-reflow show IPC and skips redundant calls', async () => {
+    const { asked, calls, views } = shell()
     for (const id of ['a', 'b']) {
       views.heard({ type: 'state', id, loading: false })
       await views.show(id, AT)
     }
     asked.length = 0
+    calls.length = 0
+    // Re-showing the already visible tab at the same rectangle is a pure no-op (zero IPC).
+    await views.show('b', AT)
+    expect(asked).toEqual([])
+
+    // Switching back to tab A at the same bounds sends a single show WITHOUT redundant bounds resize.
     views.leave('b')
     await views.show('a', AT)
     await new Promise((done) => setTimeout(done, 5))
-    expect(asked).toEqual(['open a', 'show a'])
-    views.leave('a')
+    expect(asked).toEqual(['show a'])
+    expect(calls[0]?.args).toEqual({ id: 'a' })
+
+    // Switching to tab B after a window resize passes the new bounds atomically with show.
+    asked.length = 0
+    calls.length = 0
+    await views.show('b', RESIZED)
+    expect(asked).toEqual(['show b'])
+    expect(calls[0]?.args).toEqual({ id: 'b', bounds: RESIZED })
+
+    // Switching to an unopened tab hides the previous one first while the new one boots.
+    views.leave('b')
     asked.length = 0
     await views.show('c', AT)
     expect(asked, 'nothing of it is there yet, so the other one goes first').toEqual(['hide', 'open c', 'hide'])
+  })
+
+  it('ignores degenerate collapsed bounds and never double-opens a booting tab', async () => {
+    const { asked, views } = shell()
+    views.heard({ type: 'state', id: 'a', loading: false })
+    await views.show('a', AT)
+    asked.length = 0
+    // Transient 0x0 or tiny bounds during layout must never shrink a live chat webview to 1x1.
+    await views.move('a', { x: 0, y: 0, width: 0, height: 0 })
+    await views.move('a', AT)
+    expect(asked).toEqual([])
+
+    // Booting tab b once, then clicking b again while still waiting must not call open twice.
+    await views.show('b', AT)
+    asked.length = 0
+    await views.show('b', AT)
+    expect(asked).toEqual([])
+    await views.hideAll()
+    expect(asked).toEqual(['hide'])
+  })
+
+  it('supports back, forward, home navigation and live page titles', async () => {
+    const { asked, views } = shell()
+    views.heard({ type: 'title', id: 'a', title: '  My Thread  ' })
+    expect(views.title('a')).toBe('My Thread')
+    await Promise.all([views.back('a'), views.forward('a'), views.home('a')])
+    expect(asked).toEqual(['go a', 'go a', 'go a'])
   })
 
   it('say when nothing comes, also after trying again and while another one is looked at', async () => {
@@ -94,7 +140,7 @@ describe('pages inside the desktop app', () => {
     asked.length = 0
     await views.keepOnly(new Set(['b']))
     await views.keepOnly(new Set(['b']))
-    await views.move('a', AT)
+    await views.move('a', RESIZED)
     expect(asked).toEqual(['close a'])
   })
 
@@ -103,6 +149,13 @@ describe('pages inside the desktop app', () => {
     await expect(views.show('a', AT)).rejects.toThrow('代理断开了')
     await expect(views.hide('a')).resolves.toBeUndefined()
   })
+})
+
+it('validates and compares rectangles cleanly', () => {
+  expect(isValidBounds(AT)).toBe(true)
+  expect(isValidBounds({ x: 0, y: 0, width: 10, height: 10 })).toBe(false)
+  expect(sameBounds(AT, { ...AT })).toBe(true)
+  expect(sameBounds(AT, RESIZED)).toBe(false)
 })
 
 it('never covers a line of the page beside it', () => {

@@ -3,8 +3,7 @@
 // page that a browser would do by itself (`main_window` in src-tauri/src/main.rs):
 //
 //   - a target="_blank" link of the web UI, and window.open() from a click, hand the address to the
-//     system's opener, and neither opens a window inside the app nor does nothing (in 0.0.7 and
-//     0.0.8 these clicks did nothing);
+//     system's opener, and neither opens a window inside the app nor does nothing;
 //   - a mailto: link goes to the system's opener and the page stays where it is;
 //   - a target="_blank" link to the app's own server opens in the app window;
 //   - downloads land in the Downloads folder, a second one with the same name gets " (1)", and the

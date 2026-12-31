@@ -30,6 +30,10 @@ class FoundTool(BaseModel):
     mode: OpenMode
     path: str
     version: str | None = None
+    active_base_url: str | None = None
+    active_model: str | None = None
+    active_managed: bool = False
+    active_config_path: str | None = None
 
 
 def not_found(provider: Provider) -> ToolFailed:
@@ -161,6 +165,8 @@ def scan(
     machine: Machine,
     chosen: Mapping[str, str],
     version: Callable[[Path, Sequence[str], Mapping[str, str]], str | None] = version_output,
+    *,
+    backups: Path | None = None,
 ) -> list[FoundTool]:
     found: list[FoundTool] = []
     for provider in providers:
@@ -170,10 +176,25 @@ def scan(
             except ToolFailed:
                 continue
             number = None
+            active = None
             if mode is OpenMode.DESKTOP:
                 number = app_version(path) if machine.system == "macos" else None
             elif provider.cli is not None:
                 match = VERSION.search(version(path, provider.cli.version_args, machine.environ) or "")
                 number = match.group() if match else None
-            found.append(FoundTool(provider=provider.id, mode=mode, path=str(path), version=number))
+                switcher = provider.cli.api_switch
+                if switcher is not None and switcher.inspect is not None and backups is not None:
+                    active = switcher.inspect(machine, backups)
+            found.append(
+                FoundTool(
+                    provider=provider.id,
+                    mode=mode,
+                    path=str(path),
+                    version=number,
+                    active_base_url=active.base_url if active else None,
+                    active_model=active.model if active else None,
+                    active_managed=active.managed if active else False,
+                    active_config_path=active.config_path if active else None,
+                )
+            )
     return found

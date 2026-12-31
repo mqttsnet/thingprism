@@ -40,6 +40,48 @@ export function shortcutIndex(event: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' |
   return Number(event.key) - 1
 }
 
+export type ChatShortcut =
+  | { kind: 'accountIndex'; index: number }
+  | { kind: 'tabDelta'; delta: 1 | -1 }
+  | { kind: 'closeTab' }
+  | { kind: 'nav'; action: 'back' | 'forward' }
+
+/** Browser-style keyboard shortcuts on the Chat page (tabs, back/forward, ⌘1..9). */
+export function chatShortcut(
+  event: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'key'>,
+  { inDesktop = false } = {},
+): ChatShortcut | null {
+  const index = shortcutIndex(event)
+  if (index !== null) return { kind: 'accountIndex', index }
+  if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
+    return { kind: 'tabDelta', delta: event.shiftKey ? -1 : 1 }
+  }
+  const mod = event.metaKey || event.ctrlKey
+  if ((event.altKey && !mod && !event.shiftKey && event.key === 'ArrowLeft') || (mod && !event.altKey && !event.shiftKey && event.key === '[')) {
+    return { kind: 'nav', action: 'back' }
+  }
+  if ((event.altKey && !mod && !event.shiftKey && event.key === 'ArrowRight') || (mod && !event.altKey && !event.shiftKey && event.key === ']')) {
+    return { kind: 'nav', action: 'forward' }
+  }
+  const lower = event.key.toLowerCase()
+  if ((event.altKey && !mod && !event.shiftKey && lower === 'w') || (inDesktop && mod && !event.altKey && !event.shiftKey && lower === 'w')) {
+    return { kind: 'closeTab' }
+  }
+  return null
+}
+
+/** Move `fromId` to the position currently occupied by `toId`, preserving every other tab's relative order. */
+export function reorderTabIds(order: readonly string[], fromId: string, toId: string): string[] {
+  if (fromId === toId) return [...order]
+  const from = order.indexOf(fromId)
+  const to = order.indexOf(toId)
+  if (from < 0 || to < 0) return [...order]
+  const next = [...order]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
 /** The letter on an account's coloured disc. A name that starts with its vendor says nothing by its first letter. */
 export function initial(name: string, vendor: string): string {
   const rest = name.toLowerCase().startsWith(vendor.toLowerCase()) ? name.slice(vendor.length).trim() : name.trim()

@@ -8,6 +8,7 @@ import { dayText } from '@/shared/lib/time'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Pager from '@/shared/ui/Pager.vue'
+import { RowOf } from '@/shared/ui/row'
 import SearchField from '@/shared/ui/SearchField.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -81,7 +82,7 @@ const everybody = () => router.replace({ query: { tab: 'workspaces' } })
           <td class="col-mid tp-number">{{ count(space.member_count, space.max_members) }}</td>
           <td class="col-mid tp-number">{{ count(space.account_count, space.max_accounts) }}</td>
           <td class="col-low tp-sub cell-nowrap">{{ dayText(space.created_at) }}</td>
-          <td class="cell-actions"><div><UiButton size="s" @click="editing = space">{{ t('common.change') }}</UiButton></div></td>
+          <td class="cell-actions"><div><RowOf :name="space.name"><UiButton size="s" @click="editing = space">{{ t('common.change') }}</UiButton></RowOf></div></td>
         </tr>
       </tbody>
     </table>

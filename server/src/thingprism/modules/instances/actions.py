@@ -46,10 +46,18 @@ def _secrets() -> SecretBox:
 
 
 def _reachable(session: Session, row: Instance) -> uuid.UUID:
-    if row.device_id is None:
+    """Its computer, which stays connected until the command to it is written down."""
+    device = devices.hold(session, row.device_id) if row.device_id is not None else None
+    if device is None or device.leaving_at is not None:
         raise Conflict.because(reason("window_no_device"))
-    devices.require_online(session, row.device_id)
-    return row.device_id
+    return devices.require_online(session, device.id).id
+
+
+def _keep(session: Session, row: Instance, account: accounts.Account) -> None:
+    """Nobody removes the account before the command is on its way, nor those the window has now. If somebody
+    just has, nothing is started."""
+    if not accounts.hold(session, account.id, row.account_id, row.active_account_id):
+        raise Conflict.because(reason("changed_meanwhile"))
 
 
 def _claim(session: Session, row: Instance, allowed: tuple[str, ...], state: str, refusal: Reason) -> None:
@@ -106,6 +114,7 @@ def start(
             account = starting.check_account(session, ctx, row, account_id)
         else:
             account = starting.choose_account(session, ctx, row, utcnow())
+        _keep(session, row, account)
         t.refer(account_id=account.id)
         run_id = uuid.uuid4()
         spec = starting.spec(session, _secrets(), row, account, run_id, person=ctx.user.id, resume=resume)
@@ -201,6 +210,7 @@ def switch_row(
             raise Conflict.because(reason("window_not_running"))
         t.step("new_account", "确认新账号能用")
         to = starting.check_account(session, ctx, row, plan.account_id)
+        _keep(session, row, to)
         old = accounts.get(session, row.workspace_id, row.active_account_id)
         run_id = uuid.uuid4()
         spec = SwitchSpec(

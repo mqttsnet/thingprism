@@ -32,6 +32,11 @@ const detail = computed(() =>
     ? t('overview.uses', { name: props.row.current.name })
     : t('overview.poolSize', { count: pool.value.members.length }),
 )
+const action = computed(() => {
+  if (pool.value.provider) return { icon: 'play', label: t('overview.start', { name: pool.value.name }) }
+  if (pool.value.use === 'gateway') return { icon: 'gate', label: t('overview.quickStart.openGateway') }
+  return undefined
+})
 </script>
 
 <template>
@@ -40,7 +45,7 @@ const detail = computed(() =>
     :to="{ name: 'pools', params: { workspaceId }, query: { id: pool.id } }"
     :name="pool.name"
     :value="value"
-    :action="pool.provider ? { icon: 'play', label: t('overview.start', { name: pool.name }) } : undefined"
+    :action="action"
     @act="emit('act')"
   >
     <template #sign><Icon name="pool" :size="16" /></template>

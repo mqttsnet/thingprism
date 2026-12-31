@@ -93,7 +93,7 @@ const field = ref<InstanceType<typeof TextField> | null>(null)
 </script>
 
 <template>
-  <Sheet v-model:open="open" :label="t('terminal.label', { name: window?.name ?? '' })" :width="980" class="terminal-sheet">
+  <Sheet v-model:open="open" :label="t('terminal.label', { name: window?.name ?? '' })" :width="1140" class="terminal-sheet">
     <template #header="{ titleId }">
       <div class="who">
         <Tile :icon="providerIcon(window?.provider)" />

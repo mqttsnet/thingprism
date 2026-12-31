@@ -10,6 +10,7 @@ import { t } from '@/shared/i18n/text'
 import { dateTimeText } from '@/shared/lib/time'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
+import { RowOf } from '@/shared/ui/row'
 
 import { revokeInvitation, useInvitations } from '../api'
 
@@ -43,7 +44,7 @@ async function revoke(id: string) {
           {{ t(`team.mail.${invitation.email_delivery.status}`) }}
         </span>
         <span class="tp-sub until">{{ t('team.validUntil', { time: dateTimeText(invitation.expires_at) }) }}</span>
-        <UiButton kind="link" @click="revoke(invitation.id)">{{ t('team.revoke') }}</UiButton>
+        <RowOf :name="invitation.email || t('team.anyone')"><UiButton kind="link" @click="revoke(invitation.id)">{{ t('team.revoke') }}</UiButton></RowOf>
       </li>
     </ul>
   </section>

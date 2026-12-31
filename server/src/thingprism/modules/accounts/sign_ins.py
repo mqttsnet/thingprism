@@ -126,8 +126,8 @@ def start(
             if problem is not None:
                 t.failed(problem)
                 _finish(sign_in, SignInState.FAILED, problem)
-        elif found.sign_in is None and data.method != LoginMethod.WINDOW:
-            # A tool somebody added: nobody but its user can see who is signed in there, or sign in.
+        elif data.method == LoginMethod.APP or (found.sign_in is None and data.method != LoginMethod.WINDOW):
+            # Isolated per-account directory where the user signs in directly inside the official client.
             _done(session, ctx, sign_in, row, None, status=AccountStatus.UNKNOWN)
         elif data.method == LoginMethod.WINDOW:
             t.step("page", "等你在官方网页上登录")
@@ -180,7 +180,7 @@ def _account(
     if data.method == LoginMethod.EXISTING:
         _only_one_uses_the_original(session, ctx, found, device_id, row)
     if row is None:
-        return service.add(
+        created = service.add(
             session,
             ctx,
             found,
@@ -192,10 +192,19 @@ def _account(
             draft=True,
             belongs_to=belongs_to,
         )
+        if data.options:
+            created.options = service.checked_options(found, data.options)
+        return created
+    if device_id is not None:
+        devices.hold(session, device_id)
+    if not service.hold(session, row.id):  # or it would be signed in there for nobody
+        raise service.AccountNotFound("账号不存在")
     if row.device_id is not None and row.device_id != device_id:
         service.note_environment([row], "env_device_changed")
     row.device_id = device_id
     row.login_method = data.method.value
+    if data.options:
+        row.options = service.checked_options(found, data.options)
     return row
 
 
@@ -374,6 +383,7 @@ def add_key(
             pool_id=data.pool_id,
             api_key=data.api_key,
             base_url=data.base_url,
+            options=data.options,
         ),
         box,
         outbound=outbound,

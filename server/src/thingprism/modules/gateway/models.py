@@ -42,10 +42,20 @@ class GatewayApp(Timestamped, Base):
     tells the two apart, so that nobody gets more because something was deleted."""
     every_key: Mapped[bool] = mapped_column(default=False)
     """Every API key account of the workspace."""
+    enabled: Mapped[bool] = mapped_column(default=True)
+    """Temporarily pause an app without revoking its key."""
+    rpm_limit: Mapped[int | None] = mapped_column(default=None)
+    """Optional per-app requests-per-minute limit to stop runaway loops."""
+    daily_token_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    used_day: Mapped[str | None] = mapped_column(String(10), default=None)
+    """The UTC date (``2026-12-30``) that ``used_tokens_today`` counts."""
+    used_tokens_today: Mapped[int] = mapped_column(BigInteger, default=0)
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     used_month: Mapped[str | None] = mapped_column(String(7))
     """The month (UTC, ``2026-12``) that ``used_tokens`` counts."""
     used_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(default=None)
+    """Optional expiry timestamp after which the key stops working."""
     models: Mapped[list[str] | None] = mapped_column(JSON)
     """The only models it may use; ``NULL``: all."""
     mcp: Mapped[bool] = mapped_column(default=False)
@@ -69,6 +79,8 @@ class GatewayModel(Base):
     enabled: Mapped[bool] = mapped_column(default=True)
     order: Mapped[list[str] | None] = mapped_column(JSON)
     """Account ids in the order they are tried; ``NULL``: the pool decides."""
+    fallback_models: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    """Ordered model names tried when every account offering this model fails or is resting."""
 
 
 class GatewayCatalog(Base):
@@ -83,7 +95,8 @@ class GatewayCatalog(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     models: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
-    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``."""
+    """``{"id": the vendor's name, "name": the name without the vendor's prefix}``; with ``"for": "other"``
+    when it is not for conversations."""
     fetched_at: Mapped[datetime | None]
     error_code: Mapped[str | None] = mapped_column(String(48))
     """Why the last question for the list got no answer; the list before it stays."""
@@ -117,3 +130,6 @@ class GatewayRequest(Base):
     first_output_ms: Mapped[int | None]
     duration_ms: Mapped[int | None]
     trace_id: Mapped[str | None] = mapped_column(String(64))
+    client_ip: Mapped[str | None] = mapped_column(String(64), default=None)
+    client_scope: Mapped[str | None] = mapped_column(String(16), default=None)
+    """``local``, ``lan`` or ``remote``."""

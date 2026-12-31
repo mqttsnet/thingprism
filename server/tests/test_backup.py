@@ -130,9 +130,11 @@ def _rows(url: str) -> dict[str, list[list[Any]]]:
 
 
 def _assert_restored(target: Settings, source: Settings) -> None:
-    """Everything is there again but the sessions: everybody signs in anew."""
+    """Persistent data is restored, and the target starts with fresh runtime state."""
     before, after = _rows(source.resolved_database_url), _rows(target.resolved_database_url)
     assert before.pop("auth_sessions") and after.pop("auth_sessions") == []
+    before.pop("server_leases")
+    assert after.pop("server_leases") == []
     assert after == before
 
 
@@ -148,13 +150,21 @@ def _signed_in(app: FastAPI) -> Iterator[TestClient]:
 
 
 def test_a_restored_installation_has_everything_back(
-    settings: Settings, populated: uuid.UUID, new_database: Callable[[], str | None], tmp_path: Path
+    app: FastAPI,
+    settings: Settings,
+    populated: uuid.UUID,
+    workspace_id: str,
+    new_database: Callable[[], str | None],
+    tmp_path: Path,
 ) -> None:
     made = backup.create(settings, tmp_path)
 
     assert made.path is not None and made.path.parent == tmp_path
     assert made.path.stat().st_mode & 0o777 == 0o600
     assert made.secret_key is False  # the tests' key comes from the environment, not the data folder
+    if not settings.is_sqlite:
+        rows = backup.inspect_archive(made.path).rows
+        assert rows["server_leases"] == 1
 
     target = _settings(tmp_path / "restored", new_database())
     restored = backup.restore(target, made.path)

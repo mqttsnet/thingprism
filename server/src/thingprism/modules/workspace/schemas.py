@@ -57,10 +57,12 @@ class WorkspaceOut(BaseModel):
     id: uuid.UUID
     name: str
     role: Role
+    custom_role_id: uuid.UUID | None = None
+    custom_role_name: str | None = None
     features: list[Feature]
     """What this workspace may use; pages and commands of other features are hidden."""
     permissions: list[str]
-    """What the member may do here: the role's preset, less features the workspace lacks
+    """What the member may do here: their custom role or the role's preset, less features the workspace lacks
     (``workspace/permissions.py``)."""
 
 
@@ -113,6 +115,8 @@ class MemberOut(BaseModel):
     email: str
     display_name: str
     role: Role
+    custom_role_id: uuid.UUID | None = None
+    custom_role_name: str | None = None
     joined_at: datetime
 
 
@@ -129,6 +133,28 @@ class MemberRemoved(BaseModel):
 
 class MemberUpdate(BaseModel):
     role: Role
+    custom_role_id: uuid.UUID | None = None
+
+
+class CustomRoleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=200)
+    permissions: list[str] = Field(min_length=1, max_length=64)
+
+
+class CustomRoleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=200)
+    permissions: list[str] | None = Field(default=None, min_length=1, max_length=64)
+
+
+class CustomRoleOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str
+    permissions: list[str]
+    member_count: int
+    created_at: datetime
 
 
 class InvitationCreate(BaseModel):

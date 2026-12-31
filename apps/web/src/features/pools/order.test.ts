@@ -31,9 +31,13 @@ describe('the order of a pool', () => {
   })
 
   it('keeps places and settings when members are chosen anew', () => {
-    const tuned = [{ ...member('a', 0), limit_five_hour: 30 }, member('b', 1), member('d', 2, true)]
+    const tuned = [{ ...member('a', 0), limit_five_hour: 30, weight: 4, max_concurrency: 2 }, member('b', 1), member('d', 2, true)]
     const next = withAccounts(tuned, new Set(['d', 'x', 'a']))
     expect(names(next)).toEqual(['a', 'd*', 'x'])
     expect(next[0]!.limit_five_hour).toBe(30)
+    expect(next[0]!.weight).toBe(4)
+    expect(next[0]!.max_concurrency).toBe(2)
+    expect(next[2]!.weight).toBe(1)
+    expect(next[2]!.max_concurrency).toBeNull()
   })
 })

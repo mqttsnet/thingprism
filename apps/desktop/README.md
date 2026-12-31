@@ -116,7 +116,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x860x24' \
   node apps/desktop/scripts/webview.mjs apps/desktop/src-tauri/target/release/thingprism-desktop
 ```
 
-The smoke test only shows that the app starts; in 0.0.7 and 0.0.8 it passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) with WebKitWebDriver), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
+The smoke test only shows that the app starts; it has passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) with WebKitWebDriver), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
 
 - The `target="_blank"` link in the footer of the setup page, and `window.open()` from a click, hand their address to the system's opener exactly once. The app opens no window of its own and stays on its page.
 - A `mailto:` link goes to the system's opener, and the page stays where it was.
@@ -149,7 +149,7 @@ This installs a package the way a user does and runs the smoke test on the insta
 
 ## Releases
 
-`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests that touch the app, on each push to main, and inside the Release workflow, then installs and starts each package on a clean runner. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release, together with its update packages (the macOS `.app.tar.gz`, the Windows installers, the AppImage) and their `.sig` signatures. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, writes the update manifests (`scripts/release/updater-manifest.mjs`) and checks every signature in them, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
+`.github/workflows/desktop.yml` builds and smoke-tests every target on pull requests into `main`, inside the Release workflow, and when it is started by hand on a branch, then installs and starts each package on a clean runner. Each target uploads its installers as the artifact `desktop-<target>`, with the file names they have on the release, together with its update packages (the macOS `.app.tar.gz`, the Windows installers, the AppImage) and their `.sig` signatures. `scripts/release/desktop-assets.mjs` defines the targets (`macos-aarch64`, `macos-x64`, `windows-x64`, `linux-x64`, `linux-arm64`), the bundles each builds, and the installers each must produce. The Release workflow checks the complete set, writes the update manifests (`scripts/release/updater-manifest.mjs`) and checks every signature in them, adds `SHA256SUMS.txt` and attaches them to the GitHub release together with the Docker image. See [docs/release-maintenance.md](../../docs/release-maintenance.md).
 
 ## Development
 

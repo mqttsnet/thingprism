@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { t } from '@/shared/i18n/text'
+import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 
 import type { Account } from '../api'
 import { useCustomToolFlow } from '@/features/customTools/flow'
@@ -21,6 +24,7 @@ import { isAdded } from '../vendors'
 const props = defineProps<{ account: Account }>()
 
 const { allowed } = useWorkspace()
+const preferences = usePreferences()
 const rights = useAccountRights()
 const { usesOf, moreUsesOf } = useAccountUses()
 const actions = useAccountActions()
@@ -37,11 +41,23 @@ const menu = computed<MenuAction[]>(() => {
   const works = account.logins.some((l) => l.use !== 'chat')
   const work = uses.value.find((u) => u.use === 'work' && u.ready)?.provider
   const login = work && account.logins.find((l) => l.provider === work.id)
+  const isPinned = parsePinned(preferences.pinnedAccounts).has(account.id)
   return [
     ...moreUsesOf(account).map((use) => ({ key: `also-${use.use}`, icon: use.icon, label: use.label, run: use.run })),
+    {
+      key: 'pin',
+      icon: 'pin',
+      label: t(isPinned ? 'accounts.action.unpin' : 'accounts.action.pin'),
+      run: () => {
+        preferences.pinnedAccounts = togglePinned(preferences.pinnedAccounts, account.id)
+      },
+    },
     ...(work && login ? [{ key: 'temporary', icon: 'clock', label: t('windows.temporary.open'), run: () => void windows.openTemporary(work, login.account_id) }] : []),
     ...(rights.manages.value && works && account.kind === 'tool' && !account.is_default
       ? [{ key: 'default', icon: 'star', label: t('accounts.action.makeDefault'), run: () => void actions.makeDefault(account) }]
+      : []),
+    ...(actions.canApplyToCli(account)
+      ? [{ key: 'apply-cli', icon: 'swap', label: t('accounts.action.applyCli'), run: () => void actions.applyToCli(account) }]
       : []),
     ...(rights.mayPool.value && works ? [{ key: 'pool', icon: 'pool', label: t('accounts.action.pool'), run: () => void actions.setPool([account]) }] : []),
     { key: 'proxy', icon: 'globe', label: t('accounts.action.proxy'), run: () => void actions.setProxy([account]) },
@@ -62,10 +78,12 @@ const menu = computed<MenuAction[]>(() => {
 
 <template>
   <div class="buttons" @click.stop>
-    <template v-if="rights.mayChange(account)">
-      <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
-      <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
-    </template>
+    <RowOf :name="account.name">
+      <template v-if="rights.mayChange(account)">
+        <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
+        <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
+      </template>
+    </RowOf>
   </div>
 </template>
 

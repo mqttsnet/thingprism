@@ -39,16 +39,18 @@ class Mailer:
         self._pruned_at: datetime | None = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="mailer", daemon=True)
 
     def start(self) -> None:
-        self._thread.start()
+        """May be started again after ``stop``. With an event of its own, since a round of the last time may
+        still be sending."""
+        self._stop = threading.Event()
+        threading.Thread(target=self._run, args=(self._stop,), name="mailer", daemon=True).start()
 
     def stop(self) -> None:
         self._stop.set()
 
-    def _run(self) -> None:
-        while not self._stop.wait(self._every):
+    def _run(self, stop: threading.Event) -> None:
+        while not stop.wait(self._every):
             try:
                 self.tick()
             except Exception:

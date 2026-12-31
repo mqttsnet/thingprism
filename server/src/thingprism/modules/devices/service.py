@@ -10,12 +10,13 @@ do something on it, and every action goes through it. The computer checks once m
 """
 
 import base64
+import contextlib
 import logging
 import queue
 import threading
 import uuid
-from collections import defaultdict
-from collections.abc import Callable, Collection
+from collections import Counter, defaultdict
+from collections.abc import Callable, Collection, Iterator
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Protocol
@@ -27,7 +28,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from thingprism.core import signed_in
 from thingprism.core.crypto import SecretBox, SecretUnreadable
-from thingprism.core.db import NoConnection, only_waiting, step_again, utcnow
+from thingprism.core.db import NoConnection, hold_row, only_waiting, step_again, utcnow
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import current_trace_id, deliver
@@ -52,7 +53,7 @@ from thingprism.runner.protocol import (
 )
 
 from . import clocks, leaving, reported
-from .known_tools import custom_tools
+from .known_tools import LONGEST, custom_tools, packages
 from .known_tools import learn_custom_tools as learn_custom_tools
 from .lines import Line as Line
 from .lines import NoLine as NoLine
@@ -67,6 +68,7 @@ from .schemas import (
     DeviceTool,
     DeviceUpdate,
     ExistingSignIn,
+    ToolPackage,
     Use,
 )
 
@@ -92,6 +94,8 @@ WAITS: dict[str, timedelta] = {
     Kind.SIGN_IN: timedelta(minutes=15),
     Kind.CONVERSATION_PACK: timedelta(minutes=5),
     Kind.CONVERSATION_PLACE: timedelta(minutes=5),
+    Kind.TOOL_INSTALL: LONGEST,
+    Kind.TOOL_UPGRADE: LONGEST,
     Kind.LAUNCH: timedelta(minutes=15),  # may ask the user to close other windows first
 }
 """How long a command may take, from asking to the last answer."""
@@ -111,6 +115,18 @@ class Accounts(Protocol):
 
     def sign_out(self, session: Session, device_id: uuid.UUID) -> None:
         """Every sign-in made here for this computer goes, there as well."""
+        ...
+
+    def api_target(
+        self,
+        session: Session,
+        ctx: WorkspaceContext,
+        box: SecretBox,
+        account_id: uuid.UUID,
+        protocols: tuple[str, ...],
+        tool_name: str,
+    ) -> tuple[str, str, str, str]:
+        """Resolve ``(account_name, protocol, base_url, api_key)`` for writing a CLI config."""
         ...
 
 
@@ -139,6 +155,18 @@ def connect_accounts(accounts: Accounts) -> None:
 
 def uses_provider(session: Session, workspace_id: uuid.UUID, provider: str) -> bool:
     return _accounts is not None and _accounts.uses_provider(session, workspace_id, provider)
+
+
+def resolve_api_target(
+    session: Session,
+    ctx: WorkspaceContext,
+    account_id: uuid.UUID,
+    protocols: tuple[str, ...],
+    tool_name: str,
+) -> tuple[str, str, str, str]:
+    if _accounts is None or _box is None:
+        raise AppError("无法读取账号配置", code="accounts_unavailable")
+    return _accounts.api_target(session, ctx, _box, account_id, protocols, tool_name)
 
 
 def on_result(kind: str) -> Callable[[ResultHandler], ResultHandler]:
@@ -367,17 +395,19 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[DeviceOut]:
         select(Device).where(Device.workspace_id == ctx.workspace_id, Device.leaving_at.is_(None))
     ).all()
     counts = _accounts.count(session, ctx.workspace_id) if _accounts else {}
-    shown = [out(row, ctx, counts.get(row.id, 0)) for row in rows]
+    installing = packages(session, ctx.workspace_id, utcnow())
+    shown = [out(row, ctx, counts.get(row.id, 0), installing.get(row.id, [])) for row in rows]
     return sorted(shown, key=lambda d: (not d.is_this, not d.mine, d.name.lower()))
 
 
 def read(session: Session, ctx: WorkspaceContext, device_id: uuid.UUID) -> DeviceOut:
     row = get(session, ctx.workspace_id, device_id)
     counts = _accounts.count(session, ctx.workspace_id) if _accounts else {}
-    return out(row, ctx, counts.get(row.id, 0))
+    installing = packages(session, ctx.workspace_id, utcnow())
+    return out(row, ctx, counts.get(row.id, 0), installing.get(row.id, []))
 
 
-def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
+def out(row: Device, ctx: WorkspaceContext, accounts: int, installing: list[ToolPackage]) -> DeviceOut:
     now = utcnow()
     mine = _is_open_to(row, ctx.user.id)
     this = row.kind == "embedded"
@@ -400,6 +430,7 @@ def out(row: Device, ctx: WorkspaceContext, accounts: int) -> DeviceOut:
         route="self" if this else row.route if mine else None,  # type: ignore[arg-type]
         routes=(here if this else [DeviceRoute.model_validate(r) for r in row.routes]) if mine else [],
         tools=[DeviceTool.model_validate(t) for t in row.tools] if mine else [],
+        packages=installing if belongs_to(row, ctx.user) else [],
         terminals=[DeviceTerminal.model_validate(t) for t in row.terminals] if mine else [],
         accounts=accounts if mine else 0,
         allow=_allowed(row, ctx),
@@ -546,6 +577,19 @@ def _detected(session: Session, device: Device, _ref: str | None, result: dict[s
     device.updated_at = utcnow()
 
 
+def _tools_only(session: Session, device: Device, _ref: str | None, result: dict[str, Any]) -> None:
+    if not isinstance(result.get("tools"), list):
+        return
+    device.tools = result["tools"]
+    device.updated_at = utcnow()
+
+
+on_result(Kind.TOOL_INSTALL)(_tools_only)
+on_result(Kind.TOOL_UPGRADE)(_tools_only)
+on_result(Kind.TOOL_APPLY_ACCOUNT)(_tools_only)
+on_result(Kind.TOOL_REVERT_ACCOUNT)(_tools_only)
+
+
 # ------------------------------------------------------------------ commands
 
 
@@ -626,18 +670,17 @@ def ask(
 
     It commits, and what was read before is old afterwards (``core.db.only_waiting``)."""
     name = require_online(session, device_id).label
-    if len(_waiting) >= MOST_WAITING:
-        raise NoConnection("too many requests wait for computers")
-    command_id = send(session, device_id, kind, payload, ref, by=by)
-    answer = _waiting[command_id] = queue.SimpleQueue()
-    try:
-        session.commit()  # the computer sees the command only now
-        with only_waiting(session):
-            result = answer.get(timeout=seconds)
-    except queue.Empty:
-        raise BadGateway.because(reason("device_silent", name=name)) from None
-    finally:
-        del _waiting[command_id]
+    with places.one(device_id, name):
+        command_id = send(session, device_id, kind, payload, ref, by=by)
+        answer = _waiting[command_id] = queue.SimpleQueue()
+        try:
+            session.commit()  # the computer sees the command only now
+            with only_waiting(session):
+                result = answer.get(timeout=seconds)
+        except queue.Empty:
+            raise BadGateway.because(reason("device_silent", name=name)) from None
+        finally:
+            del _waiting[command_id]
     if result.get("reason"):
         raise AppError.because(Reason.model_validate(result["reason"]))
     return result
@@ -645,6 +688,37 @@ def ask(
 
 _waiting: dict[uuid.UUID, "queue.SimpleQueue[dict[str, Any]]"] = {}
 """Who waits in ``ask``. In this process, which is the only one."""
+
+
+class _Places:
+    """For the requests that wait for a computer. Each has a thread of its own that does nothing but wait, so
+    there is only so much room; and a computer that does not answer must not take it from those who ask
+    another one."""
+
+    ALL = 200
+    FOR_ONE = 20
+
+    def __init__(self) -> None:
+        self._taken: Counter[uuid.UUID] = Counter()
+        self._lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def one(self, device_id: uuid.UUID, name: str) -> Iterator[None]:
+        with self._lock:
+            if self._taken[device_id] >= self.FOR_ONE:  # so many questions, and no answer to any
+                raise BadGateway.because(reason("device_silent", name=name))
+            if self._taken.total() >= self.ALL:
+                raise NoConnection("too many requests wait for computers")
+            self._taken[device_id] += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._taken[device_id] -= 1
+                self._taken += Counter()  # without those nobody waits for
+
+
+places = _Places()
 _THEN = "thingprism.devices.then"
 
 
@@ -785,23 +859,28 @@ def last_states(session: Session, refs: Collection[str], kinds: Collection[str])
 
 
 def sweep(session: Session, now: datetime) -> int:
-    """End commands nobody answered in time, and forget old ones."""
-    late = session.scalars(
-        select(DeviceCommand).where(
-            DeviceCommand.state.in_(("queued", "sent")), DeviceCommand.expires_at < now
-        )
-    ).all()
-    for row in late:
-        device = session.get(Device, row.device_id)
-        row.state, row.finished_at, row.payload_sealed = "expired", now, ""
-        why = reason("device_silent", name=device.label if device else "?")
-        _tell(session, row, CommandResult(id=row.id, ok=False, reason=why))
+    """End commands nobody answered in time, and forget old ones. The computer comes first, as everywhere
+    (``hold``): it may be disconnected at this moment, which ends its commands too."""
+    waits_no_longer = DeviceCommand.state.in_(("queued", "sent")), DeviceCommand.expires_at < now
+    ended = 0
+    for device_id in sorted(
+        session.scalars(select(DeviceCommand.device_id).where(*waits_no_longer).distinct())
+    ):
+        device = hold_row(session, Device, device_id)
+        if device is None:
+            continue
+        why = reason("device_silent", name=device.label)
+        of_it = select(DeviceCommand).where(DeviceCommand.device_id == device_id, *waits_no_longer)
+        for row in session.scalars(of_it.order_by(DeviceCommand.id)).all():
+            row.state, row.finished_at, row.payload_sealed = "expired", now, ""
+            _tell(session, row, CommandResult(id=row.id, ok=False, reason=why))
+            ended += 1
     old = select(DeviceCommand.id).where(DeviceCommand.finished_at < now - timedelta(days=1))
     for command_id in session.scalars(old).all():
         found = session.get(DeviceCommand, command_id)
         if found is not None:
             session.delete(found)
-    return len(late)
+    return ended
 
 
 # ------------------------------------------------------------------ what a computer tells
@@ -852,7 +931,3 @@ def happened(session: Session, device_id: uuid.UUID, news: Happened) -> None:
     for found in reported.events(news.log):
         refs = {**found.refs, "device_id": str(device_id)}
         deliver(found.model_copy(update={"workspace_id": row.workspace_id, "refs": refs}))
-
-
-MOST_WAITING = 200
-"""Each has a thread of its own that does nothing but wait."""

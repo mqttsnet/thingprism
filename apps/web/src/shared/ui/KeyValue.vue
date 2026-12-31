@@ -7,7 +7,7 @@ defineProps<{ name: string }>()
   <div class="line">
     <dt>{{ name }}</dt>
     <dd>
-      <span class="tp-ellipsis"><slot /></span>
+      <span class="val"><slot /></span>
       <slot name="action" />
     </dd>
   </div>
@@ -16,9 +16,10 @@ defineProps<{ name: string }>()
 <style scoped>
 .line {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 12px;
   min-height: 38px;
+  padding: 7px 0;
   border-bottom: 1px solid var(--tp-border);
   font-size: 13.5px;
 }
@@ -29,7 +30,7 @@ defineProps<{ name: string }>()
 
 dt {
   flex: none;
-  width: 84px;
+  width: 92px;
   color: var(--tp-text-muted);
 }
 
@@ -37,12 +38,14 @@ dd {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
-dd > span {
+.val {
   flex: 1;
   min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 </style>

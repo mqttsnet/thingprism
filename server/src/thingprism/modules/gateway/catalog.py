@@ -50,17 +50,20 @@ class Offer:
     name: str
     models: Mapping[str, str] = field(default_factory=dict)
     """Name here -> the vendor's own name."""
+    others: Mapping[str, str] = field(default_factory=dict)
+    """The same for speech, pictures, embeddings and the like. They are in no list to choose from."""
     listed: bool = True
     """``False``: the vendor gave no list, so it may know any model."""
     has_own_address: bool = False
     """A service at an address the user has typed in. What it knows is anybody's guess."""
 
-    def model(self, name: str) -> str | None:
-        """What the vendor calls it, or ``None`` when it does not have it."""
-        if name in self.models:
-            return self.models[name]
-        if name in self.models.values():
-            return name
+    def model(self, name: str, *, talks: bool = True) -> str | None:
+        """What the vendor calls it, or ``None`` when it does not have it. ``talks``: for a conversation."""
+        for known in (self.models,) if talks else (self.models, self.others):
+            if name in known:
+                return known[name]
+            if name in known.values():
+                return name
         return None if self.listed else name
 
 
@@ -88,6 +91,21 @@ class Choices:
         row = self.rows.get(name)
         return [uuid.UUID(id) for id in row.order or []] if row is not None else []
 
+    def fallbacks(self, asked: str, resolved: str) -> list[str]:
+        """Ordered fallback model targets configured on ``asked`` or its resolved target ``resolved``."""
+        seen: set[str] = {asked, resolved}
+        out: list[str] = []
+        for candidate_key in (asked, resolved):
+            row = self.rows.get(candidate_key)
+            if row is None or not row.fallback_models:
+                continue
+            for item in row.fallback_models:
+                target = self.resolve(item)
+                if target not in seen and not self.is_off(item) and not self.is_off(target):
+                    seen.add(target)
+                    out.append(target)
+        return out
+
 
 def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
     """The accounts the gateway may use, in the order they were added."""
@@ -99,9 +117,11 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
     out = []
     for row in rows:
         known = lists.get(row.id)
-        models = {entry["name"]: entry["id"] for entry in known.models} if known is not None else {}
+        entries = known.models if known is not None else []
+        models = {e["name"]: e["id"] for e in entries if "for" not in e}
+        others = {e["name"]: e["id"] for e in entries if "for" in e}
         own = row.base_url is not None
-        out.append(Offer(row.id, row.provider, row.name, models, bool(models), own))
+        out.append(Offer(row.id, row.provider, row.name, models, others, bool(entries), own))
     return out
 
 
@@ -134,6 +154,7 @@ def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelO
                     GatewayModelStep(provider=o.provider, account_id=o.account_id, account_name=o.name)
                     for o in steps
                 ],
+                fallbacks=list(row.fallback_models or []) if row is not None else [],
             )
         )
     return out
@@ -170,6 +191,16 @@ def update(session: Session, ctx: WorkspaceContext, name: str, data: GatewayMode
         if not set(data.order) <= known:
             raise NotFound("账号不存在", code="account_not_found")
         row.order = [str(id) for id in dict.fromkeys(data.order)] or None
+    if data.fallbacks is not None:
+        known_models = {m.name for m in list_models(session, ctx.workspace_id) if not m.name.endswith("*")}
+        cleaned: list[str] = []
+        for item in dict.fromkeys(s.strip() for s in data.fallbacks if s.strip()):
+            if item == name or (row.alias_of and item == row.alias_of):
+                raise Conflict.because(reason("gateway_fallback_self"))
+            if item not in known_models:
+                raise ModelNotFound("没有这个模型")
+            cleaned.append(item)
+        row.fallback_models = cleaned or None
     session.flush()
     _audit(session, ctx, shown.name)
     return _shown(session, ctx, name)
@@ -216,6 +247,11 @@ def _audit(session: Session, ctx: WorkspaceContext, name: str) -> None:
 # ------------------------------------------------------------------ the vendors' lists
 
 
+def all_api_account_ids(session: Session, workspace_id: uuid.UUID) -> list[uuid.UUID]:
+    """Every API key account in the workspace, for an on-demand catalog refresh."""
+    return [row.id for row in accounts.api_accounts(session, workspace_id)]
+
+
 def outdated(session: Session, now: datetime, workspace_id: uuid.UUID) -> list[uuid.UUID]:
     """API key accounts whose list is missing or old."""
     out = []
@@ -242,7 +278,8 @@ def store_list(
         return
     row.error_code = None
     # Two of the vendor's names may come down to one; the first is kept.
-    names: dict[str, str] = {}
+    names: dict[str, dict[str, str]] = {}
     for model in found:
-        names.setdefault(model.name, model.id)
-    row.models = [{"id": id, "name": name} for name, id in names.items()]
+        entry = {"id": model.id, "name": model.name}
+        names.setdefault(model.name, entry if model.talks else {**entry, "for": "other"})
+    row.models = list(names.values())

@@ -78,7 +78,7 @@ describe('ways to open a tool', () => {
 
   it('begins with the one the computer has', () => {
     const provider = { id: 'codex', open_modes: ['desktop', 'cli'], unproven: {} } as unknown as Provider
-    const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null })
+    const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null, active_managed: false })
     expect(openModes(provider, { tools: [tool('cli')] })[0]?.mode).toBe('cli')
     expect(openModes(provider, { tools: [tool('cli'), tool('desktop')] })[0]?.mode).toBe('desktop')
     expect(openModes(provider, { tools: [] })[0]?.mode).toBe('desktop')

@@ -6,9 +6,10 @@ import { useOverlay } from './overlays'
 import { placeAt, type Placement } from './placement'
 import { useFocusTrap } from './useFocusTrap'
 import { usePresence } from './usePresence'
+import { provideRow } from './row'
 
 /** A small panel at the button that opened it (notifications, quota). A press elsewhere closes it. */
-const props = withDefaults(defineProps<{ anchor: HTMLElement | null; label: string; width?: number }>(), { width: 340 })
+const props = withDefaults(defineProps<{ anchor: HTMLElement | null; label: string; width?: number }>(), { width: 380 })
 const open = defineModel<boolean>('open', { required: true })
 
 const { mounted, shown } = usePresence(toRef(() => open.value))
@@ -46,6 +47,8 @@ function close() {
 
 useOverlay(open, close)
 useFocusTrap(panel, computed(() => open.value && mounted.value))
+// Whatever row it was opened from: what is in here is not about that row.
+provideRow(null)
 </script>
 
 <template>

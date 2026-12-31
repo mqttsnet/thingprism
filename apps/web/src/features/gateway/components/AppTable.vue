@@ -5,12 +5,14 @@ import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
 import Meter from '@/shared/ui/Meter.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
+import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import type { GatewayApp } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
 
-/** Applications with a key of their own: what each may use, how much it did, and the way to stop it. */
+/** Applications with a key of their own: what each may use, how much it did, guardrails and instant pause. */
 defineProps<{ apps: readonly GatewayApp[]; now: Date; editable: boolean }>()
 const emit = defineEmits<{ open: [app: GatewayApp] }>()
 const pools = usePools()
@@ -18,7 +20,14 @@ const actions = useGatewayActions()
 
 const HIGH = 85
 const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.used_tokens / app.monthly_token_limit) * 100) : 0)
-const may = (app: GatewayApp) => [t(app.models ? 'gateway.someModels' : 'gateway.allModels'), app.mcp && 'MCP'].filter(Boolean).join(' · ')
+const may = (app: GatewayApp) =>
+  [
+    t(app.models ? 'gateway.someModels' : 'gateway.allModels'),
+    app.mcp && 'MCP',
+    app.rpm_limit ? t('gateway.rpmBadge', { limit: app.rpm_limit }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 </script>
 
 <template>
@@ -33,13 +42,23 @@ const may = (app: GatewayApp) => [t(app.models ? 'gateway.someModels' : 'gateway
       </tr>
     </thead>
     <tbody>
-      <tr v-for="app in apps" :key="app.id" :class="{ 'is-link': editable }" @click="editable && emit('open', app)">
+      <tr
+        v-for="app in apps"
+        :key="app.id" data-testid="gateway-app"
+        :class="{ 'is-link': editable, paused: !app.enabled || app.expired }"
+        @click="editable && emit('open', app)"
+      >
         <td>
           <span class="who">
             <Tile :icon="app.icon" />
             <span class="words">
               <b class="tp-strong tp-ellipsis">{{ app.name }}</b>
-              <span class="tp-sub">{{ app.key_hint }}</span>
+              <span class="tp-sub">
+                {{ app.key_hint }}
+                <template v-if="app.expired"> · <span class="tp-warn">{{ t('gateway.appExpired') }}</span></template>
+                <template v-else-if="!app.enabled"> · {{ t('gateway.appPaused') }}</template>
+                <template v-else-if="app.expires_at"> · {{ t('gateway.expiresOn', { date: app.expires_at.slice(0, 10) }) }}</template>
+              </span>
             </span>
           </span>
         </td>
@@ -53,13 +72,23 @@ const may = (app: GatewayApp) => [t(app.models ? 'gateway.someModels' : 'gateway
           <span class="tp-sub tp-number">
             {{ formatTokens(app.used_tokens) }} / {{ app.monthly_token_limit ? formatTokens(app.monthly_token_limit) : t('gateway.noLimit') }}
           </span>
+          <div v-if="app.daily_token_limit" class="tp-sub tp-number daily">
+            {{ t('gateway.todayUsed', { used: formatTokens(app.used_tokens_today ?? 0), limit: formatTokens(app.daily_token_limit) }) }}
+          </div>
           <Meter v-if="app.monthly_token_limit" :value="used(app)" :label="t('gateway.column.month')" :height="5" :color="used(app) > HIGH ? 'var(--tp-warning-fill)' : undefined" />
         </td>
         <td class="col-low tp-sub cell-nowrap">{{ app.last_used_at ? sinceText(app.last_used_at, now) : t('gateway.neverUsed') }}</td>
         <td class="cell-actions">
           <div v-if="editable" @click.stop>
-            <IconButton icon="sliders" :label="t('gateway.appSettings')" @click="emit('open', app)" />
-            <IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" />
+            <RowOf :name="app.name">
+              <UiSwitch
+                :model-value="app.enabled ?? true"
+                :label="t('gateway.appEnabled', { name: app.name })"
+                @update:model-value="(enabled) => actions.changeApp(app, { enabled })"
+              />
+              <IconButton icon="sliders" :label="t('gateway.appSettings')" @click="emit('open', app)" />
+              <IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" />
+            </RowOf>
           </div>
         </td>
       </tr>
@@ -81,5 +110,13 @@ const may = (app: GatewayApp) => [t(app.models ? 'gateway.someModels' : 'gateway
 
 .month {
   width: 210px;
+}
+
+.daily {
+  font-size: 0.78rem;
+}
+
+.paused td:first-child {
+  opacity: 0.72;
 }
 </style>
