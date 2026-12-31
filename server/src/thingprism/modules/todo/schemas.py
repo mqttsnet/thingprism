@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from thingprism.core.schemas import Reason
 
-TodoKind = Literal["waiting", "switch", "proxy", "sign_in", "moved", "seat", "expiring"]
+TodoKind = Literal["waiting", "switch", "proxy", "sign_in", "moved", "seat", "sync", "expiring"]
 TodoAction = Literal["approve", "accept_switch", "change_proxy", "relogin", "finish_move", "done", "look"]
 
 

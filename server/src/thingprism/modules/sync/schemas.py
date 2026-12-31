@@ -95,6 +95,8 @@ class SyncOut(BaseModel):
     questions: list[SyncQuestion] = Field(default_factory=list)
     conflicts: list[SyncConflict] = Field(default_factory=list)
     meeting: SyncMeeting | None = None
+    also_keeps: bool = False
+    """This installation is reached by others and may keep the lists of their computers as well."""
 
 
 class SyncStarted(BaseModel):

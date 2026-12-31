@@ -23,6 +23,8 @@ export function placeOf(item: Todo): { name: string; id?: string } {
       return { name: 'instances', id: windowId ?? undefined }
     case 'switch':
       return { name: 'pools', id: poolId ?? undefined }
+    case 'sync':
+      return { name: 'settings-sync' }
     default:
       return proxyId ? { name: 'proxies', id: proxyId } : { name: 'accounts', id: accountId ?? undefined }
   }

@@ -54,8 +54,10 @@ Sync = Annotated[Syncer, Depends(_syncer)]
 
 
 @router.get("", operation_id="getSync")
-def get_sync(ctx: Owner, session: DB, syncer: Sync) -> SyncOut:
-    return service.show(session, ctx, syncer)
+def get_sync(ctx: Owner, session: DB, syncer: Sync, request: Request) -> SyncOut:
+    out = service.show(session, ctx, syncer)
+    out.also_keeps = request.app.state.settings.deployment != "desktop"
+    return out
 
 
 @router.post("/look", operation_id="lookAtSync")

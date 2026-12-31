@@ -9651,6 +9651,11 @@ export interface components {
         };
         /** SyncOut */
         SyncOut: {
+            /**
+             * Also Keeps
+             * @default false
+             */
+            also_keeps: boolean;
             /** Computers */
             computers?: components["schemas"]["SyncComputerOut"][];
             /** Conflicts */
@@ -9973,7 +9978,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "waiting" | "switch" | "proxy" | "sign_in" | "moved" | "seat" | "expiring";
+            kind: "waiting" | "switch" | "proxy" | "sign_in" | "moved" | "seat" | "sync" | "expiring";
             /** Provider */
             provider?: string | null;
             refs: components["schemas"]["TodoRefs"];

@@ -290,6 +290,28 @@ def test_what_was_changed_without_a_connection_arrives_later(scene: Scene) -> No
     assert b.named("工作").note == "unterwegs" and a.sync()["reason"] is None
 
 
+def test_the_connection_is_lost_while_the_first_one_begins(scene: Scene) -> None:
+    a, b = scene.a, scene.b
+    a.add("工作")
+
+    def lost(path: str, body: dict[str, Any], honest: Any) -> Any:
+        if path in ("/read", "/write"):
+            raise httpx2.ConnectError("the cable is out")
+        return honest(body)
+
+    scene.wire.evil = lost
+    started = a.sync("POST", "/start", json={"link": scene.link()})
+    assert codes.read_code(started["recovery_code"])
+    assert (started["sync"]["state"], started["sync"]["waiting"]) == ("on", True)
+    assert started["sync"]["reason"]["code"] == "server_silent"
+    scene.wire.evil = None
+    assert a.exchange() and a.sync()["reason"] is None
+    scene.let_in(b)
+    b.sync("POST", "/begin")
+    scene.settle()
+    assert b.names() == {"工作"}
+
+
 def test_both_write_at_the_same_moment(scene: Scene) -> None:
     a, b = scene.a, scene.b
     a.add("工作")
@@ -385,6 +407,12 @@ def test_questions_and_answers_on_the_page(scene: Scene) -> None:
     assert (asked["name"], asked["where"], asked["computer"]) == ("工作", "there", name)
     assert (asked["signed_in"], asked["note"], asked["otp"]) == (True, True, False)
     assert abs(time.time() - _seconds(asked["since"])) < 600
+    [waits] = b.call("GET", "/todo")
+    assert (waits["kind"], waits["title"]["code"], waits["title"]["params"]) == (
+        "sync",
+        "todo_sync_there",
+        {"count": 1},
+    )
     assert b.sync("POST", "/answers", json={"ids": [asked["id"]], "keep": True})["questions"] == []
     scene.settle()
     assert a.names() == {"工作"}
@@ -403,6 +431,7 @@ def test_many_that_were_deleted_here(scene: Scene) -> None:
     a.delete(*(f"k{n}" for n in range(4)))
     scene.settle()
     asked = a.sync()["questions"]
+    assert [w["title"]["code"] for w in a.call("GET", "/todo")] == ["todo_sync_here"]
     assert {q["where"] for q in asked} == {"here"} and [q["name"] for q in asked] == ["k0", "k1", "k2", "k3"]
     assert len(b.names()) == 8 and b.sync()["questions"] == []
     a.sync("POST", "/answers", json={"ids": [q["id"] for q in asked], "keep": True})
@@ -431,6 +460,7 @@ def test_two_values_and_a_choice(scene: Scene) -> None:
         "von B",
         "von A",
     )
+    assert [w["title"]["code"] for w in a.call("GET", "/todo")] == ["todo_sync_conflicts"]
     assert "proxy-password" not in json.dumps(conflicts) and conflicts["endpoint"]["other"].endswith("on A")
     a.sync("POST", "/choices", json={"id": conflicts["note"]["id"], "field": "note", "other": True})
     a.sync("POST", "/choices", json={"id": conflicts["endpoint"]["id"], "field": "endpoint", "other": False})
@@ -610,6 +640,7 @@ def test_a_real_backup_on_another_computer(scene: Scene, tmp_path_factory: pytes
     folder.mkdir()
     backup.restore(settings, file, replace=True)
     restored = create_app(settings)
+    assert restored.state.engine.url.database == str(folder / "own.db")
     with TestClient(restored) as client:
         client.post("/api/auth/login", json={k: OWNER[k] for k in ("email", "password")})
         client.headers["x-csrf-token"] = client.cookies.get("tp_csrf") or ""
@@ -633,6 +664,8 @@ def test_the_server_was_put_back_and_does_not_know_us(scene: Scene) -> None:
         session.delete(session.get_one(SyncComputer, a.here.computer_id))
     a.change("工作", note="inzwischen")
     assert not a.exchange() and a.why == "sync_stranger"
+    [stopped] = a.call("GET", "/todo")
+    assert (stopped["title"]["code"], stopped["detail"]["code"]) == ("todo_sync_stopped", "sync_stranger")
     started = a.sync("POST", "/start", json={"link": scene.link()})
     assert started["recovery_code"] is None and started["sync"]["state"] == "on"  # it still has the key
     scene.settle()

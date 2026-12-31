@@ -70,6 +70,7 @@ from thingprism.modules.pools import api as pools_api
 from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
 from thingprism.modules.sync import api as sync_api
+from thingprism.modules.sync import service as sync
 from thingprism.modules.sync.exchanging import Tools
 from thingprism.modules.sync.syncer import Syncer
 from thingprism.modules.team import api as team_api
@@ -200,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     instances.configure(box=app.state.secret_box)
     addresses = AddressRule(own_network=settings.allow_private_addresses)
     toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir, addresses=addresses)
+    sync.configure(box=app.state.secret_box)
     with session_factory() as session:
         devices.learn_custom_tools(session)
     # The other servers this computer works for. A server in a container is nobody's computer.

@@ -3661,6 +3661,28 @@
     ],
     "text": "在那边的邮箱是 {email}"
   },
+  "todo_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "有 {count} 处两台电脑都改过，请选一个"
+  },
+  "todo_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "这台删掉了 {count} 个账号，其他电脑也删掉吗"
+  },
+  "todo_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了"
+  },
+  "todo_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这台还留着"
+  },
   "todo_waiting": {
     "params": [
       "name"

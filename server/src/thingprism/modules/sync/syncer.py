@@ -55,9 +55,11 @@ class Syncer:
     # -------------------------------------------------------------- the application's
 
     def start(self) -> None:
-        self._stop.clear()
+        # Another event, not the same one again: a thread of before that still waits for the server must not
+        # take a new start for its own.
+        self._stop, self._running = threading.Event(), {}
         self._deafen = watching.listen(self.poke)
-        threading.Thread(target=self._run, name="sync", daemon=True).start()
+        threading.Thread(target=self._run, args=(self._stop,), name="sync", daemon=True).start()
 
     def stop(self) -> None:
         self._deafen()
@@ -81,37 +83,37 @@ class Syncer:
 
     # -------------------------------------------------------------- the threads
 
-    def _run(self) -> None:
-        while not self._stop.is_set():
+    def _run(self, stop: threading.Event) -> None:
+        while not stop.is_set():
             try:
                 for workspace_id in self._active():
                     if not any(t.is_alive() for t in self._running.get(workspace_id, ())):
-                        self._begin(workspace_id)
+                        self._begin(workspace_id, stop)
             except Exception:
                 log.exception("sync could not be started")
-            self._stop.wait(LOOK_SECONDS)
+            stop.wait(LOOK_SECONDS)
 
     def _active(self) -> list[uuid.UUID]:
         with self.tools.factory() as session:
             return list(session.scalars(select(SyncHere.workspace_id).where(SyncHere.state == "on")))
 
-    def _begin(self, workspace_id: uuid.UUID) -> None:
+    def _begin(self, workspace_id: uuid.UUID, stop: threading.Event) -> None:
         self.poke(workspace_id)
         works = (self._work, self._listen)
         threads = [
-            threading.Thread(target=w, args=(workspace_id,), name=f"sync{w.__name__}", daemon=True)
+            threading.Thread(target=w, args=(workspace_id, stop), name=f"sync{w.__name__}", daemon=True)
             for w in works
         ]
         self._running[workspace_id] = (threads[0], threads[1])
         for thread in threads:
             thread.start()
 
-    def _work(self, workspace_id: uuid.UUID) -> None:
+    def _work(self, workspace_id: uuid.UUID, stop: threading.Event) -> None:
         changed, failures = self._changed[workspace_id], 0
-        while not self._stop.is_set() and self._is_on(workspace_id):
+        while not stop.is_set() and self._is_on(workspace_id):
             changed.wait(self._by_itself if not failures else self._pause(failures))
-            self._gather(changed)
-            if self._stop.is_set():
+            self._gather(changed, stop)
+            if stop.is_set():
                 return
             try:
                 good = self.exchange(workspace_id)
@@ -121,17 +123,17 @@ class Syncer:
                 good = False
             failures = 0 if good else failures + 1
 
-    def _gather(self, changed: threading.Event) -> None:
+    def _gather(self, changed: threading.Event, stop: threading.Event) -> None:
         """Until nothing has happened for a moment."""
         until = time.monotonic() + self._at_most
-        while changed.is_set() and not self._stop.is_set() and time.monotonic() < until:
+        while changed.is_set() and not stop.is_set() and time.monotonic() < until:
             changed.clear()
-            self._stop.wait(self._quiet)
+            stop.wait(self._quiet)
         changed.clear()
 
-    def _listen(self, workspace_id: uuid.UUID) -> None:
+    def _listen(self, workspace_id: uuid.UUID, stop: threading.Event) -> None:
         failures = 0
-        while not self._stop.is_set():
+        while not stop.is_set():
             here = self.tools.load(workspace_id)
             if here is None or here.state != "on":
                 return
@@ -152,7 +154,7 @@ class Syncer:
                 self.poke(workspace_id)
             # Until the other thread has seen to it. A server that always has something new gets no more
             # attention than this.
-            self._stop.wait(self._pause(max(failures, 1)))
+            stop.wait(self._pause(max(failures, 1)))
 
     def _pause(self, failures: int) -> float:
         return min(self._again * 2 ** min(failures - 1, 10), self._by_itself)

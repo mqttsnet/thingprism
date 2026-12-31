@@ -6,14 +6,16 @@ waits for the server.
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from thingprism.core.crypto import key_hint
+from thingprism.core.crypto import SecretBox, key_hint
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.redact import hiding
+from thingprism.core.schemas import Reason
 from thingprism.core.trace import trace
 from thingprism.integrations.sync import book as books
 from thingprism.integrations.sync import codes
@@ -31,7 +33,7 @@ from . import people, places, starting
 from .bringing import bring_in, decide
 from .exchanging import Trouble, context_of, say_goodbye, why_not
 from .kept import SECRETS, Round
-from .keys import Here
+from .keys import Here, load
 from .reasons import reason
 from .schemas import (
     SyncChoice,
@@ -49,6 +51,39 @@ from .schemas import (
 from .syncer import Syncer
 
 WEIGHTY = ("note", "otp", "key", "endpoint")
+
+
+_box: SecretBox | None = None
+
+
+def configure(*, box: SecretBox) -> None:
+    """Called once by the application, for those who ask without having it in hand (``modules/todo``)."""
+    global _box
+    _box = box
+
+
+@dataclass(frozen=True, slots=True)
+class Waiting:
+    """What of the synced list waits for somebody's answer."""
+
+    deleted_there: int = 0
+    deleted_here: int = 0
+    conflicts: int = 0
+    stopped: Reason | None = None
+    """It goes on only when somebody does something."""
+
+
+def waiting(session: Session, ctx: WorkspaceContext) -> Waiting:
+    here = load(session, _box, ctx.workspace_id) if _box is not None else None
+    if here is None or here.state not in ("on", "stopped"):
+        return Waiting()
+    kept = here.kept
+    return Waiting(
+        deleted_there=len(kept.held),
+        deleted_here=len(kept.asking),
+        conflicts=len(_conflicts(kept.book)),
+        stopped=here.reason if here.state == "stopped" else None,
+    )
 
 
 # ------------------------------------------------------------------ what is shown

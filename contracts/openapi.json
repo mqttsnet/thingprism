@@ -13437,6 +13437,11 @@
       },
       "SyncOut": {
         "properties": {
+          "also_keeps": {
+            "default": false,
+            "title": "Also Keeps",
+            "type": "boolean"
+          },
           "computers": {
             "items": {
               "$ref": "#/components/schemas/SyncComputerOut"
@@ -14371,6 +14376,7 @@
               "sign_in",
               "moved",
               "seat",
+              "sync",
               "expiring"
             ],
             "title": "Kind",

@@ -32,6 +32,7 @@ from thingprism.runner.joining import JoinLink, JoinRefused
 from thingprism.runner.link import LinkError
 
 from . import listing, people, places
+from .bringing import bring_in
 from .exchanging import Tools, computer_name, context_of, exchange
 from .kept import Kept, Round, hold
 from .keys import Here, Keys, b64, save, unb64
@@ -176,6 +177,7 @@ def _goes_on(tools: Tools, before: Here | None, here: Here, *, holds: bool, ours
 
 
 def _first(tools: Tools, here: Here) -> str:
+    """The list is there without the server: when that cannot be reached any more, it is sent later."""
     code = codes.new_code()
     with hiding(code):
         with tools.factory.begin() as session:
@@ -184,10 +186,11 @@ def _first(tools: Tools, here: Here) -> str:
             name = computer_name(session, here.workspace_id)
             people.add_computer(round, here.computer_id, name, unb64(here.keys.public))
             here.keys.take(vault, Key.new())
-            here.kept.given = [here.computer_id]
+            here.kept.given, here.kept.behind, here.state = [here.computer_id], True, "on"
+            bring_in(round, first=True)
             round.end()
             save(session, tools.box, here)
-        exchange(tools, here.workspace_id, first=True)
+        exchange(tools, here.workspace_id)
     return code
 
 

@@ -43,6 +43,7 @@ export const TODO_ICONS: Record<Todo['kind'], string> = {
   sign_in: 'key',
   moved: 'laptop',
   seat: 'users',
+  sync: 'cloud',
   expiring: 'clock',
 }
 
