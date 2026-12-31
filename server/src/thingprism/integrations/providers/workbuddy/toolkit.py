@@ -2,6 +2,8 @@
 
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 
+from .cc_switch import SERVICES
+
 TOOLKIT = ToolFiles(
     home=".workbuddy",
     mcp=McpFile(
@@ -13,4 +15,5 @@ TOOLKIT = ToolFiles(
     skills=".workbuddy/skills",
     shared_skills=(".codebuddy/skills", ".agents/skills"),
     rules=".workbuddy/CODEBUDDY.md",
+    services=SERVICES,
 )

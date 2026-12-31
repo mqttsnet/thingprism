@@ -103,6 +103,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 - **账号不跟着用户自己的服务走**：用户可能用 CC Switch 或手工把自己的 Codex、Claude Code 指向别家服务，账号目录里的设置因此不能直接链接过去，否则账号的登录会被发给那家服务。Codex 的 `config.toml` 总是一份去掉这类条目的副本（`providers/codex/settings.py`），Claude Code 的 `settings.json` 有这类条目时也是（`providers/claude/profile.py`）。每次启动前同步；窗口里改过的设置按条目写回用户的文件。
 - **额度**：由官方程序在那台电脑上报告，后台每 5 到 60 分钟读一次（可设置），记录读取时间；旧数字会标明。
 - **API Key** 在保存前先向厂商要一次模型列表。Key 只在填写它的那个地址使用；互联网上的地址必须是 HTTPS。
+- **从 CC Switch 接过 API Key**（`accounts/from_cc_switch.py`、`runner/kept_services.py`、`integrations/toolkit/cc_switch.py`）：只读自己电脑上的 `~/.cc-switch/cc-switch.db`，不改它，旁边也不留文件。先只列名称、地址和 Key 的结尾；哪些这里已经有，用一次性的随机数给每个 Key 算指纹来比，服务端认得出自己有的，学不到别的。选中的才传，封给服务端这一次用的公钥，所以命令、回答和日志里都没有明文。地址是哪家厂商自己的就加成那一家，否则是自定义服务；同一个 Key 给几个工具用的合成一个账号。每个工具在 CC Switch 里的样子写在它自己的目录（`providers/<id>/cc_switch.py`）。订阅账号的登录（OAuth 令牌、`auth.json` 里的 `tokens`、它托管的账号、填在 Key 位置的登录令牌）一律不搬，并说明原因。
 - **两步验证密钥** 加密保存，只给出当前的 6 位验证码。
 
 ## 号池
