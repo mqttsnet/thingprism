@@ -9,15 +9,18 @@ import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
+import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import Banner from '@/shared/ui/Banner.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import FilterMenu, { type FilterGroup } from '@/shared/ui/FilterMenu.vue'
+import IconButton from '@/shared/ui/IconButton.vue'
+import { FEW, viewGroup } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import PillFilter from '@/shared/ui/PillFilter.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
-import ViewToggle from '@/shared/ui/ViewToggle.vue'
 
 import { useProxies, useProxySettings, type Proxy } from '../api'
 import AddProxySheet from '../components/AddProxySheet.vue'
@@ -78,6 +81,46 @@ function clearFilters() {
   words.value = ''
 }
 
+/** Pressing it again takes the filter off. */
+const problem = computed<string>({ get: () => status.value, set: () => (status.value = status.value === 'problem' ? 'all' : 'problem') })
+const SORTS: readonly ProxySort[] = ['default', 'latency', 'quality', 'users']
+/** What is not used every day. */
+const filters = computed<FilterGroup[]>(() => [
+  viewGroup(preferences.proxiesView, (view) => (preferences.proxiesView = view)),
+  {
+    key: 'status',
+    label: t('proxies.status.name'),
+    value: status.value === 'problem' ? 'all' : status.value,
+    rest: 'all',
+    set: (value) => (status.value = value as ProxyStatusFilter),
+    options: [
+      { value: 'all', label: t('common.all') },
+      { value: 'ok', label: t('proxies.status.ok') },
+      { value: 'idle', label: t('proxies.status.idle') },
+    ],
+  },
+  {
+    key: 'country',
+    label: t('proxies.country'),
+    value: country.value,
+    rest: '',
+    set: (value) => (country.value = value),
+    options: countries.value.length > 1 ? [{ value: '', label: t('common.all') }, ...countries.value.map((c) => ({ value: c.country, label: countryName(c.country), country: c.country, count: c.count }))] : [],
+  },
+  {
+    key: 'sort',
+    label: t('proxies.sort.name'),
+    value: sort.value,
+    rest: 'default',
+    set: (value) => (sort.value = value as ProxySort),
+    options: SORTS.map((value) => ({ value, label: t(`proxies.sort.${value}`) })),
+  },
+])
+const more = computed<MenuAction[]>(() => [
+  ...(actions.direct.value ? [{ key: 'distribute', icon: 'users', label: t('proxies.distribute'), run: () => void actions.distribute() }] : []),
+  ...(problems.value.length ? [{ key: 'problems', icon: 'radar', label: t('proxies.checkProblems'), run: () => void checkProblems() }] : []),
+])
+
 async function checkProblems() {
   checking.value = true
   await actions.checkMany(problems.value.map((p) => p.id))
@@ -108,9 +151,11 @@ async function checkAll() {
 
 <template>
   <PageHead :title="t('nav.proxies')" :count="proxies.data.value?.length">
+    <UiButton v-if="canEdit && checkedText" kind="link" class="checked" @click="configuring = true">{{ checkedText }}</UiButton>
+    <IconButton v-if="canEdit && list.length" icon="refresh" :label="t('proxies.checkAll')" :loading="checking" @click="checkAll" />
+    <FilterMenu v-if="list.length" :groups="filters" />
     <template v-if="canEdit">
-      <UiButton v-if="list.length" icon="users" @click="actions.distribute">{{ t('proxies.distribute') }}</UiButton>
-      <UiButton v-if="list.length" icon="radar" :loading="checking" @click="checkAll">{{ t('proxies.checkAll') }}</UiButton>
+      <ActionMenu v-if="more.length" :actions="more" />
       <UiButton icon="copy" @click="pasting = true">{{ t('proxies.paste') }}</UiButton>
       <UiButton kind="primary" icon="plus" @click="adding = true">{{ t('proxies.add') }}</UiButton>
     </template>
@@ -123,50 +168,20 @@ async function checkAll() {
       </div>
     </EmptyState>
     <template v-else>
-      <div class="bar">
+      <div v-if="list.length > FEW" class="bar">
         <SearchField v-model="words" :label="t('proxies.search')" :placeholder="t('proxies.search')" />
-        <PillFilter
-          v-model="status"
-          :label="t('proxies.status.name')"
-          :options="[
-            { value: 'all', label: t('common.all') },
-            { value: 'ok', label: t('proxies.status.ok') },
-            { value: 'problem', label: t('proxies.status.problem'), count: problems.length || undefined },
-            { value: 'idle', label: t('proxies.status.idle') },
-          ]"
-        />
-        <PillFilter
-          v-if="countries.length > 1"
-          v-model="country"
-          :label="t('proxies.country')"
-          :options="[
-            { value: '', label: t('common.all') },
-            ...countries.map((c) => ({ value: c.country, label: countryName(c.country), country: c.country, count: c.count })),
-          ]"
-          compact
-        />
-        <PillFilter
-          v-model="sort"
-          :label="t('proxies.sort.name')"
-          :options="[
-            { value: 'default', label: t('proxies.sort.default') },
-            { value: 'latency', label: t('proxies.sort.latency') },
-            { value: 'quality', label: t('proxies.sort.quality') },
-            { value: 'users', label: t('proxies.sort.users') },
-          ]"
-          compact
-        />
         <span class="tp-spacer" />
-        <UiButton v-if="canEdit && problems.length" kind="link" icon="radar" :loading="checking" @click="checkProblems">
-          {{ t('proxies.checkProblems') }} ({{ problems.length }})
-        </UiButton>
-        <UiButton v-if="checkedText" kind="link" icon="clock" @click="configuring = true">{{ checkedText }}</UiButton>
-        <ViewToggle v-model="preferences.proxiesView" />
+        <PillFilter
+          v-if="problems.length || problem === 'problem'"
+          v-model="problem"
+          :label="t('proxies.status.name')"
+          :options="[{ value: 'problem', label: t('proxies.status.problem'), count: problems.length }]"
+        />
       </div>
       <Banner v-if="shared" icon="users" class="shared">
         <b>{{ t('proxies.sharedBy', { count: shared.count, name: shared.proxy.name }) }}</b>
         <span class="tp-sub"> {{ t('proxies.sharedHint') }}</span>
-        <template v-if="canEdit" #action><UiButton size="s" @click="actions.distribute">{{ t('proxies.distribute') }}</UiButton></template>
+        <template v-if="canEdit" #action><UiButton size="s" @click="assigning = shared.proxy">{{ t('common.change') }}</UiButton></template>
       </Banner>
       <EmptyState v-if="!shown.length && hasFilters" icon="globe" :title="t('proxies.noMatch')">
         <UiButton kind="link" @click="clearFilters">{{ t('proxies.clearFilters') }}</UiButton>
@@ -219,7 +234,13 @@ async function checkAll() {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 14px 0 8px;
+  margin: 12px 0 8px;
+}
+
+@media (max-width: 760px) {
+  .checked {
+    display: none;
+  }
 }
 
 .shared {
