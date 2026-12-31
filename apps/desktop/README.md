@@ -101,7 +101,7 @@ PyInstaller needs a CPython built with a shared `libpython`. The python.org inst
 WIDGET_PICTURES=/tmp/widgets node apps/desktop/scripts/build-widgets.mjs --test
 ```
 
-They check the rules and draw every widget in both sizes, both languages, light, dark and in one colour, as the system draws them behind windows. With `WIDGET_PICTURES` the pictures stay in that folder. What only the system can show, the gallery, a placed widget and 编辑小组件, is tried by hand. A build to try beside an installed app needs an identifier of its own (`tauri build --config '{"identifier": "…"}'`); the widgets follow it.
+They check the rules, those they share with the board against the same cases as the page (`apps/web/src/features/board/cases.json`), and draw every widget in both sizes, both languages, light, dark and in one colour, as the system draws them behind windows. With `WIDGET_PICTURES` the pictures stay in that folder. What only the system can show, the gallery, a placed widget and 编辑小组件, is tried by hand. A build to try beside an installed app needs an identifier of its own (`tauri build --config '{"identifier": "…"}'`); the widgets follow it.
 
 ### Linux packages in Docker
 

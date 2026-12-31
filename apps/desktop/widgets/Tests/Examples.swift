@@ -5,9 +5,12 @@ enum Example {
   /// Texts that run by themselves count from the real time.
   static let now = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded())
 
-  /// The names of the logos in the web app's folder.
+  /// The sources of the web app, which the widgets take their logos and their rules from.
+  static let web = URL(filePath: #filePath).appending(path: "../../../../web/src").standardized
+
+  /// The names of the logos there.
   static var logos: [String] {
-    let icons = URL(filePath: #filePath).appending(path: "../../../../web/src/assets/icons").standardized
+    let icons = web.appending(path: "assets/icons")
     return ["providers", "apps"].flatMap { folder in
       (try? FileManager.default.contentsOfDirectory(atPath: icons.appending(path: folder).path)) ?? []
     }
