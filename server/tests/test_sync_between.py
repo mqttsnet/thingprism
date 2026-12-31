@@ -1043,6 +1043,31 @@ def test_it_is_for_the_owner_on_their_own_computer(scene: Scene) -> None:
     assert a.refused("POST", "/sync/look", json={"link": far.page})["code"] == "join_needs_https"
 
 
+SOMETHING = str(uuid.uuid4())
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("DELETE", f"/sync/computers/{SOMETHING}", None),
+        ("PUT", "/sync/secrets", {**PASSWORD, "on": True}),
+        ("POST", "/sync/recovery", PASSWORD),
+        ("POST", "/sync/recovery/saved", None),
+        ("POST", "/sync/answers", {"ids": [SOMETHING], "keep": True}),
+        ("POST", "/sync/choices", {"id": SOMETHING, "field": "note", "other": True}),
+        ("POST", "/sync/code", {"code": "2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX"}),
+        ("POST", "/sync/begin", None),
+        ("POST", "/sync/invitations", PASSWORD),
+    ],
+)
+def test_the_page_of_another_window_is_still_open(
+    scene: Scene, method: str, path: str, body: dict[str, Any] | None
+) -> None:
+    """Somebody has switched it off in one window, and presses something in the other."""
+    answer = scene.a.refused(method, path, json=body)
+    assert (answer["status"], answer["code"]) == (409, "sync_not_on")
+
+
 # ---------------------------------------------------------------- nothing of it is told
 
 

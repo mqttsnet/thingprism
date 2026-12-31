@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
+from thingprism.core.errors import Conflict
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event
 from thingprism.integrations.sync import boxes
@@ -50,11 +51,12 @@ PERMISSION = "accounts.export"
 """Who may hand out the list with its passwords."""
 
 
-class Trouble(Exception):
-    """``ends``: it goes on only with a new link."""
+class Trouble(Conflict):
+    """``ends``: it goes on only with a new link. Whoever pressed something reads the reason; in an exchange
+    nobody waits, and it is written down."""
 
     def __init__(self, why: Reason, *, ends: bool = False) -> None:
-        super().__init__(why.code)
+        super().__init__(why.text, code=why.code, params=why.params)
         self.reason = why
         self.ends = ends
 
@@ -87,8 +89,12 @@ class Tools:
             save(session, self.box, here)
 
 
-class Gone(Exception):
-    """Somebody has switched it off meanwhile."""
+class Gone(Conflict):
+    """Somebody has switched it off meanwhile, here or in another window."""
+
+    def __init__(self) -> None:
+        why = reason("sync_not_on")
+        super().__init__(why.text, code=why.code)
 
 
 @dataclass(slots=True)
