@@ -169,6 +169,8 @@ def _account(
         device_id = _device(session, ctx, wanted)
         if found.id.startswith(custom_tool.PREFIX) and _home_of(session, ctx, found) != device_id:
             raise Conflict("这个工具不在那台电脑上", code="tool_on_another_computer")
+    if device_id is not None:
+        devices.hold(session, device_id)
     row, belongs_to = None, old
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
@@ -192,11 +194,12 @@ def _account(
             draft=True,
             belongs_to=belongs_to,
         )
+        if old is not None and not service.hold(session, old.id):
+            # Removed since it was found, and with it the login. It must not come back as a new account.
+            raise service.AccountNotFound("账号不存在")
         if data.options:
             created.options = service.checked_options(found, data.options)
         return created
-    if device_id is not None:
-        devices.hold(session, device_id)
     if not service.hold(session, row.id):  # or it would be signed in there for nobody
         raise service.AccountNotFound("账号不存在")
     if row.device_id is not None and row.device_id != device_id:

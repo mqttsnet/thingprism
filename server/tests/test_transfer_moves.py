@@ -2,6 +2,7 @@
 tools and this server in between. The server must never have anything to open a sign-in with."""
 
 import base64
+import contextlib
 import json
 import os
 import threading
@@ -97,8 +98,12 @@ class Machine:
         return (self.folder(account_id) / "auth.json").exists()
 
     def holds_a_sign_in(self) -> bool:
-        files = (p for p in self.real.profiles.root.rglob("*") if p.is_file() and not p.is_symlink())
-        return any(SECRET.encode() in p.read_bytes() for p in files)
+        """Asked while the computer deletes it: what goes between being found and being read is gone."""
+        for path in self.real.profiles.root.rglob("*"):
+            with contextlib.suppress(FileNotFoundError):
+                if path.is_file() and not path.is_symlink() and SECRET.encode() in path.read_bytes():
+                    return True
+        return False
 
     def close(self) -> None:
         self._stop.set()

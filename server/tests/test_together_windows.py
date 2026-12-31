@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance, InstanceRun
 
@@ -148,6 +149,28 @@ def test_nobody_signs_in_to_an_account_that_is_gone(hub: Hub, at: str) -> None:
     assert answers[1].status_code == 204 and answers[0].status_code in (201, 404, 409), answers
     begun = answers[0].status_code == 201
     assert told(computer) == (["sign_in", "forget_account"] if begun else ["forget_account"])
+
+
+def test_an_account_that_was_just_removed_does_not_come_back_as_a_new_one(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody signs in again, and it is removed after it was found and before its logins are read."""
+    computer = hub.computer()
+    account = hub.account("Mine", computer=computer)
+    remove, vendor_of, answers = person(hub.app), accounts.vendor_of, []
+
+    def first_it_goes(provider: str) -> str:
+        if not answers:
+            answers.append(None)
+            answers[0] = at_once(ask(remove, hub, ("DELETE", f"/accounts/{account}", None)))[0]
+        return vendor_of(provider)
+
+    monkeypatch.setattr(accounts, "vendor_of", first_it_goes)
+    body = {"provider": TOOL, "method": "link", "device_id": str(computer.id), "account_id": str(account)}
+    answer = hub.refused("POST", "/sign-ins", json=body)
+    assert answers[0].status_code == 204
+    assert (answer["status"], answer["code"]) == (404, "account_not_found"), answer
+    assert told(computer) == ["forget_account"] and hub.call("GET", "/accounts") == []
 
 
 @pytest.mark.parametrize("at", WHERE)
