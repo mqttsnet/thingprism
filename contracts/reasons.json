@@ -191,7 +191,7 @@
   },
   "backup_before_the_hub": {
     "params": [],
-    "text": "这是 0.0.x 的数据，在这里恢复会清掉其中的作品，请按升级说明用命令恢复"
+    "text": "这个备份来自更早的版本，不能在这里恢复"
   },
   "backup_failed": {
     "params": [

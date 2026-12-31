@@ -4,16 +4,6 @@ export default defineMessages({
   'zh-CN': {
     backups: {
       title: '备份',
-      earlier: {
-        title: 'ThingPrism 换成了一个新产品',
-        now: '它现在帮你管理 AI 账号：看额度、组号池、配代理，在电脑上开工作窗口，打开官网对话，也给其他应用当网关',
-        gone: '旧版的作品、素材记录、平台账号和发布记录已经不在了。用户、登录方式、工作区和成员都保留着。清除之前自动备份了一份：',
-        copy: '备份',
-        backDocker: '想回到旧版：恢复这份备份，并把镜像固定在 0.0.9，否则下次更新又会升上来。',
-        back: '想回到旧版：恢复这份备份，用 0.0.9 打开，并且不再更新。',
-        how: '怎么回到旧版',
-        ok: '知道了',
-      },
       what: '账号、代理、号池、设置和密钥都在里面。订阅账号的登录不在：换电脑后各登录一次',
       automatic: '每天自动备份',
       automaticHint: '{hour} 备份，保留 {days} 天',
@@ -82,16 +72,6 @@ export default defineMessages({
   en: {
     backups: {
       title: 'Backups',
-      earlier: {
-        title: 'ThingPrism is a new product now',
-        now: 'It looks after your AI accounts: their quotas, pools and proxies, windows of the official tools on your computers, the official chats, and a gateway for other apps',
-        gone: 'The works, material records, platform accounts and publishing records of the old version are gone. Users, sign-ins, workspaces and members are still here. A backup was made before anything was removed:',
-        copy: 'Backup',
-        backDocker: 'To go back, restore this backup and keep the image at 0.0.9. Otherwise the next update brings you here again.',
-        back: 'To go back, restore this backup, open it with 0.0.9, and do not update any more.',
-        how: 'How to go back',
-        ok: 'Got it',
-      },
       what: 'Accounts, proxies, pools, settings and keys are in it. Sign-ins of subscriptions are not: on another computer, sign in once to each',
       automatic: 'Back up every day',
       automaticHint: 'At {hour}, kept for {days} days',

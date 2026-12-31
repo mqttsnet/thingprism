@@ -248,7 +248,7 @@ def test_on_postgresql_the_page_says_the_command(settings: Settings) -> None:
 def test_what_an_upgrade_would_clear_is_not_restored_here(
     client: TestClient, workspace_id: str, settings: Settings, clean: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A backup of 0.0.x: this version would remove its works in the same moment."""
+    """A backup from before migration 0025: this version would clear a part of it in the same moment."""
     name = made(client)
     found = backup.inspect_archive(clean / name)
     monkeypatch.setattr(backup, "inspect_archive", lambda _path: replace(found, revision="0023"))
@@ -524,41 +524,3 @@ def test_the_process_ends_with_the_number_that_means_again(
     with pytest.raises(SystemExit) as ended:
         cli.main(["api"])
     assert ended.value.code == restarting.RESTART == 86
-
-
-# ---------------------------------------------------------------- from 0.0.x, another product
-
-
-def test_administrators_are_told_once_what_became_of_the_earlier_version(
-    app: FastAPI, client: TestClient, workspace_id: str, clean: Path
-) -> None:
-    def told() -> Any:
-        response = client.get("/api/backups/earlier-version")
-        assert response.status_code == 200
-        return response.json()
-
-    def leave(name: str) -> str:
-        clean.mkdir(parents=True, exist_ok=True)
-        (clean / name).write_bytes(b"x")
-        return str(clean / name)
-
-    later = f"{datetime.now(UTC) + timedelta(minutes=1):%Y%m%dT%H%M%SZ}"
-    assert told() is None, "a new installation"
-    leave(f"{later}-0040.sqlite3")
-    leave("20200101T000000Z-0023.sqlite3")
-    assert told() is None, "of a later upgrade, and from before this administrator was here"
-    path = leave(f"{later}-0023.sqlite3")
-    seen = told()
-    assert Path(seen["backup"]) == Path(path).absolute() and seen["deployment"] == "source"
-    assert client.post("/api/backups/earlier-version/told").status_code == 204
-    assert client.post("/api/backups/earlier-version/told").status_code == 204
-    assert told() is None
-
-    # Somebody went back and upgraded again: there is another copy now.
-    again = f"{datetime.now(UTC) + timedelta(minutes=2):%Y%m%dT%H%M%SZ}"
-    leave(f"{again}-0023.tar.gz")
-    assert told()["backup"].endswith(f"{again}-0023.tar.gz")
-
-    add_member(app, workspace_id, "member@example.com", "admin")
-    login_as(client, "member@example.com")
-    assert client.get("/api/backups/earlier-version").status_code == 403, "not a matter of a workspace"

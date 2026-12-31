@@ -19,7 +19,7 @@ to this build's head as any upgrade does. Nothing takes the place of the existin
 row has been read and checked; an archive cut short changes nothing.
 
 ``before_upgrade`` writes one of a PostgreSQL database that is older than this build, with the tables as
-they are in it, because an upgrade from 0.0.x removes the content of that product (migration 0025). SQLite
+they are in it, because an upgrade from before migration 0025 clears what is no longer used. SQLite
 is copied as a file there (``core.migrate``). ``restore`` with ``no_upgrade`` puts such a backup back for
 the version it came from.
 
@@ -96,7 +96,7 @@ FORMAT = 2
 KIND = "thingprism-backup"
 MANIFEST = "manifest.json"
 CLEARED_BY = "0025"
-"""The migration that removes what belonged to the content platform of 0.0.x."""
+"""The migration that clears what earlier versions kept and this one does not use."""
 RESET_ON_RESTORE = ("auth_sessions", "server_leases", "gateway_in_flight")
 """Login sessions, scheduler leases and active gateway requests start afresh after restore."""
 KEY_MEMBER = "secret-key"

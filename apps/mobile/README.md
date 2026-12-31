@@ -19,7 +19,7 @@ data of their own. Like `apps/desktop`, the shell holds no product logic.
 
 1. The app starts on `www/index.html`. With a saved server it goes straight there; otherwise the
    user enters the address they open ThingPrism at in a browser. The page checks it with
-   `GET /api/health` through the native HTTP plugin (no CORS needed, so servers since 0.0.4 work
+   `GET /api/health` through the native HTTP plugin (no CORS needed, so every server works
    unchanged), remembers it and opens it.
 2. The server's web UI runs in the web view and signs in with its usual cookie. It knows it is in the
    app from the user agent (`ThingPrismApp`), and then offers 切换服务器 on the login page and on

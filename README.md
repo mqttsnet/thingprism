@@ -33,9 +33,6 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국�
 
 ---
 
-> [!NOTE]
-> Since 0.1, ThingPrism is a hub for AI accounts. It replaces the content publishing platform of 0.0.x; upgrading keeps users and workspaces and removes the old content, see [Coming from 0.0.x](#coming-from-00x).
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
   <img src="docs/images/overview-light.png" alt="The overview: which tool uses which account right now, and what is left of every quota. Demo data, Chinese interface; English is built in.">
@@ -189,10 +186,6 @@ OpenAI and Claude accounts live on the computers of the people, not in the conta
 
 The computer belongs to you. Sign-ins stay on it, kept apart from your own accounts in the app. The computer calls the server, so nothing has to be opened on your router. A server outside your own network needs HTTPS. You can disconnect at any time, on either side.
 
-### Coming from 0.0.x
-
-0.0.x was another product, for writing and publishing. After the upgrade its users, workspaces, members, invitations and mail servers are there; works, files, platform accounts, publishing records and model settings are removed, after an automatic backup of the database (on PostgreSQL, make one yourself first). To stay with the old product, pin `mqttsnet/thingprism:0.0.9`. An installation that was already upgraded can go back to 0.0.9 with that backup: see [Release and maintenance](docs/release-maintenance.md).
-
 ### Upgrading
 
 ```bash
@@ -200,13 +193,13 @@ docker compose -f deploy/compose/compose.yaml pull
 docker compose -f deploy/compose/compose.yaml up -d
 ```
 
-Migrations run when the new version starts. On SQLite the database is backed up to `/data/backups/` first, and so is PostgreSQL when it comes from 0.0.x. For later upgrades on PostgreSQL, use `pg_dump` or `thingprism backup` (below) yourself. Migrations happen completely or not at all: after a failure or a power cut the database is as it was, and the log says why and what to do. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Every release is tested by upgrading from every published image, on SQLite and on PostgreSQL. See [Release and maintenance](docs/release-maintenance.md).
+Migrations run when the new version starts. On SQLite the database is backed up to `/data/backups/` first. On PostgreSQL, use `pg_dump` or `thingprism backup` (below) yourself. Migrations happen completely or not at all: after a failure or a power cut the database is as it was, and the log says why and what to do. With `docker run`, pull the image and recreate the container on the same volume. Downgrades are not supported: if the database was migrated by a newer build or by one from another branch, the server does not start; it logs which build migrated it and where the newest backup is, then exits. Upgrades are tested before every release, on SQLite and on PostgreSQL. See [Release and maintenance](docs/release-maintenance.md).
 
 **Backup and restore.** `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` writes the database and the generated secret key into one file while the server runs (SQLite or PostgreSQL; a backup of either restores into either). To restore into an installation without data, run `docker compose stop thingprism`, then `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`, then `docker compose up -d`. Sign-ins of subscriptions are not in it: they exist only on each computer, so sign in once more after moving to another one. The file opens the stored keys and passwords: keep it safe. See 备份与恢复 in [Release and maintenance](docs/release-maintenance.md).
 
 ThingPrism tells super admins when a new release is out (设置 → 关于, Settings → About, sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
 
-- **Built from source** (`make image && make up`): run `make update` in the checkout. It moves to the newest release tag (`TAG=v0.0.6` for another), rebuilds the image and restarts personal mode. It stops without changing anything if the checkout has local changes or commits that are not in the release. Running without Docker, use `scripts/update-source.sh --native`. Data stays in the volume, or in `.data/` (`THINGPRISM_DATA_DIR`) for a native run.
+- **Built from source** (`make image && make up`): run `make update` in the checkout. It moves to the newest release tag (`TAG=vX.Y.Z` for another), rebuilds the image and restarts personal mode. It stops without changing anything if the checkout has local changes or commits that are not in the release. Running without Docker, use `scripts/update-source.sh --native`. Data stays in the volume, or in `.data/` (`THINGPRISM_DATA_DIR`) for a native run.
 - **Desktop app**: install the new package over the old one; the data directory is kept.
 
 ### Desktop app (macOS, Windows, Linux)

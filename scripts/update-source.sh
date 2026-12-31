@@ -4,7 +4,7 @@
 # when the new version starts, after a SQLite backup; on PostgreSQL take a pg_dump first.
 #
 #   scripts/update-source.sh             the newest release
-#   scripts/update-source.sh v0.0.6      a given release
+#   scripts/update-source.sh v0.1.0      a given release
 #   scripts/update-source.sh --preview   the newest release, release candidates included
 #   scripts/update-source.sh --native    rebuild for `thingprism all` (uv + pnpm), not the image
 #

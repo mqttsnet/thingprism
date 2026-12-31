@@ -1,4 +1,4 @@
-"""An upgrade from the content platform of 0.0.x removes its content: there is a copy before that, and it
+"""An upgrade from before migration 0025 clears a part of the data: there is a copy before that, and it
 can be put back for the version it came from (``backup.before_upgrade``, ``restore --no-upgrade``).
 
 A server makes the copy on PostgreSQL only, since SQLite is copied as a file. Most of it works the same on
@@ -28,8 +28,8 @@ NewDatabase = Callable[[], str | None]
 
 
 class _Old:
-    """The database of 0.0.x, filled without its models: every column that has to have something gets it, and
-    the rows it points to are made on the way."""
+    """The database before migration 0025, filled without its models: every column that has to have
+    something gets it, and the rows it points to are made on the way."""
 
     def __init__(self, connection: Connection) -> None:
         self.connection = connection

@@ -13,7 +13,7 @@
 #
 #   personal  SQLite in the data volume (deploy/compose/compose.yaml), saved by the server
 #   team      PostgreSQL in its own container (deploy/compose/compose.team.yaml), saved by the server
-#             when it comes from 0.0.x, else with pg_dump
+#             where it does so by itself, else with pg_dump
 #
 # Usage: scripts/upgrade.sh <from-image> [to-image] [personal|team]
 set -euo pipefail

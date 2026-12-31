@@ -116,7 +116,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x860x24' \
   node apps/desktop/scripts/webview.mjs apps/desktop/src-tauri/target/release/thingprism-desktop
 ```
 
-The smoke test only shows that the app starts; in 0.0.7 and 0.0.8 it passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) with WebKitWebDriver), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
+The smoke test only shows that the app starts; it has passed while every link that opens a new window did nothing. This test clicks in the app's web view through WebDriver ([tauri-driver](https://v2.tauri.app/develop/tests/webdriver/) with WebKitWebDriver), on a fresh app showing first-run setup, and checks what the shell does for the page (see [How it works](#how-it-works)):
 
 - The `target="_blank"` link in the footer of the setup page, and `window.open()` from a click, hand their address to the system's opener exactly once. The app opens no window of its own and stays on its page.
 - A `mailto:` link goes to the system's opener, and the page stays where it was.
