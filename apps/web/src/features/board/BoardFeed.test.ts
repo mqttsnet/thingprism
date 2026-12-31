@@ -72,6 +72,23 @@ describe('filling the board on the desktop', () => {
     expect(fills()).toHaveLength(2)
   })
 
+  it('says every ten minutes that it is still so, with the time it is then', async () => {
+    open()
+    vi.advanceTimersByTime(11 * 60_000)
+    expect(fills()).toEqual([]) // nothing is known yet
+    facts.value = sampleContent('zh-CN', new Date())
+    await settle()
+    const [first] = fills()
+    vi.advanceTimersByTime(10 * 60_000)
+    expect(fills()).toHaveLength(2)
+    expect(Date.parse(JSON.parse(fills()[1]!.content).at) - Date.parse(JSON.parse(first!.content).at)).toBeGreaterThan(8 * 60_000)
+    feed!.unmount()
+    feed = undefined
+    const count = fills().length
+    vi.advanceTimersByTime(30 * 60_000)
+    expect(fills()).toHaveLength(count)
+  })
+
   it('takes everything away when nobody is signed in any more, or the workspace is another', async () => {
     open()
     facts.value = sampleContent('zh-CN', new Date())
