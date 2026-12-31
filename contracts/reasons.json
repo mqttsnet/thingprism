@@ -2226,6 +2226,28 @@
     ],
     "text": "「{before}」用完了，已换到「{after}」"
   },
+  "line_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 处和另一台电脑改得不一样，选一个"
+  },
+  "line_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "删掉了 {count} 个账号，其他电脑上也删掉吗"
+  },
+  "line_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了，看看怎么继续"
+  },
+  "line_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这里还留着，等你决定"
+  },
   "line_temporary_goes": {
     "params": [],
     "text": "里面的文件明天删除，想留下就存到文件夹"

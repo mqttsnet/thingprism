@@ -381,22 +381,27 @@ def _sync(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoO
     """The list that is the same on several computers: what they do not agree on by themselves."""
     found = sync.waiting(session, ctx)
     said = [
-        ("there", reason("todo_sync_there", count=found.deleted_there)) if found.deleted_there else None,
-        ("here", reason("todo_sync_here", count=found.deleted_here)) if found.deleted_here else None,
-        ("conflicts", reason("todo_sync_conflicts", count=found.conflicts)) if found.conflicts else None,
-        ("stopped", reason("todo_sync_stopped")) if found.stopped is not None else None,
+        ("there", {"count": found.deleted_there}) if found.deleted_there else None,
+        ("here", {"count": found.deleted_here}) if found.deleted_here else None,
+        ("conflicts", {"count": found.conflicts}) if found.conflicts else None,
+        ("stopped", {}) if found.stopped is not None else None,
     ]
     return [
         TodoOut(
             id=f"sync:{what}",
             kind="sync",
-            card=Card(kind="computer", name=found.computer, line=title, actions=[CardAction(do="look")]),
-            title=title,
+            card=Card(
+                kind="computer",
+                name=found.computer,
+                line=reason(f"line_sync_{what}", **values),
+                actions=[CardAction(do="look")],
+            ),
+            title=reason(f"todo_sync_{what}", **values),
             detail=found.stopped if what == "stopped" else None,
             refs=TodoRefs(),
             action="look",
         )
-        for what, title in (one for one in said if one is not None)
+        for what, values in (one for one in said if one is not None)
     ]
 
 
