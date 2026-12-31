@@ -371,6 +371,7 @@ pub struct Surface {
     panel: Retained<Panel>,
     web: Retained<WKWebView>,
     part: Part,
+    shown: Cell<bool>,
     glass: RefCell<Glass>,
     /// What was set last, so that new numbers alone set nothing: how it looks and whether it is dark, and how it lies.
     looks: RefCell<Option<(Look, bool)>>,
@@ -429,6 +430,7 @@ impl Surface {
             panel,
             web,
             part,
+            shown: Cell::new(false),
             glass: RefCell::default(),
             looks: RefCell::default(),
             lies: RefCell::default(),
@@ -449,8 +451,9 @@ impl Surface {
         &self.host
     }
 
+    /// Not while it fades away: who wants it then has to show it again.
     pub fn is_shown(&self) -> bool {
-        self.panel.isVisible()
+        self.shown.get()
     }
 
     /// Where the page lies, from the upper left corner of the first screen, with what is not shown of it.
@@ -630,11 +633,13 @@ impl Surface {
 
     /// Shows it without bringing the app to the front.
     pub fn show(&self, still: bool) {
+        self.shown.set(true);
         self.panel.orderFrontRegardless();
         self.fade_to(1.0, if still { 0.0 } else { COMES });
     }
 
     pub fn hide(&self, at_once: bool) {
+        self.shown.set(false);
         self.fade_to(0.0, if at_once { 0.0 } else { GOES });
     }
 
