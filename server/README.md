@@ -7,7 +7,8 @@ tools on a computer (`thingprism runner`).
 uv sync
 uv run thingprism migrate
 uv run thingprism api --reload
-uv run pytest
+uv run pytest tests/test_x.py                    # some of the tests
+uv run python ../scripts/server_tests.py         # all of them, in three processes
 ```
 
 See the repository root `README.md`, `docs/architecture.md`, and `AGENTS.md` for conventions.

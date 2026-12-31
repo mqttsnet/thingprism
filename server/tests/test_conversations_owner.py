@@ -5,9 +5,11 @@
 import json
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import event, select
 
 from thingprism.core.db import utcnow
@@ -89,8 +91,11 @@ def test_who_shares_a_computer_does_not_share_what_they_talked_about(
                 assert (answer.status_code, SECRET in answer.text) == (404, False), email
 
 
-def test_an_earlier_conversation_stays_private_while_it_goes_on_with_a_team_account(world: World) -> None:
+def test_an_earlier_conversation_stays_private_while_it_goes_on_with_a_team_account(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """On the server's own computer: in the desktop app that is somebody's Mac."""
+    monkeypatch.setattr(owning, "ROUNDED", timedelta(0))  # here the two windows are only a moment apart
     team = world.account("claude", "seat@example.com")
     row = talked(world, "claude", team)
     with world.app.state.session_factory.begin() as session:  # as if it had been led without ThingPrism
