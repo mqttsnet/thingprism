@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
 from thingprism.core.reasons import word
+from thingprism.core.schemas import Reason
 
 
 class Device(Timestamped, Base):
@@ -112,6 +113,34 @@ class DeviceCustomTool(Timestamped, Base):
     """Where the computer found the program."""
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class DevicePackage(Base):
+    """An official tool that is being installed or upgraded on a computer, and how it ended. One per tool.
+    See ``packages.py``."""
+
+    __tablename__ = "device_packages"
+
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(8))
+    """``install`` or ``upgrade``."""
+    state: Mapped[str] = mapped_column(String(8))
+    """``running``, ``done`` or ``failed``."""
+    reason: Mapped[Reason | None]
+    output: Mapped[str] = mapped_column(Text, default="")
+    """The last of what the installer wrote, without secrets."""
+    version: Mapped[str | None] = mapped_column(String(80))
+    """What is there since."""
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+    started_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
 
 
 class DevicePairing(Timestamped, Base):

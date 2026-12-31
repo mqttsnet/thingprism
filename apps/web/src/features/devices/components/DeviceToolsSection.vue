@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useAccounts } from '@/features/accounts/api'
 import { activeClientEntry, clientEntriesFor, type ClientAuthEntry } from '@/features/accounts/clientAuth'
@@ -9,7 +9,7 @@ import { useAccountRights } from '@/features/accounts/useAccountRights'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { useInstances } from '@/features/instances/api'
 import { isLive } from '@/features/instances/state'
-import { attempt } from '@/shared/api/attempt'
+import { attempt, traceLog } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { copyText } from '@/shared/lib/clipboard'
@@ -23,15 +23,14 @@ import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
-import { splitCliTools, type AvailableCliRow, type InstalledCliRow } from '../cliTools'
+import { endedSince, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
 import CliSwitchSheet from './CliSwitchSheet.vue'
+import PackageFailure from './PackageFailure.vue'
 
-/** CC-Switch style CLI manager: detected version, path, active endpoint, switch/revert, upgrade & install. */
+/** The tools of a computer: version, path, which sign-in or key they use, installing and upgrading them. */
 const props = defineProps<{
   device: Device
   editable: boolean
-  /** Render as a standalone page panel rather than a drawer section. */
-  panel?: boolean
 }>()
 
 const api = useDeviceApi()
@@ -42,7 +41,6 @@ const rights = useAccountRights()
 const { providers, providerIcon } = useVendors()
 
 const busyKey = ref<string | null>(null)
-const lastOutput = ref<{ title: string; ok: boolean; text: string } | null>(null)
 const switching = ref<{ provider: Provider; activeModel: string | null } | null>(null)
 const switchOpen = computed({
   get: () => switching.value !== null,
@@ -60,6 +58,37 @@ const authOpen = computed({
 
 const ready = computed(() => props.editable && props.device.online && !props.device.container)
 const groups = computed(() => splitCliTools(props.device, providers.value))
+
+/** Installing goes on when nobody looks, so all of it is told by the server: what is being done and how it ended. */
+function packageOf(provider: string, action: ToolPackage['action'], state: ToolPackage['state']) {
+  return props.device.packages.find((p) => p.provider === provider && p.action === action && p.state === state)
+}
+const isRunning = (provider: string, action: ToolPackage['action']) => !!packageOf(provider, action, 'running')
+const failure = (provider: string, action: ToolPackage['action']) => packageOf(provider, action, 'failed')
+/** One after the other: installers of the same kind get in each other's way. */
+const installing = computed(() => props.device.packages.some((p) => p.state === 'running'))
+
+const unfolded = ref<boolean | null>(null)
+/** Folded, unless something in it is going on or went wrong. */
+const availableOpen = computed(() => unfolded.value ?? groups.value.available.some((row) => isRunning(row.provider.id, 'install') || failure(row.provider.id, 'install')))
+
+watch(
+  () => [props.device.id, props.device.packages] as const,
+  ([id, now], [before, then]) => {
+    if (id !== before) return
+    for (const ended of endedSince(then, now)) sayEnded(ended)
+  },
+)
+
+function sayEnded(ended: ToolPackage) {
+  const tool = providers.value.find((p) => p.id === ended.provider)?.name ?? ended.provider
+  if (ended.state === 'done') {
+    toastDone(t(ended.action === 'install' ? 'devices.cli.installedOk' : 'devices.cli.upgraded', { tool, version: ended.version ?? '' }).trim())
+    return
+  }
+  const run = traceLog(ended.trace_id)
+  toastError(reasonText(ended.reason) || t('common.failed'), run && { label: t('common.viewLog'), run })
+}
 
 interface AuthMeta {
   entries: ClientAuthEntry[]
@@ -130,40 +159,11 @@ async function locate(row: InstalledCliRow) {
   }
 }
 
-async function upgrade(row: InstalledCliRow) {
-  busyKey.value = `upgrade:${row.provider.id}`
-  lastOutput.value = null
-  try {
-    const res = await attempt(api.upgradeTool(props.device.id, row.provider.id), t('common.failed'))
-    if (!res) return
-    const { ok, output, tool, reason } = res.value
-    if (ok) {
-      toastDone(t('devices.cli.upgraded', { tool: row.provider.name, version: tool?.version ?? '' }).trim())
-    } else {
-      toastError(reasonText(reason) || t('common.failed'))
-    }
-    if (output) lastOutput.value = { title: `${row.provider.name} · ${t('devices.cli.upgrade')}`, ok, text: output }
-  } finally {
-    busyKey.value = null
-  }
-}
-
-async function install(row: AvailableCliRow) {
-  busyKey.value = `install:${row.provider.id}`
-  lastOutput.value = null
-  try {
-    const res = await attempt(api.installTool(props.device.id, row.provider.id), t('common.failed'))
-    if (!res) return
-    const { ok, output, tool, reason } = res.value
-    if (ok) {
-      toastDone(t('devices.cli.installedOk', { tool: row.provider.name, version: tool?.version ?? '' }).trim())
-    } else {
-      toastError(reasonText(reason) || t('common.failed'))
-    }
-    if (output) lastOutput.value = { title: `${row.provider.name} · ${t('devices.cli.install')}`, ok, text: output }
-  } finally {
-    busyKey.value = null
-  }
+async function begin(provider: Provider, action: ToolPackage['action']) {
+  busyKey.value = `${action}:${provider.id}`
+  const { installTool, upgradeTool } = api
+  await attempt((action === 'install' ? installTool : upgradeTool)(props.device.id, provider.id), t('common.failed'))
+  busyKey.value = null
 }
 
 async function revert(row: InstalledCliRow) {
@@ -178,18 +178,10 @@ async function revert(row: InstalledCliRow) {
 </script>
 
 <template>
-  <component :is="panel ? 'section' : DrawerSection" :class="{ panel }" :title="panel ? undefined : t('devices.cli.title')">
-    <header v-if="panel" class="panel-head">
-      <div>
-        <h2 class="panel-title">{{ t('devices.cli.localTitle', { name: device.name }) }}</h2>
-        <p class="tp-sub">{{ t('devices.cli.localHint') }}</p>
-      </div>
-      <span class="tp-tag">{{ t('devices.cli.summary', { installed: groups.installed.length, total: groups.installed.length + groups.available.length }) }}</span>
-    </header>
-
+  <DrawerSection :title="t('devices.cli.title')">
     <div v-if="groups.installed.length" class="group">
-      <h3 v-if="panel || groups.available.length" class="subhead">{{ t('devices.cli.installedGroup', { count: groups.installed.length }) }}</h3>
-      <ul class="tool-list" :class="{ grid: panel }">
+      <h3 v-if="groups.available.length" class="subhead">{{ t('devices.cli.installedGroup', { count: groups.installed.length }) }}</h3>
+      <ul class="tool-list">
         <li v-for="row in groups.installed" :key="row.provider.id" class="tool-card">
           <div class="tool-top">
             <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
@@ -223,11 +215,11 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
+          <PackageFailure v-if="failure(row.provider.id, 'upgrade')" :failed="failure(row.provider.id, 'upgrade')!" />
           <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
               v-if="authOf(row.provider.id).entries.length"
               size="s"
-              kind="primary"
               icon="swap"
               :disabled="!!busyKey"
               @click="authProvider = row.provider"
@@ -237,7 +229,6 @@ async function revert(row: InstalledCliRow) {
             <UiButton
               v-else-if="rights.uses.value"
               size="s"
-              kind="primary"
               icon="plus"
               :disabled="!!busyKey"
               @click="addAuthorized(row.provider)"
@@ -264,14 +255,14 @@ async function revert(row: InstalledCliRow) {
               {{ t('devices.cli.revert') }}
             </UiButton>
             <UiButton
-              v-if="ready && row.upgradeCmd"
+              v-if="row.upgradeCmd && (ready || isRunning(row.provider.id, 'upgrade'))"
               size="s"
               icon="up"
-              :loading="busyKey === `upgrade:${row.provider.id}`"
-              :disabled="!!busyKey"
-              @click="upgrade(row)"
+              :loading="busyKey === `upgrade:${row.provider.id}` || isRunning(row.provider.id, 'upgrade')"
+              :disabled="!!busyKey || installing"
+              @click="begin(row.provider, 'upgrade')"
             >
-              {{ t('devices.cli.upgrade') }}
+              {{ t(isRunning(row.provider.id, 'upgrade') ? 'devices.cli.upgrading' : 'devices.cli.upgrade') }}
             </UiButton>
             <UiButton v-else-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
               {{ t('devices.cli.docs') }}
@@ -282,8 +273,10 @@ async function revert(row: InstalledCliRow) {
     </div>
 
     <div v-if="groups.available.length" class="group">
-      <h3 class="subhead">{{ t('devices.cli.availableGroup', { count: groups.available.length }) }}</h3>
-      <ul class="tool-list" :class="{ grid: panel }">
+      <UiButton kind="link" size="s" :icon="availableOpen ? 'down' : 'next'" :aria-expanded="availableOpen" class="fold" @click="unfolded = !availableOpen">
+        {{ t('devices.cli.availableGroup', { count: groups.available.length }) }}
+      </UiButton>
+      <ul v-if="availableOpen" class="tool-list">
         <li v-for="row in groups.available" :key="row.provider.id" class="tool-card muted">
           <div class="tool-top">
             <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
@@ -302,17 +295,17 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.installCmd">{{ row.installCmd }}</code>
             <IconButton icon="copy" :label="t('common.copy')" @click="copy(row.installCmd)" />
           </div>
+          <PackageFailure v-if="failure(row.provider.id, 'install')" :failed="failure(row.provider.id, 'install')!" />
           <div class="actions">
             <UiButton
-              v-if="ready && row.installCmd"
+              v-if="row.installCmd && (ready || isRunning(row.provider.id, 'install'))"
               size="s"
-              kind="primary"
               icon="down2"
-              :loading="busyKey === `install:${row.provider.id}`"
-              :disabled="!!busyKey"
-              @click="install(row)"
+              :loading="busyKey === `install:${row.provider.id}` || isRunning(row.provider.id, 'install')"
+              :disabled="!!busyKey || installing"
+              @click="begin(row.provider, 'install')"
             >
-              {{ t('devices.cli.install') }}
+              {{ t(isRunning(row.provider.id, 'install') ? 'devices.cli.installing' : 'devices.cli.install') }}
             </UiButton>
             <UiButton
               v-if="authOf(row.provider.id).entries.length"
@@ -333,14 +326,6 @@ async function revert(row: InstalledCliRow) {
       </ul>
     </div>
 
-    <div v-if="lastOutput" class="output" :class="{ bad: !lastOutput.ok }">
-      <div class="output-head">
-        <span class="tp-strong">{{ lastOutput.title }}</span>
-        <IconButton icon="x" :label="t('common.close')" @click="lastOutput = null" />
-      </div>
-      <pre>{{ lastOutput.text }}</pre>
-    </div>
-
     <CliSwitchSheet
       v-model:open="switchOpen"
       :device="device"
@@ -348,34 +333,10 @@ async function revert(row: InstalledCliRow) {
       :active-model="switching?.activeModel ?? null"
     />
     <ClientAuthSwitchSheet v-model:open="authOpen" :provider="authProvider" :device-id="device.id" />
-  </component>
+  </DrawerSection>
 </template>
 
 <style scoped>
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 16px 18px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
-}
-
-.panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.panel-title {
-  margin: 0 0 3px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .group {
   display: flex;
   flex-direction: column;
@@ -397,12 +358,6 @@ async function revert(row: InstalledCliRow) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.tool-list.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(286px, 100%), 1fr));
-  gap: 10px;
 }
 
 .tool-card {
@@ -488,34 +443,7 @@ async function revert(row: InstalledCliRow) {
   gap: 6px;
 }
 
-.output {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius);
-  background: var(--tp-soft);
-}
-
-.output.bad {
-  border-color: var(--tp-warning);
-}
-
-.output-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: 12.5px;
-}
-
-.output pre {
-  margin: 0;
-  max-height: 160px;
-  overflow: auto;
-  font-family: var(--tp-mono);
-  font-size: 11.5px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--tp-text-muted);
+.fold {
+  align-self: flex-start;
 }
 </style>

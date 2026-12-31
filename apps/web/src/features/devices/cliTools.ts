@@ -6,6 +6,7 @@ import type { Device } from './api'
 
 export type DeviceSystem = 'macos' | 'windows' | 'linux'
 export type DeviceTool = Schemas['DeviceTool']
+export type ToolPackage = Schemas['ToolPackage']
 
 const ALL_PROTOCOLS = ['chat', 'messages', 'responses'] as const
 
@@ -57,6 +58,12 @@ export function compatibleAccounts(
     if (account.kind !== 'api' || account.status === 'paused') return false
     return accountProtocols(account, providerById.get(account.provider)).some((p) => wanted.has(p))
   })
+}
+
+/** What was being installed at the last look and is not any more: how it ended has to be said. */
+export function endedSince(before: readonly ToolPackage[], now: readonly ToolPackage[]): ToolPackage[] {
+  const went = new Set(before.filter((p) => p.state === 'running').map((p) => p.provider))
+  return now.filter((p) => p.state !== 'running' && went.has(p.provider))
 }
 
 export interface InstalledCliRow {

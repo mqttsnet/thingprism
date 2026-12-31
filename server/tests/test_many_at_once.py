@@ -3,6 +3,7 @@
 import asyncio
 import threading
 import time
+import uuid
 
 import pytest
 from anyio import to_thread
@@ -17,7 +18,7 @@ from thingprism.core.security import token_digest
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import Device
 
-from .hub import Hub
+from .hub import Computer, Hub
 from .served import served
 
 
@@ -121,18 +122,23 @@ def test_a_second_session_inside_the_first_locks_nobody_out(hub: Hub) -> None:
     assert {status for status, _, _ in got} == {"200"} and max(took for _, _, took in got) < 20
 
 
+def _two_computers(hub: Hub) -> list[Computer]:
+    owner = uuid.UUID(hub.client.get("/api/auth/me").json()["id"])
+    return [hub.computer(), hub.computer("Laptop", embedded=False, owner_id=owner)]
+
+
 def test_who_waits_for_a_computer_holds_nobody_up(hub: Hub, monkeypatch: pytest.MonkeyPatch) -> None:
-    """As many as there are threads, and more than there are turns: dialogs that ask a computer which does
-    not answer. Somebody else is answered at once all the same."""
+    """As many as there are threads, and more than there are turns: dialogs that ask computers which do not
+    answer. Somebody else is answered at once all the same."""
 
     assert devices.ask.__kwdefaults__ is not None
     monkeypatch.setitem(devices.ask.__kwdefaults__, "seconds", 6.0)
-    computer, cookies = hub.computer(), _cookies(hub)
+    computers, cookies = _two_computers(hub), _cookies(hub)
     base = f"/api/workspaces/{hub.workspace_id}"
-    path = f"{base}/devices/{computer.id}/tools/codex/candidates"
+    paths = [f"{base}/devices/{computer.id}/tools/codex/candidates" for computer in computers]
 
     async def crowd(port: int) -> tuple[list[tuple[str, str, float]], list[float], float]:
-        waits = [asyncio.create_task(_ask(port, path, cookies)) for _ in range(40)]
+        waits = [asyncio.create_task(_ask(port, path, cookies)) for path in paths for _ in range(20)]
         await asyncio.sleep(2)
         pages = await asyncio.gather(*(_ask(port, f"{base}/accounts", cookies) for _ in range(20)))
         assert {status for status, _, _ in pages} == {"200"}
@@ -145,7 +151,37 @@ def test_who_waits_for_a_computer_holds_nobody_up(hub: Hub, monkeypatch: pytest.
         answers, pages, _threads = asyncio.run(crowd(port))
     assert {status for status, _, _ in answers} == {"502"} and min(took for _, _, took in answers) > 5
     assert max(pages) < 2, pages
-    assert devices._waiting == {}
+    assert devices._waiting == {} and not devices.places._taken
+
+
+def test_a_computer_that_is_silent_takes_no_place_from_another(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There is room for so many who wait. Those who ask the one that does not answer had all of it."""
+    assert devices.ask.__kwdefaults__ is not None
+    monkeypatch.setitem(devices.ask.__kwdefaults__, "seconds", 6.0)
+    monkeypatch.setattr(devices.places, "ALL", 12)
+    monkeypatch.setattr(devices.places, "FOR_ONE", 8)
+    silent, other = _two_computers(hub)
+    cookies, base = _cookies(hub), f"/api/workspaces/{hub.workspace_id}/devices"
+
+    def path(computer: Computer) -> str:
+        return f"{base}/{computer.id}/tools/codex/candidates"
+
+    async def crowd(port: int) -> tuple[list[tuple[str, str, float]], tuple[str, str, float]]:
+        waits = [asyncio.create_task(_ask(port, path(silent), cookies)) for _ in range(20)]
+        await asyncio.sleep(1.5)
+        asked = asyncio.create_task(_ask(port, path(other), cookies))
+        await asyncio.sleep(0.5)
+        [command] = await asyncio.to_thread(other.commands)
+        await asyncio.to_thread(other.answer, command, candidates=["/opt/tool"])
+        return await asyncio.gather(*waits), await asked
+
+    with served(hub.app) as port:
+        waited, (status, _, _) = asyncio.run(crowd(port))
+    assert status == "200"
+    assert {status for status, _, _ in waited} == {"502"}, "each hears that this computer does not answer"
+    assert sorted(took > 5 for _, _, took in waited) == [False] * 12 + [True] * 8
 
 
 def test_after_waiting_a_request_takes_its_turn_again_and_not_without_end(

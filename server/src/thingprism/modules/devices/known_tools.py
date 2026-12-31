@@ -1,10 +1,13 @@
-"""The tools people added by a command, as providers. ``custom.py`` is where they are added.
+"""What is known about the tools of a computer: which are being installed (``packages.py`` does it), and those
+people added by a command, as providers. ``custom.py`` is where they are added.
 
 The registry holds them while the server runs, so that all code asks for a provider in one way. A
 computer has no database: it gets its own tools along with every command (``service.send``).
 """
 
 import uuid
+from collections import defaultdict
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +16,13 @@ from thingprism.integrations.providers.base import System
 from thingprism.integrations.providers.common.custom_tool import CustomTool, build
 from thingprism.integrations.providers.registry import registry
 
-from .models import Device, DeviceCustomTool
+from .models import Device, DeviceCustomTool, DevicePackage
+from .schemas import ToolPackage
+
+TOLD_FOR = timedelta(days=1)
+"""How long the page says how an installation ended."""
+LONGEST = timedelta(minutes=5)
+"""An installation takes no longer: by then the computer has given up, or is given up."""
 
 
 def system_of(device: Device) -> System:
@@ -34,6 +43,24 @@ def rows_of(session: Session, device_id: uuid.UUID) -> list[DeviceCustomTool]:
 
 def custom_tools(session: Session, device_id: uuid.UUID) -> list[CustomTool]:
     return [described(row) for row in rows_of(session, device_id)]
+
+
+def goes_on(row: DevicePackage, now: datetime) -> bool:
+    return row.state == "running" and now - row.started_at < LONGEST + timedelta(minutes=1)
+
+
+def package_out(row: DevicePackage) -> ToolPackage:
+    return ToolPackage.model_validate(row, from_attributes=True)
+
+
+def packages(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[uuid.UUID, list[ToolPackage]]:
+    """By computer: what is being installed there or was a short while ago."""
+    found: dict[uuid.UUID, list[ToolPackage]] = defaultdict(list)
+    query = select(DevicePackage).where(DevicePackage.workspace_id == workspace_id)
+    for row in session.scalars(query.order_by(DevicePackage.started_at)):
+        if goes_on(row, now) or (row.ended_at is not None and now - row.ended_at < TOLD_FOR):
+            found[row.device_id].append(package_out(row))
+    return found
 
 
 def learn(row: DeviceCustomTool, device: Device) -> None:

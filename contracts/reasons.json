@@ -542,6 +542,18 @@
     "params": [],
     "text": "只有工作用的账号可以设为默认"
   },
+  "device.tool_install": {
+    "params": [
+      "tool"
+    ],
+    "text": "安装 {tool}"
+  },
+  "device.tool_upgrade": {
+    "params": [
+      "tool"
+    ],
+    "text": "升级 {tool}"
+  },
   "device_clock_ahead": {
     "params": [
       "minutes"

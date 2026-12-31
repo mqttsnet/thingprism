@@ -6,11 +6,12 @@ them, and what is written into the files of their tools works in all their windo
 the files say now, so each of them brings the list up to date.
 """
 
+import contextlib
 import queue
 import threading
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -83,13 +84,10 @@ def ask(
     name = require_own(session, ctx, device_id).label
     devices.require_online(session, device_id)
     ref = f"toolkit:{uuid.uuid4().hex}"
-    answers: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
-    with _lock:
-        _waiting[ref] = answers
     # Secret values leave a computer only when it is this one.
     here = _is_here(session, ctx.workspace_id, device_id)
     asked = utcnow()
-    try:
+    with devices.places.one(device_id, name), _listening(ref) as answers:
         devices.send(session, device_id, kind, {**payload, "with_secrets": here}, ref, by=ctx.user.id)
         session.commit()
         try:
@@ -97,9 +95,6 @@ def ask(
                 result = answers.get(timeout=seconds)
         except queue.Empty:
             raise BadGateway.because(any_reason("device_silent", name=name)) from None
-    finally:
-        with _lock:
-            _waiting.pop(ref, None)
     if result.get("ok") is False:
         why = result.get("reason")
         raise AppError.because(Reason.model_validate(why)) if why else BadGateway("电脑没有完成这个操作")
@@ -107,6 +102,18 @@ def ask(
         _wait_until_stored(session, device_id, asked)
     session.expire_all()
     return result
+
+
+@contextlib.contextmanager
+def _listening(ref: str) -> Iterator[queue.SimpleQueue[dict[str, Any]]]:
+    answers: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
+    with _lock:
+        _waiting[ref] = answers
+    try:
+        yield answers
+    finally:
+        with _lock:
+            _waiting.pop(ref, None)
 
 
 def _wait_until_stored(session: Session, device_id: uuid.UUID, asked: datetime) -> None:
