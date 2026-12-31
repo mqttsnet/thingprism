@@ -113,8 +113,8 @@ ACTION_LABELS: dict[str, str] = {
 
 
 def action_label(action: str) -> str:
-    """What the log shows for ``action``. The log is never rewritten, so an installation upgraded from
-    before 0.1 still holds events of features that are gone; they show as such, with their code."""
+    """What the log shows for ``action``. The log is never rewritten, so it may hold events of features that
+    are gone; they show as such, with their code."""
     return ACTION_LABELS.get(action) or f"旧版操作（{action}）"
 
 
