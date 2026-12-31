@@ -1,5 +1,6 @@
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { spanText } from '@/shared/lib/time'
 
 import { AUTO, type BoardAccount, type BoardContent, type BoardPool, type BoardProxy, type BoardQuota } from '../content'
 
@@ -8,17 +9,6 @@ import { AUTO, type BoardAccount, type BoardContent, type BoardPool, type BoardP
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-
-/** How long until `at`: 「40 分钟」, 「2 小时 14 分」, 「5 天」; null once it is over or nearly so. */
-export function spanText(at: string, now: Date): string | null {
-  const minutes = Math.round((new Date(at).getTime() - now.getTime()) / MINUTE)
-  if (!(minutes >= 1)) return null
-  if (minutes < 60) return t('time.minutes', { count: minutes })
-  const hours = Math.floor(minutes / 60)
-  if (hours >= 24) return t('time.days', { count: Math.round(minutes / (24 * 60)) })
-  // Far away the minutes only make it restless.
-  return minutes % 60 && hours < 10 ? t('time.hoursMinutes', { hours, minutes: minutes % 60 }) : t('time.hours', { count: hours })
-}
 
 export function backText(at: string | null, now: Date): string {
   if (!at) return ''

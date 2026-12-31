@@ -75,7 +75,7 @@ describe('the line of a notification', () => {
     expect(low(at(0, 40))).toEqual(['还剩 12%，40 分钟后恢复', '12% left, resets in 40 min'])
     expect(low(at(3))).toEqual(['还剩 12%，3 小时后恢复', '12% left, resets in 3 h'])
     expect(low(at(0))).toEqual(['还剩 12%，马上恢复', '12% left, resets any moment'])
-    expect(low(at(24 * 3))).toEqual(['还剩 12%，周一恢复', '12% left, resets Mon'])
+    expect(low(at(24 * 3))).toEqual(['还剩 12%，3 天后恢复', '12% left, resets in 3 days'])
     expect(low(at(-2)), 'what is over is not ahead').toEqual(['还剩 12%，12:06 恢复', '12% left, resets at 12:06'])
   })
 

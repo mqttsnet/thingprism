@@ -43,12 +43,22 @@ export function untilText(value: string | Date, now: Date): string {
   return dayText(date)
 }
 
-/** When something comes back, to be counted down: 「2 小时 14 分后」, and further ahead as `untilText`. */
+/** How long until `at`: 「40 分钟」, 「2 小时 14 分」, 「5 天」; null once it is over or nearly so. */
+export function spanText(at: string | Date, now: Date): string | null {
+  const minutes = Math.round((toDate(at).getTime() - now.getTime()) / MINUTE)
+  if (!(minutes >= 1)) return null
+  if (minutes < 60) return t('time.minutes', { count: minutes })
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return t('time.days', { count: Math.round(minutes / (24 * 60)) })
+  // Far away the minutes only make it restless.
+  return minutes % 60 && hours < 10 ? t('time.hoursMinutes', { hours, minutes: minutes % 60 }) : t('time.hours', { count: hours })
+}
+
+/** When something comes back, to be counted down: 「2 小时 14 分后」. What is over is no longer ahead. */
 export function comesBackText(value: string | Date, now: Date): string {
-  const minutes = Math.round((toDate(value).getTime() - now.getTime()) / MINUTE)
-  if (minutes < 0) return momentText(value, now)
-  if (minutes >= 60 && minutes < 12 * 60 && minutes % 60) return t('time.inHoursMinutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
-  return untilText(value, now)
+  const span = spanText(value, now)
+  if (span) return t('time.inSpan', { span })
+  return toDate(value) < now ? momentText(value, now) : t('time.soon')
 }
 
 /** The same as a time of day, for words that stay as they are while time goes on: 「16:20」, 「明天 09:00」. */

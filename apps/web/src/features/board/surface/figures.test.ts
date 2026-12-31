@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { applyLanguage } from '@/shared/i18n/text'
+import { spanText } from '@/shared/lib/time'
 
 import type { BoardAccount, BoardContent } from '../content'
 import { sampleContent } from '../sample'
-import { accountOf, backText, comparable, countdown, levelOf, nextReset, proxyOf, spanText, standingOf, tokenParts } from './figures'
+import { accountOf, backText, comparable, countdown, levelOf, nextReset, proxyOf, standingOf, tokenParts } from './figures'
 import { deedOf } from './kinds'
 
 const NOW = new Date('2027-01-01T10:00:00Z')
