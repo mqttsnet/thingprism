@@ -6,7 +6,8 @@
 //! - `server`: the bundled server, started and stopped with the app; `port`: where it listens; `appimage`: what is
 //!   particular when the app is a mounted file (Linux)
 //! - `startup`: from the start of the program to the first page
-//! - `window`, `downloads`: the main window, its links and what is saved from it
+//! - `window`, `downloads`: the main window, its links and what is saved from it; `awake`: its page goes on while it
+//!   is hidden (macOS)
 //! - `lock`: covers what is shown when nobody is there
 //! - `menu`: the menu at the top of the screen (macOS)
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
@@ -26,6 +27,8 @@
 #[cfg(target_os = "linux")]
 mod appimage;
 mod autostart;
+#[cfg(target_os = "macos")]
+mod awake;
 mod board;
 mod commands;
 mod downloads;

@@ -196,6 +196,8 @@ pub fn create(app: &AppHandle, port: u16, visible: bool) -> Result<WebviewWindow
                 board::page_left(window.app_handle());
             }
             PageLoadEvent::Finished => {
+                #[cfg(target_os = "macos")]
+                crate::awake::keep(&window);
                 window.state::<Page>().splash.store(true, Ordering::SeqCst);
                 if !shown.swap(true, Ordering::SeqCst) {
                     let _ = window.show();
