@@ -14,16 +14,18 @@ name: Mobile
 # key, so each release updates the last one. Without them it is signed with the runner's debug key,
 # which differs from build to build: users then uninstall the old app before installing a new one.
 
+# Runs for a pull request into main and for a release, like desktop.yml; by hand on any branch:
+# gh workflow run mobile.yml --ref <branch>
+
 on:
   pull_request:
+    branches: [main]
     paths:
       - apps/mobile/**
       - pnpm-lock.yaml
       - VERSION
       - scripts/release/**
       - .github/workflows/mobile.yml
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
     secrets:

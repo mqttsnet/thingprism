@@ -239,6 +239,17 @@ A copy from before the upgrade is in /data/backups/20270110T161130Z-0052.sqlite3
 | Python 运行时变更 | 镜像、`uv.lock` 和桌面 sidecar 一起换，重跑冒烟和升级测试。发行说明单独列出依赖变化。 |
 | 用户反馈升级后打不开 | 先看服务日志：启动检查会说明原因和处理办法。「设置 → 关于」显示版本和更新情况；管理员可以在「设置 → 日志」导出诊断包（zip）：版本与运行环境、各表条数、最近的警告和错误。网址、邮箱、IP、令牌和密钥会被去掉（`server/tests/test_diagnostics.py` 断言）。 |
 
+### 检查在什么时候跑
+
+| | 服务端、网页、接口契约、镜像 | 浏览器测试 | 桌面版（五个系统）和手机应用 |
+| --- | --- | --- | --- |
+| PR 进 `dev` | 跑，十分钟以内，全在 Linux 上 | 不跑 | 不跑 |
+| PR 进 `main` | 跑 | 跑 | 改动涉及时跑 |
+| 合并后的 `main` | 跑 | 不跑，PR 上刚跑过 | 不跑，PR 上刚跑过 |
+| 发版 | 跑 | 跑 | 跑 |
+
+改动桌面外壳、手机应用或安装包时，不必等到进 `main`：在自己的分支上手动跑一次 `gh workflow run desktop.yml --ref <分支>`（或 `mobile.yml`）。浏览器测试在本机跑 `make image && make e2e`。
+
 ### 验收演练
 
 | 演练 | 通过条件 |
@@ -256,7 +267,7 @@ A copy from before the upgrade is in /data/backups/20270110T161130Z-0052.sqlite3
 
 ### 现状（M0 起）
 
-- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。改动桌面端、前端或服务端的 PR 和 `main` 的每次推送都会跑；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
+- `.github/workflows/desktop.yml` 在 macOS（Apple silicon、Intel）、Windows x64、Linux x64 与 arm64 上构建：先用 `apps/desktop/scripts/build-sidecar.mjs` 把服务端和前端冻结成 sidecar，再用 `tauri build` 出包（dmg、NSIS 与 MSI、deb/rpm/AppImage），最后用 `apps/desktop/scripts/smoke.mjs` 冒烟：内置服务启动、界面打开、首次初始化待完成、强杀壳后服务端随之退出。往 `main` 的 PR 和发版会跑，往 `dev` 的 PR 不跑（见「检查在什么时候跑」）；安装包按发版时的文件名作为工作流制品（`desktop-<目标>`）保留。
 - **WebView 测试**（`apps/desktop/scripts/webview.mjs`）：冒烟只证明应用能启动，曾经冒烟全绿，但所有在新窗口打开的链接点了都没反应。所以 Linux（x64、arm64）的构建在冒烟之后，再通过 WebDriver（`tauri-driver` 加 WebKitWebDriver）在首次运行的初始化页上实际点击，要求：页脚的 `target="_blank"` 链接和点击触发的 `window.open()` 各交给系统打开程序恰好一次，应用不开自己的窗口、页面不动；`mailto:` 链接交给系统打开程序；指向本机服务（`http://127.0.0.1:<端口>`）的 `target="_blank"` 链接在应用窗口里打开、不交给系统；从服务端下载的文件保存到「下载」文件夹，同名再下载一次存成 ` (1)`，页面里生成的文件（恢复码那种）也保存到那里，每次页面都收到 `thingprism:download` 事件里的文件名和路径并显示文件名。应用本身不为测试做任何改动：测试只在应用的环境里把系统打开程序换成记录地址的 `xdg-open` 替身，排在 `PATH` 最前（`open` crate 第一个尝试它）；「下载」文件夹（通过 `XDG_CONFIG_HOME` 下的 `user-dirs.dirs` 指定）、WebView 数据和日志都放在临时目录。`tauri-driver` 的版本写在 `desktop.yml` 和 `apps/desktop/linux/Dockerfile` 两处，保持一致。
   - **macOS 不跑**：WKWebView 没有 WebDriver，只有冒烟和安装测试。
   - **Windows 暂时不跑**（PR、`main` 和发版都不跑），只有冒烟和安装测试。第一次在 `windows-2025` runner 上跑时，tauri-driver 让 msedgedriver 自己启动应用，应用和页面都起来了，msedgedriver 却连不上它的 WebView2（`session not created: DevToolsActivePort file doesn't exist`）。脚本改成自己启动应用，用环境变量打开 WebView2 的远程调试（`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=…`）并给它单独的数据目录（`WEBVIEW2_USER_DATA_FOLDER`），再让 msedgedriver 用 `debuggerAddress` 附加上去（微软 WebView2 WebDriver 文档里的 attach 方式）；系统打开程序换成用 `apps/desktop/scripts/webview-opener.rs` 编译的 `powershell.exe`（`open` crate 在 Windows 上用 PowerShell 打开地址，地址放在 `OPEN_RS_TARGET`）。这条路还没在 runner 上跑通过，所以只在手动运行 Desktop 工作流并勾选 `webview-windows` 时才跑。跑通之后，把 `desktop.yml` 里 WebView test 步骤的 `if:` 改成 Windows 也跑，PR 和发版就都会检查。
