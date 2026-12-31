@@ -92,6 +92,8 @@ const line = computed(() => {
   if (s.waiting) return t('sync.state.waiting')
   return [t('sync.state.good'), s.synced_at && sinceText(s.synced_at, now.value)].filter(Boolean).join(' · ')
 })
+/** It stopped for good, or the server may have shut this computer out: without HTTPS nobody can prove that to it. */
+const needsLink = computed(() => state.value === 'stopped' || sync.value?.reason?.code === 'join_stranger')
 const tone = computed(() => (state.value === 'stopped' ? 'error' : sync.value?.reason || asks.value ? 'warn' : sync.value?.waiting ? 'busy' : 'ok'))
 
 const inviting = ref(false)
@@ -185,7 +187,7 @@ async function stop() {
             <template #description><StatusDot :tone="tone" /> {{ line }}</template>
             <UiButton v-if="running && sync.reason" size="s" :loading="working" @click="work(api.now())">{{ t('sync.state.retry') }}</UiButton>
           </SettingRow>
-          <form v-if="state === 'stopped'" class="again" @submit.prevent="next">
+          <form v-if="needsLink" class="again" @submit.prevent="next">
             <TextField v-model="typed" :label="t('sync.state.newLink')" placeholder="https://…/connect#sync/…" :error="unclear" mono data-testid="sync-entry" />
             <UiButton type="submit" :disabled="!typed.trim()">{{ t('sync.off.next') }}</UiButton>
           </form>
