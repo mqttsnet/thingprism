@@ -57,8 +57,8 @@ pnpm --filter @thingprism/mobile exec cap open ios        # run on a simulator f
 In the iOS Simulator, `http://127.0.0.1:<port>` reaches a server on the Mac (`make dev` serves the
 web UI on 5173). An Android emulator reaches the computer at `10.0.2.2`.
 
-The Mobile workflow (`.github/workflows/mobile.yml`) builds both apps on every pull request that
-touches this folder, starts the APK on an Android emulator and keeps both files as artifacts.
+The Mobile workflow (`.github/workflows/mobile.yml`) builds both apps on every pull request into
+`main` that touches this folder, and when it is started by hand on a branch. It starts the APK on an Android emulator and keeps both files as artifacts.
 
 ## Limits of this first version
 

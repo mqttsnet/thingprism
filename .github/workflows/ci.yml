@@ -1,7 +1,9 @@
 name: CI
 
-# Runs on every pull request and push to main. The Release workflow calls it too, on the commit it
-# releases, so nothing is published from a commit that fails these checks.
+# Runs on every pull request and push to main. The browser tests, like the desktop and phone builds
+# (desktop.yml, mobile.yml), run on the way to main only: a pull request into dev has the quick checks.
+# The Release workflow calls all of them on the commit it releases, so nothing is published from a
+# commit that fails one.
 
 on:
   pull_request:
@@ -133,6 +135,8 @@ jobs:
   # the internet.
   browser:
     name: browser (${{ matrix.mode }})
+    # A pull request into main, or the Release workflow (started by hand or by a tag).
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

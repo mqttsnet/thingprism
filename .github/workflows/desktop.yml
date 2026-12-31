@@ -31,8 +31,13 @@ name: Desktop
 # builds test the whole update path, and a release refuses them. The Linux x64 job also builds an
 # older copy of the app, which the Installers workflow updates to the new AppImage.
 
+# Five systems take their time, and there are few machines with macOS: so this runs for a pull request
+# into main and for a release, not for each one into dev. Start it by hand on a branch that changes the
+# app itself: gh workflow run desktop.yml --ref <branch>
+
 on:
   pull_request:
+    branches: [main]
     paths:
       - apps/desktop/**
       - apps/web/**
@@ -42,8 +47,6 @@ on:
       - scripts/release/**
       - .github/workflows/desktop.yml
       - .github/workflows/installers.yml
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       webview-windows:
