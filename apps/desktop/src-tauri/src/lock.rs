@@ -61,6 +61,10 @@ fn away() -> Duration {
 fn change(app: &AppHandle, locked: bool) -> Result<(), String> {
     settings::change(app, |settings| settings.locked = locked)?;
     let own = app.clone();
+    if locked {
+        // Before the page hears of it: what it sends then has no names.
+        notices::take_away(app);
+    }
     app.run_on_main_thread(move || {
         cover(&own, locked);
         board::again(&own);

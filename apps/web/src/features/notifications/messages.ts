@@ -111,6 +111,7 @@ export default defineMessages({
       relay: {
         more: '还有 {count} 条新通知',
         later: '稍后',
+        locked: '解锁 ThingPrism 后查看',
         notNow: '不用',
         offer: '不在这个页面时也提醒你？',
         offerText: '用系统通知，点一下就回到这里',
@@ -420,6 +421,7 @@ export default defineMessages({
       relay: {
         more: '{count} more new notifications',
         later: 'Later',
+        locked: 'Unlock ThingPrism to see it',
         notNow: 'No',
         offer: 'Be told while this page is not in front, too?',
         offerText: 'With system notifications; a click brings you back here',
