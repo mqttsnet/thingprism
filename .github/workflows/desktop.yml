@@ -85,6 +85,12 @@ concurrency:
   group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # A mirror that does not answer for a minute must not end a build of twenty.
+  UV_HTTP_RETRIES: 10
+  UV_HTTP_CONNECT_TIMEOUT: 30
+  CARGO_NET_RETRY: 10
+
 jobs:
   updater-key:
     name: Update key
