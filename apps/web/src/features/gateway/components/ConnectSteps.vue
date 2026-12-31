@@ -11,7 +11,7 @@ import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 import { useGatewayApps, useGatewayModels, type Gateway } from '../api'
-import { baseAddress, curlSnippet, mcpAddress, modelAddress, type Client } from '../clients'
+import { baseAddress, curlSnippet, lacksAlias, mcpAddress, modelAddress, type Client } from '../clients'
 import { useGatewayActions } from '../useGatewayActions'
 
 /** What to enter in the application, until its first request arrives. */
@@ -32,7 +32,7 @@ async function setMcp(on: boolean) {
 }
 
 const example = () => models.data.value?.find((m) => m.enabled)?.name
-const needsAlias = () => props.client.alias && models.data.value && !models.data.value.some((m) => m.name === props.client.alias)
+const needsAlias = () => !!models.data.value && lacksAlias(props.client, models.data.value)
 </script>
 
 <template>

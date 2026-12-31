@@ -1,10 +1,10 @@
 """A conversation with a model, independent of the protocol it is spoken in.
 
-The gateway takes requests in three protocols and passes them to services that may speak another
+The gateway takes requests in four protocols and passes them to services that may speak another
 one. Instead of translating each pair, every protocol is read into and written from the shapes here
-(``chat``, ``responses`` and ``messages`` are the three translators).
+(``chat``, ``responses``, ``messages`` and ``generate`` are the translators).
 
-Only what all three can express is kept. What a request asks for beyond that, such as a vendor's own
+Only what all of them can express is kept. What a request asks for beyond that, such as a vendor's own
 web search, is listed in ``Request.dropped``, so that it shows in the log instead of vanishing.
 """
 
@@ -127,6 +127,8 @@ class Request:
     stream: bool = False
     wants_usage: bool = True
     """Chat clients get token counts in a stream only when they ask."""
+    wants_thoughts: bool = True
+    """Clients of ``generate`` get reasoning to read only when they ask: some take it for the answer."""
     dropped: tuple[str, ...] = ()
     """Features that could not be carried over, by name."""
 

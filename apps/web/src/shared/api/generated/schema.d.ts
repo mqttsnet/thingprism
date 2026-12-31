@@ -6001,7 +6001,7 @@ export interface components {
         };
         /**
          * GatewayAddresses
-         * @description Where applications reach it. ``/v1`` and ``/mcp`` come after it.
+         * @description Where applications reach it. ``/v1``, ``/v1beta`` and ``/mcp`` come after it.
          */
         GatewayAddresses: {
             /** Lan */

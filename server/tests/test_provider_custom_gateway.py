@@ -8,7 +8,12 @@ from thingprism.integrations.providers.custom.gateway import GATEWAY
 
 from .vendor_gateway import REQUESTS, ask
 
-PATHS = {"chat": "/v1/chat/completions", "responses": "/v1/responses", "messages": "/v1/messages"}
+PATHS = {
+    "chat": "/v1/chat/completions",
+    "responses": "/v1/responses",
+    "messages": "/v1/messages",
+    "generate": "/v1beta/models/model-1:streamGenerateContent?alt=sse",
+}
 
 
 @pytest.mark.parametrize("speaks", PROTOCOLS)

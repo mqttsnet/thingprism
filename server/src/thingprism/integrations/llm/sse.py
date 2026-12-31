@@ -1,4 +1,4 @@
-"""Server-sent events: the framing all three protocols stream in."""
+"""Server-sent events: the framing all protocols stream in."""
 
 import json
 from collections.abc import Iterator

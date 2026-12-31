@@ -87,7 +87,8 @@ def apply_gateway(
     name, api_key, only_there = gateway.provision_cli_key(
         session, ctx, tool_name=tool, computer=device.label, pool_id=data.pool_id
     )
-    at = {"path": "" if protocol == "messages" else "/v1", "only_there": only_there}
+    # These two put the version into the path themselves.
+    at = {"path": "" if protocol in ("messages", "generate") else "/v1", "only_there": only_there}
     target = {"protocol": protocol, "gateway": at, "api_key": api_key}
     return _apply(session, ctx, device, provider, target, name, model, via="gateway")
 

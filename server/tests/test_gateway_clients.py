@@ -11,7 +11,7 @@ from typing import Any
 import httpx2
 from fastapi.testclient import TestClient
 
-from .llm_fakes import CHAT_USAGE, Script, chat_stream, messages_stream, read_stream
+from .llm_fakes import Script, generate_stream, messages_stream, read_stream
 from .test_gateway import DEEPSEEK, OPENAI, Desk, desk, vendors
 
 __all__ = ["desk", "vendors"]
@@ -90,28 +90,34 @@ class Codex:
         return output
 
 
-def test_codex_works_with_an_account_that_only_chats(desk: Desk) -> None:
+SIGNED = {
+    "functionCall": {"id": "call_1", "name": "shell", "args": {"command": "ls"}},
+    "thoughtSignature": "SEAL",
+}
+
+
+def test_codex_works_with_a_google_key(desk: Desk) -> None:
     key = _model(desk, "google", "gemini-3-pro")
     codex = Codex(desk, key, "gemini-3-pro")
-    signed = _call("shell", {"command": "ls"})
-    signed["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "SEAL"}}
-    desk.vendors.script(GOOGLE, Script(chat_stream({"content": "Let me look."}, signed, usage=CHAT_USAGE)))
+    desk.vendors.script(GOOGLE, Script(generate_stream({"text": "Let me look."}, SIGNED)))
     first = codex.turn({"role": "user", "content": [{"type": "input_text", "text": "list the files"}]})
     call = next(item for item in first if item["type"] == "function_call")
     assert json.loads(call["arguments"]) == {"command": "ls"}
 
-    desk.vendors.script(GOOGLE, Script(chat_stream({"content": "Two files."}, usage=CHAT_USAGE)))
+    desk.vendors.script(GOOGLE, Script(generate_stream({"text": "Two files."})))
     second = codex.turn({"type": "function_call_output", "call_id": call["call_id"], "output": "a\nb"})
     assert second[-1]["content"][0]["text"] == "Two files."
     # The account got the whole conversation in its own form, its seal included.
-    messages = _sent(desk)["messages"]
-    assert [m["role"] for m in messages] == ["system", "user", "assistant", "tool"]
-    assert messages[2]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "SEAL"
-    assert (
-        messages[3]["content"] == "a\nb" and messages[3]["tool_call_id"] == messages[2]["tool_calls"][0]["id"]
-    )
-    assert [tool["function"]["name"] for tool in _sent(desk)["tools"]] == ["shell"]
-    assert _sent(desk)["reasoning_effort"] == "medium"
+    sent = _sent(desk)
+    assert sent["systemInstruction"] == {"parts": [{"text": "You are Codex."}]}
+    asked, answered, result = sent["contents"]
+    assert (asked["role"], answered["role"], result["role"]) == ("user", "model", "user")
+    assert answered["parts"] == [{"text": "Let me look."}, SIGNED]
+    assert result["parts"] == [
+        {"functionResponse": {"id": "call_1", "name": "shell", "response": {"output": "a\nb"}}}
+    ]
+    assert [tool["name"] for tool in sent["tools"][0]["functionDeclarations"]] == ["shell"]
+    assert sent["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "MEDIUM"
 
 
 def test_a_vendors_seal_does_not_reach_another_vendor(desk: Desk) -> None:
@@ -119,15 +125,13 @@ def test_a_vendors_seal_does_not_reach_another_vendor(desk: Desk) -> None:
     key = _model(desk, "google", "shared-model")
     _model(desk, "mistral", "shared-model")
     codex = Codex(desk, key, "shared-model")
-    signed = _call("shell", {"command": "ls"})
-    signed["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "SEAL"}}
-    desk.vendors.script(GOOGLE, Script(chat_stream(signed, usage=CHAT_USAGE)))
+    desk.vendors.script(GOOGLE, Script(generate_stream(SIGNED)))
     codex.turn({"role": "user", "content": [{"type": "input_text", "text": "list"}]})
     desk.vendors.script(GOOGLE, Script(body={"error": {"message": "busy"}}, status=503))
     codex.turn({"type": "function_call_output", "call_id": "call_1", "output": "a"})
     assert desk.vendors.hosts == [GOOGLE, GOOGLE, "api.mistral.ai"]
     assert "SEAL" in str(_sent(desk, 1)) and "SEAL" not in str(_sent(desk))
-    assert "extra_content" not in str(_sent(desk)) and "tp-seal" not in str(_sent(desk))
+    assert "tp-seal" not in str(_sent(desk))
 
 
 def test_codex_goes_on_with_claude(desk: Desk) -> None:
