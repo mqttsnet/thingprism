@@ -3,7 +3,8 @@
 //! The pages come from the bundled server, so to Tauri they are a remote origin that may do nothing. They
 //! get the commands in `commands.rs` and a few of Tauri's own, only in the main window and only on the
 //! server's port, which is why this happens at run time. The board and the glance have the four commands of
-//! their own and nothing else, and only while their page is in them. Other origins get nothing.
+//! their own and nothing else. Other origins get nothing. Tauri knows of a page that asks only which server it
+//! comes from; that the windows of the board hold no other page of it is seen to there (`board`).
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{AppHandle, Manager};
@@ -28,12 +29,13 @@ pub fn allow_web_ui(app: &AppHandle, port: u16) {
         .map(|(part, permissions)| (*part, permissions.iter().map(|name| (*name).to_owned()).collect()));
     for (part, permissions) in commands.chain(built_in) {
         let permissions: Vec<String> = permissions;
-        let (windows, page): (&[&str], _) = match part {
-            SURFACE => (&board::WINDOWS, board::PAGE),
-            _ => (&[window::MAIN], "/*"),
+        let windows: &[&str] = if part == SURFACE {
+            &board::WINDOWS
+        } else {
+            &[window::MAIN]
         };
         let mut capability = CapabilityBuilder::new(format!("web-ui-{part}"))
-            .remote(format!("http://127.0.0.1:{port}{page}"))
+            .remote(format!("http://127.0.0.1:{port}/*"))
             .local(false)
             .windows(windows.iter().copied());
         for name in permissions {

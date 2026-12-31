@@ -44,7 +44,7 @@ use told::{deed, Card, Deed, Filled, PageState, Shape};
 pub use geometry::Places;
 
 /// The page of both windows, on our server.
-pub const PAGE: &str = "/board.html";
+const PAGE: &str = "/board.html";
 /// What is not shown is given back after this time, with the memory it takes.
 const UNUSED: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(5 * 60)];
 /// The main page is loaded again: so long it has to say what is on the board.
@@ -69,8 +69,10 @@ impl Part {
         }
     }
 
+    /// Of a window that asks for something, as long as its own page is in it.
     fn of(window: &WebviewWindow) -> Option<Self> {
-        Self::ALL.into_iter().find(|part| part.name() == window.label())
+        let own = window.url().is_ok_and(|url| url.path() == PAGE);
+        Self::ALL.into_iter().find(|part| own && part.name() == window.label())
     }
 }
 

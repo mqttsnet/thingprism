@@ -31,7 +31,7 @@ use objc2_foundation::{
     ns_string, NSDistributedNotificationCenter, NSEdgeInsets, NSNotification, NSNotificationCenter, NSNumber,
     NSOperationQueue, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer, NSUserDefaults,
 };
-use objc2_quartz_core::{CACurrentMediaTime, CADisplayLink};
+use objc2_quartz_core::{kCACornerCurveContinuous, CACurrentMediaTime, CADisplayLink};
 use objc2_web_kit::WKWebView;
 use tauri::{AppHandle, WebviewWindow};
 
@@ -39,6 +39,10 @@ use super::geometry::{Point, Rect, Screen};
 use super::glide::eased;
 use super::told::{Colour, Look, Shape};
 use super::{widgets, Able, Part};
+
+/// As large as what it lies in.
+const FILLS: NSAutoresizingMaskOptions =
+    NSAutoresizingMaskOptions::ViewWidthSizable.union(NSAutoresizingMaskOptions::ViewHeightSizable);
 
 /// How long a card takes to its new place, as in the page.
 const CARD_MOVES: f64 = 0.42;
@@ -369,6 +373,8 @@ impl Movement {
 /// The glass under one card: where it was, where it goes, in CSS pixels.
 struct Glass {
     view: Retained<NSView>,
+    /// Lies on the glass and lets it through more or less.
+    veil: Retained<NSView>,
     from: Rect,
     to: Rect,
 }
@@ -463,7 +469,7 @@ impl Surface {
         };
         self.panel.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         for glass in self.glass.borrow().values() {
-            tint(&glass.view, look, dark);
+            cover(&glass.veil, look, dark);
         }
         *self.look.borrow_mut() = look.clone();
     }
@@ -500,14 +506,22 @@ impl Surface {
                     known.to = to;
                     moves = true;
                 }
-                round(&known.view, card.r);
+                round(&known.view, &known.veil, card.r);
                 continue;
             }
-            let view = new_glass(mtm);
-            round(&view, card.r);
-            tint(&view, &look, is_dark(&look));
+            let (view, veil) = new_glass(mtm);
+            round(&view, &veil, card.r);
+            cover(&veil, &look, is_dark(&look));
             content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
-            glass.insert(card.id.clone(), Glass { view, from: to, to });
+            glass.insert(
+                card.id.clone(),
+                Glass {
+                    view,
+                    veil,
+                    from: to,
+                    to,
+                },
+            );
         }
         let begins = if moves && !still && self.is_shown() { 0.0 } else { 1.0 };
         for glass in glass.values() {
@@ -624,7 +638,7 @@ fn take_page(host: &WebviewWindow, panel: &Retained<Panel>) -> Result<Retained<W
     let content = NSView::new(MainThreadMarker::from(&**panel));
     content.setWantsLayer(true);
     panel.setContentView(Some(&content));
-    web.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+    web.setAutoresizingMask(FILLS);
     web.setFrame(content.bounds());
     content.addSubview(&web);
     // WebKit follows the pointer only in the window that has the keyboard, which these hardly ever have.
@@ -650,16 +664,24 @@ fn follow_pointer(view: &NSView, tells: &NSResponder) {
     view.addTrackingArea(&area);
 }
 
-fn new_glass(mtm: MainThreadMarker) -> Retained<NSView> {
+/// Glass, and the veil in it.
+fn new_glass(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSView>) {
+    let veil = NSView::new(mtm);
+    veil.setWantsLayer(true);
     if has_glass() {
-        return Retained::into_super(NSGlassEffectView::new(mtm));
+        let glass = NSGlassEffectView::new(mtm);
+        glass.setContentView(Some(&veil));
+        return (Retained::into_super(glass), veil);
     }
-    let view = NSVisualEffectView::new(mtm);
-    view.setMaterial(NSVisualEffectMaterial::Popover);
-    view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+    let effect = NSVisualEffectView::new(mtm);
+    effect.setMaterial(NSVisualEffectMaterial::Popover);
+    effect.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
     // The app is hardly ever the one in front, and the glass is to look awake all the same.
-    view.setState(NSVisualEffectState::Active);
-    Retained::into_super(view)
+    effect.setState(NSVisualEffectState::Active);
+    veil.setFrame(effect.bounds());
+    veil.setAutoresizingMask(FILLS);
+    effect.addSubview(&veil);
+    (Retained::into_super(effect), veil)
 }
 
 /// A build for development can be told to use the older kind, to look at it.
@@ -668,11 +690,19 @@ fn has_glass() -> bool {
     objc2::available!(macos = 26.0) && !older
 }
 
-fn round(view: &NSView, radius: f64) {
+fn round(view: &NSView, veil: &NSView, radius: f64) {
+    let layer = veil.layer();
     if let Some(glass) = view.downcast_ref::<NSGlassEffectView>() {
         glass.setCornerRadius(radius);
+        if let Some(layer) = &layer {
+            // SAFETY: a name Core Animation has.
+            layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
+        }
     } else if let Some(effect) = view.downcast_ref::<NSVisualEffectView>() {
         effect.setMaskImage(Some(&rounded(radius)));
+    }
+    if let Some(layer) = layer {
+        layer.setCornerRadius(radius);
     }
 }
 
@@ -695,15 +725,18 @@ fn rounded(radius: f64) -> Retained<NSImage> {
     image
 }
 
-fn tint(view: &NSView, look: &Look, dark: bool) {
-    let Some(glass) = view.downcast_ref::<NSGlassEffectView>() else {
-        return;
-    };
+/// How much shows through, as the page has it where it draws the glass itself. Not with the tint glass has: in a
+/// window that is not the one in front, more of that makes it grey and not more solid.
+fn cover(veil: &NSView, look: &Look, dark: bool) {
     let (red, green, blue) = if dark { (0.125, 0.133, 0.173) } else { (1.0, 1.0, 1.0) };
-    let solid = 1.0 - look.clear / 100.0;
-    glass.setTintColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
-        red, green, blue, solid,
-    )));
+    let colour = NSColor::colorWithSRGBRed_green_blue_alpha(red, green, blue, solid(look.clear));
+    if let Some(layer) = veil.layer() {
+        layer.setBackgroundColor(Some(&colour.CGColor()));
+    }
+}
+
+fn solid(clear: f64) -> f64 {
+    1.0 - clear / 100.0 * 0.75
 }
 
 /// The appearance of the app follows the choice in our settings; the board has one of its own, or the system's.
