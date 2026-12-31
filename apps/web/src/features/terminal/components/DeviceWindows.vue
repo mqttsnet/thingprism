@@ -13,6 +13,7 @@ import { t } from '@/shared/i18n/text'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -53,10 +54,12 @@ function factsOf(w: Instance): string {
           <span class="tp-sub"><StatusDot :tone="STATE_TONES[w.state]" /> {{ factsOf(w) }}</span>
         </span>
         <template v-if="usable && w.mine && !w.theirs">
-          <UiButton v-if="isOpen(w) && w.screen" size="s" @click="terminal.open(w)">{{ t(w.state === 'waiting' ? 'terminal.approve' : 'terminal.look') }}</UiButton>
-          <IconButton v-else-if="isOpen(w) && device.is_this" icon="open" :label="t('windows.action.show')" @click="actions.focus(w)" />
-          <IconButton v-if="isOpen(w)" icon="stop" :label="t('windows.action.stop')" @click="actions.stop(w)" />
-          <IconButton v-else-if="w.state === 'stopped' && ready" icon="play" :label="t('windows.action.start')" @click="actions.start(w)" />
+          <RowOf :name="w.name">
+            <UiButton v-if="isOpen(w) && w.screen" size="s" @click="terminal.open(w)">{{ t(w.state === 'waiting' ? 'terminal.approve' : 'terminal.look') }}</UiButton>
+            <IconButton v-else-if="isOpen(w) && device.is_this" icon="open" :label="t('windows.action.show')" @click="actions.focus(w)" />
+            <IconButton v-if="isOpen(w)" icon="stop" :label="t('windows.action.stop')" @click="actions.stop(w)" />
+            <IconButton v-else-if="w.state === 'stopped' && ready" icon="play" :label="t('windows.action.start')" @click="actions.start(w)" />
+          </RowOf>
         </template>
       </div>
       <p v-if="!rows.length" class="tp-sub">{{ t('terminal.noWindows') }}</p>
