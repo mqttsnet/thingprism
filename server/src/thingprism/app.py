@@ -79,12 +79,15 @@ from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
 from thingprism.modules.usage import api as usage_api
+from thingprism.modules.vault import api as vault_api
+from thingprism.modules.vault import service as vault
 from thingprism.modules.webviews import api as webviews_api
 from thingprism.modules.webviews import service as webviews
 from thingprism.modules.webviews import shell_api as webviews_shell
 from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
 from thingprism.modules.workspace import shell_api as workspace_shell_api
+from thingprism.runner import keeping
 from thingprism.runner.connections import Connections
 from thingprism.runner.workers import Workers
 
@@ -198,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     here = settings.embedded_runner and settings.deployment != "docker"
     app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
     app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
+    app.state.vault_writes = RateLimit(10, 60)  # per computer: new boxes
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
@@ -230,6 +234,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
     app.add_middleware(SealedRequests, key_of=_channel_keys(session_factory))
+    app.add_middleware(
+        SealedRequests, key_of=_vault_keys(session_factory, app.state.secret_box), place=keeping.PLACE
+    )
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(health.VersionHeaderMiddleware)
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
@@ -254,6 +261,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pairing_api.router)  # before the one that reads what follows /devices/ as an id
     app.include_router(pairing_api.computers)
     app.include_router(computer_api.router)
+    app.include_router(vault_api.router)
+    app.include_router(vault_api.computers)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)
     app.include_router(folders_api.router)  # before /instances/{instance_id}
@@ -284,6 +293,17 @@ def _channel_keys(session_factory: sessionmaker[Session]) -> Callable[[uuid.UUID
     def key_of(device_id: uuid.UUID) -> bytes | None:
         with session_factory() as session:
             return devices.channel_key(session, device_id)
+
+    return key_of
+
+
+def _vault_keys(factory: sessionmaker[Session], box: SecretBox) -> Callable[[uuid.UUID], bytes | None]:
+    """Apart from those of ``_channel_keys``: these computers choose their numbers themselves, and must not be
+    taken for one that starts windows because they chose its number."""
+
+    def key_of(computer_id: uuid.UUID) -> bytes | None:
+        with factory() as session:
+            return vault.channel_key(session, box, computer_id)
 
     return key_of
 

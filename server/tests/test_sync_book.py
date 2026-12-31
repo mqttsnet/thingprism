@@ -12,13 +12,15 @@ import pytest
 
 from thingprism.integrations.sync import boxes, codes
 from thingprism.integrations.sync.book import (
+    KEPT_TAGS,
+    MAX_NAME,
+    MAX_RECORDS,
     Book,
     BookRefused,
     Record,
     Unsent,
-    account_of,
-    fold,
     merge,
+    settle,
 )
 from thingprism.integrations.sync.boxes import BoxRefused, Key
 from thingprism.integrations.sync.stamps import STAMP, Clock, moment
@@ -229,7 +231,7 @@ class Computer:
     def meet(self, box: Book) -> Book:
         """Merge the box, and say what is put back."""
         merge(self.book, Book.load(box.dump()), self.unsent)
-        fold(self.book)
+        settle(self.book)
         self.clock.seen(self.book.last())
         self.unsent.clear()
         return self.book.model_copy(deep=True)
@@ -310,8 +312,59 @@ def test_a_deleted_one_does_not_come_back_with_a_change_nobody_knew_of() -> None
     b.put(x, "name", "umbenannt")  # later
     box = a.meet(b.meet(a.meet(box)))
     assert box.records[x].gone and list(box.living("account")) == []
-    b.put(x, "gone", False)  # somebody wants it back
-    assert not a.meet(b.meet(box)).records[x].gone
+    assert box.records[x].fields.keys() == {"gone"}
+    b.put(x, "gone", False)  # somebody wants it back, and has it still
+    b.put(x, "name", "wieder da")
+    assert a.meet(b.meet(box)).records[x].get("name") == "wieder da"
+
+
+def test_what_was_deleted_is_nowhere_any_more() -> None:
+    a, b = computers(1000, 2000)
+    [x] = ids(3)
+    address = {"kind": "http", "host": "p.example.com", "port": 1, "username": "u", "password": "hidden-word"}
+    a.put(x, "endpoint", address, "proxy")
+    box = b.meet(a.meet(empty()))
+    assert b"hidden-word" in box.dump()
+    b.put(x, "gone", True)
+    end = a.meet(b.meet(box))
+    assert all(b"hidden-word" not in book.dump() for book in (end, a.book, b.book))
+
+
+def test_what_only_grows_is_kept_short_and_the_box_stays_readable() -> None:
+    """Tags are fields, and one that was taken off leaves a mark."""
+    a, b = computers(1000, 2000)
+    [x] = ids(1)
+    a.put(x, "tag:bleibt", True)
+    for n in range(1000):
+        a.put(x, f"tag:{n}", True)
+        a.put(x, f"tag:{n}", False)
+    a.put(x, "tag:neu", True)
+    with pytest.raises(BookRefused):
+        a.book.checked()  # as it is, no computer could open it again
+    box = b.meet(a.meet(empty()))
+    fields = box.records[x].fields
+    assert len(fields) == KEPT_TAGS and fields["tag:neu"].v and not fields["tag:999"].v
+    assert Book.load(box.checked()) == box
+    b.put(x, "tag:noch eins", True)
+    assert a.meet(b.meet(box)) == b.meet(a.book)
+
+
+@pytest.mark.parametrize("name", ["", "tag:" + "x" * MAX_NAME])
+def test_what_the_reader_refuses_does_not_leave(name: str) -> None:
+    a, _ = computers(1000, 2000)
+    a.put(ids(1)[0], name, True)
+    with pytest.raises(BookRefused):
+        a.book.checked()
+
+
+def test_as_many_records_as_the_reader_takes() -> None:
+    a, _ = computers(1000, 2000)
+    for id in ids(*range(1, MAX_RECORDS + 2)):
+        a.book.records[id] = Record(kind="pool", by=A)
+    with pytest.raises(BookRefused):
+        a.book.checked()
+    a.book.records.popitem()
+    assert a.book.checked()
 
 
 def _any_change(rnd: random.Random, computer: Computer, things: list[uuid.UUID]) -> None:
@@ -454,7 +507,7 @@ def test_an_account_two_computers_added_becomes_one() -> None:
     assert record.get("other:note")["v"] == "von A"
     assert [id for id, _ in end.living("login")] == [first, web]
     assert end.records[first].get("identity") == "i1"
-    assert account_of(end, end.records[second]) == one
+    assert end.records[two].fields.keys() == end.records[second].fields.keys() == {"same_as"}
     assert b.meet(end) == end
 
 
@@ -551,7 +604,7 @@ def test_a_pointer_that_leads_nowhere_or_in_a_circle_does_no_harm() -> None:
     for id, to in ((one, two.hex), (two, uuid.UUID(int=99).hex)):
         book.records[id] = Record(kind="account", by=A)
         book.records[id].put("same_as", to, Clock(A).now())
-    fold(book)
+    settle(book)
     assert [id for id, _ in book.living("account")] == ids(1, 2)
 
 

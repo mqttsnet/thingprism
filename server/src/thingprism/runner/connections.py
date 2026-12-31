@@ -133,6 +133,8 @@ class Connections:
     def look(self, text: str) -> tuple[joining.JoinLink, joining.About]:
         """Where the link leads. Raises ``JoinRefused``."""
         found = joining.read_link(text)
+        if found.sync:
+            raise joining.JoinRefused(reason("join_link_for_sync"))
         joining.check_way(found.server, self._addresses)
         about = link.look(found, __version__)
         before = self._before(found, about)

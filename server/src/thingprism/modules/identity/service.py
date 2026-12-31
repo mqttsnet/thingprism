@@ -132,6 +132,11 @@ def users_by_id(session: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.
     return {u.id: UserOut.model_validate(u) for u in session.scalars(select(User).where(User.id.in_(wanted)))}
 
 
+def hold_user(session: Session, user_id: uuid.UUID) -> bool:
+    """Before what one person has is counted. ``False``: they are gone."""
+    return hold_row(session, User, user_id) is not None
+
+
 def is_active(session: Session, user_id: uuid.UUID) -> bool:
     """Whether this person may use the installation now."""
     found = select(User.id).where(User.id == user_id, User.status == UserStatus.ACTIVE)
@@ -692,6 +697,25 @@ def save_registration_settings(session: Session, actor: UserOut, data: Registrat
             "approval_required": data.approval_required,
             "domains": list(data.domains),
         },
+    )
+    session.flush()
+
+
+def sync_allowed(session: Session) -> bool:
+    row = session.get(SystemSettings, 1)
+    return row is None or row.sync_allowed
+
+
+def allow_sync(session: Session, actor: UserOut, allowed: bool) -> None:
+    row = get_or_add(session, SystemSettings, 1, updated_at=utcnow())
+    if row.sync_allowed == allowed:
+        return
+    row.sync_allowed, row.updated_at, row.updated_by = allowed, utcnow(), actor.id
+    audit.record_security(
+        session,
+        "admin.sync_allowed" if allowed else "admin.sync_stopped",
+        actor_id=actor.id,
+        actor_name=actor.display_name,
     )
     session.flush()
 

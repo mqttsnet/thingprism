@@ -1596,6 +1596,14 @@
     "params": [],
     "text": "等额度重置，或者换一个账号"
   },
+  "hint/vault_full": {
+    "params": [],
+    "text": "在「设置 → 同步」里移除一台"
+  },
+  "hint/vault_link_gone": {
+    "params": [],
+    "text": "重新生成一个链接，十分钟内有效"
+  },
   "hint/vendor_unreachable": {
     "params": [],
     "text": "检查网络，或者给这个账号换一个代理"
@@ -1771,6 +1779,10 @@
   "join_ended": {
     "params": [],
     "text": "服务器已经断开这台电脑"
+  },
+  "join_link_for_sync": {
+    "params": [],
+    "text": "这个链接是给「同步」用的，请在「设置 → 同步」里粘贴"
   },
   "join_link_unreadable": {
     "params": [],
@@ -3997,6 +4009,40 @@
   "validation_error": {
     "params": [],
     "text": "请求参数不正确"
+  },
+  "vault_busy": {
+    "params": [],
+    "text": "改得太频繁了，过一会儿再同步"
+  },
+  "vault_full": {
+    "params": [
+      "limit"
+    ],
+    "text": "一个人最多同步 {limit} 台电脑，先移除一台不用的"
+  },
+  "vault_link_gone": {
+    "params": [],
+    "text": "这个链接过期了、用过了或者不对，请重新生成一个"
+  },
+  "vault_moved_on": {
+    "params": [],
+    "text": "另一台电脑刚刚更新过"
+  },
+  "vault_not_allowed": {
+    "params": [],
+    "text": "这台服务器没有开放同步，请联系它的管理员"
+  },
+  "vault_not_last": {
+    "params": [],
+    "text": "还有别的电脑在同步，服务器上的内容留着"
+  },
+  "vault_number_taken": {
+    "params": [],
+    "text": "这个编号已经有电脑在用"
+  },
+  "vault_stranger": {
+    "params": [],
+    "text": "这台电脑已经不在同步里了"
   },
   "vendor_busy": {
     "params": [
