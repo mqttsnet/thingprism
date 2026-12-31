@@ -154,6 +154,25 @@ class MoveIn(BaseModel):
     """None: the usual one on that computer."""
 
 
+class ConversationMoveOut(BaseModel):
+    """One on its way to another computer. It goes on when nobody looks."""
+
+    id: uuid.UUID
+    target_id: uuid.UUID | None
+    """The computer it goes to; ``None``: that has been disconnected since."""
+    target_name: str
+    state: Literal["running", "done", "failed"]
+    step: Literal["expect", "pack", "place", "away"]
+    """What is being done, or was when it ended."""
+    reason: Reason | None
+    """Why it did not work: then the conversation is where it was. When it is done, why no window opened."""
+    instance_id: uuid.UUID | None
+    """The window it goes on in there, once it is done."""
+    trace_id: str | None
+    started_at: datetime
+    ended_at: datetime | None
+
+
 class ConversationOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -163,6 +182,8 @@ class ConversationOut(BaseModel):
     account_id: uuid.UUID | None
     project: str
     updated_at: datetime
+    move: ConversationMoveOut | None = None
+    """While it is on its way to another computer, and for a day how the last attempt ended."""
 
 
 class ResumeIn(BaseModel):

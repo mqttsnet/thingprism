@@ -19,6 +19,7 @@ from thingprism.runner.screens.wire import Size
 from . import service
 from .looking import Looking
 from .schemas import (
+    ConversationMoveOut,
     ConversationOut,
     InstanceCreate,
     InstanceOut,
@@ -139,12 +140,18 @@ def resume_conversation(
     return service.windows.read(session, ctx, instance_id)
 
 
-@router.post("/conversations/{conversation_id}/move", operation_id="moveConversation")
-def move_conversation(ctx: User, session: DB, conversation_id: uuid.UUID, data: MoveIn) -> InstanceOut:
+@router.post(
+    "/conversations/{conversation_id}/move",
+    operation_id="moveConversation",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def move_conversation(
+    ctx: User, session: DB, conversation_id: uuid.UUID, data: MoveIn
+) -> ConversationMoveOut:
     """Go on with it on another computer. The conversation goes there, sealed so that the server cannot read
-    it; the code does not. The answer is the window that opens there."""
-    instance_id = service.moving.move(session, ctx, conversation_id, data)
-    return service.windows.read(session, ctx, instance_id)
+    it; the code does not. It may take minutes: ``move`` of the conversation says how far it is and, once it
+    is done, which window has opened there."""
+    return service.moving.start(session, ctx, conversation_id, data)
 
 
 # ------------------------------------------------------------------ the window seen from elsewhere

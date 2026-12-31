@@ -38,6 +38,8 @@ register_reasons(
         "conversation_not_your_computer": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬",
         "conversation_not_yours": "这个对话是别人开始的，只有本人能把它搬走",
         "conversation_moving": "这个对话正在搬到另一台电脑，请稍等",
+        "conversation_settling": "「{name}」还在收拾这个对话上一次搬动留下的文件，过几秒再试",
+        "conversation_computer_gone": "「{name}」已经断开，对话没有搬过去",
         "args_open_earlier": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用",
         "window_proxy_gone": "这个窗口自己的代理已经删掉了，先为它另选一个，或者改用账号的代理",
         "conversation_is_there": "这个对话就在这台电脑上",

@@ -5,21 +5,23 @@ import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
 import { ownComputers, readyDevices } from '@/features/devices/rights'
-import { useInstanceApi } from '@/features/instances/api'
+import { useConversations, useInstanceApi, type ConversationMove } from '@/features/instances/api'
 import { serverIsHere } from '@/features/transfer/state'
+import { traceLog } from '@/shared/api/attempt'
 import { errorText } from '@/shared/api/client'
+import { labelText, reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import SelectField from '@/shared/ui/SelectField.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import TextField from '@/shared/ui/TextField.vue'
-import { toastDone } from '@/shared/ui/toast'
+import { toastDone, toastError } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useMoveConversation } from '../useMoveConversation'
+import { moveOf, useMoveConversation } from '../useMoveConversation'
 import { useTerminal } from '../useTerminal'
 
-/** 换台电脑接着做: which computer, in which folder there, with which of its accounts. */
+/** 换台电脑接着做: which computer, in which folder there, with which of its accounts. It goes on when this is closed. */
 defineProps<{ workspaceId: string }>()
 const flow = useMoveConversation()
 const terminal = useTerminal()
@@ -28,10 +30,15 @@ const accounts = useAccounts()
 const api = useInstanceApi()
 const { providerName } = useVendors()
 
-const open = computed({ get: () => flow.conversation !== null, set: (is) => is || moving.value || flow.close() })
+const open = computed({ get: () => flow.conversation !== null, set: (is) => is || flow.close() })
 const conversation = useLast(() => flow.conversation)
 const form = reactive({ device: '', folder: '', account: '' })
-const moving = ref(false)
+const beginning = ref(false)
+const conversations = useConversations(() => flow.followed !== null)
+const onItsWay = computed(() => moveOf(conversations.data.value, flow.followed?.move))
+/** Whether this sheet is about the one that is followed, and not closed or open for another. */
+const waitedFor = computed(() => !!flow.followed && flow.followed.conversation === flow.conversation?.id)
+const moving = computed(() => beginning.value || (waitedFor.value && onItsWay.value?.state === 'running'))
 /** The server hands on the key of the other computer: with one of somebody else's that is a matter of trust. */
 const away = !serverIsHere(globalThis.location.hostname)
 const error = ref<string | null>(null)
@@ -66,25 +73,46 @@ async function move() {
     error.value = t('terminal.move.needFolder')
     return
   }
-  moving.value = true
+  beginning.value = true
   try {
-    const window = await api.move(c.id, { device_id: form.device, working_dir: form.folder.trim(), account_id: form.account || null })
-    moving.value = false
-    flow.close()
-    const device = devices.byId.value.get(form.device)
-    toastDone(t('terminal.move.done', { device: device?.name ?? '' }))
-    // On this computer it opens in a terminal of its own; the one over there is seen from here.
-    if (!device?.is_this) terminal.open(window)
+    const begun = await api.move(c.id, { device_id: form.device, working_dir: form.folder.trim(), account_id: form.account || null })
+    flow.followed = { move: begun.id, conversation: c.id }
   } catch (problem) {
     error.value = errorText(problem, t('common.failed'))
   } finally {
-    moving.value = false
+    beginning.value = false
   }
+}
+
+watch(onItsWay, (move) => {
+  if (!move || move.state === 'running') return
+  const waited = waitedFor.value
+  flow.followed = null
+  sayEnded(move, waited)
+})
+
+/** Whoever still looks at this sheet hears it here, others in one line at the foot of the page. */
+function sayEnded(move: ConversationMove, waited: boolean) {
+  const run = traceLog(move.trace_id)
+  const log = run && { label: t('common.viewLog'), run }
+  if (move.state === 'failed') {
+    if (waited) error.value = reasonText(move.reason)
+    else toastError(reasonText(move.reason) || t('common.failed'), log)
+    return
+  }
+  if (waited) flow.close()
+  const device = labelText(move.target_name)
+  const id = move.instance_id
+  if (!id) return toastError(t('terminal.move.arrived', { device }), log)
+  // On this computer it opens in a terminal of its own; the one over there is seen from here.
+  const elsewhere = !devices.byId.value.get(move.target_id ?? '')?.is_this
+  if (elsewhere && waited) terminal.open({ id })
+  toastDone(t('terminal.move.done', { device }), elsewhere && !waited ? { label: t('terminal.look'), run: () => terminal.open({ id }) } : undefined)
 }
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="t('terminal.move.title')" :description="t('terminal.move.hint')" :locked="moving" :width="700">
+  <Sheet v-model:open="open" :title="t('terminal.move.title')" :description="t('terminal.move.hint')" :width="700">
     <p v-if="!targets.length" class="tp-sub none">{{ t('terminal.move.noTarget', { tool: providerName(conversation?.provider) }) }}</p>
     <form v-else id="move-conversation" @submit.prevent="move">
       <SelectField v-model="form.device" :label="t('terminal.move.device')" :options="targets.map((d) => ({ value: d.id, label: d.name }))" />
@@ -97,6 +125,7 @@ async function move() {
       />
     </form>
     <p v-if="targets.length && away" class="tp-sub tp-warn trust">{{ t('terminal.move.trust') }}</p>
+    <p v-if="moving" class="tp-sub trust" role="status">{{ t('terminal.move.canLeave') }}</p>
     <template v-if="targets.length" #footer>
       <UiButton kind="primary" wide type="submit" form="move-conversation" :loading="moving" data-testid="move-conversation">{{ t(moving ? 'terminal.move.moving' : 'terminal.move.go') }}</UiButton>
     </template>
