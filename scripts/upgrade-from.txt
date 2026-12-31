@@ -1,4 +1,4 @@
-# Published images whose data may still be out there, oldest first. The Release workflow
+# Published images whose data may still be out there, 0.1.0 and later, oldest first. The Release workflow
 # (scripts/upgrade-release.sh) upgrades an installation of each of them to the candidate, on SQLite and
 # on PostgreSQL, on top of the current `latest`. An image that can no longer be pulled (Docker
 # Hub drops untagged images) is skipped with a warning. Add the digest of every release that stops

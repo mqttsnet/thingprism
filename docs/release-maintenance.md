@@ -243,7 +243,7 @@ A copy from before the upgrade is in /data/backups/20270110T161130Z-0052.sqlite3
 
 | 演练 | 通过条件 |
 | --- | --- |
-| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里建好用户、成员、邀请、邮件服务器和那个版本有的内容；新镜像的迁移中途被强制结束、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，人和工作区都在、能写入；最后用升级前的备份回到旧镜像，内容逐项还在 |
+| 升级演练 | `scripts/upgrade.sh <旧镜像> <新镜像> [personal\|team]`，`make upgrade-release` 对 `latest` 和 `scripts/upgrade-from.txt` 里的每个镜像在 SQLite 和 PostgreSQL 上各跑一遍：旧镜像里把人们会留下的东西各做一份（用户和角色、邀请、账号和密钥、号池、代理、网关的应用和请求、连接的电脑、窗口、技能·MCP、设置、用量）；新镜像的迁移中途被强制结束、没有空间备份、被挡住三次，数据库都和原来一样，说明看得懂；之后正常升级，旧版本接口显示过的每个字段逐项比对，密码、两步验证、应用的密钥和电脑的连接都能用，也能写入；最后用升级前的备份回到旧镜像，逐项还在。容器所在的网络连不到外面。升级后本来就会不同的字段写在 `scripts/upgrade_check.py` 的 `MOVES`，迁移有意删掉的表写在 `GONE_TABLES`；新版本多了能保存的东西时，在 `_fill` 里补上 |
 | 库来自更新的版本或别的分支 | 服务只输出一段说明并退出（退出码 3），反复重启不写备份（`scripts/smoke.sh`、`server/tests/test_migrations.py`） |
 | 容器重建 | 同一数据卷重建后，用户、账号、号池和加密的 API Key 都能用（`e2e/tests/survived.spec.ts`） |
 | 备份与恢复 | 运行中的服务备份后恢复到新的安装，每张表的每一行和加密的密钥都能用；SQLite 和 PostgreSQL 之间互相恢复；截断的备份、比程序新的备份、密钥不对、服务还在运行时都拒绝并且不改动数据（`server/tests/test_backup.py`，SQLite 和 PostgreSQL 都跑；镜像里的命令由 `scripts/smoke.sh` 检查） |
