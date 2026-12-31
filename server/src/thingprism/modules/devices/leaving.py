@@ -40,21 +40,21 @@ def take(session: Session, row: Device) -> None:
     session.refresh(row, with_for_update=True)
 
 
+@workspace.on_member_going
+def take_theirs(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[Device]:
+    """All computers of this person, the whole of each (``take``): the computer first and what it was asked
+    second, as everywhere (``service.hold``). Two that take them the other way round wait for each other."""
+    theirs = select(Device).where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
+    return list(session.scalars(theirs.order_by(Device.id).with_for_update()))
+
+
 @workspace.on_member_removed
 def take_along(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[LeftToDo]:
     """This person's computers go: when they leave, and when they may have none here any more. Asked after
     the accounts module, which has said by then what must be signed out where. With the commit the token is
     worth nothing, and a computer that is waiting for work hears so at once."""
     left: list[LeftToDo] = []
-    # The computer first and what it was asked second, as everywhere (``service.hold``): it may be asking for
-    # work at this moment, and two that take them the other way round wait for each other.
-    rows = session.scalars(
-        select(Device)
-        .where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
-        .order_by(Device.id)
-        .with_for_update()
-    ).all()
-    for row in rows:
+    for row in take_theirs(session, workspace_id, user_id):
         name = row.label
         if let_go(session, row):
             left.append(LeftToDo(what=reason("device_leaving", name=name)))

@@ -10,16 +10,16 @@ from thingprism.core.errors import ERROR_RESPONSES
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import custom, service, tools
+from . import custom, packages, service, tools
 from .schemas import (
     CustomToolIn,
     CustomToolOut,
     DeviceOut,
     DeviceUpdate,
-    ToolActionOut,
     ToolApplyAccountIn,
     ToolApplyAccountOut,
     ToolApplyGatewayIn,
+    ToolPackage,
     ToolPath,
     ToolRevertAccountOut,
 )
@@ -68,14 +68,25 @@ def set_tool_path(ctx: User, session: DB, device_id: uuid.UUID, provider: str, d
     return tools.choose(session, ctx, device_id, provider, data)
 
 
-@router.post("/{device_id}/tools/{provider}/install", operation_id="installTool")
-def install_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolActionOut:
-    return tools.install(session, ctx, device_id, provider)
+@router.post(
+    "/{device_id}/tools/{provider}/install",
+    operation_id="installTool",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def install_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolPackage:
+    """Begins it; ``packages`` of the computer says how it goes on. While it does, asking again starts
+    nothing."""
+    return packages.start(session, ctx, device_id, provider, "install")
 
 
-@router.post("/{device_id}/tools/{provider}/upgrade", operation_id="upgradeTool")
-def upgrade_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolActionOut:
-    return tools.upgrade(session, ctx, device_id, provider)
+@router.post(
+    "/{device_id}/tools/{provider}/upgrade",
+    operation_id="upgradeTool",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def upgrade_tool(ctx: User, session: DB, device_id: uuid.UUID, provider: str) -> ToolPackage:
+    """The same for one that is there."""
+    return packages.start(session, ctx, device_id, provider, "upgrade")
 
 
 @router.post("/{device_id}/tools/{provider}/apply-account", operation_id="applyToolAccount")

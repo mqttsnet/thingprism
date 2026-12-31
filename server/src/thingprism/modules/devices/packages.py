@@ -1,0 +1,106 @@
+"""Installing and upgrading official tools on a computer.
+
+It takes minutes, and a request may not: a proxy in front of the server cuts it off after one. So it is begun
+here and followed on the page of the computers. There is one row per tool, which says what goes on and how it
+ended. The computer answers like to every command; when it is restarted or never answers, the command ends
+with a reason (``service.greet``, ``service.sweep``), and so does this.
+"""
+
+import uuid
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from thingprism.core.db import get_or_add, hold_row, utcnow
+from thingprism.core.errors import AppError
+from thingprism.core.schemas import Reason
+from thingprism.core.trace import event, trace
+from thingprism.integrations.providers.registry import registry
+from thingprism.modules.audit import service as audit
+from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.service import WorkspaceContext
+from thingprism.runner.protocol import Kind
+
+from . import service
+from .known_tools import goes_on, package_out
+from .models import Device, DevicePackage
+from .reasons import reason
+from .schemas import PackageAction, ToolPackage
+
+KINDS: dict[PackageAction, Kind] = {"install": Kind.TOOL_INSTALL, "upgrade": Kind.TOOL_UPGRADE}
+RECORDED = {"install": "device.tool_installed", "upgrade": "device.tool_upgraded"}
+
+
+def start(
+    session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, provider: str, action: PackageAction
+) -> ToolPackage:
+    """Have the computer do it, unless it is at it already: then that is the answer."""
+    device = service.require_own(session, ctx, device_id)
+    found = registry.get(provider)
+    if found is None or found.cli is None:
+        raise AppError.because(reason("tool_unknown"))
+    service.require_online(session, device_id)
+    service.hold(session, device_id)
+    key, now = (device_id, provider), utcnow()
+    first = {"workspace_id": device.workspace_id, "action": action, "state": "failed", "started_at": now}
+    get_or_add(session, DevicePackage, key, **first)
+    row = hold_row(session, DevicePackage, key)  # of two at the same moment the second finds it going on
+    if row is None:
+        raise AppError.because(reason("changed_meanwhile"))
+    if goes_on(row, now):
+        return package_out(row)
+    said = _named(row.provider, action)
+    refs = {"device_id": device_id}
+    with trace(
+        said.code, said.text, params=said.params, workspace_id=row.workspace_id, refs=refs, lasting=True
+    ) as t:
+        row.action, row.state, row.trace_id = action, "running", t.id
+        row.started_by, row.started_at, row.ended_at = ctx.user.id, now, None
+        row.reason, row.output, row.version = None, "", None
+        service.send(session, device_id, KINDS[action], {"provider": provider}, provider, by=ctx.user.id)
+    session.flush()
+    return package_out(row)
+
+
+def _named(provider: str, action: str) -> Reason:
+    found = registry.get(provider)
+    return reason(f"device.tool_{action}", tool=found.descriptor.name if found is not None else provider)
+
+
+@service.on_result(Kind.TOOL_INSTALL)
+@service.on_result(Kind.TOOL_UPGRADE)
+def _ended(session: Session, device: Device, ref: str | None, result: dict[str, Any]) -> None:
+    row = hold_row(session, DevicePackage, (device.id, ref)) if ref else None
+    if row is None or row.state != "running":
+        return
+    why = None if result.get("ok") is True else _why(result)
+    row.state, row.ended_at, row.reason = "failed" if why else "done", utcnow(), why
+    row.output = str(result.get("output") or "")[-4000:]
+    tool = result.get("tool")
+    row.version = str(tool.get("version") or "")[:80] or None if isinstance(tool, dict) else None
+    said = _named(row.provider, row.action)
+    event(
+        said.code, said.text, params=said.params, reason=why, area="device",
+        level="error" if why else "info", state="failed" if why else "ok",
+        workspace_id=row.workspace_id, refs={"device_id": device.id}, trace_id=row.trace_id,
+    )  # fmt: skip
+    if why is None:
+        audit.record(
+            session,
+            workspace.member_context(session, row.workspace_id, row.started_by),
+            RECORDED[row.action],
+            workspace_id=row.workspace_id,
+            target_type="device",
+            target_id=device.id,
+            target_label=device.label,
+            details={"provider": row.provider, "version": row.version},
+        )
+
+
+def _why(result: dict[str, Any]) -> Reason:
+    """In the words of the computer, or of the server when it never answered."""
+    try:
+        return Reason.model_validate(result.get("reason") or result.get("error_reason"))
+    except ValidationError:
+        return reason("computer_error")

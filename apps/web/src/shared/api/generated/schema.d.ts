@@ -2109,7 +2109,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Install Tool */
+        /**
+         * Install Tool
+         * @description Begins it; ``packages`` of the computer says how it goes on. While it does, asking again starts
+         *     nothing.
+         */
         post: operations["installTool"];
         delete?: never;
         options?: never;
@@ -2143,7 +2147,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upgrade Tool */
+        /**
+         * Upgrade Tool
+         * @description The same for one that is there.
+         */
         post: operations["upgradeTool"];
         delete?: never;
         options?: never;
@@ -5667,6 +5674,11 @@ export interface components {
             os: string;
             /** Owner Id */
             owner_id: string | null;
+            /**
+             * Packages
+             * @default []
+             */
+            packages: components["schemas"]["ToolPackage"][];
             problem?: components["schemas"]["Reason"] | null;
             /** Route */
             route: ("self" | "lan" | "tailscale" | "server") | null;
@@ -9212,21 +9224,6 @@ export interface components {
             total: number;
         };
         /**
-         * ToolActionOut
-         * @description Result of installing or upgrading an official CLI on a computer.
-         */
-        ToolActionOut: {
-            /** Ok */
-            ok: boolean;
-            /**
-             * Output
-             * @default
-             */
-            output: string;
-            reason?: components["schemas"]["Reason"] | null;
-            tool?: components["schemas"]["DeviceTool"] | null;
-        };
-        /**
          * ToolApplyAccountIn
          * @description Switch a local CLI program directly to a ThingPrism API key / custom gateway account.
          */
@@ -9263,6 +9260,41 @@ export interface components {
             model?: string | null;
             /** Pool Id */
             pool_id?: string | null;
+        };
+        /**
+         * ToolPackage
+         * @description An official tool that is being installed or upgraded on a computer, or was in the last day.
+         */
+        ToolPackage: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "install" | "upgrade";
+            /** Ended At */
+            ended_at?: string | null;
+            /**
+             * Output
+             * @default
+             */
+            output: string;
+            /** Provider */
+            provider: string;
+            reason?: components["schemas"]["Reason"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed";
+            /** Trace Id */
+            trace_id?: string | null;
+            /** Version */
+            version?: string | null;
         };
         /** ToolPath */
         ToolPath: {
@@ -23625,12 +23657,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ToolActionOut"];
+                    "application/json": components["schemas"]["ToolPackage"];
                 };
             };
             /** @description Bad Request */
@@ -23835,12 +23867,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ToolActionOut"];
+                    "application/json": components["schemas"]["ToolPackage"];
                 };
             };
             /** @description Bad Request */

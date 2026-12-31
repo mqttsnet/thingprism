@@ -142,6 +142,8 @@ def run_setup(
         raise Forbidden("ThingPrism 已经设置过了", code="setup_done")
     if not expected_token or not tokens_match(expected_token, data.setup_token):
         raise Forbidden("初始化令牌不正确", code="invalid_setup_token")
+    if not identity.first_come(session):
+        raise Forbidden("ThingPrism 已经设置过了", code="setup_done")
     user = identity.create_user(
         session,
         NewUser.model_validate(data.model_dump(include=set(NewUser.model_fields))),
@@ -166,7 +168,7 @@ def run_setup(
 def owner_of_this_computer(session: Session, display_name: str, language: Language) -> UserOut | None:
     """Whom the desktop app lets in by itself: the one user of this installation, made with a workspace at the
     first start. ``None``: there are several people, or the app shall ask (``User.app_asks``)."""
-    if identity.has_users(session):
+    if identity.has_users(session) or not identity.first_come(session):
         return identity.let_in_by_the_app(session)
     user = identity.create_owner_without_password(session, display_name, language)
     create_workspace(session, user, None, plan=WorkspacePlan(features=list(Feature)))
@@ -702,6 +704,8 @@ def delete_custom_role(session: Session, ctx: WorkspaceContext, role_id: uuid.UU
 
 JoinedHandler = Callable[[Session, uuid.UUID, uuid.UUID, Sequence[ShareRef], uuid.UUID | None], None]
 RemovedHandler = Callable[[Session, uuid.UUID, uuid.UUID], "list[LeftToDo] | None"]
+GoingHandler = Callable[[Session, uuid.UUID, uuid.UUID], object]
+_going: list[GoingHandler] = []
 _joined: list[JoinedHandler] = []
 _removed: list[RemovedHandler] = []
 _only_watching: list[RemovedHandler] = []
@@ -711,6 +715,15 @@ def on_member_joined(handler: JoinedHandler) -> JoinedHandler:
     """``handler(session, workspace_id, user_id, shares, inviter_id)`` when somebody accepts an invitation:
     ``shares`` is what the invitation promised them."""
     _joined.append(handler)
+    return handler
+
+
+def on_member_going(handler: GoingHandler) -> GoingHandler:
+    """``handler(session, workspace_id, user_id)`` before anything of somebody who is removed is changed: it
+    takes the rows that others may be working with at this moment. The modules that others build on are asked
+    first, which is the order of ``core.db``: the computers, then the accounts. Those that take things back
+    are asked the other way round, and would meet somebody who has begun at the other end."""
+    _going.append(handler)
     return handler
 
 
@@ -748,6 +761,8 @@ def _take_out(session: Session, ctx: WorkspaceContext, member: Membership, actio
     if member.role == Role.OWNER and _owner_count(session, ctx.workspace_id) <= 1:
         raise Conflict("工作区至少要有一位所有者，请先把另一位成员设为所有者", code="last_owner")
     names = identity.display_names(session, [user_id])
+    for going in _going:
+        going(session, ctx.workspace_id, user_id)
     left = [todo for handler in _removed for todo in handler(session, ctx.workspace_id, user_id) or []]
     session.delete(member)
     signed_in.ended(session, [(ctx.workspace_id, user_id)])
@@ -849,6 +864,8 @@ def revoke_invitation(session: Session, ctx: WorkspaceContext, invitation_id: uu
     invitation = session.get(Invitation, invitation_id)
     if invitation is None or invitation.workspace_id != ctx.workspace_id:
         raise NotFound("邀请不存在", code="invitation_not_found")
+    hold(session, ctx.workspace_id)  # somebody may be coming in with it: then it is accepted, not withdrawn
+    session.refresh(invitation)
     if _invitation_status(session, invitation) == "pending":
         invitation.revoked_at = utcnow()
         session.flush()

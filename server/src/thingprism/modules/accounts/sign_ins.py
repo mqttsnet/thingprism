@@ -195,6 +195,10 @@ def _account(
         if data.options:
             created.options = service.checked_options(found, data.options)
         return created
+    if device_id is not None:
+        devices.hold(session, device_id)
+    if not service.hold(session, row.id):  # or it would be signed in there for nobody
+        raise service.AccountNotFound("账号不存在")
     if row.device_id is not None and row.device_id != device_id:
         service.note_environment([row], "env_device_changed")
     row.device_id = device_id

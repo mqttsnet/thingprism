@@ -14,12 +14,13 @@ from thingprism.core import live
 from thingprism.core.live_rows import follow
 
 from . import service
-from .models import Device
+from .models import Device, DevicePackage
 
 READ = "devices.read"
 UNHEARD = frozenset({"last_seen_at", "session_id", "routes", "addresses"})
 
 follow(Device, "devices", permission=READ, quiet=UNHEARD)
+follow(DevicePackage, "devices", permission=READ, id=lambda row: row.device_id)
 
 _there: dict[uuid.UUID, bool] = {}
 """How each computer was at the last look."""

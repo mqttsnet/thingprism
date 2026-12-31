@@ -38,6 +38,17 @@ def _find(session: Session, ref: str | None) -> tuple[InstanceRun | None, Instan
     return run, session.get(Instance, run.instance_id) if run is not None else None
 
 
+def _find_with_accounts(session: Session, ref: str | None) -> tuple[InstanceRun | None, Instance | None]:
+    """The same for an answer that may change the accounts as well: they come before the window, as for
+    whoever removes one of them."""
+    run, row = _find(session, ref)
+    if run is None or row is None:
+        return run, row
+    accounts.hold(session, run.account_id, row.account_id, row.active_account_id)
+    run = session.get(InstanceRun, run.id, populate_existing=True)
+    return run, session.get(Instance, row.id, populate_existing=True)
+
+
 def _why(result: dict[str, Any]) -> Reason | None:
     return Reason.model_validate(result["reason"]) if result.get("reason") else None
 
@@ -84,7 +95,7 @@ def _opened(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
 
 @devices.on_result(Kind.LAUNCH)
 def launched(session: Session, _device: Device, ref: str | None, result: dict[str, Any]) -> None:
-    run, row = _find(session, ref)
+    run, row = _find_with_accounts(session, ref)
     if run is None or row is None:
         return
     current = row.run_id == run.id and row.state == "launching"
@@ -110,7 +121,7 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
 
 @devices.on_result(Kind.SWITCH)
 def switched(session: Session, _device: Device, ref: str | None, result: dict[str, Any]) -> None:
-    run, row = _find(session, ref)
+    run, row = _find_with_accounts(session, ref)
     if run is None or row is None or row.state != "switching" or row.switching is None:
         return
     plan = Switching.model_validate(row.switching)

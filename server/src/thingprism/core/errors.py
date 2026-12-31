@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as NoConnection
+from sqlalchemy.orm.exc import StaleDataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .db import collided, not_storable
@@ -130,6 +131,14 @@ def install_error_handlers(app: FastAPI) -> None:
             return JSONResponse(_body("validation_error", "请求参数不正确", details), status_code=422)
         if not collided(exc):
             raise exc
+        return _try_again(request, exc)
+
+    @app.exception_handler(StaleDataError)
+    async def _gone_meanwhile(request: Request, exc: StaleDataError) -> JSONResponse:
+        """The same: what was to be changed was there when it was read, and somebody has deleted it since."""
+        return _try_again(request, exc)
+
+    def _try_again(request: Request, exc: Exception) -> JSONResponse:
         log.error("two at the same moment: %s %s", request.method, request.url.path, exc_info=exc)
         why = reason("changed_meanwhile")
         return JSONResponse(_body(why.code, why.text), status_code=409)

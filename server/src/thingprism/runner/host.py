@@ -52,7 +52,7 @@ from .instances.profiles import Profiles, window_key
 from .instances.records import Record
 from .instances.supervisor import Supervisor
 from .moving import Moves
-from .protocol import Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
+from .protocol import PACKAGE_SECONDS, Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
 from .reasons import reason
 from .screens import known as screens
 from .screens.known import ScreenId
@@ -319,7 +319,7 @@ class Host:
                 env=dict(machine.environ),
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                timeout=180.0,
+                timeout=PACKAGE_SECONDS,
                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
         except subprocess.TimeoutExpired:

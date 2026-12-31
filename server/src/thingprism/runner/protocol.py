@@ -22,6 +22,8 @@ from thingprism.integrations.proxies import ProxyEndpoint
 PROTOCOL = 6
 """6: installing, upgrading and switching tools. Every new kind of command needs a new number: a computer
 that does not know it cannot do what the page offers."""
+PACKAGE_SECONDS = 600.0
+"""How long the installer of a tool may take: people have slow lines."""
 
 
 class Kind(enum.StrEnum):

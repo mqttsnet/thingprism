@@ -133,6 +133,8 @@ export const REASONS_EN: Record<string, string> = {
   deepseek_dsh_desktop_unproven:
     'Multi-account isolation for the DeepSeek Harness desktop app has not been verified yet',
   default_not_possible: 'Only accounts used for work can be the default',
+  'device.tool_install': 'Install {tool}',
+  'device.tool_upgrade': 'Upgrade {tool}',
   device_clock_ahead: 'Its clock is {minutes} minutes ahead. Turn on automatic time on that computer',
   device_clock_behind: 'Its clock is {minutes} minutes behind. Turn on automatic time on that computer',
   device_code_off: 'First turn on “Device code sign-in” in the security settings of ChatGPT',
