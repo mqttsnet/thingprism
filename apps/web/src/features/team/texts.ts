@@ -1,7 +1,10 @@
-import { t } from '@/shared/i18n/text'
+import { hasText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 
-import type { ShareRef, SharedThing } from './api'
+import type { PermissionItem, ShareRef, SharedThing } from './api'
+
+/** What a permission allows. The server's own words, for one this page does not know yet. */
+export const permissionText = ({ key, label }: Pick<PermissionItem, 'key' | 'label'>) => (hasText(`team.permission.${key}`) ? t(`team.permission.${key}`) : label)
 
 /** Tokens a month: a number, or no limit. */
 export const limitText = (tokens: number | null) => (tokens === null ? t('team.limit.none') : formatTokens(tokens))

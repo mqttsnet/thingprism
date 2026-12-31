@@ -9,7 +9,7 @@ import PageHead from '@/shared/ui/PageHead.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import type { TeamMember } from '../api'
+import type { CustomRole, TeamGroup, TeamMember } from '../api'
 import GroupsTab from '../components/GroupsTab.vue'
 import InvitationList from '../components/InvitationList.vue'
 import InviteSheet from '../components/InviteSheet.vue'
@@ -29,7 +29,7 @@ import UsageTab from '../components/UsageTab.vue'
 type Tab = 'members' | 'groups' | 'usage' | 'shares' | 'roles' | 'settings'
 const TABS: readonly Tab[] = ['members', 'groups', 'usage', 'shares', 'roles', 'settings']
 
-const { isAdmin, workspace } = useWorkspace()
+const { isAdmin, role, workspace } = useWorkspace()
 const query = useQueryParam<Tab>('tab')
 const tab = computed<Tab | null>({
   get: () => (query.value && TABS.includes(query.value) ? query.value : 'members'),
@@ -41,6 +41,8 @@ const current = useQueryParam('id')
 const asMember = ref(false)
 const inviting = ref(false)
 const removing = ref<TeamMember | null>(null)
+const group = ref<TeamGroup | 'new' | null>(null)
+const customRole = ref<CustomRole | 'new' | null>(null)
 function askToRemove(member: TeamMember) {
   removing.value = member
   current.value = null
@@ -52,7 +54,11 @@ function askToRemove(member: TeamMember) {
     <template v-if="isAdmin">
       <IconButton icon="eye" :label="t('team.asMember')" :pressed="asMember" @click="asMember = !asMember" />
       <Segmented v-if="!asMember" v-model="tab" :label="t('team.tabs')" :options="TABS.map((value) => ({ value, label: t(`team.tab.${value}`) }))" />
-      <UiButton v-if="!asMember" kind="primary" icon="plus" data-testid="invite-member" @click="inviting = true">{{ t('team.invite') }}</UiButton>
+      <template v-if="!asMember">
+        <UiButton v-if="tab === 'groups'" kind="primary" icon="plus" @click="group = 'new'">{{ t('team.group.add') }}</UiButton>
+        <UiButton v-else-if="tab === 'roles' && role === 'owner'" kind="primary" icon="plus" @click="customRole = 'new'">{{ t('team.customRole.add') }}</UiButton>
+        <UiButton v-else-if="tab === 'members'" kind="primary" icon="plus" data-testid="invite-member" @click="inviting = true">{{ t('team.invite') }}</UiButton>
+      </template>
     </template>
   </PageHead>
   <div v-if="!isAdmin || asMember" class="tp-scroll"><MyTeam :team="workspace?.name ?? ''" :preview="asMember" /></div>
@@ -62,10 +68,10 @@ function askToRemove(member: TeamMember) {
         <MemberTable :current="current" @open="current = current === $event ? null : $event" />
         <InvitationList />
       </template>
-      <GroupsTab v-else-if="tab === 'groups'" />
+      <GroupsTab v-else-if="tab === 'groups'" v-model:editing="group" />
       <UsageTab v-else-if="tab === 'usage'" />
       <SharesTab v-else-if="tab === 'shares'" />
-      <RolesTab v-else-if="tab === 'roles'" />
+      <RolesTab v-else-if="tab === 'roles'" v-model:editing="customRole" />
       <SettingsTab v-else />
     </div>
     <MemberDrawer v-model:id="current" @remove="askToRemove" />

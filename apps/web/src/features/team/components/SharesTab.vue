@@ -7,6 +7,7 @@ import AsyncState from '@/shared/ui/AsyncState.vue'
 import Avatar from '@/shared/ui/Avatar.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -37,8 +38,10 @@ const isFull = (thing: SharedThing) => thing.kind === 'seat' && thing.user_ids.l
           <span class="tp-sub">{{ shareHint(thing) }}</span>
         </span>
         <template v-if="thing.kind === 'seat'">
-          <IconButton icon="edit" :label="t('team.seat.change')" @click="editing = thing" />
-          <IconButton icon="trash" :label="t('team.seat.remove')" @click="actions.removeSeats(thing)" />
+          <RowOf :name="shareName(thing)">
+            <IconButton icon="edit" :label="t('team.seat.change')" @click="editing = thing" />
+            <IconButton icon="trash" :label="t('team.seat.remove')" @click="actions.removeSeats(thing)" />
+          </RowOf>
         </template>
         <span class="people" role="group" :aria-label="t('team.share.whoMay', { name: shareName(thing) })">
           <button
