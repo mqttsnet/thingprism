@@ -414,6 +414,12 @@
     ],
     "text": "把一个 {tool} 对话移到「{to}」"
   },
+  "conversation_computer_gone": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」已经断开，对话没有搬过去"
+  },
   "conversation_gone": {
     "params": [],
     "text": "这台电脑上找不到这个对话"
@@ -455,6 +461,12 @@
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"
+  },
+  "conversation_settling": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」还在收拾这个对话上一次搬动留下的文件，过几秒再试"
   },
   "conversation_stays": {
     "params": [

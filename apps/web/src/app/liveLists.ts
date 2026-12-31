@@ -11,6 +11,7 @@ const LISTS: Record<string, readonly string[]> = {
   pools: ['pools', 'pool-events', 'accounts'],
   proxies: ['proxies', 'accounts'],
   instances: ['instances', 'conversations', 'pools', 'accounts'],
+  conversations: ['conversations'],
   devices: ['devices', 'instances', 'custom-tools', 'providers'],
   usage: ['usage', 'team'],
   workspace: ['team', 'members', 'invitations'],

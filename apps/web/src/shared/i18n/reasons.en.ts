@@ -98,6 +98,7 @@ export const REASONS_EN: Record<string, string> = {
   computer_older: 'ThingPrism on this computer is older than the server. Update it first',
   concurrency_full: 'At concurrency limit ({limit})',
   'conversation.move': 'Move a conversation of {tool} to “{to}”',
+  conversation_computer_gone: '“{name}” was disconnected, so the conversation did not get there',
   conversation_gone: 'This conversation does not exist',
   conversation_is_there: 'This conversation is on that computer already',
   conversation_moving: 'This conversation is on its way to another computer. Wait a moment',
@@ -110,6 +111,8 @@ export const REASONS_EN: Record<string, string> = {
   conversation_not_your_computer: "“{name}” is somebody else's computer. Conversations move only between your own",
   conversation_not_yours: 'Somebody else began this conversation. Only they can take it along',
   conversation_open: 'This conversation is open in another window; writing from both would lose messages',
+  conversation_settling:
+    '“{name}” is still putting away what an earlier move of this conversation left there. Try again in a few seconds',
   conversation_stays: 'Conversations of {tool} cannot change the computer yet',
   conversation_there: 'That computer has this conversation already',
   conversation_too_large: 'This conversation is too large to be sent over',
