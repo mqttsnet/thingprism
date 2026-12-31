@@ -14,7 +14,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.pools import service as pools
 
-from . import actions, counting, history, service, telling, temporary
+from . import actions, counting, history, moving, service, telling, temporary
 
 log = logging.getLogger("thingprism.instances")
 
@@ -49,6 +49,7 @@ def _list_conversations(session: Session, now: datetime) -> None:
 
 JOBS: tuple[tuple[str, timedelta, Job], ...] = (
     ("late commands", timedelta(seconds=10), _late_commands),
+    ("conversations on their way", timedelta(seconds=5), moving.look_after),
     ("pools", timedelta(seconds=60), _look_after_pools),
     ("tokens", timedelta(minutes=2), _count_tokens),
     ("conversations", timedelta(minutes=3), _list_conversations),

@@ -2,7 +2,8 @@
 
 An account, a login, a proxy, a pool, a computer and the vault's own settings are all records. A record has
 an ID that is the same everywhere. It is never taken out: ``gone`` is a field like the others, so that a
-computer that was away for long does not bring back what was deleted meanwhile.
+computer that was away for long does not bring back what was deleted meanwhile. Everything else of it goes
+at once: a password that was deleted is nowhere any more.
 
 **Two books become one** field by field: the later stamp wins, whatever the order and however often it is
 done (``merge``). A field nobody here knows, written by a later version, is kept as it is. Values are
@@ -11,6 +12,9 @@ checked by whoever puts them to use, not here.
 **The same thing twice.** Two computers may add the same account before they hear of each other. ``fold``
 makes one of the two: the smaller ID stays and the other one points to it (``same_as``). Every computer
 comes to the same result by itself.
+
+**It must stay readable.** What ``load`` refuses, no computer could ever open again, so nothing may leave a
+computer that it would not take back (``checked``), and what only grows is kept short (``settle``).
 """
 
 import hashlib
@@ -20,13 +24,17 @@ import uuid
 from collections.abc import Collection, Iterator, Mapping, MutableMapping
 from typing import Annotated, Any, Literal, NamedTuple
 
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from .stamps import STAMP
 
 VERSION = 1
 MAX_RECORDS = 20_000
 MAX_FIELDS = 300
+MAX_NAME = 600
+KEPT_TAGS = 200
+"""Tags of one account, with the marks of those that were taken off. When there are more, the oldest go. A
+tag comes back by that only from a computer that missed two hundred later changes to them."""
 
 GONE, SAME_AS, TWIN, OTHER, TAG = "gone", "same_as", "twin", "other:", "tag:"
 WEIGHTY: Mapping[str, frozenset[str]] = {
@@ -39,7 +47,7 @@ that did not win is kept as ``other:<field>`` until somebody has chosen."""
 _FIRST = "0" * 24
 
 Stamp = Annotated[str, StringConstraints(pattern=rf"^{STAMP.pattern}$")]
-Name = Annotated[str, StringConstraints(min_length=1, max_length=600)]
+Name = Annotated[str, StringConstraints(min_length=1, max_length=MAX_NAME)]
 Kind = Annotated[str, StringConstraints(pattern=r"^[a-z]{1,16}$")]
 
 
@@ -57,6 +65,8 @@ class Value(NamedTuple):
 
 
 class Record(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     kind: Kind
     by: uuid.UUID
     """The computer that made it."""
@@ -79,6 +89,8 @@ Unsent = MutableMapping[tuple[uuid.UUID, str], str]
 
 
 class Book(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     version: Literal[1] = VERSION
     salt: str = Field(min_length=16, max_length=64, repr=False)
     """For ``digest``. The same for as long as there is this vault."""
@@ -98,6 +110,14 @@ class Book(BaseModel):
 
     def dump(self) -> bytes:
         return self.model_dump_json().encode()
+
+    def checked(self) -> bytes:
+        """As ``dump``, for what leaves this computer: read back with the rules of the reader. Raises
+        ``BookRefused``."""
+        written = self.dump()
+        if Book.load(written) != self:
+            raise BookRefused("damaged")
+        return written
 
     def resolve(self, id: uuid.UUID) -> uuid.UUID:
         """The record that stands for this one."""
@@ -179,13 +199,25 @@ def is_empty(value: Any) -> bool:
 # ------------------------------------------------------------------ the same thing twice
 
 
-def fold(book: Book) -> None:
-    """Make one of what two computers added each for itself. Uses no clock and asks nobody, so that every
-    computer that has the same book gets the same."""
+def settle(book: Book) -> None:
+    """After every merge: make one of what two computers added each for itself, and put away what nobody
+    needs. Uses no clock and asks nobody, so that every computer that has the same book gets the same."""
     _carry(book)
     _join(book, _same_proxies(book))
     _join(book, _same_accounts(book))
     _join(book, _same_logins(book))
+    for id, record in book.records.items():
+        _put_away(record, folded=book.resolve(id) != id)
+
+
+def _put_away(record: Record, *, folded: bool) -> None:
+    """Of a deleted record its mark stays, and of a folded one where it leads: its values are over there."""
+    if record.gone or folded:
+        record.fields = {n: v for n, v in record.fields.items() if n in (GONE, SAME_AS, TWIN)}
+        return
+    tags = [name for name in record.fields if name.startswith(TAG)]
+    for name in sorted(tags, key=lambda n: (record.fields[n].at, n), reverse=True)[KEPT_TAGS:]:
+        del record.fields[name]
 
 
 def _join(book: Book, pairs: Collection[tuple[uuid.UUID, uuid.UUID]]) -> None:

@@ -4,16 +4,15 @@ All accounts of a tool share one history, so a conversation can go on with any o
 and account it had is known from the starts of our own windows; others came from outside.
 """
 
-import contextlib
-import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
+from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.providers.base import Conversation as Found
 from thingprism.integrations.providers.registry import registry
@@ -24,13 +23,15 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
 from . import actions, owning, windows
-from .models import Conversation, Instance, InstanceRun
+from .models import Conversation, ConversationMove, Instance, InstanceRun
 from .reasons import reason
-from .schemas import ConversationOut, InstanceCreate, ResumeIn
+from .schemas import ConversationMoveOut, ConversationOut, InstanceCreate, ResumeIn
 
 SHOWN = 200
 ASK_FOR = 100
 KEEP = timedelta(days=180)
+TOLD_FOR = timedelta(days=1)
+"""How long the page says how a move to another computer ended."""
 
 
 def listing(session: Session, ctx: WorkspaceContext) -> list[ConversationOut]:
@@ -40,8 +41,33 @@ def listing(session: Session, ctx: WorkspaceContext) -> list[ConversationOut]:
         .where(owning.visible(session, ctx))
         .order_by(Conversation.updated_at.desc())
         .limit(SHOWN)
-    )
-    return [ConversationOut.model_validate(row, from_attributes=True) for row in rows]
+    ).all()
+    moves = _moves(session, {row.id for row in rows}, utcnow())
+    found = [ConversationOut.model_validate(row, from_attributes=True) for row in rows]
+    return [each.model_copy(update={"move": moves.get(each.id)}) for each in found]
+
+
+def _moves(
+    session: Session, conversation_ids: Collection[uuid.UUID], now: datetime
+) -> dict[uuid.UUID, ConversationMoveOut]:
+    """The last attempt for each, if it goes on or ended lately."""
+    lately = or_(ConversationMove.state == "running", ConversationMove.ended_at > now - TOLD_FOR)
+    query = select(ConversationMove).where(ConversationMove.conversation_id.in_(conversation_ids), lately)
+    rows = session.scalars(query.order_by(ConversationMove.started_at))
+    return {row.conversation_id: move_out(row) for row in rows if row.conversation_id is not None}
+
+
+def move_out(row: ConversationMove) -> ConversationMoveOut:
+    return ConversationMoveOut.model_validate(row, from_attributes=True)
+
+
+def on_its_way(session: Session, conversation_id: uuid.UUID) -> ConversationMove | None:
+    """The move that goes on. Meanwhile nobody goes on with it here, and nobody else takes it along."""
+    return session.scalars(
+        select(ConversationMove).where(
+            ConversationMove.conversation_id == conversation_id, ConversationMove.state == "running"
+        )
+    ).first()
 
 
 def ask(session: Session, device_id: uuid.UUID) -> None:
@@ -101,24 +127,6 @@ def last_run(session: Session, device_id: uuid.UUID, conversation: str) -> Insta
     ).first()
 
 
-_moving: set[uuid.UUID] = set()
-_moving_lock = threading.Lock()
-
-
-@contextlib.contextmanager
-def being_moved(conversation_id: uuid.UUID) -> Iterator[None]:
-    """While it is on its way nobody goes on with it here, and nobody else takes it along."""
-    with _moving_lock:
-        if conversation_id in _moving:
-            raise Conflict.because(reason("conversation_moving"))
-        _moving.add(conversation_id)
-    try:
-        yield
-    finally:
-        with _moving_lock:
-            _moving.discard(conversation_id)
-
-
 def get(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID) -> Conversation:
     row = session.scalars(
         select(Conversation).where(Conversation.id == conversation_id, owning.visible(session, ctx))
@@ -142,7 +150,7 @@ def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, 
     """Go on with a conversation: in the window that has it open, in the one it belonged to, or in a new
     window for its folder. Returns the window."""
     row = get(session, ctx, conversation_id)
-    if row.id in _moving:
+    if on_its_way(session, row.id) is not None:
         raise Conflict.because(reason("conversation_moving"))
     open_one = open_window(session, row)
     if open_one is not None:

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.schemas import Reason
 
 
 class Instance(Timestamped, Base):
@@ -128,3 +129,45 @@ class Conversation(Base):
     began_at: Mapped[datetime | None]
     """As its own file tells."""
     updated_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class ConversationMove(Base):
+    """A conversation on its way to another computer, and how that ended. One for every attempt. It says
+    what it is about by itself: a computer or the conversation may be taken off the lists meanwhile, and
+    what has been written on the other one has to come off again all the same. See ``moving.py``."""
+
+    __tablename__ = "conversation_moves"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid7)
+    """Both computers know the attempt by it."""
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), index=True
+    )
+    provider: Mapped[str] = mapped_column(String(40))
+    external_id: Mapped[str] = mapped_column(String(128))
+    source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    target_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"))
+    target_name: Mapped[str] = mapped_column(String(80))
+    account_id: Mapped[uuid.UUID]
+    """Whose turn it is there. It may be gone by then, which is looked at then."""
+    folder: Mapped[str] = mapped_column(String(1024))
+    """The one with the code there."""
+    before: Mapped[dict[str, str | None] | None] = mapped_column(JSON)
+    """What the conversation's own row said while it was here, once it says otherwise."""
+
+    step: Mapped[str] = mapped_column(String(8), default="expect")
+    """What a computer is asked for now: ``expect``, ``pack``, ``place`` or ``away``."""
+    step_at: Mapped[datetime] = mapped_column(default=utcnow)
+    state: Mapped[str] = mapped_column(String(8), default="running")
+    """``running``, ``done`` or ``failed``."""
+    reason: Mapped[Reason | None]
+    """Why it failed; when it is done, why no window has opened there."""
+    instance_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("instances.id", ondelete="SET NULL"))
+    """The window that has opened there."""
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+    started_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime] = mapped_column(default=utcnow)
+    ended_at: Mapped[datetime | None]

@@ -25,7 +25,7 @@ from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import owning
-from .models import Instance
+from .models import ConversationMove, Instance
 from .reasons import reason
 
 CLOSED = ("stopped", "failed")
@@ -142,6 +142,10 @@ QUIET = {"last_used_at", "revision", "run_id", "trace_id", "remember", "temporar
 follow(
     Instance, "instances", permission="instances.read", device_id=lambda row: row.device_id,
     quiet={*QUIET, "activity"},
+)  # fmt: skip
+follow(
+    ConversationMove, "conversations", permission="instances.read", id=lambda row: row.conversation_id,
+    user_id=lambda row: row.started_by,
 )  # fmt: skip
 follow_with(Instance, _changed, quiet={*QUIET, "conversation_id", "verified"})
 follow(

@@ -72,7 +72,10 @@ export interface InstalledCliRow {
   desktop: DeviceTool | null
   version: string | null
   path: string | null
-  upgradeCmd: string
+  /** There is a newer one of the command line tool. */
+  newerVersion: string | null
+  /** The fixed command installed this copy, so it upgrades it. Any other it would leave alone and install a second one. */
+  upgradable: boolean
   homepage: string
   canSwitch: boolean
   activeBaseUrl: string | null
@@ -114,7 +117,8 @@ export function splitCliTools(
         desktop: found.desktop,
         version: found.cli?.version ?? found.desktop?.version ?? null,
         path: found.cli?.path ?? found.desktop?.path ?? null,
-        upgradeCmd: provider.cli_upgrade?.[system] ?? '',
+        newerVersion: found.cli?.newer_version ?? null,
+        upgradable: found.cli?.installed_by === 'command' && !!provider.cli_upgrade?.[system],
         homepage: provider.homepage ?? '',
         canSwitch: (provider.cli_switch_protocols?.length ?? 0) > 0,
         activeBaseUrl: found.cli?.active_base_url ?? null,

@@ -143,6 +143,17 @@ class DevicePackage(Base):
     ended_at: Mapped[datetime | None]
 
 
+class NewestTool(Base):
+    """The newest version of an official tool there is anywhere, for all workspaces. See ``newest.py``."""
+
+    __tablename__ = "newest_tools"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[str | None] = mapped_column(String(80))
+    """``None``: it was asked for and is not known."""
+    asked_at: Mapped[datetime]
+
+
 class DevicePairing(Timestamped, Base):
     """A code shown on this computer for another one to connect with. Works once, for a short time."""
 
