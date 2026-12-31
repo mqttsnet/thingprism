@@ -27,6 +27,9 @@ apps/desktop/.build/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+# What Xcode keeps for the person who opens the widgets
+apps/desktop/widgets/*.xcodeproj/project.xcworkspace/
+apps/desktop/widgets/*.xcodeproj/**/xcuserdata/
 
 # Mobile build output (IPA, APK)
 apps/mobile/build/

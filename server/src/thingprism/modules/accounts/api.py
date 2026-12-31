@@ -15,7 +15,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import actions, batch, codes, service, sign_ins
+from . import actions, batch, codes, from_cc_switch, service, sign_ins
 from .schemas import (
     AccountBatch,
     AccountBatchResult,
@@ -29,6 +29,9 @@ from .schemas import (
     ActionIn,
     ActionOut,
     ActionRun,
+    CcSwitchFound,
+    CcSwitchTake,
+    CcSwitchTaken,
     ExistingSignInOut,
     OtpCode,
     OtpIn,
@@ -104,6 +107,20 @@ def batch_accounts(
 def import_accounts(data: AccountImport, ctx: Manager, session: DB, box: Box) -> AccountImportResult:
     """Accounts with API keys from pasted text or a CSV. They are tried afterwards, in the background."""
     return batch.import_text(session, ctx, data.text, box)
+
+
+@router.get("/accounts/cc-switch/{device_id}", operation_id="lookIntoCcSwitch")
+def look_into_cc_switch(device_id: uuid.UUID, ctx: Manager, session: DB, box: Box) -> CcSwitchFound:
+    """The services with an API key that CC Switch has on a computer of this member. No key is sent."""
+    return from_cc_switch.look(session, ctx, device_id, box)
+
+
+@router.post("/accounts/cc-switch/{device_id}", operation_id="takeFromCcSwitch")
+def take_from_cc_switch(
+    device_id: uuid.UUID, data: CcSwitchTake, ctx: Manager, session: DB, box: Box
+) -> CcSwitchTaken:
+    """Add the chosen ones. CC Switch keeps its own as they are."""
+    return from_cc_switch.take(session, ctx, device_id, data.rows, box)
 
 
 @router.get(

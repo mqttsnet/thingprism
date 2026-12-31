@@ -1,0 +1,10 @@
+{
+  "about": "Whose the invented accounts are. Data and not code: shared code names no vendor (providers/registry.test.ts).",
+  "vendors": {
+    "office": { "vendor": "openai", "vendor_name": "ChatGPT" },
+    "main": { "vendor": "claude", "vendor_name": "Claude" },
+    "own": { "vendor": "openai", "vendor_name": "ChatGPT" },
+    "design": { "vendor": "claude", "vendor_name": "Claude" },
+    "assistant": { "vendor": "kimi", "vendor_name": "Kimi" }
+  }
+}

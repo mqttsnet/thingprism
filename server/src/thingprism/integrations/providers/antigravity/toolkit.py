@@ -5,6 +5,8 @@ Several of its versions refuse skills that are links to another folder, so they 
 
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 
+from .cc_switch import SERVICES
+
 TOOLKIT = ToolFiles(
     home=".gemini",
     mcp=McpFile(
@@ -21,4 +23,5 @@ TOOLKIT = ToolFiles(
     skills=".gemini/config/skills",
     copies_skills=True,
     rules=".gemini/GEMINI.md",
+    services=SERVICES,
 )

@@ -15,6 +15,8 @@ from thingprism.integrations.toolkit import jsonc
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 from thingprism.integrations.toolkit.servers import Server
 
+from .cc_switch import SERVICES
+
 _KNOWN = ("type", "command", "environment", "url", "headers", "disabled")
 _KINDS = ("local", "remote")
 OFF = ("disabled", True)
@@ -129,4 +131,5 @@ TOOLKIT = ToolFiles(
     skills=".config/opencode/skills",
     shared_skills=(".agents/skills", ".claude/skills"),
     rules=".config/opencode/AGENTS.md",
+    services=SERVICES,
 )

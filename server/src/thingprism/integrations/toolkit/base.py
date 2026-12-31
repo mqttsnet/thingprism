@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import jsonc, tomlfile
+from .cc_switch import Services
 from .servers import Server
 
 
@@ -202,6 +203,8 @@ class ToolFiles:
     """The tool does not follow links out of its folder, so skills are copied."""
     rules: str | None = None
     """The file with the standing instructions."""
+    services: Services | None = None
+    """How another program, CC Switch, keeps the services with an API key that it switches the tool to."""
 
     @property
     def supports(self) -> tuple[str, ...]:

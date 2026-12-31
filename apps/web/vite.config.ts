@@ -24,6 +24,8 @@ export default defineConfig({
   },
   css: { postcss: { plugins: [remPlugin()] } },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  // Two pages: the app, and the two small windows the desktop app has (features/board/window).
+  build: { rollupOptions: { input: ['index.html', 'board.html'] } },
   server: {
     port: 5173,
     proxy: { '/api': { target: apiTarget, changeOrigin: false } },

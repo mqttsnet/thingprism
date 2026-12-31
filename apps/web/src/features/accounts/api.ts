@@ -101,6 +101,20 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/default', at(id)))),
     importKeys: (text: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { ...here(), body: { text } }))),
+    /** What CC Switch has on a computer of one's own. The keys stay there. */
+    lookIntoCcSwitch: (deviceId: string) =>
+      unwrap(
+        api.GET('/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}', { params: inWorkspace(workspaceId.value, { device_id: deviceId }) }),
+      ),
+    takeFromCcSwitch: (deviceId: string, rows: string[]) =>
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}', {
+            params: inWorkspace(workspaceId.value, { device_id: deviceId }),
+            body: { rows },
+          }),
+        ),
+      ).finally(() => void client.invalidateQueries({ queryKey: ['cc-switch'] })),
     saveSettings: async (body: AccountSettings) => {
       const saved = await unwrap(api.PUT('/api/workspaces/{workspace_id}/account-settings', { ...here(), body }))
       client.setQueryData(['account-settings', workspaceId.value], saved)

@@ -222,6 +222,11 @@ class Another:
         self._watch.start()
         self._stop = threading.Event()
         threading.Thread(target=agent.run, args=(self._stop,), daemon=True).start()
+        wait_until(lambda: self._is_there(app))  # until it has said hello, it cannot be asked anything
+
+    def _is_there(self, app: FastAPI) -> bool:
+        with app.state.session_factory() as session:
+            return devices.online(session, self.id)
 
     def account(self, app: FastAPI, workspace_id: str, email: str, tool: str = "claude") -> str:
         number = uuid.uuid4()

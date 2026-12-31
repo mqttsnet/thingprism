@@ -265,7 +265,8 @@ until it is put above."""
 
 def _only_looks(kind: str, payload: dict[str, Any]) -> bool:
     if kind == Kind.TOOLKIT_SCAN:
-        return "check" not in payload  # with it an MCP server is started, to see whether it answers
+        # One starts an MCP server, to see whether it answers; the other reads what somebody has saved.
+        return "check" not in payload and "cc_switch" not in payload
     if kind == Kind.PAGE_ACT:
         return payload.get("action") == "close"
     if kind == Kind.CONVERSATION_AWAY:
