@@ -14,10 +14,11 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.errors import Conflict
 from thingprism.core.trace import event
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import CardAction, Category
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
@@ -62,6 +63,7 @@ def forgotten(session: Session, _device: Device, ref: str | None, result: dict[s
         "instance.temporary_gone", f"临时窗口「{row.name}」到期，已经删除", area="instance",
         workspace_id=row.workspace_id, refs={"device_id": row.device_id}, params={"name": row.name},
     )  # fmt: skip
+    notifications.settle_about(session, row.workspace_id, row.id)
     session.delete(row)
 
 
@@ -91,6 +93,16 @@ def _tell(session: Session, row: Instance, now: datetime) -> None:
         Category.TEMPORARY_WINDOW,
         title=reason("note_temporary_goes", name=row.name),
         detail=reason("note_temporary_keep"),
-        link=f"/w/{row.workspace_id}/instances?instance={row.id}",
+        link=f"/w/{row.workspace_id}/work?id={row.id}",
         ref_id=row.id,
+        card=accounts.cards.of_window(
+            session,
+            row.workspace_id,
+            name=row.name,
+            provider=row.provider,
+            account_id=row.active_account_id,
+            reader=row.created_by,
+            line=reason("line_temporary_goes"),
+            actions=[CardAction(do="keep_files")],
+        ),
     )

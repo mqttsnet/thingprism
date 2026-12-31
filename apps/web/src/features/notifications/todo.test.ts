@@ -11,6 +11,7 @@ function item(fields: Partial<Todo>): Todo {
   return {
     id: 'x',
     kind: 'waiting',
+    card: { kind: 'window', name: '商城后端', line: { code: 'line_waiting', text: '停下来等你批准，批准后接着做' }, actions: [{ do: 'approve', name: '' }] },
     title: { code: 'todo_waiting', text: '「商城后端」等你批准', params: { name: '商城后端' } },
     detail: null,
     refs: { account_id: 'a', pool_id: 'p', instance_id: 'w', proxy_id: 'x', device_id: null, move_id: null },

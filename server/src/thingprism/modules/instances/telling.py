@@ -17,10 +17,12 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason, register_reasons
+from thingprism.core.schemas import Reason
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, CardAction, Category
 
 from .models import Instance, InstanceRun
 
@@ -79,7 +81,7 @@ def changed(session: Session, row: Instance, was: Before) -> None:
     since = _busy_since.pop(row.id, None)
     done = row.state == "running" and row.activity == "idle"
     if done and since is not None and utcnow() - since >= WORTH_TELLING:
-        _finished(session, row)
+        _finished(session, row, utcnow() - since)
 
 
 def _person(session: Session, row: Instance) -> uuid.UUID | None:
@@ -92,8 +94,30 @@ def _person(session: Session, row: Instance) -> uuid.UUID | None:
     return device.owner_id if device is not None else None
 
 
+def _card(
+    session: Session, row: Instance, person: uuid.UUID | None, line: Reason, *actions: CardAction
+) -> Card:
+    return accounts.cards.of_window(
+        session,
+        row.workspace_id,
+        name=row.name,
+        provider=row.provider,
+        account_id=row.active_account_id,
+        reader=person,
+        line=line,
+        actions=actions,
+    )
+
+
+def waiting_line(elsewhere: str | None) -> Reason:
+    """``elsewhere``: the computer to go to, when it is not the server's own."""
+    return reason("line_waiting") if elsewhere is None else reason("line_waiting_there", device=elsewhere)
+
+
 def _waits(session: Session, row: Instance) -> None:
     person = _person(session, row)
+    device = session.get(Device, row.device_id) if row.device_id is not None else None
+    elsewhere = device.label if device is not None and device.kind != "embedded" else None
     notifications.notify(
         session,
         row.workspace_id,
@@ -105,10 +129,11 @@ def _waits(session: Session, row: Instance) -> None:
         level="warning",
         matter=f"waiting:{row.id}",
         in_front=(person, row.id) in _in_front,
+        card=_card(session, row, person, waiting_line(elsewhere), CardAction(do="approve")),
     )
 
 
-def _finished(session: Session, row: Instance) -> None:
+def _finished(session: Session, row: Instance, took: timedelta) -> None:
     person = _person(session, row)
     notifications.notify(
         session,
@@ -120,7 +145,15 @@ def _finished(session: Session, row: Instance) -> None:
         ref_id=row.id,
         level="success",
         in_front=(person, row.id) in _in_front,
+        card=_card(session, row, person, _finished_line(took), CardAction(do="see_result")),
     )
+
+
+def _finished_line(took: timedelta) -> Reason:
+    hours, minutes = divmod(int(took.total_seconds()) // 60, 60)
+    if hours:
+        return reason("line_finished_hours", hours=hours, minutes=minutes)
+    return reason("line_finished", minutes=max(1, minutes))
 
 
 def lost_computers(session: Session, now: datetime) -> None:
@@ -152,8 +185,14 @@ def lost_computers(session: Session, now: datetime) -> None:
                 Category.COMPUTER_LOST,
                 title=reason("note_computer_lost", name=device.label),
                 detail=reason("note_windows_there", count=len(theirs)),
-                link=f"/w/{device.workspace_id}/devices?id={device.id}",
+                link=f"/w/{device.workspace_id}/settings/devices?id={device.id}",
                 ref_id=device.id,
                 level="warning",
                 matter=matter,
+                card=Card(
+                    kind="computer",
+                    name=device.label,
+                    line=reason("line_computer_lost", count=len(theirs)),
+                    actions=[CardAction(do="look")],
+                ),
             )

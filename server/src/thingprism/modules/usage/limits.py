@@ -15,7 +15,7 @@ from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
 from thingprism.modules.identity import service as identity
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, CardAction, Category
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 
@@ -150,16 +150,33 @@ def _tell_one(
     if row.told_month == month and row.told_percent >= step:
         return
     row.told_month, row.told_percent = month, step
-    about: dict[str, Any] = {"link": f"/w/{workspace_id}/team", "ref_id": user_id, "level": "warning"}
+    about: dict[str, Any] = {
+        "link": f"/w/{workspace_id}/settings/team",
+        "ref_id": user_id,
+        "level": "warning",
+    }
     name = identity.display_names(session, [user_id]).get(user_id, "")
     if step == 100:
         theirs, others = reason("note_limit_reached"), reason("note_member_reached", name=name)
     else:
         theirs = reason("note_limit_near", percent=percent)
         others = reason("note_member_near", name=name, percent=percent)
-    kind = Category.MEMBER_LIMIT
-    notifications.notify(session, workspace_id, [user_id], kind, title=theirs, **about)
-    notifications.notify_admins(session, workspace_id, kind, title=others, but_not=user_id, **about)
+    kind, left = Category.MEMBER_LIMIT, max(0, 100 - percent)
+    line = _line(step, percent, goes_on=settings_of(session, workspace_id).at_limit == "tell")
+    own = Card(kind="usage", left=left, line=line)
+    raise_it = [CardAction(do="change_limit")]
+    whose = Card(kind="person", name=name, left=left, line=line, actions=raise_it)
+    notifications.notify(session, workspace_id, [user_id], kind, title=theirs, card=own, **about)
+    notifications.notify_admins(
+        session, workspace_id, kind, title=others, but_not=user_id, card=whose, **about
+    )
+
+
+def _line(step: int, percent: int, *, goes_on: bool) -> Reason:
+    """Of a member or a group. ``goes_on``: the workspace only wants to be told."""
+    if step == 100:
+        return reason("line_month_out_only" if goes_on else "line_month_out")
+    return reason("line_month_near_only" if goes_on else "line_month_near", percent=percent)
 
 
 def _row(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> MemberLimit:
