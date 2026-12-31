@@ -390,6 +390,7 @@ def _sync(session: Session, ctx: WorkspaceContext, _now: datetime) -> list[TodoO
         TodoOut(
             id=f"sync:{what}",
             kind="sync",
+            card=Card(kind="computer", name=found.computer, line=title, actions=[CardAction(do="look")]),
             title=title,
             detail=found.stopped if what == "stopped" else None,
             refs=TodoRefs(),

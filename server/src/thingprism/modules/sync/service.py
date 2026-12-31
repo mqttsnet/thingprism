@@ -31,7 +31,7 @@ from thingprism.runner.link import LinkError
 
 from . import people, places, starting
 from .bringing import bring_in, decide
-from .exchanging import Trouble, context_of, say_goodbye, why_not
+from .exchanging import Trouble, computer_name, context_of, say_goodbye, why_not
 from .kept import SECRETS, Round
 from .keys import Here, load
 from .reasons import reason
@@ -66,6 +66,8 @@ def configure(*, box: SecretBox) -> None:
 class Waiting:
     """What of the synced list waits for somebody's answer."""
 
+    computer: str = ""
+    """What this one is called."""
     deleted_there: int = 0
     deleted_here: int = 0
     conflicts: int = 0
@@ -79,6 +81,7 @@ def waiting(session: Session, ctx: WorkspaceContext) -> Waiting:
         return Waiting()
     kept = here.kept
     return Waiting(
+        computer=computer_name(session, ctx.workspace_id),
         deleted_there=len(kept.held),
         deleted_here=len(kept.asking),
         conflicts=len(_conflicts(kept.book)),

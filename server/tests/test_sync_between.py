@@ -666,6 +666,7 @@ def test_the_server_was_put_back_and_does_not_know_us(scene: Scene) -> None:
     assert not a.exchange() and a.why == "sync_stranger"
     [stopped] = a.call("GET", "/todo")
     assert (stopped["title"]["code"], stopped["detail"]["code"]) == ("todo_sync_stopped", "sync_stranger")
+    assert stopped["card"]["name"] and stopped["card"]["line"]["code"] == "todo_sync_stopped"
     started = a.sync("POST", "/start", json={"link": scene.link()})
     assert started["recovery_code"] is None and started["sync"]["state"] == "on"  # it still has the key
     scene.settle()
