@@ -69,7 +69,8 @@ class Upstream:
     setting."""
 
     keeps_reasoning: bool = False
-    """Chat Completions only: it wants its own reasoning back with the history."""
+    """It wants its own reasoning back with the history, in Chat Completions and in Messages, where it does
+    not seal it."""
 
     keeps_call_extras: bool = False
     """Chat Completions only: it wants back what it hung on a call of a tool (``extra_content``)."""
@@ -134,14 +135,20 @@ class Upstream:
             return body | {"stream_options": {**mapping(body.get("stream_options")), "include_usage": True}}
         return body
 
+    def reasons_back(self, model: str) -> bool:
+        """``keeps_reasoning`` for one model, where a service has models of several makers."""
+        return self.keeps_reasoning
+
     def adapt_chat(self, body: dict[str, Any]) -> dict[str, Any]:
         """Leaves out what a service that knows only the basics would refuse."""
         wanted = body.pop("reasoning_effort", None)
         if wanted is not None and self.efforts:
             body["reasoning_effort"] = nearest(wanted, self.efforts)
-        if not self.keeps_reasoning:
-            for message in body["messages"]:
+        for message in body["messages"]:
+            if not self.reasons_back(body["model"]):
                 message.pop("reasoning_content", None)
+            elif message.get("tool_calls"):  # the place has to be there, even where it was lost on the way
+                message.setdefault("reasoning_content", "")
         if not self.keeps_call_extras:
             for call in (call for message in body["messages"] for call in message.get("tool_calls") or ()):
                 call.pop("extra_content", None)

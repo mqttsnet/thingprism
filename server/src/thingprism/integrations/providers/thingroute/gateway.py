@@ -1,5 +1,6 @@
 """ThingRoute as a gateway upstream: supports OpenAI Chat/Responses and Anthropic Messages natively."""
 
+import re
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -30,6 +31,10 @@ class ThingRoute(Upstream):
     def configured(self, options: Mapping[str, Any]) -> Upstream:
         speaks = options.get("speaks")
         return ThingRoute(speaks) if speaks in DEFAULT_ADDRESSES else self
+
+    def reasons_back(self, model: str) -> bool:
+        """These refuse to go on after a tool without their own reasoning, whoever passes them on."""
+        return re.search(r"deepseek|kimi|moonshot|mimo", model, re.I) is not None
 
     def name_of(self, id: str) -> str:
         """Strip optional vendor prefix such as ``openai/gpt-5`` or ``anthropic/claude-opus-4-6``."""

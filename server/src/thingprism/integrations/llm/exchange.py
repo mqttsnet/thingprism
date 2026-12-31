@@ -244,15 +244,15 @@ async def send(
         k: v for k, v in (headers or {}).items() if v.isascii() and v.isprintable()
     }  # the rest cannot go out
     spoken = vendor.protocol(protocol, target.model)
-    there = CODECS[spoken]
+    there, back = CODECS[spoken], vendor.reasons_back(target.model)
     outcome = Outcome(spoken)
     if spoken == protocol:
         request = None
-        sent = there.clean({**body, "model": target.model})
+        sent = there.clean({**body, "model": target.model}, reasons_back=back)
     else:
         request = replace(CODECS[protocol].read_request(body), model=target.model)
         outcome.dropped = request.dropped
-        sent = there.write_request(request)
+        sent = there.write_request(request, reasons_back=back)
     sent = vendor.prepare(spoken, sent, request)
     path, given_out = there.addressed(sent)
     passage = _Passage(target, there, CODECS[protocol], request, outcome)
