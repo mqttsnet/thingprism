@@ -71,7 +71,8 @@ def test_who_only_waits_or_listens_takes_no_turn_from_anybody(
     hub: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A computer that waits for work, open pages that hear what happens: with a single turn for all of them,
-    a page is still answered at once."""
+    a page is still answered at once. Five seconds after the start the server asks every computer what was
+    used, so the wait has to be over before."""
     monkeypatch.setattr(db, "TURNS", 1)
     computer = hub.computer("Laptop", embedded=False)
     with hub.session() as session:
@@ -80,7 +81,7 @@ def test_who_only_waits_or_listens_takes_no_turn_from_anybody(
 
     async def all_of_them(port: int) -> tuple[list[tuple[str, str, float]], tuple[str, str, float]]:
         waits = asyncio.create_task(
-            _ask(port, "/api/runner/ask", token="a-token", body='{"wait_seconds": 6}')
+            _ask(port, "/api/runner/ask", token="a-token", body='{"wait_seconds": 3}')
         )
         listen = [await _open(port, f"{base}/{what}", cookies) for what in ("live", "logs/stream")]
         await asyncio.sleep(0.5)
@@ -91,7 +92,7 @@ def test_who_only_waits_or_listens_takes_no_turn_from_anybody(
 
     with served(hub.app) as port:
         [(asked, _, long)], (status, _, waited) = asyncio.run(all_of_them(port))
-    assert asked == "200" and long > 5, "it has really waited"
+    assert asked == "200" and long > 2, "it has really waited"
     assert status == "200" and waited < 3
 
 
