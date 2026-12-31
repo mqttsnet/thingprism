@@ -313,6 +313,10 @@ class Host:
         installer = machine.find_command(argv[0])
         if installer is None:
             raise ToolFailed(reason("tool_installer_missing", command=argv[0]))
+        if action == "upgrade" and self._came_another_way(provider, machine, command):
+            raise ToolFailed(
+                reason("tool_upgrade_another_way", tool=provider.descriptor.name, command=argv[0])
+            )
         try:
             done = subprocess.run(  # noqa: S603 - fixed official package manager argv, never user shell input
                 run_command(installer, argv[1:]),
@@ -351,6 +355,16 @@ class Host:
                 "tool": matched.model_dump(mode="json") if matched else None,
             }
         )
+
+    @staticmethod
+    def _came_another_way(provider: Provider, machine: Machine, command: Command) -> bool:
+        """Then the fixed command would install a second one next to it."""
+        chosen = (command.payload.get("tool_paths") or {}).get(f"{provider.id}:{OpenMode.CLI}")
+        try:
+            program = tools.locate(provider, OpenMode.CLI, machine, chosen)
+        except ToolFailed:
+            return False  # there is none
+        return tools.Installers(machine).of(provider, program) != "command"
 
     def _switcher(self, command: Command) -> tuple[Provider, CliApiSwitch]:
         provider = self.vendors.get(str(command.payload.get("provider")))
