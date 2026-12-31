@@ -166,6 +166,11 @@ async function begin(provider: Provider, action: ToolPackage['action']) {
   busyKey.value = null
 }
 
+function upgradeText(row: InstalledCliRow): string {
+  if (isRunning(row.provider.id, 'upgrade')) return t('devices.cli.upgrading')
+  return row.newerVersion ? t('devices.cli.upgradeTo', { version: row.newerVersion }) : t('devices.cli.upgrade')
+}
+
 async function revert(row: InstalledCliRow) {
   busyKey.value = `revert:${row.provider.id}`
   try {
@@ -187,6 +192,7 @@ async function revert(row: InstalledCliRow) {
             <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
             <b class="tp-strong tp-ellipsis">{{ row.provider.name }}</b>
             <span v-if="row.version" class="tp-tag ver">v{{ row.version }}</span>
+            <span v-if="row.newerVersion" class="tp-tag newer">{{ t('devices.cli.newer', { version: row.newerVersion }) }}</span>
             <span class="tp-spacer" />
             <IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" />
           </div>
@@ -255,17 +261,17 @@ async function revert(row: InstalledCliRow) {
               {{ t('devices.cli.revert') }}
             </UiButton>
             <UiButton
-              v-if="row.upgradeCmd && (ready || isRunning(row.provider.id, 'upgrade'))"
+              v-if="(row.upgradable && ready) || isRunning(row.provider.id, 'upgrade')"
               size="s"
               icon="up"
               :loading="busyKey === `upgrade:${row.provider.id}` || isRunning(row.provider.id, 'upgrade')"
               :disabled="!!busyKey || installing"
               @click="begin(row.provider, 'upgrade')"
             >
-              {{ t(isRunning(row.provider.id, 'upgrade') ? 'devices.cli.upgrading' : 'devices.cli.upgrade') }}
+              {{ upgradeText(row) }}
             </UiButton>
             <UiButton v-else-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
-              {{ t('devices.cli.docs') }}
+              {{ t(row.newerVersion ? 'devices.cli.upgradeThere' : 'devices.cli.docs') }}
             </UiButton>
           </div>
         </li>
@@ -386,6 +392,12 @@ async function revert(row: InstalledCliRow) {
   flex: none;
   font-family: var(--tp-mono);
   font-size: 11.5px;
+}
+
+.newer {
+  flex: none;
+  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
+  color: var(--tp-text);
 }
 
 .auth-row {

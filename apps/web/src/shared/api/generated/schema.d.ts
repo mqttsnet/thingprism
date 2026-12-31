@@ -2279,7 +2279,8 @@ export interface paths {
         put?: never;
         /**
          * Scan Device
-         * @description Look for tools, terminals and sign-ins again. The list shows them when the computer has answered.
+         * @description Look for tools, terminals and sign-ins again, and whether there are newer versions of the tools. The
+         *     list shows them when the computer has answered.
          */
         post: operations["scanDevice"];
         delete?: never;
@@ -6287,8 +6288,12 @@ export interface components {
             active_managed: boolean;
             /** Active Model */
             active_model?: string | null;
+            /** Installed By */
+            installed_by?: ("command" | "app" | "other") | null;
             /** Mode */
             mode: string;
+            /** Newer Version */
+            newer_version?: string | null;
             /** Path */
             path?: string | null;
             /** Provider */

@@ -71,7 +71,7 @@ The first administrator is the super admin; under **Settings** they manage every
 | `THINGPRISM_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy addresses trusted for `X-Forwarded-For`; set it to your reverse proxy, so that the security log, the sign-in limits and the gateway know where a request comes from |
 | `THINGPRISM_ALLOW_PRIVATE_ADDRESSES` | `true` (`false` in `compose.team.yaml`) | Whether addresses that members enter (model services, MCP servers, proxies) may be in the server's own network |
 | `THINGPRISM_PROXY_CHECK_URL` | `https://ipinfo.io/json` | Service that is asked through a proxy where it leads |
-| `THINGPRISM_UPDATE_CHECK` | `true` | Look for new releases on GitHub |
+| `THINGPRISM_UPDATE_CHECK` | `true` | Look for new releases on GitHub, and in the npm registry for newer versions of the official tools on connected computers |
 | `THINGPRISM_SETUP_TOKEN` | generated into `/data/setup-token` | Token for creating the first administrator |
 | `THINGPRISM_EMBEDDED_RUNNER` | `true` | Start official tools on the computer the server runs on |
 | `THINGPRISM_NOTIFY_DELAY_SECONDS` | `120` | How long a member's email notifications wait before going out together in one message |

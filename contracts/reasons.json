@@ -3798,6 +3798,13 @@
     "params": [],
     "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
   },
+  "tool_upgrade_another_way": {
+    "params": [
+      "command",
+      "tool"
+    ],
+    "text": "这里的 {tool} 不是用 {command} 装的，请用原来的方式升级，不然会多出一份"
+  },
   "tool_upgrade_failed": {
     "params": [
       "exit_code",
