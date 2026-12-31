@@ -167,7 +167,9 @@ def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelO
     known, changed = offers(session, workspace_id), choices(session, workspace_id)
     names = {name for offer in known for name in offer.models}
     aliases = {name: row for name, row in changed.rows.items() if row.alias_of}
-    makes: dict[str, Kind] = {name: kind for offer in known for name, kind in offer.makes.items() if name not in names}
+    makes: dict[str, Kind] = {
+        name: kind for offer in known for name, kind in offer.makes.items() if name not in names
+    }
     out = []
     everything = names | aliases.keys() | makes.keys()
     for name in sorted(everything, key=lambda n: (_other(n, makes, aliases), n not in aliases, n.lower())):
