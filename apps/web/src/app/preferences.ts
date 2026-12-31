@@ -33,13 +33,11 @@ export const usePreferences = defineStore('preferences', () => ({
   devicesView: stored<'cards' | 'rows'>('devices-view', 'cards'),
   toolkitView: stored<'cards' | 'rows'>('toolkit-view', 'cards'),
   overviewBy: stored<'pool' | 'account'>('overview-by', 'account'),
-  /** Comma-separated metric IDs shown on Overview KPI strip and floating HUD. */
+  /** Comma-separated metric IDs shown on Overview KPI strip. */
   overviewMetrics: stored<string>('overview-metrics', 'tokens,minute,requests,usable'),
-  /** Off until somebody wants it (总览 → 调整): it lies over what a page shows. */
-  floatingMetricsEnabled: stored<boolean>('floating-metrics-enabled', false),
-  floatingMetricsCollapsed: stored<boolean>('floating-metrics-collapsed', false),
-  floatingMetricsCorner: stored<'br' | 'bl' | 'tr' | 'tl'>('floating-metrics-corner', 'br'),
-  floatingMetrics: stored<string>('floating-metrics', 'usable,pools,tokens'),
+  /** The floating board and the tray icon (features/board/choices.ts), and where the board lies on a page. */
+  board: stored<string>('board', ''),
+  boardPlace: stored<string>('board-place', ''),
   /** Comma-separated pinned account and pool IDs shown at the top of lists. */
   pinnedAccounts: stored<string>('pinned-accounts', ''),
   pinnedPools: stored<string>('pinned-pools', ''),

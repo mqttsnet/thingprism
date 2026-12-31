@@ -12,6 +12,7 @@ from thingprism.modules.accounts import service as accounts
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.pools import service as pools
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace import service as workspace
@@ -220,6 +221,7 @@ def delete(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -> N
         if row.temporary:
             devices.send(session, row.device_id, Kind.FORGET_FOLDER, {"instance_id": str(row.id)}, None)
     record(session, ctx, "instance.deleted", row)
+    notifications.settle_about(session, ctx.workspace_id, row.id)
     session.delete(row)
     session.flush()
 

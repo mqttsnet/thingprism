@@ -6,7 +6,7 @@ import { ADMIN, DATABASE, expect, open, signInQuietly, test } from './support'
 
 /** axe-core looks at every page as a screen reader and somebody with weak eyes would. */
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-const PAGES = ['overview', 'accounts', 'pools', 'proxies', 'work', 'chat', 'usage', 'gateway', 'gateway?tab=models', 'gateway?tab=requests', 'toolkit', 'notifications', 'settings/general', 'settings/appearance', 'settings/notifications', 'settings/privacy', 'settings/security', 'settings/devices', 'settings/team', 'settings/team?tab=groups', 'settings/team?tab=roles', 'settings/logs', 'settings/about']
+const PAGES = ['overview', 'accounts', 'pools', 'proxies', 'work', 'chat', 'usage', 'gateway', 'gateway?tab=models', 'gateway?tab=requests', 'toolkit', 'notifications', 'settings/general', 'settings/appearance', 'settings/notifications', 'settings/board', 'settings/privacy', 'settings/security', 'settings/devices', 'settings/team', 'settings/team?tab=groups', 'settings/team?tab=roles', 'settings/logs', 'settings/about']
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 interface Finding {

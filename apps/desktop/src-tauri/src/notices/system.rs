@@ -15,22 +15,67 @@ mod platform;
 
 pub use platform::{idle_seconds, open_settings, System};
 
-/// One notification. A later one with the same `id` replaces it.
-#[derive(Clone, Debug, serde::Deserialize)]
+/// One notification. A later one with the same `id` replaces it. What a system has no place for is left out.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
 pub struct Notice {
     pub id: String,
+    /// Who it is about.
     pub title: String,
+    /// Whose that is.
+    pub subtitle: String,
     pub body: String,
     pub sound: bool,
     /// The page it leads to, kept by the system so that a click still works after a restart.
     pub link: String,
+    /// The to-do behind it, kept for the same reason.
+    pub matter: String,
+    /// What it is about: those with the same one lie together.
+    pub thread: String,
+    pub buttons: Vec<Button>,
+    /// A small PNG: what is left as a ring, or the logo of a vendor.
+    pub picture: Vec<u8>,
+    /// It takes the place of another one without disturbing anybody.
+    pub quiet: bool,
 }
 
-/// The user has clicked the notification `id`.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct Button {
+    /// What the page knows it by.
+    pub id: String,
+    pub label: String,
+}
+
+/// The user has clicked the notification `id`, or one of its buttons.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Click {
     pub id: String,
     pub link: String,
+    pub matter: String,
+    pub button: Option<String>,
+}
+
+impl Notice {
+    /// Without a line for whose it is: 「公司 · OpenAI」.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn heading(&self) -> String {
+        if self.subtitle.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{} · {}", self.title, self.subtitle)
+        }
+    }
+
+    /// For the systems that hand back nothing but the button: what is clicked is known here.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn click(&self, button: Option<String>) -> Click {
+        Click {
+            id: self.id.clone(),
+            link: self.link.clone(),
+            matter: self.matter.clone(),
+            button,
+        }
+    }
 }
 
 pub type OnClick = Arc<dyn Fn(Click) + Send + Sync>;

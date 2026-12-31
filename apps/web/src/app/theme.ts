@@ -20,6 +20,15 @@ export interface Palette {
   warningFill: string
   error: string
   info: string
+  /**
+   * What a notification is about, in the colours of the system's own: something waits, went well, is broken, or
+   * is only to be known. `answer` is the button under it: the same blue, as deep as its white words need.
+   */
+  tintWait: string
+  tintGood: string
+  tintBad: string
+  tintInfo: string
+  answer: string
   /** The white panel pages are written on, two steps of grey on it, and hairlines. */
   surface: string
   soft: string
@@ -72,8 +81,8 @@ export const FLOW = {
   ink: '#11142D',
 } as const
 
-/** A code for a camera, and other things that look like paper in every theme. */
-export const PAPER = { ink: '#11142D', light: '#FFFFFF' } as const
+/** A code for a camera, the pictures of notifications, and other things that look like paper in every theme. */
+export const PAPER = { ink: '#11142D', light: '#FFFFFF', track: '#E6E8ED' } as const
 
 /**
  * What floats on the desktop, beside the system's own widgets and in its colours: orange for little, red for
@@ -171,6 +180,11 @@ const lightPalette: Ground = {
   warningFill: '#F0A63A',
   error: '#BE3D3D',
   info: '#326ABE',
+  tintWait: '#FF9500',
+  tintGood: '#34C759',
+  tintBad: '#FF3B30',
+  tintInfo: '#007AFF',
+  answer: '#0070EB',
   surface: '#FFFFFF',
   soft: '#F4F5F7',
   softStrong: '#ECEEF1',
@@ -199,6 +213,11 @@ const darkPalette: Ground = {
   warning: '#F2B84B',
   error: '#FF7B72',
   info: '#79A9FF',
+  tintWait: '#FF9F0A',
+  tintGood: '#30D158',
+  tintBad: '#FF453A',
+  tintInfo: '#0A84FF',
+  answer: '#0B72E7',
   surface: '#171A25',
   soft: '#202432',
   softStrong: '#2A2F40',
@@ -372,6 +391,11 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-warning-fill': p.warningFill,
     '--tp-error': p.error,
     '--tp-info': p.info,
+    '--tp-tint-wait': p.tintWait,
+    '--tp-tint-good': p.tintGood,
+    '--tp-tint-bad': p.tintBad,
+    '--tp-tint-info': p.tintInfo,
+    '--tp-answer': p.answer,
     '--tp-surface': p.surface,
     '--tp-soft': p.soft,
     '--tp-soft-strong': p.softStrong,

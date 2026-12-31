@@ -12,6 +12,7 @@ from thingprism.core.schemas import Reason
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 
+from . import cards
 from .models import Account
 
 DAYS = 7
@@ -53,6 +54,7 @@ def tell(session: Session, now: datetime, account_id: uuid.UUID | None = None) -
                 level="warning",
                 matter=soon_matter(row.id),
                 owner_id=row.owner_id,
+                card=cards.ends(row, days),
             )
         else:
             notifications.settle(session, row.workspace_id, soon_matter(row.id))
@@ -66,6 +68,7 @@ def tell(session: Session, now: datetime, account_id: uuid.UUID | None = None) -
                 level="error",
                 matter=expired_matter(row.id),
                 owner_id=row.owner_id,
+                card=cards.ends(row, days),
             )
 
 

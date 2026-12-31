@@ -9,7 +9,17 @@ import { usePresence } from './usePresence'
 import { provideRow } from './row'
 
 /** A small panel at the button that opened it (notifications, quota). A press elsewhere closes it. */
-const props = withDefaults(defineProps<{ anchor: HTMLElement | null; label: string; width?: number }>(), { width: 380 })
+const props = withDefaults(
+  defineProps<{
+    anchor: HTMLElement | null
+    label: string
+    width?: number
+    height?: number
+    /** What lies in it brings its own surfaces, so the page shows through between them. */
+    glass?: boolean
+  }>(),
+  { width: 380, height: 560 },
+)
 const open = defineModel<boolean>('open', { required: true })
 
 const { mounted, shown } = usePresence(toRef(() => open.value))
@@ -34,6 +44,7 @@ const position = computed(() => {
   const width = `min(${rem(props.width)}, calc(100vw - 16px))`
   return {
     width,
+    maxHeight: `min(${rem(props.height)}, calc(100dvh - 80px))`,
     // Never past the other edge, however wide the panel is.
     [side]: `min(${inset}px, calc(100vw - ${width} - 8px))`,
     [up ? 'bottom' : 'top']: `${offset}px`,
@@ -57,7 +68,7 @@ provideRow(null)
       <section
         ref="panel"
         class="popover tp-pop"
-        :class="{ shown }"
+        :class="{ shown, glass }"
         role="dialog"
         tabindex="-1"
         :aria-label="label"
@@ -83,7 +94,6 @@ provideRow(null)
 .popover {
   position: absolute;
   overflow: auto;
-  max-height: min(560px, calc(100dvh - 80px));
   padding: 8px;
   border-radius: var(--tp-radius-l);
   background: var(--tp-surface);
@@ -94,6 +104,17 @@ provideRow(null)
   transition:
     transform var(--tp-spring-time) var(--tp-spring),
     opacity 0.16s;
+}
+
+.glass {
+  border-radius: var(--tp-radius-sheet);
+  background: color-mix(in srgb, var(--tp-page) 68%, transparent);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+
+:root[data-glass='off'] .glass {
+  background: var(--tp-page);
+  backdrop-filter: none;
 }
 
 .shown {

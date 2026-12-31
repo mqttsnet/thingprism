@@ -2800,7 +2800,8 @@ export interface paths {
         };
         /**
          * Request Stats
-         * @description Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window.
+         * @description Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With
+         *     the reader's time zone also how many requests came in each hour of today.
          */
         get: operations["getGatewayRequestStats"];
         put?: never;
@@ -3409,6 +3410,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/notifications/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Notifications
+         * @description Put away all my notifications up to ``up_to``. What I still have to do stays in the to-dos.
+         */
+        post: operations["clearNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/notifications/preferences": {
         parameters: {
             query?: never;
@@ -3475,7 +3496,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Notification */
+        /**
+         * Delete Notification
+         * @description Put one away. It is gone for me, and I am not told the same thing again because of that.
+         */
         delete: operations["deleteNotification"];
         options?: never;
         head?: never;
@@ -5708,6 +5732,51 @@ export interface components {
             restore_problem: components["schemas"]["Reason"] | null;
         };
         /**
+         * Card
+         * @description What a person sees: who it is about, whose that is, one line that says what happened and what comes
+         *     next, and at most two buttons. The names are those of the moment it happened: they still say what it was
+         *     about when the thing itself has been renamed or is gone. Only what is known is in it.
+         */
+        Card: {
+            /** Account */
+            account?: string | null;
+            /** Actions */
+            actions?: components["schemas"]["CardAction"][];
+            /** Color */
+            color?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "window" | "account" | "pool" | "switch" | "proxy" | "computer" | "person" | "group" | "workspace" | "usage" | "sign_in" | "release";
+            /** Left */
+            left?: number | null;
+            line: components["schemas"]["Reason"];
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Provider */
+            provider?: string | null;
+        };
+        /**
+         * CardAction
+         * @description A button: what one can do about it.
+         */
+        CardAction: {
+            /**
+             * Do
+             * @enum {string}
+             */
+            do: "approve" | "accept_switch" | "decline_switch" | "choose_account" | "relogin" | "replace_key" | "change_proxy" | "check_exit" | "see_result" | "keep_files" | "change_limit" | "see_log" | "see_update" | "open_page" | "done" | "finish_move" | "look";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /**
          * Category
          * @enum {string}
          */
@@ -5822,6 +5891,14 @@ export interface components {
              * @enum {string}
              */
             verdict: "same" | "changed" | "different" | "unknown";
+        };
+        /** ClearIn */
+        ClearIn: {
+            /**
+             * Up To
+             * Format: uuid
+             */
+            up_to: string;
         };
         /** CodeRequest */
         CodeRequest: {
@@ -6711,6 +6788,8 @@ export interface components {
             p95_duration_ms: number | null;
             /** Succeeded */
             succeeded: number;
+            /** Today */
+            today?: number[] | null;
             /** Total */
             total: number;
         };
@@ -7617,6 +7696,7 @@ export interface components {
         };
         /** NotificationOut */
         NotificationOut: {
+            card: components["schemas"]["Card"] | null;
             category: components["schemas"]["Category"];
             /**
              * Created At
@@ -7642,6 +7722,8 @@ export interface components {
             matter: string | null;
             /** Read */
             read: boolean;
+            /** Ref Id */
+            ref_id: string | null;
             /** Title */
             title: string;
             title_reason: components["schemas"]["Reason"] | null;
@@ -8119,6 +8201,7 @@ export interface components {
         PopUp: {
             /** Banner */
             banner: boolean;
+            card: components["schemas"]["Card"] | null;
             category: components["schemas"]["Category"];
             /**
              * Created At
@@ -8144,6 +8227,8 @@ export interface components {
             matter: string | null;
             /** Read */
             read: boolean;
+            /** Ref Id */
+            ref_id: string | null;
             /** Sound */
             sound: boolean;
             /** Title */
@@ -9579,6 +9664,7 @@ export interface components {
              * @enum {string}
              */
             action: "approve" | "accept_switch" | "change_proxy" | "relogin" | "finish_move" | "done" | "look";
+            card: components["schemas"]["Card"];
             detail?: components["schemas"]["Reason"] | null;
             /** Id */
             id: string;
@@ -28703,6 +28789,7 @@ export interface operations {
             query?: {
                 hours?: "1" | "24" | "168";
                 app_id?: string | null;
+                tz?: string | null;
             };
             header?: never;
             path: {
@@ -32918,6 +33005,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCount"];
                 };
             };
             /** @description Bad Request */

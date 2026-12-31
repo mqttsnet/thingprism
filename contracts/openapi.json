@@ -2458,6 +2458,138 @@
         "title": "BackupsOut",
         "type": "object"
       },
+      "Card": {
+        "description": "What a person sees: who it is about, whose that is, one line that says what happened and what comes\nnext, and at most two buttons. The names are those of the moment it happened: they still say what it was\nabout when the thing itself has been renamed or is gone. Only what is known is in it.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CardAction"
+            },
+            "maxItems": 2,
+            "title": "Actions",
+            "type": "array"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "kind": {
+            "enum": [
+              "window",
+              "account",
+              "pool",
+              "switch",
+              "proxy",
+              "computer",
+              "person",
+              "group",
+              "workspace",
+              "usage",
+              "sign_in",
+              "release"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "line": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "required": [
+          "kind",
+          "line"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "CardAction": {
+        "description": "A button: what one can do about it.",
+        "properties": {
+          "do": {
+            "enum": [
+              "approve",
+              "accept_switch",
+              "decline_switch",
+              "choose_account",
+              "relogin",
+              "replace_key",
+              "change_proxy",
+              "check_exit",
+              "see_result",
+              "keep_files",
+              "change_limit",
+              "see_log",
+              "see_update",
+              "open_page",
+              "done",
+              "finish_move",
+              "look"
+            ],
+            "title": "Do",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "do"
+        ],
+        "title": "CardAction",
+        "type": "object"
+      },
       "Category": {
         "enum": [
           "waiting",
@@ -2816,6 +2948,20 @@
           "verdict"
         ],
         "title": "CheckRow",
+        "type": "object"
+      },
+      "ClearIn": {
+        "properties": {
+          "up_to": {
+            "format": "uuid",
+            "title": "Up To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "up_to"
+        ],
+        "title": "ClearIn",
         "type": "object"
       },
       "CodeRequest": {
@@ -5554,6 +5700,20 @@
             "title": "Succeeded",
             "type": "integer"
           },
+          "today": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -8243,6 +8403,16 @@
       },
       "NotificationOut": {
         "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "$ref": "#/components/schemas/Category"
           },
@@ -8299,6 +8469,18 @@
             "title": "Read",
             "type": "boolean"
           },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -8318,11 +8500,13 @@
           "id",
           "category",
           "level",
+          "card",
           "title",
           "title_reason",
           "detail",
           "detail_reason",
           "link",
+          "ref_id",
           "matter",
           "read",
           "created_at"
@@ -9694,6 +9878,16 @@
             "title": "Banner",
             "type": "boolean"
           },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "$ref": "#/components/schemas/Category"
           },
@@ -9750,6 +9944,18 @@
             "title": "Read",
             "type": "boolean"
           },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
           "sound": {
             "title": "Sound",
             "type": "boolean"
@@ -9773,11 +9979,13 @@
           "id",
           "category",
           "level",
+          "card",
           "title",
           "title_reason",
           "detail",
           "detail_reason",
           "link",
+          "ref_id",
           "matter",
           "read",
           "created_at",
@@ -14093,6 +14301,9 @@
             "title": "Action",
             "type": "string"
           },
+          "card": {
+            "$ref": "#/components/schemas/Card"
+          },
           "detail": {
             "anyOf": [
               {
@@ -14164,6 +14375,7 @@
         "required": [
           "id",
           "kind",
+          "card",
           "title",
           "refs",
           "action"
@@ -39797,7 +40009,7 @@
     },
     "/api/workspaces/{workspace_id}/gateway/requests/stats": {
       "get": {
-        "description": "Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window.",
+        "description": "Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With\nthe reader's time zone also how many requests came in each hour of today.",
         "operationId": "getGatewayRequestStats",
         "parameters": [
           {
@@ -39840,6 +40052,22 @@
                 }
               ],
               "title": "App Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tz"
             }
           }
         ],
@@ -45442,6 +45670,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/notifications/clear": {
+      "post": {
+        "description": "Put away all my notifications up to ``up_to``. What I still have to do stays in the to-dos.",
+        "operationId": "clearNotifications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Clear Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -45965,6 +46327,7 @@
     },
     "/api/workspaces/{workspace_id}/notifications/{notification_id}": {
       "delete": {
+        "description": "Put one away. It is gone for me, and I am not told the same thing again because of that.",
         "operationId": "deleteNotification",
         "parameters": [
           {

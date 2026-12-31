@@ -48,7 +48,7 @@ export interface BoardShape {
 
 /**
  * What was chosen on the board or in the glance. The shell brings our window up for `open`, `edit`, `account:…`
- * and `page:…` (the name of a route), and passes every one of them on to the page there. `window:…` brings that window up instead.
+ * and `page:…` (a page by the name links have for it, `features/board/deeds.ts`), and passes every one of them on to the page there. `window:…` brings that window up instead.
  */
 export type BoardDeed = 'open' | 'edit' | 'fold' | 'on' | 'off' | `window:${string}` | `account:${string}` | `page:${string}`
 

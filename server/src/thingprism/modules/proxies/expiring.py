@@ -11,7 +11,7 @@ from thingprism.core.schemas import Reason
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 
-from . import service
+from . import cards, service
 from .models import Proxy
 from .reasons import reason
 
@@ -37,6 +37,7 @@ def tell(session: Session, now: datetime, proxy_id: uuid.UUID | None = None) -> 
                 ref_id=row.id,
                 level="warning",
                 matter=matter(row),
+                card=cards.ends(row, now),
             )
 
 

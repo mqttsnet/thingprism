@@ -8,7 +8,7 @@ import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import type { Category } from '../api'
 import { placeName, type ForwardTarget } from '../forwards'
-import { CATEGORY_ICONS } from '../levels'
+import { SIGNS } from '../faces'
 
 /** What is forwarded to one place. Every switch counts at once. */
 const props = defineProps<{ place: ForwardTarget | undefined; kinds: readonly Category[] }>()
@@ -27,7 +27,7 @@ function toggle(kind: Category, on: boolean) {
 
 <template>
   <Sheet v-model:open="open" :title="place ? t('notifications.forward.kindsTitle', { place: placeName(place.place) }) : ''">
-    <SettingRow v-for="kind in kinds" :key="kind" :title="t(`notifications.categories.${kind}.label`)" :icon="CATEGORY_ICONS[kind]" dense>
+    <SettingRow v-for="kind in kinds" :key="kind" :title="t(`notifications.categories.${kind}.label`)" :icon="SIGNS[kind].icon" dense>
       <UiSwitch :model-value="chosen.has(kind)" :label="t(`notifications.categories.${kind}.label`)" @update:model-value="(on) => toggle(kind, on)" />
     </SettingRow>
   </Sheet>

@@ -43,6 +43,33 @@ export function untilText(value: string | Date, now: Date): string {
   return dayText(date)
 }
 
+/** How long until `at`: 「40 分钟」, 「2 小时 14 分」, 「5 天」; null once it is over or nearly so. */
+export function spanText(at: string | Date, now: Date): string | null {
+  const minutes = Math.round((toDate(at).getTime() - now.getTime()) / MINUTE)
+  if (!(minutes >= 1)) return null
+  if (minutes < 60) return t('time.minutes', { count: minutes })
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return t('time.days', { count: Math.round(minutes / (24 * 60)) })
+  // Far away the minutes only make it restless.
+  return minutes % 60 && hours < 10 ? t('time.hoursMinutes', { hours, minutes: minutes % 60 }) : t('time.hours', { count: hours })
+}
+
+/** When something comes back, to be counted down: 「2 小时 14 分后」. What is over is no longer ahead. */
+export function comesBackText(value: string | Date, now: Date): string {
+  const span = spanText(value, now)
+  if (span) return t('time.inSpan', { span })
+  return toDate(value) < now ? momentText(value, now) : t('time.soon')
+}
+
+/** The same as a time of day, for words that stay as they are while time goes on: 「16:20」, 「明天 09:00」. */
+export function momentText(value: string | Date, now: Date): string {
+  const days = calendarDays(value, now)
+  if (days === 0) return t('time.atClock', { time: clockText(value) })
+  if (days < -1 || days > 6) return dayText(value)
+  const day = days === 1 ? t('time.tomorrow') : days === -1 ? t('time.yesterday') : weekdayText(toDate(value))
+  return t('time.onDayAt', { day, time: clockText(value) })
+}
+
 /** When something happened: 「刚刚」, 「5 分钟前」, 「今天 14:20」, 「昨天 09:12」, 「12月21日」. */
 export function sinceText(value: string | Date | null | undefined, now: Date): string {
   if (!value) return t('time.never')
@@ -54,6 +81,12 @@ export function sinceText(value: string | Date | null | undefined, now: Date): s
   if (days === 0) return t('time.todayAt', { time: clockText(date) })
   if (days === -1) return t('time.yesterdayAt', { time: clockText(date) })
   return dayText(date)
+}
+
+/** When something happened, under a heading that says the day: 「25 分钟前」, 「3 小时前」, 「昨天 21:40」. */
+export function agoText(value: string | Date, now: Date): string {
+  const ago = now.getTime() - toDate(value).getTime()
+  return ago >= HOUR && calendarDays(value, now) === 0 ? t('time.hoursAgo', { count: Math.floor(ago / HOUR) }) : sinceText(value, now)
 }
 
 /** Short time for lists: the clock today, the day before that. */

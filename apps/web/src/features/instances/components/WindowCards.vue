@@ -17,7 +17,7 @@ import WindowButtons from './WindowButtons.vue'
 import WindowState from './WindowState.vue'
 
 /** Card grid for work windows: tool, bound account/pool, workspace folder, computer, live state and actions. */
-defineProps<{ windows: readonly Instance[]; now: Date; editable: boolean }>()
+defineProps<{ windows: readonly Instance[]; now: Date; editable: boolean; pointed?: string | null }>()
 const emit = defineEmits<{ edit: [window: Instance] }>()
 const { providerName, providerIcon } = useVendors()
 const devices = useDevices()
@@ -46,6 +46,8 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
         clickable: editable && window.mine,
         warn: window.state === 'failed' || window.state === 'waiting' || !!cutOf(window),
       }"
+      :data-window="window.id"
+      :aria-current="window.id === pointed || undefined"
       @click="editable && window.mine && emit('edit', window)"
     >
       <div class="head">
@@ -117,6 +119,11 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
 
 .card.warn {
   border-color: color-mix(in srgb, var(--tp-warning) 48%, var(--tp-border));
+}
+
+.card[aria-current] {
+  border-color: var(--tp-secondary);
+  box-shadow: 0 0 0 1px var(--tp-secondary);
 }
 
 .head {
