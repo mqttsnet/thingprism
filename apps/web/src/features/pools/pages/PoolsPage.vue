@@ -12,6 +12,7 @@ import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
+import { FEW } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
 import Tile from '@/shared/ui/Tile.vue'
@@ -74,10 +75,8 @@ async function createSuggested(suggestion: PoolSuggestion) {
     <UiButton v-if="canEdit" icon="plus" :kind="list.length ? 'soft' : 'primary'" @click="creating = true">{{ t('pools.create') }}</UiButton>
   </PageHead>
   <AsyncState :query="pools" :what="t('nav.pools')">
-    <div v-if="!list.length" class="tp-scroll empty-wrap">
-      <EmptyState icon="pool" :title="t('pools.emptyTitle')" :description="t('pools.emptyHint')">
-        <UiButton v-if="canEdit" kind="primary" icon="plus" @click="creating = true">{{ t('pools.create') }}</UiButton>
-      </EmptyState>
+    <div v-if="!list.length" class="tp-scroll" :class="canEdit && suggestions.length ? 'empty-wrap' : 'middle'">
+      <EmptyState icon="pool" :title="t('pools.emptyTitle')" :description="t('pools.emptyHint')" />
       <section v-if="canEdit && suggestions.length" class="quick">
         <h2>{{ t('pools.quickTitle') }}</h2>
         <div class="quick-grid">
@@ -96,7 +95,7 @@ async function createSuggested(suggestion: PoolSuggestion) {
     </div>
     <div v-else class="pools">
       <aside class="rail">
-        <SearchField v-if="list.length > 1" v-model="search" :label="t('pools.search')" :placeholder="t('pools.searchHint')" class="pool-search" />
+        <SearchField v-if="list.length > FEW" v-model="search" :label="t('pools.search')" :placeholder="t('pools.searchHint')" class="pool-search" />
         <nav :aria-label="t('pools.title')" class="tp-scroll">
           <p v-if="!shown.length" class="tp-sub none">{{ t('pools.noMatch') }}</p>
           <PoolCard v-for="pool in shown" :key="pool.id" :pool="pool" :current="pool.id === current?.id" :pinned="pinnedSet.has(pool.id)" @click="chosen = pool.id" />
@@ -109,6 +108,10 @@ async function createSuggested(suggestion: PoolSuggestion) {
 </template>
 
 <style scoped>
+.middle {
+  display: grid;
+}
+
 .empty-wrap {
   display: grid;
   align-content: start;

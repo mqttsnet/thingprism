@@ -19,7 +19,6 @@ const hex = useAccountColors()
 const byUse = computed(() => meteredPool(props.pool, accounts.byId.value))
 const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
 const skippedCount = computed(() => props.pool.members.filter((m) => m.state === 'skipped').length)
-const readyCount = computed(() => props.pool.members.length - skippedCount.value)
 </script>
 
 <template>
@@ -33,10 +32,7 @@ const readyCount = computed(() => props.pool.members.length - skippedCount.value
     <StackMeter v-if="!byUse" :shares="shares" :label="t('pools.left', { name: pool.name })" />
     <span class="meta">
       <span class="tp-sub">{{ t('accounts.accountsCount', { count: pool.members.length }) }} · {{ t(`pools.use.${pool.use}`) }}</span>
-      <span v-if="pool.members.length && skippedCount > 0" class="health">
-        <span class="badge-ok">{{ t('pools.cardReady', { count: readyCount }) }}</span>
-        <span class="badge-warn">{{ t('pools.cardSkipped', { count: skippedCount }) }}</span>
-      </span>
+      <span v-if="skippedCount" class="tp-warn">{{ t('pools.cardSkipped', { count: skippedCount }) }}</span>
     </span>
   </button>
 </template>
@@ -99,29 +95,5 @@ b {
   justify-content: space-between;
   gap: 6px;
   font-size: 12px;
-}
-
-.health {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.badge-ok,
-.badge-warn {
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 550;
-}
-
-.badge-ok {
-  background: color-mix(in srgb, var(--tp-success) 12%, transparent);
-  color: var(--tp-success);
-}
-
-.badge-warn {
-  background: color-mix(in srgb, var(--tp-warning) 15%, transparent);
-  color: var(--tp-warning);
 }
 </style>

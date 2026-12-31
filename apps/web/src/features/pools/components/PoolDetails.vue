@@ -11,6 +11,7 @@ import TraceMiniList from '@/features/logs/components/TraceMiniList.vue'
 import { t } from '@/shared/i18n/text'
 import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import { sinceText } from '@/shared/lib/time'
+import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -21,6 +22,7 @@ import MemberList from './MemberList.vue'
 import MembersSheet from './MembersSheet.vue'
 import PoolHistory from './PoolHistory.vue'
 import PoolRules from './PoolRules.vue'
+import PoolShares from './PoolShares.vue'
 import PoolSummary from './PoolSummary.vue'
 import StrategyPicker from './StrategyPicker.vue'
 
@@ -38,6 +40,16 @@ const accounts = useAccounts()
 const accountActions = useAccountActions()
 const actions = usePoolActions()
 const { launchPool } = useLaunch()
+
+const menu = computed<MenuAction[]>(() => [
+  { key: 'pin', icon: 'pin', label: t(isPoolPinned.value ? 'pools.unpinPool' : 'pools.pinPool'), run: togglePoolPin },
+  ...(canEdit.value
+    ? [
+        { key: 'rename', icon: 'edit', label: t('common.rename'), run: () => void actions.rename(props.pool) },
+        { key: 'remove', icon: 'trash', label: t('pools.dissolve'), run: () => void actions.remove(props.pool) },
+      ]
+    : []),
+])
 
 const adding = ref(false)
 const strategy = computed({ get: () => props.pool.strategy, set: (value) => void actions.change(props.pool, { strategy: value }) })
@@ -73,16 +85,7 @@ async function wakeCooling() {
   <div class="details tp-scroll">
     <header>
       <h2 class="tp-ellipsis">{{ pool.name }}</h2>
-      <IconButton
-        icon="pin"
-        :pressed="isPoolPinned"
-        :label="t(isPoolPinned ? 'pools.unpinPool' : 'pools.pinPool')"
-        @click="togglePoolPin"
-      />
-      <template v-if="canEdit">
-        <IconButton icon="edit" :label="t('common.rename')" @click="actions.rename(pool)" />
-        <IconButton icon="trash" :label="t('pools.dissolve')" @click="actions.remove(pool)" />
-      </template>
+      <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: pool.name })" />
       <UiButton
         v-if="pool.use === 'gateway' && router.hasRoute('gateway')"
         icon="gate"
@@ -109,6 +112,7 @@ async function wakeCooling() {
 
     <DrawerSection :title="t('pools.strategy')"><StrategyPicker v-model="strategy" :disabled="!canEdit" /></DrawerSection>
     <DrawerSection :title="t('pools.rules.title')"><PoolRules :pool="pool" :editable="canEdit" /></DrawerSection>
+    <PoolShares :pool="pool" />
     <DrawerSection :title="t('pools.history')"><PoolHistory :pool="pool" :now="now" :editable="canEdit" /></DrawerSection>
     <TraceMiniList :ref-id="pool.id" area="pool" :now="now" />
     <MembersSheet v-model:open="adding" :pool="pool" />
