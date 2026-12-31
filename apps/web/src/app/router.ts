@@ -9,6 +9,7 @@ import {
 import { t } from '@/shared/i18n/text'
 
 import { useSession } from './auth/session'
+import { takeSetupToken } from './auth/setupToken'
 import { featureRoutes, openRoutes, settingsRoutes } from './features'
 import { navPages, pageLabel, settingsGroups, type NavEntry, type SettingsEntry } from './navigation'
 import { useUpdateNotice } from './updates/useUpdates'
@@ -67,6 +68,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', name: 'root', component: { render: () => null } },
 ]
 
+takeSetupToken()
 export const router = createRouter({
   history: createWebHistory(),
   routes,
