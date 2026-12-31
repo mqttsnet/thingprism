@@ -58,15 +58,17 @@ def set_up(app: FastAPI) -> Iterator[tuple[TestClient, str]]:
 
     app.state.proxy_monitor.probe = down
     app.state.outbound = Outbound(transport=httpx2.MockTransport(refuse))  # type: ignore[arg-type]
-    with TestClient(app) as client:
-        assert client.post("/api/setup", json={**OWNER, "setup_token": SETUP_TOKEN}).status_code == 200
-        use_csrf(client)
-        yield client, client.get("/api/workspaces").json()[0]["id"]
-    app.state.log_keeper.flush()
-    with app.state.engine.begin() as conn:
-        for table in reversed(Base.metadata.sorted_tables):
-            conn.execute(table.delete())
-    app.state.setup_token = SETUP_TOKEN
+    try:
+        with TestClient(app) as client:
+            assert client.post("/api/setup", json={**OWNER, "setup_token": SETUP_TOKEN}).status_code == 200
+            use_csrf(client)
+            yield client, client.get("/api/workspaces").json()[0]["id"]
+    finally:
+        app.state.log_keeper.flush()
+        with app.state.engine.begin() as conn:
+            for table in reversed(Base.metadata.sorted_tables):
+                conn.execute(table.delete())
+        app.state.setup_token = SETUP_TOKEN
 
 
 def new_book(*, secrets: bool = False) -> Book:
