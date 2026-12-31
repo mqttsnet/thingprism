@@ -7,9 +7,16 @@ struct BoardEntry: TimelineEntry {
   let reading: Reading
   /// The account or pool somebody chose for it.
   var chosen: String?
+  /// From when the figures are, once that has to be said.
+  var asOf: Date?
 
   /// So long without a sign of the app, and what the file says may be over. The app gives one every 15 minutes.
   static let old: TimeInterval = 45 * 60
+
+  init(date: Date, reading: Reading, chosen: String? = nil, oldFrom: Date? = nil) {
+    (self.date, self.reading, self.chosen) = (date, reading, chosen)
+    if case let .content(_, asOf) = reading, date >= oldFrom ?? asOf + Self.old { self.asOf = asOf }
+  }
 }
 
 extension BoardEntry {
@@ -21,9 +28,14 @@ extension BoardEntry {
   /// in its time, also when it does not come back in time.
   static func timeline(_ reading: Reading, chosen: String? = nil, now: Date = .now) -> Timeline<BoardEntry> {
     var turns: [Date] = []
-    if case let .content(content, asOf) = reading { turns = content.turns + [asOf + old] }
+    var oldFrom: Date?
+    if case let .content(content, asOf) = reading {
+      // The app is there at the moment: then only a system that does not come back for long makes the figures old.
+      let from = now < asOf + old ? now + 2 * again : now
+      (turns, oldFrom) = (content.turns + [from], from)
+    }
     let later = Set(turns).filter { $0 > now && $0 < now + 86400 }.sorted().prefix(20)
-    let entries = ([now] + later).map { BoardEntry(date: $0, reading: reading, chosen: chosen) }
+    let entries = ([now] + later).map { BoardEntry(date: $0, reading: reading, chosen: chosen, oldFrom: oldFrom) }
     // A quota that comes back is worth a look: the app has the new figure a moment later.
     let next = later.first.map { min($0 + 60, now + again) } ?? now + again
     return Timeline(entries: entries, policy: .after(max(next, now + 5 * 60)))

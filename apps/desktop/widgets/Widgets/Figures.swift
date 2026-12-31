@@ -43,9 +43,16 @@ extension Content {
     return left <= 0 ? .out : left < low ? .low : .plain
   }
 
+  /// The quota that decides: the one that runs out first, or a longer one once little is left of that. A full five
+  /// hours help nobody whose week is used up.
+  func decisive(_ account: Account) -> Quota? {
+    let tightest = account.quotas.min { $0.left < $1.left }
+    return level(tightest?.left) == .plain ? account.quotas.first : tightest
+  }
+
   /// Unknown stays unknown: it is never 0.
   func standing(_ account: Account, _ texts: Texts) -> Standing {
-    let lead = account.quotas.first
+    let lead = decisive(account)
     var it = Standing(left: lead?.left, value: "—", note: .text(texts("unknown")))
     if let lead {
       (it.value, it.unit) = (percent(lead.left), "%")
@@ -102,11 +109,13 @@ enum Span: Equatable {
   case soon, exact, hours(Int), days(Int)
 
   init(from now: Date, to date: Date) {
-    let left = date.timeIntervalSince(now)
-    if left < 30 { self = .soon }
-    else if left < Self.hours { self = .exact }
-    else if left < Self.days { self = .hours(Int((left / 3600).rounded())) }
-    else { self = .days(Int((left / 86400).rounded())) }
+    let minutes = Int((date.timeIntervalSince(now) / 60).rounded())
+    switch minutes {
+    case ..<1: self = .soon
+    case ..<(10 * 60): self = .exact
+    case ..<(24 * 60): self = .hours(minutes / 60)
+    default: self = .days(Int((Double(minutes) / 1440).rounded()))
+    }
   }
 }
 

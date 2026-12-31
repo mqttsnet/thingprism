@@ -10,8 +10,8 @@ struct Card: View {
 
   var body: some View {
     switch entry.reading {
-    case let .content(content, asOf) where !content.accounts.isEmpty:
-      let board = Board(content, asOf: asOf, now: entry.date)
+    case let .content(content, _) where !content.accounts.isEmpty:
+      let board = Board(content, asOf: entry.asOf, now: entry.date)
       face(board)
         .environment(\.locale, board.texts.locale)
         .widgetURL(link(content))

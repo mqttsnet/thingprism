@@ -61,7 +61,7 @@ final class FiguresTests: XCTestCase {
     XCTAssertEqual(span(-5), .soon)
     XCTAssertEqual(span(0.3), .soon)
     XCTAssertEqual(span(134), .exact)
-    XCTAssertEqual(span(700), .hours(12))
+    XCTAssertEqual(span(700), .hours(11), "whole hours that are left")
     XCTAssertEqual(span(1500), .days(1))
     XCTAssertEqual(span(4300), .days(3))
   }
@@ -74,7 +74,7 @@ final class FiguresTests: XCTestCase {
     XCTAssertEqual(dates.first, now)
     XCTAssertEqual(dates, dates.sorted())
     XCTAssertTrue(dates.contains(now + 41 * 60), "when the first quota comes back")
-    XCTAssertTrue(dates.contains(now + 45 * 60), "when the figures count as old")
+    XCTAssertTrue(dates.contains(now + 60 * 60), "when the figures count as old, should the system not come back")
     XCTAssertTrue(dates.contains(now + 100 * 60), "from when on the hours to 700 minutes are said exactly")
     XCTAssertLessThanOrEqual(dates.count, 21)
     XCTAssertEqual(timeline.policy, .after(now + 30 * 60))
@@ -86,9 +86,15 @@ final class FiguresTests: XCTestCase {
   }
 
   func testOldOnlyAfterAWhile() {
-    let content = Example.content()
-    XCTAssertNil(Board(content, asOf: now, now: now + 44 * 60).asOf)
-    XCTAssertEqual(Board(content, asOf: now, now: now + 45 * 60).asOf, now)
+    let reading = Example.reading()
+    XCTAssertNil(BoardEntry(date: now + 44 * 60, reading: reading).asOf)
+    XCTAssertEqual(BoardEntry(date: now + 45 * 60, reading: reading).asOf, now)
+
+    // The app gave its last sign 40 minutes ago. The system comes a little late: nothing is said yet.
+    let late = BoardEntry.timeline(reading, now: now + 40 * 60).entries
+    XCTAssertEqual(late.map { $0.asOf != nil }, late.map { $0.date >= now + 100 * 60 })
+    // It was quit long ago: every one says so.
+    XCTAssertTrue(BoardEntry.timeline(reading, now: now + 46 * 60).entries.allSatisfy { $0.asOf == now })
   }
 
   func testLinks() {

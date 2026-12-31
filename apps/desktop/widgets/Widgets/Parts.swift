@@ -11,11 +11,8 @@ struct Board {
   /// Set when the app has not given a sign for a while.
   var asOf: Date?
 
-  init(_ content: Content, asOf: Date, now: Date) {
-    self.content = content
-    self.now = now
-    texts = Texts(content.language)
-    self.asOf = now.timeIntervalSince(asOf) >= BoardEntry.old ? asOf : nil
+  init(_ content: Content, asOf: Date?, now: Date) {
+    (self.content, self.asOf, self.now, texts) = (content, asOf, now, Texts(content.language))
   }
 }
 
