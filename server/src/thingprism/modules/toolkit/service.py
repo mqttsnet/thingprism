@@ -24,7 +24,6 @@ from thingprism.integrations.toolkit import github
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.integrations.web import AddressRule
-from thingprism.modules.identity import service as identity
 from thingprism.modules.sharing import service as sharing
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -360,11 +359,9 @@ def _look_at(factory: sessionmaker[Session], item_id: uuid.UUID, user_id: uuid.U
     try:
         with factory() as session:
             row = session.get(ToolkitItem, item_id)
-            user = identity.users_by_id(session, [user_id]).get(user_id)
-            role = workspace.role_of(session, row.workspace_id, user_id) if row is not None else None
-            if row is None or user is None or role is None:
+            ctx = workspace.member_context(session, row.workspace_id, user_id) if row is not None else None
+            if row is None or ctx is None:
                 return
-            ctx = workspace.context(session, row.workspace_id, user, role)
             applying.audit_change(session, ctx, "toolkit.updated", row, fields=["sign_in"], signed_in=True)
             test(session, ctx, item_id, None)
             session.commit()

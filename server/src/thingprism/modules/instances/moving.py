@@ -24,7 +24,6 @@ from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.service import Device
 from thingprism.modules.workspace import service as workspace
-from thingprism.modules.workspace.schemas import Role
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
@@ -197,8 +196,7 @@ def _now_at(
 
 def _require_still(session: Session, ctx: WorkspaceContext, way: _Journey) -> None:
     """Packing takes a while, and rights may have ended in it."""
-    roles = workspace.member_ids(session, ctx.workspace_id, minimum=Role.MEMBER)
-    if ctx.user.id not in roles:
+    if "instances.use" not in workspace.held_by(session, ctx.workspace_id, ctx.user.id):
         raise workspace.PermissionDenied("你在这个工作区的角色不能做这件事")
     row = history.get(session, ctx, way.conversation_id)
     source, target = (devices.require_run(session, ctx, n) for n in (way.source_id, way.target_id))
