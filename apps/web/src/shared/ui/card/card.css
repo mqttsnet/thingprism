@@ -357,6 +357,14 @@ button.tp-card-badge:hover {
 
 /* ------------------------------------------------------------------ what it has to say */
 
+.tp-card-blocks,
+.tp-card-tinted {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-card-gap);
+  min-width: 0;
+}
+
 .tp-card-block {
   min-width: 0;
 }

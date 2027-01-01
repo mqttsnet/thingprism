@@ -10,7 +10,7 @@ import CardShares from './CardShares.vue'
 import CardWords from './CardWords.vue'
 
 /** Every kind of block and what draws it. A new one is a type in ../types.ts, a component here, and its look in ../card.css. */
-export const BLOCKS: Record<Exclude<CardBlock['type'], 'slot'>, Component> = {
+export const BLOCKS: Record<Exclude<CardBlock['type'], 'custom' | 'slot'>, Component> = {
   meters: CardMeters,
   figure: CardFigure,
   facts: CardFacts,

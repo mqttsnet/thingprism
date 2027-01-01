@@ -1,16 +1,14 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h } from 'vue'
+import { defineComponent, h } from 'vue'
 
 import { BRAND_ICONS } from '../../icons/sprite'
 import { tintOf } from '../../icons/tints'
 import { TINTS } from '@/assets/icons/tints'
 import { contrast, themeSwatches } from '@/app/theme'
 
-import CardGrid from './CardGrid.vue'
-import EntityCard from './EntityCard.vue'
+import { addTo, CardBlocks, CardGrid, EntityCard, extendCards, facts, meters, type CardModel } from './index'
 import { levelOf } from './levels'
-import { facts, meters, type CardModel } from './types'
 
 const model = (more: Partial<CardModel> = {}): CardModel => ({ id: 'a', icon: 'key', title: '公司', ...more })
 const card = (more: Partial<CardModel> = {}, props: Record<string, unknown> = {}) => mount(EntityCard, { props: { model: model(more), ...props } })
@@ -114,6 +112,60 @@ describe('many cards', () => {
     await page.findAll('input')[1]!.trigger('change')
     expect(page.emitted('update:selected')![0]).toEqual([new Set(['a', 'b'])])
     expect(page.findAll('input')[1]!.attributes('aria-label')).toBe('选择 二')
+  })
+})
+
+describe('what others put on a card', () => {
+  const grid = (item = { id: 'a' }) => mount(CardGrid, { props: { kind: 'account', items: [item], card: () => model({ blocks: [facts({ text: '东京 1' })], actions: [{ icon: 'refresh', label: '刷新', press: () => undefined }] }) } as never })
+  const away: (() => void)[] = []
+  const extend = (extension: () => (card: CardModel, item: { id: string }) => CardModel) => away.push(extendCards({ account: extension } as never))
+  afterEach(() => away.splice(0).forEach((take) => take()))
+
+  it('is added without touching the card of the other feature', async () => {
+    const pressed = vi.fn()
+    extend(() => (card, item) => addTo(card, { badges: [{ text: item.id }], facts: [false, { text: '今天 1.2M' }], blocks: [{ type: 'note', text: '要续费了' }], actions: [{ icon: 'bell', label: '提醒', press: pressed }] }))
+    const page = grid()
+    expect(page.findAll('.tp-card-facts > span').map((f) => f.text()), 'in the row that is there').toEqual(['东京 1', '今天 1.2M'])
+    expect(page.get('.tp-card-alert').text()).toBe('要续费了')
+    expect(page.get('.tp-card-badge').text()).toBe('a')
+    await page.findAll('.tp-card-actions button')[1]!.trigger('click')
+    expect(pressed).toHaveBeenCalledOnce()
+  })
+
+  it('is left out when it fails, and the card stays', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    extend(() => {
+      throw new Error('no such query')
+    })
+    extend(() => () => {
+      throw new Error('no such field')
+    })
+    extend(() => (card) => addTo(card, { badges: [{ text: '好的' }] }))
+    expect(grid().get('.tp-card').text()).toContain('公司好的')
+    expect(said).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
+  it('goes only where it belongs, and can be taken away', () => {
+    extend(() => (card) => addTo(card, { badges: [{ text: '加的' }] }))
+    expect(mount(CardGrid, { props: { kind: 'pool', items: [{}], card: () => model() } as never }).text()).not.toContain('加的')
+    away.splice(0).forEach((take) => take())
+    expect(grid().text()).not.toContain('加的')
+  })
+})
+
+describe('a component of a page’s own', () => {
+  const Own = defineComponent({ props: { days: { type: Number, required: true } }, setup: (props) => () => h('em', `签到 ${props.days} 天`) })
+
+  it('stands between the other blocks', () => {
+    const page = card({ blocks: [{ type: 'words', text: '一' }, { type: 'custom', component: Own, props: { days: 7 } }, { type: 'words', text: '二' }] })
+    expect(page.findAll('.tp-card-block').map((b) => b.text())).toEqual(['一', '签到 7 天', '二'])
+  })
+
+  it('and blocks without a card have the colours of a logo', () => {
+    const page = mount(CardBlocks, { props: { blocks: [meter(53)], name: '公司', icon: 'openai' } })
+    expect(page.attributes('style')).toContain(TINTS['openai'])
+    expect(page.get('.tp-card-bar').attributes('aria-label')).toBe('公司 · 本周')
   })
 })
 

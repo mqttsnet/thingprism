@@ -91,9 +91,9 @@ watch(
 <style scoped>
 /* On the white of the page the cards are grey; in the bell they are white on glass. */
 .page {
-  --tp-card: var(--tp-soft);
-  --tp-card-ring: var(--tp-soft);
-  --tp-card-shadow: none;
+  --tp-notice: var(--tp-soft);
+  --tp-notice-ring: var(--tp-soft);
+  --tp-notice-shadow: none;
 
   overflow-x: clip;
   max-width: 620px;

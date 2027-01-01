@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 
 import App from './app/App.vue'
+import './app/cards'
 import { i18n } from './app/i18n'
 import { router } from './app/router'
 import { recoverFromStaleChunks } from './app/updates/staleChunks'

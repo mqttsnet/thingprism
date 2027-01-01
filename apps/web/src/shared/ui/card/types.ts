@@ -1,3 +1,5 @@
+import type { Component } from 'vue'
+
 import type { Share } from '../StackMeter.vue'
 import type { Tone } from '../StatusDot.vue'
 
@@ -32,6 +34,13 @@ export interface CardModel {
   /** It is at work right now: its bars show that something flows. */
   live?: boolean
 }
+
+/**
+ * The kinds of cards others may add to (./extend.ts), with what each is made from. A feature names its own where
+ * it describes the card: `declare module '@/shared/ui/card/types' { interface CardKinds { account: Account } }`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface CardKinds {}
 
 export interface CardRing {
   /** In percent. */
@@ -104,7 +113,10 @@ export interface CardLogo {
   label: string
 }
 
-/** The parts a card is put together from. `slot` is for what only one page has: its slot `block-<name>`. */
+/**
+ * The parts a card is put together from. What only one page has: `custom` shows a component of its own, and
+ * `slot` what the page writes into its slot `block-<name>`.
+ */
 export type CardBlock =
   | { type: 'meters'; items: CardMeter[] }
   | { type: 'figure'; label: string; value: string; unit?: string; title?: string; trend?: readonly number[]; trendKind?: 'amount' | 'checks'; warn?: boolean }
@@ -113,6 +125,7 @@ export type CardBlock =
   | { type: 'shares'; items: readonly Share[]; label: string; /** What they have together, in percent. */ total?: { label: string; left: number } }
   | { type: 'note'; text: string; bad?: boolean; title?: string }
   | { type: 'words'; text: string }
+  | { type: 'custom'; component: Component; props?: Record<string, unknown> }
   | { type: 'slot'; name: string }
 
 export type CardBlockOf<T extends CardBlock['type']> = Extract<CardBlock, { type: T }>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid } from '@/shared/ui/card'
 
 import type { Instance } from '../api'
 import { useWindowCard } from '../useWindowCard'
@@ -14,7 +14,7 @@ const mine = (window: Instance) => props.editable && window.mine
 </script>
 
 <template>
-  <CardGrid :items="windows" :card="card" :current="pointed" :opens="mine" :attrs="(window) => ({ 'data-window': window.id })" @open="(window) => emit('edit', window)">
+  <CardGrid kind="window" :items="windows" :card="card" :current="pointed" :opens="mine" :attrs="(window) => ({ 'data-window': window.id })" @open="(window) => emit('edit', window)">
     <template #block-binding="{ item }"><BindingButton :window="item" :editable="mine(item)" class="binding" /></template>
     <template #actions="{ item }"><WindowButtons v-if="mine(item)" :window="item" /></template>
   </CardGrid>

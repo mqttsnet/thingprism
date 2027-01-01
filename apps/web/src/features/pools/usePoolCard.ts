@@ -2,10 +2,16 @@ import { useAccounts } from '@/features/accounts/api'
 import { useAccountColors } from '@/features/accounts/colors'
 import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
-import type { CardModel } from '@/shared/ui/card/types'
+import type { CardModel } from '@/shared/ui/card'
 
 import type { Pool } from './api'
 import { meteredPool } from './members'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    pool: Pool
+  }
+}
 
 /** What a pool's card shows: each member as full as it is, and who answers next. */
 export function usePoolCard(pinned: () => ReadonlySet<string>) {

@@ -3,10 +3,17 @@ import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
-import { facts, type CardMeter, type CardModel } from '@/shared/ui/card/types'
+import { facts, type CardMeter, type CardModel } from '@/shared/ui/card'
 
-import type { GatewayApp } from './api'
+import type { GatewayApp, GatewayModel } from './api'
 import { useGatewayActions } from './useGatewayActions'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    app: GatewayApp
+    model: GatewayModel
+  }
+}
 
 const left = (used: number, limit: number) => Math.max(0, Math.round(100 - (used / limit) * 100))
 

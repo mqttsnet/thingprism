@@ -3,6 +3,7 @@ import { defineMessages } from '@/shared/i18n'
 export default defineMessages({
   'zh-CN': {
     usage: {
+      card: { today: '今天 {tokens}' },
       range: '时间范围',
       days: { d1: '今天', d7: '7 天', d30: '30 天' },
       requests: '请求',
@@ -36,6 +37,7 @@ export default defineMessages({
   },
   en: {
     usage: {
+      card: { today: '{tokens} today' },
       range: 'Period',
       days: { d1: 'Today', d7: '7 days', d30: '30 days' },
       requests: 'Requests',

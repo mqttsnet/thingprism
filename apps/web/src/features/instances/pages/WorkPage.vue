@@ -16,6 +16,7 @@ import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
+import { CardGrid, type CardModel } from '@/shared/ui/card'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import FilterMenu from '@/shared/ui/FilterMenu.vue'
 import Icon from '@/shared/ui/Icon.vue'
@@ -101,6 +102,17 @@ const workAccounts = computed(() =>
     .filter((a) => a.status !== 'paused' && (vendorById.value.get(a.vendor_id)?.work || a.logins.some((l) => l.use === 'work')))
     .slice(0, 8),
 )
+/** Pools and accounts somebody can begin with at once. */
+const startable = computed<{ card: CardModel; start: () => void }[]>(() => [
+  ...launchPools.value.map((pool) => ({
+    card: { id: pool.id, icon: providerIcon(pool.provider) ?? 'pool', title: pool.name, sub: pool.remaining !== null ? `${pool.remaining}%` : t('pools.poolSizeShort', { count: pool.members.length }) },
+    start: () => void launchPool(pool),
+  })),
+  ...workAccounts.value.map((account) => ({
+    card: { id: account.id, icon: vendorIcon(account.vendor_id) ?? 'users', title: account.name, sub: windowValue(leadWindow(account)) },
+    start: () => void launchAccount(account),
+  })),
+])
 const history = useHistoryFilter()
 const query = useQueryParam<'history'>('tab')
 const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (query.value = value === 'history' ? value : null) })
@@ -154,26 +166,9 @@ const { pointed, letGo } = usePointedOut(windows, list, () => {
 
       <section v-if="canEdit && (launchPools.length || workAccounts.length)" class="quick-launch">
         <h2>{{ t('windows.quickLaunch') }}</h2>
-        <div class="launch-grid">
-          <button v-for="pool in launchPools" :key="pool.id" type="button" class="launch-card" @click="launchPool(pool)">
-            <Tile :icon="providerIcon(pool.provider) ?? 'pool'" />
-            <span class="launch-text">
-              <b class="tp-strong tp-ellipsis">{{ pool.name }}</b>
-              <span class="tp-sub">
-                {{ pool.remaining !== null ? `${pool.remaining}%` : t('pools.poolSizeShort', { count: pool.members.length }) }}
-              </span>
-            </span>
-            <Icon name="play" :size="15" class="launch-play" />
-          </button>
-          <button v-for="acc in workAccounts" :key="acc.id" type="button" class="launch-card" @click="launchAccount(acc)">
-            <Tile :icon="vendorIcon(acc.vendor_id)" />
-            <span class="launch-text">
-              <b class="tp-strong tp-ellipsis">{{ acc.name }}</b>
-              <span class="tp-sub">{{ windowValue(leadWindow(acc)) }}</span>
-            </span>
-            <Icon name="play" :size="15" class="launch-play" />
-          </button>
-        </div>
+        <CardGrid :items="startable" :card="(one) => one.card" opens @open="(one) => one.start()">
+          <template #corner><Icon name="play" :size="15" class="play" /></template>
+        </CardGrid>
       </section>
     </div>
     <template v-else>
@@ -258,41 +253,7 @@ const { pointed, letGo } = usePointedOut(windows, list, () => {
   font-weight: 600;
 }
 
-.launch-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 10px;
-}
-
-.launch-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-m);
-  background: var(--tp-surface);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.16s,
-    background-color 0.16s;
-}
-
-.launch-card:hover {
-  border-color: var(--tp-secondary);
-  background: var(--tp-soft);
-}
-
-.launch-text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-}
-
-.launch-play {
+.play {
   flex: none;
   color: var(--tp-text-faint);
 }

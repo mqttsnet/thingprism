@@ -11,12 +11,11 @@ import { parsePinned, pinnedFirst } from '@/shared/lib/pinned'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid, type CardModel } from '@/shared/ui/card'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import { FEW } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
 import SearchField from '@/shared/ui/SearchField.vue'
-import Tile from '@/shared/ui/Tile.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -53,6 +52,13 @@ const shown = computed(() => {
 })
 const current = computed(() => shown.value.find((p) => p.id === chosen.value) ?? shown.value[0] ?? list.value[0])
 
+const suggested = (suggestion: PoolSuggestion): CardModel => ({
+  id: suggestion.key,
+  icon: suggestion.icon,
+  title: t('pools.defaultName', { tool: suggestion.providerName ?? 'API' }),
+  sub: t('pools.quickMembers', { count: suggestion.count, use: t(`pools.use.${suggestion.use}`) }),
+  actions: [{ icon: 'plus', label: t('pools.quickCreate'), kind: 'hot', loading: quickBusy.value === suggestion.key, press: () => void createSuggested(suggestion) }],
+})
 async function createSuggested(suggestion: PoolSuggestion) {
   quickBusy.value = suggestion.key
   const name = t('pools.defaultName', { tool: suggestion.providerName ?? 'API' })
@@ -81,18 +87,7 @@ async function createSuggested(suggestion: PoolSuggestion) {
       <EmptyState icon="pool" :title="t('pools.emptyTitle')" :description="t('pools.emptyHint')" />
       <section v-if="canEdit && suggestions.length" class="quick">
         <h2>{{ t('pools.quickTitle') }}</h2>
-        <div class="quick-grid">
-          <div v-for="s in suggestions" :key="s.key" class="quick-card">
-            <Tile :icon="s.icon" />
-            <div class="quick-copy">
-              <b class="tp-strong tp-ellipsis">{{ t('pools.defaultName', { tool: s.providerName ?? 'API' }) }}</b>
-              <span class="tp-sub">{{ t('pools.quickMembers', { count: s.count, use: t(`pools.use.${s.use}`) }) }}</span>
-            </div>
-            <UiButton size="s" kind="primary" :loading="quickBusy === s.key" @click="createSuggested(s)">
-              {{ t('pools.quickCreate') }}
-            </UiButton>
-          </div>
-        </div>
+        <CardGrid :items="suggestions" :card="suggested" />
       </section>
     </div>
     <div v-else class="pools">
@@ -100,7 +95,7 @@ async function createSuggested(suggestion: PoolSuggestion) {
         <SearchField v-if="list.length > FEW" v-model="search" :label="t('pools.search')" :placeholder="t('pools.searchHint')" class="pool-search" />
         <nav :aria-label="t('pools.title')" class="tp-scroll">
           <p v-if="!shown.length" class="tp-sub none">{{ t('pools.noMatch') }}</p>
-          <CardGrid v-else :items="shown" :card="card" :current="current?.id" opens @open="(pool) => (chosen = pool.id)" />
+          <CardGrid v-else kind="pool" :items="shown" :card="card" :current="current?.id" opens @open="(pool) => (chosen = pool.id)" />
         </nav>
       </aside>
       <PoolDetails v-if="current" :key="current.id" :pool="current" :now="now" />
@@ -131,30 +126,6 @@ async function createSuggested(suggestion: PoolSuggestion) {
   color: var(--tp-text-muted);
   font-size: 13px;
   font-weight: 600;
-}
-
-.quick-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
-  gap: 12px;
-}
-
-.quick-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius-card);
-  background: var(--tp-surface);
-  box-shadow: var(--tp-raised-shadow);
-}
-
-.quick-copy {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
 }
 
 .pools {

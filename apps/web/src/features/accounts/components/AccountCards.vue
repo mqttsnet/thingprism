@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 
 import { t } from '@/shared/i18n/text'
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid } from '@/shared/ui/card'
 
 import type { Account } from '../api'
 import type { StateContext } from '../state'
@@ -25,6 +25,7 @@ const card = useAccountCard({ context: () => props.context, switchDefault: (prov
 <template>
   <CardGrid
     v-model:selected="selected"
+    kind="account"
     :items="accounts"
     :card="card"
     :current="current"

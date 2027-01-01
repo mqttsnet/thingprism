@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid } from '@/shared/ui/card'
 
 import type { Device } from '../api'
 import { useDeviceCard } from '../useDeviceCard'
@@ -17,5 +17,5 @@ const card = useDeviceCard(() => props)
 </script>
 
 <template>
-  <CardGrid :items="devices" :card="card" :current="current" opens testid="device-item" @open="(device) => emit('open', device.id)" />
+  <CardGrid kind="computer" :items="devices" :card="card" :current="current" opens testid="device-item" @open="(device) => emit('open', device.id)" />
 </template>
