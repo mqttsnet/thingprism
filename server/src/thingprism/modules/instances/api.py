@@ -5,7 +5,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import StreamingResponse
 
 from thingprism.core import signed_in
@@ -127,8 +127,17 @@ def switch_instance(ctx: User, session: DB, instance_id: uuid.UUID, data: Switch
 
 
 @router.get("/conversations", operation_id="listConversations")
-def list_conversations(ctx: Reader, session: DB) -> list[ConversationOut]:
-    return service.history.listing(session, ctx)
+def list_conversations(
+    ctx: Reader,
+    session: DB,
+    q: Annotated[str, Query(max_length=100)] = "",
+    provider: Annotated[str | None, Query(max_length=40)] = None,
+    device_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=service.history.MOST)] = service.history.SHOWN,
+) -> list[ConversationOut]:
+    """Newest first. ``q`` looks in titles, folders and names, never in what was said. As many as ``limit``:
+    there may be more."""
+    return service.history.listing(session, ctx, q=q, provider=provider, device_id=device_id, limit=limit)
 
 
 @router.post("/conversations/{conversation_id}/resume", operation_id="resumeConversation")
