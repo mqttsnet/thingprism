@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import IO
 
 from thingprism.integrations.providers.base import Carried, Provider, ToolFailed
+from thingprism.integrations.providers.common import packed
 
 from .instances.supervisor import Supervisor
 from .instances.temporary import expanded
@@ -60,10 +61,10 @@ class Carrying:
         provider, carried, conversation = self._about(command)
         number = uuid.UUID(str(command.payload["number"]))
         try:
-            packed = self._offers.open(
+            sent = self._offers.open(
                 number, base64.b64decode(str(command.payload["sealed"])), _purpose(provider, conversation)
             )
-            files = _unpacked(packed)
+            files = _unpacked(sent)
         except (NotForUs, ValueError, zipfile.BadZipFile) as exc:
             raise ToolFailed(reason("conversation_not_opened")) from exc
         original = self._homes(provider)[0]
@@ -78,12 +79,12 @@ class Carrying:
     def pack(self, command: Command, reply: Reply) -> None:
         provider, carried, conversation = self._about(command)
         home = self._where(provider, carried, conversation)
-        packed = _packed(carried.find(home, conversation))
+        bundle = _packed(carried.find(home, conversation))
         key = base64.b64decode(str(command.payload["public_key"]))
         # Asked after reading as well: a window that was opened meanwhile would go on writing.
         self._nobody_has(conversation)
         try:
-            sealed = seal(key, packed, _purpose(provider, conversation))
+            sealed = seal(key, bundle, _purpose(provider, conversation))
         except NotForUs as exc:
             raise ToolFailed(reason("conversation_not_opened")) from exc
         reply({"sealed": base64.b64encode(sealed).decode()})
@@ -145,10 +146,15 @@ def _purpose(provider: Provider, conversation: str) -> str:
 
 def _packed(files: dict[str, Path]) -> bytes:
     out, total = io.BytesIO(), 0
+    if len(files) > MOST_FILES:
+        raise ToolFailed(reason("conversation_too_large"))
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in files.items():
+            if packed.is_packed(path):  # under its plain name: as it was before the tool compressed it
+                total += _unpack_into(archive, name, path, LARGEST - total)
+                continue
             total += path.stat().st_size
-            if total > LARGEST or len(files) > MOST_FILES:
+            if total > LARGEST:
                 raise ToolFailed(reason("conversation_too_large"))
             archive.write(path, name)
     if out.tell() > LARGEST_PACKED:
@@ -156,10 +162,23 @@ def _packed(files: dict[str, Path]) -> bytes:
     return out.getvalue()
 
 
-def _unpacked(packed: bytes) -> dict[str, bytes]:
+def _unpack_into(archive: zipfile.ZipFile, name: str, path: Path, most: int) -> int:
+    written = 0
+    try:
+        with archive.open(name, "w") as out:
+            for chunk in packed.chunks(path, most):
+                written += out.write(chunk)
+    except packed.TooLarge as exc:
+        raise ToolFailed(reason("conversation_too_large")) from exc
+    except packed.Unreadable as exc:
+        raise ToolFailed(reason("conversation_damaged")) from exc
+    return written
+
+
+def _unpacked(sent: bytes) -> dict[str, bytes]:
     """It comes from another computer: its sizes and names are not believed."""
     files: dict[str, bytes] = {}
-    with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+    with zipfile.ZipFile(io.BytesIO(sent)) as archive:
         entries = archive.infolist()
         if len(entries) > MOST_FILES or sum(entry.file_size for entry in entries) > LARGEST:
             raise ValueError("too large")
