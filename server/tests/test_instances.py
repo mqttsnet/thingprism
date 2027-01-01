@@ -265,7 +265,7 @@ def test_a_window_with_somebodys_own_account_is_theirs(world: World) -> None:
     assert row["mine"] and not row["theirs"]
     world.keeper._done.clear()
     world.keeper.tick(utcnow())
-    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
+    wait_until(lambda: [c for c in world.client.get(f"{world.url}/conversations").json() if c["instance_id"]])
     (talked,) = world.client.get(f"{world.url}/conversations").json()
 
     login_as(world.client, "bob@example.com")
