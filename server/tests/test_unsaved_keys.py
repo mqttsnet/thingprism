@@ -85,7 +85,12 @@ def test_a_web_page_is_no_list(hub: Hub, relay: Relay, monkeypatch: pytest.Monke
 
 def test_the_settings_are_checked_as_for_an_account(hub: Hub, relay: Relay) -> None:
     def refused(**values: Any) -> str:
-        return hub.refused("POST", "/unsaved-keys/models", json=RELAY | values)["code"]
+        codes = {
+            hub.refused("POST", f"/unsaved-keys/{path}", json=RELAY | values)["code"]
+            for path in ("models", "test/steps")
+        }
+        [code] = codes
+        return code
 
     assert refused(base_url=None) == "base_url_missing"
     assert refused(base_url="http://relay.test/v1") == "base_url_invalid"

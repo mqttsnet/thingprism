@@ -81,15 +81,20 @@ async def read(gateway: Gateway, ctx: WorkspaceContext, data: UnsavedKeyIn) -> U
     )
 
 
-async def test(
-    gateway: Gateway,
-    ctx: WorkspaceContext,
-    data: UnsavedKeyIn,
-    model: str | None,
-    answers: Callable[[int], Awaitable[None]] | None = None,
-) -> GatewayTestOut:
-    """The same as for an account, in the same words."""
+Answers = Callable[[int], Awaitable[None]]
+
+
+async def prepare(
+    gateway: Gateway, ctx: WorkspaceContext, data: UnsavedKeyIn, model: str | None
+) -> Callable[[Answers], Awaitable[GatewayTestOut]]:
+    """A test that can be followed. Settings that are wrong are refused here: once it is told line by line,
+    there is no way left to refuse it."""
     way = await gateway.with_session(lambda session: _way(session, ctx, gateway.box, data, model or ""))
+    return lambda answers: _test(gateway, way, answers)
+
+
+async def _test(gateway: Gateway, way: _Way | Found, answers: Answers) -> GatewayTestOut:
+    """The same as for an account, in the same words."""
     if isinstance(way, Found):
         return answer_of(way, None)
 
