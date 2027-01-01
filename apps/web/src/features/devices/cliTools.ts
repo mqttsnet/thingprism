@@ -66,6 +66,11 @@ export function endedSince(before: readonly ToolPackage[], now: readonly ToolPac
   return now.filter((p) => p.state !== 'running' && went.has(p.provider))
 }
 
+/** An upgrade failed, and another version is there by now: whoever upgraded it another way is not told of it any more. */
+export function overtaken(failed: Pick<ToolPackage, 'version'>, here: string | null): boolean {
+  return !!failed.version && !!here && failed.version !== here
+}
+
 export interface InstalledCliRow {
   provider: Provider
   cli: DeviceTool | null
