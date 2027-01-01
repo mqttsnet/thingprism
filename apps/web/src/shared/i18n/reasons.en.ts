@@ -112,6 +112,7 @@ export const REASONS_EN: Record<string, string> = {
   concurrency_full: 'At concurrency limit ({limit})',
   'conversation.move': 'Move a conversation of {tool} to “{to}”',
   conversation_computer_gone: '“{name}” was disconnected, so the conversation did not get there',
+  conversation_damaged: 'The file of this conversation is damaged and cannot be sent over. It is still where it was, untouched',
   conversation_gone: 'This conversation does not exist',
   conversation_is_there: 'This conversation is on that computer already',
   conversation_moving: 'This conversation is on its way to another computer. Wait a moment',
@@ -974,6 +975,9 @@ export const REASONS_EN: Record<string, string> = {
   tool_installer_missing: '{command} was not found on this computer; install it first and try again',
   tool_install_failed: 'Installing {tool} failed (exit code {exit_code})',
   tool_upgrade_failed: 'Upgrading {tool} failed (exit code {exit_code})',
+  tool_upgrade_not_there:
+    '{tool} was not upgraded to {newest}: {command} installed {version}. Its registry may not have the newer version yet; try again later',
+  tool_upgrade_nothing_newer: '{command} has nothing newer; {tool} is {version} now',
   tool_switch_unsupported: '{tool} does not support switching directly to an API account',
   tool_switch_incompatible: 'Account “{account}” does not speak a protocol supported by {tool}',
   tool_switch_needs_key: 'Only API key accounts can be written directly into {tool} configuration',

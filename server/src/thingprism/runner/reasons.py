@@ -38,6 +38,7 @@ register_reasons(
         "conversation_stays": "{tool} 的对话还不能换电脑",
         "conversation_gone": "这台电脑上找不到这个对话",
         "conversation_too_large": "这个对话太大了，传不过去",
+        "conversation_damaged": "这个对话的文件坏了，传不过去。它还在原来的地方，没有动",
         "no_screen": "这个窗口开在自己的终端里，只能在那台电脑上看",
         "terminal_not_opened": "终端没有打开，请换一个终端再试",
         "terminal_not_allowed": "系统不允许 ThingPrism 控制这个终端",
