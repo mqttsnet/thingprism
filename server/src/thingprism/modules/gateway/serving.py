@@ -311,10 +311,16 @@ class Gateway:
         return Reply(200, chunks=self._passed_on(story, answer, running), headers=reply_headers)
 
     async def try_out(
-        self, workspace_id: uuid.UUID, model: str | None, account_id: uuid.UUID | None, *, by: uuid.UUID
+        self,
+        workspace_id: uuid.UUID,
+        model: str | None,
+        account_id: uuid.UUID | None,
+        *,
+        by: uuid.UUID,
+        answers: Callable[[int], Awaitable[None]] | None = None,
     ) -> GatewayTestOut:
         """Somebody (``by``) wants to know whether a key or a model works. It takes a few tokens: so only
-        then, and they are counted."""
+        then, and they are counted. ``answers`` hears of the first answer, before everything is known."""
 
         def pick(session: Session) -> tuple[Route, Mapping[Protocol, Upstream], list[str]]:
             resolved = catalog.choices(session, workspace_id).resolve(model) if model else ""
@@ -342,7 +348,7 @@ class Gateway:
             )
 
         client = self._client(route.proxy)
-        found = await try_out(client, route.target, formats=formats, known=known, told=told)
+        found = await try_out(client, route.target, formats=formats, known=known, told=told, answers=answers)
         await self._with_session(lambda session: _note_tried(session, workspace_id, route, found))
         return _tried(found, route)
 
@@ -591,6 +597,7 @@ def _tried(found: Found, route: Route | None) -> GatewayTestOut:
         near=found.near,
         said=found.said,
         model=found.model,
+        makes=found.makes,
         account_id=route.account_id if route is not None else None,
         account_name=route.account_name if route is not None else "",
         provider=route.provider if route is not None else "",

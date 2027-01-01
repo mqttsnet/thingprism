@@ -69,6 +69,10 @@ class Upstream:
     """The vendor's own address for every protocol it speaks, the preferred one first. An account may
     have another one (``needs_base_url``)."""
 
+    supposed: bool = False
+    """It passes on the models of others, and need not speak every one of ``addresses`` well for each of
+    them. So where one fails for a model, another is tried (``exchange.send``)."""
+
     efforts: tuple[Effort, ...] = ()
     """The levels of thinking its Chat Completions (and ``generate``) accept. Empty: it does not know the
     setting."""

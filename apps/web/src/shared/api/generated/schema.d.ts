@@ -2779,6 +2779,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/gateway/models/test/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow Model Test
+         * @description The same, told line by line (``application/x-ndjson``) while somebody is waiting: the result comes
+         *     last.
+         */
+        post: operations["followGatewayModelTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/gateway/models/{name}": {
         parameters: {
             query?: never;
@@ -7178,6 +7199,8 @@ export interface components {
             help?: components["schemas"]["Reason"] | null;
             /** Latency Ms */
             latency_ms?: number | null;
+            /** Makes */
+            makes?: ("embeddings" | "image" | "speech" | "transcription") | null;
             /**
              * Model
              * @default
@@ -7198,6 +7221,15 @@ export interface components {
             said: string;
             /** Works */
             works: boolean;
+        };
+        /**
+         * GatewayTestStep
+         * @description One line of a test that is followed: something is known, or all of it.
+         */
+        GatewayTestStep: {
+            /** Answers After Ms */
+            answers_after_ms?: number | null;
+            result?: components["schemas"]["GatewayTestOut"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -29355,6 +29387,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayTestOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    followGatewayModelTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTestStep"];
                 };
             };
             /** @description Bad Request */

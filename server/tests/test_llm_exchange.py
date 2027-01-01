@@ -18,7 +18,15 @@ from thingprism.integrations.llm.shapes import Protocol
 from thingprism.integrations.llm.upstream import Upstream, nearest, with_version
 from thingprism.integrations.providers.custom.gateway import GATEWAY as CUSTOM
 
-from .llm_fakes import CHAT_USAGE, FakeService, Script, chat_stream, messages_stream, read_stream
+from .llm_fakes import (
+    CHAT_USAGE,
+    FakeService,
+    Script,
+    chat_stream,
+    messages_stream,
+    read_stream,
+    responses_stream,
+)  # fmt: skip
 
 KEY = "sk-canary-0123456789abcdef"
 
@@ -352,6 +360,7 @@ class Door:
 @pytest.fixture(autouse=True)
 def nothing_found_out() -> None:
     exchange._BEARER_FIRST.clear()
+    exchange._BREAKS.clear()
 
 
 def test_a_service_that_reads_the_key_only_as_a_bearer_token() -> None:
@@ -378,6 +387,68 @@ def test_two_that_find_it_out_at_the_same_moment_both_remember_it() -> None:
     asyncio.run(run())
     assert door.shown == ["x-api-key", "x-api-key", "bearer", "bearer"]
     assert door.asked(own) == ["bearer"]
+
+
+class Breaks:
+    """A relay whose Responses breaks over one model, where its Chat answers."""
+
+    def __init__(self) -> None:
+        self.broken = {"/v1/responses": 502}
+        self.asked: list[str] = []
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        self.asked.append(path.rpartition("/")[2])
+        if status := self.broken.get(path):
+            return FakeService([Script(body={"error": {"message": "broke"}}, status=status)]).handle(request)
+        answer = responses_stream() if path.endswith("responses") else chat_stream({"content": "ok"})
+        return FakeService([Script(answer)]).handle(request)
+
+    def ask(self, *, vendor: Upstream | None = None, model: str = "m", times: int = 1) -> list[str]:
+        """What was asked, and how it ended."""
+        self.asked.clear()
+        target = Target(vendor or CUSTOM.configured({"speaks": "auto"}), model, KEY, "https://own.test/v1")
+
+        async def run() -> None:
+            async with httpx2.AsyncClient(transport=httpx2.MockTransport(self.handle)) as http:
+                for _ in range(times):
+                    answer = await send(
+                        http, target, "responses", {"model": "m", "input": "hi", "stream": False}
+                    )
+                    assert answer.body is not None and answer.body["object"] == "response"
+
+        try:
+            asyncio.run(run())
+        except UpstreamFailure as exc:
+            self.asked.append(f"{exc.kind} {exc.status}")
+        return list(self.asked)
+
+
+def test_a_model_that_fails_in_one_format_is_asked_in_another(monkeypatch: pytest.MonkeyPatch) -> None:
+    relay, both = Breaks(), ["responses", "completions"]
+    assert relay.ask(times=2) == both * 2, "once may be chance"
+    assert relay.ask(times=2) == ["completions"] * 2, "then it is known for a while"
+    assert relay.ask(model="other") == both, "and only of this model"
+    monkeypatch.setattr(exchange, "INSTEAD", -1.0)
+    relay.ask(model="third", times=2)
+    relay.broken.clear()
+    assert relay.ask(model="third", times=2) == ["responses"] * 2, "its own format is tried again"
+
+
+def test_another_format_is_no_way_around_a_refusal() -> None:
+    relay = Breaks()
+    for status, kind in ((429, "rate_limited"), (401, "unauthorized"), (400, "bad_request")):
+        relay.broken["/v1/responses"] = status
+        assert relay.ask() == ["responses", f"{kind} {status}"]
+    # Where nothing works it is the service, and another account may do better. The first failure is told.
+    relay.broken = {"/v1/responses": 502, "/v1/chat/completions": 503}
+    assert relay.ask(times=2) == ["responses", "completions", "upstream_error 502"]
+    assert relay.ask() == ["responses", "completions", "upstream_error 502"], "nothing was learned from it"
+
+    class Known(Upstream):  # its maker says what it speaks
+        addresses = {"responses": "https://own.test/v1", "chat": "https://own.test/v1"}  # noqa: RUF012
+
+    assert relay.ask(vendor=Known()) == ["responses", "upstream_error 502"]
 
 
 def test_the_key_is_shown_in_the_other_place_only_where_that_can_help() -> None:

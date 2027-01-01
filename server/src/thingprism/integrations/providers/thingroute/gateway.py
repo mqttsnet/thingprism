@@ -23,6 +23,7 @@ class ThingRouteOptions(BaseModel):
 
 class ThingRoute(Upstream):
     addresses = DEFAULT_ADDRESSES
+    supposed = True
 
     def __init__(self, speaks: Protocol | None = None) -> None:
         if speaks is not None:

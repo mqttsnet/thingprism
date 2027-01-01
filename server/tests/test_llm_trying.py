@@ -203,7 +203,8 @@ def test_the_format_that_works_is_named() -> None:
     found, asked, _ = tried({"models": LIST, "messages": calls("messages")})
     assert says(found) == ("try_other_format", "format") and found.works and found.format == "messages"
     assert found.problem is not None and found.problem.params == {"right": "Anthropic"}
-    assert asked == ["models", "chat", "responses", "messages", "messages"], "and no further than needed"
+    others = ["generate", "messages", "messages", "responses"]
+    assert asked[:2] == ["models", "chat"] and sorted(asked[2:]) == others, "the others only after its own"
 
     only_chat = {"models": LIST, "chat": calls("chat")}
     found, _, _ = tried(only_chat, speaks="auto")
@@ -243,6 +244,125 @@ def test_tools_that_do_not_work() -> None:
     for answer, said in ((refuses_tools, "not supported"), (breaks_off, "passed back"), (only_talks, "")):
         found, _, _ = tried({"models": LIST, "chat": answer})
         assert says(found) == ("try_no_tools", "model") and found.works and said in found.said
+
+
+def test_a_format_that_fails_for_one_model_is_not_the_wrong_one() -> None:
+    """Seen at a relay: Chat works, and over the same question with a tool Responses breaks. The account is
+    set right, and its other models may well need that format."""
+
+    def breaks_over_tools(body: dict[str, Any]) -> Script:
+        return refuses(502, "upstream broke") if body.get("tools") else Script(responses_stream())
+
+    def never_uses(_body: dict[str, Any]) -> Script:
+        return Script(messages_stream({"type": "text", "text": "ok"}))
+
+    good = {"models": LIST, "chat": calls("chat"), "messages": calls("messages")}
+    for other, code, wrong in (
+        ({"responses": breaks_over_tools}, "try_format_fails", "OpenAI Responses"),
+        ({"responses": refuses(502, "broke")}, "try_format_fails", "OpenAI Responses"),
+        ({"responses": calls("responses"), "messages": never_uses}, "try_format_no_tools", "Anthropic"),
+    ):
+        found, _, _ = tried({**good, **other}, speaks="auto")
+        assert says(found) == (code, None) and found.works and found.format is None
+        assert found.problem is not None
+        assert found.problem.params == {"model": "gpt-5.5", "right": "OpenAI Chat", "wrong": wrong}
+    found, _, _ = tried({**good, "responses": calls("responses")}, speaks="auto")
+    assert says(found) == (None, None)
+
+
+def test_all_formats_are_asked_at_the_same_moment() -> None:
+    """Somebody is waiting. And they hear that it answers before it is known whether it can use tools."""
+    here, most, heard = 0, 0, []
+
+    async def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal here, most
+        if request.url.path.endswith("/models"):
+            return FakeService([LIST]).handle(request)
+        here += 1
+        most = max(most, here)
+        await asyncio.sleep(0.01)
+        here -= 1
+        which = next(p for end, p in PATHS.items() if request.url.path.endswith(end))
+        return FakeService([calls(which)]).handle(request)
+
+    async def told(_outcome: Outcome, _took: int) -> None:
+        heard.append("question")
+
+    async def answers(_took: int) -> None:
+        heard.append("answers")
+
+    async def run() -> Found:
+        options = {"speaks": "auto"}
+        target = Target(RELAY.configured(options), "gpt-5.5", KEY, "https://relay.test/v1")
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handle)) as client:
+            return await try_out(client, target, formats=RELAY.formats(options), told=told, answers=answers)
+
+    assert says(asyncio.run(run())) == (None, None) and most == 3
+    assert heard.count("question") == 6 and heard.count("answers") == 1 and heard.index("answers") <= 3
+
+
+def test_one_question_at_a_time_is_no_fault_of_the_key() -> None:
+    """Some services refuse a second question while the first is being answered."""
+    asked: dict[str, int] = {}
+
+    def busy(which: Protocol) -> Callable[[dict[str, Any]], Script]:
+        def answer(_body: dict[str, Any]) -> Script:
+            asked[which] = asked.get(which, 0) + 1
+            return refuses(429, "too many concurrent requests") if asked[which] == 1 else calls(which)
+
+        return answer
+
+    answers: Answers = {
+        "models": LIST,
+        "chat": calls("chat"),
+        "messages": busy("messages"),
+        "responses": busy("responses"),
+    }
+    found, _, _ = tried(answers, speaks="auto")
+    assert says(found) == (None, None)
+    # Too much is too much: nobody is asked for ever, and what answers is not blamed.
+    always = refuses(429, "rate limit")
+    many: Answers = {"messages": always, "responses": always}
+    found, asked_for, _ = tried({**answers, **many}, speaks="auto")
+    assert says(found) == (None, None) and len(asked_for) == 6
+    found, asked_for, _ = tried(
+        {"models": LIST, "chat": always, "messages": always, "responses": always}, speaks="auto"
+    )
+    assert says(found) == ("try_busy", None) and len(asked_for) == 5
+
+
+def test_a_model_is_tried_for_what_it_is_for() -> None:
+    def embeds(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/models"):
+            return FakeService([LIST]).handle(request)
+        assert request.url.path == "/v1/embeddings"
+        assert json.loads(request.content) == {"input": "ok", "model": "text-embedding-3"}
+        return httpx2.Response(
+            200,
+            json={"data": [], "model": "text-embedding-3", "usage": {"prompt_tokens": 1, "total_tokens": 1}},
+        )
+
+    told: list[int | None] = []
+
+    async def count(outcome: Outcome, _took: int) -> None:
+        told.append(outcome.tokens.input if outcome.tokens else None)
+
+    async def run(handle: Callable[[httpx2.Request], httpx2.Response], model: str) -> Found:
+        target = Target(RELAY, model, KEY, "https://relay.test/v1")
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handle)) as client:
+            return await try_out(client, target, formats=RELAY.formats({}), told=count)
+
+    found = asyncio.run(run(embeds, "text-embedding-3"))
+    assert says(found) == (None, None) and found.works and found.makes == "embeddings" and told == [1]
+
+    def refused(request: httpx2.Request) -> httpx2.Response:
+        return embeds(request) if request.url.path.endswith("/models") else httpx2.Response(401, json={})
+
+    found = asyncio.run(run(refused, "text-embedding-3"))
+    assert says(found) == ("try_key_refused", "key") and not found.works
+    # A picture costs money, and nobody here could say whether it is any good.
+    found, asked, _ = tried({"models": LIST}, model="gpt-image-2")
+    assert says(found) == ("try_other_purpose", None) and asked == ["models"] and not found.works
 
 
 def test_without_a_name_the_services_own_list_decides() -> None:

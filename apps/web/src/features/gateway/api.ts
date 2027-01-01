@@ -3,6 +3,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { timeZone } from '@/features/usage/api'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
+import { linesOf } from '@/shared/api/lines'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
 export type Gateway = Schemas['GatewayOut']
@@ -133,6 +134,14 @@ export function useGatewayToday(enabled: MaybeRefOrGetter<boolean> = true) {
   })
 }
 
+async function tested(request: Parameters<typeof linesOf>[0], answers?: (afterMs: number) => void): Promise<GatewayTestOut> {
+  for await (const step of linesOf<Schemas['GatewayTestStep']>(request)) {
+    if (step.result) return step.result
+    if (typeof step.answers_after_ms === 'number') answers?.(step.answers_after_ms)
+  }
+  throw new Error('the test ended without a result')
+}
+
 export function useGatewayApi() {
   const workspaceId = useWorkspaceId()
   const client = useQueryClient()
@@ -166,9 +175,12 @@ export function useGatewayApi() {
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/gateway/models/{name}', { ...named(name), body })), 'gateway-models'),
     refreshModels: () =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/refresh', here())), 'gateway-models'),
-    /** It tells what became of the account as well, and reads its list of models by the way. */
-    testModel: (body: Schemas['GatewayTestIn']) =>
-      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/test', { ...here(), body })), 'gateway-models', 'accounts', 'pools'),
+    /**
+     * It tells what became of the account as well, and reads its list of models by the way. `answers`: it has
+     * answered, and whether it can use tools is being tried.
+     */
+    testModel: (body: Schemas['GatewayTestIn'], answers?: (afterMs: number) => void) =>
+      after(tested(api.POST('/api/workspaces/{workspace_id}/gateway/models/test/steps', { ...here(), body, parseAs: 'stream' }), answers), 'gateway-models', 'accounts', 'pools'),
     addAlias: (body: Schemas['GatewayAliasIn']) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/aliases', { ...here(), body })), 'gateway-models'),
     removeAlias: (name: string) =>

@@ -1,7 +1,8 @@
 """Two routers: managing the gateway (signed-in members), and what applications call with a key."""
 
+import asyncio
 import uuid
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
@@ -44,6 +45,7 @@ from .schemas import (
     GatewaySettingsIn,
     GatewayTestIn,
     GatewayTestOut,
+    GatewayTestStep,
 )
 from .serving import Gateway, Reply
 from .worker import ModelLists
@@ -151,6 +153,44 @@ async def test_model(data: GatewayTestIn, ctx: Manager, request: Request) -> Gat
     It asks the model something, which takes a few tokens."""
     gateway: Gateway = request.app.state.gateway
     return await gateway.try_out(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id)
+
+
+@router.post("/models/test/steps", operation_id="followGatewayModelTest", response_model=GatewayTestStep)
+async def follow_model_test(data: GatewayTestIn, ctx: Manager, request: Request) -> Any:
+    """The same, told line by line (``application/x-ndjson``) while somebody is waiting: the result comes
+    last."""
+    about = ctx.workspace_id, data.model, data.account_id
+    steps = _tested(request.app.state.gateway, about, ctx.user.id)
+    return StreamingResponse(steps, media_type="application/x-ndjson")
+
+
+async def _tested(
+    gateway: Gateway, about: tuple[uuid.UUID, str | None, uuid.UUID | None], by: uuid.UUID
+) -> AsyncIterator[str]:
+    """Whoever closes the page ends it."""
+    steps: asyncio.Queue[GatewayTestStep] = asyncio.Queue()
+
+    async def answers(took: int) -> None:
+        steps.put_nowait(GatewayTestStep(answers_after_ms=took))
+
+    async def all_of_it() -> None:
+        try:
+            result = await gateway.try_out(*about, by=by, answers=answers)
+            steps.put_nowait(GatewayTestStep(result=result))
+        except Exception:
+            steps.put_nowait(GatewayTestStep())
+            raise
+
+    work = asyncio.create_task(all_of_it())
+    try:
+        while True:
+            step = await steps.get()
+            yield step.model_dump_json(exclude_none=step.result is None) + "\n"
+            if step.answers_after_ms is None:
+                break
+        await work
+    finally:
+        work.cancel()
 
 
 @router.patch("/models/{name:path}", operation_id="updateGatewayModel")

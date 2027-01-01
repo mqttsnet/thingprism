@@ -159,11 +159,21 @@ class GatewayTestOut(BaseModel):
     said: str = ""
     """The service's own words, without secrets."""
     model: str = ""
+    makes: Kind | None = None
+    """It was asked for what it is for, and that is no conversation: embeddings."""
     account_id: uuid.UUID | None = None
     account_name: str = ""
     provider: str = ""
     latency_ms: int | None = None
     """The first answer."""
+
+
+class GatewayTestStep(BaseModel):
+    """One line of a test that is followed: something is known, or all of it."""
+
+    answers_after_ms: int | None = None
+    """It answers. Whether it can use tools comes later."""
+    result: GatewayTestOut | None = None
 
 
 class GatewayCatalogRefreshOut(BaseModel):

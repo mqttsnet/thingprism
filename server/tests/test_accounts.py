@@ -328,6 +328,7 @@ def test_an_account_that_rests_for_one_model_says_which(hub: Hub) -> None:
     out = hub.call("GET", f"/accounts/{account}")
     assert (out["status"], out["cooldown_until"]) == ("ok", None)
     assert [(m["model"], m["reason"]["code"]) for m in out["resting_models"]] == [("big", "rate_limited")]
+    hub.app.state.log_keeper.flush()
     with hub.session() as session:
         [said] = session.scalars(select(LogEventRow.text).where(LogEventRow.code.like("account.%resting")))
     assert said == "「公司」的 big 先休息一会儿", "the log does not say that the account itself rests"

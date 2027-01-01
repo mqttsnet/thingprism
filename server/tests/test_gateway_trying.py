@@ -92,6 +92,23 @@ def test_the_wrong_format_is_found_and_changed(hub: Hub, relay: Relay) -> None:
     assert len(records) == 4 and {str(r.account_id) for r in records} == {id}, "every answer is counted"
 
 
+def test_it_is_told_line_by_line(hub: Hub, relay: Relay) -> None:
+    """That it answers is known long before whether it can use tools."""
+    id = add(hub, speaks="messages")
+
+    def lines(**asked: Any) -> list[dict[str, Any]]:
+        answer = hub.client.post(f"/api/workspaces/{hub.ws}/gateway/models/test/steps", json=asked)
+        assert answer.status_code == 200 and answer.headers["content-type"] == "application/x-ndjson"
+        return [json.loads(line) for line in answer.text.splitlines()]
+
+    first, last = lines(account_id=id)
+    assert first["answers_after_ms"] >= 0 and "result" not in first
+    assert last["result"] == tried(hub, account_id=id) | {"latency_ms": last["result"]["latency_ms"]}
+    relay.accepts = "another"
+    [only] = lines(account_id=id)
+    assert only["result"]["problem"]["code"] == "try_key_refused"
+
+
 def test_the_account_shows_what_was_found(hub: Hub, relay: Relay) -> None:
     id = add(hub, speaks="messages")
     relay.accepts = "another"
