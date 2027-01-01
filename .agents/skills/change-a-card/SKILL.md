@@ -5,7 +5,7 @@ description: Show something as a card in the web app, add to a card that is ther
 
 # Change a card
 
-One component draws every card: `apps/web/src/shared/ui/card/`. Import from `@/shared/ui/card` only.
+How it looks and moves is settled in [rules/look.md](../../rules/look.md). One component draws every card: `apps/web/src/shared/ui/card/`. Import from `@/shared/ui/card` only.
 
 ## Which way
 

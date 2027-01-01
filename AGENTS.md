@@ -10,16 +10,24 @@ Read [docs/architecture.md](docs/architecture.md) before changing behavior, and 
 
 | You change | Read |
 | --- | --- |
+| what people see, can do or read | [rules/product.md](.agents/rules/product.md), [rules/words.md](.agents/rules/words.md) |
 | anything in `apps/web` | [rules/web.md](.agents/rules/web.md), [lessons/web.md](.agents/lessons/web.md) |
+| how something looks or moves | [rules/look.md](.agents/rules/look.md) |
 | anything in `server` | [rules/server.md](.agents/rules/server.md), [lessons/server.md](.agents/lessons/server.md) |
+| an AI vendor, an official tool or the gateway | [rules/vendors.md](.agents/rules/vendors.md), [lessons/vendors.md](.agents/lessons/vendors.md) |
+| `apps/desktop` or `apps/mobile` | [rules/desktop.md](.agents/rules/desktop.md), [lessons/desktop.md](.agents/lessons/desktop.md) |
+| tests | [lessons/tests.md](.agents/lessons/tests.md) |
+| containers, generated files, a release | [lessons/tools-and-machines.md](.agents/lessons/tools-and-machines.md), [rules/releases.md](.agents/rules/releases.md) |
+| anything, while others work here too | [rules/working-together.md](.agents/rules/working-together.md) |
 | anything at all, before you call it done | [rules/checking.md](.agents/rules/checking.md) |
-| containers, generated files, releases | [lessons/tools-and-machines.md](.agents/lessons/tools-and-machines.md) |
 
 | You want to | Follow |
 | --- | --- |
 | show something as a card, or change cards | [change-a-card](.agents/skills/change-a-card/SKILL.md) |
 | check a page by eye | [look-at-a-page](.agents/skills/look-at-a-page/SKILL.md) |
 | add or change an API route | [add-a-route](.agents/skills/add-a-route/SKILL.md) |
+| try the desktop app on a real computer | [try-the-desktop-app](.agents/skills/try-the-desktop-app/SKILL.md) |
+| understand a test that fails now and then | [find-why-a-test-sometimes-fails](.agents/skills/find-why-a-test-sometimes-fails/SKILL.md) |
 | write down a rule or a lesson | [keep-what-was-learnt](.agents/skills/keep-what-was-learnt/SKILL.md) |
 
 ## Layout
