@@ -206,7 +206,7 @@ pub fn again(app: &AppHandle) {
     }
 }
 
-/// The board is on, and no program that fills the screen is to have it to itself. On macOS the system sees to that.
+/// The board is on, and no program that fills the screen is to have it to itself.
 fn wants_board(app: &AppHandle) -> bool {
     let (on, gives_way) = with(|state| {
         let look = &state.filled.look;
@@ -648,6 +648,19 @@ pub fn board_drag(app: AppHandle, window: WebviewWindow) {
         }
         holds
     });
+}
+
+/// Whether the pointer is over the cards, or over the buttons above them. The page asks when it hears that the pointer
+/// has left: while its window changes its size it hears that also of a pointer that stays.
+#[tauri::command]
+pub fn board_over(app: AppHandle, window: WebviewWindow) -> bool {
+    let Some(part) = Part::of(&window) else { return false };
+    let (Some(surface), Some(shape)) = (surface(part), with(|state| state.slots[part as usize].shape.clone())) else {
+        return false;
+    };
+    let (frame, body) = (surface.frame(), shape.body());
+    let unit = frame.w / shape.w;
+    Rect::new(frame.x + body.x * unit, frame.y, body.w * unit, body.bottom() * unit).holds(system::pointer(&app))
 }
 
 /// Something was clicked on the board or the glance.

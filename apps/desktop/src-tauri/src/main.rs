@@ -104,6 +104,7 @@ fn main() {
             board::board_ready,
             board::board_shape,
             board::board_drag,
+            board::board_over,
             board::board_do,
             identity::identity_available,
             identity::identity_confirm,

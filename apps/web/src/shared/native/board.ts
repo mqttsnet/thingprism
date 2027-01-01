@@ -83,5 +83,7 @@ export const boardWindow = {
   shape: (shape: BoardShape) => invokeDesktop('board_shape', { ...shape }),
   /** Once the pointer has moved with the button down. The system moves the window then; `held` ends with it. */
   drag: () => invokeDesktop('board_drag'),
+  /** Whether the pointer is over the cards or the buttons above them. */
+  over: () => invokeDesktop('board_over'),
   do: (what: BoardDeed) => invokeDesktop('board_do', { what }),
 }

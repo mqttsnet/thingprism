@@ -15,7 +15,7 @@ import { columnsOf, CORNER, pack } from './layout'
  * come with the pointer. It hangs on one of its corners (`side`), so it opens away from the edge of the screen.
  * Who has it on the screen gives it room (`shape`) and moves it (`drag`).
  */
-const props = withDefaults(defineProps<{ look: BoardLook; side: BoardSide; held?: boolean; /** The room around the cards, in px. */ margin?: number; /** Whoever gives it room does so at once, and what is still seen would be cut off. */ atOnce?: boolean }>(), { margin: 0 })
+const props = withDefaults(defineProps<{ look: BoardLook; side: BoardSide; held?: boolean; /** The room around the cards, in px. */ margin?: number; /** Whoever gives it room does so at once, and what is still seen would be cut off. */ atOnce?: boolean; /** Asked when the page hears that the pointer has left: whether that is so. */ stillOver?: () => Promise<boolean> }>(), { margin: 0, stillOver: undefined })
 const emit = defineEmits<{ do: [what: BoardDeed]; shape: [shape: BoardShape]; drag: [event: PointerEvent] }>()
 
 const HOVER = { open: 160, close: 260 }
@@ -65,28 +65,49 @@ onMounted(() => {
   watch(pill, (now, before) => (before && observer?.unobserve(before), now && observer?.observe(now)), { immediate: true, flush: 'post' })
 })
 
-// ---------------------------------------------------------------- the pill opens under the pointer
+// ---------------------------------------------------------------- the pill opens under the pointer, and the buttons come
 
-let hover: ReturnType<typeof setTimeout> | undefined
-const wish = (to: boolean, after: number) => {
-  clearTimeout(hover)
-  hover = setTimeout(() => (open.value = to), after)
+/**
+ * A page whose window changes its size under the pointer also hears of places from before, where the pointer is
+ * beside it: the pill would close, open and close again. So a pointer that left is asked for before that counts,
+ * and asked for again as long as it is there after all: nobody says a second time that it leaves.
+ */
+const over = ref(false)
+let opens: ReturnType<typeof setTimeout> | undefined
+let closes: ReturnType<typeof setTimeout> | undefined
+let visit = 0
+function enter() {
+  visit++
+  clearTimeout(closes)
+  over.value = true
+  if (props.look.shape !== 'pill' || props.held) return
+  clearTimeout(opens)
+  opens = setTimeout(() => (open.value = true), HOVER.open)
 }
-const enter = () => props.look.shape === 'pill' && !props.held && wish(true, HOVER.open)
-const leave = () => props.look.shape === 'pill' && wish(false, HOVER.close)
+function leave() {
+  const mine = ++visit
+  for (const timer of [opens, closes]) clearTimeout(timer)
+  closes = setTimeout(async () => {
+    const there = await props.stillOver?.()
+    if (mine !== visit) return
+    if (there) return leave()
+    over.value = open.value = false
+  }, HOVER.close)
+}
 watch(
   () => props.look.shape,
   () => {
-    clearTimeout(hover)
+    clearTimeout(opens)
     open.value = false
   },
 )
 watch(
   () => props.held,
-  (held) => held && clearTimeout(hover),
+  (held) => held && clearTimeout(opens),
 )
 onBeforeUnmount(() => {
-  for (const timer of [later, hover]) clearTimeout(timer)
+  visit++
+  for (const timer of [later, opens, closes]) clearTimeout(timer)
   observer?.disconnect()
 })
 
@@ -96,14 +117,25 @@ let from: { x: number; y: number } | null = null
 let dragged = false
 function down(event: PointerEvent) {
   dragged = false
-  from = event.button === 0 && !(event.target as Element).closest('.tools') ? { x: event.clientX, y: event.clientY } : null
+  lift()
+  if (event.button !== 0 || (event.target as Element).closest('.tools')) return
+  from = { x: event.clientX, y: event.clientY }
+  // Somebody who throws the pill is beside it with the first movement.
+  addEventListener('pointermove', move)
+  addEventListener('pointerup', lift)
 }
 function move(event: PointerEvent) {
   if (!from || !(event.buttons & 1) || Math.hypot(event.clientX - from.x, event.clientY - from.y) <= DRAG_FROM) return
-  from = null
+  lift()
   dragged = true
   emit('drag', event)
 }
+function lift() {
+  from = null
+  removeEventListener('pointermove', move)
+  removeEventListener('pointerup', lift)
+}
+onBeforeUnmount(lift)
 /** What was dragged was not clicked. */
 function click(event: MouseEvent) {
   if (!dragged) return
@@ -115,15 +147,13 @@ function click(event: MouseEvent) {
 <template>
   <div
     class="float"
-    :class="[side.x, side.y, { held }]"
+    :class="[side.x, side.y, { held, over }]"
     :style="{ '--margin': `${margin}px` }"
     role="region"
     :aria-label="t('board.title')"
     @pointerenter="enter"
     @pointerleave="leave"
     @pointerdown="down"
-    @pointermove="move"
-    @pointerup="from = null"
     @click.capture="click"
     @contextmenu.prevent
   >
@@ -264,8 +294,9 @@ function click(event: MouseEvent) {
   left: 9px;
 }
 
-.float:hover .tools,
-.float:focus-within .tools {
+/* Not with the keyboard on a card: the system gives it to the first one when the window comes. */
+.over .tools,
+.tools:focus-within {
   opacity: 1;
   pointer-events: auto;
 }

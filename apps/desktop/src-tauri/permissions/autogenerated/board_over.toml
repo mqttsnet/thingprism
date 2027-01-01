@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-over"
+description = "Enables the board_over command without any pre-configured scope."
+commands.allow = ["board_over"]
+
+[[permission]]
+identifier = "deny-board-over"
+description = "Denies the board_over command without any pre-configured scope."
+commands.deny = ["board_over"]

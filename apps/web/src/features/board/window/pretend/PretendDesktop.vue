@@ -62,6 +62,7 @@ const shellOf = (shape: (shape: BoardShape) => void, drag: (event: PointerEvent)
   },
   shape,
   drag,
+  over: async () => false,
   do: carryOut,
 })
 

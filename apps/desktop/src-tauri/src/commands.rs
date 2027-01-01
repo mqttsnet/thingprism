@@ -25,7 +25,10 @@ pub const COMMANDS: &[(&str, &[&str])] = &[
     ("autostart", &["autostart_get", "autostart_set"]),
     ("tray", &["tray_get", "tray_set", "tray_fill"]),
     ("board", &["board_state", "board_fill"]),
-    ("surface", &["board_ready", "board_shape", "board_drag", "board_do"]),
+    (
+        "surface",
+        &["board_ready", "board_shape", "board_drag", "board_over", "board_do"],
+    ),
     ("identity", &["identity_available", "identity_confirm"]),
     ("folder", &["pick_folder"]),
     (
