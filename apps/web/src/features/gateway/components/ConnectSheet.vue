@@ -16,7 +16,7 @@ import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useGatewayApi, useGatewayApps, type Gateway } from '../api'
-import { CLIENTS, freeName, type Client } from '../clients'
+import { CLIENTS, freeName, poolFor, type Client } from '../clients'
 import ConnectSteps from './ConnectSteps.vue'
 
 /** 连接应用: which one, then what to enter there. It gets a key of its own, made when it is asked for and shown only then. */
@@ -40,7 +40,7 @@ watch(open, (is) => {
 const nameOf = (c: Client) => c.name || t('gateway.otherApp')
 const connected = computed(() => apps.data.value?.some((a) => a.id === created.value?.id && a.connected) ?? false)
 
-const pool = computed(() => pools.data.value?.find((p) => p.use === 'gateway'))
+const pool = computed(() => poolFor(pools.data.value ?? [], props.manages))
 const nothing = computed(() => !props.manages && pools.isSuccess.value && !pool.value)
 
 /** Nothing is made by looking: whoever closes this again leaves no key behind. */
